@@ -10,8 +10,8 @@ import type {
   OwnedObjectAnnotation,
   User,
 } from "@sentry/junior-plugin-api";
-import { readSubjectLinks, subjectKey } from "@/chat/inbox-items/subject-links";
-import type { InboxItemSubject } from "@/chat/inbox-items/subjects";
+import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
+import type { InboxItemSubject } from "@/inbox/subjects";
 import {
   findObjectLinkType,
   type ObjectLinkRead,

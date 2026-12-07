@@ -478,70 +478,84 @@ export function createMockMcpTools({ app, origin }) {
       },
     },
     {
-      name: "archiveConversation",
+      name: "archiveConversations",
       scope: "conversations:manage",
-      title: "Archive conversation",
+      title: "Archive conversations",
       description:
-        "Archive one of your conversations, or restore it, for everyone in it. Archiving a conversation hides it and its child conversations. A restore fails while a conversation above it is archived. A new message from a person restores the conversation and the archived conversations above it.",
+        'Archive or restore conversations for everyone in them. Pass `conversations` to change the ones you list, or `filter: "done"` to archive all of your done conversations once. Archiving a conversation hides it and its child conversations. A restore fails while a conversation above it is archived. A new message from a person restores the conversation and the archived conversations above it.',
       annotations: MANAGE,
       input: {
-        conversationId,
         archived: {
           type: "boolean",
           default: true,
-          description: "False restores an archived conversation.",
+          description:
+            "False restores the listed conversations. A restore takes `conversations`, not `filter`.",
         },
         applyToChildren: {
           type: "boolean",
-          default: false,
+          optional: true,
           description:
-            "On archive, true also archives every child of this conversation at any depth; without it, the archive fails while any of its children is not archived. On restore, true also restores the children that were archived with this conversation.",
+            "On archive, true also archives every child of each listed conversation at any depth; without it, the archive fails while any of its children is not archived. On restore, true also restores the children that were archived with it.",
         },
-        lastSeenAt: {
-          type: "string",
-          datetime: true,
+        conversations: {
+          type: "array",
+          min: 1,
+          max: 50,
+          optional: true,
+          items: {
+            type: "object",
+            properties: {
+              conversationId: { type: "string", minLength: 1 },
+              lastSeenAt: { type: "string", format: "date-time" },
+            },
+            required: ["conversationId", "lastSeenAt"],
+          },
           description:
-            "`lastSeenAt` from searchConversations or getConversation. The archive fails when the conversation has newer activity.",
+            "The conversations to change, in order. The first one that fails stops the request, and the ones before it stay changed.",
+        },
+        filter: {
+          enum: ["done"],
+          optional: true,
+          description:
+            "`done` archives all of your conversations whose work is done and that stayed quiet for your auto-archive wait time.",
         },
       },
-      async run({ applyToChildren, archived, conversationId: id, lastSeenAt }) {
-        const detail = await requireDetail(id);
-        // Like the API, an archive needs the newest activity time.
-        if (
-          archived &&
-          Date.parse(detail.lastSeenAt) !== Date.parse(lastSeenAt)
-        ) {
-          throw new ToolError("Conversation received new activity.");
+      async run({ applyToChildren, archived, conversations, filter }) {
+        if ((conversations === undefined) === (filter === undefined)) {
+          throw new ToolError("Pass `conversations` or `filter`, not both.");
         }
-        const result = await apiJson(
-          "PATCH",
-          `/conversations/${enc(id)}/archive`,
-          {
+        if (filter !== undefined) {
+          if (!archived) {
+            throw new ToolError(
+              "A restore takes `conversations`, not `filter`.",
+            );
+          }
+          return await apiJson("POST", "/conversations/archive", { filter });
+        }
+        const changed = [];
+        for (const { conversationId: id, lastSeenAt } of conversations) {
+          const detail = await requireDetail(id);
+          // Like the API, an archive needs the newest activity time.
+          if (
+            archived &&
+            Date.parse(detail.lastSeenAt) !== Date.parse(lastSeenAt)
+          ) {
+            throw new ToolError("Conversation received new activity.");
+          }
+          const result = await apiJson("POST", "/conversations/archive", {
             applyToChildren,
             archived,
-            lastSeenAt,
-          },
-        );
-        // The API also reads an archived conversation to the end.
-        if (archived) {
-          await apiJson("PUT", `/conversations/${enc(id)}/read-position`, {
-            lastReadSeq: Number.MAX_SAFE_INTEGER,
+            conversations: [{ conversationId: id, lastSeenAt }],
           });
+          // The API also reads an archived conversation to the end.
+          if (archived) {
+            await apiJson("PUT", `/conversations/${enc(id)}/read-position`, {
+              lastReadSeq: Number.MAX_SAFE_INTEGER,
+            });
+          }
+          changed.push(...result.conversations);
         }
-        return { archivedAt: result.archivedAt };
-      },
-    },
-    {
-      name: "archiveDoneConversations",
-      scope: "conversations:manage",
-      title: "Archive done conversations",
-      description:
-        "Archive all of your conversations whose work is done and that stayed quiet for your auto-archive wait time, once. It skips conversations that anyone pinned or turned auto-archive off for, and conversations that wait on a person. Archive applies to everyone in the conversation.",
-      annotations: MANAGE,
-      input: {},
-      async run() {
-        const result = await apiJson("POST", "/conversations/archive-done");
-        return { archived: result.archived };
+        return { conversations: changed };
       },
     },
     {
@@ -567,23 +581,23 @@ export function createMockMcpTools({ app, origin }) {
       },
     },
     {
-      name: "renameConversation",
+      name: "updateConversation",
       scope: "conversations:manage",
-      title: "Rename conversation",
+      title: "Update conversation",
       description:
-        "Rename one of your conversations for everyone in it. Later turns keep the new title. The Slack thread does not change. Returns the stored title.",
-      annotations: MANAGE,
+        "Change one of your conversations for everyone in it. Set only the fields to change. Returns the fields that changed. The mock changes the title and Slack replies.",
+      annotations: DESTRUCTIVE,
       input: {
         conversationId,
-        title: conversationTitle,
+        title: { ...conversationTitle, optional: true },
+        deliveryPaused: {
+          type: "boolean",
+          optional: true,
+          description: "true pauses the Slack replies. false resumes them.",
+        },
       },
-      async run({ conversationId: id, title }) {
-        const result = await apiJson(
-          "PATCH",
-          `/conversations/${enc(id)}/title`,
-          { title },
-        );
-        return { title: result.title };
+      async run({ conversationId: id, ...changes }) {
+        return await apiJson("PATCH", `/conversations/${enc(id)}`, changes);
       },
     },
     {
@@ -735,7 +749,7 @@ export function createMockMcpTools({ app, origin }) {
         const id = accepted.conversationId;
         // The dashboard mock titles every new conversation from its message.
         if (title && accepted.status === "accepted") {
-          await apiJson("PATCH", `/conversations/${enc(id)}/title`, { title });
+          await apiJson("PATCH", `/conversations/${enc(id)}`, { title });
         }
         return {
           ...accepted,

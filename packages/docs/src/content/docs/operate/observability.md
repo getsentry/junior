@@ -50,7 +50,7 @@ event.name:conversation.work.failed OR event.name:conversation.work.recovery.fai
 ```
 
 ```text
-event.name:conversation.work.pending.requeued OR event.name:conversation.work.lease_expired.requeued
+event.name:conversation.work.pending.requeued OR event.name:conversation.work.lease_expired.requeued OR event.name:turn.sweep.requeued
 ```
 
 ```text

@@ -9,8 +9,8 @@ import {
   type MemoryAttachmentStorage,
 } from "@/chat/attachments/memory";
 import { bufferBody, type AttachmentWrite } from "@/chat/attachments/storage";
-import { runRetentionPurge } from "@/chat/conversations/retention";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { runRetentionPurge } from "@/conversations/retention";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { juniorAttachments, juniorConversations } from "@/db/schema";
 import {
   BASE_MS,

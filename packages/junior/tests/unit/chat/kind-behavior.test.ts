@@ -3,7 +3,7 @@ import {
   isPersonInput,
   promptModeTurnTools,
   turnBehavior,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 
 const rootTurn = {
   delivery: "location",

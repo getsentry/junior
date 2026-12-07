@@ -1,10 +1,10 @@
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { isAssistantMessage } from "@/chat/pi/transcript";
 import {
   hasAgentTurnUsage,
   type AgentTurnUsage,
   extractGenAiUsageSummary,
-} from "@/chat/usage";
+} from "@/core/usage";
 
 /**
  * Return usage discarded when a retry keeps an exact prefix of agent history.

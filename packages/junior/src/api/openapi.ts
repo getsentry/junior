@@ -29,12 +29,12 @@ interface OpenApiOperation {
     schema: unknown;
   }[];
   requestBody?: { required: boolean; content: unknown };
-  responses: Record<string, { description: string; content: unknown }>;
+  responses: Record<string, { description: string; content?: unknown }>;
 }
 
 function describeOperation(
   operation: SignedInOperation,
-  { method, path }: ApiOverrides,
+  { method, path, status }: ApiOverrides,
 ) {
   const input = jsonSchema(operation.input, "input");
   const properties = input.properties ?? {};
@@ -54,10 +54,14 @@ function describeOperation(
     description: operation.description,
     tags: [path.split("/")[2] ?? "api"],
     responses: {
-      "200": {
-        description: "The result.",
-        content: jsonContent(jsonSchema(operation.output, "output")),
-      },
+      ...(status === 204
+        ? { "204": { description: "Done." } }
+        : {
+            [status ?? 200]: {
+              description: "The result.",
+              content: jsonContent(jsonSchema(operation.output, "output")),
+            },
+          }),
       default: {
         description: "The request failed.",
         content: jsonContent({ $ref: "#/components/schemas/ApiError" }),

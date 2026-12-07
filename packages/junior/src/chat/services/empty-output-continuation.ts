@@ -1,5 +1,5 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { isContinuablePiBoundary } from "@/chat/pi/transcript";
 import { decideReply } from "@/chat/services/assistant-reply";
 import { hasCompactedConversationContext } from "@/chat/services/context-compaction-marker";

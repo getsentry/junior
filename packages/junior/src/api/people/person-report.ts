@@ -1,7 +1,7 @@
 import type { JuniorDatabase } from "@/db/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { notSpaceRoot } from "@/chat/conversations/sql/listed";
+import { notSpaceRoot } from "@/conversations/sql/listed";
 import {
   juniorConversationMetrics,
   juniorConversations,
@@ -9,8 +9,11 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import { conversationIsActiveSql } from "@/chat/conversations/sql/status";
-import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
+import {
+  conversationExecutionStatusSql,
+  conversationIsActiveSql,
+} from "@/conversations/sql/status";
+import { conversationStatusColumn } from "@/conversations/sql/stored-status";
 import type { ConversationMetric } from "@/db/schema/conversation-metrics";
 import { microUsdSql } from "@/db/micro-usd";
 import type {
@@ -323,7 +326,7 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
       destinationId: juniorDestinations.id,
       durationMs: juniorConversations.durationMs,
       email: juniorUsers.primaryEmailNormalized,
-      executionStatus: juniorConversations.executionStatus,
+      executionStatus: conversationExecutionStatusSql(juniorConversations),
       executionUpdatedAt: juniorConversations.executionUpdatedAt,
       fullName: juniorUsers.displayName,
       kind: juniorConversations.kind,

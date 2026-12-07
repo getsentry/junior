@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { createConversationRoutes } from "@/api/conversations/routes";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   acceptedConversationMessageSchema,
   conversationPendingMessagesReportSchema,
 } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
+import { createAndEnqueueConversation } from "@/conversations/web-input";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   startLocalVercelQueueServer,
@@ -37,11 +37,10 @@ function apiFor(email: string): Hono<JuniorApiEnv> {
     await next();
   });
   app.route(
-    "/api/conversations",
-    createConversationRoutes({
-      app: testApp(),
-      attachmentStorage: createMemoryAttachmentStorage(),
-      queue: createConversationWorkQueueTestAdapter(),
+    "/",
+    createJuniorApi({
+      app: { ...testApp(), attachmentStorage: createMemoryAttachmentStorage() },
+      conversationWorkQueue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );

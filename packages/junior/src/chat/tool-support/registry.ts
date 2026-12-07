@@ -12,24 +12,22 @@
  * MCP tools, the `codemode` declarations and the `searchTools` sources are
  * also built by each run, outside `createTools`.
  */
-import {
-  activateAutomationVersionOperation,
-  deleteAutomationOperation,
-  searchAutomationsOperation,
-  listAutomationVersionsOperation,
-  runAutomationNowOperation,
-} from "@/api/automations/operations";
+import { activateAutomationVersionOperation } from "@/automations/operations/activate-automation-version";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
+import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { agentOperationToolDefinition } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context-types";
-import { searchInboxItemsToolDefinition } from "@/chat/inbox-items/tools/search";
+import { searchInboxItemsToolDefinition } from "@/inbox/tools/search";
 import type { Platform } from "@sentry/junior-plugin-api";
 import type { ZodTypeAny } from "zod";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
-import { listAutomationRunsToolDefinition } from "@/chat/automations/tools/list-runs";
+import { listAutomationRunsToolDefinition } from "@/automations/tools/list-runs";
 import {
   promptModeTurnTools,
   type TurnBehavior,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { hasEventCatalogEntries } from "@/chat/events/catalog";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
@@ -63,8 +61,8 @@ import { listedToolExposure } from "@/chat/tool-exposure";
 import { listWatchesToolDefinition } from "@/chat/tools/list-watches";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { readConversationEventToolDefinition } from "@/chat/tools/read-conversation-event";
-import { updateInboxItemToolDefinition } from "@/chat/inbox-items/tools/update";
-import { askUserQuestionToolDefinition } from "@/chat/inbox-items/tools/ask-user-question";
+import { updateInboxItemToolDefinition } from "@/inbox/tools/update";
+import { askUserQuestionToolDefinition } from "@/inbox/tools/ask-user-question";
 import { archiveAgentToolDefinition } from "@/chat/tools/runtime/archive-agent";
 import { messageAgentToolDefinition } from "@/chat/tools/runtime/message-agent";
 import { noReplyToolDefinition } from "@/chat/tools/runtime/no-reply";

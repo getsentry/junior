@@ -1,7 +1,7 @@
 /**
  * Counts automated Turns in a row with no user Turn. At the limit, the
  * Turn that reached it holds the Conversation's automated input
- * (`chat/conversations/automated-turn-limit.ts`).
+ * (`conversations/automated-turn-limit.ts`).
  *
  * Counts on the Conversation only. A finished user Turn clears the count.
  */

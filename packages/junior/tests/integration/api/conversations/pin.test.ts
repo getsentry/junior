@@ -3,11 +3,11 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import {
   readConversationFeed,
   readConversationFeedFromSql,
-} from "@/api/conversations/list";
+} from "@/conversations/list";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   conversationDetailReportSchema,
@@ -174,14 +174,19 @@ describe("conversation pin API", () => {
     ).toEqual(expect.any(String));
 
     const archive = await app.request(
-      `http://localhost/api/conversations/${older}/archive`,
+      "http://localhost/api/conversations/archive",
       {
         body: JSON.stringify({
           archived: true,
-          lastSeenAt: new Date(1_000).toISOString(),
+          conversations: [
+            {
+              conversationId: older,
+              lastSeenAt: new Date(1_000).toISOString(),
+            },
+          ],
         }),
         headers: { "content-type": "application/json" },
-        method: "PATCH",
+        method: "POST",
       },
     );
     expect(archive.status).toBe(200);

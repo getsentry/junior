@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import type { WebActor } from "@/chat/actor";
 import type { AgentSteeringMessage } from "@/chat/agent/types";
 import {
@@ -8,16 +8,16 @@ import {
   withoutSavedSteeringMessages,
 } from "@/chat/agent/prompt";
 import { readMessageAttachments } from "@/chat/attachments/input";
-import { persistConversationMessages } from "@/chat/conversations/messages";
-import { instructionProvenanceFor } from "@/chat/conversations/provenance";
-import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
+import { persistConversationMessages } from "@/conversations/messages";
+import { instructionProvenanceFor } from "@/conversations/provenance";
+import { legacyWebMailboxMetadataSchema } from "@/conversations/web-mailbox";
 import { upsertConversationMessage } from "@/chat/services/conversation-memory";
 import type {
   ConversationAuthor,
   ThreadConversationState,
 } from "@/chat/state/conversation";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
-import { loadInboxItemInput } from "@/chat/inbox-items/prompt-input";
+import { loadInboxItemInput } from "@/inbox/prompt-input";
 import { webConversationMessage } from "@/chat/task-execution/mailbox-input";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";

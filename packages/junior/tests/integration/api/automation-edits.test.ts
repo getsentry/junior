@@ -1,4 +1,4 @@
-import { automationTaskText } from "@/chat/automations/task";
+import { automationTaskText } from "@/automations/task";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -7,19 +7,19 @@ import {
   automationEventCatalogSchema,
   automationListSchema,
   automationVersionListSchema,
-} from "@/api/schema/automation";
+} from "@/automations/schema";
 import {
   getEventAutomation,
   saveEventAutomation,
-} from "@/chat/event-automations/store";
+} from "@/automations/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import { automationToolContext } from "@/chat/automations/tool-access";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+} from "@/automations/schedules/tasks";
+import { automationToolContext } from "@/automations/tool-access";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import {
   getCapturedSlackApiCalls,
   queueSlackApiResponse,
@@ -60,11 +60,13 @@ describe("Automation edit API", () => {
             "test-viewer": viewer,
           },
           body: JSON.stringify({
-            kind: "recurring",
-            frequency: "weekly",
-            weekdays: ["monday"],
-            time: "09:00",
-            timezone,
+            schedule: {
+              kind: "recurring",
+              frequency: "weekly",
+              weekdays: ["monday"],
+              time: "09:00",
+              timezone,
+            },
           }),
         });
       const result = await preview("Europe/Vienna");
@@ -93,7 +95,9 @@ describe("Automation edit API", () => {
       ).request("/api/automations/event-catalog");
       expect(catalog.status).toBe(200);
       // The dashboard parses the JSON body with this same schema.
-      const choices = automationEventCatalogSchema.parse(await catalog.json());
+      const choices = automationEventCatalogSchema.parse(
+        await catalog.json(),
+      ).namespaces;
       // One entry for each namespace, with the reach of each event once.
       const github = choices.find((choice) => choice.namespace === "github");
       expect(github?.events["issue.closed"]).toEqual({
@@ -507,9 +511,9 @@ describe("Automation edit API", () => {
           task: { kind: "instruction", instruction: " " },
         });
         expect(invalid.status).toBe(400);
-        expect(await invalid.json()).toMatchObject({
-          code: "invalid_edit",
-          fields: { "task.instruction": expect.any(Array) },
+        expect(await invalid.json()).toEqual({
+          error:
+            "Invalid request body. task.instruction: Write at least one word.",
         });
         // Dashboard edits get the same task text rules as the tools.
         const unrunnable = await patch({

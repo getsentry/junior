@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { getWebAuthorization } from "@/chat/conversations/web-authorization";
+import { getWebAuthorization } from "@/conversations/web-authorization";
 import { stopTurns } from "@/core/turn/schedule";
 import { GET as oauthCallback } from "@/handlers/oauth-callback";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
@@ -387,8 +387,8 @@ describe("the sign-in callback of a core Turn", () => {
         state: "completed",
       });
     }
-    // Each wait sends one wake at its end: only the Slack Turn waited.
-    expect(harness.queue.pending().filter(({ due }) => !due)).toHaveLength(1);
+    // A sign-in wait has no end, so it leaves no wake.
+    expect(harness.queue.pending().filter(({ due }) => !due)).toHaveLength(0);
     await expect(
       authorizationEvents("authorization_completed"),
     ).resolves.toEqual(

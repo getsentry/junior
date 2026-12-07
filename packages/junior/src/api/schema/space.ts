@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { conversationReportStatusSchema } from "./conversation-status";
+import { conversationReportStatusSchema } from "@/conversations/schema/status";
 
 /** The longest Space name, so a form can stop at it. */
 export const SPACE_NAME_MAX_CHARS = 80;
@@ -25,9 +25,10 @@ const spaceInstructionsSchema = z
 /** Who can read a Space. Only members read a private Space. */
 export const spaceVisibilitySchema = z.enum(["public", "private"]);
 
-export const spaceParamsSchema = z
-  .object({ spaceId: z.string().uuid() })
-  .strict();
+/** The `:spaceId` route param, which an operation input extends. */
+export const spaceIdFields = { spaceId: z.string().uuid() };
+
+export const spaceParamsSchema = z.object(spaceIdFields).strict();
 
 export const spaceListQuerySchema = z
   .object({

@@ -2,7 +2,7 @@
 // reply notice in their Inbox that holds the latest reply.
 import webPush from "web-push";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { inboxItemListSchema } from "@/api/schema/inbox-item";
+import { inboxItemListSchema } from "@/inbox/schema";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;

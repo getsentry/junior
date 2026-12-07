@@ -6,8 +6,8 @@
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { AppContext } from "@/app/context-types";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
-import type { PiMessage } from "@/chat/pi/messages";
-import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
+import type { PiMessage } from "@/core/model/pi-messages";
+import type { ConversationMessageProvenance } from "@/conversations/provenance";
 import {
   CooperativeTurnYieldError,
   TurnInputCommitLostError,
@@ -29,7 +29,7 @@ import {
   hasAgentTurnUsage,
   type AgentTurnUsage,
   extractGenAiUsageSummary,
-} from "@/chat/usage";
+} from "@/core/usage";
 import { logWarn } from "@/chat/logging";
 import {
   isAssistantMessage,
@@ -44,7 +44,7 @@ import {
   isTurnExecutionLimitExceededError,
 } from "@/chat/services/turn-limit";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import type { TurnStart } from "@/chat/conversations/turn-lifecycle";
+import type { TurnStart } from "@/conversations/turn-lifecycle";
 import { isTurnMessage } from "@/chat/task-execution/turn-membership";
 
 interface ResumeStateArgs {

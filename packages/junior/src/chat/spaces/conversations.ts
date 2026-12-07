@@ -6,18 +6,18 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray, isNull, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { ownLocalDestination } from "@/chat/conversations/destination";
-import type { Location } from "@/chat/conversations/location";
-import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
+import { ownLocalDestination } from "@/conversations/destination";
+import type { Location } from "@/conversations/location";
+import { nextDetailVersion } from "@/conversations/sql/detail-version";
 import {
   destinationUpsertFromDestination,
   upsertDestination,
-} from "@/chat/conversations/sql/destination-upsert";
-import { withConversationMutationLock } from "@/chat/conversations/sql/store";
+} from "@/conversations/sql/destination-upsert";
+import { withConversationMutationLock } from "@/conversations/sql/store";
 import {
   conversationSubtree,
   conversationSubtreeColumns,
-} from "@/chat/conversations/sql/subtree";
+} from "@/conversations/sql/subtree";
 import { isSpaceRoot, rootSpaceIdSql } from "@/chat/spaces/tree-space";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations } from "@/db/schema";

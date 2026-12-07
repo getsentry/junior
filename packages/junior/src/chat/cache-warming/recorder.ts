@@ -4,13 +4,7 @@
  * Turn ends. `warmup.ts` owns the idle period and its warmups.
  */
 import type { AppContext } from "@/app/context-types";
-import type {
-  Api,
-  AssistantMessage,
-  Context,
-  Model,
-  SimpleStreamOptions,
-} from "@earendil-works/pi-ai/compat";
+import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { logWarn } from "@/chat/logging";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
@@ -27,16 +21,10 @@ import {
 /** Records the model calls of one agent run and schedules cache warmups. */
 export interface CacheWarmingRecorder {
   /**
-   * Record the start of one model request. Return its options with the cache
-   * retention that warming assumes while warming is on, for the request to
-   * send.
+   * Wrap the stream function so the recorder sees each model request. The
+   * wrapper also sets the cache retention that warming assumes while warming
+   * is on.
    */
-  start(
-    model: Model<Api>,
-    context: Context,
-    options?: SimpleStreamOptions,
-  ): SimpleStreamOptions | undefined;
-  /** Wrap the stream function so `start` sees each model request. */
   wrap(base: AgentRequestStreamFn): AgentRequestStreamFn;
   /** Record the finished assistant message of the last model request. */
   record(message: AssistantMessage): Promise<void>;
@@ -86,30 +74,31 @@ export function createCacheWarmingRecorder(
   let idleEnded = false;
   let warmupsStopped: Promise<void> | undefined;
   const toolWait = createToolWaitWarmer(app, conversationId);
-  const start: CacheWarmingRecorder["start"] = (model, context, options) => {
-    if (!warmupsStopped && app.config.cacheWarmingEnabled) {
-      warmupsStopped = stopIdleWarmups(app, conversationId);
-    }
-    // The tools returned, so this request reads the cache.
-    toolWait.stop();
-    // With warming off, Pi's own retention applies.
-    const cacheRetention =
-      options?.cacheRetention ??
-      (app.config.cacheWarmingEnabled ? CACHE_RETENTION : undefined);
-    lastRequest = {
-      model,
-      // Copy the list, so later changes to the run do not change it.
-      context: { ...context, messages: [...context.messages] },
-      ...(options?.reasoning ? { reasoning: options.reasoning } : undefined),
-      ...(cacheRetention ? { cacheRetention } : undefined),
-      startedAtMs: Date.now(),
-    };
-    return cacheRetention ? { ...options, cacheRetention } : options;
-  };
   return {
-    start,
-    wrap: (base) => (model, context, options) =>
-      base(model, context, start(model, context, options)),
+    wrap: (base) => (model, context, options) => {
+      if (!warmupsStopped && app.config.cacheWarmingEnabled) {
+        warmupsStopped = stopIdleWarmups(app, conversationId);
+      }
+      // The tools returned, so this request reads the cache.
+      toolWait.stop();
+      // With warming off, Pi's own retention applies.
+      const cacheRetention =
+        options?.cacheRetention ??
+        (app.config.cacheWarmingEnabled ? CACHE_RETENTION : undefined);
+      lastRequest = {
+        model,
+        // Copy the list, so later changes to the run do not change it.
+        context: { ...context, messages: [...context.messages] },
+        ...(options?.reasoning ? { reasoning: options.reasoning } : undefined),
+        ...(cacheRetention ? { cacheRetention } : undefined),
+        startedAtMs: Date.now(),
+      };
+      return base(
+        model,
+        context,
+        cacheRetention ? { ...options, cacheRetention } : options,
+      );
+    },
     record: async (message) => {
       const request = lastRequest;
       lastRequest = undefined;

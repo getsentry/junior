@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { claimDueScheduledRun } from "@/chat/scheduled-automations/runs";
+import { claimDueScheduledRun } from "@/automations/schedules/runs";
 import {
   readScheduledAutomation as readTask,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+} from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { upsertIdentity } from "@/chat/identities/sql";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { deferred } from "../fixtures/conversation-work";

@@ -6,10 +6,10 @@ import {
   readNoReply,
   type NoReply,
 } from "@/chat/no-reply";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { createAssistantProviderError } from "@/chat/services/provider-error";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import type { AgentTurnUsage } from "@/chat/usage";
+import type { AgentTurnUsage } from "@/core/usage";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import {
   extractAssistantText,
@@ -98,7 +98,8 @@ export interface TurnResultInput {
 
 type CutOffStopReason = "length" | "aborted";
 
-const CUT_OFF_ERRORS = {
+/** The failure text of final text that a stop reason cut off. */
+export const CUT_OFF_ERRORS = {
   length: "The final text was cut off at the model's output length limit.",
   aborted: "The final text was cut off when the model request was aborted.",
 } as const satisfies Record<CutOffStopReason, string>;

@@ -8,8 +8,8 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { linkAutomationRunConversation } from "@/chat/automations/execution-stats";
-import type { ConversationStore } from "@/chat/conversations/store";
+import { linkAutomationRunConversation } from "@/automations/execution-stats";
+import type { ConversationStore } from "@/conversations/store";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { logWarn } from "@/chat/logging";

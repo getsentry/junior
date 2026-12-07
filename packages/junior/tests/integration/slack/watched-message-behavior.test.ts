@@ -12,7 +12,7 @@ import {
   type TestThread,
   toPostedText,
 } from "../../fixtures/slack-harness";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { createWatch, listWatches } from "@/chat/events/store";
 import {

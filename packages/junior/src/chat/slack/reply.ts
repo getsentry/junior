@@ -4,10 +4,10 @@
  * Owns chunking, conversation footer attachment, and outbound posting.
  */
 import type { AppContext } from "@/app/context-types";
-import type { MessageCard } from "@/chat/conversations/cards";
+import type { MessageCard } from "@/conversations/cards";
 import { renderSlackCard, type SlackCard } from "./cards";
 import type { ReplyAttribution, Source } from "@sentry/junior-plugin-api";
-import type { Location } from "@/chat/conversations/location";
+import type { Location } from "@/conversations/location";
 import {
   buildSlackReplyBlocks,
   buildSlackReplyFooter,

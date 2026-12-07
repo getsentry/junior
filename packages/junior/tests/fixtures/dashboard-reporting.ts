@@ -2,10 +2,10 @@ import { type AppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
-import { encodeEventPayload } from "@/chat/conversations/sql/history";
+import { encodeEventPayload } from "@/conversations/sql/history";
 import { historyItemFromPiMessage } from "@/core/history/items";
-import type { PiMessage } from "@/chat/pi/messages";
-import { readConversationDetail } from "@/api/conversations/detail";
+import type { PiMessage } from "@/core/model/pi-messages";
+import { readConversationDetail } from "@/conversations/detail";
 import { slackIdFromText } from "./slack/factories/ids";
 
 /** Build a history replacement entry from a pi message. */

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ConversationDetailReport } from "@sentry/junior/api/schema";
-import { conversationDeliveryResponseSchema } from "@sentry/junior/api/schema";
+import { updateConversationResponseSchema } from "@sentry/junior/api/schema";
 
 import { patch } from "../http";
 import { withoutVersion } from "../revalidation";
@@ -20,17 +20,17 @@ export function useConversationDelivery(
     onError: () => options?.onError?.(),
     mutationFn: (paused: boolean) =>
       patch(
-        conversationDeliveryResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/delivery`,
-        { paused },
+        updateConversationResponseSchema,
+        `/api/conversations/${encodeURIComponent(conversationId)}`,
+        { deliveryPaused: paused },
       ),
-    onSuccess: (result) => {
+    onSuccess: (result, paused) => {
       queryClient.setQueryData<
         ConversationDetailReport & { detailEtag?: string }
       >(detailQueryKey, (detail) =>
         detail
           ? withoutVersion(
-              { ...detail, deliveryPaused: result.paused },
+              { ...detail, deliveryPaused: result.deliveryPaused ?? paused },
               "detailEtag",
             )
           : detail,

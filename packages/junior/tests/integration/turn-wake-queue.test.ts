@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { engineQueue } from "@/core/engine-context";
 import * as z from "zod";
 import {
   afterAll,
@@ -14,12 +15,12 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import {
-  createQueueProvider,
-  type QueueConsumer,
-  type QueueMessageMetadata,
-} from "@/chat/queue/provider";
-import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
+import { createQueueProvider } from "@/chat/queue/provider";
+import type {
+  QueueConsumer,
+  QueueMessageMetadata,
+} from "@/core/queue-provider";
+import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/core/queue-sign";
 import * as Sentry from "@/chat/sentry";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createWakeConsumer, publishWake } from "@/core/turn/wake";
@@ -105,7 +106,7 @@ afterEach(async () => {
 // The queue and lease parts of the engine context. The consumer only records
 // its runs, so it needs no database.
 const queueConfig = loadConfig({ env: process.env });
-const queue = createQueueProvider(queueConfig);
+const queue = engineQueue(createQueueProvider(queueConfig), TURN_WAKE_TOPIC);
 const engineCtx = {
   queue,
   queueSecret: queueConfig.secrets.juniorSecret,

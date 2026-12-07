@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   purgeConversation,
   runRetentionPurge,
-} from "@/chat/conversations/retention";
-import { storeConversationEmbedding } from "@/chat/conversations/embedding";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+} from "@/conversations/retention";
+import { storeConversationEmbedding } from "@/conversations/embedding";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import {
   purgeConversationTree,
   selectExpiredRoots,
-} from "@/chat/conversations/sql/purge";
+} from "@/conversations/sql/purge";
 import {
   juniorConversationEvents,
   juniorConversationEmbeddings,
@@ -40,19 +40,19 @@ import {
   dismissOpenInboxItems,
   getInboxItem,
   insertInboxItem,
-} from "@/chat/inbox-items/store";
+} from "@/inbox/store";
 import {
   snoozeInboxItems,
   snoozeTimerTrigger,
   unsnoozeInboxRow,
-} from "@/chat/inbox-snoozes/store";
+} from "@/inbox/snoozes/store";
 import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
   useDatabase,
 } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";
-import { automationDestinationId } from "@/chat/automations/destination-id";
+import { automationDestinationId } from "@/automations/destination-id";
 
 useDatabase();
 

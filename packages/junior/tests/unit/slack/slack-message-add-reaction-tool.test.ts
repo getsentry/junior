@@ -37,7 +37,7 @@ function createState() {
   return {
     getOperationResult: <T>(key: string): T | undefined =>
       cache.get(key) as T | undefined,
-    setOperationResult: (key: string, value: unknown): void => {
+    setOperationResult: async (key: string, value: unknown): Promise<void> => {
       cache.set(key, value);
     },
   };

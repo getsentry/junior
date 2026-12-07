@@ -4,10 +4,10 @@
 // with the token.
 import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { mapBounded } from "@/chat/fan-out";
-import type { AuthorizationKind } from "@/chat/conversations/history";
-import { recordAuthorizationCompleted } from "@/chat/conversations/projection";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { mapBounded } from "@/core/fan-out";
+import type { AuthorizationKind } from "@/conversations/history";
+import { recordAuthorizationCompleted } from "@/conversations/projection";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import type { CoreTurnLink } from "@/chat/oauth-flow";
 import { clearWait } from "@/core/turn/wait";
 import { juniorTurns } from "@/db/schema";

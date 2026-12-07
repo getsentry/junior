@@ -7,13 +7,13 @@ import {
   conversationFeedSchema,
   conversationInviteResponseSchema,
   userSearchReportSchema,
-  setConversationSpaceResponseSchema,
+  updateConversationResponseSchema,
   spaceListSchema,
   spaceConfigurationSchema,
   spaceSchema,
   versionsSchema,
 } from "@/api/schema";
-import { canReadConversation } from "@/api/conversations/access";
+import { canReadConversation } from "@/conversations/access";
 import { maybeExecuteJrRpcCustomCommand } from "@/chat/capabilities/jr-rpc-command";
 import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
 import { createLocationConfigurationService } from "@/chat/configuration/service";
@@ -78,8 +78,8 @@ async function moveTo(
 ): Promise<Response> {
   return await request(
     app,
-    "PUT",
-    `/conversations/${encodeURIComponent(conversationId)}/space`,
+    "PATCH",
+    `/conversations/${encodeURIComponent(conversationId)}`,
     { spaceId },
   );
 }
@@ -386,16 +386,16 @@ describe("Spaces API", () => {
     // Moving takes membership of both Spaces.
     expect((await moveTo(bo, oneOff, space.id)).status).toBe(404);
     const moved = await moveTo(ana, oneOff, space.id);
-    expect(
-      setConversationSpaceResponseSchema.parse(await moved.json()),
-    ).toEqual({ space: { id: space.id, name: "Ledger" } });
+    expect(updateConversationResponseSchema.parse(await moved.json())).toEqual({
+      space: { id: space.id, name: "Ledger" },
+    });
     expect(
       (await spaceFeed(ana, space.id)).map((row) => row.conversationId).sort(),
     ).toEqual([inSpace, oneOff].sort());
     expect((await leave(ana, await leadOf(ana, other.id))).status).toBe(200);
     expect((await moveTo(ana, oneOff, other.id)).status).toBe(403);
     expect(
-      setConversationSpaceResponseSchema.parse(
+      updateConversationResponseSchema.parse(
         await (await moveTo(ana, oneOff, null)).json(),
       ),
     ).toEqual({ space: null });

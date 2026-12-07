@@ -4,8 +4,8 @@
  * the Turn's outcome.
  */
 import type { AppContext } from "@/app/context-types";
-import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
-import type { TurnBehavior } from "@/chat/conversations/kind-behavior";
+import { CONVERSATION_METADATA_TASK } from "@/conversations/metadata/task";
+import type { TurnBehavior } from "@/conversations/kind-behavior";
 import { logException } from "@/chat/logging";
 import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
 import {

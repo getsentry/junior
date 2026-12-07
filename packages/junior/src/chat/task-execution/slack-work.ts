@@ -47,9 +47,11 @@ import {
   bindMessageAuthorIdentityId,
   ensureSlackMessageActorIdentity,
   getMessageAuthorIdentityId,
+  isMessageAuthorTrusted,
+  markMessageAuthorTrusted,
 } from "@/chat/services/message-actor-identity";
-import type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
-import { bindMessageInboxItemChange } from "@/chat/inbox-items/message-change";
+import type { InboxItemChangeRecord } from "@/inbox/change-record";
+import { bindMessageInboxItemChange } from "@/inbox/message-change";
 import { lookupSlackUser } from "@/chat/slack/user";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -65,7 +67,7 @@ import {
 } from "@/chat/task-execution/attempt-selection";
 import type { TurnRecord } from "@/chat/task-execution/checkpoint";
 import { supersedeTurnForInput } from "@/chat/task-execution/supersede-turns";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import {
   parseSlackMetadata,
   serializedThreadSchema,
@@ -213,6 +215,9 @@ function restoreMessage(
   );
   rehydrateAttachmentFetchers(app, message);
   bindMessageAuthorIdentityId(message, args.record.input.authorIdentityId);
+  if (metadata.authorTrusted) {
+    markMessageAuthorTrusted(message);
+  }
   bindMessageInboxItemChange(message, args.record.input.reviewItemChange);
   return message;
 }
@@ -592,6 +597,9 @@ export function buildSlackInboundMessage(
         ? { reviewItemChange: args.reviewItemChange }
         : undefined),
       metadata: {
+        ...(isMessageAuthorTrusted(args.message)
+          ? { authorTrusted: true as const }
+          : undefined),
         platform: "slack",
         route: args.route,
         installation: args.installation,

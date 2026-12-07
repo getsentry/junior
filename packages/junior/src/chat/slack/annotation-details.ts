@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackEvent } from "@slack/types";
-import { annotationCard } from "@/chat/conversations/cards";
+import { annotationCard } from "@/conversations/cards";
 import * as z from "zod";
 import { eq } from "drizzle-orm";
-import { readConversationAccessFromSql } from "@/api/conversations/access";
+import { readConversationAccessFromSql } from "@/conversations/access";
 import { readLiveAnnotations } from "@/api/objects/live-annotations";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { readActorIdentity } from "@/chat/plugins/viewer";

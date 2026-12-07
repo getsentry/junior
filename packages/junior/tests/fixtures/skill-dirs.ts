@@ -65,13 +65,29 @@ export async function installTestSkills(
 
 /**
  * App paths whose only skill directory holds `skills`, besides the built-in
- * ones. The directory is removed when the test ends.
+ * ones, and whose home holds `referenceFiles`, by file name. The
+ * directories are removed when the test ends.
  */
-export async function testSkillPaths(
-  skills: TestSkill[],
-): Promise<JuniorAppPaths> {
+export async function testAppPaths({
+  skills = [],
+  referenceFiles = {},
+}: {
+  skills?: TestSkill[] | undefined;
+  referenceFiles?: Record<string, string> | undefined;
+}): Promise<JuniorAppPaths> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "junior-test-skills-"));
   onTestFinished(() => fs.rm(root, { recursive: true, force: true }));
   for (const skill of skills) await writeTestSkill(root, skill);
-  return { ...resolveAppContentPaths(process.cwd()), skillRoots: [root] };
+  const paths = {
+    ...resolveAppContentPaths(process.cwd()),
+    skillRoots: [root],
+  };
+  const files = Object.entries(referenceFiles);
+  if (files.length === 0) return paths;
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "junior-test-home-"));
+  onTestFinished(() => fs.rm(home, { recursive: true, force: true }));
+  for (const [name, text] of files) {
+    await fs.writeFile(path.join(home, name), text);
+  }
+  return { ...paths, home };
 }

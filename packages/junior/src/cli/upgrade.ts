@@ -4,11 +4,11 @@
  * It applies core and enabled-plugin Drizzle migrations through one owned
  * executor; legacy state conversion belongs to the required bridge release.
  */
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import {
   buildInboxItemHeads,
   emptyInboxItemHeads,
-} from "@/chat/inbox-items/subject-heads";
+} from "@/inbox/subject-heads";
 import { resolveAppPaths } from "@/chat/discovery";
 import { createJiti } from "jiti";
 import { loadAppPluginSet } from "@/plugin-module";

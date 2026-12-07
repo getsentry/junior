@@ -8,7 +8,7 @@ import {
 } from "./slack-passive-route";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import { SlackEventPersistenceError } from "./slack-event-persistence-error";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import {
   normalizeIncomingSlackThreadId,
   withNormalizedThreadId,

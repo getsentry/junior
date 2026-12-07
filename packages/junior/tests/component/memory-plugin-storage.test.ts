@@ -1,4 +1,4 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import path from "node:path";
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -8,13 +8,13 @@ import { defineJuniorPlugins } from "@/plugins";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import { readConversationAuxiliaryCostsFromSql } from "@/api/conversations/auxiliary-costs";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { readConversationAuxiliaryCostsFromSql } from "@/conversations/auxiliary-costs";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import {
   createConversationId,
   recordWebConversationActivity,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import { readPluginUserPage } from "@/chat/plugins/user-pages";
 import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";

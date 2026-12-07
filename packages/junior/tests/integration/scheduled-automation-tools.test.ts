@@ -1,34 +1,32 @@
 import type { AppContext } from "@/app/context";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { createAutomationTool } from "@/chat/automations/tools/create";
+import { turnBehavior } from "@/conversations/kind-behavior";
+import { createAutomationTool } from "@/automations/tools/create";
 import type { EventCatalog } from "@/chat/events/catalog";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import {
-  deleteAutomationOperation,
-  runAutomationNowOperation,
-  searchAutomationsOperation,
-} from "@/api/automations/operations";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   automationToolContext,
   type AutomationToolContext,
-} from "@/chat/automations/tool-access";
+} from "@/automations/tool-access";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
   claimDueScheduledRun,
   markScheduledRunFailed,
-} from "@/chat/scheduled-automations/runs";
+} from "@/automations/schedules/runs";
 import {
   listScheduledAutomations as listStoredTasks,
   listScheduledAutomationsForTeam as listStoredTasksForTeam,
   readScheduledAutomation as readStoredTask,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+} from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolExecuteOptions } from "@/chat/tool-support/definition";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";
@@ -2508,6 +2506,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           resolveActorIdentity,
           workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
         },
+        { toolState: createToolState() },
       );
 
       expect(tools).toHaveProperty("createAutomation");
@@ -2613,6 +2612,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
             channelId: "C123",
           },
         },
+        { toolState: createToolState() },
       );
       expect(located["createAutomation"]?.disabledReason).toBeUndefined();
       const created = await executeRegisteredTool<{
@@ -2650,6 +2650,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           ...webTurn(conversationId, "private"),
           destination: { platform: "local", conversationId },
         },
+        { toolState: createToolState() },
       );
       await expect(
         executeRegisteredTool(unlocated["searchAutomations"]!, {
@@ -2778,6 +2779,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           resolveActorIdentity,
           workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
         },
+        { toolState: createToolState() },
       );
 
       await expect(

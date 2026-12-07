@@ -46,11 +46,12 @@ describe("markConversationRead MCP tool", () => {
     expect(older.structuredContent).toEqual(all.structuredContent);
   });
 
-  it("reports another person's Conversation as not found", async () => {
+  it("reports another person's private Conversation as not found", async () => {
     await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
+      visibility: "private",
     });
     const call = await connectMcpTools();
 

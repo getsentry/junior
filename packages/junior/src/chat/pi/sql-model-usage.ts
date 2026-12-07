@@ -3,13 +3,13 @@ import type { AppContext } from "@/app/context-types";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import { legacyNotInheritedByForkChild } from "@/chat/child-agents/fork-history";
-import { legacyNotCopiedByFork } from "@/chat/conversations/fork";
+import { legacyNotCopiedByFork } from "@/conversations/fork";
 import {
   readSubtreeEventWatermarks,
   seqRangeJoin,
   type SeqRange,
-} from "@/chat/conversations/sql/event-watermarks";
-import type { ConversationSubtreeMembers } from "@/chat/conversations/sql/subtree";
+} from "@/conversations/sql/event-watermarks";
+import type { ConversationSubtreeMembers } from "@/conversations/sql/subtree";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { getStateValues, setStateValues } from "@/chat/state/adapter";
 import { juniorConversationEvents } from "@/db/schema";
@@ -18,7 +18,7 @@ import {
   hasAgentTurnUsage,
   type AgentTurnCost,
   type AgentTurnUsage,
-} from "@/chat/usage";
+} from "@/core/usage";
 
 // Read the payload fields once per row. Each `payload->...` detoasts the whole
 // payload again, an assistant payload holds the full reply content, and this

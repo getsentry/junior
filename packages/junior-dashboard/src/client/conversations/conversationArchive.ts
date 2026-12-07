@@ -10,12 +10,12 @@ import type {
   ConversationFeedItem,
   ConversationSummaryReport,
 } from "@sentry/junior/api/schema";
-import { archiveConversationResponseSchema } from "@sentry/junior/api/schema";
+import { archiveConversationsResponseSchema } from "@sentry/junior/api/schema";
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import { buildConversations } from "../format";
-import { patch } from "../http";
+import { post } from "../http";
 import { withoutVersion } from "../revalidation";
 import { invalidateMemberSpaces } from "../spaces/queries";
 import type { Conversation } from "../types";
@@ -262,12 +262,25 @@ export function archiveConversationMutationOptions(
     // The dashboard archives a Conversation with its children, and restores
     // the children archived with it. A child page confirms first. A root
     // archive hid its tree before, so it needs no confirm.
-    mutationFn: (args: ArchiveConversationVariables) =>
-      patch(
-        archiveConversationResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/archive`,
-        { ...args, applyToChildren: true },
-      ),
+    mutationFn: async ({
+      archived,
+      lastSeenAt,
+    }: ArchiveConversationVariables) => {
+      const { conversations } = await post(
+        archiveConversationsResponseSchema,
+        "/api/conversations/archive",
+        {
+          applyToChildren: true,
+          archived,
+          conversations: [{ conversationId, lastSeenAt }],
+        },
+      );
+      return {
+        archivedAt:
+          conversations.find((row) => row.conversationId === conversationId)
+            ?.archivedAt ?? null,
+      };
+    },
     onMutate: async (args) => {
       const conversationQueries = { queryKey: ["dashboard", "conversations"] };
       const detailQueryKey = conversationDetailQueryKey(conversationId);

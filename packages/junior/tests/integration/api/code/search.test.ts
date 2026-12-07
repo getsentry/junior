@@ -196,7 +196,7 @@ describe("code change search API", () => {
     const bad = await request(" ");
     expect(bad.status).toBe(400);
     expect(apiErrorSchema.parse(await bad.json()).error).toBe(
-      "Invalid search query. q: Too small: expected string to have >=1 characters.",
+      "Invalid request parameters. q: Too small: expected string to have >=1 characters.",
     );
   });
 });

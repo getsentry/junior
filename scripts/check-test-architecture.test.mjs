@@ -542,10 +542,7 @@ test("rejects a new kind branch outside kind-behavior.ts", () => {
     checkAgentTestArchitecture(
       [
         source("packages/junior/src/chat/new.ts", branch),
-        source(
-          "packages/junior/src/chat/conversations/kind-behavior.ts",
-          branch,
-        ),
+        source("packages/junior/src/conversations/kind-behavior.ts", branch),
         source(
           "packages/junior/src/chat/old.ts",
           "run.dispatch?.declaresResult",

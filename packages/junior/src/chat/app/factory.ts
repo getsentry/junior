@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
   createSlackTurnRuntime,
@@ -26,12 +25,9 @@ import { buildDeterministicTurnId } from "@/chat/runtime/turn";
 import { recordSkippedConversationMessage } from "@/chat/runtime/conversation-message";
 import { markConversationMessage } from "@/chat/services/conversation-memory";
 import { cancelSubscriptions as cancelWatches } from "@/chat/events/store";
-import { recordSubscribedReplyRoute } from "@/chat/conversations/projection";
+import { recordSubscribedReplyRoute } from "@/conversations/projection";
 import { createSlackDispatchTurnRunner } from "@/chat/slack/dispatch-turn";
-import {
-  ensureSlackMessageActorIdentity,
-  getMessageActorIdentity,
-} from "@/chat/services/message-actor-identity";
+import { ensureSlackThreadMessageActors } from "@/chat/services/message-actor-identity";
 import { lookupSlackUser } from "@/chat/slack/user";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import type { PausedTurns } from "@/chat/task-execution/turn-wake";
@@ -68,22 +64,10 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       if (destination.platform !== "slack") {
         throw new Error("Slack turn backfill requires a Slack destination");
       }
-      await mapBounded(
-        messages.filter((message) => {
-          const actor = getMessageActorIdentity(message);
-          return (
-            !message.author.isMe &&
-            Boolean(actor?.userId) &&
-            !actor?.fullName &&
-            !actor?.userName
-          );
-        }),
-        (message) =>
-          ensureSlackMessageActorIdentity(
-            message,
-            destination.teamId,
-            (teamId, userId) => lookupSlackUser(options.app, teamId, userId),
-          ),
+      await ensureSlackThreadMessageActors(
+        messages,
+        destination.teamId,
+        (teamId, userId) => lookupSlackUser(options.app, teamId, userId),
       );
     },
     bot,

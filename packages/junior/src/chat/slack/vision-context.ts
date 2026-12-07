@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import pLimit from "p-limit";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
-import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
+import { FAN_OUT_CONCURRENCY } from "@/core/fan-out";
 import { getSlackFileId } from "./attachments";
 import type { Attachment } from "chat";
 import type { BotConfig } from "@/chat/config";

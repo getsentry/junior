@@ -4,7 +4,7 @@ import {
   type TextContent,
   type Tool,
 } from "@earendil-works/pi-ai";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { readImageDimensions } from "@/chat/services/image-dimensions";
 
 // Provider usage is measured. Every other size is counted here, so Junior has

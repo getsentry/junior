@@ -2,14 +2,14 @@ import {
   claimDueScheduledRun,
   advanceScheduledAutomationAfterRun,
   markScheduledRunFailed,
-} from "@/chat/scheduled-automations/runs";
+} from "@/automations/schedules/runs";
 import { describe, expect, test } from "vitest";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+} from "@/automations/schedules/tasks";
+import { recordAutomationExecution } from "@/automations/execution-stats";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
 import { setupAutomationEditApi as setup } from "../../fixtures/automation-edit-api";
 import { useAppContext } from "../../fixtures/app-context";
 

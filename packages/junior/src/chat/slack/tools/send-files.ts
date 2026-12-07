@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
+import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
 import { uploadFilesToConversation } from "@/chat/slack/outbound";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

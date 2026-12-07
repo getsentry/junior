@@ -1,15 +1,13 @@
-import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
-import {
-  activateAutomationVersionOperation,
-  deleteAutomationOperation,
-  searchAutomationsOperation,
-  listAutomationVersionsOperation,
-  runAutomationNowOperation,
-} from "@/api/automations/operations";
+import { createSearchInboxItemsTool } from "@/inbox/tools/search";
+import { activateAutomationVersionOperation } from "@/automations/operations/activate-automation-version";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
+import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
-import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
-import { createConversationEmbedder } from "@/chat/conversations/embedding";
+import { isEventEmbeddingsEnabled } from "@/conversations/event-embedding-config";
+import { createConversationEmbedder } from "@/conversations/embedding";
 import { listedToolExposure } from "@/chat/tool-exposure";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
@@ -35,8 +33,8 @@ import { createArchiveAgentTool } from "@/chat/tools/runtime/archive-agent";
 import { createReplyTool } from "@/chat/tools/runtime/reply";
 import { createNoReplyTool } from "@/chat/tools/runtime/no-reply";
 import { createReportBlockedTool } from "@/chat/tools/runtime/report-blocked";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
@@ -75,7 +73,7 @@ import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
 import { createSetConversationSpaceRootTool } from "@/chat/tools/set-conversation-space-root";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
-import type { TurnBehavior } from "@/chat/conversations/kind-behavior";
+import type { TurnBehavior } from "@/conversations/kind-behavior";
 import type {
   AnyToolDefinition,
   ToolRegistry,
@@ -91,10 +89,10 @@ import {
   automationToolContext,
   automationToolsDisabledReason,
   type AutomationToolContext,
-} from "@/chat/automations/tool-access";
-import { createAutomationTool } from "@/chat/automations/tools/create";
-import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
+} from "@/automations/tool-access";
+import { createAutomationTool } from "@/automations/tools/create";
+import { createListAutomationRunsTool } from "@/automations/tools/list-runs";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { createListWatchesTool } from "@/chat/tools/list-watches";
 import { createSearchEventTypesTool } from "@/chat/tools/search-event-types";
@@ -124,12 +122,13 @@ import { createListWorkspacesTool } from "@/chat/workspaces/tools/list";
 import { createSwitchWorkspaceTool } from "@/chat/workspaces/tools/switch";
 import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
 
-function createToolState(): ToolState {
+/** Keeps a Turn's operation results in memory, for main's single run. */
+export function createToolState(): ToolState {
   const operationResultCache = new Map<string, unknown>();
   return {
     getOperationResult: <T>(operationKey: string): T | undefined =>
       operationResultCache.get(operationKey) as T | undefined,
-    setOperationResult: (operationKey: string, result: unknown) => {
+    setOperationResult: async (operationKey: string, result: unknown) => {
       operationResultCache.set(operationKey, result);
     },
   };
@@ -145,6 +144,8 @@ export interface CreateToolsOptions {
    */
   automationSkills?: readonly SkillMetadata[];
   pluginSandbox?: PluginSandbox;
+  /** The Turn's operation results, which its tools read and add to. */
+  toolState: ToolState;
 }
 
 type ModelCost = { conversationId: string; turnId?: string };
@@ -768,7 +769,7 @@ export function createTools(
   availableSkills: SkillMetadata[],
   hooks: ToolHooks = {},
   context: ToolRuntimeContext,
-  options: CreateToolsOptions = {},
+  options: CreateToolsOptions,
 ) {
   const slack = getSlackToolContext(context);
   const listedTools = context.listedTools ?? context.turnTools;
@@ -778,7 +779,7 @@ export function createTools(
     context,
     listedTools,
     options,
-    state: createToolState(),
+    state: options.toolState,
     slack,
     catalog: buildEventCatalog(context.app),
     modelCost: {

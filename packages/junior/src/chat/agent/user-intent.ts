@@ -5,7 +5,7 @@ import type { Actor } from "@/chat/actor";
 import {
   sameActorIdentity,
   type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 import { readParentAgentTask } from "@/chat/input-tags";
 
 /**

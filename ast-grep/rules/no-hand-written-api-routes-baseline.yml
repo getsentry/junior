@@ -1,0 +1,50 @@
+# Every REST route is an operation, so REST, MCP, and the agent share one
+# definition. `createJuniorApi` serves the operations registry in one loop.
+#
+# This rule finds a route that a Hono router registers by hand. `ignores`
+# lists the files that keep hand-written routes today, and
+# `metadata.baseline` gives the number that each file may keep. They are
+# routes that an operation cannot express: binary bodies, 304 responses,
+# OAuth redirects, cached reports, and API metadata.
+id: no-hand-written-api-routes
+language: TypeScript
+severity: error
+message: "Serve a REST route from an operation: add a defineOperation in the feature's operations/ directory and list it in the operations registry. Hand-write a route only when an operation cannot express it, such as a binary body or a 304 response."
+files:
+  - packages/junior/src/api.ts
+  - packages/junior/src/api/**/*.ts
+  - packages/junior/src/**/routes.ts
+ignores:
+  - packages/junior/src/api.ts
+  - packages/junior/src/conversations/routes.ts
+  - packages/junior/src/api/images/routes.ts
+  - packages/junior/src/inbox/routes.ts
+  - packages/junior/src/api/objects/routes.ts
+  - packages/junior/src/api/people/routes.ts
+  - packages/junior/src/api/service-accounts/routes.ts
+metadata:
+  baseline:
+    packages/junior/src/api.ts: 5
+    packages/junior/src/conversations/routes.ts: 6
+    packages/junior/src/api/images/routes.ts: 1
+    packages/junior/src/inbox/routes.ts: 1
+    packages/junior/src/api/objects/routes.ts: 1
+    packages/junior/src/api/people/routes.ts: 2
+    packages/junior/src/api/service-accounts/routes.ts: 2
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: member_expression
+        has:
+          field: property
+          regex: ^(get|post|put|patch|delete|all|on)$
+    - has:
+        field: arguments
+        has:
+          any:
+            - kind: string
+              regex: ^["']/
+            - kind: template_string
+              regex: ^`/

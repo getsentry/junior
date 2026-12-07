@@ -55,7 +55,7 @@ export function createSlackListCreateTool(
         url: list.permalink,
         column_map: list.listColumnMap,
       };
-      state.setOperationResult(operationKey, response);
+      await state.setOperationResult(operationKey, response);
       return response;
     },
   });

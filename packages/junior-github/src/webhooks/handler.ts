@@ -99,6 +99,31 @@ function parseInstallationId(value: unknown): number | undefined {
     : undefined;
 }
 
+const pullRequestDeliverySchema = z.object({
+  action: z.string().optional(),
+  pull_request: z.object({ number: z.number().int().positive() }),
+  repository: z.object({ full_name: z.string().min(1) }),
+});
+
+// The facts of a pull request delivery, so a log search can say which
+// actions GitHub sent for a pull request, such as `enqueued`. Another
+// delivery returns nothing.
+function pullRequestDeliveryFacts(
+  eventName: string,
+  body: unknown,
+  deliveryId: string,
+): Record<string, unknown> | undefined {
+  if (eventName !== "pull_request") return undefined;
+  const parsed = pullRequestDeliverySchema.safeParse(body);
+  if (!parsed.success) return undefined;
+  return {
+    "app.github.action": parsed.data.action,
+    "app.github.delivery_id": deliveryId,
+    "app.github.number": parsed.data.pull_request.number,
+    "app.github.repository": parsed.data.repository.full_name,
+  };
+}
+
 /** Read the GitHub App installation that owns one verified webhook payload. */
 function webhookInstallationId(body: unknown): number | undefined {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -179,7 +204,7 @@ export function createGitHubWebhookRoute(args: {
   findLinkedIdentityIds(
     logins: readonly string[],
   ): Promise<ReadonlyMap<string, string>>;
-  log?: Pick<PluginLogger, "error" | "warn">;
+  log?: Pick<PluginLogger, "error" | "info" | "warn">;
   markFeedbackReviewing(input: FeedbackTarget): Promise<void>;
   privateKeyEnv: string;
   events: EventPublisher;
@@ -237,6 +262,10 @@ export function createGitHubWebhookRoute(args: {
           body,
         );
         return new Response(moved ? "Accepted" : "Ignored", { status: 202 });
+      }
+      const delivery = pullRequestDeliveryFacts(eventName, body, deliveryId);
+      if (delivery) {
+        args.log?.info("github.pull_request.webhook.received", delivery);
       }
       await refreshGitHubObjectCache({
         body,

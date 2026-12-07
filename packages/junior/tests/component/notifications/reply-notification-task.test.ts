@@ -16,22 +16,21 @@ import {
   resolveViewerUser,
   type JuniorApiVariables,
 } from "@/api";
-import { createConversationRoutes } from "@/api/conversations/routes";
 import type { JuniorApiEnv } from "@/api/route";
 import { notificationSettingsSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { createSlackActor } from "@/chat/actor";
-import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
-import { webActorFromUser } from "@/chat/conversations/web-input";
-import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
+import { CONVERSATION_METADATA_TASK } from "@/conversations/metadata/task";
+import { webActorFromUser } from "@/conversations/web-input";
+import { recordConversationParticipant } from "@/conversations/sql/participants";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   processPluginTask,
   scheduleSessionCompletedPluginTasks,
 } from "@/chat/plugins/task-runner";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
 import { juniorInboxItems } from "@/db/schema";
 import { useConfig } from "../../fixtures/config";
 import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
@@ -110,11 +109,10 @@ async function viewerMessagesApp() {
     await next();
   });
   app.route(
-    "/api/conversations",
-    createConversationRoutes({
-      app: testApp(),
-      attachmentStorage: createMemoryAttachmentStorage(),
-      queue: createConversationWorkQueueTestAdapter(),
+    "/",
+    createJuniorApi({
+      app: { ...testApp(), attachmentStorage: createMemoryAttachmentStorage() },
+      conversationWorkQueue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );

@@ -8,8 +8,8 @@ import {
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
-} from "@/chat/conversations/web-input";
-import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
+} from "@/conversations/web-input";
+import { legacyWebActorUserId } from "@/conversations/legacy-web-actor-id";
 import { createConversationFixture } from "../../../fixtures/conversation";
 import { signedInViewer } from "../../../fixtures/user";
 import { useAppContext } from "../../../fixtures/app-context";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snoozeTimerId, snoozeTimerWakeAtMs } from "@/chat/inbox-snoozes/store";
+import { snoozeTimerId, snoozeTimerWakeAtMs } from "@/inbox/snoozes/store";
 
 describe("snooze timer ids", () => {
   it("carry the wake time", () => {

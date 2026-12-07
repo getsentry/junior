@@ -1,4 +1,4 @@
-import { messageCardRef, type MessageCard } from "@/chat/conversations/cards";
+import { messageCardRef, type MessageCard } from "@/conversations/cards";
 import type { BotConfig } from "@/chat/config";
 import type {
   ConversationMessage,

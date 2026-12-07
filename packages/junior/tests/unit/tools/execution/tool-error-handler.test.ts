@@ -1,3 +1,4 @@
+import { PluginToolInputError } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import {
   ToolActionRejectedError,
@@ -6,7 +7,10 @@ import {
 import { withSpan } from "@/chat/logging";
 import { McpToolError } from "@/chat/mcp/errors";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
-import { handleToolExecutionError } from "@/chat/tool-support/tool-error-handler";
+import {
+  handleToolExecutionError,
+  isExpectedToolFailure,
+} from "@/chat/tool-support/tool-error-handler";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { useLogRecords } from "../../../fixtures/logging";
 import { useSentryCapture } from "../../../fixtures/sentry";
@@ -76,5 +80,31 @@ describe("handleToolExecutionError", () => {
     }
     expect(sentry.events).toEqual([]);
     expect(records).toEqual([]);
+  });
+});
+
+/** A `PluginToolInputError` from another copy of the plugin API package. */
+function pluginInputErrorFromAnotherCopy(): Error {
+  const error = new Error("The query is empty.");
+  error.name = "PluginToolInputError";
+  return error;
+}
+
+describe("isExpectedToolFailure", () => {
+  it.each([
+    ["a ToolInputError", new ToolInputError("Could not find edits[0]")],
+    ["a PluginToolInputError", new PluginToolInputError("The query is empty.")],
+    [
+      "a PluginToolInputError from another package copy",
+      pluginInputErrorFromAnotherCopy(),
+    ],
+    ["an MCP tool error", new McpToolError("The issue does not exist.")],
+    ["a plugin denial", new PluginToolDeniedError("blocked by plugin")],
+  ])("expects %s", (_kind, error) => {
+    expect(isExpectedToolFailure(error)).toBe(true);
+  });
+
+  it("does not expect an error from a system call", () => {
+    expect(isExpectedToolFailure(new Error("sandbox API failed"))).toBe(false);
   });
 });

@@ -19,7 +19,7 @@ import {
   resolveSlackConversationId,
   type PersistApp,
 } from "./slack-message-input";
-import { resumeConversationDelivery } from "@/chat/conversations/delivery-pause";
+import { resumeConversationDelivery } from "@/conversations/delivery-pause";
 import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-push";
 import { handleSlackStop, slackStopButtonRequest } from "./slack-stop";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
@@ -30,7 +30,7 @@ import {
 } from "./slack-channel-created";
 import type { Message, StateAdapter } from "chat";
 import type { SlackTurnRuntime } from "@/chat/providers/slack/runtime";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { withLock } from "@/chat/state/locks";
 import type { SlackConversationRoute } from "@/chat/task-execution/slack-metadata";
@@ -56,11 +56,14 @@ import { slackMessageAttributes } from "./slack-message-telemetry";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
+import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { SlackEventPersistenceError } from "./slack-event-persistence-error";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { bindMessageAuthorIdentityId } from "@/chat/services/message-actor-identity";
+import {
+  bindMessageAuthorIdentityId,
+  markMessageAuthorTrusted,
+} from "@/chat/services/message-actor-identity";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { publishAppHomeView } from "@/chat/slack/app-home";
@@ -264,9 +267,14 @@ async function routeParsedMessage(
       teamId: args.installation.teamId,
       user: args.event.user,
     });
-  // Passive thread messages and stops are not checked for the allowed domains.
-  if (!stopDecision && route === "mention" && !(await isAuthorTrusted())) {
+  // A passive thread message or a stop from an untrusted author is still
+  // stored, but only a trusted author's message can authorize.
+  const trusted = await isAuthorTrusted();
+  if (!stopDecision && route === "mention" && !trusted) {
     return;
+  }
+  if (trusted) {
+    markMessageAuthorTrusted(message);
   }
 
   await bindSlackAuthorIdentity(
@@ -352,7 +360,9 @@ async function routeParsedMessage(
   const closeAnswered = async () => {
     if (message.author.isBot === true) return;
     await closeInboxItemsAnsweredByReply(app, {
-      ...(route === "subscribed" ? { canAnswer: isAuthorTrusted } : undefined),
+      ...(route === "subscribed"
+        ? { canAnswer: () => Promise.resolve(trusted) }
+        : undefined),
       conversationId,
       delivery: {
         queue: args.queue,

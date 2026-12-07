@@ -3,19 +3,19 @@ import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { describe, expect, it } from "vitest";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import {
   conversationEventDataSchema,
   conversationEventSchema,
   newConversationEventSchema,
-} from "@/chat/conversations/history";
-import { purgeConversation } from "@/chat/conversations/retention";
+} from "@/conversations/history";
+import { purgeConversation } from "@/conversations/retention";
 import {
   hydrateConversationMessages,
   persistConversationMessageWindow,
-} from "@/chat/conversations/messages";
+} from "@/conversations/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import {
@@ -34,10 +34,10 @@ import {
   recordMcpProviderConnected,
   recordSkillLoaded,
   recordToolExecutionStarted,
-} from "@/chat/conversations/projection";
-import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/projection";
+import { ConversationTurnLifecycleService } from "@/conversations/turn-lifecycle";
 import { trimConversationMessages } from "@/chat/services/conversation-memory";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
+import { projectConversationMessages } from "@/conversations/message-projection";
 import { recordToolStart } from "@/turn-steps/tool-hooks";
 import { useAppContext } from "../fixtures/app-context";
 

@@ -11,7 +11,7 @@
  */
 import { Agent, type AgentEvent } from "@earendil-works/pi-agent-core";
 import type { FileUpload } from "chat";
-import { recordAgentsInstructionsUpdated } from "@/chat/conversations/agents-instructions-events";
+import { recordAgentsInstructionsUpdated } from "@/conversations/agents-instructions-events";
 import type { AppContext } from "@/app/context-types";
 import {
   extractGenAiUsageAttributes,
@@ -38,13 +38,13 @@ import {
   loadConversationSkillNames,
   recordToolExecutionStarted,
   recordMcpProviderConnected,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import {
   contextProvenance,
   instructionActors,
   instructionProvenanceFor,
   type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 import {
   EMPTY_USER_INTENT,
   isRequesterInstruction,
@@ -63,7 +63,7 @@ import {
   withAgentRequest,
   writeAgentHistory,
 } from "@/chat/pi/agent-history";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { createRepositoryInstructionsContext } from "@/chat/agent/repository-context";
 import {
@@ -113,7 +113,7 @@ import {
   hasAgentTurnUsage,
   type AgentTurnUsage,
   extractGenAiUsageSummary,
-} from "@/chat/usage";
+} from "@/core/usage";
 import {
   AuthPausePersistenceError,
   AuthorizationFlowDisabledError,
@@ -135,11 +135,8 @@ import {
   toGenAiMessagesTraceAttributes,
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
-import type { ConversationKind } from "@/chat/conversations/store";
-import {
-  isPersonInput,
-  turnBehavior,
-} from "@/chat/conversations/kind-behavior";
+import type { ConversationKind } from "@/conversations/store";
+import { isPersonInput, turnBehavior } from "@/conversations/kind-behavior";
 import {
   RetryableDeliveryError,
   assertRunConsistency,
@@ -149,14 +146,14 @@ import {
 } from "@/chat/agent/types";
 import { actionConfirmationRetryMessages } from "@/chat/agent/action-confirmation-retry";
 import { loadTurnCheckpoint } from "@/chat/task-execution/checkpoint";
-import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
+import { loadTurnStart } from "@/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import {
   discoverRunSkills,
   restoreActiveSkill,
   skillInvocationText,
 } from "@/chat/agent/skills";
-import { missingAutomationSkillReason } from "@/chat/automations/skill";
+import { missingAutomationSkillReason } from "@/automations/skill";
 import {
   assemblePrompt,
   buildPromptInput,
@@ -191,9 +188,9 @@ import {
   recordToolBatch,
   toolBatchSpanAttributes,
 } from "@/chat/agent/tool-batch";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { loadModelSession } from "@/core/history/base";
-import { loadForkPromptLocation } from "@/chat/conversations/fork-prompt";
+import { loadForkPromptLocation } from "@/conversations/fork-prompt";
 
 const AGENT_ABORT_SETTLE_GRACE_MS = 5_000;
 

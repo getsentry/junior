@@ -1,4 +1,4 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
@@ -26,7 +26,7 @@ const rootTurnTools = turnBehavior({
 }).tools;
 
 // The contract is the comment at the top of
-// `src/api/conversations/subscription.ts`. Each test is one of its
+// `src/conversations/subscription.ts`. Each test is one of its
 // scenarios. Tests go through the public API, the agent tool, and stored
 // Slack Turns only, so storage can change without test changes.
 
@@ -111,9 +111,18 @@ async function person(name: string, teamId = "T1") {
       expect(response.status).toBe(200);
     },
     async restore() {
-      const response = await patch(`/${CONVERSATION_ID}/archive`, {
-        archived: false,
-        lastSeenAt: new Date(nowMs).toISOString(),
+      const response = await api("/archive", {
+        body: JSON.stringify({
+          archived: false,
+          conversations: [
+            {
+              conversationId: CONVERSATION_ID,
+              lastSeenAt: new Date(nowMs).toISOString(),
+            },
+          ],
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
       });
       expect(response.status).toBe(200);
     },

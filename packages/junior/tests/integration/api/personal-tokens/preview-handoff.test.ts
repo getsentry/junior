@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { apiErrorSchema, createdPersonalTokenSchema } from "@/api/schema";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
 import { useAppContext } from "../../../fixtures/app-context";
@@ -64,6 +64,7 @@ async function createPreviewAs(
         writeFiles: unused,
       },
     },
+    { toolState: createToolState() },
   );
   const tool = tools["createPreview"];
   if (!tool?.execute || !tool.prepareArguments) {

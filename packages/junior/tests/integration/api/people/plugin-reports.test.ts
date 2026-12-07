@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { pluginOperationalReportFeedSchema } from "@/api/schema";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import {

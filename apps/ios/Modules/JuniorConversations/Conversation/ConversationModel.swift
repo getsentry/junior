@@ -195,12 +195,16 @@ final class ConversationModel {
   }
 
   /// A write from the menu, then a refresh. Returns false when it failed.
+  /// The tool gets this Conversation's id as `conversationId` unless
+  /// `withConversationId` is false, for a tool that names it in its arguments.
   @discardableResult
   func write<Result: Decodable & Sendable>(
-    _ tool: String, _ arguments: [String: JSONValue], as type: Result.Type, app: AppModel
+    _ tool: String, _ arguments: [String: JSONValue], as type: Result.Type, app: AppModel,
+    withConversationId: Bool = true
   ) async -> Bool {
     do {
-      _ = try await app.call(tool, arguments.merging(["conversationId": id]) { a, _ in a }, as: type)
+      let arguments = withConversationId ? arguments.merging(["conversationId": id]) { a, _ in a } : arguments
+      _ = try await app.call(tool, arguments, as: type)
       actionError = nil
       app.didWrite()
       await refresh(app)

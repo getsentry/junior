@@ -246,14 +246,13 @@ describe.each(ENGINES)(
               {},
             )
           ).json();
-          await fixture.webRequest(
-            `/api/conversations/${encodeURIComponent(childOf(fixture))}/archive`,
-            {
-              method: "PATCH",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ lastSeenAt }),
-            },
-          );
+          await fixture.webRequest("/api/conversations/archive", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              conversations: [{ conversationId: childOf(fixture), lastSeenAt }],
+            }),
+          });
           held.release();
         });
 

@@ -15,17 +15,17 @@ import { juniorSpaces } from "./spaces";
 import { timestamptz } from "./timestamps";
 import type { Destination } from "@sentry/junior-plugin-api";
 import type { StoredSlackActor } from "@/chat/actor";
-import type { Location } from "@/chat/conversations/location";
+import type { Location } from "@/conversations/location";
 import type { SessionSource } from "@/chat/source";
-import type { AgentTurnUsage } from "@/chat/usage";
-import type { AgentConfig } from "@/chat/conversations/agent-config";
+import type { AgentTurnUsage } from "@/core/usage";
+import type { AgentConfig } from "@/conversations/agent-config";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
-import type { StoredConversationStatus } from "@/chat/conversations/sql/stored-status";
+import type { StoredConversationStatus } from "@/conversations/sql/stored-status";
 import type {
   ConversationKind,
   ConversationSource,
   ConversationExecutionStatus,
-} from "@/chat/conversations/store";
+} from "@/conversations/store";
 
 export const juniorConversations = pgTable(
   "junior_conversations",

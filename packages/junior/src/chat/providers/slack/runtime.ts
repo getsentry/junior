@@ -67,8 +67,8 @@ import { getMessageActorIdentity } from "@/chat/services/message-actor-identity"
 import {
   createTurnLifecycle,
   type FailConversationTurnInput,
-} from "@/chat/conversations/turn-lifecycle";
-import { mapBounded } from "@/chat/fan-out";
+} from "@/conversations/turn-lifecycle";
+import { mapBounded } from "@/core/fan-out";
 
 export interface AssistantLifecycleEvent {
   channelId: string;

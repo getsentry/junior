@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   conversationDetailReportSchema,
-  setConversationSpaceResponseSchema,
+  updateConversationResponseSchema,
   spaceSchema,
 } from "@/api/schema";
 import { createSetConversationSpaceRootTool } from "@/chat/tools/set-conversation-space-root";
@@ -39,15 +39,15 @@ async function setSpaceRoot(
 ): Promise<Response> {
   return await request(
     app,
-    "PUT",
-    `/conversations/${encodeURIComponent(conversationId)}/space-root`,
-    body,
+    "PATCH",
+    `/conversations/${encodeURIComponent(conversationId)}`,
+    { spaceRoot: body.spaceRoot, spaceName: body.name },
   );
 }
 
 async function spaceOf(response: Response) {
   expect(response.status).toBe(200);
-  return setConversationSpaceResponseSchema.parse(await response.json()).space;
+  return updateConversationResponseSchema.parse(await response.json()).space;
 }
 
 describe("Space roots API", () => {
@@ -95,8 +95,8 @@ describe("Space roots API", () => {
       (
         await request(
           ana,
-          "PUT",
-          `/conversations/${encodeURIComponent(other)}/space`,
+          "PATCH",
+          `/conversations/${encodeURIComponent(other)}`,
           { spaceId: space!.id },
         )
       ).status,
@@ -161,15 +161,14 @@ describe("Space roots API", () => {
     const archived = await startConversation(ana, "archived-root");
     expect(
       (
-        await request(
-          ana,
-          "PATCH",
-          `/conversations/${encodeURIComponent(archived)}/archive`,
-          {
-            archived: true,
-            lastSeenAt: (await detail(ana, archived)).lastSeenAt,
-          },
-        )
+        await request(ana, "POST", "/conversations/archive", {
+          conversations: [
+            {
+              conversationId: archived,
+              lastSeenAt: (await detail(ana, archived)).lastSeenAt,
+            },
+          ],
+        })
       ).status,
     ).toBe(200);
     expect(

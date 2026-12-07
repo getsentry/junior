@@ -1,12 +1,12 @@
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
-import type { AutomationToolContext } from "@/chat/automations/tool-access";
-import { createAutomationTool } from "@/chat/automations/tools/create";
-import { storedAutomationDeliveryTarget } from "@/chat/automations/tool-destination";
-import { runAutomationNowOperation } from "@/api/automations/operations";
+import type { AutomationToolContext } from "@/automations/tool-access";
+import { createAutomationTool } from "@/automations/tools/create";
+import { storedAutomationDeliveryTarget } from "@/automations/tool-destination";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import type { EventCatalog } from "@/chat/events/catalog";
@@ -76,7 +76,10 @@ describe("Slack channel targets", () => {
     const tool = createSlackCanvasCreateTool(
       testApp(),
       { destinationChannelId: "CHOME" } as never,
-      { getOperationResult: () => undefined, setOperationResult: () => {} },
+      {
+        getOperationResult: () => undefined,
+        setOperationResult: async () => {},
+      },
     );
 
     await expect(

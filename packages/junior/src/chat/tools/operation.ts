@@ -98,6 +98,8 @@ export function createAgentOperationTool<
       const viewer = await agent.viewer(context);
       const services = {
         app: context.app,
+        attachmentStorage:
+          context.attachmentStorage ?? context.app.attachmentStorage,
         queue:
           context.conversationWorkQueue ??
           createVercelConversationWorkQueue(context.app),

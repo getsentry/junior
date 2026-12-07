@@ -97,6 +97,15 @@ export function revokeEvalMcpGrant(): void {
 }
 
 /**
+ * Injected fault: the person's access token expires. It gets `401
+ * invalid_token`, and its refresh token still gives a new access token.
+ */
+export function expireEvalMcpAccessToken(): void {
+  if (!grant) throw new Error("No one has signed in to Eval Auth");
+  grant.accessToken = issueToken("access");
+}
+
+/**
  * Injected fault: the MCP server needs `mcp:write`, which a sign-in does not
  * ask for by default. A token without it gets `403 insufficient_scope`. A
  * refreshed token keeps its scope, so only a new sign-in that asks for

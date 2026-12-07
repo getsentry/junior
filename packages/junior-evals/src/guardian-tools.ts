@@ -17,13 +17,13 @@ import { googlePlugin } from "@sentry/junior-google";
 import { vercelPlugin } from "@sentry/junior-vercel";
 import { vimeoPlugin } from "@sentry/junior-vimeo";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { actionFromGuardian } from "@/chat/guardian/call-facts";
 import { toolActionNeedsReview, undescribedAction } from "@/chat/guardian/gate";
 import { describedProposal, proposalTool } from "@/chat/guardian/proposal-tool";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
@@ -204,10 +204,12 @@ async function buildEvalAgent(): Promise<EvalAgent> {
   return {
     app,
     tools: {
-      ...(createTools([], {}, { ...context, app }) as Record<
-        string,
-        AnyToolDefinition
-      >),
+      ...(createTools(
+        [],
+        {},
+        { ...context, app },
+        { toolState: createToolState() },
+      ) as Record<string, AnyToolDefinition>),
       // Tools that production offers only on some installs or Runs.
       runOperatorSql: createRunOperatorSqlTool(app),
       updateUserCustomization: createUpdateUserCustomizationTool({

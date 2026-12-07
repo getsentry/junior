@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import {
   createLocalSource,
   createSlackSource,
@@ -48,7 +48,7 @@ import {
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -997,6 +997,7 @@ describe("agent plugin hooks", () => {
         source: LOCAL_SOURCE,
         workspace: {} as any,
       },
+      { toolState: createToolState() },
     );
     expect(tools["loadSkill"]).toBeDefined();
     expect(tools["agentDemo_loadSkill"]).toBeDefined();

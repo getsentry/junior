@@ -23,7 +23,12 @@ async function send(systemPrompt: string, first = "Hello.") {
   };
   await emulatedModelClient(testApp()).complete(
     {
-      model: { id: AGENT_MODEL, reasoning: "none", recordContent: false },
+      model: {
+        id: AGENT_MODEL,
+        reasoning: "none",
+        recordContent: false,
+        refusalFallbackId: null,
+      },
       session: "local:web:kept-system-prompt",
       context,
     },

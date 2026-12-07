@@ -1,8 +1,8 @@
 /** Own the MCP view of one Automation, shared by the automation tools. */
 import * as z from "zod";
-import type { AutomationListItem } from "@/api/schema/automation";
-import { automationTaskSchema } from "@/chat/automations/task";
-import { destinationFilterValue } from "@/chat/automations/creator";
+import type { AutomationListItem } from "@/automations/schema";
+import { automationTaskSchema } from "@/automations/task";
+import { destinationFilterValue } from "@/automations/creator";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import type { AppContext } from "@/app/context-types";
 

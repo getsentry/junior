@@ -8,7 +8,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
 import { createTestAppContext } from "../../fixtures/app-context";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
 import type { ConversationMessage } from "@/chat/state/conversation";
 import { useDatabase } from "../../fixtures/sql";
@@ -119,7 +119,7 @@ async function seedVisibleMessages(
   const { coerceThreadConversationState } =
     await import("@/chat/state/conversation");
   const { persistConversationMessages } =
-    await import("@/chat/conversations/messages");
+    await import("@/conversations/messages");
   const conversation = coerceThreadConversationState({});
   conversation.messages.push(...messages);
   await persistConversationMessages(app, {
@@ -204,7 +204,7 @@ describe("plugin background tasks", () => {
       },
     ]);
     // The first two messages are an earlier Turn.
-    const { commitMessages } = await import("@/chat/conversations/projection");
+    const { commitMessages } = await import("@/conversations/projection");
     await commitMessages(builtApp, {
       conversationId: runConversationId,
       messages: piMessages.slice(0, 2),

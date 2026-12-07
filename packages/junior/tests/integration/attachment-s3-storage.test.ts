@@ -2,7 +2,7 @@ import { AwsClient } from "aws4fetch";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createConversationRoutes } from "@/api/conversations/routes";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   bufferBody,
@@ -215,11 +215,10 @@ describe("S3 attachment storage", () => {
       storage,
     });
     const app = new Hono<JuniorApiEnv>().route(
-      "/api/conversations",
-      createConversationRoutes({
-        app: testApp(),
-        attachmentStorage: storage,
-        queue: createConversationWorkQueueTestAdapter(),
+      "/",
+      createJuniorApi({
+        app: { ...testApp(), attachmentStorage: storage },
+        conversationWorkQueue: createConversationWorkQueueTestAdapter(),
         waitUntil: () => undefined,
       }),
     );

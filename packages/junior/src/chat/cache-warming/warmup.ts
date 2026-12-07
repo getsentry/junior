@@ -17,7 +17,7 @@ import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { metrics } from "@/chat/sentry";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import type { ThinkingLevel } from "@earendil-works/pi-ai/compat";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import { usdToMicroUsd } from "@/db/micro-usd";
 import {

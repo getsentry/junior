@@ -11,7 +11,7 @@ import {
   endTurns,
   TURN_PRIORITY,
 } from "@/core/turn/state";
-import { cancelTurns, findStoppableTurnIds } from "@/core/turn/cancel";
+import { cancelTurns, findStoppableTurns } from "@/core/turn/cancel";
 import { juniorTurns } from "@/db/schema";
 import {
   getCapturedSlackApiCalls,
@@ -89,7 +89,9 @@ describe("Slack status of a core step", () => {
 
     await cancelTurns(
       harness.engineCtx,
-      await findStoppableTurnIds(harness.engineCtx, harness.conversationId),
+      (await findStoppableTurns(harness.engineCtx, harness.conversationId)).map(
+        (turn) => turn.turnId,
+      ),
       [],
     );
     await status?.release();

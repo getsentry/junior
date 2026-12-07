@@ -3,13 +3,14 @@ import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import {
   actorIdentitySchema,
   conversationSummaryReportSchema,
-} from "./conversation";
+} from "@/conversations/schema/conversation";
 import { codeChangeSummaryReportSchema } from "./code";
-import { conversationStatsItemSchema } from "./conversation-stats";
+import { conversationStatsItemSchema } from "@/conversations/schema/stats";
 
-export const personParamsSchema = z
-  .object({ email: z.string().trim().min(1) })
-  .strict();
+/** The `:email` route param, which an operation input extends. */
+export const personEmailFields = { email: z.string().trim().min(1) };
+
+export const personParamsSchema = z.object(personEmailFields).strict();
 
 /**
  * A people search. With `conversationId`, it finds only people in the Slack

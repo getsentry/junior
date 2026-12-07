@@ -6,22 +6,22 @@ import type {
 import { eq } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations, juniorIdentities } from "@/db/schema";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
+import { projectConversationMessages } from "@/conversations/message-projection";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import type { AppContext } from "@/app/context-types";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import {
   clearInboxItemDeliveries,
   recordRepeatInboxItemPush,
-} from "@/chat/inbox-items/deliveries";
+} from "@/inbox/deliveries";
 import {
   closeReadReplyNotice,
   closeWaitingReplyNotice,
   hasReadLatestReply,
   upsertReplyNotice,
-} from "@/chat/inbox-items/reply-notice";
-import { isInboxItemOpen } from "@/chat/inbox-items/store";
-import { isConversationWaitingOnUser } from "@/chat/inbox-items/waiting";
+} from "@/inbox/reply-notice";
+import { isInboxItemOpen } from "@/inbox/store";
+import { isConversationWaitingOnUser } from "@/inbox/waiting";
 import type { ConversationMessage } from "@/chat/state/conversation";
 import { logInfo, setSpanAttributes } from "@/chat/logging";
 import { findUserByEmailFromSql } from "@/chat/plugins/viewer";

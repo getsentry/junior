@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { readCacheWarmingSavings } from "@/api/cache-warming/savings";
-import { readConversationStatsFromSql } from "@/api/conversations/stats.query";
+import { readConversationStatsFromSql } from "@/conversations/stats.query";
 import { readPeopleListFromSql } from "@/api/people/list.query";
 import { readPersonalSpendFromSql } from "@/api/people/spend.query";
 import { recordWarmupCost } from "@/chat/cache-warming/savings";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import type { StoredSlackActor } from "@/chat/actor";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { turnActorIdentityId } from "./people/fixture";

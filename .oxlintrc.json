@@ -180,7 +180,7 @@
       }
     },
     {
-      "files": ["packages/junior/src/api/**/*.ts"],
+      "files": ["packages/junior/src/**/*.ts"],
       "rules": {
         "junior/no-response-schema-parse": "error"
       }

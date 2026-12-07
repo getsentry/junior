@@ -7,13 +7,20 @@
  */
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type * as z from "zod";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { invalidRequestMessage, jsonResponse, throwApiError } from "./http";
+import {
+  emptyResponse,
+  invalidRequestMessage,
+  jsonResponse,
+  throwApiError,
+} from "./http";
 import type { McpScope } from "./mcp/oauth/scopes";
 import type { AuthenticatedApiEnv, JuniorApiEnv } from "./route";
 import { requireViewer, type Viewer } from "./viewer";
@@ -21,8 +28,28 @@ import { requireViewer, type Viewer } from "./viewer";
 /** Services that every distribution gives an operation. */
 export interface OperationServices {
   app: AppContext;
+  attachmentStorage: AttachmentStorage;
   queue: ConversationWorkQueue;
 }
+
+/** The hints that an operation gives MCP clients about its effects. */
+export type OperationAnnotations = Required<
+  Pick<ToolAnnotations, "destructiveHint" | "idempotentHint" | "readOnlyHint">
+>;
+
+/** The hints of an operation that only reads. */
+export const readAnnotations: OperationAnnotations = {
+  destructiveHint: false,
+  idempotentHint: true,
+  readOnlyHint: true,
+};
+
+/** The hints of an operation that writes and is safe to repeat. */
+export const writeAnnotations: OperationAnnotations = {
+  destructiveHint: false,
+  idempotentHint: true,
+  readOnlyHint: false,
+};
 
 /** A result that every distribution returns: a JSON object. */
 export type OperationOutput = z.ZodType<
@@ -70,6 +97,12 @@ export interface ApiOverrides {
    * fields from the query, and other methods read them from the JSON body.
    */
   path: `/api/${string}`;
+  /** `201` answers a created resource, and `204` answers with no body. */
+  status?: 201 | 204;
+  /** The largest request body in bytes, for a route that takes large text. */
+  bodyLimit?: number;
+  /** Headers of a JSON response, such as a private cache policy. */
+  headers?: Record<string, string>;
 }
 
 /** How MCP serves an operation as a tool. */
@@ -144,9 +177,7 @@ export interface Operation<
   description: string;
   input: TInput;
   output: TOutput;
-  annotations: Required<
-    Pick<ToolAnnotations, "destructiveHint" | "idempotentHint" | "readOnlyHint">
-  >;
+  annotations: OperationAnnotations;
   run(
     viewer: TViewer,
     input: z.output<TInput>,
@@ -208,7 +239,7 @@ async function readJsonBody(
   try {
     return JSON.parse(text);
   } catch (error) {
-    throwApiError(400, "Invalid request body.", error);
+    throwApiError(400, "Malformed JSON in request body", error);
   }
 }
 
@@ -228,55 +259,54 @@ function apiOperationHandler<
     if (!input.success) {
       throwApiError(
         400,
-        invalidRequestMessage("Invalid request body.", input.error),
+        invalidRequestMessage(
+          context.req.method === "GET"
+            ? "Invalid request parameters."
+            : "Invalid request body.",
+          input.error,
+        ),
         input.error,
       );
     }
-    return jsonResponse(
-      operation.output,
-      await operation.run(context.get("viewer"), input.data, services),
+    const result = await operation.run(
+      context.get("viewer"),
+      input.data,
+      services,
     );
+    const status = operation.api?.status;
+    if (status === 204) return emptyResponse();
+    return jsonResponse(operation.output, result, {
+      headers: operation.api?.headers,
+      status: status ?? 200,
+    });
   };
 }
 
 /**
- * The method and path of an operation's `api` route on a router that is
- * mounted at `basePath`, such as `/api/automations`.
- */
-export function operationRoute(
-  basePath: `/api/${string}`,
-  operation: SignedInOperation,
-): { method: ApiOverrides["method"]; path: string } {
-  const route = operation.api;
-  if (!route?.path.startsWith(basePath)) {
-    throw new Error(
-      `Operation ${operation.name} has no route under ${basePath}.`,
-    );
-  }
-  return {
-    method: route.method,
-    path: route.path.slice(basePath.length) || "/",
-  };
-}
-
-/**
- * Serve an operation at its `api` route for the signed-in viewer, on a
- * router that is mounted at `basePath`.
+ * Serve an operation at its `api` route for the signed-in viewer. Each
+ * operation names its full path, so the API serves every operation from
+ * the one registry.
  */
 export function serveOperation<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
 >(
   router: Hono<JuniorApiEnv>,
-  basePath: `/api/${string}`,
   operation: SignedInOperation<TInput, TOutput>,
   services: OperationServices,
 ): void {
-  const { method, path } = operationRoute(basePath, operation);
-  router.on(
-    method,
-    path,
-    requireViewer,
-    apiOperationHandler(operation, services),
-  );
+  const route = operation.api;
+  if (!route) return;
+  const handler = apiOperationHandler(operation, services);
+  if (route.bodyLimit) {
+    router.on(
+      route.method,
+      route.path,
+      requireViewer,
+      bodyLimit({ maxSize: route.bodyLimit }),
+      handler,
+    );
+  } else {
+    router.on(route.method, route.path, requireViewer, handler);
+  }
 }

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnPlace } from "@/core/turn/inbox";
 import { findTurnReplies } from "@/core/turn/replies";
-import { juniorTurnOutbox } from "@/db/schema";
+import { juniorTurnOutbox } from "@/db/schema/turn-outbox";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 
 /** One message to send to one Destination. */

@@ -1,19 +1,19 @@
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   pauseConversationDelivery,
   resumeConversationDelivery,
-} from "@/chat/conversations/delivery-pause";
+} from "@/conversations/delivery-pause";
 import { defineJuniorPlugins } from "@/app";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
+import { actOnInboxItem } from "@/inbox/actions";
 import {
   getInboxItem,
   INBOX_ITEM_REPLIED_REASON,
   insertInboxItem,
-} from "@/chat/inbox-items/store";
-import { closeInboxItem } from "@/chat/inbox-items/close";
+} from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { juniorInboxItems } from "@/db/schema";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
