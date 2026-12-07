@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, gt, inArray, max, or, sql } from "drizzle-orm";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { subqueries } from "@/db/subqueries";
 import type { JuniorDatabase } from "@/db/db";
 import {

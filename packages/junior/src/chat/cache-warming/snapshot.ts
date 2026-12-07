@@ -18,7 +18,7 @@ import type {
   Message,
   TextContent,
 } from "@earendil-works/pi-ai/compat";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { setStateValues } from "@/chat/state/adapter";
 import { KEY_PREFIX, type ConnectedState } from "./request";
 

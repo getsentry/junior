@@ -7,7 +7,7 @@ import { and, count, eq, inArray, isNull, or } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import type { LogAttributes } from "@/chat/log-context";
 import { logInfo, logWarn, summarizeMessageText } from "@/chat/logging";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { shouldEmitDevAgentTrace } from "@/chat/runtime/dev-agent-trace";
 import type { EngineContext } from "@/core/engine-context";

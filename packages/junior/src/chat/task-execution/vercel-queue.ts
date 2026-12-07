@@ -1,6 +1,6 @@
 import { withSpan } from "@/chat/logging";
 import type { AppContext } from "@/app/context-types";
-import type { QueueProvider } from "@/chat/queue/provider";
+import type { QueueProvider } from "@/core/queue-provider";
 import { DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC } from "@/chat/queue/topics";
 import type {
   ConversationQueueMessage,

@@ -8,7 +8,7 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { logContextToAttributes, type LogAttributes } from "@/chat/log-context";
 import { logException } from "@/chat/logging";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import * as Sentry from "@/chat/sentry";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";

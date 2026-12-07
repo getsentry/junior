@@ -12,12 +12,12 @@ import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import type { SendPluginTask } from "./task-runner";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
-import { type QueueMessageMetadata } from "@/chat/queue/provider";
+import { type QueueMessageMetadata } from "@/core/queue-provider";
 import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   signQueueMessage,
   verifyQueueMessage,
-} from "@/chat/queue/sign";
+} from "@/core/queue-sign";
 import { PLUGIN_TASK_QUEUE_TOPIC } from "@/chat/queue/topics";
 
 /** Options for one plugin task send. */

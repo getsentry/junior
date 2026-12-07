@@ -7,7 +7,7 @@ import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { logWarn } from "@/chat/logging";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 
 export type ConversationWork = {
   assignedIds: string[];

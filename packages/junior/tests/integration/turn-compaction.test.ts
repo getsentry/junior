@@ -6,7 +6,7 @@ import {
   contextProvenance,
   instructionProvenanceFor,
 } from "@/chat/conversations/provenance";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { processBackgroundCompaction } from "@/chat/services/background-compaction";
 import {
   backgroundCompactionId,

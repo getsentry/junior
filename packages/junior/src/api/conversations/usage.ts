@@ -10,7 +10,7 @@ import {
   hasAgentTurnUsage,
   type AgentTurnCost,
   type AgentTurnUsage,
-} from "@/chat/usage";
+} from "@/core/usage";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations } from "@/db/schema";
 import type { ConversationChildAgentTotals } from "../schema/child-agent-totals";

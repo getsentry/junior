@@ -6,10 +6,10 @@ import {
   readNoReply,
   type NoReply,
 } from "@/chat/no-reply";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { createAssistantProviderError } from "@/chat/services/provider-error";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import type { AgentTurnUsage } from "@/chat/usage";
+import type { AgentTurnUsage } from "@/core/usage";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import {
   extractAssistantText,

@@ -27,7 +27,7 @@ import { turnTerminalKey } from "@/chat/conversations/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import { asksPerson } from "@/chat/services/turn-result";
 import type { EngineContext } from "@/core/engine-context";

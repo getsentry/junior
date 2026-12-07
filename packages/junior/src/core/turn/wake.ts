@@ -6,7 +6,7 @@ import * as z from "zod";
 import type {
   QueueConsumer,
   QueueMessageMetadata,
-} from "@/chat/queue/provider";
+} from "@/core/queue-provider";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 

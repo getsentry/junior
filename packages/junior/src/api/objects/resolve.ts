@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { createHash } from "node:crypto";
 import {
   CACHE_LOAD_TIMEOUT_MS,

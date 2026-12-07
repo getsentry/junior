@@ -5,7 +5,7 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { logWarn } from "@/chat/logging";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   requestBackgroundCompaction,
   SNAPSHOT_TTL_MS,

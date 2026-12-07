@@ -13,7 +13,7 @@ import {
   type LocalToolInvocation,
   type LocalToolResult,
 } from "@/chat/local/runner";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { AgentRun } from "@/chat/agent/types";

@@ -6,7 +6,7 @@
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import type { MessageProvenance } from "@/core/history/items";
 import type { HostEvent } from "@/core/history/write";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import type {
   FragmentDiagnostics,
   LoaderDiagnostics,

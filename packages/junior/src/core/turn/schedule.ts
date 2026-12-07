@@ -30,7 +30,7 @@ import {
   agentTurnTotalTokens,
   type AgentTurnUsage,
   extractGenAiUsageSummary,
-} from "@/chat/usage";
+} from "@/core/usage";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { appendTurnHistory } from "@/core/history/write";
 import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";

@@ -7,7 +7,7 @@ import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@/chat/actor";
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import { readCoreCompletedTurn } from "@/turn-steps/completed-turn";

@@ -5,7 +5,7 @@ import { createResumeState } from "@/chat/agent/resume";
 import { commitMessages } from "@/chat/conversations/projection";
 import { MAX_CONVERSATION_EVENT_SEQ } from "@/chat/conversations/history";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   compactWithPreparedSummary,
   writeCompactionPlan,

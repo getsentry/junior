@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import pLimit from "p-limit";
-import { FAN_OUT_CONCURRENCY, mapBounded } from "@/chat/fan-out";
+import { FAN_OUT_CONCURRENCY, mapBounded } from "@/core/fan-out";
 import {
   createEventSource,
   createLocalSource,

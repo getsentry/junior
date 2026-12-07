@@ -1,6 +1,6 @@
 // The edges of the Turn engine that the host chooses. The host builds one
 // context and passes it in, so core reads no process globals.
-import type { QueueProvider } from "@/chat/queue/provider";
+import type { QueueProvider } from "@/core/queue-provider";
 import type { EngineTracer } from "@/core/telemetry";
 import type { ReportTurnEnded } from "@/core/turn/end-report";
 import type { JuniorSqlDatabase } from "@/db/db";

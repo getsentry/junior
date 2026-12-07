@@ -19,7 +19,7 @@ import {
 import type { EngineContext } from "@/core/engine-context";
 import type { JsonObject, JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import { CODEMODE_TOOL_NAME, codeModeAttemptId } from "@/chat/codemode/result";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ToolResult } from "@/core/tool";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";

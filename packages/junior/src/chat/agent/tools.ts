@@ -71,7 +71,7 @@ import {
   createPluginEgress,
   pluginEgressAuthSignal,
 } from "@/chat/egress/plugin";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { LogContext } from "@/chat/logging";
 import { logWarn } from "@/chat/logging";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";

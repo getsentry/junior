@@ -22,7 +22,7 @@ import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-
 import { openConversationProjection } from "@/chat/conversations/projection";
 import { contextProvenance } from "@/chat/conversations/provenance";
 import { historyItemFromPiMessage } from "@/core/history/items";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   readAgentHistory,
   writeAgentHistory,

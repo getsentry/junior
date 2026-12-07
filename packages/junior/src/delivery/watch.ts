@@ -9,7 +9,7 @@ import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { deliverAgentUpdate } from "@/chat/conversations/agent-update-delivery";
 import { updateEventKey } from "@/chat/conversations/watch-events";
 import { getWatch, isQuietEvent, type Watch } from "@/chat/events/store";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { logException } from "@/chat/logging";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { juniorConversationEvents, juniorTurnOutbox } from "@/db/schema";

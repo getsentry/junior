@@ -47,7 +47,7 @@ import { toPiReasoningLevel } from "@/chat/reasoning-level";
 import { createSlackDestination } from "@/chat/destination";
 import { conversationVisibilityFromSlackChannelType } from "@/chat/slack/conversation-context";
 import { parseContent } from "@/chat/slack/message/content";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import {

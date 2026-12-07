@@ -19,7 +19,7 @@ import {
   type ConversationSearchResult,
 } from "@/chat/conversations/search";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { ProviderError } from "@/chat/services/provider-error";
 import {
   listRelatedParticipants,

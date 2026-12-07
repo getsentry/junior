@@ -12,7 +12,7 @@ import { conversationAncestorsOrSelf } from "@/chat/conversations/sql/subtree";
 import type { ConversationEventStore } from "@/chat/conversations/history";
 import { listChildMessages } from "@/chat/child-agents/child-message";
 import { getConversationWorkState } from "@/chat/task-execution/store";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import type { EngineContext } from "@/core/engine-context";
 import { compat__inputMessageSenders } from "@/turn-steps/compat__message-senders";
 import {

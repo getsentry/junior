@@ -3,7 +3,7 @@
 // The rule reads only the Turn's history, so a retried or resumed step and
 // the next step's prompt decide the same.
 import { logWarn } from "@/chat/logging";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   isMissingAnswerReminder,
   MISSING_ANSWER_REMINDER,

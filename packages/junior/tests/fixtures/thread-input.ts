@@ -9,7 +9,7 @@ import {
   type AgentRunOutcome,
 } from "@/chat/runtime/agent-run-outcome";
 import { buildTurnResult } from "@/chat/services/turn-result";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { TurnAnswer } from "@/chat/turn-answer";
 import { appendAndEnqueueWebMessage } from "@/chat/conversations/web-input";
 import { openConversationProjection } from "@/chat/conversations/projection";

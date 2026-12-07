@@ -12,7 +12,7 @@ import {
   credentialAuditSource,
 } from "@/chat/credentials/audit";
 import { credentialUserSubjectId } from "@/chat/credentials/context";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { logWarn } from "@/chat/logging";
 import {
   getMcpAwareTelemetryMessage,

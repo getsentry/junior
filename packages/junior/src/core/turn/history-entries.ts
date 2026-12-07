@@ -5,8 +5,10 @@ import type {
   ToolResultMessage,
   UserMessage,
 } from "@earendil-works/pi-ai";
-import { contextProvenance } from "@/chat/conversations/provenance";
-import { historyItemFromPiMessage } from "@/core/history/items";
+import {
+  CONTEXT_PROVENANCE,
+  historyItemFromPiMessage,
+} from "@/core/history/items";
 import type { HostEvent } from "@/core/history/write";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { inputEventKey } from "@/core/turn/inbox";
@@ -36,7 +38,7 @@ export function promptHistoryEntries(
           createdAtMs: entry.message.timestamp,
         }
       : {
-          item: historyItemFromPiMessage(entry.message, contextProvenance),
+          item: historyItemFromPiMessage(entry.message, CONTEXT_PROVENANCE),
           idempotencyKey: promptEventKey(
             turn.turnId,
             turn.stepSeq,
@@ -83,7 +85,7 @@ export function stepHistoryEntries(
   messages: Array<AssistantMessage | ToolResultMessage>,
 ) {
   return messages.map((message, index) => ({
-    item: historyItemFromPiMessage(message, contextProvenance),
+    item: historyItemFromPiMessage(message, CONTEXT_PROVENANCE),
     idempotencyKey: stepEventKey(turn.turnId, turn.stepSeq, index),
     createdAtMs: message.timestamp,
   }));
@@ -95,7 +97,7 @@ export function afterReplyHistoryEntries(
   messages: UserMessage[],
 ) {
   return messages.map((message, index) => ({
-    item: historyItemFromPiMessage(message, contextProvenance),
+    item: historyItemFromPiMessage(message, CONTEXT_PROVENANCE),
     idempotencyKey: afterReplyEventKey(turn.turnId, turn.stepSeq, index),
     createdAtMs: message.timestamp,
   }));

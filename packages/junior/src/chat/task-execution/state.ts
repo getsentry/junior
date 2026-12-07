@@ -20,7 +20,7 @@ import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
 import { connectedRedisState, getStateValues } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { logException } from "@/chat/logging";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { isAttemptInterrupt } from "./attempt-selection";
 import {
   normalizeMessageSenders,

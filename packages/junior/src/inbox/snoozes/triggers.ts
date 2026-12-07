@@ -7,7 +7,7 @@ import {
 import { and, eq, inArray } from "drizzle-orm";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { updateTimerIndex, type TimerIndex } from "@/chat/events/timer-index";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { INBOX_SUBJECT_KINDS, subjectTodo } from "@/inbox/subjects";
 import { dismissOpenInboxItems } from "@/inbox/store";
 import { pushInboxSnoozeWakes } from "@/chat/notifications/inbox-item-push";

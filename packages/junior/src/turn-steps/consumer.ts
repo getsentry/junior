@@ -26,7 +26,7 @@ import { createVisionContextService } from "@/chat/slack/vision-context";
 import type {
   QueueConsumer,
   QueueMessageMetadata,
-} from "@/chat/queue/provider";
+} from "@/core/queue-provider";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import {
   advanceConversation,

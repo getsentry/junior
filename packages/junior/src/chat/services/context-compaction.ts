@@ -17,7 +17,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { unwrapCurrentInstruction } from "@/chat/current-instruction";
 import { renderThreadContext } from "@/chat/input-tags";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { foldSystemMessages } from "@/chat/pi/agent-history";
 import type { ContextSummary } from "@/chat/agent/context-summary";
 import {

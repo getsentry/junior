@@ -11,7 +11,7 @@ import type { AppStores } from "@/chat/db";
 import type { GatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
-import type { QueueProvider } from "@/chat/queue/provider";
+import type { QueueProvider } from "@/core/queue-provider";
 import type { SandboxProvider } from "@/chat/sandbox/provider";
 import type { SkillDiscoveryCache } from "@/chat/skills";
 import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";

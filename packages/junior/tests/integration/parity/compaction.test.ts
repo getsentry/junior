@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   calculateContextCompactionTargetTokens,
   calculateContextCompactionTriggerTokens,

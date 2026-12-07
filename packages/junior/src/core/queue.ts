@@ -5,13 +5,13 @@
 import type {
   QueueConsumer,
   QueueMessageMetadata,
-} from "@/chat/queue/provider";
+} from "@/core/queue-provider";
 import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   type QueueSignConfig,
   signQueueMessage,
   verifyQueueMessage,
-} from "@/chat/queue/sign";
+} from "@/core/queue-sign";
 import type {
   EngineContext,
   EngineLogger,

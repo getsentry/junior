@@ -9,7 +9,7 @@ import {
 } from "@/chat/conversations/web-authorization";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import type { TurnEndedMessage } from "@/core/turn/ended";
 import { findTurn } from "@/core/turn/state";
 import type { HostEngineContext } from "./engine-context";

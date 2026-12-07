@@ -15,12 +15,12 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import {
-  createQueueProvider,
-  type QueueConsumer,
-  type QueueMessageMetadata,
-} from "@/chat/queue/provider";
-import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
+import { createQueueProvider } from "@/chat/queue/provider";
+import type {
+  QueueConsumer,
+  QueueMessageMetadata,
+} from "@/core/queue-provider";
+import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/core/queue-sign";
 import * as Sentry from "@/chat/sentry";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createWakeConsumer, publishWake } from "@/core/turn/wake";

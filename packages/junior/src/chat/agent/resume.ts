@@ -6,7 +6,7 @@
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { AppContext } from "@/app/context-types";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
 import {
   CooperativeTurnYieldError,
@@ -29,7 +29,7 @@ import {
   hasAgentTurnUsage,
   type AgentTurnUsage,
   extractGenAiUsageSummary,
-} from "@/chat/usage";
+} from "@/core/usage";
 import { logWarn } from "@/chat/logging";
 import {
   isAssistantMessage,

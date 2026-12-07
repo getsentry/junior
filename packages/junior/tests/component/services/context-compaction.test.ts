@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
 import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
 import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { loadConfig } from "@/config";
 import { useAppContext } from "../../fixtures/app-context";
 import {

@@ -5,7 +5,7 @@
 // run with a flag (index.ts:1586-1590). Core allows one per key per Turn.
 import { actionConfirmationRetryMessages } from "@/chat/agent/action-confirmation-retry";
 import { getToolActionRejectionMarker } from "@/chat/guardian/history";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { isToolResultMessage } from "@/chat/pi/transcript";
 import { hasCompactedConversationContext } from "@/chat/services/context-compaction-marker";
 import { nextEmptyOutputContinuation } from "@/chat/services/empty-output-continuation";

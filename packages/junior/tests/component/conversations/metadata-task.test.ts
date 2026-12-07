@@ -5,7 +5,7 @@ import {
   tagJson,
   type Source,
 } from "@sentry/junior-plugin-api";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { writeConversationMetadata } from "@/chat/conversations/metadata/store";
 import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
 import {

@@ -8,7 +8,7 @@ import {
   summarizeContext,
 } from "@/chat/agent/context-summary";
 import { logException } from "@/chat/logging";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   ContextInputLimitExceededError,
   type ActiveContextCompactionArgs,

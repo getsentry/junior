@@ -8,7 +8,7 @@ import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { ensureSlackMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import { lookupSlackUser } from "@/chat/slack/user";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { recordSubscribedReplyRoute } from "@/chat/conversations/projection";
 import { completeDecision } from "@/chat/core-model";
@@ -25,7 +25,7 @@ import {
   startProcessingReactionForMessage,
 } from "@/chat/providers/slack/processing-reaction";
 import { THREAD_OPTOUT_ACK } from "@/chat/providers/slack/runtime";
-import type { QueueConsumer } from "@/chat/queue/provider";
+import type { QueueConsumer } from "@/core/queue-provider";
 import {
   getMessageTs,
   stripLeadingBotMention,

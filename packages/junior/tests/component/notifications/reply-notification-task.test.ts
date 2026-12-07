@@ -24,7 +24,7 @@ import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
 import { webActorFromUser } from "@/chat/conversations/web-input";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   processPluginTask,
   scheduleSessionCompletedPluginTasks,

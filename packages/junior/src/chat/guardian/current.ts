@@ -4,7 +4,7 @@
  * proposal holds evidence that the request does not carry, such as recent
  * tool calls and the credential, so its decisions stay the same.
  */
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import type { GuardianBatch } from "@/chat/guardian/gate";
 import type { Guardian, Review, Rule } from "@/chat/guardian/guardian";
 import type { GuardianBlockRuleId } from "@/chat/guardian/policy";

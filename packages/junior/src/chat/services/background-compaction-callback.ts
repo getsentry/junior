@@ -2,7 +2,7 @@
 import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
-import type { QueueMessageMetadata } from "@/chat/queue/provider";
+import type { QueueMessageMetadata } from "@/core/queue-provider";
 import { processBackgroundCompaction } from "./background-compaction";
 import {
   type BackgroundCompactionMessage,

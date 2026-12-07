@@ -19,7 +19,7 @@ import {
 } from "./base";
 import { agentHistoryFromRow } from "./rows";
 import { and, asc, eq, inArray, max } from "drizzle-orm";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { readEventCursor } from "@/conversation-events/store";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorConversationEvents } from "@/db/schema";

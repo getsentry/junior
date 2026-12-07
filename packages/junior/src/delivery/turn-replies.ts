@@ -2,7 +2,7 @@
 // are sent, as main acts after the reply that Slack accepted: a dispatch's
 // outcome, or a Slack receipt's completed reaction.
 import { and, asc, eq } from "drizzle-orm";
-import type { QueueConsumer } from "@/chat/queue/provider";
+import type { QueueConsumer } from "@/core/queue-provider";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorTurnOutbox } from "@/db/schema";
 

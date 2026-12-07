@@ -4,7 +4,7 @@ import {
   agentTurnCostUsd,
   agentTurnTotalTokens,
   hasAgentTurnUsage,
-} from "@/chat/usage";
+} from "@/core/usage";
 
 describe("addAgentTurnUsage", () => {
   it("preserves component counters when all slices report components", () => {

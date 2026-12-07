@@ -17,7 +17,7 @@ import {
   type Message,
   type Tool,
 } from "@earendil-works/pi-ai";
-import { addAgentTurnUsage, type AgentTurnUsage } from "@/chat/usage";
+import { addAgentTurnUsage, type AgentTurnUsage } from "@/core/usage";
 import type { EngineContext } from "@/core/engine-context";
 import type { HistoryReplacement } from "@/core/history/items";
 import { loadAgentHistory, type AgentHistoryEntry } from "@/core/history/read";
