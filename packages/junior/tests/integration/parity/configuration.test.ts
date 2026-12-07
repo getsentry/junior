@@ -40,7 +40,7 @@ function channelResult(key: string, value: string) {
   return expect.objectContaining({
     content: JSON.stringify({
       channel: { entries: [{ key, value }] },
-      warning: `No installed plugin reads "${key}". Known keys: `,
+      warning: `No installed plugin reads "${key}". Known keys: turn.engine`,
     }),
     is_error: false,
   });
