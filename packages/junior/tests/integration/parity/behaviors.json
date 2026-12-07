@@ -7959,10 +7959,23 @@
         "line": 103,
         "name": "when the history of $surface does not fit the context window, compact it and answer from the summary",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/compaction.test.ts",
+        "line": 164,
+        "name": "summarizes with the new Turn's context, and keeps it with the earlier context in one message",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/compaction.test.ts",
+        "line": 180,
+        "name": "shows that it compacts the context",
+        "path": "switchable"
       }
     ],
-    "note": "Core runs main's compaction through src/turn-steps/compaction.ts, but it shows no \"Compacting context\" status: only main's agent sends it (src/chat/agent/index.ts onStatus), and core steps have no status hook.",
-    "coreFlag": "known-core-gap"
+    "note": "Core runs main's compaction through src/turn-steps/compaction.ts. As on main, the summary request ends with the new Turn's context, and the replacement keeps the earlier and the new Turn context as two parts of one message, so the Turn context fragment of the next step skips. The consumer shows \"Compacting context\" on the step's Slack status. Parity cases: parity/compaction.test.ts."
   },
   {
     "id": "model-prompt:built-system-prompt-table-required",
@@ -8153,6 +8166,13 @@
         "line": 198,
         "name": "counts retained runtime context in the replacement hard limit",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/compaction.test.ts",
+        "line": 164,
+        "name": "summarizes with the new Turn's context, and keeps it with the earlier context in one message",
+        "path": "switchable"
       }
     ]
   },
@@ -8490,14 +8510,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 288,
+        "line": 333,
         "name": "tries once more after an empty reply in a compacted history",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 302,
+        "line": 347,
         "name": "tries only once",
         "path": "switchable"
       }

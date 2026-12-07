@@ -18,6 +18,7 @@ import {
   type Engine,
   ENGINES,
 } from "../../fixtures/engine";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 
 const THREAD_TS = "1712345.000100";
 const FIRST_ASK = "find the deploy checksum";
@@ -91,6 +92,14 @@ function messageOf(tokens: number): string {
 const isSummaryRequest = (prompt: AgentPrompt) =>
   messageTexts(prompt).at(-1)?.includes(SUMMARY_ASK) ?? false;
 const textsOf = (prompt: AgentPrompt) => messageTexts(prompt).join("\n");
+/** The Turn context parts of each user message that has any. */
+const turnContextParts = (prompt: AgentPrompt) =>
+  prompt.messages.flatMap((message) => {
+    const parts = messageTexts({ ...prompt, messages: [message] }).filter(
+      (text) => text.startsWith("<runtime-turn-context>"),
+    );
+    return parts.length > 0 ? [parts] : [];
+  });
 /** Answers the agent request or the background summary request, by kind. */
 const summaryOrAnswer = (prompt: AgentPrompt) =>
   isSummaryRequest(prompt) ? `<summary>${SUMMARY}</summary>` : ANSWER;
@@ -150,6 +159,42 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(at(LOG_LINE)).toBe(-1);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
       expect(await compactions()).toHaveLength(1);
+    });
+
+    it("summarizes with the new Turn's context, and keeps it with the earlier context in one message", async () => {
+      const { prompts } = await secondTurnAt(
+        engine,
+        between(LIMITS.trigger, LIMITS.inputLimit),
+        `<summary>${SUMMARY}</summary>`,
+        ANSWER,
+      );
+
+      const [first, summary, answer] = prompts.map(turnContextParts);
+      // The summary request's history ends with the new Turn's context.
+      expect(summary).toEqual([first![0], [expect.any(String)]]);
+      expect(messageTexts(prompts[1]!).at(-2)).toBe(summary![1]![0]);
+      // After the summary, one message holds the kept and the new context.
+      expect(answer).toEqual([[expect.any(String), summary![1]![0]]]);
+    });
+
+    it("shows that it compacts the context", async () => {
+      // The status shows a new text only after 1.2 s, so the summary waits.
+      const summary = heldReply(`<summary>${SUMMARY}</summary>`);
+      void summary.requested.then(() => setTimeout(summary.release, 1_500));
+      const { fixture } = await secondTurnAt(
+        engine,
+        between(LIMITS.trigger, LIMITS.inputLimit),
+        summary.step,
+        ANSWER,
+      );
+
+      const statuses = slackApiOutbox
+        .calls("assistant.threads.setStatus")
+        .filter(
+          ({ params }) => params["thread_ts"] === fixture.slackTs(THREAD_TS),
+        )
+        .map(({ params }) => String(params["loading_messages"]));
+      expect(statuses).toContain("Compacting context");
     });
   });
 

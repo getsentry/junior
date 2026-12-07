@@ -16,7 +16,10 @@ import { completeText } from "@/chat/core-model";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { logWarn } from "@/chat/logging";
 import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
-import { showStepStatus } from "@/chat/providers/slack/turn-status";
+import {
+  showStepStatus,
+  type StepStatus,
+} from "@/chat/providers/slack/turn-status";
 import { listThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import { createVisionContextService } from "@/chat/slack/vision-context";
@@ -30,6 +33,7 @@ import {
   type AdvanceTurnOptions,
 } from "@/core/turn/advance";
 import { createWakeConsumer, type RunWake } from "@/core/turn/wake";
+import type { ClaimedTurn } from "@/core/turn/state";
 import {
   compat__cacheWarmingWake,
   type ModelClientFactory,
@@ -163,6 +167,8 @@ export async function turnWakeConsumer(
     return true;
   };
   const run: RunWake = async (message) => {
+    // Each step's Slack status, which its compaction also shows.
+    const statuses = new WeakMap<ClaimedTurn, StepStatus>();
     const cacheWarming = compat__cacheWarmingWake(
       { executor: engineCtx.executor, app },
       client,
@@ -207,6 +213,7 @@ export async function turnWakeConsumer(
             inputs,
             loadingMessages: bot.loadingMessages,
           });
+          if (status) statuses.set(turn, status);
           receipts = await showStepReceipts(app, engineCtx, turn, inputs);
           return receipts.watch({
             ...built,
@@ -248,6 +255,8 @@ export async function turnWakeConsumer(
           client: defaultClient,
           bot,
           backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
+          onCompactionStart: (turn) =>
+            statuses.get(turn)?.show("Compacting context"),
         }),
         // A fork's History base goes first, so its own events never share a
         // seq with the inherited history (`appendHistoryBase`).

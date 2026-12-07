@@ -341,6 +341,21 @@ async function stepTurnContext(
     : await loadTurnContext(deps, ctx);
 }
 
+/** The name of the Turn context's fragment, which compaction reads. */
+export const TURN_CONTEXT_FRAGMENT = "turn-context";
+
+// A compaction at the Turn's start keeps the Turn context in the
+// replacement's last message, as main's does, so the step after it sends
+// the context only once.
+function historyEndsWith(history: PromptBuildContext["history"], text: string) {
+  const last = history.at(-1);
+  return (
+    last?.role === "user" &&
+    Array.isArray(last.content) &&
+    last.content.some((part) => part.type === "text" && part.text === text)
+  );
+}
+
 /**
  * The fragment of the Turn context, which goes before the inputs. Core runs
  * its load only for a step that reads new inputs, and shows it only when
@@ -348,7 +363,7 @@ async function stepTurnContext(
  * step goes on.
  */
 export function turnContextFragment(deps: TurnContextDeps) {
-  return fragment("turn-context", {
+  return fragment(TURN_CONTEXT_FRAGMENT, {
     loader: loader("turn-context", (ctx) => stepTurnContext(deps, ctx), {
       optional: true,
       timeoutMs: TURN_CONTEXT_TIMEOUT_MS,
@@ -360,6 +375,9 @@ export function turnContextFragment(deps: TurnContextDeps) {
       }
       if (loaded.text === null) {
         return skip("No section has context for this step");
+      }
+      if (historyEndsWith(ctx.history, loaded.text)) {
+        return skip("The compacted history holds the Turn context");
       }
       return {
         message: {

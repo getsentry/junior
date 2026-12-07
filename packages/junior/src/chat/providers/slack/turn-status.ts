@@ -32,7 +32,7 @@ type StatusApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
 type StatusTarget = { teamId: string; channelId: string; threadTs: string };
 
 /** The status of one step, which the step releases when it ends. */
-type StepStatus = {
+export type StepStatus = {
   /**
    * Shows a call's progress, and clears the status when its Turn waits.
    * Gives the call's result, which keeps its script's last progress.
@@ -40,6 +40,8 @@ type StepStatus = {
   afterCall(call: ToolCall, result: ToolResult): Promise<ToolResult>;
   /** Shows the progress of a call that a script ran. */
   afterScriptCall(call: ToolCall, result: ToolResult): Promise<void>;
+  /** Shows a status of the step's own work, such as a compaction. */
+  show(text: string): void;
   release(): Promise<void>;
 };
 
@@ -149,6 +151,9 @@ export async function showStepStatus(
         } catch (error) {
           logException(error, "turn.slack_status.failed");
         }
+      },
+      show(text) {
+        if (!waited) session.update({ text });
       },
       async release() {
         try {
