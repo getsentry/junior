@@ -7,8 +7,6 @@ import {
   conversationSubscriptionResponseSchema,
   conversationParamsSchema,
   createSpaceBodySchema,
-  setConversationSpaceBodySchema,
-  setConversationSpaceResponseSchema,
   spaceListQuerySchema,
   spaceListSchema,
   spaceParamsSchema,
@@ -426,55 +424,59 @@ export function addMockConversationSpaceRoutes(
       subscribed: body.data.subscribed,
     });
   });
-  app.put("/conversations/:conversationId/space", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    const body = setConversationSpaceBodySchema.safeParse(await c.req.json());
-    if (!params.success || !body.success)
-      return errorResponse("Invalid request.", 400);
-    const { conversationId } = params.data;
-    const conversation = readMockConversationDetail(conversationId, 1);
-    if (!conversation?.isParticipant)
-      return errorResponse("Conversation not found.", 404);
-    if (
-      (conversation.kind !== "thread" && conversation.kind !== "automation") ||
-      conversation.parentConversationId ||
-      mockLeadSpaceId(conversationId)
-    )
-      return errorResponse(
+}
+
+/**
+ * Put one mock top-level Conversation in a Space, or in none with null, as
+ * `updateConversation` does with `spaceId`.
+ */
+export function moveMockConversationToSpace(
+  conversationId: string,
+  spaceId: string | null,
+):
+  | { space: SpaceRefReport | null }
+  | { error: string; status: 403 | 404 | 409 } {
+  const conversation = readMockConversationDetail(conversationId, 1);
+  if (!conversation?.isParticipant)
+    return { error: "Conversation not found.", status: 404 };
+  if (
+    (conversation.kind !== "thread" && conversation.kind !== "automation") ||
+    conversation.parentConversationId ||
+    mockLeadSpaceId(conversationId)
+  )
+    return {
+      error:
         "Only a top-level conversation moves. A child is in the Space of its root.",
-        409,
-      );
-    const { spaceId } = body.data;
-    const from = mockConversationSpaces.get(conversationId);
-    if (from && mockSpaces.get(from)?.visibility === "private")
-      return errorResponse(
-        "A conversation in a private Space stays in it.",
-        409,
-      );
-    if (spaceId) {
-      const target = mockSpaceForWork(spaceId);
-      if ("error" in target) return errorResponse(target.error, target.status);
-      if (visibilityOf(conversationId, conversation.visibility) !== "public")
-        return errorResponse(
-          "Only a public conversation can join a Space.",
-          409,
-        );
-      if (
-        target.space.visibility === "private" &&
-        conversation.surface === "slack"
-      )
-        return errorResponse(
-          "A Slack conversation can't join a private Space.",
-          409,
-        );
-      mockConversationSpaces.set(conversationId, spaceId);
-    } else {
-      mockConversationSpaces.delete(conversationId);
-    }
-    return jsonResponse(setConversationSpaceResponseSchema, {
-      space: spaceRef(spaceId ?? undefined),
-    });
-  });
+      status: 409,
+    };
+  const from = mockConversationSpaces.get(conversationId);
+  if (from && mockSpaces.get(from)?.visibility === "private")
+    return {
+      error: "A conversation in a private Space stays in it.",
+      status: 409,
+    };
+  if (spaceId) {
+    const target = mockSpaceForWork(spaceId);
+    if ("error" in target)
+      return { error: target.error, status: target.status };
+    if (visibilityOf(conversationId, conversation.visibility) !== "public")
+      return {
+        error: "Only a public conversation can join a Space.",
+        status: 409,
+      };
+    if (
+      target.space.visibility === "private" &&
+      conversation.surface === "slack"
+    )
+      return {
+        error: "A Slack conversation can't join a private Space.",
+        status: 409,
+      };
+    mockConversationSpaces.set(conversationId, spaceId);
+  } else {
+    mockConversationSpaces.delete(conversationId);
+  }
+  return { space: spaceRef(spaceId ?? undefined) };
 }
 
 const identity = (member: { displayName: string; email: string }) => ({

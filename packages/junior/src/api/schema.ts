@@ -191,14 +191,6 @@ export type {
   ReorderPinnedConversationsResponse,
 } from "../conversations/schema/pin";
 export {
-  conversationDeliveryBodySchema,
-  conversationDeliveryResponseSchema,
-} from "../conversations/schema/delivery";
-export type {
-  ConversationDeliveryBody,
-  ConversationDeliveryResponse,
-} from "../conversations/schema/delivery";
-export {
   conversationInviteBodySchema,
   conversationInviteResponseSchema,
   conversationLeaveResponseSchema,
@@ -217,15 +209,15 @@ export {
   conversationOutlineSchema,
 } from "../conversations/schema/outline";
 export type { ConversationOutline } from "../conversations/schema/outline";
+export { CONVERSATION_TITLE_MAX_LENGTH } from "../conversations/schema/title";
 export {
-  CONVERSATION_TITLE_MAX_LENGTH,
-  renameConversationBodySchema,
-  renameConversationResponseSchema,
-} from "../conversations/schema/title";
+  updateConversationBodySchema,
+  updateConversationResponseSchema,
+} from "../conversations/schema/update";
 export type {
-  RenameConversationBody,
-  RenameConversationResponse,
-} from "../conversations/schema/title";
+  UpdateConversationBody,
+  UpdateConversationResponse,
+} from "../conversations/schema/update";
 export type {
   ActorIdentity,
   ConversationActivityPreview,
@@ -418,16 +410,6 @@ export {
   spaceConfigurationSchema,
 } from "./schema/space-configuration";
 export type { SpaceConfigurationReport } from "./schema/space-configuration";
-export {
-  setConversationSpaceBodySchema,
-  setConversationSpaceResponseSchema,
-  setConversationSpaceRootBodySchema,
-} from "../conversations/schema/space";
-export type {
-  SetConversationSpaceBody,
-  SetConversationSpaceResponse,
-  SetConversationSpaceRootBody,
-} from "../conversations/schema/space";
 export { userPageListSchema } from "./schema/user-page";
 export {
   USER_CUSTOMIZATION_MAX_CHARS,

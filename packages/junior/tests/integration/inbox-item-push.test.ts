@@ -220,9 +220,9 @@ async function setDelivery(
   });
   app.route("/", createJuniorApi({ app: ctx }));
   const response = await app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/delivery`,
+    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
     {
-      body: JSON.stringify({ paused }),
+      body: JSON.stringify({ deliveryPaused: paused }),
       headers: { "content-type": "application/json" },
       method: "PATCH",
     },

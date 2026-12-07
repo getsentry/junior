@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readConversationDetail } from "@/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
-import { conversationDeliveryResponseSchema } from "@/api/schema";
+import { updateConversationResponseSchema } from "@/api/schema";
 import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
@@ -37,9 +37,9 @@ function setDelivery(
   paused: boolean,
 ) {
   return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/delivery`,
+    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
     {
-      body: JSON.stringify({ paused }),
+      body: JSON.stringify({ deliveryPaused: paused }),
       headers: { "content-type": "application/json" },
       method: "PATCH",
     },
@@ -114,8 +114,8 @@ describe("conversation delivery API", () => {
     const detached = await setDelivery(owner.app, conversationId, true);
     expect(detached.status).toBe(200);
     expect(
-      conversationDeliveryResponseSchema.parse(await detached.json()),
-    ).toEqual({ paused: true });
+      updateConversationResponseSchema.parse(await detached.json()),
+    ).toEqual({ deliveryPaused: true });
     await expect(
       isConversationDeliveryPaused(testApp(), conversationId),
     ).resolves.toBe(true);

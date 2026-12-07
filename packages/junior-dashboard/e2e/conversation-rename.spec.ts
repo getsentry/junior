@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 
 import { conversationMenuRow, viewAsParticipant } from "./conversationMenu";
 import { mobile, screenshot } from "./screenshot";
@@ -9,11 +9,19 @@ const CONVERSATION_PATH = `/conversations/${encodeURIComponent(
 )}`;
 const TITLE = "Investigate checkout latency";
 
+/** Whether a request is an `updateConversation` call. */
+function isConversationUpdate(request: Request): boolean {
+  return (
+    request.method() === "PATCH" &&
+    /^\/api\/conversations\/[^/]+$/.test(new URL(request.url()).pathname)
+  );
+}
+
 /** Collect the bodies of the page's rename requests. */
 function recordRenames(page: Page): unknown[] {
   const bodies: unknown[] = [];
   page.on("request", (request) => {
-    if (request.method() === "PATCH" && request.url().endsWith("/title")) {
+    if (isConversationUpdate(request)) {
       bodies.push(request.postDataJSON());
     }
   });
@@ -61,10 +69,8 @@ test("renames a conversation from the menu", async ({ page, dashboard }) => {
   await field.press("Enter");
   await expect(title).toBeVisible();
 
-  const saved = page.waitForResponse(
-    (response) =>
-      response.request().method() === "PATCH" &&
-      response.url().endsWith("/title"),
+  const saved = page.waitForResponse((response) =>
+    isConversationUpdate(response.request()),
   );
   await openRename(page);
   await page.keyboard.type("  Checkout latency follow-up ");
@@ -81,8 +87,12 @@ test("a failed rename on a phone keeps the old title", async ({
   dashboard,
 }) => {
   await viewAsParticipant(page);
-  await page.route("**/api/conversations/*/title", (route) =>
-    route.fulfill({ json: { error: "unavailable" }, status: 503 }),
+  await page.route(
+    (url) => /^\/api\/conversations\/[^/]+$/.test(url.pathname),
+    (route) =>
+      route.request().method() === "PATCH"
+        ? route.fulfill({ json: { error: "unavailable" }, status: 503 })
+        : route.fallback(),
   );
   await page.setViewportSize(mobile);
   await page.goto(`${dashboard.baseURL}${CONVERSATION_PATH}`);

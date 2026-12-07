@@ -2,10 +2,6 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { setConversationTitle } from "@/conversations/sql/title";
 import { throwApiError } from "@/api/http";
-import type {
-  RenameConversationBody,
-  RenameConversationResponse,
-} from "./schema/title";
 import { readConversationAccessFromSql } from "./access";
 
 /**
@@ -17,8 +13,8 @@ export async function renameConversation(
   app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
-  body: RenameConversationBody,
-): Promise<RenameConversationResponse> {
+  body: { title: string },
+): Promise<{ title: string }> {
   const access = await readConversationAccessFromSql(
     app.sql.db(),
     [conversationId],
