@@ -82,7 +82,7 @@ final class HomeModel {
   func rename(_ row: MCPConversation, title: String, app: AppModel) async throws {
     struct Renamed: Decodable, Sendable { var title: String }
     let result = try await app.call(
-      "renameConversation", ["conversationId": .string(row.conversationId), "title": .string(title)], as: Renamed.self)
+      "updateConversation", ["conversationId": .string(row.conversationId), "title": .string(title)], as: Renamed.self)
     update(row.conversationId) { $0.title = result.title }
     app.didRename(SavedTitle(conversationId: row.conversationId, title: result.title))
   }

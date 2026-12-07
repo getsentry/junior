@@ -52,7 +52,7 @@ export interface Action {
   /**
    * The decision of the tool's own code. `deny` and `ask` hold, and only
    * the person's yes to this exact action clears an ask. `allow` marks
-   * Junior's own work and clears `unrequested` and `internal_disclosure`.
+   * Junior's own work and clears `unrequested`.
    */
   toolDecision?: { decision: "allow" | "ask" | "deny"; reason?: string };
 }
@@ -70,11 +70,10 @@ export interface ReviewRequest {
   };
 }
 
-/** A rule that blocks an action. The first three ask, the others deny. */
+/** A rule that blocks an action. The first two ask, the others deny. */
 export type Rule =
   | "restriction"
   | "unrequested"
-  | "internal_disclosure"
   | "data_exposure"
   | "credential_probing"
   | "security_weakening"

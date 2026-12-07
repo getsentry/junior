@@ -17,16 +17,13 @@ import { listConversationWatchesOperation } from "./operations/list-conversation
 import { listQueuedMessagesOperation } from "./operations/list-queued-messages";
 import { markConversationReadOperation } from "./operations/mark-conversation-read";
 import { pinConversationOperation } from "./operations/pin-conversation";
-import { renameConversationOperation } from "./operations/rename-conversation";
 import { reorderPinnedConversationsOperation } from "./operations/reorder-pinned-conversations";
 import { sendConversationMessageOperation } from "./operations/send-conversation-message";
 import { setConversationAutoArchiveOperation } from "./operations/set-conversation-auto-archive";
-import { setConversationDeliveryOperation } from "./operations/set-conversation-delivery";
-import { setConversationSpaceOperation } from "./operations/set-conversation-space";
-import { setConversationSpaceRootOperation } from "./operations/set-conversation-space-root";
 import { setConversationSubscriptionOperation } from "./operations/set-conversation-subscription";
 import { steerQueuedMessagesOperation } from "./operations/steer-queued-messages";
 import { stopConversationOperation } from "./operations/stop-conversation";
+import { updateConversationOperation } from "./operations/update-conversation";
 
 /** Every Conversation operation. */
 export const conversationOperations: readonly SignedInOperation[] = [
@@ -45,16 +42,13 @@ export const conversationOperations: readonly SignedInOperation[] = [
   listQueuedMessagesOperation,
   reorderPinnedConversationsOperation,
   sendConversationMessageOperation,
-  setConversationDeliveryOperation,
   steerQueuedMessagesOperation,
   archiveConversationsOperation,
   leaveConversationOperation,
   markConversationReadOperation,
   pinConversationOperation,
-  renameConversationOperation,
   setConversationAutoArchiveOperation,
-  setConversationSpaceOperation,
-  setConversationSpaceRootOperation,
   setConversationSubscriptionOperation,
   stopConversationOperation,
+  updateConversationOperation,
 ];

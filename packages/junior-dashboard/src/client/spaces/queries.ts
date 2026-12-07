@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import {
   conversationLeaveResponseSchema,
-  setConversationSpaceResponseSchema,
+  updateConversationResponseSchema,
   spaceListSchema,
   spaceSchema,
   type SpaceReport,
@@ -18,7 +18,7 @@ import {
   conversationDetailQueryKey,
   type ConversationSnapshot,
 } from "../conversations/queries";
-import { fetchDashboardJson, patch, post, put } from "../http";
+import { fetchDashboardJson, patch, post } from "../http";
 import { invalidateInboxItemCollections } from "../inbox/queries";
 
 const spacesKey = ["dashboard", "spaces"] as const;
@@ -199,9 +199,9 @@ export function useMoveConversationToSpace(conversationId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (spaceId: string | null) =>
-      put(
-        setConversationSpaceResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/space`,
+      patch(
+        updateConversationResponseSchema,
+        `/api/conversations/${encodeURIComponent(conversationId)}`,
         { spaceId },
       ),
     onSuccess: () =>

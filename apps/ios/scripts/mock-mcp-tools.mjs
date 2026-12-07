@@ -581,23 +581,23 @@ export function createMockMcpTools({ app, origin }) {
       },
     },
     {
-      name: "renameConversation",
+      name: "updateConversation",
       scope: "conversations:manage",
-      title: "Rename conversation",
+      title: "Update conversation",
       description:
-        "Rename one of your conversations for everyone in it. Later turns keep the new title. The Slack thread does not change. Returns the stored title.",
-      annotations: MANAGE,
+        "Change one of your conversations for everyone in it. Set only the fields to change. Returns the fields that changed. The mock changes the title and Slack replies.",
+      annotations: DESTRUCTIVE,
       input: {
         conversationId,
-        title: conversationTitle,
+        title: { ...conversationTitle, optional: true },
+        deliveryPaused: {
+          type: "boolean",
+          optional: true,
+          description: "true pauses the Slack replies. false resumes them.",
+        },
       },
-      async run({ conversationId: id, title }) {
-        const result = await apiJson(
-          "PATCH",
-          `/conversations/${enc(id)}/title`,
-          { title },
-        );
-        return { title: result.title };
+      async run({ conversationId: id, ...changes }) {
+        return await apiJson("PATCH", `/conversations/${enc(id)}`, changes);
       },
     },
     {
@@ -749,7 +749,7 @@ export function createMockMcpTools({ app, origin }) {
         const id = accepted.conversationId;
         // The dashboard mock titles every new conversation from its message.
         if (title && accepted.status === "accepted") {
-          await apiJson("PATCH", `/conversations/${enc(id)}/title`, { title });
+          await apiJson("PATCH", `/conversations/${enc(id)}`, { title });
         }
         return {
           ...accepted,

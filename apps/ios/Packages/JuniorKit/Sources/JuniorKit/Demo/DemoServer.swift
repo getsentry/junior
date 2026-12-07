@@ -78,7 +78,7 @@ public actor DemoServer {
     case "sendMessage": return try sendMessage(arguments)
     case "archiveConversations": return try archive(arguments)
     case "pinConversation": return try pin(arguments)
-    case "renameConversation": return try rename(arguments)
+    case "updateConversation": return try update(arguments)
     case "setConversationAutoArchive":
       _ = try conversationIndex(arguments)
       return .object(["autoArchive": .bool(arguments.flag("autoArchive") ?? true)])
@@ -308,7 +308,8 @@ public actor DemoServer {
     return .object(["pinnedAt": conversations[index].summary["pinnedAt"] ?? .null])
   }
 
-  private func rename(_ arguments: JSONObject) throws -> JSONValue {
+  /// The demo changes only the title, the one field that the app sets.
+  private func update(_ arguments: JSONObject) throws -> JSONValue {
     let index = try conversationIndex(arguments)
     guard let title = arguments.text("title"), title.utf16.count <= conversationTitleMaxLength else {
       throw DemoToolError("The title must have 1 to \(conversationTitleMaxLength) characters.")

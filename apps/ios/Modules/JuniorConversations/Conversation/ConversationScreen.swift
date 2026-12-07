@@ -65,7 +65,7 @@ public struct ConversationScreen: View {
     }
     .onChange(of: app.savedTitleVersion) { model.state = model.state?.applying(app.savedTitle) }
     .renameAlert($renaming) { _, title in
-      Task { await model.write("renameConversation", ["title": .string(title)], as: RenameResult.self, app: app) }
+      Task { await model.write("updateConversation", ["title": .string(title)], as: RenameResult.self, app: app) }
     }
   }
 

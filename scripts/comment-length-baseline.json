@@ -72,7 +72,6 @@
     "packages/junior-evals/evals/guardian/lead-actions.eval.ts": 1,
     "packages/junior-evals/evals/guardian/public-publishing.eval.ts": 5,
     "packages/junior-evals/evals/guardian/sandbox-commands.eval.ts": 5,
-    "packages/junior-evals/evals/guardian/trusted-author-comments.eval.ts": 1,
     "packages/junior-evals/evals/guardian/unrequested-actions.eval.ts": 2,
     "packages/junior-evals/evals/integration/conversation/lifecycle.eval.ts": 6,
     "packages/junior-evals/evals/memory/actors.eval.ts": 1,

@@ -503,7 +503,6 @@ describe("remote MCP HTTP", () => {
       "listConversationMessages",
       "markConversationRead",
       "pinConversation",
-      "renameConversation",
       "runAutomationNow",
       "searchAutomations",
       "searchConversations",
@@ -511,11 +510,10 @@ describe("remote MCP HTTP", () => {
       "sendMessage",
       "setAutomationLifecycle",
       "setConversationAutoArchive",
-      "setConversationSpace",
-      "setConversationSpaceRoot",
       "setConversationSubscription",
       "stopConversation",
       "updateAutomation",
+      "updateConversation",
     ]);
     expect(await toolNames(readOnly)).toEqual([
       "getConversation",
