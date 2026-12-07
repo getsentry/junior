@@ -134,7 +134,7 @@ export function openTurnMcp(
       const [awaiting, stale] = connected.length
         ? await Promise.all([
             providersAwaitingSignIn(deps, turn),
-            compat__staleMcpSignInProvider(deps, turn),
+            compat__staleMcpSignInProvider(deps, turn, inputs),
           ])
         : [new Set<string>(), undefined];
       /* oxlint-disable no-await-in-loop -- Main restores providers in order. */

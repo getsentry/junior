@@ -15712,12 +15712,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 511,
+        "line": 518,
         "name": "answers no message whose sign-in link expired, and keeps it out of later requests",
         "path": "switchable"
       }
     ],
-    "note": "Shared asserts on both engines in parity/mcp-auth.test.ts:379 (cases :380 and :412) and parity/mcp.test.ts:279. Core matches main after a sign-in link expires. Main's later Turns skip the provider in `pendingAuth` (`chat/agent/tools.ts:697-711`), and only the waiting Turn's own end clears it. Core's sign-in wait has no end, so restore skips the provider that a waiting Turn holds (`src/turn-steps/mcp-sign-in.ts:providersAwaitingSignIn`), and also the provider of the Conversation's newest sign-in request when it is an MCP request with no completion and its Turn ended `superseded`, or `wait_expired` for a wait written before sign-in waits lost their end (`src/turn-steps/compat__stale-mcp-sign-in.ts`). Parity case: parity/mcp-auth.test.ts:453 checks on both engines that the next Turn sends no new link and answers. Not exercised: the `superseded` end, and a newer plugin sign-in that replaces the slot.",
+    "note": "Shared asserts on both engines in parity/mcp-auth.test.ts:379 (cases :380 and :412) and parity/mcp.test.ts:279. Core matches main after a sign-in link expires. Main's later Turns skip the provider in `pendingAuth` (`chat/agent/tools.ts:697-711`), and only the waiting Turn's own end clears it. Core's sign-in wait has no end, so restore skips the provider that a waiting Turn holds (`src/turn-steps/mcp-sign-in.ts:providersAwaitingSignIn`), and also the provider of the Conversation's newest sign-in request when it is an MCP request with no completion and its Turn ended `superseded`, or `wait_expired` for a wait written before sign-in waits lost their end (`src/turn-steps/compat__stale-mcp-sign-in.ts`). Parity case: parity/mcp-auth.test.ts:453 checks on both engines that the next Turn sends no new link and answers. Not exercised: the `superseded` end, and a newer plugin sign-in that replaces the slot. A Turn that a restored provider's sign-in parks before its prompt does not list that provider after the sign-in on either engine, as main's new run skips the provider in its sign-in slot (src/turn-steps/compat__stale-mcp-sign-in.ts). Parity case: parity/mcp-auth.test.ts, the case that parks a later Turn.",
     "decision": "Decided 2026-12-05 (Thomas Jiang): \"Match main\". After a sign-in link expires, later Turns skip that provider until a newer sign-in replaces main's slot."
   },
   {
@@ -17541,21 +17541,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 846,
+        "line": 853,
         "name": "asks the person to sign in again after they disconnect the provider on App Home",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 869,
+        "line": 876,
         "name": "sends a new link when the provider revokes the grant before the Turn resumes",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 887,
+        "line": 894,
         "name": "sends a new link that asks for the scope that the provider needs",
         "path": "switchable"
       }
@@ -17796,7 +17796,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 685,
+        "line": 692,
         "name": "resumes a Turn after its sign-in with its own person's credentials, also after another person's message",
         "path": "switchable"
       }
@@ -17820,14 +17820,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 767,
+        "line": 774,
         "name": "sends a second private link when one step needs the same sign-in twice",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 786,
+        "line": 793,
         "name": "sends a new link when a later step needs the sign-in after the person's next message",
         "path": "switchable"
       }
@@ -19323,7 +19323,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 731,
+        "line": 738,
         "name": "parks a Turn whose last tool call asks for a sign-in while another person's mention replaces it, and answers both",
         "path": "switchable"
       }

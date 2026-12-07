@@ -417,6 +417,13 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(count(prompts[3]!, followUp)).toBe(1);
       // The first Turn's context is in the history; this one adds none.
       expect(count(prompts[3]!, "<context>")).toBe(1);
+      // As main, the Turn that the sign-in resumes does not list the
+      // provider until a call connects it again.
+      expect(
+        [prompts[3]!.system, ...messageTexts(prompts[3]!)].some((text) =>
+          text.includes("<provider>eval-auth</provider>"),
+        ),
+      ).toBe(false);
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
 

@@ -7,15 +7,21 @@ import { eq } from "drizzle-orm";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurns } from "@/db/schema";
+import { readsFirstTurnInputs } from "./requester";
 import type { TurnContextDeps } from "./turn-context";
 
 // The Turn ends that do not clear main's slot.
 const SLOT_KEEPING_ENDS = new Set(["wait_expired", "superseded"]);
 
-/** Compat: the MCP provider in main's slot that no Turn waits on now. */
+/**
+ * Compat: the MCP provider in main's slot that restore skips: one that no
+ * Turn waits on now, or the Turn's own, signed in to before it read any of
+ * `inputs`, the Turn's inputs.
+ */
 export async function compat__staleMcpSignInProvider(
   { app, executor }: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "conversationId">,
+  turn: Pick<ClaimedTurn, "conversationId" | "turnId">,
+  inputs: readonly unknown[],
 ): Promise<string | undefined> {
   const store = createSqlConversationEventStore(executor, app.state);
   const [requested, completed] = await Promise.all([
@@ -32,6 +38,13 @@ export async function compat__staleMcpSignInProvider(
     return undefined;
   }
   const { authorizationId, provider, turnId } = newest.data;
+  // Restore asked for this sign-in before the prompt, so main runs the Turn
+  // again with the slot set. A call's sign-in resumes its paused providers.
+  if (turnId === turn.turnId) {
+    return (await readsFirstTurnInputs({ executor }, turn, inputs))
+      ? provider
+      : undefined;
+  }
   const signedIn = completed.some(
     ({ data, seq }) =>
       data.type === "authorization_completed" &&
