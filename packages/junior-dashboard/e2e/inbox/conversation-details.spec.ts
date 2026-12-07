@@ -406,9 +406,8 @@ test.describe("new UI", () => {
     // Archive is for everyone, so it asks first.
     const archive = page.waitForResponse(
       (response) =>
-        response.request().method() === "PATCH" &&
-        response.url() ===
-          `${dashboard.baseURL}/api/conversations/${encodeURIComponent(childId)}/archive`,
+        response.request().method() === "POST" &&
+        response.url() === `${dashboard.baseURL}/api/conversations/archive`,
     );
     await page.getByRole("menuitem", { name: "Archive" }).click();
     await page
@@ -420,6 +419,7 @@ test.describe("new UI", () => {
     expect(archived.request().postDataJSON()).toMatchObject({
       applyToChildren: true,
       archived: true,
+      conversations: [{ conversationId: childId }],
     });
     // An archived child stays listed, with nothing left to change and no
     // status.

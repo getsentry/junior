@@ -81,14 +81,15 @@ public struct SettingsScreen: View {
   }
 
   private func archiveDone() {
-    struct Archived: Decodable, Sendable { var archived: Int }
+    struct Archived: Decodable, Sendable { var conversations: [JSONValue] }
     archiving = true
     archiveResult = nil
     Task {
       defer { archiving = false }
       do {
-        let result = try await app.call("archiveDoneConversations", as: Archived.self)
-        archiveResult = result.archived == 1 ? "Archived 1 conversation." : "Archived \(result.archived) conversations."
+        let result = try await app.call("archiveConversations", ["filter": "done"], as: Archived.self)
+        let count = result.conversations.count
+        archiveResult = count == 1 ? "Archived 1 conversation." : "Archived \(count) conversations."
         app.didWrite()
       } catch {
         archiveResult = (error as? JuniorAPIError)?.localizedDescription ?? "Could not archive."

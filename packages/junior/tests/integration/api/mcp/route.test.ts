@@ -489,8 +489,7 @@ describe("remote MCP HTTP", () => {
     expect(everyTokens.scope).toBe(ALL_SCOPES);
     expect(await toolNames(everyTokens.access_token)).toEqual([
       "activateAutomationVersion",
-      "archiveConversation",
-      "archiveDoneConversations",
+      "archiveConversations",
       "cancelQueuedMessages",
       "createAutomation",
       "createConversation",

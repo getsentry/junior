@@ -161,15 +161,14 @@ describe("Space roots API", () => {
     const archived = await startConversation(ana, "archived-root");
     expect(
       (
-        await request(
-          ana,
-          "PATCH",
-          `/conversations/${encodeURIComponent(archived)}/archive`,
-          {
-            archived: true,
-            lastSeenAt: (await detail(ana, archived)).lastSeenAt,
-          },
-        )
+        await request(ana, "POST", "/conversations/archive", {
+          conversations: [
+            {
+              conversationId: archived,
+              lastSeenAt: (await detail(ana, archived)).lastSeenAt,
+            },
+          ],
+        })
       ).status,
     ).toBe(200);
     expect(

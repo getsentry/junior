@@ -122,22 +122,25 @@ test.describe("new UI", () => {
     const calls: Array<{
       applyToChildren?: boolean;
       archived: boolean;
-      url: string;
+      conversationIds: string[];
     }> = [];
     const held: Request[] = [];
     let release: (() => void) | undefined;
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await page.route("**/api/conversations/*/archive", async (route) => {
+    await page.route("**/api/conversations/archive", async (route) => {
       const body = route.request().postDataJSON() as {
         applyToChildren?: boolean;
         archived: boolean;
+        conversations: { conversationId: string }[];
       };
       calls.push({
         applyToChildren: body.applyToChildren,
         archived: body.archived,
-        url: route.request().url(),
+        conversationIds: body.conversations.map(
+          (conversation) => conversation.conversationId,
+        ),
       });
       held.push(route.request());
       await released;
@@ -157,7 +160,6 @@ test.describe("new UI", () => {
     const { calls: archiveCalls, release: releaseArchive } =
       await holdArchives(page);
     const threadUrl = `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`;
-    const threadArchiveUrl = `${dashboard.baseURL}/api/conversations/${encodeURIComponent(THREAD_ID)}/archive`;
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const list = conversationsList(page);
     const threadRow = list.getByRole("link", {
@@ -198,7 +200,7 @@ test.describe("new UI", () => {
     await expect
       .poll(() => archiveCalls)
       .toEqual([
-        { applyToChildren: true, archived: true, url: threadArchiveUrl },
+        { applyToChildren: true, archived: true, conversationIds: [THREAD_ID] },
       ]);
     // The rows hide while the archive is still in flight, so the feed update
     // is the optimistic one, not a refetch.
@@ -240,8 +242,12 @@ test.describe("new UI", () => {
     await expect
       .poll(() => archiveCalls)
       .toEqual([
-        { applyToChildren: true, archived: true, url: threadArchiveUrl },
-        { applyToChildren: true, archived: false, url: threadArchiveUrl },
+        { applyToChildren: true, archived: true, conversationIds: [THREAD_ID] },
+        {
+          applyToChildren: true,
+          archived: false,
+          conversationIds: [THREAD_ID],
+        },
       ]);
     await releaseArchive();
   });
@@ -326,7 +332,7 @@ test.describe("new UI", () => {
         {
           applyToChildren: true,
           archived: true,
-          url: `${dashboard.baseURL}/api/conversations/${encodeURIComponent(THREAD_ID)}/archive`,
+          conversationIds: [THREAD_ID],
         },
       ]);
     await expect(threadRow).toHaveCount(0);

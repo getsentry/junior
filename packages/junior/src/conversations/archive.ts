@@ -15,11 +15,13 @@ import {
   juniorConversations,
 } from "@/db/schema";
 import { throwApiError } from "@/api/http";
+import type * as z from "zod";
 import type {
-  ArchiveConversationBody,
-  ArchiveConversationResponse,
+  ArchiveConversationsResponse,
+  archiveConversationsBodySchema,
 } from "./schema/archive";
 import { readConversationAccessFromSql } from "./access";
+import { archiveViewerDoneConversations } from "./auto-archive";
 import { markConversationRead } from "./read-position";
 
 type ArchiveResult =
@@ -216,31 +218,33 @@ export async function stopArchivedWork(
   );
 }
 
+type ArchiveApp = Pick<
+  AppContext,
+  | "catalog"
+  | "config"
+  | "conversationTitles"
+  | "gatewayProviderCopies"
+  | "plugins"
+  | "queue"
+  | "slackAdapter"
+  | "slackUsers"
+  | "sql"
+  | "state"
+  | "stores"
+>;
+
 /**
  * Archive or restore one Conversation for everyone. Only a participant may
  * do it. The rules are those of `setConversationArchive`, and an archive
  * stops the running work of what it archived.
  */
-export async function archiveConversation(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "conversationTitles"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "queue"
-    | "slackAdapter"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+async function archiveConversation(
+  app: ArchiveApp,
   viewer: User,
   conversationId: string,
-  body: ArchiveConversationBody,
+  body: { applyToChildren: boolean; archived: boolean; lastSeenAt: string },
   services: { queue: ConversationWorkQueue },
-): Promise<ArchiveConversationResponse> {
+): Promise<{ archivedAt: string | null }> {
   const db = app.sql.db();
   const access = await readConversationAccessFromSql(
     db,
@@ -250,7 +254,7 @@ export async function archiveConversation(
   if (!access.get(conversationId)?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }
-  const applyToChildren = body.applyToChildren ?? false;
+  const { applyToChildren } = body;
   const result = await setConversationArchive(
     app,
     body.archived
@@ -291,4 +295,37 @@ export async function archiveConversation(
         `Conversation ${result.archivedAncestorId} above this one is archived. Restore it first.`,
       );
   }
+}
+
+/**
+ * Archive or restore the listed Conversations in order, or archive every
+ * done Conversation of the viewer. The first listed Conversation that fails
+ * stops the request, and the ones before it stay changed.
+ */
+export async function archiveConversations(
+  app: ArchiveApp,
+  viewer: User,
+  body: z.output<typeof archiveConversationsBodySchema>,
+  services: { queue: ConversationWorkQueue },
+): Promise<ArchiveConversationsResponse> {
+  if (body.filter === "done") {
+    return await archiveViewerDoneConversations(app, viewer);
+  }
+  const conversations: ArchiveConversationsResponse["conversations"] = [];
+  for (const { conversationId, lastSeenAt } of body.conversations ?? []) {
+    // oxlint-disable-next-line no-await-in-loop -- Conversations change in order, so a failure leaves the ones before it changed.
+    const { archivedAt } = await archiveConversation(
+      app,
+      viewer,
+      conversationId,
+      {
+        applyToChildren: body.applyToChildren ?? false,
+        archived: body.archived,
+        lastSeenAt,
+      },
+      services,
+    );
+    conversations.push({ conversationId, archivedAt });
+  }
+  return { conversations };
 }

@@ -76,8 +76,7 @@ public actor DemoServer {
     case "listConversationMessages": return try listMessages(arguments)
     case "createConversation": return try createConversation(arguments)
     case "sendMessage": return try sendMessage(arguments)
-    case "archiveConversation": return try archive(arguments)
-    case "archiveDoneConversations": return archiveDone()
+    case "archiveConversations": return try archive(arguments)
     case "pinConversation": return try pin(arguments)
     case "renameConversation": return try rename(arguments)
     case "setConversationAutoArchive":
@@ -253,29 +252,51 @@ public actor DemoServer {
     if let key = arguments.text("idempotencyKey") { sent[key] = (conversationId, messageId) }
   }
 
+  /// Archive or restore the listed Conversations, or archive the done ones.
   private func archive(_ arguments: JSONObject) throws -> JSONValue {
-    let index = try conversationIndex(arguments)
     let archived = arguments.flag("archived") ?? true
+    let changed: [Int]
+    if arguments.text("filter") == "done" {
+      guard archived else { throw DemoToolError("A restore takes `conversations`, not `filter`.") }
+      changed = archiveDone()
+    } else if let rows = arguments["conversations"]?.array?.compactMap(\.object), !rows.isEmpty {
+      changed = try rows.map { try archive($0, archived: archived) }
+    } else {
+      throw DemoToolError("Pass `conversations` or `filter`.")
+    }
+    return .object([
+      "conversations": .array(
+        changed.map { index in
+          .object([
+            "conversationId": .string(conversations[index].id),
+            "archivedAt": conversations[index].summary["archivedAt"] ?? .null,
+          ])
+        })
+    ])
+  }
+
+  private func archive(_ row: JSONObject, archived: Bool) throws -> Int {
+    let index = try conversationIndex(row)
     // Like the real tool, archive takes the newest activity time.
-    if archived, arguments.text("lastSeenAt").flatMap(Date.junior) != conversations[index].lastSeenAt {
+    if archived, row.text("lastSeenAt").flatMap(Date.junior) != conversations[index].lastSeenAt {
       throw DemoToolError("Conversation received new activity.")
     }
     conversations[index].summary["archivedAt"] = archived ? timestamp(now()) : nil
-    return .object(["archivedAt": conversations[index].summary["archivedAt"] ?? .null])
+    return index
   }
 
   /// Done Conversations that nobody pinned and that wait on nobody.
-  private func archiveDone() -> JSONValue {
-    var count = 0
+  private func archiveDone() -> [Int] {
+    var changed: [Int] = []
     for index in conversations.indices {
       let summary = conversations[index].summary
       guard conversations[index].listed, summary["status"]?.string == "done", summary["turnActive"]?.bool != true,
         !summary.has("pinnedAt"), !summary.has("archivedAt")
       else { continue }
       conversations[index].summary["archivedAt"] = timestamp(now())
-      count += 1
+      changed.append(index)
     }
-    return .object(["archived": .number(Double(count))])
+    return changed
   }
 
   private func pin(_ arguments: JSONObject) throws -> JSONValue {

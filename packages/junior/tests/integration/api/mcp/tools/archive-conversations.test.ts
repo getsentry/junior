@@ -17,7 +17,7 @@ function conversationIds(structuredContent: unknown): string[] {
   ).conversations.map((conversation) => conversation.conversationId);
 }
 
-describe("archiveConversation MCP tool", () => {
+describe("archiveConversations MCP tool", () => {
   it("archives a Conversation for the viewer and restores it", async () => {
     await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
@@ -30,28 +30,30 @@ describe("archiveConversation MCP tool", () => {
         .structuredContent as { conversation: { lastSeenAt: string } }
     ).conversation.lastSeenAt;
 
-    const archived = await call("archiveConversation", {
-      conversationId: CONVERSATION_ID,
-      lastSeenAt,
+    const archived = await call("archiveConversations", {
+      conversations: [{ conversationId: CONVERSATION_ID, lastSeenAt }],
     });
     const active = await call("searchConversations");
     const archivedList = await call("searchConversations", {
       status: "archived",
     });
-    const restored = await call("archiveConversation", {
+    const restored = await call("archiveConversations", {
       archived: false,
-      conversationId: CONVERSATION_ID,
-      lastSeenAt,
+      conversations: [{ conversationId: CONVERSATION_ID, lastSeenAt }],
     });
 
     expect(archived.structuredContent).toEqual({
-      archivedAt: expect.any(String),
+      conversations: [
+        { archivedAt: expect.any(String), conversationId: CONVERSATION_ID },
+      ],
     });
     expect(conversationIds(active.structuredContent)).toEqual([]);
     expect(conversationIds(archivedList.structuredContent)).toEqual([
       CONVERSATION_ID,
     ]);
-    expect(restored.structuredContent).toEqual({ archivedAt: null });
+    expect(restored.structuredContent).toEqual({
+      conversations: [{ archivedAt: null, conversationId: CONVERSATION_ID }],
+    });
   });
 
   it("archives a Thread and its children without archiving its root", async () => {
@@ -82,7 +84,9 @@ describe("archiveConversation MCP tool", () => {
 
     const lastSeenAt = (await readConversation(threadId)).lastSeenAt;
     await expect(
-      call("archiveConversation", { conversationId: threadId, lastSeenAt }),
+      call("archiveConversations", {
+        conversations: [{ conversationId: threadId, lastSeenAt }],
+      }),
     ).resolves.toMatchObject({
       isError: true,
       content: [
@@ -92,14 +96,15 @@ describe("archiveConversation MCP tool", () => {
         },
       ],
     });
-    const archived = await call("archiveConversation", {
+    const archived = await call("archiveConversations", {
       applyToChildren: true,
-      conversationId: threadId,
-      lastSeenAt,
+      conversations: [{ conversationId: threadId, lastSeenAt }],
     });
 
     expect(archived.structuredContent).toEqual({
-      archivedAt: expect.any(String),
+      conversations: [
+        { archivedAt: expect.any(String), conversationId: threadId },
+      ],
     });
     for (const conversationId of [threadId, `${threadId}:task`]) {
       expect((await readConversation(conversationId)).archivedAt).toEqual(
@@ -124,13 +129,21 @@ describe("archiveConversation MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const stale = await call("archiveConversation", {
-      conversationId: CONVERSATION_ID,
-      lastSeenAt: new Date(0).toISOString(),
+    const stale = await call("archiveConversations", {
+      conversations: [
+        {
+          conversationId: CONVERSATION_ID,
+          lastSeenAt: new Date(0).toISOString(),
+        },
+      ],
     });
-    const hidden = await call("archiveConversation", {
-      conversationId: "slack:C123:1700000000.000400",
-      lastSeenAt: new Date().toISOString(),
+    const hidden = await call("archiveConversations", {
+      conversations: [
+        {
+          conversationId: "slack:C123:1700000000.000400",
+          lastSeenAt: new Date().toISOString(),
+        },
+      ],
     });
 
     expect(stale).toMatchObject({
@@ -141,5 +154,33 @@ describe("archiveConversation MCP tool", () => {
       isError: true,
       content: [{ type: "text", text: "Conversation not found." }],
     });
+  });
+
+  it("keeps done Conversations that had activity during the wait time", async () => {
+    await seedMcpConversation(testApp(), {
+      conversationId: CONVERSATION_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Viewer incident",
+    });
+    const call = await connectMcpTools();
+
+    const result = await call("archiveConversations", { filter: "done" });
+    const listed = await call("searchConversations");
+
+    expect(result.structuredContent).toEqual({ conversations: [] });
+    expect(conversationIds(listed.structuredContent)).toEqual([
+      CONVERSATION_ID,
+    ]);
+  });
+
+  it("takes either conversations or the done filter", async () => {
+    const call = await connectMcpTools();
+
+    await expect(call("archiveConversations", {})).resolves.toMatchObject({
+      isError: true,
+    });
+    await expect(
+      call("archiveConversations", { archived: false, filter: "done" }),
+    ).resolves.toMatchObject({ isError: true });
   });
 });

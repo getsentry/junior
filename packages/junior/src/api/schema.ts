@@ -140,14 +140,13 @@ export type {
   ConversationFeedItem,
 } from "../conversations/schema/feed";
 export {
-  archiveConversationBodySchema,
-  archiveConversationResponseSchema,
-  archiveDoneConversationsResponseSchema,
+  archiveConversationsBodySchema,
+  archiveConversationsResponseSchema,
   conversationAutoArchiveSchema,
 } from "../conversations/schema/archive";
 export type {
-  ArchiveConversationBody,
-  ArchiveConversationResponse,
+  ArchiveConversationsBody,
+  ArchiveConversationsResponse,
   ConversationAutoArchive,
 } from "../conversations/schema/archive";
 export { conversationStatsReportSchema } from "../conversations/schema/stats";
