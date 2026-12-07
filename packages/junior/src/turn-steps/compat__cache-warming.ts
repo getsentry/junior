@@ -2,7 +2,7 @@
 // Main makes one recorder per run slice, so core makes one per Turn per
 // wake. A tool wait or an answer tool that a later wake ends is a cost gap,
 // not a correctness gap: that wake's recorder does not see the earlier one.
-import type { Message } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import type { AppContext } from "@/app/context-types";
 import {
   createCacheWarmingRecorder,
@@ -32,6 +32,8 @@ export type TurnCacheWarming = {
   afterCall: (input: AfterCallInput, end: ToolCallEnd) => void;
   /** Marks that the tools of the last request returned. */
   afterReply: (messages: Message[]) => void;
+  /** Takes the step's text stop decision, which can continue the Turn. */
+  afterTextStop: (next: "complete" | "continue") => void;
   /**
    * Ends the step. A step that an answer tool ended records that ending
    * now, before the Turn ends and the next Turn can record its own.
@@ -55,11 +57,24 @@ export function compat__cacheWarmingWake(
       recorders.set(turn.turnId, recorder);
       const client = clientWith(recorder.wrap);
       let answered = false;
+      // A text stop starts the idle period, so it waits for the step's text
+      // stop decision: a gated Turn's answer reminder continues after it.
+      let textStop: AssistantMessage | undefined;
+      const recordTextStop = async () => {
+        const message = textStop;
+        textStop = undefined;
+        if (message) await recorder.record(message);
+      };
       return {
         client: {
           complete: async (request, signal) => {
+            await recordTextStop();
             const reply = await client.complete(request, signal);
-            await recorder.record(reply.message);
+            if (reply.message.stopReason === "stop") {
+              textStop = reply.message;
+            } else {
+              await recorder.record(reply.message);
+            }
             return reply;
           },
         },
@@ -74,7 +89,11 @@ export function compat__cacheWarmingWake(
         afterReply: (messages) => {
           if (messages.at(-1)?.role === "toolResult") recorder.toolsReturned();
         },
+        afterTextStop: (next) => {
+          if (next === "continue") textStop = undefined;
+        },
         close: async () => {
+          await recordTextStop();
           if (!answered) return;
           recorders.delete(turn.turnId);
           await recorder.stop();
