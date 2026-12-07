@@ -1,5 +1,5 @@
-// Who a Watch's creator is, on each engine, for the Turn that set it. The
-// agent Guardian reads it when the Watch's Turn runs: a Watch set from a
+// Who a Watch's creator is, on each engine, for the Turn that set it.
+// Guardian reads it when the Watch's Turn runs: a Watch set from a
 // parent agent's brief is marked `brief`, one that a child's result or an
 // Automation run sets has no creator, and a person's Turn names its Actor.
 import { describe, expect, it } from "vitest";
