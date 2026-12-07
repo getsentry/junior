@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.332.2
+
+### Bug Fixes 🐛
+
+- (github) Let PR descriptions say what a tests-only change catches by @BYK with @sentry-junior in [#5373](https://github.com/getsentry/junior/pull/5373)
+- (history) Skip core's turn_input_read marks in model-history projection by @thomasjiangcy with @sentry-junior in [#5374](https://github.com/getsentry/junior/pull/5374)
+
 ## 0.332.1
 
 ### Internal Changes 🔧
