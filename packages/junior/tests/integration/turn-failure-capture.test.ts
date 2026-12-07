@@ -531,21 +531,21 @@ describe("the end spans of a core Turn", () => {
         })
         .from(juniorTurnInbox)
         .where(eq(juniorTurnInbox.id, sent.inputId));
+      // The Turn's start comes from Postgres `now()`, and the send from the
+      // test clock, which can run up to 5 s ahead of it. A send a minute
+      // back stays before the start, so the wait is never negative.
+      const sentAt = new Date(row!.sentAt.getTime() - 60_000);
+      const receivedAtMs = sentAt.getTime() + lagMs;
       await db
         .update(juniorTurnInbox)
-        .set({
-          payload: {
-            ...row!.payload,
-            receivedAtMs: row!.sentAt.getTime() + lagMs,
-          },
-        })
+        .set({ sentAt, payload: { ...row!.payload, receivedAtMs } })
         .where(eq(juniorTurnInbox.id, sent.inputId));
       await harness.runUntilIdle();
       const [turn] = await db
         .select({ startedAt: juniorTurns.startedAt })
         .from(juniorTurns)
         .where(eq(juniorTurns.id, sent.turnId));
-      return turn!.startedAt!.getTime() - (row!.sentAt.getTime() + lagMs);
+      return turn!.startedAt!.getTime() - receivedAtMs;
     }
 
     await sendReceivedAfter(250);
