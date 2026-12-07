@@ -3,8 +3,7 @@ import { jsonResponse, type JuniorApiVariables } from "@sentry/junior/api";
 import {
   archiveSpaceBodySchema,
   conversationLeaveResponseSchema,
-  conversationSubscriptionBodySchema,
-  conversationSubscriptionResponseSchema,
+  conversationJoinResponseSchema,
   conversationParamsSchema,
   createSpaceBodySchema,
   spaceListQuerySchema,
@@ -385,44 +384,36 @@ export function startMockConversationInSpace(
 }
 
 /**
- * Add `PUT /conversations/:conversationId/space`, which moves a root into a
- * Space, or into none with null, with the API's rules, and Leave and
- * Subscribe of a Lead, which change its Space's membership.
+ * Add Join and Leave of a Lead, which change its Space's membership. Other
+ * roots fall through to the plain Join and Leave routes.
  */
 export function addMockConversationSpaceRoutes(
   app: Hono<{ Variables: JuniorApiVariables }>,
 ): void {
-  app.post("/conversations/:conversationId/leave", (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) return errorResponse("Invalid route parameters.", 400);
-    const space = mockSpaces.get(
-      mockLeadSpaceId(params.data.conversationId) ?? "",
-    );
-    if (!space?.viewerMember)
-      return errorResponse("Conversation not found.", 404);
-    space.viewerMember = false;
-    if (space.visibility === "private") space.viewerParticipant = false;
-    return jsonResponse(conversationLeaveResponseSchema, { archivedAt: null });
-  });
-  app.patch("/conversations/:conversationId/subscription", async (c, next) => {
+  app.delete("/conversations/:conversationId/participants/me", (c, next) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     const space = params.success
       ? mockSpaces.get(mockLeadSpaceId(params.data.conversationId) ?? "")
       : undefined;
     if (!space) return next();
-    const body = conversationSubscriptionBodySchema.safeParse(
-      await c.req.json(),
-    );
-    if (!body.success) return errorResponse("Invalid request body.", 400);
+    if (!space.viewerMember)
+      return errorResponse("Conversation not found.", 404);
+    space.viewerMember = false;
+    if (space.visibility === "private") space.viewerParticipant = false;
+    return jsonResponse(conversationLeaveResponseSchema, { archivedAt: null });
+  });
+  app.put("/conversations/:conversationId/participants/me", (c, next) => {
+    const params = conversationParamsSchema.safeParse(c.req.param());
+    const space = params.success
+      ? mockSpaces.get(mockLeadSpaceId(params.data.conversationId) ?? "")
+      : undefined;
+    if (!space) return next();
     // Match the API: only a public Lead takes a Join from a non-Participant.
     if (!space.viewerParticipant && space.visibility === "private")
       return errorResponse("Conversation not found.", 404);
-    space.viewerMember = body.data.subscribed;
-    if (body.data.subscribed) space.viewerParticipant = true;
-    return jsonResponse(conversationSubscriptionResponseSchema, {
-      archivedAt: null,
-      subscribed: body.data.subscribed,
-    });
+    space.viewerMember = true;
+    space.viewerParticipant = true;
+    return jsonResponse(conversationJoinResponseSchema, { archivedAt: null });
   });
 }
 

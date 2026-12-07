@@ -50,7 +50,7 @@ export type ConversationMenu = {
     moveToSpace?: (() => void) | undefined;
     pin(pinned: boolean): void;
     rename(): void;
-    subscription(subscribed: boolean): void;
+    join(joined: boolean): void;
   };
   /** Unset until the Conversation loads. */
   conversation: Conversation | undefined;
@@ -78,7 +78,7 @@ export type ConversationMenu = {
     archive: boolean;
     delivery: boolean;
     pin: boolean;
-    subscription: boolean;
+    join: boolean;
   };
 };
 
@@ -222,14 +222,14 @@ export function useConversationMenuItems(
     (!detail || detail.subscribed !== undefined || leaveEndsAccess)
   ) {
     notifyItems.push({
-      disabled: detail?.subscribed === undefined || pending.subscription,
+      disabled: detail?.subscribed === undefined || pending.join,
       icon: joined ? LogOut : Bell,
       key: "subscription",
       label: joined ? "Leave" : "Join",
       onClick:
         leaveEndsAccess && actions.leave
           ? actions.leave
-          : () => actions.subscription(!subscribed),
+          : () => actions.join(!subscribed),
       toggle: !leaveEndsAccess,
     });
   }

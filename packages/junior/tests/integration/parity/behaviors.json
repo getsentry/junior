@@ -7737,7 +7737,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/messages.test.ts",
-        "line": 121,
+        "line": 117,
         "name": "does not link a Slack root Actor to a person who posts from the dashboard",
         "path": "engine-neutral"
       },
@@ -7766,7 +7766,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/messages.test.ts",
-        "line": 121,
+        "line": 117,
         "name": "does not link a Slack root Actor to a person who posts from the dashboard",
         "path": "engine-neutral"
       }
@@ -7906,7 +7906,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/messages.test.ts",
-        "line": 63,
+        "line": 59,
         "name": "takes Messages only from Participants: a reader of a public conversation Joins first",
         "path": "engine-neutral"
       }
@@ -7976,7 +7976,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/messages.test.ts",
-        "line": 235,
+        "line": 231,
         "name": "gives a core input the privacy of its dashboard conversation",
         "path": "switchable"
       },
@@ -8025,7 +8025,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 316,
+        "line": 315,
         "name": "starts, lists, and moves Conversations in a Space",
         "path": "main-only"
       }
@@ -13641,7 +13641,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 731,
+        "line": 726,
         "name": "lets members ask Junior to set the configuration that a Space's Conversations use",
         "path": "main-only"
       },
@@ -13668,7 +13668,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 438,
+        "line": 433,
         "name": "finds and moves Conversations into, between, and out of Spaces with the agent tools",
         "path": "main-only"
       }
@@ -13690,7 +13690,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 438,
+        "line": 433,
         "name": "finds and moves Conversations into, between, and out of Spaces with the agent tools",
         "path": "main-only"
       },
@@ -13738,7 +13738,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 670,
+        "line": 665,
         "name": "keeps a Slack Conversation out of a private Space and tells its thread once when it moves",
         "path": "engine-neutral",
         "note": "Move is an API write."
@@ -15734,7 +15734,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 731,
+        "line": 726,
         "name": "lets members ask Junior to set the configuration that a Space's Conversations use",
         "path": "main-only"
       }

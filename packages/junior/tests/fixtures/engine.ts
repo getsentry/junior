@@ -770,12 +770,8 @@ export async function createEngineFixture({
     /** The web viewer joins a public root Conversation, as Join does. */
     webJoin: async (conversationId: string, viewerEmail?: string) => {
       await webRequest(
-        `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
-        {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ subscribed: true }),
-        },
+        `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+        { method: "PUT" },
         viewerEmail,
       );
     },

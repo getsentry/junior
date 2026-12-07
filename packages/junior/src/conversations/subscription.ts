@@ -15,7 +15,7 @@ import type {
   ConversationInviteBody,
   ConversationInviteResponse,
   ConversationLeaveResponse,
-  ConversationSubscriptionBody,
+  ConversationJoinResponse,
   ConversationSubscriptionResponse,
 } from "./schema/subscription";
 import {
@@ -34,26 +34,28 @@ import {
  */
 
 const NOT_ROOT_MESSAGE =
-  "Only a root conversation has a subscription. Change it on the root.";
+  "Only a root conversation can be joined or left. Use the root.";
 
-/** Subscribe the viewer to a root Conversation, or unsubscribe them. */
-export async function setConversationSubscription(
+/**
+ * The viewer joins a public root, or rejoins a root they left. Only Invite
+ * adds someone to a private root that they left.
+ */
+export async function joinConversation(
   app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
-  body: ConversationSubscriptionBody,
-): Promise<ConversationSubscriptionResponse> {
+): Promise<ConversationJoinResponse> {
   const result = await updateConversationSubscription(
     app,
     viewer,
     conversationId,
-    body.subscribed,
+    true,
   );
   if (result === "not_participant") {
     throwApiError(404, "Conversation not found.");
   }
   if (result === "not_root") throwApiError(409, NOT_ROOT_MESSAGE);
-  return result;
+  return { archivedAt: result.archivedAt };
 }
 
 /**

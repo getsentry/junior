@@ -266,13 +266,11 @@ test.describe("new UI", () => {
 
     const joined = page.waitForResponse(
       (response) =>
-        response.request().method() === "PATCH" &&
-        response.url().endsWith("/subscription"),
+        response.request().method() === "PUT" &&
+        response.url().endsWith("/participants/me"),
     );
     await join.click();
-    expect((await joined).request().postDataJSON()).toEqual({
-      subscribed: true,
-    });
+    expect((await joined).ok()).toBe(true);
     await expect(composer).toBeVisible();
     await expect(join).toHaveCount(0);
   });

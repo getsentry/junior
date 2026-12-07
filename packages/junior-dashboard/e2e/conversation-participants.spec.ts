@@ -25,7 +25,7 @@ test("Invite adds the people that the picker finds to a public conversation", as
   page,
 }) => {
   const invites: unknown[] = [];
-  await page.route("**/api/conversations/*/invites", async (route) => {
+  await page.route("**/api/conversations/*/participants", async (route) => {
     invites.push(route.request().postDataJSON());
     await route.fallback();
   });
@@ -69,7 +69,7 @@ test("Invite adds the people that the picker finds to a public conversation", as
     view: "desktop",
   });
   // Choosing a person Invites them at once, and the list shows them.
-  const invited = page.waitForResponse("**/api/conversations/*/invites");
+  const invited = page.waitForResponse("**/api/conversations/*/participants");
   await search.press("Enter");
   await invited;
   expect(invites).toEqual([{ userId: "mock-user-U456" }]);
@@ -88,7 +88,7 @@ test("Invite adds the people that the picker finds to a public conversation", as
   await expect(
     participants.getByRole("option", { name: /Avery Chen/ }),
   ).toHaveAttribute("aria-selected", "true");
-  const queued = page.waitForResponse("**/api/conversations/*/invites");
+  const queued = page.waitForResponse("**/api/conversations/*/participants");
   await search.fill("cas");
   await search.press("Enter");
   await queued;
@@ -101,13 +101,13 @@ test("Invite adds the people that the picker finds to a public conversation", as
   // Text typed while an Invite runs stays when it ends.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route("**/api/conversations/*/invites", async (route) => {
+  await page.route("**/api/conversations/*/participants", async (route) => {
     await held;
     await route.fallback();
   });
   await searchFor(participants, "cas");
-  const sent = page.waitForRequest("**/api/conversations/*/invites");
-  const answered = page.waitForResponse("**/api/conversations/*/invites");
+  const sent = page.waitForRequest("**/api/conversations/*/participants");
+  const answered = page.waitForResponse("**/api/conversations/*/participants");
   await search.press("Enter");
   await sent;
   await search.fill("ave");
@@ -120,11 +120,11 @@ test("Invite adds the people that the picker finds to a public conversation", as
   await search.press("Escape");
 
   // A failed Invite keeps the search, with an error.
-  await page.route("**/api/conversations/*/invites", (route) =>
+  await page.route("**/api/conversations/*/participants", (route) =>
     route.fulfill({ status: 500 }),
   );
   await searchFor(participants, "ave");
-  const failed = page.waitForResponse("**/api/conversations/*/invites");
+  const failed = page.waitForResponse("**/api/conversations/*/participants");
   await expect(
     participants.getByRole("option", { name: /Avery Chen/ }),
   ).toHaveAttribute("aria-selected", "true");

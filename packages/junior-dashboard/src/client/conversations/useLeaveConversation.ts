@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { conversationLeaveResponseSchema } from "@sentry/junior/api/schema";
 
-import { post } from "../http";
+import { del } from "../http";
 import { invalidateMemberSpaces } from "../spaces/queries";
 import { invalidateConversationFeeds } from "./conversationFeedCache";
 import { conversationDetailQueryKey } from "./queries";
@@ -17,10 +17,9 @@ export function useLeaveConversation(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () =>
-      post(
+      del(
         conversationLeaveResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/leave`,
-        {},
+        `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
       ),
     onSuccess: () => {
       options?.onSuccess?.();

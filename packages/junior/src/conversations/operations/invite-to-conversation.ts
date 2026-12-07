@@ -18,6 +18,6 @@ export const inviteToConversationOperation = defineOperation({
     inviteToConversation(services.app, viewer, conversationId, body),
   api: {
     method: "POST",
-    path: "/api/conversations/:conversationId/invites",
+    path: "/api/conversations/:conversationId/participants",
   },
 });

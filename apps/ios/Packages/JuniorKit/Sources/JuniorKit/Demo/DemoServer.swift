@@ -82,7 +82,8 @@ public actor DemoServer {
     case "setConversationAutoArchive":
       _ = try conversationIndex(arguments)
       return .object(["autoArchive": .bool(arguments.flag("autoArchive") ?? true)])
-    case "setConversationSubscription": return try subscribe(arguments)
+    case "joinConversation": return try setJoined(arguments, true)
+    case "leaveConversation": return try setJoined(arguments, false)
     case "markConversationRead":
       let index = try conversationIndex(arguments)
       let lastReadSeq = arguments.integer("lastReadSeq") ?? conversations[index].lastSeq
@@ -318,15 +319,12 @@ public actor DemoServer {
     return .object(["title": .string(title)])
   }
 
-  /// Unsubscribe removes the Conversation from the viewer's feed.
-  private func subscribe(_ arguments: JSONObject) throws -> JSONValue {
+  /// Join puts the Conversation in the viewer's feed, and Leave removes it.
+  private func setJoined(_ arguments: JSONObject, _ joined: Bool) throws -> JSONValue {
     let index = try conversationIndex(arguments)
-    let subscribed = arguments.flag("subscribed") ?? true
-    conversations[index].listed = subscribed
-    if !subscribed { conversations[index].summary["pinnedAt"] = nil }
-    return .object([
-      "archivedAt": conversations[index].summary["archivedAt"] ?? .null, "subscribed": .bool(subscribed),
-    ])
+    conversations[index].listed = joined
+    if !joined { conversations[index].summary["pinnedAt"] = nil }
+    return .object(["archivedAt": conversations[index].summary["archivedAt"] ?? .null])
   }
 
   private func stop(_ arguments: JSONObject) throws -> JSONValue {

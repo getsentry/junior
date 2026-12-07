@@ -15,11 +15,10 @@ import {
   archiveConversationsResponseSchema,
   pinConversationBodySchema,
   pinConversationResponseSchema,
-  conversationSubscriptionBodySchema,
-  conversationSubscriptionResponseSchema,
   reorderPinnedConversationsBodySchema,
   reorderPinnedConversationsResponseSchema,
   conversationAutoArchiveSchema,
+  conversationJoinResponseSchema,
   conversationChildAgentsReportSchema,
   conversationDetailQuerySchema,
   conversationDetailReportSchema,
@@ -611,25 +610,27 @@ export function createMockReportingApi(): Hono<{
     if ("error" in result) return errorResponse(result.error, 409);
     return jsonResponse(pinConversationResponseSchema, result);
   });
-  app.patch("/conversations/:conversationId/subscription", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) {
-      return errorResponse("Invalid route parameters.", 400);
-    }
-    const body = conversationSubscriptionBodySchema.safeParse(
-      await c.req.json(),
-    );
-    if (!body.success) {
-      return errorResponse("Invalid request body.", 400);
-    }
-    const result = setMockConversationSubscribed(
-      params.data.conversationId,
-      body.data.subscribed,
-    );
-    return result
-      ? jsonResponse(conversationSubscriptionResponseSchema, result)
-      : errorResponse("Conversation not found.", 404);
-  });
+  // Join and Leave of a root that is not a Lead.
+  for (const [method, joined] of [
+    ["PUT", true],
+    ["DELETE", false],
+  ] as const) {
+    app.on(method, "/conversations/:conversationId/participants/me", (c) => {
+      const params = conversationParamsSchema.safeParse(c.req.param());
+      if (!params.success) {
+        return errorResponse("Invalid route parameters.", 400);
+      }
+      const result = setMockConversationSubscribed(
+        params.data.conversationId,
+        joined,
+      );
+      return result
+        ? jsonResponse(conversationJoinResponseSchema, {
+            archivedAt: result.archivedAt,
+          })
+        : errorResponse("Conversation not found.", 404);
+    });
+  }
   app.patch("/conversations/:conversationId", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) {

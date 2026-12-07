@@ -1,23 +1,16 @@
 import * as z from "zod";
 
-/** Subscribe to or unsubscribe from one Conversation for the viewer. */
-export const conversationSubscriptionBodySchema = z
-  .object({ subscribed: z.boolean().describe("False unsubscribes you.") })
-  .strict();
-
 /**
- * The viewer's subscription after the change. `archivedAt` is set when the
- * viewer was the last subscriber, so the unsubscribe archived the
- * Conversation for everyone.
+ * The root after the viewer joined it. Join does not restore an archived
+ * root, so `archivedAt` stays as it was.
  */
-export const conversationSubscriptionResponseSchema = z
+export const conversationJoinResponseSchema = z
   .object({
     archivedAt: z
       .string()
       .datetime()
       .nullable()
-      .describe("Set when the conversation is archived for everyone."),
-    subscribed: z.boolean(),
+      .describe("Set when the conversation is archived."),
   })
   .strict();
 
@@ -54,9 +47,12 @@ export type ConversationInviteResponse = z.infer<
 export type ConversationLeaveResponse = z.infer<
   typeof conversationLeaveResponseSchema
 >;
-export type ConversationSubscriptionBody = z.infer<
-  typeof conversationSubscriptionBodySchema
+export type ConversationJoinResponse = z.infer<
+  typeof conversationJoinResponseSchema
 >;
-export type ConversationSubscriptionResponse = z.infer<
-  typeof conversationSubscriptionResponseSchema
->;
+
+/** The person's subscription after a Join or Leave in their feed. */
+export type ConversationSubscriptionResponse = {
+  archivedAt: string | null;
+  subscribed: boolean;
+};

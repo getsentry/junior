@@ -35,12 +35,8 @@ async function joinAs(
   viewerEmail: string,
 ) {
   await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
-    {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ subscribed: true }),
-    },
+    `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+    { method: "PUT" },
     viewerEmail,
   );
 }

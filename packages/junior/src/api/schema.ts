@@ -193,16 +193,14 @@ export type {
 export {
   conversationInviteBodySchema,
   conversationInviteResponseSchema,
+  conversationJoinResponseSchema,
   conversationLeaveResponseSchema,
-  conversationSubscriptionBodySchema,
-  conversationSubscriptionResponseSchema,
 } from "../conversations/schema/subscription";
 export type {
   ConversationInviteBody,
   ConversationInviteResponse,
+  ConversationJoinResponse,
   ConversationLeaveResponse,
-  ConversationSubscriptionBody,
-  ConversationSubscriptionResponse,
 } from "../conversations/schema/subscription";
 export {
   CONVERSATION_OUTLINE_TEXT_LENGTH,
