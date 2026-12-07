@@ -1,8 +1,11 @@
 // Parity cases for a person's stop from the dashboard, run on both Turn
-// engines.
-import { describe, expect, it, vi } from "vitest";
+// engines, and of a stop of a Turn that waits for a sign-in.
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptedConversationMessageSchema } from "@/api/schema";
+import { conversationPendingMessagesReportSchema } from "@/api/schema/conversation-pending-messages";
 import { stopConversationTurnResponseSchema } from "@/api/schema/conversation-stop";
+import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import { heldReply } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
 import { failFirstEventInsert } from "../../fixtures/event-insert-fault";
@@ -11,6 +14,10 @@ import {
   ENGINES,
   type Engine,
 } from "../../fixtures/engine";
+import {
+  EVAL_MCP_AUTH_PROVIDER,
+  EVAL_MCP_SERVER_URL,
+} from "../../msw/handlers/eval-mcp-auth";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -39,6 +46,34 @@ async function status(fixture: Fixture, path: string) {
   const response = await fixture.webRequest(path, { method: "GET" });
   return ((await response.json()) as { status: unknown }).status;
 }
+
+// An MCP provider that each person signs in to.
+const budgetPlugin = defineJuniorPlugin({
+  manifest: {
+    name: EVAL_MCP_AUTH_PROVIDER,
+    displayName: "Eval Auth",
+    description: "Budgets",
+    mcp: {
+      transport: "http",
+      url: EVAL_MCP_SERVER_URL,
+      allowedTools: ["budget-echo"],
+    },
+  },
+});
+
+const searchBudget = {
+  text: "",
+  toolCalls: [
+    {
+      name: "searchMcpTools",
+      arguments: { provider: EVAL_MCP_AUTH_PROVIDER, intent: "budget" },
+    },
+  ],
+};
+
+const THREAD_TS = "1712345.000100";
+// The Slack person that the fixture mentions as, in the dashboard.
+const SLACK_PERSON_EMAIL = "testuser@example.com";
 
 /** The Conversation's visible messages and Turn rows, in order. */
 async function transcript(fixture: Fixture, conversationId: string) {
@@ -303,6 +338,66 @@ describe.each(ENGINES)(
           "turn_started",
           "turn_completed: cancelled",
         ]);
+      });
+    });
+
+    describe("turn-lifecycle:stop-sign-in-wait-no-work", () => {
+      beforeEach(() => {
+        vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+      });
+
+      it("reports no work for a dashboard stop of a Turn that waits for a sign-in, and ends the wait", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [budgetPlugin],
+        });
+        fixture.model.reply(searchBudget);
+        const { conversationId } = await post(fixture, "/api/conversations", {
+          idempotencyKey: "sign-in-ask",
+          message: `/eval-auth Look up the budget.`,
+          visibility: "private",
+        });
+        await fixture.drain();
+        const path = conversationPath(conversationId);
+        const authorization = async () =>
+          conversationPendingMessagesReportSchema.parse(
+            await (
+              await fixture.webRequest(`${path}/pending-messages`, {})
+            ).json(),
+          ).authorization;
+        expect(await authorization()).toBeTruthy();
+
+        const stopped = await stop(fixture, path);
+        await fixture.drain();
+
+        expect(stopped.status).toBe("no_work");
+        expect(await status(fixture, path)).toBe("stopped");
+        expect(await authorization()).toBeFalsy();
+      });
+
+      it("posts no stop reply for Slack's stop button while a Turn waits for a sign-in, and ends the wait", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [budgetPlugin],
+        });
+        fixture.model.reply(searchBudget);
+        await fixture.mention({ text: "Look up the budget.", ts: THREAD_TS });
+        await fixture.drain();
+
+        await fixture.stopButton({
+          eventTs: "1712345.000150",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        expect(fixture.slackPosts(THREAD_TS)).not.toContain(SLACK_STOP_ACK);
+        const response = await fixture.dashboardRequest(
+          SLACK_PERSON_EMAIL,
+          conversationPath(fixture.conversationId(THREAD_TS)),
+        );
+        expect(((await response.json()) as { status: unknown }).status).toBe(
+          "stopped",
+        );
       });
     });
   },

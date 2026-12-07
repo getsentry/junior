@@ -453,6 +453,7 @@ describe("Turn state", () => {
       stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
     ).resolves.toEqual({
       turnIds: [],
+      waitingTurnIds: [],
       dropped: [],
       returned: [],
     });
@@ -554,7 +555,12 @@ describe("Turn state", () => {
       keepWaiting: () => true,
     });
 
-    expect(stopped).toEqual({ turnIds: [turnId], dropped: [], returned: [] });
+    expect(stopped).toEqual({
+      turnIds: [turnId],
+      waitingTurnIds: [],
+      dropped: [],
+      returned: [],
+    });
     const [input] = await fixture.sql
       .db()
       .select({ turnId: juniorTurnInbox.turnId })

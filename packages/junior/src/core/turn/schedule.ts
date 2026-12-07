@@ -51,7 +51,7 @@ import {
   type TurnInput,
   type UnreadInput,
 } from "@/core/turn/inbox";
-import { cancelTurns, findStoppableTurnIds } from "@/core/turn/cancel";
+import { cancelTurns, findStoppableTurns } from "@/core/turn/cancel";
 import {
   promptHistoryEntries,
   promptInputReadEvents,
@@ -637,6 +637,8 @@ export async function endFailedTurn(
 export type StoppedTurns = {
   /** The cancelled Turns, in run order. */
   turnIds: string[];
+  /** The cancelled Turns that were waiting. */
+  waitingTurnIds: string[];
   /**
    * Unread inputs that the stop dropped. A stopped Turn's stay on it, and
    * waiting ones are marked dropped.
@@ -701,7 +703,8 @@ export async function stopTurnsInTransaction(
       { executor },
       conversationId,
     );
-    const turnIds = await findStoppableTurnIds({ executor }, conversationId);
+    const open = await findStoppableTurns({ executor }, conversationId);
+    const turnIds = open.map((turn) => turn.turnId);
     const unread: SourcedUnreadInput[] = [];
     for (const turnId of turnIds) {
       // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
@@ -731,6 +734,9 @@ export async function stopTurnsInTransaction(
     await inTransaction?.({ turnIds, dropped });
     return {
       turnIds,
+      waitingTurnIds: open
+        .filter((turn) => turn.state === "waiting")
+        .map((turn) => turn.turnId),
       dropped,
       returned: all.filter(afterCutoff),
       keptAny: kept.length > 0,

@@ -20213,7 +20213,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/core/turn/state.test.ts",
-        "line": 486,
+        "line": 487,
         "name": "appends the inputs before the step's messages, and writes each input once",
         "path": "core-only"
       },
@@ -20287,7 +20287,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 162,
+        "line": 197,
         "name": "drops all waiting person input, also input sent after the stop time",
         "path": "switchable"
       }
@@ -20365,6 +20365,40 @@
     ],
     "mergedIds": ["agent-teams:thread-stop-ends-sign-in-wait"],
     "note": "The parity test in tests/integration/parity/mcp-auth.test.ts (also under tools-guardian:mcp-auth-stop-ignores-late-authorization) checks on both engines that a stop ends a Turn that waits for an MCP sign-in, so the later sign-in runs nothing. The case where a worker already resumed the Turn before the stop has no parity case. Parity case: parity/mcp-auth.test.ts:347, with shared asserts on both engines."
+  },
+  {
+    "id": "turn-lifecycle:stop-sign-in-wait-no-work",
+    "domain": "turn-lifecycle",
+    "area": "stop",
+    "behavior": "A stop of a Conversation whose only work is a Turn that waits for a sign-in reports no work: Slack's stop button posts no 'Stopped.' reply, and a dashboard, MCP or ACP stop returns no_work. The stop still ends the wait: the Conversation reads stopped and its connect prompt is gone.",
+    "sources": [
+      "packages/junior/src/chat/task-execution/state.ts:stopConversationWork (hasRunnableWork)",
+      "packages/junior/src/chat/ingress/slack-stop.ts:handleSlackStop ('A button press with no work to stop needs no reply')",
+      "packages/junior/src/chat/conversations/session-stop.ts:stopConversationTree (waitingTurnIds)"
+    ],
+    "entryPoints": [
+      "POST /api/webhooks/slack agent_session_stopped",
+      "POST /api/conversations/:id/stop",
+      "MCP stopConversation",
+      "ACP cancel"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
+        "line": 349,
+        "name": "reports no work for a dashboard stop of a Turn that waits for a sign-in, and ends the wait",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
+        "line": 378,
+        "name": "posts no stop reply for Slack's stop button while a Turn waits for a sign-in, and ends the wait",
+        "path": "switchable"
+      }
+    ],
+    "note": "Main's Turn paused for a sign-in is not runnable work, so its stop returns no_work after cancelSignInWait clears the prompt. Core's stop cancels the waiting Turn too, but the stop counts only the Turns that were not waiting, and dropped input, as work (StoppedTurns.waitingTurnIds), so it returns no_work and the native stop button posts no ack. MCP and ACP stops share the dashboard stop's stopConversation path."
   },
   {
     "id": "turn-lifecycle:stop-holds-automated-input",
@@ -21046,7 +21080,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 212,
+        "line": 247,
         "name": "runs a waiting message when the stop fails before it cancels",
         "path": "switchable"
       }
@@ -21067,7 +21101,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 266,
+        "line": 301,
         "name": "gives the stopped message back to a retry of a stop that failed after it saved",
         "path": "switchable"
       }

@@ -245,10 +245,16 @@ export async function stopConversationTree(
   for (const [conversationId, stopped] of coreStops) {
     if (stopped.turnIds.length === 0 && stopped.dropped.length === 0) continue;
     onStopSaved();
+    // A waiting Turn is no work to stop, as main's Turn paused for a sign-in
+    // is not runnable (`chat/task-execution/state.ts:stopConversationWork`).
+    const worked = stopped.turnIds.filter(
+      (turnId) => !stopped.waitingTurnIds.includes(turnId),
+    );
+    if (worked.length === 0 && stopped.dropped.length === 0) continue;
     const priorMs = priorStoppedAt.get(conversationId);
     owed.set(conversationId, {
       stoppedAtMs: Math.max(priorMs ?? 0, stoppedAt.getTime()),
-      runId: stopped.turnIds[0] ?? randomUUID(),
+      runId: worked[0] ?? randomUUID(),
       inputIds: unclaimedOf(stopped).map((input) => input.inputId),
     });
   }
