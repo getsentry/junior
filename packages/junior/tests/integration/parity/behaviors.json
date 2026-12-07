@@ -9644,7 +9644,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core renders main's facts from the Slack channel facts that ingress saves on the input (packages/junior/src/turn-steps/turn-context.ts). Parity: tests/integration/parity/model-prompt-slack-facts.test.ts, with public and private channels, a DM and a thread reply."
+    "note": "Core renders main's facts from the Slack channel facts that ingress saves on the input (packages/junior/src/turn-steps/turn-context.ts). Parity: tests/integration/parity/model-prompt-slack-facts.test.ts, with public and private channels, a DM, a thread reply, and an Automation run in a channel. A run's input has no saved facts, so core reads the bot's user id from the Slack adapter, as main's Turn does (src/chat/providers/slack/turn.ts:315-316)."
   },
   {
     "id": "model-prompt:slack-thread-context",

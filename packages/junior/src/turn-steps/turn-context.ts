@@ -192,7 +192,10 @@ async function promptHookContext(
 // Main's Slack facts for the Turn's newest Slack input, as main's Slack Turn
 // reads them for its newest message. An input that ingress saved before it
 // kept them has the channel's id only, as main has when Slack gives nothing.
+// An input with no facts, such as an Automation run's, gets the bot's user id
+// from the Slack adapter, as main's Turn reads it.
 function slackConversation(
+  app: Pick<AppContext, "slackAdapter">,
   inputs: TurnRequester["inputs"],
   location: Location | undefined,
 ): SlackConversationContext | undefined {
@@ -202,7 +205,7 @@ function slackConversation(
     .filter((channel) => channel !== undefined)
     .at(-1);
   return resolveSlackConversationContext({
-    botUserId: facts?.botUserId,
+    botUserId: facts?.botUserId ?? app.slackAdapter().botUserId,
     channelId: location.channelId,
     channelName: facts?.name,
     channelTopic: facts?.topic,
@@ -285,7 +288,7 @@ async function loadTurnContext(
     userCustomization,
     runtime: {
       slackConversation: behavior.slackFacts
-        ? slackConversation(requester.inputs, location)
+        ? slackConversation(deps.app, requester.inputs, location)
         : undefined,
     },
     actor: isUserActor(actor) ? actor : undefined,
