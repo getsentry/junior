@@ -38,7 +38,7 @@ export const updateConversationBodySchema = z
     spaceName: spaceNameSchema
       .optional()
       .describe(
-        `Name of the new Space, up to ${SPACE_NAME_MAX_CHARS} characters. Only with spaceRoot true. Defaults to the conversation's title.`,
+        `Name of the new Space, up to ${SPACE_NAME_MAX_CHARS} characters. It also becomes the conversation's title. Only with spaceRoot true, and not with title. Defaults to the conversation's title.`,
       ),
     deliveryPaused: z
       .boolean()
@@ -67,6 +67,14 @@ export const updateConversationBodySchema = z
         code: "custom",
         message: "Set spaceId or spaceRoot, not both.",
         path: ["spaceRoot"],
+      });
+    }
+    if (body.spaceName !== undefined && body.title !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Set title or spaceName, not both. A new Space's name is also the conversation's title.",
+        path: ["spaceName"],
       });
     }
     if (body.spaceName !== undefined && body.spaceRoot !== true) {

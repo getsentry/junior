@@ -69,8 +69,13 @@ describe("conversation rename API", () => {
       404,
     );
     expect((await rename(owner.app, conversationId, "   ")).status).toBe(400);
-    // An update sets at least one field, and changes the Space one way.
-    for (const body of [{}, { spaceId: null, spaceRoot: false }]) {
+    // An update sets at least one field, changes the Space one way, and
+    // sets the title one way.
+    for (const body of [
+      {},
+      { spaceId: null, spaceRoot: false },
+      { title: "One", spaceRoot: true, spaceName: "Two" },
+    ]) {
       const refused = await owner.app.request(detailPath, {
         body: JSON.stringify(body),
         headers: { "content-type": "application/json" },
