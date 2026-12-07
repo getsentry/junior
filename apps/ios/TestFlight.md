@@ -10,17 +10,17 @@ label to its pull request.
 - **Version:** the latest server release tag, such as `0.333.0`. TestFlight
   sets the build number. Betas keep the same version until the next server
   release.
-- **What to Test:** the subjects of the `(ios)` commits since that tag, then a
+- **What to Test:** the subjects of the iOS commits since that tag, then a
   `Commit <sha>` line. A promotion reads that line.
 - **In-app changelog:** the beta adds the same commits as an `Upcoming`
   section to the root `CHANGELOG.md` that the app bundles. Craft writes the
-  released sections at each server release, from the same pull request
-  titles.
+  released sections at each server release, from the pull request titles.
+  The beta scopes each released entry of an iOS commit `(ios)`, because the
+  app shows only `(ios)` entries.
 
-Only a commit whose subject has the `ios` scope, such as `feat(ios): …`, shows
-in the notes or in the app. A pull request with another scope, such as
-`ref(conversations)`, can change `apps/ios` and start a beta, but it does not
-show.
+An iOS commit is a commit that changes `apps/ios`, whatever the scope of its
+subject. A `ref(conversations)` pull request that changes the app shows, and
+a `ci(ios)` pull request that changes only a workflow does not.
 
 ## Promote to External Testers
 
@@ -29,7 +29,7 @@ In `apps/ios`, `make promote BUILD=59` runs
 the notes in the run log. The workflow:
 
 1. Finds the build and the newest other build in External Testers.
-2. Sets the build's "What to Test" to the `(ios)` commits between the
+2. Sets the build's "What to Test" to the iOS commits between the
    `Commit` lines of the two builds, across server releases. Without an
    earlier external build, the list starts at the build's release tag.
 3. Gives the build to External Testers, which submits it for Beta App

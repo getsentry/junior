@@ -20,23 +20,24 @@ func betaCommit(notes: String) -> String? {
   return commit.count >= 7 && commit.allSatisfy(\.isHexDigit) ? String(commit) : nil
 }
 
-/// A squash-merge subject with the `ios` scope, such as
+/// The squash-merge subject of a commit that changes `apps/ios`, such as
 /// `feat(ios): Rename a conversation (#4044)`. Squash-merge subjects are PR
-/// titles, which Craft also reads.
+/// titles, which Craft also reads. The scope does not matter.
 struct IOSCommit: Equatable {
   let subject: String
   /// Craft's changelog category, such as `New Features ✨`.
   let category: String
-  /// The subject after `type(scope): `.
+  /// The subject after `type(scope): `, or all of it without that prefix.
   let title: String
 
-  init?(subject: String) {
-    let pattern = #/^(?<type>\w+)\((?<scopes>[^)]*)\)(?<breaking>!?): (?<title>.+)$/#
-    guard let match = subject.wholeMatch(of: pattern),
-      match.scopes.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces).lowercased() })
-        .contains("ios")
-    else { return nil }
+  init(subject: String) {
     self.subject = subject
+    let pattern = #/^(?<type>\w+)(\([^)]*\))?(?<breaking>!?): (?<title>.+)$/#
+    guard let match = subject.wholeMatch(of: pattern) else {
+      title = subject
+      category = "Internal Changes 🔧"
+      return
+    }
     self.title = String(match.title)
     self.category =
       if !match.breaking.isEmpty { "Breaking Changes 🛠" } else {
@@ -80,6 +81,23 @@ func changelog(_ markdown: String, upcoming commits: [IOSCommit]) -> String {
   guard let first = markdown.range(of: "\n## ") else { return markdown + "\n" + section }
   let release = markdown.index(after: first.lowerBound)
   return String(markdown[..<release]) + section + "\n" + markdown[release...]
+}
+
+/// The pull request numbers in `subjects`, from their `(#4044)` ends.
+func pullRequestNumbers(subjects: [String]) -> Set<Int> {
+  Set(subjects.compactMap { subject in subject.firstMatch(of: #/ \(#(\d+)\)$/#).flatMap { Int($0.1) } })
+}
+
+/// `markdown` with each released entry of `pullRequests` scoped `(ios)`, in
+/// place of Craft's scope, so the app shows each pull request that changed
+/// `apps/ios`.
+func markingIOSEntries(_ markdown: String, pullRequests: Set<Int>) -> String {
+  markdown.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+    guard line.hasPrefix("- "), let number = line.firstMatch(of: #/ in \[#(\d+)\]\(/#).flatMap({ Int($0.1) }),
+      pullRequests.contains(number)
+    else { return String(line) }
+    return "- (ios) " + line.dropFirst(2).replacing(#/^\([^)]*\) /#, with: "")
+  }.joined(separator: "\n")
 }
 
 /// The title with its `(#4044)` as a pull request link, as Craft writes it.

@@ -6,8 +6,11 @@ import Foundation
 ///     swift run junior-changelog beta <CHANGELOG.md> <result.json>
 ///     swift run junior-changelog promote <external-notes.txt> <build-notes.txt> <notes.txt>
 ///
-/// `beta` lists the iOS entries since the latest release tag. It adds them to
-/// CHANGELOG.md as an Upcoming section, and writes
+/// An iOS entry is a commit that changes `apps/ios`, whatever its scope.
+///
+/// `beta` lists the iOS entries since the latest release tag. It scopes the
+/// released iOS entries in CHANGELOG.md `(ios)`, adds the new ones as an
+/// Upcoming section, and writes
 /// `{"version", "channel", "commit", "notes"}` to `result.json`.
 ///
 /// `promote` writes the notes for a build that goes to the external group:
@@ -45,10 +48,11 @@ struct JuniorChangelog {
     let head = try git("rev-parse", "--short", "HEAD")
     let channel = try git("rev-parse", "HEAD") == git("rev-parse", "\(release)^{commit}") ? "rc" : "beta"
     let commits = try iosCommits(from: release, to: "HEAD")
+    let pullRequests = pullRequestNumbers(subjects: try iosSubjects("HEAD"))
 
     let changelogURL = URL(fileURLWithPath: changelogPath)
-    try changelog(String(contentsOf: changelogURL, encoding: .utf8), upcoming: commits)
-      .write(to: changelogURL, atomically: true, encoding: .utf8)
+    let released = try markingIOSEntries(String(contentsOf: changelogURL, encoding: .utf8), pullRequests: pullRequests)
+    try changelog(released, upcoming: commits).write(to: changelogURL, atomically: true, encoding: .utf8)
     let notes = betaNotes(commits: commits, since: release, commit: head)
     try JSONEncoder().encode(Result(version: release, channel: channel, commit: head, notes: notes))
       .write(to: URL(fileURLWithPath: resultPath))
@@ -78,10 +82,16 @@ struct JuniorChangelog {
     return release
   }
 
+  /// The commits in `start..end` that change `apps/ios`, newest first.
   static func iosCommits(from start: String, to end: String) throws -> [IOSCommit] {
-    try git("log", "--format=%s", "\(start)..\(end)").split(separator: "\n").compactMap {
-      IOSCommit(subject: String($0))
-    }
+    try iosSubjects("\(start)..\(end)").map(IOSCommit.init(subject:))
+  }
+
+  /// The subjects of the commits in `revisions` that change `apps/ios`.
+  static func iosSubjects(_ revisions: String) throws -> [String] {
+    // `:(top)` makes the path relative to the repository root, not to the
+    // directory that fastlane runs in.
+    try git("log", "--format=%s", revisions, "--", ":(top)apps/ios").split(separator: "\n").map(String.init)
   }
 
   static func known(_ commit: String) -> Bool { (try? git("cat-file", "-e", "\(commit)^{commit}")) != nil }
