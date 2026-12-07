@@ -301,6 +301,11 @@ export async function installGateway(
   const lostRequests: Array<() => void> = [];
   // The answers of the decision model's next requests, in order.
   const decisions: Array<Record<string, unknown>> = [];
+  // The holds of the decisions that `decideHeld` added, by their answers.
+  const decisionHolds = new Map<
+    Record<string, unknown>,
+    NonNullable<AgentStep["hold"]>
+  >();
   // The objects that answer structured requests whose body has a text.
   const objects: Array<{ match: string; value: unknown }> = [];
   const prompts: AgentPrompt[] = [];
@@ -363,6 +368,12 @@ export async function installGateway(
         ? decisions.shift()
         : undefined;
       if (answers) {
+        const hold = decisionHolds.get(answers);
+        if (hold) {
+          hold.onRequest();
+          holds.push(hold.release);
+          await hold.until;
+        }
         const decided = ruleLock.then(async () => {
           await setModelRules([
             {
@@ -535,6 +546,16 @@ export async function installGateway(
      */
     decide(...answers: Array<Record<string, unknown>>): void {
       decisions.push(...answers);
+    },
+    /**
+     * Answer the decision model's next request with `answer` only after
+     * `release()`. `requested` resolves when the request comes.
+     */
+    decideHeld(answer: Record<string, unknown>): Omit<HeldReply, "step"> {
+      const { step, requested, release } = heldReply("");
+      decisionHolds.set(answer, step.hold!);
+      decisions.push(answer);
+      return { requested, release };
     },
     /**
      * Answer the next structured model request whose body contains `match`,

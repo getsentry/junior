@@ -129,7 +129,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 303,
+        "line": 304,
         "name": "archives as done after a later Turn ends main's failed execution",
         "path": "switchable"
       }
@@ -12474,7 +12474,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 130,
+        "line": 131,
         "name": "needs input after a Turn that asked a question ends",
         "path": "switchable"
       }
@@ -20400,7 +20400,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 303,
+        "line": 304,
         "name": "archives as done after a later Turn ends main's failed execution",
         "path": "switchable"
       }
@@ -20429,7 +20429,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 284,
+        "line": 285,
         "name": "moves lastProgressAt when a later Turn runs",
         "path": "switchable"
       }
@@ -20449,7 +20449,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 228,
+        "line": 229,
         "name": "moves lastProgressAt when a message waits for a running Turn",
         "path": "switchable"
       }
@@ -20469,7 +20469,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 254,
+        "line": 255,
         "name": "moves lastProgressAt when a stop drops a waiting message",
         "path": "switchable"
       }
@@ -20489,7 +20489,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 174,
+        "line": 175,
         "name": "is done when the person cancels its Watch while its reply posts",
         "path": "switchable"
       }
@@ -20517,7 +20517,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 144,
+        "line": 145,
         "name": "is idle, not done, after a Turn that ends while a Watch is live",
         "path": "switchable"
       }
@@ -20540,12 +20540,19 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
-        "line": 337,
+        "line": 338,
         "name": "is working while a thread message with no mention waits for its reply decision",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/conversation-status.test.ts",
+        "line": 372,
+        "name": "is working while a message held during another's decision waits for its own",
         "path": "switchable"
       }
     ],
-    "note": "Main saves the message as a pending mailbox message, so its execution is pending and the stored status working until the worker's reply decision; a skip ends the work with no Turn end, which sets idle over working, also after a done Turn. Core holds the message in the state list outside SQL, so its status readers saw nothing; the compat file writes main's pending execution and working status on the hold, and clears them once no held message waits for its decision."
+    "note": "Main saves the message as a pending mailbox message, so its execution is pending and the stored status working until the worker's reply decision; a skip ends the work with no Turn end, which sets idle over working, also after a done Turn. Core holds the message in the state list outside SQL, so its status readers saw nothing; the compat file writes main's pending execution and working status on the hold, and clears them once no held message waits for its decision. A message held during another's decision marks them again after that decision's clear."
   },
   {
     "id": "turn-lifecycle:status-stop-done",

@@ -27,6 +27,7 @@ const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000700";
 const CHATTER_TS = "1712345.000800";
+const LATER_CHATTER_TS = "1712345.000900";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -361,6 +362,48 @@ describe.each(ENGINES)(
           status: "working",
         });
         // As main's work that ends with no Turn end, a skip leaves `idle`.
+        expect(await readerStatus(conversationId)).toEqual({
+          active: false,
+          execution: "idle",
+          status: "idle",
+        });
+      });
+
+      it("is working while a message held during another's decision waits for its own", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          experimental: { "passive-routing": true },
+        });
+        fixture.model.reply("Deploy is done.");
+        await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+        await fixture.drain();
+        const conversationId = fixture.conversationId(THREAD_TS);
+        const first = fixture.model.decideHeld({ route: "stay_quiet" });
+        const second = fixture.model.decideHeld({ route: "stay_quiet" });
+        await fixture.threadMessage({
+          text: "nice, lunch after this?",
+          ts: CHATTER_TS,
+          threadTs: THREAD_TS,
+        });
+        const drained = fixture.drain();
+        await first.requested;
+        await fixture.threadMessage({
+          text: "and coffee?",
+          ts: LATER_CHATTER_TS,
+          threadTs: THREAD_TS,
+        });
+        first.release();
+        await second.requested;
+        const held = await readerStatus(conversationId);
+        second.release();
+        await drained;
+
+        // Main's worker decides the later message in the same run, so its
+        // execution reads `running`; core's reads `pending`.
+        expect({ active: held?.active, status: held?.status }).toEqual({
+          active: true,
+          status: "working",
+        });
         expect(await readerStatus(conversationId)).toEqual({
           active: false,
           execution: "idle",

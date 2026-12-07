@@ -262,6 +262,14 @@ async function routeHeldMessages(
     if (outcome === "replied" && index < batches.length - 1) return;
   }
   await compat__clearHeldMessages(app, conversationId);
+  // A message held after the read above waits for the route job that its
+  // hold published. Its hold could mark it before the clear, so mark it
+  // again: a hold that lands after this read marks it itself.
+  const decided = new Set(read.map((inbound) => inbound.inboundMessageId));
+  const later = await readHeld(app, conversationId);
+  if (later.some((inbound) => !decided.has(inbound.inboundMessageId))) {
+    await compat__markHeldMessage(app, conversationId);
+  }
 }
 
 type BatchOutcome = "opted_out" | "replied" | "skipped";
