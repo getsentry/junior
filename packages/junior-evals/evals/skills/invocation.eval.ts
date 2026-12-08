@@ -94,12 +94,15 @@ describe("Skills", () => {
     agent,
     app,
   }) => {
-    // The GitHub plugin serves the review webhook and the watch's events.
+    // The GitHub plugin serves the review webhook. The first message asks
+    // only about later reviews, so the setup turn reads nothing from GitHub.
     const { run } = await agent({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const conversation = await run(
-      slackMention("Tell me here what reviewers say on getsentry/junior#691."),
+      slackMention(
+        "Let me know here when someone reviews getsentry/junior#691.",
+      ),
     );
     await insertWatch(app, {
       conversation,
