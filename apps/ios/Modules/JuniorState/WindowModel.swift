@@ -23,6 +23,8 @@ public final class WindowModel {
   public var changelogOpen = false
   /// The sheet that starts a Conversation by voice.
   public var dictating = false
+  /// The first-launch sheet that asks for the dictation permissions.
+  public var voiceOnboarding = false
 
   private let app: AppModel
 
@@ -101,5 +103,6 @@ public final class WindowModel {
     demoWebNotice = false
     changelogOpen = false
     dictating = false
+    voiceOnboarding = false
   }
 }

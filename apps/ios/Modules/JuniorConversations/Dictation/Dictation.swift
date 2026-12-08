@@ -16,7 +16,7 @@ final class Dictation {
   private var task: SFSpeechRecognitionTask?
 
   func start() async {
-    let authorized = await Self.authorize()
+    let authorized = await VoicePermissions.request()
     // The sheet's task is cancelled when it closes during the prompts.
     guard !Task.isCancelled else { return }
     guard authorized else {
@@ -75,14 +75,6 @@ final class Dictation {
     if let text { self.text = text }
     if failed { error = "Could not hear that. Type the rest of your message." }
     if done { stop() }
-  }
-
-  private nonisolated static func authorize() async -> Bool {
-    let speech = await withCheckedContinuation { continuation in
-      SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
-    }
-    guard speech == .authorized else { return false }
-    return await AVAudioApplication.requestRecordPermission()
   }
 
   // The tap and the result handler run off the main thread. Made here, out
