@@ -41,7 +41,6 @@ final class Dictation {
       engine.prepare()
       try engine.start()
     } catch {
-      // Removing a tap that is not there raises an Objective-C exception.
       if tapped { engine.inputNode.removeTap(onBus: 0) }
       try? session.setActive(false, options: .notifyOthersOnDeactivation)
       self.error = "Could not start the microphone."
