@@ -31,7 +31,7 @@ import { resolveWorkOwner } from "@/conversations/work-owner";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
-import { workspaceRepoCheckoutPath } from "@/chat/workspaces/checkout-path";
+import { workspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
 import { getRegistrations } from "./registry";
 
 export interface ToolHookInput {

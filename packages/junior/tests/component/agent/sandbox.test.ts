@@ -16,7 +16,7 @@ import {
 } from "@/chat/agent/sandbox";
 import { SANDBOX_DATA_ROOT } from "@/chat/sandbox/paths";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { Workspace } from "@/workspaces/types";
 import {
   createTestAppContext,
   useAppContext,

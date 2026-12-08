@@ -117,12 +117,12 @@ import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
 import { systemHostnameLookup } from "@/chat/tool-support/web/network";
 import { createWebSearchTool } from "@/chat/tools/web/search";
 import { createWriteFileTool } from "@/chat/tools/sandbox/write-file";
-import { workspaceProviderNames } from "@/chat/workspaces/tool-support";
-import { createWorkspaceTool } from "@/chat/workspaces/tools/create";
-import { createDeleteWorkspaceTool } from "@/chat/workspaces/tools/delete";
-import { createListWorkspacesTool } from "@/chat/workspaces/tools/list";
-import { createSwitchWorkspaceTool } from "@/chat/workspaces/tools/switch";
-import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
+import { workspaceProviderNames } from "@/workspaces/tool-support";
+import { createWorkspaceTool } from "@/workspaces/tools/create";
+import { createDeleteWorkspaceTool } from "@/workspaces/tools/delete";
+import { createListWorkspacesTool } from "@/workspaces/tools/list";
+import { createSwitchWorkspaceTool } from "@/workspaces/tools/switch";
+import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
 
 /** Keeps a Turn's operation results in memory, for main's single run. */
 export function createToolState(): ToolState {

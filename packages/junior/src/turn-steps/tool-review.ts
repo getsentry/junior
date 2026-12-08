@@ -32,7 +32,7 @@ import { loadTurnAgentHistory } from "@/core/history/read";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ToolsWake } from "@/core/tool";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
-import { getWorkspace } from "@/chat/workspaces/store";
+import { getWorkspace } from "@/workspaces/store";
 import { codeModeAttemptId } from "@/chat/codemode/result";
 import { juniorConversationEvents } from "@/db/schema";
 import { inputProvenance, type TurnRequester } from "./requester";

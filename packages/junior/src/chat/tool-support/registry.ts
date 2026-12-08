@@ -91,12 +91,12 @@ import { watchTimerToolDefinition } from "@/chat/tools/watch-timer";
 import { webFetchToolDefinition } from "@/chat/tools/web/fetch-tool";
 import { webSearchToolDefinition } from "@/chat/tools/web/search";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
-import { workspaceProviderNames } from "@/chat/workspaces/tool-support";
-import { createWorkspaceToolDefinition } from "@/chat/workspaces/tools/create";
-import { deleteWorkspaceToolDefinition } from "@/chat/workspaces/tools/delete";
-import { listWorkspacesToolDefinition } from "@/chat/workspaces/tools/list";
-import { switchWorkspaceToolDefinition } from "@/chat/workspaces/tools/switch";
-import { updateWorkspaceToolDefinition } from "@/chat/workspaces/tools/update";
+import { workspaceProviderNames } from "@/workspaces/tool-support";
+import { createWorkspaceToolDefinition } from "@/workspaces/tools/create";
+import { deleteWorkspaceToolDefinition } from "@/workspaces/tools/delete";
+import { listWorkspacesToolDefinition } from "@/workspaces/tools/list";
+import { switchWorkspaceToolDefinition } from "@/workspaces/tools/switch";
+import { updateWorkspaceToolDefinition } from "@/workspaces/tools/update";
 
 /** The platform and Prompt mode that a definitions snapshot is for. */
 export interface ToolDefinitionsKey {

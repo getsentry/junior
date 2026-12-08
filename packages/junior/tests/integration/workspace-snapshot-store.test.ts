@@ -11,11 +11,11 @@ import {
   createWorkspace,
   deleteWorkspace,
   updateWorkspace,
-} from "@/chat/workspaces/store";
+} from "@/workspaces/store";
 import type {
   WorkspaceSnapshot,
   WorkspaceSnapshotBuild,
-} from "@/chat/workspaces/types";
+} from "@/workspaces/types";
 import { juniorSnapshots } from "@/db/schema";
 import { useAppContext } from "../fixtures/app-context";
 

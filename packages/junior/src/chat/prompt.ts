@@ -39,7 +39,7 @@ import {
   type Source,
   type SystemActor,
 } from "@sentry/junior-plugin-api";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { Workspace } from "@/workspaces/types";
 import {
   buildIdentityHeader,
   buildRuleBlocks,

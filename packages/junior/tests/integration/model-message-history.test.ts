@@ -11,7 +11,7 @@ import { connectedState } from "@/chat/cache-warming/request";
 import { loadSnapshot, saveSnapshot } from "@/chat/cache-warming/snapshot";
 import { commitMessages } from "@/conversations/projection";
 import { createAgent } from "../fixtures/agent";
-import { createWorkspace, deleteWorkspace } from "@/chat/workspaces/store";
+import { createWorkspace, deleteWorkspace } from "@/workspaces/store";
 import { installTestSkills, writeTestSkill } from "../fixtures/skill-dirs";
 import { mockTitleModel } from "../fixtures/title-model";
 import { signedInViewer } from "../fixtures/user";

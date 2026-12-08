@@ -14,8 +14,8 @@ import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-re
 import { resolveWorkspaceSnapshot } from "@/chat/sandbox/snapshot/workspace";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
-import { getWorkspace } from "@/chat/workspaces/store";
-import type { Workspace } from "@/chat/workspaces/types";
+import { getWorkspace } from "@/workspaces/store";
+import type { Workspace } from "@/workspaces/types";
 import { workspaceSnapshotFinishedEvent } from "./events";
 import {
   sendNextWorkspaceSnapshotJob,

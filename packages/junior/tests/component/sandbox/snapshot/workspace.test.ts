@@ -13,7 +13,7 @@ import {
 } from "@/chat/sandbox/snapshot/store";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { resolveWorkspaceSnapshot } from "@/chat/sandbox/snapshot/workspace";
-import { createWorkspace } from "@/chat/workspaces/store";
+import { createWorkspace } from "@/workspaces/store";
 import { juniorSnapshots } from "@/db/schema";
 import { useAppContext } from "../../../fixtures/app-context";
 import { useDatabase } from "../../../fixtures/sql";
