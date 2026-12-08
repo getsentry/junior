@@ -8,7 +8,6 @@ import {
   requesterIntentParts,
 } from "@/chat/agent/user-intent";
 import { appGuardian } from "@/chat/agent/tools";
-import { toolInvocationDestination } from "@/chat/agent/types";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { recordGuardianActionReviewed } from "@/conversations/projection";
 import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
@@ -18,7 +17,6 @@ import {
   type ToolActionReview,
   type ToolActionReviewUnavailableError,
 } from "@/chat/guardian/gate";
-import { restoreToolActionRejections } from "@/chat/guardian/history";
 import {
   countToolActionRejections,
   type ToolActionRejectionCounts,
@@ -28,7 +26,6 @@ import {
   findProviderError,
   getProviderErrorAttributes,
 } from "@/chat/services/provider-error";
-import { loadTurnAgentHistory } from "@/core/history/read";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ToolsWake } from "@/core/tool";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
@@ -37,7 +34,7 @@ import { codeModeAttemptId } from "@/chat/codemode/result";
 import { juniorConversationEvents } from "@/db/schema";
 import { inputProvenance, type TurnRequester } from "./requester";
 import { readTurnConversation } from "./turn-behavior";
-import { readTurnDestination, type TurnContextDeps } from "./turn-context";
+import type { TurnContextDeps } from "./turn-context";
 
 // Ends the Turn as failed, reported under main's event name with the provider
 // error's kind. The stored reason names the review, and the end reason is
@@ -110,13 +107,10 @@ export async function createTurnToolReview(
   { inputs, requester, credentialContext, watch }: TurnRequester,
   activeWorkspaceId: () => string | undefined,
 ): Promise<ToolActionReview> {
-  const [turnMessages, { destination }, { behavior }, rejectionCounts] =
-    await Promise.all([
-      loadTurnAgentHistory({ executor }, turn.turnId),
-      readTurnDestination({ executor }, turn),
-      readTurnConversation({ executor }, turn, requester),
-      readRejectionCounts({ executor }, turn, wake),
-    ]);
+  const [{ behavior }, rejectionCounts] = await Promise.all([
+    readTurnConversation({ executor }, turn, requester),
+    readRejectionCounts({ executor }, turn, wake),
+  ]);
   const { actor } = requester.payload;
   // As on main, a parent agent's task has no requester Actor.
   const requesterActor = inputProvenance(requester).actor;
@@ -138,13 +132,6 @@ export async function createTurnToolReview(
         await readAncestorAndDescendantIds(executor.db(), turn.conversationId),
       plugins: { registrations: app.plugins, catalog: app.catalog },
       credentialContext,
-      // As main, the Slack channel, with no thread
-      // (`chat/agent/types.ts:530-541`).
-      destination: toolInvocationDestination({
-        destination,
-        toolChannelId:
-          destination.platform === "slack" ? destination.channelId : undefined,
-      }),
       lead: behavior.promptMode === "lead",
       source: requester.source,
       userIntent: () => userIntent,
@@ -190,7 +177,6 @@ export async function createTurnToolReview(
         reason: decision.reason,
       }),
     onFatal: (error) => failTurn(turn.turnId, error),
-    priorRejections: restoreToolActionRejections(turnMessages),
     rejectionCounts,
     guardian: appGuardian(app),
   });

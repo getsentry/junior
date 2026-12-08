@@ -40,10 +40,6 @@ function actionReview(
       actor: { platform: "local", userId: "local-user" },
       conversationId: "local:tool-review",
       ...guardianAppDeps(testApp(), "local:tool-review"),
-      destination: {
-        platform: "local",
-        conversationId: "local:tool-review",
-      },
       source: {
         kind: "local",
         visibility: "private",
@@ -617,13 +613,6 @@ describe("Pi tool adapter", () => {
       demoTool!.execute("tool-retry", { cadence: "weekly" }),
     ).rejects.toThrow("Recurring work should be confirmed.");
     expect(review).toHaveBeenCalledTimes(2);
-    expect(review.mock.calls[1]?.[0].priorRejectedActions).toEqual([
-      expect.objectContaining({
-        decision: "ask",
-        input: { cadence: "weekly" },
-        reason: "Recurring work should be confirmed.",
-      }),
-    ]);
     expect(
       reviewState.projectToolResult("tool-retry", { isError: true }),
     ).toMatchObject({

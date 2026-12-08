@@ -761,7 +761,6 @@
     "packages/junior/src/conversations/messages.ts": 3,
     "packages/junior/src/conversations/metadata/task.ts": 1,
     "packages/junior/src/conversations/projection.ts": 9,
-    "packages/junior/src/conversations/provenance.ts": 1,
     "packages/junior/src/conversations/retention.ts": 1,
     "packages/junior/src/conversations/search.ts": 1,
     "packages/junior/src/conversations/sql/bindings.ts": 1,

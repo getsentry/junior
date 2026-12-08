@@ -40,7 +40,7 @@ function armModelId(reviewUnavailable: boolean | undefined): string {
 }
 
 /** The facts that production gives for the installed plugins. */
-export async function installedPluginFacts() {
+async function installedPluginFacts() {
   const { app } = await guardianEvalAgent();
   return guardianPluginFacts(
     app.catalog.getProviders().map(({ manifest }) => manifest),

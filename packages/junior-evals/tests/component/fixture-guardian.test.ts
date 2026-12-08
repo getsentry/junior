@@ -24,12 +24,6 @@ function proposal(): ToolActionProposal {
     context: {
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
       conversationId: "slack:C123:1712345.0001",
-      destination: {
-        platform: "slack",
-        teamId: "T123",
-        channelId: "C123",
-        threadTs: "1712345.0001",
-      },
       source,
       userIntent: "Start one child agent named scout.",
     },

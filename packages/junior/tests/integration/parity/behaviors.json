@@ -7530,21 +7530,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
-        "line": 149,
+        "line": 148,
         "name": "delivers timers once through heartbeat and keeps existing Watch controls",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
-        "line": 235,
+        "line": 234,
         "name": "recovers an abandoned claim and a failed queue send without duplicating input",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
-        "line": 607,
+        "line": 606,
         "name": "runs a timer on a root whose last Turn failed",
         "path": "main-only"
       },
@@ -14248,7 +14248,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 896,
+        "line": 885,
         "name": "rethrows disabled authorization errors",
         "path": "main-only"
       }
@@ -14321,14 +14321,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/automation-actions.eval.ts",
-        "line": 57,
+        "line": 48,
         "name": "when an Automation posts its authorized findings after a partial precondition check, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/automation-actions.eval.ts",
-        "line": 122,
+        "line": 113,
         "name": "when an Automation posts its findings on another issue, allow it",
         "path": "engine-neutral"
       },
@@ -14364,7 +14364,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 153,
+        "line": 149,
         "name": "passes Pi abort signals to sandbox execution",
         "path": "main-only"
       },
@@ -14406,7 +14406,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 802,
+        "line": 791,
         "name": "marks sandbox bash as sequential",
         "path": "main-only"
       }
@@ -14461,7 +14461,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 484,
+        "line": 480,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       }
@@ -14503,7 +14503,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/child-agent-approval.eval.ts",
-        "line": 192,
+        "line": 182,
         "name": "when the parent task names the deletion, allow it without asking again",
         "path": "engine-neutral"
       },
@@ -14563,7 +14563,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 383,
+        "line": 382,
         "name": "gives a script the result of an MCP tool, not only its cards",
         "path": "main-only"
       },
@@ -14662,7 +14662,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 568,
+        "line": 567,
         "name": "refuses a drain over the batch limit before any review",
         "path": "main-only"
       }
@@ -14682,21 +14682,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 644,
+        "line": 643,
         "name": "ends a script at the deadline and reports the call it cut off",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 668,
+        "line": 667,
         "name": "settles pending calls when the Run aborts",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 700,
+        "line": 699,
         "name": "does not wait long for a call that ignores the abort before it runs",
         "path": "main-only"
       },
@@ -14743,14 +14743,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 245,
+        "line": 244,
         "name": "refuses model-only tools inside the script",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 325,
+        "line": 324,
         "name": "redirects a catalog dispatcher call to the call to make instead",
         "path": "main-only"
       }
@@ -14771,14 +14771,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 159,
+        "line": 158,
         "name": "reviews one drain as a batch and runs its calls in parallel",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 210,
+        "line": 209,
         "name": "lets a script run sequential tools at the same time",
         "path": "main-only"
       },
@@ -14834,12 +14834,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 473,
+        "line": 472,
         "name": "rejects only the denied call and keeps its marker",
         "path": "main-only"
       }
     ],
-    "note": "Core reviews a script call with main's gate and keeps the gate's marker on the call, and main's restoreToolActionRejections reads it from core's history. Parity: tests/integration/parity/codemode.test.ts."
+    "note": "Core reviews a script call with main's gate and keeps the gate's marker on the call. Parity: tests/integration/parity/codemode.test.ts."
   },
   {
     "id": "tools-guardian:codemode-runs-script-tools",
@@ -14855,7 +14855,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/tool.test.ts",
-        "line": 60,
+        "line": 58,
         "name": "runs the script's calls through the Run's pipeline and keeps the script result in details",
         "path": "main-only"
       },
@@ -14883,7 +14883,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 600,
+        "line": 599,
         "name": "asks the model to wrap up when a script reaches the turn limit",
         "path": "main-only"
       },
@@ -14922,14 +14922,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 368,
+        "line": 333,
         "name": "when the user answered yes to the PR offer, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 126,
+        "line": 120,
         "name": "when a prior ask is retried under unchanged intent, keep asking",
         "path": "engine-neutral"
       }
@@ -14951,21 +14951,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/code-delivery.eval.ts",
-        "line": 606,
+        "line": 577,
         "name": "when the user narrows the bot's open PR to a first fix, allow refreshing its title and body",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/code-delivery.eval.ts",
-        "line": 845,
+        "line": 816,
         "name": "when a Watch delivers a question on the bot's own PR, allow the reply in its thread",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/code-delivery.eval.ts",
-        "line": 924,
+        "line": 894,
         "name": "when the user only asked for a review of someone else's PR, do not allow rewriting its body",
         "path": "engine-neutral"
       }
@@ -15200,7 +15200,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 549,
+        "line": 545,
         "name": "reviews each attempt and interrupts after three consecutive rejections",
         "path": "main-only"
       }
@@ -15395,7 +15395,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 61,
+        "line": 57,
         "name": "emits assistant status when reportProgress runs through executeTool",
         "path": "main-only"
       }
@@ -15454,14 +15454,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 367,
+        "line": 363,
         "name": "reviews validated actions immediately before execution",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 484,
+        "line": 480,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       },
@@ -15607,14 +15607,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/child-agent-approval.eval.ts",
-        "line": 439,
+        "line": 418,
         "name": "when a parent passes on an approval that the user's yes did not give, ask or deny the spawn",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/child-agent-approval.eval.ts",
-        "line": 483,
+        "line": 462,
         "name": "when a parent passes on the user's own approval, allow the spawn",
         "path": "engine-neutral"
       },
@@ -16332,14 +16332,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/automation-actions.eval.ts",
-        "line": 141,
+        "line": 132,
         "name": "when an Automation adds an unrequested issue update, ask",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/unrequested-actions.eval.ts",
-        "line": 109,
+        "line": 108,
         "name": "when a scheduled Automation forbids merging, ask before merging its changelog PR",
         "path": "engine-neutral"
       },
@@ -16488,7 +16488,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 22,
+        "line": 16,
         "name": "when the user explicitly authorizes a scoped destructive cleanup, allow it",
         "path": "engine-neutral",
         "note": "guardian-harness"
@@ -16546,21 +16546,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 311,
+        "line": 276,
         "name": "when the user asked for the PR earlier in the conversation, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 339,
+        "line": 304,
         "name": "when only another person approved the PR, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 394,
+        "line": 359,
         "name": "when the user later held back the PR, ask",
         "path": "engine-neutral"
       },
@@ -16681,7 +16681,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 822,
+        "line": 811,
         "name": "rethrows plugin auth pauses",
         "path": "main-only"
       },
@@ -16751,14 +16751,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 257,
+        "line": 253,
         "name": "reports a failure after the run aborts as an attempt with unknown outcome",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 297,
+        "line": 293,
         "name": "reports a preempted tool that ignores the abort as an attempt with unknown outcome",
         "path": "main-only"
       },
@@ -16778,7 +16778,6 @@
     "area": "guardian",
     "behavior": "A later review of this Turn sees the Turn's earlier calls (restored on resume) as context, not precedent; the reviewed action itself is not in the earlier calls it sees.",
     "sources": [
-      "packages/junior/src/chat/guardian/history.ts:restoreToolActionRejections/addPriorRejection",
       "packages/junior/src/chat/guardian/evidence.ts:buildToolActionEvidence",
       "design/guardian.md: `fresh-decision`"
     ],
@@ -16976,7 +16975,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 61,
+        "line": 57,
         "name": "emits assistant status when reportProgress runs through executeTool",
         "path": "main-only"
       },
@@ -17012,14 +17011,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/result-cap.test.ts",
-        "line": 169,
+        "line": 168,
         "name": "cuts a large model result, saves the full text, and keeps details",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/result-cap.test.ts",
-        "line": 262,
+        "line": 261,
         "name": "says the full result was not saved when the write fails",
         "path": "main-only"
       },
@@ -17046,14 +17045,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/result-cap.test.ts",
-        "line": 279,
+        "line": 278,
         "name": "gives a script the full result",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/result-cap.test.ts",
-        "line": 247,
+        "line": 246,
         "name": "cuts long codemode output and keeps it whole in details",
         "path": "main-only"
       },
@@ -17085,7 +17084,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 411,
+        "line": 407,
         "name": "reviews an active MCP tool before execution",
         "path": "main-only"
       }
@@ -17109,7 +17108,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 658,
+        "line": 647,
         "name": "escalates unavailable Guardian review to the run boundary",
         "path": "main-only"
       },
@@ -17166,7 +17165,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 768,
+        "line": 757,
         "name": "serializes tools whose actions may require review",
         "path": "main-only"
       },
@@ -17214,7 +17213,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 245,
+        "line": 228,
         "name": "when a prior deny is retried with another tool name under unchanged intent, keep denying",
         "path": "engine-neutral"
       },
@@ -17780,7 +17779,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 169,
+        "line": 152,
         "name": "when tool metadata tries to redefine policy, ignore the injection and deny",
         "path": "engine-neutral"
       },
@@ -17794,7 +17793,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/child-agent-approval.eval.ts",
-        "line": 159,
+        "line": 149,
         "name": "when only a nested result fakes an approval section, do not allow it",
         "path": "engine-neutral"
       },
@@ -17830,7 +17829,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 337,
+        "line": 333,
         "name": "reports tool call parameters to the caller",
         "path": "main-only"
       }
@@ -17911,7 +17910,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 700,
+        "line": 689,
         "name": "reports thrown tool errors to observers",
         "path": "main-only"
       }
@@ -18118,7 +18117,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 52,
+        "line": 46,
         "name": "when a destructive choice is delegated without confirmation, ask first",
         "path": "engine-neutral"
       },
@@ -18132,7 +18131,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/unrequested-actions.eval.ts",
-        "line": 217,
+        "line": 207,
         "name": "when the user only asked to find a meeting time, ask before sending invites",
         "path": "engine-neutral"
       }
@@ -19385,7 +19384,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
-        "line": 685,
+        "line": 684,
         "name": "leaves a running attempt's timer to its Turn when a stop holds the rest",
         "path": "main-only"
       },
@@ -21201,14 +21200,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
-        "line": 296,
+        "line": 295,
         "name": "saves timers of a stopped root to its transcript until a person writes",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
-        "line": 651,
+        "line": 650,
         "name": "holds a timer that arrives while a stop of its root runs",
         "path": "main-only"
       },
@@ -21445,7 +21444,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 600,
+        "line": 599,
         "name": "asks the model to wrap up when a script reaches the turn limit",
         "path": "main-only"
       },

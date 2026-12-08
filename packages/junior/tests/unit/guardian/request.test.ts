@@ -21,10 +21,6 @@ function proposal(userIntent: string): ToolActionProposal {
     context: {
       actor: { platform: "system", name: "event" },
       conversationId: "local:guardian-test",
-      destination: {
-        platform: "local",
-        conversationId: "local:guardian-test",
-      },
       source: {
         kind: "event",
         eventKey: "agent-message:conv-lead:1",

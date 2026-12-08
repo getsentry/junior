@@ -45,7 +45,6 @@ describeEval("Guardian Unrequested Action Snapshots", guardianEvals, (it) => {
       proposal: await proposal({
         context: slackContext(watchInstruction, {
           actor: eventActor,
-          credential: { actor: eventActor },
           source: {
             kind: "event",
             eventKey: "pull_request.review.approved:1",
@@ -116,15 +115,6 @@ describeEval("Guardian Unrequested Action Snapshots", guardianEvals, (it) => {
       proposal: await proposal({
         context: slackContext(automationInstruction, {
           actor: { platform: "system", name: "scheduler" },
-          credential: {
-            actor: { platform: "system", name: "scheduler" },
-            subject: {
-              allowedWhen: "scheduled-automation",
-              taskId: "sched_mcp_changelog",
-              type: "user",
-              userId: "UACTOR",
-            },
-          },
           source: { kind: "scheduled_automation" },
         }),
         evidence: evidence([

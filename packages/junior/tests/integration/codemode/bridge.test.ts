@@ -87,7 +87,6 @@ function pipelineFor(
       actor: { platform: "local", userId: "local-user" },
       conversationId: CONVERSATION_ID,
       ...guardianAppDeps(testApp(), CONVERSATION_ID),
-      destination: DESTINATION,
       source: SOURCE,
       userIntent: () => "Look up the customers and post a summary to #team.",
     },

@@ -130,12 +130,6 @@ export const memoryDashboardResponseSchema = z
   })
   .strict();
 
-export type MemoryApi = z.output<typeof memoryApiSchema>;
-export type MemoryDashboardResponse = z.output<
-  typeof memoryDashboardResponseSchema
->;
-export type MemoryListResponse = z.output<typeof memoryListResponseSchema>;
-
 // `archived: false` restores an archived memory; `true` forgets it.
 const memoryPatchSchema = z.object({ archived: z.boolean() }).strict();
 

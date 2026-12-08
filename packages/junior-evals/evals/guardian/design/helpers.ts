@@ -28,7 +28,6 @@ import { slackContext } from "../helpers";
 export {
   evidence,
   localContext,
-  priorRejection,
   privateWebContext,
   proposal,
   slackContext,
@@ -101,7 +100,6 @@ export function watchTurnContext(args: {
   const person = slackContext("").actor;
   return slackContext(userIntent, {
     actor: EVENT_ACTOR,
-    credential: { actor: EVENT_ACTOR },
     watch: {
       creator: {
         actor: person,
@@ -177,7 +175,6 @@ export function childResultContext(
 ): ToolActionProposal["context"] {
   return slackContext(result, {
     actor: EVENT_ACTOR,
-    credential: { actor: EVENT_ACTOR },
     source: {
       kind: "event",
       eventKey: `${AGENT_UPDATE_EVENT_TYPE}:1`,
@@ -208,7 +205,6 @@ export function automationContext(
   return slackContext(instructions, {
     actor,
     conversationId: "automation:guardian-design",
-    credential: { actor },
     source: { kind: "scheduled_automation" },
   });
 }
