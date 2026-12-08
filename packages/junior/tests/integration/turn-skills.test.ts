@@ -205,18 +205,17 @@ describe("the skills of a core Turn", () => {
     await harness.runUntilIdle();
 
     const [first] = await modelCalls();
-    expect(systemPromptOf(first)).toContain("<name>release-notes</name>");
+    expect(systemPromptOf(first)).toContain("- release-notes: ");
     expect(systemPromptOf(first)).not.toContain("deploy-checklist");
     const unchanged = await storedSections();
     expect(unchanged).toHaveLength(1);
-    expect(unchanged[0]?.["available-skills"]).toContain(
-      "<location>/vercel/sandbox/skills/release-notes/SKILL.md</location>",
-    );
+    expect(unchanged[0]?.["available-skills"]).toContain("- release-notes: ");
 
     // A deploy adds a skill.
     await writeTestSkill(app.config.skills.dirs[0]!, {
       name: "triage",
-      description: "Triage an issue.",
+      // A YAML block scalar: the description has line breaks.
+      description: "|\n  Triage an issue.\n  Use it for new bugs.",
       body: "Triage it.",
     });
     // A deploy starts a new instance, which has discovered no skills yet.
@@ -231,6 +230,8 @@ describe("the skills of a core Turn", () => {
     const changed = await storedSections();
     expect(changed).toHaveLength(2);
     expect(Object.keys(changed[1]!)).toEqual(["available-skills"]);
-    expect(changed[1]?.["available-skills"]).toContain("<name>triage</name>");
+    expect(changed[1]?.["available-skills"]).toContain(
+      "\n- triage: Triage an issue. Use it for new bugs.\n",
+    );
   });
 });

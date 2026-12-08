@@ -9,13 +9,13 @@ import {
   getDispatchTurnId,
 } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
+} from "@/automations/schedules/tasks";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
@@ -28,7 +28,7 @@ import {
 import {
   hydrateConversationMessages,
   persistConversationMessages,
-} from "@/chat/conversations/messages";
+} from "@/conversations/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import {
   getPersistedThreadState,
@@ -36,6 +36,7 @@ import {
 } from "@/chat/runtime/thread-state";
 import { getUserMessageInstructionText } from "@/chat/pi/transcript";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
+import { TEST_MESSAGE_TS } from "../fixtures/slack/factories/ids";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
 import { createModelStream } from "../fixtures/model-stream";
 import {
@@ -499,23 +500,58 @@ describe("agent dispatch conversation work", () => {
         },
       ],
     );
-    const { queue, run, state } = await createConversationWorkHarness(
-      testApp(),
-      createModelAgentRunner(
+    const { adapter, queue, run, runtime, state } =
+      await createConversationWorkHarness(
         testApp(),
-        createModelStream([sendMessage("Work complete")]),
-      ),
-    );
+        createModelAgentRunner(
+          testApp(),
+          createModelStream([
+            sendMessage("Work complete"),
+            { type: "text", text: "Yes, the work is done." },
+          ]),
+        ),
+      );
+    const processNext = async () =>
+      await processConversationQueueMessage(testApp(), queue.takeMessage(), {
+        queue,
+        run,
+      });
 
     await enqueueAgentDispatch(testApp(), dispatch, { queue, state });
-    await processConversationQueueMessage(testApp(), queue.takeMessage(), {
-      queue,
-      run,
-    });
+    await processNext();
 
     expect(
       slackApiOutbox.messages().map((message) => message.params["channel"]),
     ).toEqual(["D123", "C456"]);
+
+    // A person's reply in the thread of a post outside the run's Destination
+    // starts its own Conversation there and gets an answer in that thread.
+    const response = await handleSlackWebhookAndFlush({
+      request: slackWebhookRequest(
+        slackEnvelope({
+          channel: "D123",
+          eventType: "message",
+          text: "is it done?",
+          threadTs: TEST_MESSAGE_TS,
+          ts: "1700000000.000900",
+        }),
+      ),
+      services: {
+        app: testApp(),
+        getSlackAdapter: () => adapter,
+        queue,
+        runtime,
+        state,
+      },
+    });
+    expect(response.status).toBe(200);
+    await processNext();
+    expect(slackApiOutbox.messages().at(-1)?.params).toMatchObject({
+      channel: "D123",
+      thread_ts: TEST_MESSAGE_TS,
+      text: expect.stringContaining("Yes, the work is done."),
+    });
+
     // The run stores its reply, and the thread stays with the person's
     // Conversation.
     const stored = coerceThreadConversationState({});

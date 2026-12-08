@@ -5,11 +5,18 @@ import {
   PLUGIN_TASK_QUEUE_TOPIC,
   WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC,
 } from "@/chat/queue/topics";
-import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
+import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
+import type { Env } from "@/config/fields";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
+import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
+import { compat__wakeTopic } from "@/turn-steps/compat__wake-topic";
 import {
+  JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE,
   JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
   JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
@@ -26,15 +33,18 @@ import {
 
 /**
  * Return the callback route of each queue consumer group. The queue pushes
- * each message of a topic to every route of that topic.
+ * each message of a topic to every route of that topic. `env` is the build's
+ * env.
  */
-export function queueCallbackRoutes(): { route: string; topic: string }[] {
+export function queueCallbackRoutes(
+  env: Env,
+): { route: string; topic: string }[] {
   return [
     {
       route: JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
       // The runtime resolves the same env var in its queue config.
       topic:
-        process.env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]?.trim() ||
+        env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]?.trim() ||
         DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC,
     },
     {
@@ -53,7 +63,11 @@ export function queueCallbackRoutes(): { route: string; topic: string }[] {
       route: JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
       topic: BACKGROUND_COMPACTION_QUEUE_TOPIC,
     },
-    { route: JUNIOR_TURN_WAKE_CALLBACK_ROUTE, topic: TURN_WAKE_TOPIC },
+    {
+      route: JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
+      // The runtime names the same topic in its engine context.
+      topic: compat__wakeTopic(env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]),
+    },
     { route: JUNIOR_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
     // Their own consumer groups, which get every Turn-ended message too.
     {
@@ -61,9 +75,18 @@ export function queueCallbackRoutes(): { route: string; topic: string }[] {
       topic: TURN_ENDED_TOPIC,
     },
     { route: JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
+    { route: JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
     {
       route: JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
       topic: DELIVERY_RETRY_TOPIC,
+    },
+    {
+      route: JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE,
+      topic: SLACK_PASSIVE_ROUTE_TOPIC,
+    },
+    {
+      route: JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
+      topic: ASSISTANT_THREAD_TITLE_TOPIC,
     },
   ];
 }

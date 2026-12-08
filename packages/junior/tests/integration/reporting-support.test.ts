@@ -27,7 +27,7 @@ describe("reporting support", () => {
   });
 
   it("lists recent conversations through the conversation reporting API", async () => {
-    const { readConversationFeed } = await import("@/api/conversations/list");
+    const { readConversationFeed } = await import("@/conversations/list");
     const conversationId = "slack:C-reporting-support:plugin-feed";
 
     await app.stores.conversations.recordActivity({
@@ -102,7 +102,7 @@ describe("reporting support", () => {
       visibility: undefined,
     },
   ])("redacts $name", async (testCase) => {
-    const { readConversationFeed } = await import("@/api/conversations/list");
+    const { readConversationFeed } = await import("@/conversations/list");
 
     await app.stores.conversations.recordActivity({
       conversationId: testCase.conversationId,

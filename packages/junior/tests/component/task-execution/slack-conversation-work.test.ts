@@ -251,7 +251,7 @@ describe("Slack conversation work execution", () => {
     });
 
     await appendAndEnqueueInboundMessage(testApp(), {
-      message: buildSlackInboundMessage({
+      message: buildSlackInboundMessage(testApp(), {
         conversationId: CONVERSATION_ID,
         installation: { teamId: "T123" },
         message,
@@ -1156,7 +1156,7 @@ describe("Slack conversation work execution", () => {
           isSubscribedContext: true,
         });
         await appendInboundMessage(testApp(), {
-          message: buildSlackInboundMessage({
+          message: buildSlackInboundMessage(testApp(), {
             conversationId,
             installation: { teamId: "T123" },
             message: followUp,

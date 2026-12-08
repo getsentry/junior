@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -30,7 +31,11 @@ function captureApi(t, respond) {
               url: "https://evals.sentry.dev/run/run-1",
               scenarios: [],
             }
-          : { id: "run-1", reported: 1, total: 1 },
+          : {
+              id: "run-1",
+              reported: body.scenarios.length,
+              total: body.scenarios.length,
+            },
       )
     );
   });
@@ -87,11 +92,14 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
           totalTokens: 15,
           toolCalls: 2,
           metadata: {
+            llmCalls: 3,
+            llmDurationMs: 2500,
             costUsd: 0.02,
             cachedInputTokens: 3,
             cacheCreationTokens: 1,
           },
         },
+        artifacts: { conversationId: "conversation-1" },
         errors: [],
       },
     },
@@ -144,7 +152,7 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
   );
   assert.equal(requests[0].url, "https://evals.sentry.dev/api/runs");
   const created = requests[0].body;
-  assert.equal(created.dataset_name, "junior-behavioral");
+  assert.equal(created.dataset, "junior-behavioral");
   assert.equal(created.name, "junior behavioral / 123 / attempt 2");
   assert.equal(created.created_at, "2023-11-14T22:13:20.000Z");
   assert.equal(created.metadata.result_files, 2);
@@ -169,7 +177,7 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
     ],
   );
   const uploaded = requests.slice(1).flatMap(({ url, body }) => {
-    assert.equal(url, "https://evals.sentry.dev/api/runs/run-1/scenarios");
+    assert.equal(url, "https://evals.sentry.dev/api/runs/run-1/cases");
     assert.equal(body.run_id, "run-1");
     return body.scenarios;
   });
@@ -195,10 +203,14 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
     output_tokens: 5,
     total_tokens: 15,
     tool_calls: 2,
+    llm_calls: 3,
+    llm_duration_seconds: 2.5,
     cost_usd: 0.02,
     cache_read_tokens: 3,
     cache_write_tokens: 1,
   });
+  assert.equal(uploaded[0].conversation_id, "conversation-1");
+  assert.equal(uploaded[1].conversation_id, null);
   assert.equal(uploaded[0].duration_seconds, 1.5);
   assert.equal(uploaded[1].error, "expected allow, got deny");
 });
@@ -220,27 +232,31 @@ test("reports file setup failures without turning skipped tests into passes", as
   });
   await writeFile(file, JSON.stringify(report));
   const requests = captureApi(t);
-  await reportEvals("guardian", [file], { SENTRY_EVALS_API_KEY: "evk_test" });
-  assert.equal(requests[2].body.scenarios[0].status, "error");
-  assert.match(requests[2].body.scenarios[0].error, /did not finish/);
-  assert.deepEqual(requests[1].body.scenarios, [
-    {
-      name: "evals/guardian/review.eval.ts > [file error]",
-      status: "error",
-      input: null,
-      error: "beforeAll failed",
-      attributes: { file: "evals/guardian/review.eval.ts" },
-    },
-  ]);
+  await reportEvals("guardian-agent", [file], {
+    SENTRY_EVALS_API_KEY: "evk_test",
+  });
+  assert.equal(requests.length, 2);
+  const [fileError, interrupted] = requests[1].body.scenarios;
+  assert.deepEqual(fileError, {
+    name: "evals/guardian/review.eval.ts > [file error]",
+    status: "error",
+    input: null,
+    error: "beforeAll failed",
+    attributes: { file: "evals/guardian/review.eval.ts" },
+  });
+  assert.equal(interrupted.status, "error");
+  assert.match(interrupted.error, /did not finish/);
 });
 
 test("does not contact the API without a key or with duplicate scenarios", async (t) => {
   const root = await workspace(t);
   const file = await reportFile(root);
   const requests = captureApi(t);
-  await reportEvals("guardian", ["missing.json"], {});
+  await reportEvals("guardian-agent", ["missing.json"], {});
   await assert.rejects(
-    reportEvals("guardian", [file, file], { SENTRY_EVALS_API_KEY: "evk_test" }),
+    reportEvals("guardian-agent", [file, file], {
+      SENTRY_EVALS_API_KEY: "evk_test",
+    }),
     /Duplicate scenario names/,
   );
   assert.equal(requests.length, 0);
@@ -255,9 +271,9 @@ test("surfaces an upload failure without retrying or printing server content", a
       : undefined,
   );
   await assert.rejects(
-    reportEvals("guardian", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
+    reportEvals("guardian-agent", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
     {
-      message: "Sentry Evals POST /api/runs/run-1/scenarios failed (HTTP 503)",
+      message: "Sentry Evals POST /api/runs/run-1/cases failed (HTTP 503)",
     },
   );
   assert.equal(requests.length, 2);
@@ -272,7 +288,130 @@ test("rejects a silently ignored scenario", async (t) => {
       : undefined,
   );
   await assert.rejects(
-    reportEvals("guardian", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
-    /did not accept scenario/,
+    reportEvals("guardian-agent", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
+    /did not accept the batch of 1 that starts with: evals\/guardian\/review.eval.ts > Review allows the action/,
   );
+});
+
+/** Serve Sentry Evals on localhost and route the uploader's fetches to it. */
+async function localSentryEvals(t, { failFirstBatch = false } = {}) {
+  const state = { names: [], batches: [], inFlight: 0, maxInFlight: 0 };
+  const server = createServer(async (request, response) => {
+    const send = (status, body) => {
+      response.writeHead(status, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(body));
+    };
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (request.url === "/api/runs") {
+      state.names = body.scenarios.map(({ name }) => name);
+      return send(200, { id: "run-1", scenarios: [] });
+    }
+    if (request.url !== "/api/runs/run-1/cases") {
+      return send(404, { error: "Not found" });
+    }
+    const names = body.scenarios.map(({ name }) => name);
+    state.batches.push(names);
+    if (failFirstBatch && state.batches.length === 1) {
+      return send(503, { error: "Unavailable" });
+    }
+    state.inFlight++;
+    state.maxInFlight = Math.max(state.maxInFlight, state.inFlight);
+    // Hold each accepted batch open, so concurrent uploads overlap and the
+    // failed batch answers first.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    state.inFlight--;
+    send(200, {
+      id: "run-1",
+      reported: names.filter((name) => state.names.includes(name)).length,
+      total: names.length,
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", (url, options) =>
+    realFetch(url.replace("https://evals.sentry.dev", origin), options),
+  );
+  return state;
+}
+
+/** Write one eval file whose tests have outputs of the given sizes. */
+async function sizedReport(root, outputSizes) {
+  const file = path.join(root, "sized.json");
+  await writeFile(
+    file,
+    JSON.stringify({
+      startTime: 1700000000000,
+      testResults: [
+        {
+          name: "/home/runner/work/junior/junior/packages/junior-evals/evals/guardian/review.eval.ts",
+          status: "passed",
+          message: "",
+          assertionResults: outputSizes.map((size, index) => ({
+            fullName: `case ${String(index).padStart(3, "0")}`,
+            status: "passed",
+            failureMessages: [],
+            meta: { eval: { output: "x".repeat(size) } },
+          })),
+        },
+      ],
+    }),
+  );
+  return file;
+}
+
+test("uploads every scenario once in concurrent batches to a local endpoint", async (t) => {
+  const root = await workspace(t);
+  const file = await sizedReport(root, Array(110).fill(10));
+  const state = await localSentryEvals(t);
+  await reportEvals("guardian-agent", [file], {
+    SENTRY_EVALS_API_KEY: "evk_test",
+  });
+  assert.deepEqual(
+    state.batches.map((names) => names.length).sort((a, b) => a - b),
+    [10, 25, 25, 25, 25],
+  );
+  assert.deepEqual(state.batches.flat().sort(), state.names);
+  assert.equal(state.maxInFlight, 4);
+});
+
+test("keeps batches under the size cap and sends an oversized scenario alone", async (t) => {
+  const root = await workspace(t);
+  const sizes = [400_000, 400_000, 400_000, 400_000, 1_200_000, 10, 10];
+  const file = await sizedReport(root, sizes);
+  const state = await localSentryEvals(t);
+  await reportEvals("guardian-agent", [file], {
+    SENTRY_EVALS_API_KEY: "evk_test",
+  });
+  assert.deepEqual(state.batches.sort(), [
+    [
+      "evals/guardian/review.eval.ts > case 000",
+      "evals/guardian/review.eval.ts > case 001",
+    ],
+    [
+      "evals/guardian/review.eval.ts > case 002",
+      "evals/guardian/review.eval.ts > case 003",
+    ],
+    ["evals/guardian/review.eval.ts > case 004"],
+    [
+      "evals/guardian/review.eval.ts > case 005",
+      "evals/guardian/review.eval.ts > case 006",
+    ],
+  ]);
+});
+
+test("starts no batch after a failed batch and fails the upload", async (t) => {
+  const root = await workspace(t);
+  const file = await sizedReport(root, Array(200).fill(10));
+  const state = await localSentryEvals(t, { failFirstBatch: true });
+  await assert.rejects(
+    reportEvals("guardian-agent", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
+    { message: "Sentry Evals POST /api/runs/run-1/cases failed (HTTP 503)" },
+  );
+  // Only the four batches already in flight reached the server.
+  assert.equal(state.batches.length, 4);
+  assert.equal(state.inFlight, 0);
 });

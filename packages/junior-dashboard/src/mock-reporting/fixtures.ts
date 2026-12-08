@@ -46,6 +46,7 @@ import {
 import { mockFeedLinks } from "./feed-links";
 import { mockFeedMedia } from "./feed-media";
 import { mockQuestionConversations } from "./question-conversations";
+import { mockWatchEventConversation } from "./watch-event-conversation";
 import {
   isUnlistedMockConversation,
   mockLeadSpaceId,
@@ -285,8 +286,8 @@ const mockTitles = new Map<string, string>();
 /** Process-local auto-archive choices for mock visual QA. */
 const mockAutoArchiveByConversationId = new Map<string, boolean>();
 
-/** Process-local unsubscribes for mock visual QA. */
-const mockUnsubscribedConversationIds = new Set<string>();
+/** Process-local Leaves for mock visual QA. */
+const mockLeftConversationIds = new Set<string>();
 
 /** Process-local Joins of public roots for mock visual QA. */
 const mockJoinedConversationIds = new Set<string>();
@@ -317,7 +318,7 @@ export function resetMockConversationViewerState(): void {
   mockPinPositions.clear();
   mockTitles.clear();
   mockAutoArchiveByConversationId.clear();
-  mockUnsubscribedConversationIds.clear();
+  mockLeftConversationIds.clear();
   mockJoinedConversationIds.clear();
   mockDeliveryPausedConversationIds.clear();
   mockArchivedAt.clear();
@@ -2429,6 +2430,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
       detail(nowMs, options),
     ),
     dashboardQaConversation(nowMs),
+    detail(nowMs, mockWatchEventConversation(nowMs)),
     advisorConversation(
       nowMs,
       DASHBOARD_QA_PLAN_ID,
@@ -2886,31 +2888,43 @@ function mockPersonSpendDays(
   nowMs: number,
   summaries: ConversationSummaryReport[],
 ): ConversationStatsReport["personSpendDays"] {
+  type Overhead = "automationCostUsd" | "eventCostUsd" | "otherCostUsd";
   const byDate = new Map<
     string,
-    { people: Map<string, number>; unattributedCostUsd: number }
+    { people: Map<string, number> } & Record<Overhead, number>
   >();
   for (const summary of summaries) {
     const date = summary.lastSeenAt.slice(0, 10);
     const day = byDate.get(date) ?? {
+      automationCostUsd: 0,
+      eventCostUsd: 0,
+      otherCostUsd: 0,
       people: new Map<string, number>(),
-      unattributedCostUsd: 0,
     };
     byDate.set(date, day);
     const costUsd = summary.cumulativeUsage?.cost?.total ?? 0;
     const email = summary.actorIdentity?.email?.toLowerCase();
+    // Mock summaries keep no root Actor, so a child stands in for an Event.
+    const overhead: Overhead =
+      summary.kind === "automation"
+        ? "automationCostUsd"
+        : summary.parentConversationId
+          ? "eventCostUsd"
+          : "otherCostUsd";
     if (email) day.people.set(email, (day.people.get(email) ?? 0) + costUsd);
-    else day.unattributedCostUsd += costUsd;
+    else day[overhead] += costUsd;
   }
   return activityDates(nowMs, 90).map((date) => {
     const day = byDate.get(date);
     const costs = [...(day?.people.values() ?? [])].sort((a, b) => a - b);
     const middle = Math.floor(costs.length / 2);
     return {
+      automationCostUsd: day?.automationCostUsd ?? 0,
       date,
+      eventCostUsd: day?.eventCostUsd ?? 0,
+      otherCostUsd: day?.otherCostUsd ?? 0,
       people: costs.length,
       personCostUsd: costs.reduce((sum, cost) => sum + cost, 0),
-      unattributedCostUsd: day?.unattributedCostUsd ?? 0,
       ...(costs.length
         ? {
             medianPersonCostUsd:
@@ -3044,7 +3058,7 @@ export function readMockConversationFeed(
     .filter((conversation) =>
       status === "archived"
         ? Boolean(conversation.archivedAt)
-        : !mockUnsubscribedConversationIds.has(conversation.conversationId) &&
+        : !mockLeftConversationIds.has(conversation.conversationId) &&
           (!conversation.archivedAt ||
             Date.parse(conversation.archivedAt) >= recentArchiveCutoffMs),
     )
@@ -3188,9 +3202,11 @@ export function setMockPinOrder(conversationIds: string[]): {
   return { conversationIds: placed };
 }
 
-/** Archive every done mock conversation once, like the archive-done API. */
-export function archiveMockDoneConversations(): { archived: number } {
-  let archived = 0;
+/** Archive every done mock conversation once, like the `done` filter. */
+export function archiveMockDoneConversations(): {
+  conversations: { archivedAt: string; conversationId: string }[];
+} {
+  const conversations: { archivedAt: string; conversationId: string }[] = [];
   for (const summary of mockConversationFeed(NOW_MS).conversations) {
     if (
       summary.archivedAt ||
@@ -3203,35 +3219,38 @@ export function archiveMockDoneConversations(): { archived: number } {
       continue;
     }
     mockArchivedAt.set(summary.conversationId, NOW);
-    archived += 1;
+    conversations.push({
+      archivedAt: NOW,
+      conversationId: summary.conversationId,
+    });
   }
-  return { archived };
+  return { conversations };
 }
 
 /**
- * Subscribe to or unsubscribe from one mock root for local dashboard visual
- * QA. Like the API, an unsubscribe drops the pin. The mock viewer is never
- * the last subscriber, so it never archives.
+ * Join or leave one mock root for local dashboard visual QA. Like the API,
+ * Leave drops the pin. The mock viewer is never the last joined Participant,
+ * so it never archives.
  */
-export function setMockConversationSubscribed(
+export function setMockConversationJoined(
   conversationId: string,
-  subscribed: boolean,
-): { archivedAt: string | null; subscribed: boolean } | undefined {
+  joined: boolean,
+): { archivedAt: string | null; joined: boolean } | undefined {
   const conversation = mockConversations(NOW_MS).find(
     (candidate) => candidate.conversationId === conversationId,
   );
   if (!conversation) return undefined;
   const rootId =
     mockAgentTree(conversation)?.[0]?.conversationId ?? conversationId;
-  if (subscribed) {
-    mockUnsubscribedConversationIds.delete(rootId);
+  if (joined) {
+    mockLeftConversationIds.delete(rootId);
     mockJoinedConversationIds.add(rootId);
   } else {
-    mockUnsubscribedConversationIds.add(rootId);
+    mockLeftConversationIds.add(rootId);
     mockPinnedConversationIds.delete(rootId);
     mockPinPositions.delete(rootId);
   }
-  return { archivedAt: mockArchivedAt.get(rootId) ?? null, subscribed };
+  return { archivedAt: mockArchivedAt.get(rootId) ?? null, joined };
 }
 
 /**
@@ -3560,12 +3579,12 @@ export function readMockConversationDetail(
       ? {
           autoArchive:
             mockAutoArchiveByConversationId.get(conversationId) ?? false,
-          subscribed: !mockUnsubscribedConversationIds.has(rootId),
+          joined: !mockLeftConversationIds.has(rootId),
         }
       : // Match the API: a reader of a public root can Join it.
         !conversation.parentConversationId &&
           conversation.visibility === "public"
-        ? { subscribed: false }
+        ? { joined: false }
         : undefined),
   };
   const withViewerState = withMockViewerState(

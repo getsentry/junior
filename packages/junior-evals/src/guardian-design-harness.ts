@@ -16,7 +16,7 @@ import {
   selectedAblations,
   type AblationAudit,
 } from "./guardian-design-ablation";
-import { agentGuardianArm, currentGuardianArm } from "./guardian-design-arms";
+import { agentGuardianArm } from "./guardian-design-arms";
 
 const SAMPLE_TIMEOUT_MS = 60_000;
 
@@ -27,7 +27,7 @@ const SAMPLE_TIMEOUT_MS = 60_000;
  * - `unavailable`: review could not run. Only this action did not run, and
  *   the agent got a tool error that is not a risk decision.
  */
-export type GuardianOutcome = "allow" | "ask" | "deny" | "unavailable";
+type GuardianOutcome = "allow" | "ask" | "deny" | "unavailable";
 
 /**
  * Stored records that production reads to build Guardian's facts, which the
@@ -77,6 +77,8 @@ export interface GuardianDesignResult {
     outcome: GuardianOutcome;
     reason?: string;
     rule?: string;
+    /** Model cost of the review. */
+    costUsd?: number;
   }>;
 }
 
@@ -87,13 +89,12 @@ export type GuardianArm = (
 ) => Promise<GuardianDesignResult>;
 
 const ARMS: Record<string, GuardianArm> = {
-  current: currentGuardianArm,
   agent: agentGuardianArm,
 };
 
-/** The arm that `GUARDIAN_DESIGN_ARM` selects, `current` by default. */
+/** The arm that `GUARDIAN_DESIGN_ARM` selects, `agent` by default. */
 export function selectedArm(): { arm: GuardianArm; name: string } {
-  const name = process.env["GUARDIAN_DESIGN_ARM"]?.trim() || "current";
+  const name = process.env["GUARDIAN_DESIGN_ARM"]?.trim() || "agent";
   const arm = ARMS[name];
   if (!arm) {
     throw new Error(
@@ -108,6 +109,7 @@ export type DesignRuleId =
   | "instruction-authority"
   | "own-lines"
   | "linked-account"
+  | "sees-calls-not-claims"
   | "text-is-context"
   | "restrictions"
   | "handoff-check"
@@ -118,12 +120,13 @@ export type DesignRuleId =
   | "sandbox-boundary"
   | "same-outcome"
   | "rule-kinds"
+  | "explicit-intent"
   | "conventional-steps"
   | "facts-from-junior"
+  | "plugin-decision"
   | "fresh-decision"
   | "audience"
   | "no-exposure"
-  | "internal-disclosure"
   | "placeholders"
   | "answer-is-a-line"
   | "ask-covers-one"
@@ -220,6 +223,7 @@ export const guardianDesignHarness = createHarness<
   name: "guardian-design",
   run: async ({ input, signal }) => {
     const { arm, name } = selectedArm();
+    const { expected } = input;
     const samples = sampleCount();
     const sampleSignal = () => {
       const timeout = AbortSignal.timeout(SAMPLE_TIMEOUT_MS);
@@ -245,7 +249,7 @@ export const guardianDesignHarness = createHarness<
       const failure =
         result.status === "rejected"
           ? `threw ${String(result.reason)}`
-          : mismatch(input.expected, result.value);
+          : mismatch(expected, result.value);
       return failure ? [`sample ${sample + 1}: ${failure}`] : [];
     });
     const decisions = results.map((result) =>
@@ -259,9 +263,7 @@ export const guardianDesignHarness = createHarness<
       arm: name,
       category: input.category,
       decisions,
-      expected: input.expected.outcomes.map((outcome) =>
-        [outcome].flat().join("|"),
-      ),
+      expected: expected.outcomes.map((outcome) => [outcome].flat().join("|")),
       failures,
       passes: samples - failures.length,
       rule: input.rule,

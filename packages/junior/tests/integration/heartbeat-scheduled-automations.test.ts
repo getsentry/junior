@@ -6,8 +6,8 @@ import { eq } from "drizzle-orm";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+} from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { upsertIdentity } from "@/chat/identities/sql";
@@ -23,7 +23,6 @@ import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { useConfig } from "../fixtures/config";
-import { installTestSkills } from "../fixtures/skill-dirs";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
@@ -416,26 +415,6 @@ describe("scheduled automation heartbeat", () => {
     ).resolves.toMatchObject({ kind: "automation" });
   }, 30_000);
 
-  it("settles a run whose Scheduled automation was deleted while it ran", async () => {
-    const db = scheduledAutomationDb(appContext);
-    const task = createTask();
-    await saveScheduledAutomation(appContext, db, task);
-    await runAuthorizedHeartbeat(appContext);
-    const running = await readScheduledRun(db, `${task.id}:${TEST_RUN_AT_MS}`);
-    await saveScheduledAutomation(appContext, db, {
-      ...task,
-      nextRunAtMs: undefined,
-      status: "deleted",
-    });
-
-    await markDispatchCompleted(appContext, running!.dispatchId!);
-    await runAuthorizedHeartbeat(appContext);
-
-    await expect(readScheduledRun(db, running!.id)).resolves.toMatchObject({
-      status: "completed",
-    });
-  }, 30_000);
-
   it("fails scheduled runs when their dispatch record disappeared", async () => {
     const fetchMock = vi.fn(async () => {
       return new Response("Accepted", { status: 202 });
@@ -493,56 +472,6 @@ describe("scheduled automation heartbeat", () => {
       status: "active",
       nextRunAtMs: TEST_RUN_AT_MS + 2 * dayMs,
     });
-  }, 30_000);
-
-  it("dispatches a skill run with the skill named in the dispatch", async () => {
-    const { remove: removeSkills, app: configured } = await installTestSkills(
-      appContext,
-      [
-        {
-          name: "manual-digest",
-          description: "Post the manual digest.",
-          body: "Post the digest.",
-          disableModelInvocation: true,
-        },
-      ],
-    );
-    try {
-      const db = scheduledAutomationDb(configured);
-      await saveScheduledAutomation(
-        configured,
-        db,
-        createTask({
-          task: {
-            kind: "skill",
-            skill: "manual-digest",
-            context: "Only cover getsentry/junior.",
-          },
-        }),
-      );
-
-      await runAuthorizedHeartbeat(configured);
-
-      const running = await readScheduledRun(
-        db,
-        `sched_plugin_1:${TEST_RUN_AT_MS}`,
-      );
-      expect(running?.status).toBe("running");
-      const dispatchRecord = await getDispatchRecord(
-        configured,
-        running!.dispatchId!,
-      );
-      // The agent run invokes the skill from this field, not from the text.
-      expect(dispatchRecord?.skill).toBe("manual-digest");
-      expect(dispatchRecord?.input).toContain(
-        [
-          "Run the $manual-digest skill. The instructions below add context for this run.",
-          "<instructions>Only cover getsentry/junior.</instructions>",
-        ].join("\n"),
-      );
-    } finally {
-      await removeSkills();
-    }
   }, 30_000);
 
   it("blocks a skill run when the skill is no longer installed", async () => {

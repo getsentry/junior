@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { runSnapshotCreate } from "@/cli/snapshot-create";
+import type { runSnapshotCreate } from "@/cli/snapshot-create";
 import { createAppContext, type AppContext } from "@/app/context";
 import { createSandboxProvider } from "@/chat/sandbox/provider";
 import * as profile from "@/chat/sandbox/snapshot/profile";
@@ -28,11 +28,13 @@ const MAX_SAVED_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Warm one plugin dependency profile with the config of the eval app. A
- * snapshot that an earlier run built is used again.
+ * snapshot that an earlier run built is used again. `createSnapshot` builds
+ * the profile's snapshot, as `junior snapshot create` does.
  */
 export async function warmSandboxSnapshot(
   evalContext: AppContext,
-  pluginPackages: readonly string[] = [],
+  pluginPackages: readonly string[],
+  createSnapshot: typeof runSnapshotCreate,
 ): Promise<void> {
   const pluginSet = defineJuniorPlugins([
     ...pluginPackages,
@@ -41,7 +43,6 @@ export async function warmSandboxSnapshot(
   // Only the catalog changes. The app plugins stay as they are.
   const context = createAppContext({
     config: evalContext.config,
-    env: evalContext.env,
     paths: evalContext.paths,
     plugins: evalContext.plugins,
     pluginConfig: pluginCatalogConfigFromPluginSet(pluginSet),
@@ -59,7 +60,7 @@ export async function warmSandboxSnapshot(
     if (snapshot && Date.now() - snapshot.createdAtMs < MAX_SAVED_AGE_MS) {
       await setCachedSnapshot(context, snapshot);
     }
-    await runSnapshotCreate(undefined, { pluginSet });
+    await createSnapshot(undefined, { pluginSet });
     const current = await getCachedSnapshot(context, profileHash);
     if (current && current.snapshotId !== snapshot?.snapshotId) {
       mkdirSync(path.dirname(SAVED_SNAPSHOTS_FILE), { recursive: true });

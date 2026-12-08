@@ -20,6 +20,7 @@ import type { AppContext } from "@/app/context";
 import { createTestAppContext } from "@junior-tests/fixtures/app-context";
 import { runEvalWork } from "../eval-work";
 import { createFixtureAgent, type FixtureAgent } from "./agent";
+import { evalTurnEngine } from "./engine";
 import type { RunAgent } from "./call";
 
 export type { AppContext } from "@/app/context";
@@ -65,7 +66,10 @@ export const test = baseTest.extend<AgentFixtures>({
   agentOptionsModule: [undefined, { injected: true }],
   // oxlint-disable-next-line no-empty-pattern -- Vitest reads the fixtures that a fixture uses from this pattern.
   app: async ({}, use) => {
-    await use(createTestAppContext());
+    // Like the agent's app, events wake their agent without the batch wait.
+    await use(
+      createTestAppContext({ options: { limits: { eventWaitMs: 0 } } }),
+    );
   },
   agent: async ({ agentOptionsModule, task }, use) => {
     let created: FixtureAgent | undefined;
@@ -77,7 +81,11 @@ export const test = baseTest.extend<AgentFixtures>({
         ? ((await import(agentOptionsModule)) as { default: JuniorAppOptions })
             .default
         : {};
-      created = await createFixtureAgent({ ...defaults, ...options }, { task });
+      created = await createFixtureAgent(
+        { ...defaults, ...options },
+        { task },
+        evalTurnEngine(),
+      );
       const agent = created;
       return {
         run: (input, callOptions) =>

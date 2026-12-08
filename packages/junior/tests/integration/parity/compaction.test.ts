@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   calculateContextCompactionTargetTokens,
   calculateContextCompactionTriggerTokens,
@@ -17,18 +17,19 @@ import {
   createEngineFixture,
   type Engine,
   ENGINES,
-  slackConversationId,
 } from "../../fixtures/engine";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 
 const THREAD_TS = "1712345.000100";
-const CONVERSATION_ID = slackConversationId(THREAD_TS);
 const FIRST_ASK = "find the deploy checksum";
 const NEXT_ASK = "compare it with build 7421";
 const LAST_ASK = "and with build 7422";
 const SUMMARY = "The person asked for the deploy checksum of build 7420.";
 const SUMMARY_ASK = "Write a summary of the conversation so far.";
 const ANSWER = "Build 7421 has the same checksum.";
-const LOG_LINE = "deploy log line\n";
+// No line breaks: the repeated filler stays one Markdown paragraph, which
+// replies parse fast.
+const LOG_LINE = "deploy-log-line|";
 const TODO_TITLE = "Rotate the deploy key";
 
 /** The compaction limits of a context window, as main derives them. */
@@ -93,6 +94,14 @@ function messageOf(tokens: number): string {
 const isSummaryRequest = (prompt: AgentPrompt) =>
   messageTexts(prompt).at(-1)?.includes(SUMMARY_ASK) ?? false;
 const textsOf = (prompt: AgentPrompt) => messageTexts(prompt).join("\n");
+/** The Turn context parts of each user message that has any. */
+const turnContextParts = (prompt: AgentPrompt) =>
+  prompt.messages.flatMap((message) => {
+    const parts = messageTexts({ ...prompt, messages: [message] }).filter(
+      (text) => text.startsWith("<runtime-turn-context>"),
+    );
+    return parts.length > 0 ? [parts] : [];
+  });
 /** Answers the agent request or the background summary request, by kind. */
 const summaryOrAnswer = (prompt: AgentPrompt) =>
   isSummaryRequest(prompt) ? `<summary>${SUMMARY}</summary>` : ANSWER;
@@ -105,7 +114,7 @@ async function startConversation(engine: Engine, contextWindow: number) {
     else await fixture.mention({ text, ts, threadTs: THREAD_TS });
   };
   const compactions = async () =>
-    (await fixture.events(CONVERSATION_ID)).filter(
+    (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
       (event) => event.type === "compaction",
     );
   return { fixture, mention, compactions };
@@ -131,7 +140,7 @@ async function secondTurnAt(
 
 describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
   describe("model-prompt:blocking-compaction-at-turn-start", () => {
-    it("summarizes a Turn's oversized history before its first request, and keeps the earlier ask", async () => {
+    it("summarizes a Turn's oversized history before its first request, and keeps the earlier ask and the current ask once", async () => {
       const { fixture, prompts, compactions } = await secondTurnAt(
         engine,
         between(LIMITS.trigger, LIMITS.inputLimit),
@@ -147,9 +156,47 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(at(FIRST_ASK)).toBeGreaterThanOrEqual(0);
       expect(at(FIRST_ASK)).toBeLessThan(at(SUMMARY));
       expect(at(SUMMARY)).toBeLessThan(at(NEXT_ASK));
+      // The current ask stays whole, once.
+      expect(textsOf(prompts[2]!).split(NEXT_ASK)).toHaveLength(2);
       expect(at(LOG_LINE)).toBe(-1);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
       expect(await compactions()).toHaveLength(1);
+    });
+
+    it("summarizes with the new Turn's context, and keeps it with the earlier context in one message", async () => {
+      const { prompts } = await secondTurnAt(
+        engine,
+        between(LIMITS.trigger, LIMITS.inputLimit),
+        `<summary>${SUMMARY}</summary>`,
+        ANSWER,
+      );
+
+      const [first, summary, answer] = prompts.map(turnContextParts);
+      // The summary request's history ends with the new Turn's context.
+      expect(summary).toEqual([first![0], [expect.any(String)]]);
+      expect(messageTexts(prompts[1]!).at(-2)).toBe(summary![1]![0]);
+      // After the summary, one message holds the kept and the new context.
+      expect(answer).toEqual([[expect.any(String), summary![1]![0]]]);
+    });
+
+    it("shows that it compacts the context", async () => {
+      // The status shows a new text only after 1.2 s, so the summary waits.
+      const summary = heldReply(`<summary>${SUMMARY}</summary>`);
+      void summary.requested.then(() => setTimeout(summary.release, 1_500));
+      const { fixture } = await secondTurnAt(
+        engine,
+        between(LIMITS.trigger, LIMITS.inputLimit),
+        summary.step,
+        ANSWER,
+      );
+
+      const statuses = slackApiOutbox
+        .calls("assistant.threads.setStatus")
+        .filter(
+          ({ params }) => params["thread_ts"] === fixture.slackTs(THREAD_TS),
+        )
+        .map(({ params }) => String(params["loading_messages"]));
+      expect(statuses).toContain("Compacting context");
     });
   });
 
@@ -180,6 +227,45 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       const after = textsOf(prompts[2]!);
       expect(before.split("<actor>")).toHaveLength(2);
       expect(after.split("<actor>")).toHaveLength(2);
+    });
+  });
+
+  describe("model-prompt:agents-md-context", () => {
+    it("keeps one copy of AGENTS.md after a summary", async () => {
+      const { fixture, mention, compactions } = await startConversation(
+        engine,
+        LIMITS.contextWindow,
+      );
+      const repo = "/vercel/sandbox/repos/demo";
+      fixture.model.reply(
+        {
+          text: "",
+          toolCalls: [
+            {
+              name: "bash",
+              arguments: {
+                command: `mkdir -p ${repo} && cd ${repo} && git init -q && printf 'Use pnpm.' > AGENTS.md`,
+              },
+            },
+          ],
+        },
+        { text: historyAt(between(LIMITS.trigger, LIMITS.inputLimit)) },
+        `<summary>${SUMMARY}</summary>`,
+        ANSWER,
+      );
+      await mention(FIRST_ASK, THREAD_TS);
+      await fixture.drain();
+      await mention(NEXT_ASK, "1712345.000200");
+      await fixture.drain();
+
+      expect(await compactions()).toHaveLength(1);
+      const answer = fixture.model.agentPrompts().at(-1)!;
+      expect(
+        messageTexts(answer).filter((text) =>
+          text.startsWith(`# AGENTS.md instructions for ${repo}`),
+        ),
+      ).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
     });
   });
 
@@ -243,8 +329,38 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("model-prompt:empty-output-continuation", () => {
+    // The emulator sends no reply without an event, so a space stands for
+    // an empty reply.
+    it("tries once more after an empty reply in a compacted history", async () => {
+      const { fixture, prompts } = await secondTurnAt(
+        engine,
+        between(LIMITS.trigger, LIMITS.inputLimit),
+        `<summary>${SUMMARY}</summary>`,
+        " ",
+        ANSWER,
+      );
+
+      expect(prompts).toHaveLength(4);
+      expect(textsOf(prompts[3]!)).toContain(SUMMARY);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
+    });
+
+    it("tries only once", async () => {
+      const { prompts } = await secondTurnAt(
+        engine,
+        between(LIMITS.trigger, LIMITS.inputLimit),
+        `<summary>${SUMMARY}</summary>`,
+        " ",
+        " ",
+      );
+
+      expect(prompts).toHaveLength(4);
+    });
+  });
+
   describe("model-prompt:active-compaction-between-model-calls", () => {
-    it("summarizes between model calls and keeps the instruction", async () => {
+    it("summarizes between model calls and keeps the instruction once", async () => {
       const { fixture, mention, compactions } = await startConversation(
         engine,
         LIMITS.contextWindow,
@@ -265,10 +381,45 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(prompts).toHaveLength(3);
       expect(isSummaryRequest(prompts[1]!)).toBe(true);
       const after = textsOf(prompts[2]!);
-      expect(after).toContain(FIRST_ASK);
+      // The instruction stays whole, once, after the summary.
+      expect(after.split(FIRST_ASK)).toHaveLength(2);
       expect(after).toContain(SUMMARY);
       expect(after).not.toContain(LOG_LINE);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
+      expect(await compactions()).toHaveLength(1);
+    });
+
+    // JSON escapes each backslash as two characters, so the provider counts
+    // more of the request than the size estimate does. Only the measured
+    // usage of the reply that the steering came during shows that the step
+    // is over the threshold. A 100k window keeps the slow-to-parse blob short.
+    it("summarizes after a reply that steering came during, from that request's measured size", async () => {
+      const { contextWindow, trigger, inputLimit } = limits(100_000);
+      const { fixture, mention, compactions } = await startConversation(
+        engine,
+        contextWindow,
+      );
+      const noted = heldReply("Noted.");
+      fixture.model.reply("ok", noted, `<summary>${SUMMARY}</summary>`, ANSWER);
+      await mention(FIRST_ASK, THREAD_TS);
+      await fixture.drain();
+      const base = inputTokens(fixture.model.agentPrompts()[0]!);
+      // About 0.5 measured tokens per backslash.
+      const blob = "\\".repeat(2 * (between(trigger, inputLimit) - base));
+
+      await mention(`export:\n${blob}`, "1712345.000200");
+      await noted.requested;
+      await mention(NEXT_ASK, "1712345.000300");
+      noted.release();
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(inputTokens(prompts[1]!)).toBeGreaterThan(trigger);
+      expect(isSummaryRequest(prompts[2]!)).toBe(true);
+      const after = textsOf(prompts[3]!);
+      expect(after.split(NEXT_ASK)).toHaveLength(2);
+      expect(after).not.toContain(blob);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
       expect(await compactions()).toHaveLength(1);
     });
   });
@@ -344,7 +495,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     const backgroundFacts = async (
       fixture: Awaited<ReturnType<typeof startConversation>>["fixture"],
     ) =>
-      (await fixture.events(CONVERSATION_ID)).filter(
+      (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
         (event) =>
           event.type === "compaction_requested" ||
           event.type === "compaction_prepared",
@@ -474,7 +625,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       // Main waits for the running summary only once the Turn has started.
       await vi.waitFor(async () =>
         expect(
-          (await fixture.events(CONVERSATION_ID)).filter(
+          (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
             (event) => event.type === "turn_started",
           ),
         ).toHaveLength(3),

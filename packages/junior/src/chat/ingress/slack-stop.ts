@@ -5,8 +5,8 @@ import {
   stopConversation,
   type StopConversationResult,
   type StopRequest,
-} from "@/chat/conversations/stop";
-import type { ConversationStore } from "@/chat/conversations/store";
+} from "@/conversations/stop";
+import type { ConversationStore } from "@/conversations/store";
 import { createSlackDestination } from "@/chat/destination";
 import { SubscribedReplyReason } from "@/chat/services/subscribed-decision";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";

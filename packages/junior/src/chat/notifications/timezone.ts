@@ -1,7 +1,7 @@
 import type { JuniorDatabase } from "@/db/db";
 import { linkedSlackUser } from "@/chat/identities/sql";
 import { defaultTimezone, findUserTimezone } from "@/chat/identities/timezone";
-import { isValidTimeZone } from "@/chat/scheduled-automations/cadence";
+import { isValidTimeZone } from "@/automations/schedules/cadence";
 import type { NotificationSchedule } from "./schedule";
 import type { AppContext } from "@/app/context-types";
 

@@ -7,7 +7,7 @@
  * people can send a token to it, and only until their record expires.
  */
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { runBestEffort } from "@/chat/logging";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 

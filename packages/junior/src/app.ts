@@ -42,6 +42,7 @@ import { GET as heartbeatGET } from "@/handlers/heartbeat";
 import { GET as retentionGET } from "@/handlers/retention";
 import { GET as autoArchiveGET } from "@/handlers/auto-archive";
 import { GET as mcpOauthCallbackGET } from "@/handlers/mcp-oauth-callback";
+import { GET as mcpOauthClientMetadataGET } from "@/handlers/mcp-oauth-client-metadata";
 import { GET as oauthCallbackGET } from "@/handlers/oauth-callback";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
 import {
@@ -68,6 +69,12 @@ import type {
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
+import {
+  compat__coreChildInbox,
+  compat__messageOnTargetEngine,
+  compat__spawnOnTargetEngine,
+} from "@/turn-steps/compat__agent-intake";
+import { appendCoreAgentInput } from "@/turn-steps/ingress";
 import {
   createVercelPluginTaskCallback,
   createVercelPluginTaskSender,
@@ -100,7 +107,6 @@ import {
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
-import { createAttachmentStorage } from "@/chat/attachments/storage";
 import { publicArtifactGET } from "@/handlers/artifacts";
 import type { WaitUntilFn } from "@/handlers/types";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
@@ -272,6 +278,8 @@ export interface JuniorAppOptions extends BotModelConfig {
      */
     egressTracePropagationDomains?: string[] | undefined;
   };
+  /** The engine that runs Turns. Defaults to `JUNIOR_TURN_ENGINE`. */
+  turnEngine?: "main" | "core" | undefined;
   waitUntil?: WaitUntilFn;
 }
 
@@ -341,6 +349,7 @@ function appConfigInput(
       allowedBotUserIds: options?.slack?.allowedBotUserIds,
       allowedDomains: options?.allowedDomains,
     },
+    turnEngine: options?.turnEngine,
   };
 }
 
@@ -421,7 +430,6 @@ export async function createApp(
   const context = createAppContext({
     builtSystemPrompts: build?.systemPrompts,
     config,
-    env: process.env,
     paths: options?.paths
       ? withBuiltInSkills(options.paths)
       : resolveAppPaths(),
@@ -560,19 +568,38 @@ async function mountApp({
     options?.backgroundCompactionQueue?.((message) =>
       processBackgroundCompaction(context, message),
     ) ?? createVercelBackgroundCompactionQueue(context);
-  const attachmentStorage = createAttachmentStorage(
-    context.config.attachmentStorage,
-  );
+  const { attachmentStorage } = context;
   const agentRunner = createAgentRunner(executeAgentRun, {
     app: context,
     attachmentStorage,
     backgroundCompactionQueue,
+    // Compat: a Run's agent inputs go to the intake of their target's
+    // engine.
     bindMessageAgent: (request) =>
-      bindMessageAgent(context, request, { queue: conversationWorkQueue }),
+      compat__messageOnTargetEngine(context, request.conversationId, {
+        core: bindMessageAgent(context, request, {
+          agentInbox: async (message, childActor) =>
+            await appendCoreAgentInput(context, message, {
+              childActor,
+              senderTurnId: request.turnId,
+            }),
+          queue: conversationWorkQueue,
+          turnInbox: compat__coreChildInbox(context),
+        }),
+        main: bindMessageAgent(context, request, {
+          queue: conversationWorkQueue,
+        }),
+      }),
     bindSpawnAgent: (request) =>
-      bindSpawnAgent(context, request, {
-        maxAgentDepth: config.bot.maxAgentDepth,
-        queue: conversationWorkQueue,
+      compat__spawnOnTargetEngine(context, request.conversationId, {
+        core: bindSpawnAgent(context, request, {
+          maxAgentDepth: config.bot.maxAgentDepth,
+          turnInbox: compat__coreChildInbox(context),
+        }),
+        main: bindSpawnAgent(context, request, {
+          maxAgentDepth: config.bot.maxAgentDepth,
+          queue: conversationWorkQueue,
+        }),
       }),
     conversationWorkQueue,
     tracePropagation,
@@ -619,7 +646,7 @@ async function mountApp({
           : undefined),
         conversations: createAcpConversations(context, {
           conversationStore: work.conversationStore,
-          coreTurns: chatConfig.turnEngine === "core" ? engineCtx : undefined,
+          coreTurns: engineCtx,
           sql: context.sql,
           eventStore: context.stores.events,
           queue: conversationWorkQueue,
@@ -756,9 +783,14 @@ async function mountApp({
       {
         botName: context.config.bot.userName,
         conversationWorkQueue,
+        engineCtx,
       },
     );
   });
+
+  app.get("/api/oauth/client-metadata/mcp/:provider", (c) =>
+    mcpOauthClientMetadataGET(context, c.req.param("provider")),
+  );
 
   app.get("/api/oauth/callback/:provider", (c) => {
     return oauthCallbackGET(
@@ -793,7 +825,6 @@ async function mountApp({
   let pluginTaskPOST:
     | ReturnType<typeof createVercelPluginTaskCallback>
     | undefined;
-  const chatConfig = context.config;
   const engineCtx = createEngineContext(context, {
     backgroundCompaction: { app: context, queue: backgroundCompactionQueue },
   });
@@ -842,6 +873,9 @@ async function mountApp({
     context,
     engineCtx,
     attachmentStorage,
+    conversationWorkQueue,
+    sendPluginTask,
+    sandboxTracePropagation: tracePropagation,
     delivery: createDeploymentDelivery(context, {
       getSlackAdapter: () => context.slackAdapter(),
     }),
@@ -856,7 +890,13 @@ async function mountApp({
       sendPluginTask,
       showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
-        await sweepTurns(engineCtx);
+        // As main's recovery (chat/task-execution/heartbeat.ts), the
+        // conversation work kill switch stops the Turn sweep.
+        if (context.config.conversationWorkEnabled) {
+          await sweepTurns(engineCtx);
+        } else {
+          logWarn("conversation.work.recovery.disabled");
+        }
         await sweepDeliveries(engineCtx);
       },
     });

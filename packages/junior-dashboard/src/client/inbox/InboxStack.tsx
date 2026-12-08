@@ -46,8 +46,6 @@ export function InboxStack(props: {
   keys: readonly string[];
   /** How many asks Dismiss closes. */
   dismissCount?: number;
-  /** What else Dismiss changes, such as on GitHub. */
-  dismissNote?: string | undefined;
   /** Dismiss: every open ask of the stack that the viewer can act on. */
   onDismiss?(): void;
   /** Snooze on an Event of the subject that the stack's items share. */
@@ -77,9 +75,6 @@ export function InboxStack(props: {
   const stack = {
     "aria-label": props.title,
     className: INBOX_STACK_CLASS,
-    "data-dock-key": `stack:${props.stackKey}`,
-    // An open row keeps the dock still, as an open row does.
-    "data-expanded": openIndex >= 0 || undefined,
     "data-inbox-stack": props.stackKey,
   };
   const body = (
@@ -111,7 +106,6 @@ export function InboxStack(props: {
           <RowDismissButton
             look="quiet"
             name={`Dismiss ${itemCount(props.dismissCount ?? props.keys.length)} in this stack`}
-            note={props.dismissNote}
             onClick={props.onDismiss}
           />
         ) : null}

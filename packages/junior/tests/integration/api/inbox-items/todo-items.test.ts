@@ -2,13 +2,13 @@ import type { AppContext } from "@/app/context";
 import type { Event, User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { inviteToConversation } from "@/api/conversations/subscription";
+import { inviteToConversation } from "@/conversations/participation";
 import { inboxItemCountSchema, inboxItemListSchema } from "@/api/schema";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { getInboxItem } from "@/chat/inbox-items/store";
-import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
+import { getInboxItem } from "@/inbox/store";
+import { listWaitingConversations } from "@/inbox/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { createSpace } from "@/chat/spaces/store";
+import { createSpace } from "@/spaces/store";
 import { setTodoStatusByUser } from "@/chat/todos/store";
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
 import {
@@ -133,7 +133,7 @@ describe("To-dos for a person in the Inbox", () => {
       }),
     );
     expect(
-      (await waitingConversationIdsQuery(appContext.sql.db(), ana.id)).map(
+      (await listWaitingConversations(appContext.sql.db(), ana.id)).map(
         (row) => row.conversationId,
       ),
     ).toContain(ROOT);

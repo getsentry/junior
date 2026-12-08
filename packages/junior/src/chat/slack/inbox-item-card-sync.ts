@@ -1,12 +1,16 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { eq } from "drizzle-orm";
-import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
+import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
 import { runBestEffort } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
-import { getInboxItem, type InboxItem } from "@/chat/inbox-items/store";
-import { readSubjectLinks, subjectKey } from "@/chat/inbox-items/subject-links";
+import {
+  getInboxItem,
+  readLatestInboxItem,
+  type InboxItem,
+} from "@/inbox/store";
+import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
 import { resolveConversationRouting } from "@/chat/services/turn-session-routing";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
@@ -151,19 +155,20 @@ const SYNC_LOCK_WAIT_MS = 10_000;
 /**
  * Show the current state of an Inbox item in its linked Slack threads. An
  * open item gets one card in each linked thread that has none and is not
- * detached. Each existing
- * card changes in place. A card in a thread that can no longer show the item
- * loses its content. A closed item posts no new cards. Syncs of one item run
- * one at a time under a state lock, so two syncs cannot post two cards in
- * one thread, and each sync reads the latest item. Cards are optional UI: a
- * failure is logged and never fails the change that caused it. Pass
- * `getSlackAdapter` outside Slack work, such as in the dashboard API, so
- * each card uses the token of its workspace.
+ * detached. Each existing card changes in place. A card in a thread that can
+ * no longer show the item loses its content. A closed item posts no new
+ * cards. Syncs of one item run one at a time under a state lock, so two
+ * syncs cannot post two cards in one thread, and each sync reads the latest
+ * item: a passed `item` is read again only when it changed. Cards are
+ * optional UI: a failure is logged and never fails the change that caused
+ * it. Pass `getSlackAdapter` outside Slack work, such as in the dashboard
+ * API, so each card uses the token of its workspace.
  */
 export async function syncInboxItemSlackCards(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
     getSlackAdapter?: (() => SlackAdapter) | undefined;
+    item?: InboxItem | undefined;
     itemId: string;
   },
 ): Promise<void> {
@@ -175,12 +180,16 @@ export async function syncInboxItemSlackCards(
         `inbox-item-slack-cards:${itemId}`,
         async () => {
           const db = app.sql.db();
-          const item = await getInboxItem(db, itemId);
+          const [item, rows] = await Promise.all([
+            args.item
+              ? readLatestInboxItem(db, args.item)
+              : getInboxItem(db, itemId),
+            db
+              .select()
+              .from(juniorInboxItemSlackCards)
+              .where(eq(juniorInboxItemSlackCards.itemId, itemId)),
+          ]);
           if (!item) return;
-          const rows = await db
-            .select()
-            .from(juniorInboxItemSlackCards)
-            .where(eq(juniorInboxItemSlackCards.itemId, item.id));
           // A card is per Slack thread, not per Conversation: a child agent
           // shares the thread of its parent, so an item linked to both shows
           // one card. The row names the Conversation whose routing found the

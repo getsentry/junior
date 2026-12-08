@@ -5,15 +5,18 @@
 // reads only what the end committed.
 import { and, asc, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import * as z from "zod";
-import type {
-  QueueConsumer,
-  QueueMessageMetadata,
-} from "@/chat/queue/provider";
+import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import { reportTurnsEnded } from "@/core/turn/end-report";
-import { markEndsPublished } from "@/core/turn/state";
+import {
+  countEndWorkAttempt,
+  findOpenTurn,
+  markEndsPublished,
+  markEndWorkDone,
+} from "@/core/turn/state";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
+import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema/turns";
 
 const turnEndedMessageSchema = z
@@ -167,4 +170,119 @@ export function readTurnEndedMessages(
       metadata,
     ),
   );
+}
+
+/** Says whether this try of the Turn-ended work is its last allowed one. */
+export type TurnEndedTry = { finalAttempt: boolean };
+
+/** Runs the Turn-ended work that the Conversation's next Turn waits for. */
+export type HandleTurnEndedWork = (
+  message: TurnEndedMessage,
+  metadata: QueueMessageMetadata,
+  attempt: TurnEndedTry,
+) => Promise<void>;
+
+/**
+ * Reads the Turn-ended messages for the one consumer that the next Turn
+ * waits for (`endWorkPending`). It counts tries in `end_handle_attempts`,
+ * across sweep resends, and tells `handle` which is the last. When `handle`
+ * returns, or the last try throws, it records the work done and wakes the
+ * Conversation. A Turn that has not ended, or whose work is done, is skipped.
+ */
+export function readTurnEndedWork(
+  ctx: Pick<
+    EngineContext,
+    "executor" | "queue" | "leaseMs" | "queueSecret" | "log" | "tracer"
+  >,
+  handle: HandleTurnEndedWork,
+  { maxAttempts }: { maxAttempts: number },
+): QueueConsumer {
+  return readTurnEndedMessages(ctx, async (message, metadata) => {
+    const attempts = await countEndWorkAttempt(ctx, message.turnId);
+    if (attempts === undefined) {
+      return;
+    }
+    const finalAttempt = attempts >= maxAttempts;
+    try {
+      await handle(message, metadata, { finalAttempt });
+    } catch (error) {
+      if (!finalAttempt) {
+        throw error;
+      }
+      // The last try failed. The next Turn still starts, and the error still
+      // reaches the queue, whose redelivery finds the work finished.
+      await finishEndWork(ctx, message);
+      throw error;
+    }
+    await finishEndWork(ctx, message);
+  });
+}
+
+// Records the Turn's end work finished, then wakes the Conversation when its
+// next Turn waits for it.
+async function finishEndWork(
+  ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,
+  message: TurnEndedMessage,
+): Promise<void> {
+  await markEndWorkDone(ctx, message.turnId);
+  const open = await findOpenTurn(ctx, message.conversationId);
+  if (open?.state === "queued") {
+    await publishWake(ctx, message.conversationId, {
+      idempotencyKey: `end-handled:${message.turnId}`,
+    });
+  }
+}
+
+/**
+ * Finds Turns whose Turn-ended message went out more than `staleMs` ago and
+ * whose end work has not finished, oldest first, for the sweep: the message
+ * was lost, or the queue dropped it before the work's last try.
+ */
+export async function findStaleUnhandledEnds(
+  { executor }: Pick<EngineContext, "executor">,
+  { staleMs, limit }: { staleMs: number; limit: number },
+): Promise<
+  Array<{ conversationId: string; turnId: string; stalledMs: number }>
+> {
+  const rows = await executor
+    .db()
+    .select({
+      conversationId: juniorTurns.conversationId,
+      turnId: juniorTurns.id,
+      endPublishedAt: juniorTurns.endPublishedAt,
+    })
+    .from(juniorTurns)
+    .where(
+      and(
+        isNotNull(juniorTurns.endedAt),
+        isNull(juniorTurns.endHandledAt),
+        lt(
+          juniorTurns.endPublishedAt,
+          sql`now() - make_interval(secs => ${staleMs / 1000})`,
+        ),
+      ),
+    )
+    .orderBy(asc(juniorTurns.endPublishedAt))
+    .limit(limit);
+  const nowMs = Date.now();
+  return rows.map(({ conversationId, turnId, endPublishedAt }) => ({
+    conversationId,
+    turnId,
+    stalledMs: endPublishedAt
+      ? Math.max(0, nowMs - endPublishedAt.getTime())
+      : 0,
+  }));
+}
+
+/**
+ * Sends again the Turn-ended message of a Turn whose end work is not done,
+ * and moves its send time, so the next sweep waits the full stale time and
+ * resends do not use up the work's tries.
+ */
+export async function resendUnhandledEnd(
+  ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,
+  message: TurnEndedMessage,
+): Promise<void> {
+  await publishTurnEnded(ctx, message);
+  await markEndsPublished(ctx, [message.turnId], { resent: true });
 }

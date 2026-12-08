@@ -101,6 +101,10 @@ export const githubPullRequestFieldsSchema = z.object({
   checks: z.union([githubCheckCountsSchema, z.literal("pending")]).optional(),
   deletions: count.optional(),
   draft: z.boolean().optional(),
+  // Whether the pull request waits in a merge queue. A webhook payload does
+  // not have it, so only a card read and the `enqueued` and `dequeued`
+  // webhooks set it, and other webhook merges keep it.
+  in_merge_queue: z.boolean().optional(),
   head: z.object({ ref: z.string(), sha: z.string().optional() }).optional(),
   mergeable: z
     .union([z.boolean(), z.literal("pending")])
@@ -188,6 +192,26 @@ export function githubPullRequestEntry(fields: GitHubPullRequestFields) {
         value: { ...fields, mergeable: "pending" as const },
       }
     : { ...GITHUB_PULL_REQUEST_CACHE, value: fields };
+}
+
+/**
+ * Keep the merge queue flag of the cached entry on a REST read, which does
+ * not have it. A push takes a pull request out of the queue, so the flag
+ * stays only for an open pull request with the same head commit.
+ */
+export function withCachedMergeQueue(
+  fields: GitHubPullRequestFields,
+  cached: unknown,
+): GitHubPullRequestFields {
+  if (fields.state !== "open" || fields.in_merge_queue !== undefined) {
+    return fields;
+  }
+  const previous = githubPullRequestFieldsSchema.safeParse(cached).data;
+  return previous?.in_merge_queue !== undefined &&
+    previous.state === "open" &&
+    previous.head?.sha === fields.head?.sha
+    ? { ...fields, in_merge_queue: previous.in_merge_queue }
+    : fields;
 }
 
 /**

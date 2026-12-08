@@ -109,7 +109,7 @@ export async function mockLongConversation(
     });
   });
   await page.route(
-    `**/api/conversations/${conversationId}/pending-messages`,
+    `**/api/conversations/${conversationId}/queued-messages`,
     async (route) => {
       await route.fulfill({
         json: { conversationId, generatedAt, messages: [] },

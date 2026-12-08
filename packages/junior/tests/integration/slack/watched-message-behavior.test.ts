@@ -12,7 +12,7 @@ import {
   type TestThread,
   toPostedText,
 } from "../../fixtures/slack-harness";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { createWatch, listWatches } from "@/chat/events/store";
 import {
@@ -137,44 +137,6 @@ describe("Slack behavior: subscribed messages", () => {
       slackRuntime.handleSubscribedMessage(thread, message, opts(thread)),
     ).rejects.toBe(providerError);
     expect(thread.posts).toHaveLength(0);
-  });
-
-  it("replies when classifier approves a subscribed-thread message", async () => {
-    const classifierCalls: string[] = [];
-    const replyCalls: string[] = [];
-
-    const { slackRuntime } = createTestChatRuntime(testApp(), {
-      services: {
-        subscribedReplyPolicy: {
-          completeDecision: async (params: { state: string }) => {
-            classifierCalls.push(params.state);
-            return routeDecision("reply");
-          },
-        },
-        agentRunner: replyForRun((run) => {
-          replyCalls.push(run.instruction.text);
-          return "Action item captured: monitor dashboards for 30 minutes.";
-        }),
-      },
-    });
-
-    const thread = await createTestThread(testApp(), {
-      id: "slack:C0BEHAVIOR:1700002001.000",
-    });
-    const message = createTestMessage({
-      id: "m-subscribed-reply",
-      text: "can you suggest one concrete next step?",
-      isMention: false,
-      threadId: thread.id,
-      author: { userId: "U0TESTER" },
-    });
-
-    await slackRuntime.handleSubscribedMessage(thread, message, opts(thread));
-
-    expect(classifierCalls).toHaveLength(1);
-    expect(replyCalls).toHaveLength(1);
-    expect(thread.posts).toHaveLength(1);
-    expect(toPostedText(thread.posts[0])).toContain("monitor dashboards");
   });
 
   it("replies directly to explicit mentions in subscribed threads", async () => {

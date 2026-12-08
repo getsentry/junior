@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setConversationArchive } from "@/api/conversations/archive";
+import { setConversationArchive } from "@/conversations/archive";
 import {
   MAX_ACTIVE_CHILD_AGENTS,
   messageChildAgent,
@@ -7,7 +7,7 @@ import {
 import { ChildAgentLimitError } from "@/chat/child-agents/errors";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { stopChildAgent } from "@/chat/child-agents/stop";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { createArchiveAgentTool } from "@/chat/tools/runtime/archive-agent";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";

@@ -1,4 +1,3 @@
-import { ForkConversationButton } from "./ForkConversationButton";
 import {
   TranscriptAttachments,
   TranscriptLocalFiles,
@@ -137,12 +136,6 @@ export const TranscriptMessageView = memo(
                 messageId={props.message.messageId}
               />
             ) : null}
-            {forkMessageId ? (
-              <ForkConversationButton
-                conversationId={props.conversation.conversationId}
-                messageId={forkMessageId}
-              />
-            ) : null}
             {roleKind === "assistant" && props.message.messageId ? (
               <ReplyRatingActions
                 conversationId={props.conversation.conversationId}
@@ -158,7 +151,6 @@ export const TranscriptMessageView = memo(
     previous.footer === next.footer &&
     previous.message === next.message &&
     previous.conversation.conversationId === next.conversation.conversationId &&
-    previous.conversation.surface === next.conversation.surface &&
     previous.conversation.canFork === next.conversation.canFork &&
     previous.conversation.actorIdentity === next.conversation.actorIdentity &&
     previous.conversation.authors === next.conversation.authors,
@@ -244,7 +236,7 @@ function TranscriptMessageHeader(props: {
   message: TranscriptViewMessage;
   conversation: ConversationTranscript;
 }) {
-  const source = transcriptMessageSource(props.message, props.conversation);
+  const source = transcriptMessageSource(props.message);
   const timestamp = formatMessageTimestamp(props.message.timestamp);
   const roleLabel = transcriptMessageActorLabel(
     props.conversation,

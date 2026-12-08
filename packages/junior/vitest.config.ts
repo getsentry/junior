@@ -6,7 +6,11 @@ import { loadJuniorTestEnvFiles } from "./tests/fixtures/env";
 const workspaceRoot = path.resolve(__dirname, "../..");
 const packageRoot = process.cwd();
 
-loadJuniorTestEnvFiles({ workspaceRoot, packageRoots: [packageRoot] });
+loadJuniorTestEnvFiles({
+  env: process.env,
+  workspaceRoot,
+  packageRoots: [packageRoot],
+});
 
 process.env["AI_GATEWAY_API_KEY"] = "test-gateway-key";
 process.env["JUNIOR_SECRET"] = "junior-test-secret";
@@ -46,6 +50,7 @@ export default defineConfig({
     // Undo vi.stubEnv after each test, so env does not leak into later files
     // in the same worker.
     unstubEnvs: true,
+    provide: { liveAiGateway: false },
     // Inject the `pg` tracing channels that SQL budget tests count.
     execArgv: [
       "--import",
@@ -53,18 +58,26 @@ export default defineConfig({
         path.resolve(__dirname, "tests/fixtures/pg-tracing-hook.ts"),
       ).href,
     ],
-    exclude: [
-      "tests/unit/workflow/**/*.test.ts",
-      "tests/integration/workflow/**/*.test.ts",
-    ],
     projects: [
       {
         extends: true,
-        test: { name: "unit", include: ["tests/unit/**/*.test.ts"] },
+        test: {
+          name: "unit",
+          include: ["tests/unit/**/*.test.ts"],
+          // Files in a worker share module state, so each file restores
+          // what it changes.
+          isolate: false,
+        },
       },
       {
         extends: true,
-        test: { name: "component", include: ["tests/component/**/*.test.ts"] },
+        test: {
+          name: "component",
+          include: ["tests/component/**/*.test.ts"],
+          // Files in a worker share module state, so each file restores
+          // what it changes.
+          isolate: false,
+        },
       },
       {
         extends: true,

@@ -4,6 +4,7 @@
 // no text still runs a Turn.
 import { describe, expect, it } from "vitest";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
+import { MAX_EAGER_SLACK_FILE_BYTES } from "@/chat/slack/vision-context";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import {
@@ -43,8 +44,8 @@ const PDF_FILE = slackFile({
 });
 
 describe.each(ENGINES)("input files on %s", { timeout: 30_000 }, (engine) => {
-  describe("a mention's files", () => {
-    it("gives a mention's stored file to the model with main's loadAttachment note", async () => {
+  describe("intake:slack-input-content", () => {
+    it("gives a mention's text and stored file to the model with main's loadAttachment note", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply("Read it.");
       queueSlackPrivateFileDownload({ body: PDF_TEXT });
@@ -66,10 +67,43 @@ describe.each(ENGINES)("input files on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       const texts = messageTexts(fixture.model.agentPrompts()[0]!).join("\n");
+      expect(texts).toMatch(/<current-instruction [^>]*>\nsummarize this\n/);
       expect(texts).toContain("incident.pdf");
       expect(texts).toContain(
         "Use loadAttachment with this id to access the original file.",
       );
+    });
+  });
+
+  describe("intake:slack-redelivery-dedupe", () => {
+    it("adds the files of a later message copy to the mention copy that has none", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("Read it.");
+      queueSlackPrivateFileDownload({ body: PDF_TEXT });
+      const message = {
+        user: TEST_USER_ID,
+        text: `<@${TEST_BOT_USER_ID}> summarize this`,
+        channel: TEST_CHANNEL_ID,
+        ts: "1712345.000150",
+        event_ts: "1712345.000150",
+      };
+
+      // Slack sends both copies at once, so both arrive before a worker
+      // takes the mention.
+      await fixture.together(async () => {
+        await fixture.slackEvent({ ...message, type: "app_mention" });
+        await fixture.slackEvent({
+          ...message,
+          type: "message",
+          channel_type: "channel",
+          files: [PDF_FILE],
+        });
+      });
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      expect(prompts).toHaveLength(1);
+      expect(messageTexts(prompts[0]!).join("\n")).toContain("incident.pdf");
     });
   });
 
@@ -101,6 +135,8 @@ describe.each(ENGINES)("input files on %s", { timeout: 30_000 }, (engine) => {
     it("tells the model that a Slack image could not be downloaded", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply("No image.");
+      // The thread's image summary and the input's attachment each try it.
+      queueSlackPrivateFileDownload({ status: 500, body: "boom" });
       queueSlackPrivateFileDownload({ status: 500, body: "boom" });
       const message = {
         user: TEST_USER_ID,
@@ -131,39 +167,74 @@ describe.each(ENGINES)("input files on %s", { timeout: 30_000 }, (engine) => {
       expect(texts).toContain("you could not download its content from Slack");
     });
 
-    it("tells the model that a Slack file over the file limit was not downloaded", async () => {
-      const fixture = await createEngineFixture({ engine });
-      fixture.model.reply("Too big.");
-      const message = {
-        user: TEST_USER_ID,
-        text: `<@${TEST_BOT_USER_ID}> read this dump`,
-        channel: TEST_CHANNEL_ID,
-        ts: "1712345.000400",
-        event_ts: "1712345.000400",
-        files: [
-          slackFile({
-            id: "F0BIG",
-            name: "heap.bin",
-            mimetype: "application/octet-stream",
-            size: MAX_ATTACHMENT_BYTES + 1,
-          }),
-        ],
-      };
+    describe("intake:slack-file-limits", () => {
+      it("tells the model that a Slack file over the file limit was not downloaded", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("Too big.");
+        const message = {
+          user: TEST_USER_ID,
+          text: `<@${TEST_BOT_USER_ID}> read this dump`,
+          channel: TEST_CHANNEL_ID,
+          ts: "1712345.000400",
+          event_ts: "1712345.000400",
+          files: [
+            slackFile({
+              id: "F0BIG",
+              name: "heap.bin",
+              mimetype: "application/octet-stream",
+              size: MAX_ATTACHMENT_BYTES + 1,
+            }),
+          ],
+        };
 
-      await fixture.slackEvent({ ...message, type: "app_mention" });
-      await fixture.slackEvent({
-        ...message,
-        type: "message",
-        channel_type: "channel",
+        await fixture.slackEvent({ ...message, type: "app_mention" });
+        await fixture.slackEvent({
+          ...message,
+          type: "message",
+          channel_type: "channel",
+        });
+        await fixture.drain();
+
+        const texts = messageTexts(fixture.model.agentPrompts()[0]!).join("\n");
+        expect(texts).toContain("heap.bin");
+        expect(texts).toContain(
+          "so it was not downloaded and you cannot open it",
+        );
+        expect(getCapturedSlackFileDownloadCalls()).toEqual([]);
       });
-      await fixture.drain();
 
-      const texts = messageTexts(fixture.model.agentPrompts()[0]!).join("\n");
-      expect(texts).toContain("heap.bin");
-      expect(texts).toContain(
-        "so it was not downloaded and you cannot open it",
-      );
-      expect(getCapturedSlackFileDownloadCalls()).toEqual([]);
+      it("records a Slack file over the eager limit without downloading it, and gives the model its id", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("Noted.");
+        const message = {
+          user: TEST_USER_ID,
+          text: `<@${TEST_BOT_USER_ID}> watch the standup`,
+          channel: TEST_CHANNEL_ID,
+          ts: "1712345.000500",
+          event_ts: "1712345.000500",
+          files: [
+            slackFile({
+              id: "F0RECORDING",
+              name: "standup.mp4",
+              mimetype: "video/mp4",
+              size: MAX_EAGER_SLACK_FILE_BYTES + 1,
+            }),
+          ],
+        };
+
+        await fixture.slackEvent({ ...message, type: "app_mention" });
+        await fixture.slackEvent({
+          ...message,
+          type: "message",
+          channel_type: "channel",
+        });
+        await fixture.drain();
+
+        const texts = messageTexts(fixture.model.agentPrompts()[0]!).join("\n");
+        expect(texts).toContain("standup.mp4");
+        expect(texts).toMatch(/attachment_id: \S+/);
+        expect(getCapturedSlackFileDownloadCalls()).toEqual([]);
+      });
     });
   });
 });

@@ -30,6 +30,7 @@ const MODEL: ModelSettings = {
   id: "test-model",
   reasoning: "none",
   recordContent: false,
+  refusalFallbackId: null,
 };
 
 /** A step whose model request is the history, with no new messages. */
@@ -53,6 +54,9 @@ function stepInput(
     skipDanglingToolCalls: false,
     signal: new AbortController().signal,
     deadlineAtMs: Number.MAX_SAFE_INTEGER,
+    afterReply: () => Promise.resolve([]),
+    onSilentEnd: () => Promise.resolve([]),
+    facts: [],
     ...overrides,
   };
 }
@@ -419,6 +423,41 @@ describe("runStep", () => {
     expect(markerStep).toEqual({ outcome: "completed", messages: [marker] });
   });
 
+  it("continues an empty reply with the first continuation whose key no earlier one answered", async () => {
+    const thinkingOnly: AssistantMessage = {
+      ...createAssistantMessage({ type: "text", text: "" }),
+      content: [{ type: "thinking", thinking: "Nothing to say." }],
+    };
+    const ask = { reason: "empty_output", answers: "ask:call-1" };
+    const summary = { reason: "compaction_empty", answers: "summary:0" };
+    const step = (facts: StepInput<string>["facts"]) =>
+      runStep(
+        stepInput({
+          history: [user],
+          client: fakeModelClient([{ type: "message", message: thinkingOnly }]),
+          onSilentEnd: () => Promise.resolve([ask, summary]),
+          facts,
+        }),
+      );
+
+    const first = await step([]);
+    const second = await step([{ kind: "continuation", ...ask }]);
+    const third = await step([
+      { kind: "continuation", ...ask },
+      { kind: "continuation", ...summary },
+    ]);
+
+    expect(first).toMatchObject({
+      result: { outcome: "continue", messages: [] },
+      facts: [{ kind: "continuation", ...ask }],
+    });
+    expect(second).toMatchObject({
+      result: { outcome: "continue", messages: [] },
+      facts: [{ kind: "continuation", ...summary }],
+    });
+    expect(third.result).toMatchObject({ outcome: "failed" });
+  });
+
   it("asks onTextStop after a text reply, which keeps the reply and continues or completes", async () => {
     const reply = createAssistantMessage({ type: "text", text: "Done." });
     const asked: AssistantMessage[] = [];
@@ -595,7 +634,7 @@ describe("runStep", () => {
                 : undefined,
             );
           },
-          afterCall: (call, callResult, _signal, didReturn) => {
+          afterCall: ({ call, result: callResult, returned: didReturn }) => {
             order.push(`afterCall ${call.name}`);
             returned.set(call.name, didReturn);
             return Promise.resolve({
@@ -686,7 +725,7 @@ describe("runStep", () => {
             order.push(`beforeCall ${call.name}`);
             return Promise.resolve(undefined);
           },
-          afterCall: (call, result) => {
+          afterCall: ({ call, result }) => {
             order.push(`afterCall ${call.name}`);
             return Promise.resolve({ result });
           },
@@ -708,7 +747,7 @@ describe("runStep", () => {
     ]);
   });
 
-  it("starts no later call of a sequential message after the deadline", async () => {
+  it("starts no later call of a sequential message after the deadline, nor the after-reply hook", async () => {
     const reached: string[] = [];
     const controller = new AbortController();
     const sequentialTool = (name: string, run: () => void): ToolDefinition => ({
@@ -722,9 +761,13 @@ describe("runStep", () => {
       sequential: true,
     });
 
-    const { result } = await runStep(
+    const { result, afterReply } = await runStep(
       stepInput({
         history: [user, replyWithCalls("post", "send")],
+        afterReply: () => {
+          reached.push("afterReply");
+          return Promise.resolve([{ ...user, content: "Too late." }]);
+        },
         tools: [
           sequentialTool("post", () => {
             reached.push("run post");
@@ -738,26 +781,31 @@ describe("runStep", () => {
             reached.push(`beforeCall ${call.name}`);
             return Promise.resolve(undefined);
           },
+          afterCall: ({ call, result, timedOut }) => {
+            reached.push(`afterCall ${call.name} timedOut=${timedOut}`);
+            return Promise.resolve({ result });
+          },
         },
       }),
     );
 
-    expect(reached).toEqual(["beforeCall post", "run post"]);
+    expect(reached).toEqual([
+      "beforeCall post",
+      "run post",
+      "afterCall post timedOut=true",
+      "afterCall send timedOut=false",
+    ]);
+    expect(afterReply).toEqual([]);
     expect(result).toMatchObject({
       messages: [
-        // The deadline came during the call, so it timed out.
-        {
-          toolCallId: "call-post",
-          content: [{ text: expect.stringContaining("timed out") }],
-        },
+        // The deadline came during the call, so it timed out. Core gives no
+        // text; the host's afterCall words it.
+        { toolCallId: "call-post", isError: true, content: [] },
+        // Pi's text for a call after the one that aborted the run.
         {
           toolCallId: "call-send",
           isError: true,
-          content: [
-            {
-              text: 'Tool call "send" did not start before the invocation limit. Call it again in a later step.',
-            },
-          ],
+          content: [{ text: "No result provided" }],
         },
       ],
     });

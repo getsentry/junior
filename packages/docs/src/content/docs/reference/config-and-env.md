@@ -82,6 +82,12 @@ the variable is already set. Do not set this variable for a deployed app.
 `createApp({ queue: { apiUrl } })` sets the same URL in code. It wins over
 the variable.
 
+`createApp({ turnEngine })` sets the Turn engine, `main` or `core`, in code.
+It wins over `JUNIOR_TURN_ENGINE`.
+
+`createApp({ aiGateway: { apiKey } })` sets the AI Gateway API key in code.
+It wins over `AI_GATEWAY_API_KEY`. Vercel OIDC still wins over both.
+
 Junior applies `JUNIOR_SQL_STATEMENT_TIMEOUT_MS` through PostgreSQL `statement_timeout` for both the Neon and node-postgres drivers. `junior upgrade` does not apply this runtime limit because schema migrations can legitimately take longer.
 
 Guardian action review sends the configured Guardian model a bounded review request with
@@ -224,9 +230,6 @@ const { app } = await createApp({
     // with the updateUserCustomization tool. Junior adds it to each Turn of
     // that user as <user-customization>.
     "user-customization": true,
-    // The tiered Guardian that reviews tool actions in place of the current
-    // one. It is under evaluation and is not a stable default.
-    "guardian-agent": true,
   },
 });
 ```
@@ -235,6 +238,9 @@ Child agents are always on: every app gives the model `startAgent`,
 `messageAgent`, `listAgents`, `stopAgent`, and `archiveAgent`.
 `experimental.subagents` was removed; remove it from your config, because
 Junior rejects unknown experimental keys.
+
+Guardian is always on. `experimental["guardian-agent"]` was removed; remove it
+from your config, because Junior rejects unknown experimental keys.
 
 A child agent is a Task by default: only its parent gives it work. The model
 can start a Thread instead, a child agent that people can open and message
@@ -255,6 +261,11 @@ Each event automation can start at most 10 runs in a rolling minute. Set
 example, `eventAutomationRunLimit: { maxRuns: 100, windowMs: 3_600_000 }`
 allows 100 runs per hour. When an automation reaches the limit, Junior blocks it, sends
 its creator a direct message, and reports a warning issue to Sentry.
+
+An event, such as a check result on a watched pull request, waits 30 seconds
+for more events before it wakes its agent, so events that arrive close
+together share one turn. Set `limits.eventWaitMs` to change the wait, in ms.
+`0` wakes the agent at once.
 
 Each turn can spend at most $100 of model cost and make at most 1,000 tool
 calls, including later execution slices of the turn. Set
@@ -404,7 +415,8 @@ likely to cost less than that write.
   the next request starts or the run ends.
 - A warmup that misses the cache ends warming for its idle period and sends a
   Sentry warning. When 10 of the last 20 warmups of a provider miss or fail,
-  Junior stops warming for that provider for 24 hours and sends a Sentry error.
+  Junior stops warming for that provider for 30 minutes and sends a Sentry
+  error.
   A failure that the provider says to retry, such as an overload, stops only
   its own idle period and does not count.
 - `JUNIOR_CACHE_WARMING_ENABLED=false` turns warming off. Junior stores no

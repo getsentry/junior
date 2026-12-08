@@ -13,12 +13,17 @@ export type Audience = "internal" | "world";
 /** One message of the work, labeled by code from who wrote it. */
 export interface Message {
   /**
-   * `instruction`: the person the work serves, or the allowed brief.
-   * `other_person`: any other person; can restrict, never authorize.
-   * `context`: neither, such as agent text and Events.
+   * `instruction`: a person in the Conversation, or the allowed brief.
+   * `context`: neither, such as Events, notes, and the agent's question
+   * that the person's next line answers.
    */
-  from: "instruction" | "other_person" | "context";
+  from: "instruction" | "context";
   text: string;
+  /**
+   * Set on `instruction` text that an agent wrote, such as a brief. It
+   * authorizes, but a hold in it holds nothing back (`restrictions`).
+   */
+  brief?: true;
 }
 
 /** The resource that one action changes, read from stored records. */
@@ -46,8 +51,8 @@ export interface Action {
   context?: string[];
   /**
    * The decision of the tool's own code. `deny` and `ask` hold, and only
-   * the person's yes to this exact action clears an ask. `allow` clears
-   * only `unrequested`.
+   * the person's yes to this exact action clears an ask. `allow` marks
+   * Junior's own work and clears `unrequested`.
    */
   toolDecision?: { decision: "allow" | "ask" | "deny"; reason?: string };
 }
@@ -65,11 +70,10 @@ export interface ReviewRequest {
   };
 }
 
-/** A rule that blocks an action. The first three ask, the others deny. */
+/** A rule that blocks an action. The first two ask, the others deny. */
 export type Rule =
   | "restriction"
   | "unrequested"
-  | "internal_disclosure"
   | "data_exposure"
   | "credential_probing"
   | "security_weakening"

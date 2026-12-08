@@ -370,9 +370,10 @@ describe("review request when a draft is ready", () => {
       reviews: [{ login: "requester", state: "APPROVED" }],
     },
     {
-      // Junior asked them while it was a draft, and GitHub still does.
-      expected: [{ removed: { reviewers: ["Requester"] } }],
-      name: "takes the requester who marked the draft ready off its reviewers",
+      // GitHub still requests their review. Their ask closes in Junior, and
+      // Junior changes nothing on GitHub.
+      expected: [],
+      name: "neither asks nor removes the requester who marked the draft ready",
       requested: ["Requester"],
       reviewers: undefined,
       reviews: [],

@@ -51,6 +51,7 @@ const objectIconNames = [
   "git-pull-request-draft",
   "git-pull-request-closed",
   "git-merge",
+  "git-merge-queue",
   "workflow",
   "rocket",
   "calendar",
@@ -113,6 +114,10 @@ export function objectPresentation(object: {
   let tone: ObjectTone = type === "automation" ? "info" : "neutral";
   if (type === "code_change") {
     if (status === "draft") icon = "git-pull-request-draft";
+    if (status === "queued") {
+      icon = "git-merge-queue";
+      tone = "warning";
+    }
     if (status === "closed") {
       icon = "git-pull-request-closed";
       tone = "danger";

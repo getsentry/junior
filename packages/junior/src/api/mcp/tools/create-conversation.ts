@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { encodeConversationCursor } from "@/api/conversations/cursor";
+import { encodeConversationCursor } from "@/conversations/cursor";
 import * as z from "zod";
-import { createConversationForViewer } from "@/api/conversations/create";
-import { conversationTitleSchema } from "@/api/schema/conversation-title";
+import { createConversationForViewer } from "@/conversations/create";
+import { conversationTitleSchema } from "@/conversations/schema/title";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import {
   mcpAcceptedMessageSchema,

@@ -50,7 +50,7 @@ packages/junior/src/chat/tools/c.ts\tthrow new Error("gone");
       "packages/junior/src/chat/tools/demo.ts",
       "packages/junior/src/chat/tool-support/registry.ts",
       "packages/junior-vercel/src/tool-support/vercel-api.ts",
-      "packages/junior/src/chat/automations/tool-support.ts",
+      "packages/junior/src/automations/tool-support.ts",
     ]) {
       assert.equal(isUnderToolsPath(path), true, path);
     }

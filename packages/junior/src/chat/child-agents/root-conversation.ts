@@ -8,9 +8,9 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { Actor } from "@/chat/actor";
-import type { ConversationEvent } from "@/chat/conversations/history";
-import { sameActorIdentity } from "@/chat/conversations/provenance";
-import type { Conversation } from "@/chat/conversations/store";
+import type { ConversationEvent } from "@/conversations/history";
+import { sameActorIdentity } from "@/conversations/provenance";
+import type { Conversation } from "@/conversations/store";
 import { LINE_BREAK } from "@sentry/junior-plugin-api";
 import type {
   RootConversation,
@@ -98,18 +98,18 @@ function messageLabel(
   if (data.role !== "user") {
     return "system";
   }
+  const stored = messageAuthorSchema.safeParse(data.meta?.["author"]).data;
   // In a Run that an agent started, a parent message is the instruction.
-  if (
-    !actor &&
-    isParentMessageAuthor(
-      messageAuthorSchema.safeParse(data.meta?.["author"]).data,
-    )
-  ) {
+  if (!actor && isParentMessageAuthor(stored)) {
     return "user";
   }
   // An Event Turn input, such as a child agent result, is not a person.
   if (data.meta?.["eventType"] !== undefined) {
     return "event";
+  }
+  // A bot's or a parent agent's message is never a person's line.
+  if (stored?.isBot === true || isParentMessageAuthor(stored)) {
+    return "agent";
   }
   if (data.authorIdentityId && personIdentityIds.has(data.authorIdentityId)) {
     return "user";
@@ -124,6 +124,10 @@ function messageLabel(
   ) {
     return "user";
   }
+  // Only a line whose author ingress trusted can authorize.
+  if (data.meta?.["trustedAuthor"] !== true) {
+    return "untrusted person";
+  }
   return "other person";
 }
 
@@ -135,7 +139,7 @@ function renderedChars(message: RootConversationMessage): number {
 
 /** Only these labels can authorize an action. */
 function canAuthorize(message: RootConversationMessage): boolean {
-  return message.author === "user";
+  return message.author === "user" || message.author === "other person";
 }
 
 /** Use one line break, so a label cannot hide inside another line. */
@@ -180,8 +184,8 @@ async function readOpeningMessage(
 /**
  * Read a bounded projection of the Run's own Conversation for Guardian review
  * of one action. `actor` is the requester: the Actor whose instructions the
- * Run follows, or nothing when an agent writes them. Only the requester's
- * messages are labeled as authority. For a Run that an agent started, those
+ * Run follows, or nothing when an agent writes them. Any person's messages
+ * are labeled as authority. For a Run that an agent started, the requester's
  * are its parent agent's tasks and messages.
  */
 export async function readRootConversation(

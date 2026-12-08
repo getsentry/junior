@@ -1,8 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Context } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { contextProvenance } from "@/chat/conversations/provenance";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { contextProvenance } from "@/conversations/provenance";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import {
   historyItemFromPiMessage,
   type HistoryReplacement,

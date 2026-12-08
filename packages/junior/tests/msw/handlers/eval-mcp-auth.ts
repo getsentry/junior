@@ -84,6 +84,7 @@ let grant: ProviderGrant | undefined;
 let issuedTokens = 0;
 let issuesRefreshTokens = true;
 let requiresWriteScope = false;
+let metadataDocumentClientId: string | undefined;
 let releasePushCalls = 0;
 
 /**
@@ -93,6 +94,15 @@ let releasePushCalls = 0;
  */
 export function revokeEvalMcpGrant(): void {
   grant = undefined;
+}
+
+/**
+ * Injected fault: the person's access token expires. It gets `401
+ * invalid_token`, and its refresh token still gives a new access token.
+ */
+export function expireEvalMcpAccessToken(): void {
+  if (!grant) throw new Error("No one has signed in to Eval Auth");
+  grant.accessToken = issueToken("access");
 }
 
 /**
@@ -111,6 +121,14 @@ export function requireEvalMcpWriteScope(): void {
  */
 export function issueNoEvalMcpRefreshTokens(): void {
   issuesRefreshTokens = false;
+}
+
+/**
+ * The provider cannot register clients. It knows Junior by `clientId`, the
+ * URL of Junior's Client ID Metadata Document.
+ */
+export function useEvalMcpClientMetadataDocument(clientId: string): void {
+  metadataDocumentClientId = clientId;
 }
 
 function issueToken(kind: "access" | "refresh"): string {
@@ -196,6 +214,7 @@ export function resetEvalMcpAuthMockState(): void {
   issuedTokens = 0;
   issuesRefreshTokens = true;
   requiresWriteScope = false;
+  metadataDocumentClientId = undefined;
   releasePushCalls = 0;
 }
 
@@ -835,7 +854,9 @@ export const evalMcpAuthHandlers = [
         issuer: EVAL_MCP_AUTH_ORIGIN,
         authorization_endpoint: EVAL_MCP_AUTHORIZATION_ENDPOINT,
         token_endpoint: EVAL_MCP_TOKEN_ENDPOINT,
-        registration_endpoint: EVAL_MCP_REGISTRATION_ENDPOINT,
+        ...(metadataDocumentClientId
+          ? { client_id_metadata_document_supported: true }
+          : { registration_endpoint: EVAL_MCP_REGISTRATION_ENDPOINT }),
         response_types_supported: ["code"],
         grant_types_supported: ["authorization_code", "refresh_token"],
         token_endpoint_auth_methods_supported: ["none"],
@@ -850,8 +871,9 @@ export const evalMcpAuthHandlers = [
     const state = url.searchParams.get("state");
     const codeChallenge = url.searchParams.get("code_challenge");
     if (
-      !clientRegistered ||
-      clientId !== EVAL_MCP_CLIENT_ID ||
+      clientId !==
+        (metadataDocumentClientId ??
+          (clientRegistered ? EVAL_MCP_CLIENT_ID : undefined)) ||
       redirectUri !== callbackUrl ||
       !state ||
       !codeChallenge ||
@@ -919,7 +941,8 @@ export const evalMcpAuthHandlers = [
     if (params.get("grant_type") === "refresh_token") {
       if (
         !grant?.refreshToken ||
-        params.get("client_id") !== EVAL_MCP_CLIENT_ID ||
+        params.get("client_id") !==
+          (metadataDocumentClientId ?? EVAL_MCP_CLIENT_ID) ||
         params.get("refresh_token") !== grant.refreshToken
       ) {
         return HttpResponse.json({ error: "invalid_grant" }, { status: 400 });

@@ -33,7 +33,7 @@ import {
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { unlistedGuardianTools } from "@/chat/plugins/hooks/registry";
-import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
+import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import {
   McpAuthorizationRequiredError,
   PluginMcpClient,

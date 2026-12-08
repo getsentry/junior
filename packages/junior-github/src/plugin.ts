@@ -113,7 +113,6 @@ import {
   githubAnnotationNamesTask,
   startGitHubAnnotationNames,
 } from "./annotation-names.js";
-import { dismissGitHubItem } from "./inbox-dismiss.js";
 import { githubImageSource } from "./images.js";
 import { listGitHubConversationWork } from "./pull-request-outcomes/conversation-work.js";
 import {
@@ -448,13 +447,6 @@ export function githubPlugin(
           },
         ];
       },
-      async inboxItemDismissed(ctx) {
-        await dismissGitHubItem(ctx, {
-          appIdEnv,
-          installationIdEnv,
-          privateKeyEnv,
-        });
-      },
       async inboxItemAction(ctx) {
         if (
           ctx.subject.kind !== GITHUB_INBOX_SUBJECTS.mergeConflict ||
@@ -655,7 +647,7 @@ export function githubPlugin(
         const command = ctx.tool.input["command"];
         const commandRedirect =
           typeof command === "string"
-            ? githubCloneCommandRedirect(command) ||
+            ? (await githubCloneCommandRedirect(command, ctx)) ||
               gitHooksPathOverrideRedirect(command)
             : undefined;
         if (commandRedirect) {

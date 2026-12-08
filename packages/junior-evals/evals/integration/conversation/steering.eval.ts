@@ -184,9 +184,10 @@ describe("Slack Turn Steering", () => {
     ]);
     expect(conversation.reactions).not.toContain("white_check_mark");
 
-    // The stop keeps the thread, so a later mention starts a Turn again.
+    // The stop keeps the thread, so a later mention starts a Turn again. It
+    // is sent 1 ms later, so it is not in the stop's millisecond.
     const next = await conversation.continue(
-      slackMention("Reply with only the word ready."),
+      slackMention("Reply with only the word ready.", { afterMs: 1 }),
     );
     expect(next.turns.map((turn) => turn.status)).toEqual(["succeeded"]);
   });

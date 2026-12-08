@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import {
   createLocalSource,
   defineJuniorPlugin,
@@ -10,7 +10,7 @@ import {
 import { Type } from "@sinclair/typebox";
 import * as z from "zod";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import type { ToolActionReview } from "@/chat/guardian/gate";
@@ -137,7 +137,9 @@ describe("Pi tool adapter integration", () => {
       ],
     });
 
-    const registry = createTools([], {}, runtimeContext(app));
+    const registry = createTools([], {}, runtimeContext(app), {
+      toolState: createToolState(),
+    });
     const tools = createPiAgentTools(app, registry, new SkillSandbox([], []), {
       spanContext: {},
       searchToolsRerank: {
@@ -344,6 +346,7 @@ describe("Pi tool adapter integration", () => {
           reportBlocked: "parent",
         },
       },
+      { toolState: createToolState() },
     );
     const tools = createPiAgentTools(
       testApp(),

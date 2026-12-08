@@ -16,7 +16,7 @@ import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { TIMER_WATCH_INDEX, updateTimerIndex } from "@/chat/events/timer-index";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   watchCreatorSchema,
   type WatchCreator,
@@ -24,7 +24,8 @@ import {
 
 // Stores conversation id only. Destination lives on the conversation.
 // Keep the deployed Redis key prefix until retained Watches expire.
-const EVENT_PREFIX = "junior:resource_event_subscription:v5";
+/** The state key prefix of every Watch record and index. */
+export const WATCH_KEY_PREFIX = "junior:resource_event_subscription:v5";
 const INDEX_LOCK_TTL_MS = 10_000;
 const SUBSCRIPTION_LOCK_TTL_MS = 10_000;
 const SUBSCRIPTION_LOCK_WAIT_MS = 10_000;
@@ -88,19 +89,19 @@ function digest(value: string): string {
 }
 
 function subscriptionKey(id: string): string {
-  return `${EVENT_PREFIX}:record:${id}`;
+  return `${WATCH_KEY_PREFIX}:record:${id}`;
 }
 
 function subscriptionLockKey(id: string): string {
-  return `${EVENT_PREFIX}:lock:${id}`;
+  return `${WATCH_KEY_PREFIX}:lock:${id}`;
 }
 
 function resourceIndexKey(namespace: string, identifier: string): string {
-  return `${EVENT_PREFIX}:resource:${digest(`${namespace}\0${identifier}`)}`;
+  return `${WATCH_KEY_PREFIX}:resource:${digest(`${namespace}\0${identifier}`)}`;
 }
 
 function conversationIndexKey(conversationId: string): string {
-  return `${EVENT_PREFIX}:conversation:${digest(conversationId)}`;
+  return `${WATCH_KEY_PREFIX}:conversation:${digest(conversationId)}`;
 }
 
 function indexLockKey(key: string): string {
@@ -571,7 +572,7 @@ export async function takeDueTimerWatches(
 
 /** List active subscriptions bound to one conversation. */
 export async function listWatches(
-  app: Pick<AppContext, "config" | "state">,
+  app: { state: StateAdapter },
   input: {
     conversationId: string;
     nowMs?: number;

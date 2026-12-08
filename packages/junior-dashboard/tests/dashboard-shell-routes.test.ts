@@ -1,42 +1,24 @@
 import type { AppContext } from "@/app/context";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { upsertIdentity } from "@/chat/identities/sql";
+import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDashboardApp } from "../src/app";
 import type { DashboardSession } from "../src/auth";
+import { DASHBOARD_QA_CONVERSATION_ID } from "../src/mock-reporting/fixtures";
 import { readDashboardClientManifest } from "../src/public-assets";
 import {
   auth,
   embeddedBootstrap,
+  embeddedConversationDetail,
   resetDashboardEnv,
 } from "./dashboard-test-helpers";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
+import { useDatabase } from "../../junior/tests/fixtures/sql";
 
 let appContext: AppContext;
 beforeEach(() => {
   appContext = createTestAppContext();
 });
-
-const { readUserSettings, readViewerAvatarUrl, resolveViewerUser } = vi.hoisted(
-  () => ({
-    readUserSettings: vi.fn(async (_userId: string) => ({
-      autoArchiveDefault: true,
-      autoArchiveGraceHours: 6,
-    })),
-    readViewerAvatarUrl: vi.fn(
-      async (): Promise<string | undefined> => undefined,
-    ),
-    resolveViewerUser: vi.fn(async (_app: unknown, email: string) => ({
-      email,
-      id: `user:${email}`,
-      identities: [] as [],
-    })),
-  }),
-);
-vi.mock("@sentry/junior/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@sentry/junior/api")>()),
-  readUserSettings,
-  readViewerAvatarUrl,
-  resolveViewerUser,
-}));
 
 function dashboard(context: AppContext, session: DashboardSession | null) {
   return createDashboardApp({
@@ -48,13 +30,12 @@ function dashboard(context: AppContext, session: DashboardSession | null) {
 }
 
 describe("dashboard shell routes", () => {
+  useDatabase();
   beforeEach(() => {
-    vi.clearAllMocks();
     resetDashboardEnv();
   });
 
   afterEach(() => {
-    vi.doUnmock("#junior/config");
     resetDashboardEnv();
   });
 
@@ -103,8 +84,15 @@ describe("dashboard shell routes", () => {
   });
 
   it("embeds the same core data that /api/me and /api/config return", async () => {
-    readViewerAvatarUrl.mockResolvedValueOnce("/api/people/me/avatar");
-    readViewerAvatarUrl.mockResolvedValueOnce("/api/people/me/avatar");
+    await upsertIdentity(appContext, appContext.sql, {
+      avatarUrl: "https://avatars.slack-edge.com/person_512.png",
+      email: "person@sentry.io",
+      emailVerified: true,
+      kind: "user",
+      provider: "slack",
+      providerSubjectId: "U123",
+      providerTenantId: "T123",
+    });
     const app = dashboard(appContext, {
       user: {
         email: "person@sentry.io",
@@ -113,15 +101,107 @@ describe("dashboard shell routes", () => {
       },
     });
 
+    const saved = await app.fetch(
+      new Request("http://localhost/api/me", {
+        body: JSON.stringify({ autoArchiveGraceHours: 12 }),
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+        },
+        method: "PATCH",
+      }),
+    );
+    expect(saved.status).toBe(200);
+
     const page = await app.fetch(new Request("http://localhost/conversations"));
-    const me = await app.fetch(new Request("http://localhost/api/me"));
+    const me = await (
+      await app.fetch(new Request("http://localhost/api/me"))
+    ).json();
     const config = await app.fetch(new Request("http://localhost/api/config"));
 
+    expect(me).toMatchObject({
+      autoArchiveGraceHours: 12,
+      user: {
+        avatarUrl: expect.stringMatching(/^\/api\/people\/avatars\//),
+        email: "person@sentry.io",
+      },
+    });
     expect(page.headers.get("cache-control")).toBe("no-store");
     expect(embeddedBootstrap(await page.text())).toEqual({
       config: await config.json(),
-      me: await me.json(),
+      me,
     });
+  });
+
+  it("ends a Conversation page with the response of its first detail read", async () => {
+    // Mock reports serve a fixed detail, so both reads return the same one.
+    const app = createDashboardApp({
+      app: appContext,
+      agentName: "Junior",
+      allowedDomains: ["sentry.io"],
+      auth: auth({ user: { email: "person@sentry.io", emailVerified: true } }),
+      mockConversations: true,
+    });
+    const conversationId = encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID);
+    const path = `/api/conversations/${conversationId}?unreadPage=true&mailbox=true`;
+
+    const page = await app.fetch(
+      new Request(`http://localhost/conversations/${conversationId}`),
+    );
+    const html = await page.text();
+    const read = await app.fetch(new Request(`http://localhost${path}`));
+
+    expect(page.headers.get("cache-control")).toBe("no-store");
+    const detail = embeddedConversationDetail(html);
+    expect(detail?.path).toBe(path);
+    expect(new Headers(detail?.headers)).toEqual(
+      new Headers(
+        [
+          "x-junior-detail-version",
+          "x-junior-conversation-version",
+          "x-junior-version",
+        ].flatMap((name): Array<[string, string]> => {
+          const value = read.headers.get(name);
+          return value === null ? [] : [[name, value]];
+        }),
+      ),
+    );
+    expect(read.headers.get("x-junior-detail-version")).toBeTruthy();
+    // `generatedAt` is the time of each read.
+    const { generatedAt: _embeddedAt, ...embedded } = JSON.parse(
+      detail!.body,
+    ) as Record<string, unknown>;
+    const { generatedAt: _readAt, ...direct } = (await read.json()) as Record<
+      string,
+      unknown
+    >;
+    expect(embedded).toEqual(direct);
+    // The fixture has markup, and with no `<` the script cannot end early.
+    expect(detail!.body).toContain("</");
+    const script = html.slice(html.lastIndexOf("<script>") + "<script>".length);
+    expect(script.slice(0, script.indexOf("</script>"))).not.toContain("<");
+  });
+
+  it("leaves out a detail read that does not succeed", async () => {
+    // Mock reports answer 404 for a Conversation they do not have, as the
+    // API does for one that the viewer cannot read.
+    const app = createDashboardApp({
+      app: appContext,
+      agentName: "Junior",
+      allowedDomains: ["sentry.io"],
+      auth: auth({ user: { email: "person@sentry.io", emailVerified: true } }),
+      mockConversations: true,
+    });
+
+    const html = await (
+      await app.fetch(
+        new Request("http://localhost/conversations/local%3Ashell%3Amissing"),
+      )
+    ).text();
+
+    expect(embeddedConversationDetail(html)).toBeUndefined();
+    // The page reads the detail itself, and gets the same answer.
+    expect(html).toContain("window.__JUNIOR_DASHBOARD_EARLY_DETAIL__();");
   });
 
   it("escapes viewer text in the embedded core data", async () => {
@@ -144,13 +224,20 @@ describe("dashboard shell routes", () => {
   });
 
   it("renders the shell without core data when the viewer read fails", async () => {
-    resolveViewerUser.mockRejectedValueOnce(new Error("database unavailable"));
-    const app = dashboard(appContext, {
-      user: {
-        email: "person@sentry.io",
-        emailVerified: true,
-      },
+    // A pool of this test's own, ended, so the viewer read fails.
+    const sql = createPostgresJuniorSqlExecutor({
+      connectionString: appContext.config.sql.databaseUrl,
     });
+    await sql.close();
+    const app = dashboard(
+      { ...appContext, sql },
+      {
+        user: {
+          email: "person@sentry.io",
+          emailVerified: true,
+        },
+      },
+    );
 
     const response = await app.fetch(new Request("http://localhost/"));
 

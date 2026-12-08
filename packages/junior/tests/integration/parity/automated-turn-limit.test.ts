@@ -1,18 +1,16 @@
 // The automated-Turn limit: automated Turns in a row with no person Turn
 // hold the Conversation's Events, with one notice, until a person writes.
 import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  slackConversationId,
   type ConversationEvent,
   type Engine,
 } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000400";
-const CONVERSATION_ID = slackConversationId(THREAD_TS);
 const MAX_TURNS = 2;
 const NOTICE =
   `I paused automatic updates after ${MAX_TURNS} automated turns without a new message from you. ` +
@@ -29,8 +27,11 @@ async function reachLimit(engine: Engine) {
     limits: { maxConsecutiveAutomatedTurns: MAX_TURNS },
   });
   const timerFires = async (intent: string) => {
-    await fixture.timerFires({ conversationId: CONVERSATION_ID, intent });
-    await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+    await fixture.timerFires({
+      conversationId: fixture.conversationId(THREAD_TS),
+      intent,
+    });
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     await fixture.drain();
   };
   fixture.model.reply("Watching the deploy.");
@@ -60,7 +61,7 @@ describe.each(ENGINES)(
           NOTICE,
         ]);
         expect(
-          limitNotices(await fixture.events(CONVERSATION_ID)),
+          limitNotices(await fixture.events(fixture.conversationId(THREAD_TS))),
         ).toHaveLength(1);
       });
 
@@ -77,8 +78,11 @@ describe.each(ENGINES)(
           "Finished.",
         );
         for (const intent of ["Check the deploy.", "Check it again."]) {
-          await fixture.timerFires({ conversationId: CONVERSATION_ID, intent });
-          await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+          await fixture.timerFires({
+            conversationId: fixture.conversationId(THREAD_TS),
+            intent,
+          });
+          await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
           await fixture.drain();
         }
 
@@ -109,6 +113,33 @@ describe.each(ENGINES)(
           "It finished an hour ago.",
           "No change.",
         ]);
+      });
+    });
+
+    // Intended difference: core keeps held input as Conversation notes, each
+    // cut at the note limit, as getsentry/junior#4554 does for main. Main
+    // gives the next Turn all of it as Turn input.
+    describe("turn-lifecycle:held-input-bounded-as-notes", () => {
+      it("gives the next Turn a held Event in full on main, and as a note cut at its limit on core", async () => {
+        const { fixture, timerFires } = await reachLimit(engine);
+        await timerFires(`Check the rollout. ${"step ".repeat(120)}LAST-STEP`);
+
+        fixture.model.reply("It rolled out.");
+        await fixture.mention({
+          text: "how did it go?",
+          ts: "1712345.000500",
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const prompt = messageTexts(fixture.model.agentPrompts()[3]!).join(
+          "\n",
+        );
+        expect(prompt).toContain("Check the rollout.");
+        expect(prompt.includes("LAST-STEP")).toBe(engine === "main");
+        expect(prompt.includes("Automatic updates were paused")).toBe(
+          engine === "core",
+        );
       });
     });
   },

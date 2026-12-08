@@ -2,7 +2,7 @@ import {
   isRetryableAssistantError,
   type AssistantMessage,
 } from "@earendil-works/pi-ai";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   createProviderError,
   isProviderRefusal,

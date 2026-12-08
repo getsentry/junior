@@ -3,11 +3,11 @@ import type { User } from "@sentry/junior-plugin-api";
 import {
   searchAutomationsForViewer,
   type AutomationSearchMatch,
-} from "@/chat/automations/search";
+} from "@/automations/search";
 import {
   searchInboxItemsForUser,
   type InboxItemSearchMatch,
-} from "@/chat/inbox-items/search";
+} from "@/inbox/search";
 import {
   searchPublicMemories,
   type MemorySearchMatch,

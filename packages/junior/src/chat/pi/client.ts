@@ -44,6 +44,7 @@ import type { ModelStream } from "@/chat/pi/model-streams";
 import type * as z from "zod";
 import type { ZodTypeAny } from "zod";
 import {
+  languageModelPiUsage,
   objectCompletionAttributes,
   structuredOutputErrorCause,
   structuredOutputTokenLimit,
@@ -139,12 +140,15 @@ function extractText(message: {
 
 /** Execute a direct chat completion inside a dedicated `gen_ai.chat` span. */
 export async function completeText(params: {
+  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
+  gatewayApiKey: string | undefined;
   modelId: string;
   system?: string | undefined;
   messages: Message[];
   /** Tool definitions to send. They are part of the cached prompt prefix. */
   tools?: Tool[];
-  messageAttributeMode?: "content" | "metadata";
+  /** `metadata` drops content even in a public Conversation. */
+  messageAttributeMode?: "metadata";
   cacheRetention?: CacheRetention;
   thinkingLevel?: ThinkingLevel;
   maxTokens?: number;
@@ -159,14 +163,14 @@ export async function completeText(params: {
   ) => Pick<ReturnType<ModelStream>, "result">;
 }) {
   const model = resolveGatewayModel(params.modelId);
-  const credential = await resolveGatewayCredential();
+  const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const apiKey = credential.token;
   const authMode = credential.mode;
   const effectivePrivacy = getCurrentConversationPrivacy() ?? "private";
-  const messageAttributeMode =
-    params.messageAttributeMode ??
-    (effectivePrivacy === "public" ? "content" : "metadata");
-  const recordContent = messageAttributeMode === "content";
+  // Only a public Conversation records content. A caller can narrow this,
+  // never widen it.
+  const recordContent =
+    effectivePrivacy === "public" && params.messageAttributeMode !== "metadata";
   const baseAttributes = {
     "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
     "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
@@ -303,36 +307,21 @@ function objectCompletionCost(
   modelId: string,
   usage: LanguageModelUsage,
 ): number | undefined {
-  const cacheRead = usage.inputTokenDetails.cacheReadTokens;
-  const cacheWrite = usage.inputTokenDetails.cacheWriteTokens;
-  const input =
-    usage.inputTokenDetails.noCacheTokens ??
-    (usage.inputTokens === undefined
-      ? undefined
-      : Math.max(0, usage.inputTokens - (cacheRead ?? 0) - (cacheWrite ?? 0)));
-  if (
-    input === undefined &&
-    usage.outputTokens === undefined &&
-    cacheRead === undefined &&
-    cacheWrite === undefined
-  ) {
+  const counts = languageModelPiUsage(usage);
+  const { input = 0, output = 0, cacheRead = 0, cacheWrite = 0 } = counts;
+  if (Object.keys(counts).length === 0) {
     return undefined;
   }
 
   return calculateCost(resolveGatewayModel(modelId), {
-    input: input ?? 0,
-    output: usage.outputTokens ?? 0,
-    cacheRead: cacheRead ?? 0,
-    cacheWrite: cacheWrite ?? 0,
-    ...(usage.outputTokenDetails.reasoningTokens !== undefined
-      ? { reasoning: usage.outputTokenDetails.reasoningTokens }
+    input,
+    output,
+    cacheRead,
+    cacheWrite,
+    ...(counts.reasoning !== undefined
+      ? { reasoning: counts.reasoning }
       : undefined),
-    totalTokens:
-      usage.totalTokens ??
-      (input ?? 0) +
-        (usage.outputTokens ?? 0) +
-        (cacheRead ?? 0) +
-        (cacheWrite ?? 0),
+    totalTokens: usage.totalTokens ?? input + output + cacheRead + cacheWrite,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
   }).total;
 }
@@ -356,6 +345,8 @@ function bestEffortObjectCompletionCost(
 
 /** Execute a schema-constrained completion using the AI SDK structured output path. */
 export async function completeObject<TSchema extends ZodTypeAny>(params: {
+  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
+  gatewayApiKey: string | undefined;
   modelId: string;
   schema: TSchema;
   system?: string;
@@ -372,9 +363,10 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
     params.maxTokens,
     findGatewayModel(params.modelId)?.maxTokens,
   );
-  const credential = await resolveGatewayCredential();
+  const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
   let result: GenerateObjectResult<unknown>;
+  let costUsd: number | undefined;
   try {
     result = await withSpan(
       `${GEN_AI_OPERATION_CHAT} ${params.modelId}`,
@@ -400,9 +392,11 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
           }
           throw error;
         });
-        setSpanAttributes(
-          objectCompletionAttributes(result.finishReason, result.usage),
-        );
+        costUsd = bestEffortObjectCompletionCost(params.modelId, result.usage);
+        setSpanAttributes({
+          ...objectCompletionAttributes(result.finishReason, result.usage),
+          "app.cost.total_usd": costUsd,
+        });
         return result;
       },
       {
@@ -425,7 +419,6 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
     }
     throw createProviderError(error, { modelId: params.modelId });
   }
-  const costUsd = bestEffortObjectCompletionCost(params.modelId, result.usage);
   return {
     object: result.object as z.infer<TSchema>,
     ...(costUsd !== undefined ? { costUsd } : undefined),
@@ -436,6 +429,8 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
 export async function completeDecision<
   const TQuestions extends Record<string, Experimental_DecisionQuestion>,
 >(params: {
+  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
+  gatewayApiKey: string | undefined;
   modelId: string;
   state: Experimental_DecisionState;
   questions: TQuestions;
@@ -446,8 +441,10 @@ export async function completeDecision<
   answers: Experimental_DecisionResult<TQuestions>["answers"];
   costUsd?: number;
 }> {
-  const credential = await resolveGatewayCredential();
+  const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
+  const privacy = getCurrentConversationPrivacy() ?? "private";
+  const content = privacy === "public";
   try {
     const result = await withSpan(
       `${GEN_AI_OPERATION_DECIDE} ${params.modelId}`,
@@ -466,11 +463,21 @@ export async function completeDecision<
           params.modelId,
           result.usage.inputTokens,
         );
-        setSpanAttributes(
-          extractGenAiUsageAttributes(result.usage, {
+        setSpanAttributes({
+          ...extractGenAiUsageAttributes(result.usage, {
             cost: { input: costUsd, total: costUsd },
           }),
-        );
+          "gen_ai.output.messages": content
+            ? serializeGenAiAttribute([
+                {
+                  role: "assistant",
+                  parts: [
+                    { type: "text", content: JSON.stringify(result.answers) },
+                  ],
+                },
+              ])
+            : undefined,
+        });
         return { answers: result.answers, costUsd };
       },
       {
@@ -480,6 +487,20 @@ export async function completeDecision<
         "gen_ai.prompt.name": params.promptName,
         "server.address": GEN_AI_SERVER_ADDRESS,
         "gen_ai.provider.auth_mode": credential.mode,
+        "app.conversation.privacy": privacy,
+        "gen_ai.input.messages": content
+          ? serializeGenAiAttribute([
+              {
+                role: "user",
+                parts: [{ type: "text", content: params.state }],
+              },
+            ])
+          : undefined,
+        "gen_ai.system_instructions": content
+          ? serializeGenAiAttribute([
+              { type: "text", content: JSON.stringify(params.questions) },
+            ])
+          : undefined,
       },
     );
     return {
@@ -511,6 +532,8 @@ function embeddingProviderOptions(
 
 /** Generate text embeddings through the host-owned AI Gateway provider. */
 export async function embedTexts(params: {
+  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
+  gatewayApiKey: string | undefined;
   inputType?: "document" | "query";
   modelId: string;
   texts: string[];
@@ -527,7 +550,7 @@ export async function embedTexts(params: {
   if (texts.length === 0 || texts.some((text) => text.length === 0)) {
     throw new Error("Embedding text is required.");
   }
-  const credential = await resolveGatewayCredential();
+  const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
   const providerOptions = embeddingProviderOptions(
     params.modelId,
@@ -620,6 +643,8 @@ export function gatewayCostUsd(providerMetadata: unknown): number | undefined {
 
 /** Score documents against one query through the host-owned AI Gateway provider. */
 export async function rerankTexts(params: {
+  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
+  gatewayApiKey: string | undefined;
   documents: string[];
   modelId: string;
   query: string;
@@ -629,7 +654,7 @@ export async function rerankTexts(params: {
   if (!query || params.documents.length === 0) {
     throw new Error("Reranking query and documents are required.");
   }
-  const credential = await resolveGatewayCredential();
+  const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
   try {
     return await withSpan(
@@ -698,6 +723,8 @@ const WEB_SEARCH_TOOL_NAME = "parallelSearch";
 
 /** Run one AI Gateway parallel search inside a `gen_ai.chat` span. */
 export async function searchWeb(params: {
+  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
+  gatewayApiKey: string | undefined;
   modelId: string;
   query: string;
   maxResults: number;
@@ -707,7 +734,7 @@ export async function searchWeb(params: {
   // Use Junior's shared resolver so OIDC wins over a leftover team API key.
   // createGatewayProvider() alone prefers AI_GATEWAY_API_KEY and would keep
   // project attribution as unknown while the key remains set.
-  const credential = await resolveGatewayCredential();
+  const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
   return await withSpan(
     `${GEN_AI_OPERATION_CHAT} ${params.modelId}`,
@@ -729,7 +756,7 @@ export async function searchWeb(params: {
       const costUsd = gatewayCostUsd(response.providerMetadata);
       setSpanAttributes({
         "gen_ai.response.finish_reasons": [response.finishReason],
-        ...extractGenAiUsageAttributes(response.usage, {
+        ...extractGenAiUsageAttributes(languageModelPiUsage(response.usage), {
           cost: { total: costUsd },
         }),
       });
@@ -753,13 +780,15 @@ export async function searchWeb(params: {
 
 /** Generate or edit images with an AI Gateway image model. */
 export async function generateImages(params: {
+  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
+  gatewayApiKey: string | undefined;
   modelId: string;
   /** Input images make this an edit of those images. */
   prompt: string | { text: string; images: Buffer[] };
   fetch?: typeof fetch | undefined;
 }): Promise<{ costUsd?: number; images: GeneratedFile[] }> {
   const provider = createGatewayProvider({
-    apiKey: await getGatewayApiKey(),
+    apiKey: await getGatewayApiKey(params.gatewayApiKey),
     ...(params.fetch ? { fetch: params.fetch } : undefined),
   });
   try {

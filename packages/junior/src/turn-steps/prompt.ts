@@ -10,11 +10,17 @@ import {
   resolveConversationPrivacy,
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
-import { isPersonSource } from "@/chat/conversations/kind-behavior";
+import {
+  isPersonSource,
+  steeredInputNamesAuthor,
+} from "@/conversations/kind-behavior";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
-import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
+import { readAgentConfig } from "@/conversations/agent-config";
+import { resolveRootVisibility } from "@/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
+import { renderEventTaskBatch } from "@/chat/events/notification";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
+import { readSystemPromptFiles, type SystemPromptFiles } from "@/chat/prompt";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { EngineContext } from "@/core/engine-context";
@@ -23,14 +29,17 @@ import {
   definePromptLayout,
   fragment,
   inputs,
+  type InputBatch,
   type InputPrompt,
   type PromptLayout,
 } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
+import { agentsInstructionsFragment } from "./agents-instructions";
 import { capabilitySectionsFragment } from "./capability-sections";
-import { inputFilesLoader, type InputFiles } from "./input-files";
+import { loadForkPromptLocation } from "@/conversations/fork-prompt";
+import { stepInputsLoader, type StepInputs } from "./input-files";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import {
   findTurnRequesterSource,
@@ -46,8 +55,12 @@ import { inputSource } from "./input-source";
 // Main's rendering of each Source's input: a person's text goes in
 // `<current-instruction>` with its author, and other input, such as an
 // Event's or an Automation's, stays as ingress rendered it. Main's local CLI
-// names no author.
-function inputText(payload: TurnInputPayload, source: Source): string {
+// names no author, and main's Slack steering names no author name.
+function inputText(
+  payload: TurnInputPayload,
+  source: Source,
+  steered: boolean,
+): string {
   const { text, actor, parentMessage } = payload;
   if (parentMessage) {
     return parentTaskText({
@@ -62,33 +75,117 @@ function inputText(payload: TurnInputPayload, source: Source): string {
   if (!isPersonSource(source)) {
     return renderCurrentInstruction(text);
   }
-  return renderCurrentInstruction(
-    text,
-    instructionActorFor(
-      actor,
-      source.kind === "slack" ? source.messageTs : undefined,
-    ),
+  const author = instructionActorFor(
+    actor,
+    source.kind === "slack" ? source.messageTs : undefined,
+  );
+  if (author && steered && !steeredInputNamesAuthor(source.kind)) {
+    const { authorName: _name, ...bare } = author;
+    return renderCurrentInstruction(text, bare);
+  }
+  return renderCurrentInstruction(text, author);
+}
+
+function promptText(input: UnreadInput, steered: boolean): string {
+  const payload = turnInputPayloadSchema.parse(input.payload);
+  return (
+    payload.runtimeInput?.text ??
+    inputText(payload, inputSource(input.source), steered)
   );
 }
 
+function promptProvenance(input: UnreadInput) {
+  return inputProvenance({
+    payload: turnInputPayloadSchema.parse(input.payload),
+    source: inputSource(input.source),
+  });
+}
+
 // Main's prompt parts of an input's files follow its text.
-function formatInput(input: UnreadInput, files: InputFiles): InputPrompt {
-  const payload = turnInputPayloadSchema.parse(input.payload);
-  const source = inputSource(input.source);
+function formatInput(
+  input: UnreadInput,
+  { files, steered }: StepInputs,
+): InputPrompt {
   return {
     message: {
       role: "user",
       content: [
-        {
-          type: "text",
-          text: payload.runtimeInput?.text ?? inputText(payload, source),
-        },
+        { type: "text", text: promptText(input, steered) },
         ...(files.get(input.inputId) ?? []),
       ],
     },
-    provenance: inputProvenance({ payload, source }),
+    provenance: promptProvenance(input),
   };
 }
+
+const isEventTask = (input: UnreadInput) =>
+  Boolean(turnInputPayloadSchema.parse(input.payload).eventTask);
+
+// Main's one `<task>` for two or more Watch Events of a Turn.
+function eventTaskText(events: readonly UnreadInput[]): string {
+  return renderEventTaskBatch(
+    events.map((input) => {
+      const { eventTask } = turnInputPayloadSchema.parse(input.payload);
+      const source = inputSource(input.source);
+      if (!eventTask || source.kind !== "event") {
+        throw new Error(`Input ${input.inputId} is not a Watch Event`);
+      }
+      return {
+        watchId: eventTask.watchId,
+        facts: eventTask.facts,
+        eventType: source.eventType,
+        source: source.namespace,
+      };
+    }),
+  );
+}
+
+// Main's batch that starts a Turn, such as a parent's messages, a child's
+// message and result, or one person's web messages, is one user message:
+// one text part per input, then their files. Two or more Watch Events are
+// one `<task>` part first. Main steers each Slack message and each input of
+// a running Turn in as its own message, and a batch has one Actor.
+const inputBatch: InputBatch<StepInputs> = {
+  group: (all, { steered }) => {
+    const groups = new Map<string, UnreadInput[]>();
+    for (const input of all) {
+      const alone =
+        inputSource(input.source).kind === "slack" ||
+        (steered && !isEventTask(input));
+      const key = alone
+        ? input.inputId
+        : steered
+          ? "events"
+          : JSON.stringify(promptProvenance(input));
+      groups.set(key, [...(groups.get(key) ?? []), input]);
+    }
+    return [...groups.values()];
+  },
+  format: (group, { files, steered }) => {
+    const [first] = group;
+    if (!first) throw new Error("An input batch has no input");
+    const events = group.filter(isEventTask);
+    const texts =
+      events.length < 2
+        ? group.map((input) => promptText(input, steered))
+        : [
+            eventTaskText(events),
+            ...group
+              .filter((input) => !events.includes(input))
+              .map((input) => promptText(input, steered)),
+          ];
+    return {
+      message: {
+        role: "user",
+        content: [
+          ...texts.map((text) => ({ type: "text" as const, text })),
+          ...group.flatMap((input) => files.get(input.inputId) ?? []),
+        ],
+      },
+      provenance: promptProvenance(first),
+    };
+  },
+};
 
 // A cleared sign-in gets main's note that the authorization completed. Any
 // other reason gets a neutral note.
@@ -124,6 +221,7 @@ async function platformPromptLayout(
   platform: Platform,
   mode: PromptMode,
   botName: string,
+  files: SystemPromptFiles | undefined,
 ): Promise<PromptLayout> {
   return definePromptLayout({
     systemPrompt: [
@@ -134,6 +232,7 @@ async function platformPromptLayout(
           platform,
           mode,
           botName,
+          files,
         ),
       },
     ],
@@ -143,9 +242,14 @@ async function platformPromptLayout(
       capabilitySectionsFragment(deps.app),
       resumeNote,
       turnContextFragment(deps),
+      agentsInstructionsFragment(deps.app),
       // Main shows thread context only in a Slack thread.
       ...(platform === "slack" ? [threadContextFragment(deps, botName)] : []),
-      inputs({ loader: inputFilesLoader(deps), format: formatInput }),
+      inputs({
+        loader: stepInputsLoader(deps),
+        format: formatInput,
+        batch: inputBatch,
+      }),
     ],
   });
 }
@@ -154,9 +258,10 @@ async function platformPromptLayouts(
   deps: TurnContextDeps,
   platform: Platform,
   botName: string,
+  files: SystemPromptFiles | undefined,
 ): Promise<Record<PromptMode, PromptLayout>> {
   const layout = (mode: PromptMode) =>
-    platformPromptLayout(deps, platform, mode, botName);
+    platformPromptLayout(deps, platform, mode, botName, files);
   return {
     conversation: await layout("conversation"),
     thread: await layout("thread"),
@@ -176,9 +281,13 @@ export async function buildTurnPromptLayouts(
   deps: TurnContextDeps,
   botName: string,
 ): Promise<TurnPromptLayouts> {
+  // With no build, every layout reads the same files, so they are read once.
+  const files = deps.app.builtSystemPrompts
+    ? undefined
+    : readSystemPromptFiles(deps.app.paths.home);
   const [slack, local] = await Promise.all([
-    platformPromptLayouts(deps, "slack", botName),
-    platformPromptLayouts(deps, "local", botName),
+    platformPromptLayouts(deps, "slack", botName, files),
+    platformPromptLayouts(deps, "local", botName, files),
   ]);
   return { slack, local };
 }
@@ -200,12 +309,20 @@ export function turnPromptLayout(
       { source },
     );
     const mode = behavior.promptMode;
-    return layouts[turnPromptPlatform(location, mode)][mode];
+    const forkLocation = await loadForkPromptLocation(
+      executor,
+      turn.conversationId,
+      mode,
+    );
+    return layouts[forkLocation ? "slack" : turnPromptPlatform(location, mode)][
+      mode
+    ];
   };
 }
 
 /**
- * Gives the model settings of a claimed Turn: `bot`'s model, recording
+ * Gives the model settings of a claimed Turn: `bot`'s model, the child
+ * agent's own reasoning level when it has one, recording
  * content only for a public Conversation. It reads `bot` at each step, so a
  * later change applies.
  */
@@ -215,9 +332,14 @@ export function turnModelSettings({
 }: Pick<EngineContext, "executor"> & { bot: BotConfig }) {
   return async (turn: ClaimedTurn): Promise<ModelSettings> => ({
     id: bot.modelId,
-    reasoning: bot.reasoningLevel,
+    // As main (child-agents/parent-message.ts childAgentTurnOptions), each
+    // Turn of a child agent keeps the reasoning level it started with.
+    reasoning:
+      (await readAgentConfig({ sql: executor }, turn.conversationId))
+        ?.reasoningLevel ?? bot.reasoningLevel,
     recordContent:
       (await conversationPrivacy(executor, turn.conversationId)) === "public",
+    refusalFallbackId: bot.refusalFallbackModelId ?? null,
   });
 }
 

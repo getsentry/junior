@@ -7,13 +7,13 @@ import { and, asc, eq, like } from "drizzle-orm";
 import { piMessageFromHistoryItem } from "@/core/history/items";
 import { agentHistoryFromRow } from "@/core/history/rows";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorConversationEvents } from "@/db/schema/conversation-events";
 
 type EventRow = typeof juniorConversationEvents.$inferSelect;
 
 // History from before the `noReply` tool ends some Turns with these markers,
 // and a model that reads it can copy one as its whole reply. Remove them when
-// no Conversation has main-era history left.
+// no Conversation has such history left.
 const LEGACY_NO_REPLY_MARKERS: readonly string[] = [
   "[[NO_REPLY]]",
   "[[QUIET]]",
@@ -91,6 +91,44 @@ export function assistantReplyText(
 /** The key prefix of the message events that a Turn's steps wrote. */
 export function turnEventKeyPrefix(turnId: string): string {
   return `step:${turnId}:`;
+}
+
+/**
+ * The idempotency key of one message event of a step. It names the Turn and
+ * the step that wrote it, so Delivery finds a Turn's replies without reading
+ * the rest of the history.
+ */
+export function stepEventKey(
+  turnId: string,
+  stepSeq: number,
+  index: number,
+): string {
+  return `${turnEventKeyPrefix(turnId)}${stepSeq}:${index}`;
+}
+
+/**
+ * The idempotency key of one new message that a step's prompt added from a
+ * message fragment. It is not a step event key, so Delivery does not read it.
+ */
+export function promptEventKey(
+  turnId: string,
+  stepSeq: number,
+  part: string,
+): string {
+  return `prompt:${turnId}:${stepSeq}:${part}`;
+}
+
+/**
+ * The idempotency key of one host message that a step adds after its model
+ * reply or tool batch. It is not a step event key, so Delivery does not read
+ * it.
+ */
+export function afterReplyEventKey(
+  turnId: string,
+  stepSeq: number,
+  index: number,
+): string {
+  return `after:${turnId}:${stepSeq}:${index}`;
 }
 
 /** The text that a message event delivers, or undefined when it is no reply. */

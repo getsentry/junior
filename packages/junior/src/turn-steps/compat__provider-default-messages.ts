@@ -1,0 +1,71 @@
+// Compat: exists only so main's readers keep working; delete it once they
+// read `junior_turns`. The thread's Messages are main's transcript, and the
+// thread-context block reads them. A provider default that ingress answers
+// starts no Turn, so its request and answer are only there.
+import type { Message } from "chat";
+import type { AppContext } from "@/app/context-types";
+import { appendConversationMessages } from "@/conversations/messages";
+import { toConversationMessage } from "@/chat/runtime/conversation-message";
+import {
+  normalizeConversationText,
+  upsertConversationMessage,
+} from "@/chat/services/conversation-memory";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
+import {
+  buildDeterministicAssistantMessageId,
+  buildDeterministicTurnId,
+} from "@/chat/state/turn-id";
+
+/** Whether the Conversation's Messages hold the message as handled. */
+export async function compat__isMessageHandled(
+  app: Pick<AppContext, "stores">,
+  conversationId: string,
+  messageId: string,
+): Promise<boolean> {
+  return (
+    (await app.stores.events.loadByIdempotencyKey(
+      conversationId,
+      `message:${messageId}:handled`,
+    )) !== undefined
+  );
+}
+
+/**
+ * Saves the request as a handled Message and the answer after it, with the
+ * ids that main's Slack Turn gives them.
+ */
+export async function compat__saveProviderDefaultAnswer(
+  app: Pick<AppContext, "config" | "stores">,
+  args: {
+    conversationId: string;
+    request: Message;
+    explicitMention: boolean;
+    requestText: string;
+    answerText: string;
+  },
+): Promise<void> {
+  const conversation = coerceThreadConversationState(undefined);
+  const request = toConversationMessage({
+    entry: args.request,
+    explicitMention: args.explicitMention,
+    text: args.requestText,
+  });
+  upsertConversationMessage(conversation, {
+    ...request,
+    meta: { ...request.meta, replied: true },
+  });
+  upsertConversationMessage(conversation, {
+    id: buildDeterministicAssistantMessageId(
+      buildDeterministicTurnId(args.request.id),
+    ),
+    role: "assistant",
+    text: normalizeConversationText(args.answerText),
+    createdAtMs: Date.now(),
+    author: { userName: app.config.bot.userName, isBot: true },
+    meta: { replied: true, source: "slack" },
+  });
+  await appendConversationMessages(app.stores.events, {
+    conversation,
+    conversationId: args.conversationId,
+  });
+}

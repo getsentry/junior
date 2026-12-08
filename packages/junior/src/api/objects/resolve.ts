@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { createHash } from "node:crypto";
 import {
   CACHE_LOAD_TIMEOUT_MS,
@@ -20,7 +20,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { getDashboardLinkFilter } from "@/chat/dashboard-link";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { webActorFromUser } from "@/chat/conversations/web-input";
+import { webActorFromUser } from "@/conversations/web-input";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { imagePath } from "@/chat/images/ids";
 import { logException } from "@/chat/logging";

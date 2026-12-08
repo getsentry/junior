@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ConversationDetailReport } from "@sentry/junior/api/schema";
-import { renameConversationResponseSchema } from "@sentry/junior/api/schema";
+import { updateConversationResponseSchema } from "@sentry/junior/api/schema";
 
 import { patch } from "../http";
 import { withoutVersion } from "../revalidation";
@@ -43,8 +43,8 @@ export function useRenameConversation(
   return useMutation({
     mutationFn: (title: string) =>
       patch(
-        renameConversationResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/title`,
+        updateConversationResponseSchema,
+        `/api/conversations/${encodeURIComponent(conversationId)}`,
         { title },
       ),
     onMutate: async (title) => {
@@ -68,7 +68,7 @@ export function useRenameConversation(
     },
     // The answer's title is in every feed, so no feed refetches. The
     // versions poll refreshes the feeds if another change moved them.
-    onSuccess: (result) => setTitle(result.title),
+    onSuccess: (result, title) => setTitle(result.title ?? title),
     onSettled: () =>
       queryClient.invalidateQueries({
         exact: true,

@@ -12,7 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
@@ -29,10 +29,13 @@ import {
 } from "@/turn-steps/consumer";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnGroupKey } from "@/turn-steps/group-key";
+import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
   fullName: "Local CLI",
@@ -124,6 +127,8 @@ export async function runCoreEnginePrompt(
   args: {
     conversationId: string;
     message: string;
+    /** Where the CLI reads Sandbox egress signals, as main's CLI does. */
+    sandboxEgressSignals: SandboxEgressSignalTransport;
   },
 ): Promise<CoreEngineResult> {
   const { config } = app;
@@ -138,19 +143,37 @@ export async function runCoreEnginePrompt(
   const turnWakeCallback = engineCtx.queue.createCallback(
     await turnWakeConsumer(engineCtx, {
       app,
-      client: createGatewayModelClient(app),
+      client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: config.bot,
-      tools: createTurnTools({ executor: engineCtx.executor, app }, config.bot),
+      delivery: NO_DELIVERY,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+      tools: createTurnTools(
+        {
+          executor: engineCtx.executor,
+          app,
+          compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+          sandboxEgressSignals: args.sandboxEgressSignals,
+        },
+        config.bot,
+      ),
     }),
   );
   // The server stops its pushes when it closes, so the CLI waits until the
-  // Turn-ended consumer has handled the end, such as its end event.
+  // Turn-ended consumers have handled the end, such as its end event. The
+  // work after the Turn reads that event, so it runs after them.
   let endHandled = false;
-  const turnEnds = turnEndedConsumer(engineCtx, NO_DELIVERY, app);
+  const turnEnds = turnEndedConsumer(
+    engineCtx,
+    NO_DELIVERY,
+    app,
+    createVercelConversationWorkQueue(app),
+  );
+  const turnEndTasks = turnEndTasksConsumer(app, engineCtx);
   const turnEndedCallback = engineCtx.queue.createCallback({
-    ...turnEnds,
+    ...turnEndTasks,
     handler: async (payload, metadata) => {
       await turnEnds.handler(payload, metadata);
+      await turnEndTasks.handler(payload, metadata);
       endHandled = true;
     },
   });
@@ -158,7 +181,7 @@ export async function runCoreEnginePrompt(
     consumers: [
       {
         consumerGroup: "local",
-        topic: TURN_WAKE_TOPIC,
+        topic: engineCtx.queue.wakeTopic,
         url: TURN_WAKE_CALLBACK_URL,
       },
       {

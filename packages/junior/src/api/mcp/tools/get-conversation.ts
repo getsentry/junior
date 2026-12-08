@@ -4,9 +4,9 @@ import * as z from "zod";
 import {
   decodeConversationCursor,
   encodeConversationCursor,
-} from "@/api/conversations/cursor";
-import { readConversationDetail } from "@/api/conversations/detail";
-import { readConversationEventPageAfter } from "@/api/conversations/event-page";
+} from "@/conversations/cursor";
+import { readConversationDetail } from "@/conversations/detail";
+import { readConversationEventPageAfter } from "@/conversations/event-page";
 import {
   mcpConversation,
   mcpConversationIdSchema,

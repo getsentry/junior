@@ -3,7 +3,7 @@
  * counts the request, and message sizes where it does not.
  */
 import { calculateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { hasCompactedConversationContext } from "@/chat/services/context-compaction-marker";
 import { estimateMessagesTokens } from "@/chat/services/token-estimate";
 

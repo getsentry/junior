@@ -420,6 +420,18 @@ function argumentIssue(field, value) {
       ? undefined
       : `Invalid option: expected one of ${quoteOptions(field.enum)}`;
   }
+  if (field.type === "array") {
+    if (!Array.isArray(value)) {
+      return `Invalid input: expected array, received ${typeName(value)}`;
+    }
+    if (field.min !== undefined && value.length < field.min) {
+      return `Too small: expected array to have >=${field.min} items`;
+    }
+    if (field.max !== undefined && value.length > field.max) {
+      return `Too big: expected array to have <=${field.max} items`;
+    }
+    return undefined;
+  }
   const expected = field.type === "integer" ? "number" : field.type;
   if (typeof value !== expected) {
     return `Invalid input: expected ${expected}, received ${typeName(value)}`;
@@ -482,12 +494,14 @@ function inputJsonSchema(fields) {
   for (const [name, field] of Object.entries(fields)) {
     const property = { type: field.enum ? "string" : field.type };
     if (field.enum) property.enum = field.enum;
+    const bound = { array: "Items", string: "Length" }[field.type];
     if (field.min !== undefined) {
-      property[field.type === "string" ? "minLength" : "minimum"] = field.min;
+      property[bound ? `min${bound}` : "minimum"] = field.min;
     }
     if (field.max !== undefined) {
-      property[field.type === "string" ? "maxLength" : "maximum"] = field.max;
+      property[bound ? `max${bound}` : "maximum"] = field.max;
     }
+    if (field.items) property.items = field.items;
     if (field.datetime) property.format = "date-time";
     if (field.pattern) property.pattern = field.pattern.source;
     if (field.default !== undefined) property.default = field.default;

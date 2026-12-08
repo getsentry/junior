@@ -29,6 +29,7 @@ import {
   stepWith,
   waitTool,
   type TurnEngine,
+  MOVE_EVERY_INPUT,
 } from "../fixtures/turn-engine";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -193,8 +194,8 @@ describe("the end report of a core Turn", () => {
   it("reports a Turn whose attempts are used up", async () => {
     const failure = new Error("The model settings could not be read");
     const modelSettings = () => Promise.reject(failure);
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-      await expect(engine.advance({ modelSettings })).rejects.toBe(failure);
+    for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt += 1) {
+      await engine.advance({ modelSettings });
     }
     expect(engine.turnEnds).toEqual([]);
 
@@ -206,7 +207,7 @@ describe("the end report of a core Turn", () => {
   it("reports a Turn that a stop cancels before it ran, with no start", async () => {
     await engine.addTestInput("How many Turns?");
 
-    await stopTurns(engine.engineCtx, CONVERSATION_ID);
+    await stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
 
     expect(engine.turnEnds).toEqual([
       expect.objectContaining({

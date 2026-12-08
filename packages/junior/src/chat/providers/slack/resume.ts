@@ -7,9 +7,8 @@
  * consistent.
  */
 import type { AppContext } from "@/app/context-types";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
 import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
-import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { configValueSchema } from "@/chat/configuration/types";
 import type {
   ConfigValue,
@@ -21,11 +20,14 @@ import {
   type AgentRun,
 } from "@/chat/agent/types";
 import type { AgentRunResult } from "@/chat/services/turn-result";
-import { finishedRunReply, runDispatchOutcome } from "@/chat/automation-result";
+import {
+  finishedRunReply,
+  runDispatchOutcome,
+} from "@/automations/dispatch-result";
 import {
   deliversFinalText,
   postsRunNotices,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import { getAssistantReplyText } from "@/chat/services/assistant-reply";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { AgentRunError, type ExecuteTurn } from "@/chat/runtime/turn-execution";
@@ -46,8 +48,8 @@ import {
   getAgentTurnDiagnosticsAttributes,
   requireTurnFailureEventId,
 } from "@/chat/services/turn-failure-response";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
+import type { ConversationTurnFailureCode } from "@/conversations/history";
 import {
   recordTurnSummary,
   saveTurnCheckpoint,
@@ -74,8 +76,8 @@ import {
 } from "@/chat/runtime/turn";
 import { buildTurnErrorResponse } from "@/chat/services/turn-limit";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
-import { commitAcceptedReply } from "@/chat/conversations/projection";
+import { hydrateConversationMessages } from "@/conversations/messages";
+import { commitAcceptedReply } from "@/conversations/projection";
 import {
   getPersistedThreadState,
   persistThreadStateById,
@@ -228,24 +230,6 @@ type ResumeFailure = {
   resume: ResumeSlackTurnArgs;
 };
 
-async function handleResumeFailure(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  args: ResumeFailure,
-): Promise<void> {
-  try {
-    await failResumedTurn(app, args);
-  } finally {
-    // Index even when the failure notice or a state write throws.
-    await indexEndedTurnEvents(app, {
-      conversationId: args.resume.conversationId,
-      turnId: args.resume.turnId,
-    });
-  }
-}
-
 async function failResumedTurn(
   app: Pick<
     AppContext,
@@ -331,10 +315,6 @@ async function completeStoppedResume(
     conversationId: resume.conversationId,
     createdAtMs: Date.now(),
     outcome: "cancelled",
-    turnId: resume.turnId,
-  });
-  await indexEndedTurnEvents(resume.app, {
-    conversationId: resume.conversationId,
     turnId: resume.turnId,
   });
 }
@@ -796,7 +776,7 @@ async function resumeSlackTurnInContext(
           };
         } else {
           deferredFailureHandler = async () => {
-            await handleResumeFailure(args.app, {
+            await failResumedTurn(args.app, {
               error: new Error("Resumed Run ended suspended without onSuspend"),
               eventName: "slack.resume.turn.failed",
               failureCode: "agent_run_failed",
@@ -806,7 +786,7 @@ async function resumeSlackTurnInContext(
         }
       } else {
         deferredFailureHandler = async () => {
-          await handleResumeFailure(args.app, {
+          await failResumedTurn(args.app, {
             error: new Error(
               `Resumed Run ended ${outcome.status} without its required callback`,
             ),
@@ -834,11 +814,6 @@ async function resumeSlackTurnInContext(
           "plugin.session.completed_task_schedule.failed",
         );
       }
-    } else if (outcome.status === "completed") {
-      await indexEndedTurnEvents(args.app, {
-        conversationId: runArgs.conversationId,
-        turnId: runArgs.turnId,
-      });
     }
   } catch (error) {
     await status.clear();
@@ -870,7 +845,7 @@ async function resumeSlackTurnInContext(
       }
     } else {
       deferredFailureHandler = async () => {
-        await handleResumeFailure(args.app, {
+        await failResumedTurn(args.app, {
           error: runError,
           eventName: "slack.resume.turn.failed",
           failureCode,
@@ -898,10 +873,6 @@ async function resumeSlackTurnInContext(
       failureCode: "persistence_failed",
       ...(eventId ? { eventId } : undefined),
     });
-    await indexEndedTurnEvents(args.app, {
-      conversationId: runArgs.conversationId,
-      turnId: runArgs.turnId,
-    });
     throw postDeliveryCommitError;
   }
 
@@ -925,7 +896,7 @@ async function resumeSlackTurnInContext(
       }
       return true;
     } catch (pauseError) {
-      await handleResumeFailure(args.app, {
+      await failResumedTurn(args.app, {
         error: pauseError,
         eventName: "slack.resume.pause_handler.failed",
         failureCode: "persistence_failed",

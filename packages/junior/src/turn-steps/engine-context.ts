@@ -1,16 +1,24 @@
 import type { StateAdapter } from "chat";
 import type { AppContext } from "@/app/context-types";
 import { logException, logWarn } from "@/chat/logging";
-import type { EngineContext, EngineLogger } from "@/core/engine-context";
+import {
+  engineQueue,
+  type EngineContext,
+  type EngineLogger,
+  type RecordTurnEnd,
+} from "@/core/engine-context";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
 import {
   requestAfterTurnEnded,
   type TurnBackgroundCompactionDeps,
 } from "./background-compaction";
+import { recordAgentUpdate } from "./agent-update";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
 import { engineTracer } from "./tracer";
 import { turnEndTelemetry } from "./turn-end-telemetry";
+import { compat__engineLogRecords } from "./compat__engine-telemetry";
+import { compat__wakeTopic } from "./compat__wake-topic";
 
 /**
  * The engine context with the host's own state: main's state adapter, whose
@@ -24,15 +32,33 @@ export type HostEngineContext = EngineContext & {
 
 /** Writes core's log events with main's logger. */
 export const engineLogger: EngineLogger = {
-  warn: (event, attributes) => logWarn(event, attributes),
+  warn: (event, attributes) => {
+    for (const record of compat__engineLogRecords(event, attributes)) {
+      logWarn(record.event, record.attributes);
+    }
+  },
   exception: (error, event, attributes) => {
     logException(error, event, attributes);
   },
 };
 
+/**
+ * The host's facts of a core Turn that completed or failed, written in the
+ * commit that ends it: a child agent's update, with its outbox row bound for
+ * the parent, and the automated-Turn count with its hold.
+ */
+export function turnEndRecorder(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+): RecordTurnEnd {
+  return async ({ executor }, turn) => {
+    await recordAgentUpdate(app, { executor, state: app.state }, turn);
+    await countTowardAutomatedTurnLimit(app, { executor }, turn);
+  };
+}
+
 /** Builds the context that core's Turn engine runs with. */
 export function createEngineContext(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   {
     backgroundCompaction,
   }: {
@@ -43,10 +69,16 @@ export function createEngineContext(
     };
   } = {},
 ): HostEngineContext {
-  const telemetry = turnEndTelemetry({ executor: app.sql }, app.config.bot);
+  const telemetry = turnEndTelemetry(
+    { executor: app.sql, app },
+    app.config.bot,
+  );
   return {
     executor: app.sql,
-    queue: app.queue,
+    queue: engineQueue(
+      app.queue,
+      compat__wakeTopic(app.config.queue.conversationWorkTopic),
+    ),
     state: app.state,
     log: engineLogger,
     tracer: engineTracer,
@@ -57,9 +89,9 @@ export function createEngineContext(
     // then too. The queue sends the message again 30 s after that, and the
     // claim of that delivery finds the lease expired.
     leaseMs: app.config.functionMaxDurationSeconds * 1000,
+    recordTurnEnd: turnEndRecorder(app),
     reportTurnEnded: async (report) => {
       await telemetry(report);
-      await countTowardAutomatedTurnLimit(app, { executor: app.sql }, report);
       if (backgroundCompaction) {
         await requestAfterTurnEnded(
           { ...backgroundCompaction, bot: app.config.bot },

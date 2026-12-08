@@ -1,10 +1,11 @@
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context";
-import { createAutomationTool } from "@/chat/automations/tools/create";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
-import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
-import { automationToolContext } from "@/chat/automations/tool-access";
+import { createAutomationTool } from "@/automations/tools/create";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
+import { automationToolContext } from "@/automations/tool-access";
 import {
   context,
   createTask,
@@ -12,8 +13,8 @@ import {
   useGitHubEvents,
   teamId,
 } from "../fixtures/event-automations";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
-import { messageCardText } from "@/chat/conversations/cards";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
+import { messageCardText } from "@/conversations/cards";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { commitAssistantMessage } from "@/chat/task-execution/assistant-message";
 import { sendSlackReply } from "@/chat/slack/reply";
@@ -30,15 +31,15 @@ import {
   getDispatchStorageKey,
   markDispatchCompleted,
 } from "@/chat/agent-dispatch/store";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { automationRevision } from "@/chat/automations/revision";
-import { ingestEventAutomations } from "@/chat/event-automations/ingest";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { automationRevision } from "@/automations/revision";
+import { ingestEventAutomations } from "@/automations/events/ingest";
 import {
   getEventAutomation,
   saveEventAutomation,
   setEventAutomationStatus,
-} from "@/chat/event-automations/store";
-import { runScheduledAutomationHeartbeat } from "@/chat/scheduled-automations/heartbeat";
+} from "@/automations/events/store";
+import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbeat";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
@@ -309,11 +310,7 @@ describe("event automations", () => {
       title: "Answer the review",
     });
     await execute(
-      createDeleteAutomationTool(
-        appContext,
-        automationToolContext(context(appContext)),
-        buildEventCatalog(appContext),
-      ),
+      createAgentOperationTool(deleteAutomationOperation, context(appContext)),
       { automation_id: created.automation.id },
     );
     expect(await getInboxItem(db, item!.id)).toMatchObject({
@@ -667,11 +664,7 @@ describe("event automations", () => {
     ).rejects.toThrow(/"message\.posted" is not an event for this source/);
 
     const listed = (await execute(
-      createSearchAutomationsTool(
-        appContext,
-        automationToolContext(context(appContext)),
-        buildEventCatalog(appContext),
-      ),
+      createAgentOperationTool(searchAutomationsOperation, context(appContext)),
       {},
     )) as {
       automations: unknown[];
@@ -790,80 +783,5 @@ describe("event automations", () => {
     ).resolves.toEqual({ dispatched: 1 });
 
     expect(queue.sentRecords()).toHaveLength(2);
-  });
-
-  it("saves filters in the case of event data", async () => {
-    const created = (await execute(
-      createAutomationTool(
-        appContext,
-        automationToolContext(context(appContext)),
-        buildEventCatalog(appContext),
-      ),
-      {
-        instruction: "Address the requested changes.",
-        trigger: {
-          type: "event",
-          namespace: "github",
-          label: "GitHub PR getsentry/junior#1174",
-          events: ["pull_request.review.changes_requested"],
-          match: { repo: "GetSentry/Junior", pull_request: 1174 },
-        },
-      },
-      "mixed-case-filter",
-    )) as { automation: { id: string; trigger: { match: unknown } } };
-    expect(created.automation.trigger.match).toEqual({
-      repo: "getsentry/junior",
-      pull_request: 1174,
-    });
-
-    await expect(
-      ingestEventAutomations(
-        appContext,
-        {
-          eventKey: "github:mixed-case-match",
-          eventType: "pull_request.review.changes_requested",
-          occurredAtMs: Date.now(),
-          namespace: "github",
-          identifier: "getsentry/junior#1174",
-          trustedSummary: "A reviewer requested changes.",
-          data: { repo: "getsentry/junior", pullRequest: 1174 },
-        },
-        { queue, teamId },
-      ),
-    ).resolves.toEqual({ dispatched: 1 });
-  });
-
-  it("matches tasks only within the event's Slack workspace", async () => {
-    await createTask(appContext, "Handle this workspace's review feedback.");
-    await createTask(
-      appContext,
-      "Handle another workspace's review feedback.",
-      "other-workspace",
-      undefined,
-      context(appContext, "U999", "C999", "public", undefined, "TOTHER"),
-    );
-
-    await expect(
-      ingestEventAutomations(
-        appContext,
-        {
-          eventKey: "github:workspace-match",
-          eventType: "pull_request.review.changes_requested",
-          occurredAtMs: Date.now(),
-          namespace: "github",
-          identifier: "getsentry/junior#1174",
-          trustedSummary: "A reviewer requested changes.",
-          data: { repo: "getsentry/junior", pullRequest: 1174 },
-        },
-        { queue, teamId },
-      ),
-    ).resolves.toEqual({ dispatched: 1 });
-
-    const { conversationId } = queue.sentRecords()[0]!;
-    const dispatch = await getDispatchRecord(
-      appContext,
-      conversationId.replace(/^agent-dispatch:/, ""),
-    );
-    expect(dispatch?.destination).toMatchObject({ teamId });
   });
 });

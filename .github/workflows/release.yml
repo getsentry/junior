@@ -29,8 +29,6 @@ permissions:
   pull-requests: write
   checks: read
   statuses: read
-  # Craft writes AI changelog summaries with the workflow token.
-  copilot-requests: write
 
 jobs:
   release:
@@ -71,4 +69,3 @@ jobs:
         with:
           version: ${{ inputs.version || inputs.bump }}
           force: ${{ inputs.force }}
-          llm_api_key: ${{ github.token }}

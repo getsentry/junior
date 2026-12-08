@@ -21,7 +21,7 @@ import type {
   QueueConsumer,
   QueueProvider,
   QueueSendOptions,
-} from "@/chat/queue/provider";
+} from "@/queue/contract";
 
 // The consumer group of a consumer mounted with no group name.
 const DEFAULT_GROUP = "in_process";

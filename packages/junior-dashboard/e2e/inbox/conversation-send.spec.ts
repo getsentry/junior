@@ -10,6 +10,7 @@ import type { Route } from "@playwright/test";
 import { chooseTranscriptView } from "./conversationMenu";
 import { expect, test } from "../test";
 import {
+  openConversationInApp,
   routeConversationVersion,
   withRequestedMailbox,
   waitForOutlineRead,
@@ -42,13 +43,10 @@ test.describe("new UI", () => {
         .filter((upload) => upload.idempotencyKey === idempotencyKey)
         .map((upload) => upload.filename)
         .sort();
-    await page.route(
-      "**/api/conversations/attachment-uploads",
-      async (route) => {
-        uploadRequests.push(route.request().postDataJSON());
-        await route.fallback();
-      },
-    );
+    await page.route("**/api/attachment-uploads", async (route) => {
+      uploadRequests.push(route.request().postDataJSON());
+      await route.fallback();
+    });
     let releaseFirstContinue: (() => void) | undefined;
     const firstContinueHeld = new Promise<void>((resolve) => {
       releaseFirstContinue = resolve;
@@ -462,7 +460,7 @@ test.describe("new UI", () => {
     let historyHeld: Promise<void> | undefined;
     let failCancel = true;
     // Polls read the mailbox with the detail below. This route only cancels.
-    await page.route(`${path}/pending-messages`, async (route) => {
+    await page.route(`${path}/queued-messages`, async (route) => {
       if (failCancel) {
         await route.fulfill({
           status: 500,
@@ -568,9 +566,7 @@ test.describe("new UI", () => {
         characterData: true,
       });
     });
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-    );
+    await openConversationInApp(page, dashboard.baseURL, conversationId);
     const composer = page.getByLabel("Continue this conversation");
     const pending = page.getByLabel("Pending messages");
     const transcript = page.getByLabel("Conversation transcript");

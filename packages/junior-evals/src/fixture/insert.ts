@@ -13,27 +13,27 @@ import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { createSlackDestination } from "@/chat/destination";
-import { createEventAutomation } from "@/chat/event-automations/store";
+import { createEventAutomation } from "@/automations/events/store";
 import { createWatch } from "@/chat/events/store";
 import {
   gitHubPullRequestCreateWatch,
   gitHubPullRequestSubscription,
 } from "../../../junior-github/src/events/pull-request";
-import type { AutomationTask } from "@/chat/automations/task";
-import type { EventAutomation } from "@/chat/event-automations/types";
+import type { AutomationTask } from "@/automations/task";
+import type { EventAutomation } from "@/automations/events/types";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { createPluginEmbedder } from "@/chat/plugins/model";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import {
   insertInboxItem as insertStoredInboxItem,
   type InboxItemContent,
-} from "@/chat/inbox-items/store";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+} from "@/inbox/store";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import {
   SCHEDULED_AUTOMATION_SYSTEM_ACTOR,
   type ScheduledAutomation,
-} from "@/chat/scheduled-automations/types";
-import { createWorkspace, deleteWorkspace } from "@/chat/workspaces/store";
+} from "@/automations/schedules/types";
+import { createWorkspace, deleteWorkspace } from "@/workspaces/store";
 import { juniorAutomationRuns } from "@/db/schema";
 import { fixtureId } from "./ids";
 import type { InboxItem, SlackAuthor } from "./inputs";
@@ -472,7 +472,7 @@ export async function insertMemory(
       userId: identity.userId,
     },
     {
-      embedder: createPluginEmbedder(app.config.bot, "memory"),
+      embedder: createPluginEmbedder(app.config, "memory"),
       now: nextMemoryMs,
     },
   );

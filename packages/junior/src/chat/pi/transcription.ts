@@ -149,12 +149,14 @@ function withoutSourceUrl(
  * not put on spans, logs, or errors.
  */
 export async function transcribeFromUrl(params: {
+  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
+  gatewayApiKey: string | undefined;
   conversationId?: string;
   modelId: string;
   signal?: AbortSignal | undefined;
   sourceUrl: string;
 }): Promise<Transcript> {
-  const credential = await resolveGatewayCredential();
+  const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
   try {
     return await withSpan(

@@ -537,6 +537,7 @@ const PULL_REQUEST_CARD = githubGraphql(`
     updatedAt
     author { login }
     isDraft
+    isInMergeQueue
     merged
     headRefName
     headRefOid

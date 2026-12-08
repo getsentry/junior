@@ -13,7 +13,7 @@ import { SUITE_EXPERIMENTAL } from "./suite-experimental";
 
 /** What a test gives to build its app context. */
 export interface TestAppContextInput extends Partial<
-  Omit<AppContextInput, "env" | "paths">
+  Omit<AppContextInput, "paths">
 > {
   /** Paths over the paths of the working directory's app. */
   paths?: Partial<AppPaths>;
@@ -117,7 +117,6 @@ function buildTestAppContext(
     sandboxProvider: input.sandboxProvider ?? modules.createSandboxProvider,
     paths: { ...modules.resolveAppPaths(), ...paths },
     config,
-    env,
   });
 }
 

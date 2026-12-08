@@ -4,7 +4,7 @@ import {
   eventTaskFactsSchema,
   type EventTaskFacts,
 } from "@/chat/events/watch-creator";
-import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
+import { enqueueAutomatedInput } from "@/conversations/session-stop";
 import {
   renderTaskBatchInput,
   renderTaskInput,
@@ -35,14 +35,12 @@ import {
   type CredentialSubject,
 } from "@/chat/credentials/context";
 import { verifyTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { addConversationNote } from "@/chat/conversations/notes";
+import { addConversationNote } from "@/conversations/notes";
 import { eventInboundMessageId } from "@/chat/events/inbound-message-id";
 import {
   isEventMailboxMetadata,
   type EventMailboxMetadata,
 } from "@/chat/events/mailbox-metadata";
-
-export const EVENT_WAIT_MS = 30_000;
 
 export interface EventNotification {
   objectType?: ObjectType;
@@ -152,19 +150,21 @@ export function readEventTaskFacts(
   return parsed.success ? { facts: parsed.data, metadata, watchId } : undefined;
 }
 
+/** One Watch Event of a batch: its Watch, saved task facts and type. */
+export type EventBatchEntry = {
+  watchId: string;
+  facts: EventTaskFacts;
+  eventType: string;
+  source: string;
+};
+
 /**
- * Write the agent inputs for an Event batch, one prompt content part each.
- *
- * One Event keeps its own text. Several Watch Events become one `<task>`
- * with one group per Watch, so shared instructions appear once. Entries
- * without task facts, such as child agent results, keep their own text as
- * their own inputs after the task. `rendered` replaces the input of an entry
- * by inbound message id, such as a person change to an Inbox item.
+ * Write several Watch Events as one `<task>`, with one group per Watch in
+ * first-seen order, so shared instructions appear once.
  */
-export function renderEventBatchInputs(
-  messages: readonly InboundMessage[],
-  rendered: ReadonlyMap<string, RuntimeInstructionInput> = new Map(),
-): RuntimeInstructionInput[] {
+export function renderEventTaskBatch(
+  entries: readonly EventBatchEntry[],
+): string {
   const groups = new Map<
     string,
     {
@@ -174,14 +174,7 @@ export function renderEventBatchInputs(
       events: TaskBatchEvent[];
     }
   >();
-  const others: InboundMessage[] = [];
-  for (const message of messages) {
-    const saved = readEventTaskFacts(message);
-    if (!saved) {
-      others.push(message);
-      continue;
-    }
-    const { facts, metadata, watchId } = saved;
+  for (const { watchId, facts, eventType, source } of entries) {
     let group = groups.get(watchId);
     if (!group) {
       group = {
@@ -196,9 +189,9 @@ export function renderEventBatchInputs(
       if (!group.people.includes(person)) group.people.push(person);
     }
     group.events.push({
-      eventType: metadata.event.eventType,
+      eventType,
       guidance: facts.guidance,
-      source: metadata.event.namespace,
+      source,
       trustedSummary: facts.trustedSummary,
       verifiedDetails: facts.verifiedDetails,
       authorText: facts.authorText,
@@ -206,9 +199,41 @@ export function renderEventBatchInputs(
       doneBy: facts.doneBy,
     });
   }
+  return renderTaskBatchInput({ groups: [...groups.values()] });
+}
 
-  const ownInputs = (entries: readonly InboundMessage[]) =>
-    entries
+/**
+ * Write the agent inputs for an Event batch, one prompt content part each.
+ *
+ * One Event keeps its own text. Several Watch Events become one `<task>`
+ * with one group per Watch, so shared instructions appear once. Entries
+ * without task facts, such as child agent results, keep their own text as
+ * their own inputs after the task. `rendered` replaces the input of an entry
+ * by inbound message id, such as a person change to an Inbox item.
+ */
+export function renderEventBatchInputs(
+  messages: readonly InboundMessage[],
+  rendered: ReadonlyMap<string, RuntimeInstructionInput> = new Map(),
+): RuntimeInstructionInput[] {
+  const entries: EventBatchEntry[] = [];
+  const others: InboundMessage[] = [];
+  for (const message of messages) {
+    const saved = readEventTaskFacts(message);
+    if (!saved) {
+      others.push(message);
+      continue;
+    }
+    const { facts, metadata, watchId } = saved;
+    entries.push({
+      watchId,
+      facts,
+      eventType: metadata.event.eventType,
+      source: metadata.event.namespace,
+    });
+  }
+
+  const ownInputs = (list: readonly InboundMessage[]) =>
+    list
       .map(
         (message): RuntimeInstructionInput =>
           rendered.get(message.inboundMessageId) ?? {
@@ -217,15 +242,11 @@ export function renderEventBatchInputs(
           },
       )
       .filter((input) => input.text);
-  const taskCount = messages.length - others.length;
-  if (taskCount < 2) {
+  if (entries.length < 2) {
     return ownInputs(messages);
   }
   return [
-    {
-      kind: "runtime",
-      text: renderTaskBatchInput({ groups: [...groups.values()] }),
-    },
+    { kind: "runtime", text: renderEventTaskBatch(entries) },
     ...ownInputs(others),
   ];
 }
@@ -476,7 +497,7 @@ export async function enqueueEventNotification(
       }),
     }),
     queue: args.queue,
-    queueDelayMs: EVENT_WAIT_MS,
+    queueDelayMs: app.config.bot.eventWaitMs,
     state: args.state ?? app.state,
   });
 }

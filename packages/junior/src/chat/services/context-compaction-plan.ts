@@ -6,7 +6,7 @@
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import type { PiConversationEventProjection } from "@/chat/pi/conversation-events";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { HistoryReplacementData } from "@/core/history/items";
 
 /** Outcome of one compaction attempt. */

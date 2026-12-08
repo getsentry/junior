@@ -1,9 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
-import { createJuniorApi } from "@/api";
+import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { readLocationDirectoryFromSql } from "@/api/locations/query";
 import { locationDirectoryReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import { juniorConversations, juniorDestinations } from "@/db/schema";
 import {
   buildJuniorSqlConversation,
@@ -23,9 +23,9 @@ describe("locations API", () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      const response = await createJuniorApi({ app: testApp() }).request(
-        "http://localhost/api/locations",
-      );
+      const response = await (
+        await signedInJuniorApi(testApp(), "reader@example.com")
+      ).request("http://localhost/api/locations");
       expect(response.status).toBe(200);
       locationDirectoryReportSchema.parse(await response.json());
     } finally {

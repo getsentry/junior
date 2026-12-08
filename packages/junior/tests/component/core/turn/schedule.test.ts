@@ -2,17 +2,14 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withConversationEventLock } from "@/conversation-events/lock";
-import type { EngineContext } from "@/core/engine-context";
+import { engineQueue, type EngineContext } from "@/core/engine-context";
 import { publishEndedTurns } from "@/core/turn/ended";
-import {
-  findInputTurn,
-  findUnplacedConversations,
-  markInputsAttempted,
-} from "@/core/turn/inbox";
+import { findInputTurn, findUnplacedConversations } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   appendInput,
+  dropUnclaimedInputsWhere,
   endFailedTurn,
   placeInputs,
   reconcileTurn,
@@ -23,9 +20,12 @@ import {
   commitStep,
   failTurn,
   findOpenTurn,
+  holdsLease,
+  markEndWorkDone,
   releaseTurn,
 } from "@/core/turn/state";
 import {
+  juniorConversationEvents,
   juniorConversations,
   juniorIdentities,
   juniorTurnInbox,
@@ -42,6 +42,7 @@ import {
 import { useAppContext } from "../../../fixtures/app-context";
 import { engineLogger } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
+import { MOVE_EVERY_INPUT } from "../../../fixtures/turn-engine";
 
 useDatabase();
 
@@ -62,9 +63,11 @@ const CONTINUE = { outcome: "continue" as const, messages: [] };
 const PLACE_ALL: PlacementRules = {
   decide: async (_conversationId, inputs) => ({
     decisions: new Map(
-      inputs.map((input) => [input.inputId, { kind: "place" as const }]),
+      inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
   }),
+  committed: async () => {},
+  endsWait: () => false,
 };
 // The wake a worker gets when nothing is open or waits.
 const IDLE_WAKE = { open: undefined, waiting: [] };
@@ -76,7 +79,7 @@ type AppendedInput = Parameters<typeof appendInput>[1];
 function keyed(input: Omit<AppendedInput, "groupKey">): AppendedInput {
   return {
     ...input,
-    groupKey: turnGroupKey(input.actorIdentityId, input.source),
+    groupKey: turnGroupKey(input.actorIdentityId ?? "none", input.source),
   };
 }
 const LEASE_MS = 60_000;
@@ -105,12 +108,14 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     fixture = await createJuniorSqlFixture();
     engineCtx = {
       executor: fixture.sql,
-      queue: testApp().queue,
+      queue: engineQueue(testApp().queue, TURN_WAKE_TOPIC),
       queueSecret: testApp().config.secrets.juniorSecret,
       log: engineLogger,
       tracer: engineTracer,
       owner: "worker-a",
       leaseMs: LEASE_MS,
+      // Core records nothing of its own when a Turn ends.
+      recordTurnEnd: async () => {},
     };
     observer = await createJuniorSqlFixture();
     await fixture.sql
@@ -353,6 +358,31 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     ]);
   });
 
+  it("drops the unclaimed inputs of a queued or claimed Turn and cancels it when none stays", async () => {
+    const first = await place("event-1");
+    await place("event-2");
+
+    const dropped = await dropUnclaimedInputsWhere(
+      engineCtx,
+      CONVERSATION_ID,
+      undefined,
+    );
+
+    expect(dropped.map((input) => input.idempotencyKey)).toEqual([
+      "event-1",
+      "event-2",
+    ]);
+    await expect(readTurns()).resolves.toEqual([
+      { id: first.turnId, state: "cancelled", priority: 1 },
+    ]);
+    // A claimed Turn whose attempt has not taken its inputs yet.
+    const second = await place("event-3");
+    const running = await claim(second.turnId);
+    await dropUnclaimedInputsWhere(engineCtx, CONVERSATION_ID, undefined);
+    await expect(holdsLease(engineCtx, running)).resolves.toBe(false);
+    expect(ended).toEqual([first.turnId, second.turnId]);
+  });
+
   it("joins an interrupt from the same Actor and Source to the started Turn", async () => {
     const first = await place("event-1");
     await claim(first.turnId);
@@ -372,9 +402,15 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await expect(schedule("event-3", { delivery: "defer" })).resolves.toEqual({
       turnId: undefined,
     });
-    await failTurn(engineCtx, running, "overloaded", {
-      failureCode: "model_failed",
-    });
+    await failTurn(
+      engineCtx,
+      running,
+      "overloaded",
+      {
+        failureCode: "model_failed",
+      },
+      [],
+    );
     await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
 
     const [, second, third] = await readInputs();
@@ -421,15 +457,26 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await schedule("event-2", { actorIdentityId: "identity:other" });
     const running = await claim(first.turnId);
 
-    await failTurn(engineCtx, running, "overloaded", {
-      failureCode: "model_failed",
-    });
+    await failTurn(
+      engineCtx,
+      running,
+      "overloaded",
+      {
+        failureCode: "model_failed",
+      },
+      [],
+    );
     publishes = [];
     await reconcileTurn(engineCtx, first.turnId);
 
     expect(publishes).toEqual([{ open: undefined, waiting: ["event-2"] }]);
     await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
     const [, second] = await readInputs();
+    // The next Turn waits for the first Turn's Turn-ended work.
+    await expect(
+      claimTurn(engineCtx, second!.turnId!),
+    ).resolves.toBeUndefined();
+    await markEndWorkDone(engineCtx, first.turnId);
     await expect(claimTurn(engineCtx, second!.turnId!)).resolves.toMatchObject({
       turnId: second!.turnId,
     });
@@ -450,13 +497,14 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     expect(deferred).toEqual({ turnId: undefined });
     await expect(readEnd(bob.turnId!)).resolves.toMatchObject({ priority: 0 });
     await expect(claimTurn(engineCtx, bob.turnId!)).resolves.toBeUndefined();
-    await expect(commitStep(engineCtx, running, CONTINUE, [])).resolves.toBe(
-      "superseded",
-    );
+    await expect(
+      commitStep(engineCtx, running, CONTINUE, [], []),
+    ).resolves.toBe("superseded");
     await expect(readEnd(alice.turnId)).resolves.toMatchObject({
       state: "cancelled",
       endReason: "superseded",
     });
+    await markEndWorkDone(engineCtx, alice.turnId);
     await expect(claimTurn(engineCtx, bob.turnId!)).resolves.toMatchObject({
       turnId: bob.turnId,
     });
@@ -464,7 +512,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
   it("ends a superseded Turn at once when it waits between steps, and says it ended", async () => {
     const alice = await place("event-1");
-    await commitStep(engineCtx, await claim(alice.turnId), CONTINUE, []);
+    await commitStep(engineCtx, await claim(alice.turnId), CONTINUE, [], []);
 
     const bob = await interruptFrom("identity:other", "event-2");
 
@@ -473,6 +521,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       endReason: "superseded",
     });
     expect(ended).toEqual([alice.turnId]);
+    await markEndWorkDone(engineCtx, alice.turnId);
     await expect(claimTurn(engineCtx, bob.turnId!)).resolves.toMatchObject({
       turnId: bob.turnId,
     });
@@ -507,15 +556,17 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const alice = await place("event-1");
     const runningAlice = await claim(alice.turnId);
     const bob = await interruptFrom("identity:other", "event-2");
-    await commitStep(engineCtx, runningAlice, CONTINUE, []);
+    await commitStep(engineCtx, runningAlice, CONTINUE, [], []);
+    await markEndWorkDone(engineCtx, alice.turnId);
     const runningBob = await claim(bob.turnId!);
 
     const aliceAgain = await interruptFrom("identity:actor", "event-3");
 
     await expect(readEnd(bob.turnId!)).resolves.toMatchObject({ priority: 1 });
-    await expect(commitStep(engineCtx, runningBob, CONTINUE, [])).resolves.toBe(
-      "superseded",
-    );
+    await expect(
+      commitStep(engineCtx, runningBob, CONTINUE, [], []),
+    ).resolves.toBe("superseded");
+    await markEndWorkDone(engineCtx, bob.turnId!);
     await expect(
       claimTurn(engineCtx, aliceAgain.turnId!),
     ).resolves.toMatchObject({ turnId: aliceAgain.turnId });
@@ -562,9 +613,13 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const claimed = await claim(failed.turnId);
     await place("event-2");
     const fail = () =>
-      endFailedTurn(engineCtx, claimed, "overloaded", {
-        failureCode: "model_failed",
-      });
+      endFailedTurn(
+        engineCtx,
+        claimed,
+        "overloaded",
+        { failureCode: "model_failed" },
+        { prompt: [], messages: [] },
+      );
 
     await expect(fail()).resolves.toBe(true);
 
@@ -595,6 +650,52 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     ]);
   });
 
+  it("leaves a Turn alone when a worker whose lease was taken fails it", async () => {
+    const placed = await place("event-1");
+    const stale = (await claimTurn(
+      { ...engineCtx, leaseMs: 0 },
+      placed.turnId,
+    ))!;
+    const taken = (await claimTurn(
+      { ...engineCtx, owner: "worker-b" },
+      placed.turnId,
+    ))!;
+    await place("event-2");
+    const readEvents = () =>
+      fixture.sql
+        .db()
+        .select({ seq: juniorConversationEvents.seq })
+        .from(juniorConversationEvents)
+        .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID));
+    const before = await readEvents();
+    const inputs = await readInputs();
+
+    await expect(
+      endFailedTurn(
+        engineCtx,
+        stale,
+        "overloaded",
+        { failureCode: "model_failed" },
+        {
+          prompt: [
+            {
+              source: "fragment",
+              fragment: "stale",
+              message: { role: "user", content: "Stale.", timestamp: 0 },
+              events: [],
+            },
+          ],
+          messages: [],
+        },
+      ),
+    ).resolves.toBe(false);
+
+    await expect(readEvents()).resolves.toEqual(before);
+    await expect(readInputs()).resolves.toEqual(inputs);
+    await expect(readTurns()).resolves.toMatchObject([{ state: "running" }]);
+    await expect(holdsLease(engineCtx, taken)).resolves.toBe(true);
+  });
+
   it("returns a failed Turn's unclaimed inputs to wait beside another group's waiting input", async () => {
     const failed = await place("event-1");
     const claimed = await claim(failed.turnId);
@@ -604,9 +705,13 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       delivery: "defer",
     });
 
-    await endFailedTurn(engineCtx, claimed, "overloaded", {
-      failureCode: "model_failed",
-    });
+    await endFailedTurn(
+      engineCtx,
+      claimed,
+      "overloaded",
+      { failureCode: "model_failed" },
+      { prompt: [], messages: [] },
+    );
     await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
 
     const [first, second, other] = await readInputs();
@@ -614,6 +719,47 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     expect(first!.turnId).not.toBe(failed.turnId);
     expect(second!.turnId).toBe(first!.turnId);
     expect(other!.turnId).toBeNull();
+  });
+
+  it("keeps a failed Turn's prompt with its fragments' host events", async () => {
+    const failed = await place("event-1");
+    const claimed = await claim(failed.turnId);
+    const event = {
+      type: "host_note",
+      schemaVersion: 1,
+      payload: { text: "Shown." },
+      idempotencyKey: "note:shown",
+      createdAtMs: 1_000,
+    };
+
+    await endFailedTurn(
+      engineCtx,
+      claimed,
+      "overloaded",
+      { failureCode: "model_failed" },
+      {
+        prompt: [
+          {
+            source: "fragment",
+            fragment: "note",
+            message: {
+              role: "user",
+              content: [{ type: "text", text: "Shown." }],
+              timestamp: 1_000,
+            },
+            events: [event],
+          },
+        ],
+        messages: [],
+      },
+    );
+
+    const rows = await fixture.sql
+      .db()
+      .select({ payload: juniorConversationEvents.payload })
+      .from(juniorConversationEvents)
+      .where(eq(juniorConversationEvents.type, "host_note"));
+    expect(rows).toEqual([{ payload: event.payload }]);
   });
 
   it("returns nothing for a completed Turn", async () => {
@@ -634,7 +780,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const cancelled = await place("event-1");
     publishes = [];
 
-    await stopTurns(engineCtx, CONVERSATION_ID);
+    await stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
     await reconcileTurn(engineCtx, cancelled.turnId);
 
     expect(publishes).toEqual([IDLE_WAKE, IDLE_WAKE]);
@@ -652,7 +798,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const queued = await interruptFrom("identity:other", "event-2");
     publishes = [];
 
-    const { turnIds: stopped } = await stopTurns(engineCtx, CONVERSATION_ID);
+    const { turnIds: stopped } = await stopTurns(
+      engineCtx,
+      CONVERSATION_ID,
+      MOVE_EVERY_INPUT,
+    );
     await reconcileTurn(engineCtx, running.turnId);
 
     expect([...stopped].sort()).toEqual(
@@ -682,6 +832,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     publishes = [];
 
     const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
 
@@ -728,6 +879,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     );
 
     const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
 
@@ -760,6 +912,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     publishes = [];
 
     await stopTurns(engineCtx, CONVERSATION_ID, {
+      ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
 
@@ -771,23 +924,17 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     expect(ended).toEqual([running.turnId]);
   });
 
-  it("drops waiting inputs sent by the cutoff, and keeps later and held ones waiting", async () => {
+  it("drops waiting inputs sent by the cutoff, and keeps later ones waiting", async () => {
     const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
     for (const [key, minute] of [
       ["event-1", 0],
       ["event-2", 2],
-      ["event-3", 0],
     ] as const) {
       await append(key, { sentAt: at(minute) });
     }
-    // The third is held.
-    await fixture.sql
-      .db()
-      .update(juniorTurnInbox)
-      .set({ heldAt: new Date() })
-      .where(eq(juniorTurnInbox.idempotencyKey, "event-3"));
 
     const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
 
@@ -809,49 +956,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     expect(rows).toEqual([
       { idempotencyKey: "event-1", turnId: null, dropped: true },
       { idempotencyKey: "event-2", turnId: null, dropped: false },
-      { idempotencyKey: "event-3", turnId: null, dropped: false },
-    ]);
-  });
-
-  it("returns a carried input that no attempt claimed to wait held, and drops a claimed one", async () => {
-    const stopped = await place("event-1");
-    await place("event-2");
-    // Both were carried into the Turn; an attempt claimed only the first.
-    await fixture.sql
-      .db()
-      .update(juniorTurnInbox)
-      .set({ heldAt: new Date() })
-      .where(eq(juniorTurnInbox.turnId, stopped.turnId));
-    await fixture.sql
-      .db()
-      .update(juniorTurnInbox)
-      .set({ attemptedAt: new Date() })
-      .where(eq(juniorTurnInbox.idempotencyKey, "event-1"));
-
-    const result = await stopTurns(engineCtx, CONVERSATION_ID);
-
-    expect(result.dropped.map((input) => input.idempotencyKey)).toEqual([
-      "event-1",
-    ]);
-    expect(result.returned).toEqual([]);
-    const rows = await fixture.sql
-      .db()
-      .select({
-        idempotencyKey: juniorTurnInbox.idempotencyKey,
-        turnId: juniorTurnInbox.turnId,
-        held: sql<boolean>`${juniorTurnInbox.heldAt} is not null`,
-        dropped: sql<boolean>`${juniorTurnInbox.droppedAt} is not null`,
-      })
-      .from(juniorTurnInbox)
-      .orderBy(juniorTurnInbox.idempotencyKey);
-    expect(rows).toEqual([
-      {
-        idempotencyKey: "event-1",
-        turnId: stopped.turnId,
-        held: true,
-        dropped: false,
-      },
-      { idempotencyKey: "event-2", turnId: null, held: true, dropped: false },
     ]);
   });
 
@@ -861,6 +965,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     publishes = [];
 
     const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
 
@@ -876,7 +981,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await claim(running.turnId);
     await place("event-2");
 
-    const stopped = await stopTurns(engineCtx, CONVERSATION_ID);
+    const stopped = await stopTurns(
+      engineCtx,
+      CONVERSATION_ID,
+      MOVE_EVERY_INPUT,
+    );
 
     expect(stopped.dropped.map((input) => input.idempotencyKey)).toEqual([
       "event-1",
@@ -884,29 +993,5 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     ]);
     expect(stopped.returned).toEqual([]);
     await expect(readTurns()).resolves.toHaveLength(1);
-  });
-
-  it("keeps the first attempt time of an input", async () => {
-    await append("event-1");
-    const [input] = await fixture.sql
-      .db()
-      .select({ id: juniorTurnInbox.id })
-      .from(juniorTurnInbox);
-    const readAttemptedAt = async () =>
-      (
-        await fixture.sql
-          .db()
-          .select({ attemptedAt: juniorTurnInbox.attemptedAt })
-          .from(juniorTurnInbox)
-      )[0]!.attemptedAt;
-
-    await markInputsAttempted(engineCtx, [input!.id]);
-    const first = await readAttemptedAt();
-    // A later attempt has a later now().
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    await markInputsAttempted(engineCtx, [input!.id]);
-
-    expect(first).toBeInstanceOf(Date);
-    await expect(readAttemptedAt()).resolves.toEqual(first);
   });
 });

@@ -9,10 +9,9 @@ import type { StateAdapter } from "chat";
 import {
   canAccessConversation,
   readConversationAccessFromSql,
-} from "@/api/conversations/access";
+} from "@/conversations/access";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import {
   renderDataTag,
@@ -20,7 +19,8 @@ import {
   TOP_LEVEL_AGENT_WRITER,
 } from "@/chat/input-tags";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
+import type { InboundMessage } from "@/chat/task-execution/store";
+import { enqueueAutomatedInput } from "@/conversations/session-stop";
 import { AgentMessageTargetError } from "./errors";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "./result-event-type";
 import { PARENT_AGENT_TARGET } from "./types";
@@ -100,28 +100,24 @@ function renderTopLevelMessageInput(args: {
   );
 }
 
+/** One message from a top-level agent to another top-level agent. */
+type TopLevelAgentMessage = {
+  messageKey: string;
+  nowMs?: number;
+  senderConversationId: string;
+  text: string;
+  to: string;
+};
+
 /**
- * Send one message from a top-level agent to another top-level agent and
- * wake the target. The access check runs on each call. A target that holds
- * automated input holds the message, so once one of two agents reaches the
- * automated-turn limit, they cannot keep each other running. Repeat calls
- * with the same `messageKey` are safe.
+ * The target's input for one message from a top-level agent to another
+ * top-level agent. The access check runs on each call. Its id comes from
+ * `messageKey`.
  */
-export async function enqueueTopLevelAgentMessage(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  args: {
-    messageKey: string;
-    nowMs?: number;
-    queue: ConversationWorkQueue;
-    senderConversationId: string;
-    state?: StateAdapter | undefined;
-    text: string;
-    to: string;
-  },
-): Promise<void> {
+export async function topLevelAgentMessageInput(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: TopLevelAgentMessage,
+): Promise<InboundMessage> {
   await requireTopLevelAgentAccess(app, args);
   const nowMs = args.nowMs ?? Date.now();
   const inboundMessageId = `agent-message:${args.senderConversationId}:${args.messageKey}`;
@@ -136,28 +132,48 @@ export async function enqueueTopLevelAgentMessage(
       trustedSummary: summary,
     },
   };
-  await enqueueAutomatedInput(app, {
-    message: {
-      conversationId: args.to,
-      createdAtMs: nowMs,
-      delivery: "defer",
-      inboundMessageId,
-      input: {
-        // One author per sender, so messages of one sender share a Turn and
-        // never join a Turn of watch Events.
-        authorId: `agent-message:${args.senderConversationId}`,
-        authorIdentityId: SYSTEM_IDENTITY_ID,
-        metadata,
-        text: renderTopLevelMessageInput({
-          senderConversationId: args.senderConversationId,
-          text: args.text,
-        }),
-      },
-      receivedAtMs: nowMs,
-      source: "event",
+  return {
+    conversationId: args.to,
+    createdAtMs: nowMs,
+    delivery: "defer",
+    inboundMessageId,
+    input: {
+      // One author per sender, so messages of one sender share a Turn and
+      // never join a Turn of watch Events.
+      authorId: `agent-message:${args.senderConversationId}`,
+      authorIdentityId: SYSTEM_IDENTITY_ID,
+      metadata,
+      text: renderTopLevelMessageInput({
+        senderConversationId: args.senderConversationId,
+        text: args.text,
+      }),
     },
+    receivedAtMs: nowMs,
+    source: "event",
+  };
+}
+
+/**
+ * Send one message from a top-level agent to another top-level agent and
+ * wake the target. A target that holds automated input holds the message,
+ * so once one of two agents reaches the automated-turn limit, they cannot
+ * keep each other running. Repeat calls with the same `messageKey` are
+ * safe.
+ */
+export async function enqueueTopLevelAgentMessage(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: TopLevelAgentMessage & {
+    queue: ConversationWorkQueue;
+    state?: StateAdapter | undefined;
+  },
+): Promise<void> {
+  await enqueueAutomatedInput(app, {
+    message: await topLevelAgentMessageInput(app, args),
     queue: args.queue,
-    queueDelayMs: EVENT_WAIT_MS,
+    queueDelayMs: app.config.bot.eventWaitMs,
     state: args.state ?? app.state,
   });
 }

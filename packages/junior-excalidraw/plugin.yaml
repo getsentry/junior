@@ -1,0 +1,24 @@
+name: excalidraw
+display-name: Excalidraw
+description: Excalidraw+ via the Excalidraw+ MCP, using each user's own Excalidraw+ account. Draws editable diagrams from Mermaid or a semantic description, charts, tables, sticky-note boards, and slide decks. Reads, edits, and screenshots existing scenes, and turns share links on or off.
+
+mcp:
+  transport: http
+  url: https://api.excalidraw.com/api/v1/mcp
+  # Reads only. Drawing, editing, deleting, and share links stay reviewed.
+  guardian:
+    skipReview:
+      - list_scenes
+      - get_scene
+      - search_scene_content
+      - get_scene_content
+      - read_diagram_format
+      - read_presentation_format
+      - read_freeform_format
+      - get_diagram
+      - list_slides
+      - list_readonly_links
+      - check_scene_layout
+      - take_screenshot
+      - list_collections
+      - get_collection

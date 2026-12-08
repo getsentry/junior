@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import type * as Junior from "@/app";
 import type * as JuniorInstrumentation from "@/instrumentation";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { createAppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import { createSandboxProvider } from "@/chat/sandbox/provider";
@@ -80,7 +80,6 @@ const { createApp } = built;
 // context, so the app and the harness use one state.
 const harnessContext = createAppContext({
   config: loadConfig({ env: process.env }),
-  env: process.env,
   paths: resolveAppPaths(),
   sandboxProvider: createSandboxProvider,
 });

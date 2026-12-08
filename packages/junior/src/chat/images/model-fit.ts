@@ -96,9 +96,9 @@ export async function fitModelImage(
  * Each image is fitted once for the life of the returned function. It never
  * throws: an image that cannot be fitted is sent unchanged.
  */
-export function createContextImageFitter(): (
-  messages: AgentMessage[],
-) => Promise<AgentMessage[]> {
+export function createContextImageFitter(): <M extends AgentMessage>(
+  messages: M[],
+) => Promise<M[]> {
   const fitted = new WeakMap<ImageContent, ImageContent>();
   const fit = async (image: ImageContent): Promise<ImageContent> => {
     const known = fitted.get(image);
@@ -117,8 +117,8 @@ export function createContextImageFitter(): (
     return result;
   };
 
-  return async (messages) => {
-    const output: AgentMessage[] = [];
+  return async <M extends AgentMessage>(messages: M[]) => {
+    const output: M[] = [];
     for (const message of messages) {
       if (
         (message.role !== "user" && message.role !== "toolResult") ||

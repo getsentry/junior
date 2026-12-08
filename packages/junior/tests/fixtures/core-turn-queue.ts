@@ -10,11 +10,17 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
+import { queueCallbackRoutes } from "@/build/queue-routes";
+import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
+import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
 import {
+  JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE,
   JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
@@ -30,6 +36,8 @@ const APP_URL = "http://fixture.localhost";
 export async function startCoreTurnQueue(
   appContext: AppContext,
   args: {
+    /** Runs the queue server: on core, or on main that can flip to core. */
+    run: boolean;
     /** Sends a push to the current app. */
     fetch: (request: Request) => Promise<Response>;
     /** Counts a push as work that a call waits for. */
@@ -37,7 +45,7 @@ export async function startCoreTurnQueue(
   },
 ): Promise<LocalVercelQueueServer | undefined> {
   const config = appContext.config;
-  if (config.turnEngine !== "core") {
+  if (!args.run) {
     return undefined;
   }
   // The queue client keeps the URL of its first send, so every app of the
@@ -47,14 +55,19 @@ export async function startCoreTurnQueue(
     : 0;
   if (!port) {
     throw new Error(
-      "JUNIOR_TURN_ENGINE=core runs a local queue server. Set JUNIOR_QUEUE_API_URL to a free local URL with a port, such as http://127.0.0.1:4100.",
+      "The core Turn engine runs a local queue server. Set createApp({ queue: { apiUrl } }) to a free local URL with a port, such as http://127.0.0.1:4100.",
     );
   }
+  // The wake topic that the build routes, so a runtime that sends wakes on
+  // another topic runs no Turn.
+  const wakeTopic = queueCallbackRoutes(process.env).find(
+    ({ route }) => route === JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
+  )?.topic;
   return await startLocalVercelQueueServer({
     consumers: [
       {
         consumerGroup: "local",
-        topic: TURN_WAKE_TOPIC,
+        topic: wakeTopic ?? "",
         url: new URL(JUNIOR_TURN_WAKE_CALLBACK_ROUTE, APP_URL).href,
       },
       {
@@ -73,9 +86,25 @@ export async function startCoreTurnQueue(
         url: new URL(JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, APP_URL).href,
       },
       {
+        consumerGroup: "end-tasks",
+        topic: TURN_ENDED_TOPIC,
+        url: new URL(JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE, APP_URL).href,
+      },
+      {
         consumerGroup: "local",
         topic: DELIVERY_RETRY_TOPIC,
         url: new URL(JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE, APP_URL).href,
+      },
+      {
+        consumerGroup: "local",
+        topic: SLACK_PASSIVE_ROUTE_TOPIC,
+        url: new URL(JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE, APP_URL).href,
+      },
+      {
+        consumerGroup: "local",
+        topic: ASSISTANT_THREAD_TITLE_TOPIC,
+        url: new URL(JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE, APP_URL)
+          .href,
       },
     ],
     fetch: (request) => {

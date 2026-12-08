@@ -7,8 +7,8 @@ const ASK_NAME = /\b(Ready to merge|Review requested)\b/;
 /**
  * Ban naming a Junior pull request's Inbox ask outside the next-action
  * module. The requester's next action is the one decision of the ask, and
- * the Inbox shows the ask that the item's title names, so no other code may
- * decide it again, such as from the card's review and merge state.
+ * the Inbox shows the ask that `PULL_REQUEST_ASKS` names for it, so no other
+ * code may decide it again, such as from the card's review and merge state.
  */
 export const pullRequestAskOneDeciderRule = defineRule({
   meta: {
@@ -19,7 +19,7 @@ export const pullRequestAskOneDeciderRule = defineRule({
     },
     messages: {
       askOutsideDecider:
-        "Only packages/junior-github/src/webhooks/pull-request-next-action.ts names a pull request's Inbox ask. Call pullRequestAsk with the requester's next action instead of deciding it again.",
+        "Only packages/junior-github/src/webhooks/pull-request-next-action.ts names a pull request's Inbox ask. Store the requester's next action, and let the Inbox read its ask from PULL_REQUEST_ASKS, instead of deciding it again.",
     },
   },
   create(context) {

@@ -35,7 +35,7 @@ import {
   type ConversationWorkerContext,
 } from "@/chat/task-execution/worker";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import {
   signConversationQueueMessage,
   verifySignedConversationQueueMessage,
@@ -58,10 +58,22 @@ import { readProxyProperty } from "../../fixtures/proxy-property";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
+import { useLogRecords } from "../../fixtures/logging";
 
 useDatabase();
 
 const testApp = useAppContext();
+const records = useLogRecords();
+
+/** Each log of `eventName`, with its level and the engine that logged it. */
+function logsNamed(eventName: string) {
+  return records
+    .filter((record) => record.eventName === eventName)
+    .map((record) => ({
+      level: record.level,
+      engine: record.attributes["app.turn.engine"],
+    }));
+}
 
 const OTHER_SLACK_DESTINATION = {
   platform: "slack",
@@ -151,7 +163,7 @@ describe("conversation work execution", () => {
         message: inboundMessage("m1"),
         nowMs: 2_000,
       }),
-    ).resolves.toEqual({ status: "appended" });
+    ).resolves.toEqual({ status: "appended", answered: false });
   });
 
   it("stores inbound mailbox messages idempotently without duplicate queue attempts", async () => {
@@ -339,7 +351,7 @@ describe("conversation work execution", () => {
         message: twinWithFiles,
         nowMs: 2_000,
       }),
-    ).resolves.toEqual({ status: "duplicate" });
+    ).resolves.toEqual({ status: "duplicate", answered: false });
 
     let work = await getConversationWorkState({
       state: testApp().state,
@@ -364,7 +376,7 @@ describe("conversation work execution", () => {
         message: inboundMessage("m1"),
         nowMs: 3_000,
       }),
-    ).resolves.toEqual({ status: "duplicate" });
+    ).resolves.toEqual({ status: "duplicate", answered: false });
     work = await getConversationWorkState({
       state: testApp().state,
       conversationId: CONVERSATION_ID,
@@ -399,7 +411,7 @@ describe("conversation work execution", () => {
         }),
         nowMs: 2_000,
       }),
-    ).resolves.toEqual({ status: "duplicate" });
+    ).resolves.toEqual({ status: "duplicate", answered: false });
 
     const work = await getConversationWorkState({
       state: testApp().state,
@@ -534,6 +546,9 @@ describe("conversation work execution", () => {
         queue,
       }),
     ).resolves.toEqual({ expiredLeaseCount: 0, pendingCount: 1 });
+    expect(logsNamed("conversation.work.pending.requeued")).toEqual([
+      { level: "warn", engine: "main" },
+    ]);
     expect(queue.sentRecords()).toEqual([
       {
         conversationId: CONVERSATION_ID,
@@ -1590,7 +1605,7 @@ describe("conversation work execution", () => {
         message: inboundMessage("m1"),
         nowMs: 10_000,
       }),
-    ).resolves.toEqual({ status: "duplicate" });
+    ).resolves.toEqual({ status: "duplicate", answered: false });
     await expect(
       getConversationWorkState({
         state: testApp().state,
@@ -2543,6 +2558,9 @@ describe("conversation work execution", () => {
         queue,
       }),
     ).resolves.toEqual({ expiredLeaseCount: 1, pendingCount: 0 });
+    expect(logsNamed("conversation.work.lease_expired.requeued")).toEqual([
+      { level: "warn", engine: "main" },
+    ]);
     const state = await getConversationWorkState({
       state: testApp().state,
       conversationId: CONVERSATION_ID,

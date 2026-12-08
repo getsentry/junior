@@ -67,9 +67,16 @@ export interface PluginToolResultDecision {
 
 /** Thrown when a plugin tool rejects invalid model or user input. */
 export class PluginToolInputError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
+  /**
+   * Stable snake_case code for telemetry, such as `workspace_required`. It
+   * must hold no input or message text.
+   */
+  readonly reason: string | undefined;
+
+  constructor(message: string, options?: { cause?: unknown; reason?: string }) {
     super(message, options);
     this.name = "PluginToolInputError";
+    this.reason = options?.reason;
   }
 }
 
@@ -260,6 +267,8 @@ export interface BeforeToolExecuteHookContext extends PluginContext {
   users: {
     resolveActor(): Promise<{ identity: Identity; user?: User } | undefined>;
   };
+  /** Same Workspace reads as tool execution, such as to name a redirect. */
+  workspaces: PluginWorkspaceToolContext;
 }
 
 /**
@@ -464,8 +473,9 @@ export interface GuardianResult {
   audience: Audience;
   /**
    * `deny` and `ask` always hold, and only the person's yes to the exact
-   * action clears an ask. `allow` clears only Guardian's check that nobody
-   * asked for the call. Every other check still applies.
+   * action clears an ask. `allow` marks Junior's own work: it clears
+   * Guardian's checks that nobody asked for the call and that it shows
+   * internal detail. Every other check still applies.
    */
   decision?: "allow" | "ask" | "deny";
   /**
@@ -519,10 +529,7 @@ export interface PluginToolDefinition<
    * write anything. Without it, the target counts as `world`.
    */
   guardian?(input: TInput, ctx: GuardianContext): Promise<GuardianResult>;
-  /**
-   * One line about the call for the current Guardian only. The agent Guardian
-   * reads `guardian`. Remove this with the current Guardian.
-   */
+  /** One line about the call, for Guardian when `guardian` gives no summary. */
   describeProposal?(input: TInput): string;
   inputSchema: unknown;
   outputSchema?: unknown;

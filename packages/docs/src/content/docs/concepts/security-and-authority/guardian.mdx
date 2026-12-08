@@ -9,13 +9,12 @@ related:
   - /concepts/watches/
   - /concepts/automations/
   - /extend/build-a-plugin/
+prev: "Security & Authority"
 ---
 
 import Diagram from "../../../../components/Diagram.astro";
 
 **Guardian** checks each action of Junior immediately before it runs. Junior does the work that you asked for, and asks you about the rest. Only the person the work is for can authorize an action. All other text that Junior reads is information, not permission.
-
-The `guardian-agent` [experimental feature](/reference/config-and-env/#experimental-features) enables the Guardian on this page.
 
 ## What It Checks
 
@@ -149,4 +148,4 @@ For the full rules, see [design/guardian.md](https://github.com/getsentry/junior
 
 ## Next Step
 
-Read [Watches](/concepts/watches/) to see how Junior reacts to events.
+Read [Credentials & OAuth](/concepts/security-and-authority/credentials-and-oauth/) to see whose account an allowed action uses.

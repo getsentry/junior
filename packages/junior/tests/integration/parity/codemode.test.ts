@@ -16,6 +16,10 @@ import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
+import {
+  EVAL_MCP_AUTH_PROVIDER,
+  EVAL_MCP_SERVER_URL,
+} from "../../msw/handlers/eval-mcp-auth";
 
 const THREAD_TS = "1712345.000100";
 const DONE = "All set.";
@@ -95,6 +99,20 @@ function lastToolResult(prompt: AgentPrompt): string {
   return toolResults(prompt).at(-1) ?? "";
 }
 
+// An MCP provider that needs the person's sign-in.
+const mcpAuthPlugin = defineJuniorPlugin({
+  manifest: {
+    name: EVAL_MCP_AUTH_PROVIDER,
+    displayName: "Eval Auth",
+    description: "Budgets",
+    mcp: {
+      transport: "http",
+      url: EVAL_MCP_SERVER_URL,
+      allowedTools: ["budget-echo"],
+    },
+  },
+});
+
 const codemode = (code: string) => ({
   text: "",
   toolCalls: [{ name: "codemode", arguments: { code } }],
@@ -135,6 +153,36 @@ describe.each(ENGINES)("Code Mode on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("tools-guardian:codemode-batch-limit", () => {
+    it("fails every call of a drain of more than 10 calls before any runs", async () => {
+      const result = await runScript(
+        engine,
+        'const runs = await Promise.allSettled(Array.from({ length: 11 }, () => tools.systemTime({}))); return runs.filter((run) => run.status === "rejected").length;',
+      );
+      const tooMany =
+        "Too many tool calls at once (11). Action review accepts at most 10 calls at once; issue fewer.";
+
+      expect(result).toContain("Tool calls (11):");
+      expect(result).toContain(`11. systemTime: failed\n   ${tooMany}`);
+      expect(result).not.toContain("systemTime: ok");
+      expect(result).toMatch(/Return value:\n11$/);
+    });
+  });
+
+  describe("tools-guardian:codemode-missing-tool-hint", () => {
+    it("fails a call to an undeclared tool with the close script-tool name", async () => {
+      const result = await runScript(
+        engine,
+        "try { await tools.systemTim({}); } catch (error) { return error.message; }",
+      );
+
+      expect(result).toMatch(/^Script completed\.\nReturn value:\n/);
+      expect(result).toContain(
+        "tools.systemTim does not exist. Did you mean tools.systemTime? ALL_TOOLS lists every tool; searchTools(query) finds tools by topic.",
+      );
+    });
+  });
+
   describe("tools-guardian:codemode-model-only-refused", () => {
     it("refuses a model-only tool and redirects executeTool in a script", async () => {
       const result = await runScript(
@@ -158,7 +206,7 @@ describe.each(ENGINES)("Code Mode on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("tools-guardian:codemode-rejected-call", () => {
-    it("rejects a script's call with its script, and a later review sees the rejection", async () => {
+    it("rejects a script's call that Guardian sees came from a script, and the next call still runs", async () => {
       const fixture = await createEngineFixture({
         engine,
         plugins: [scriptPlugin],
@@ -189,19 +237,14 @@ describe.each(ENGINES)("Code Mode on %s", { timeout: 60_000 }, (engine) => {
       expect(lastToolResult(prompts[2]!)).toBe('{"posted":"team"}');
       expect(reviews).toEqual([
         expect.objectContaining({
-          input: { channel: "public" },
-          script: expect.objectContaining({
-            source: expect.stringContaining("scripted_post"),
+          action: expect.objectContaining({
+            input: { channel: "public" },
+            madeBy: "a Code Mode script",
           }),
         }),
         expect.objectContaining({
-          input: { channel: "team" },
-          priorRejectedActions: [
-            expect.objectContaining({
-              decision: "deny",
-              input: { channel: "public" },
-            }),
-          ],
+          action: expect.objectContaining({ input: { channel: "team" } }),
+          earlierCalls: ["codemode"],
         }),
       ]);
     });
@@ -255,6 +298,24 @@ describe.each(ENGINES)("Code Mode on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
 
       // The model gets no result until the person signs in.
+      expect(fixture.model.agentPrompts()).toHaveLength(1);
+      expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
+    });
+
+    it("stops a script whose MCP call needs a sign-in, and the Turn waits", async () => {
+      vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [mcpAuthPlugin],
+      });
+      fixture.model.reply(
+        codemode(
+          `await tools.searchMcpTools({ provider: "${EVAL_MCP_AUTH_PROVIDER}", intent: "look up the budget" }); return "listed";`,
+        ),
+      );
+      await fixture.mention({ text: "Look up the budget.", ts: THREAD_TS });
+      await fixture.drain();
+
       expect(fixture.model.agentPrompts()).toHaveLength(1);
       expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
     });

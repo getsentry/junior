@@ -3,7 +3,7 @@
 // runtime does. Only the model and the reply's Delivery are fakes; the
 // reactions go to the fake Slack API.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stopConversationTree } from "@/chat/conversations/session-stop";
+import { stopConversationTree } from "@/conversations/session-stop";
 import { stopTurns } from "@/core/turn/schedule";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
@@ -22,6 +22,7 @@ import {
 } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
 import { patchConfig } from "../fixtures/config";
+import { MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
 
 const testApp = useAppContext();
 
@@ -247,7 +248,7 @@ describe("Slack receipts of core Turns", () => {
       slackReceiptTs: MESSAGE_TS,
     });
     await run.runWake();
-    await stopTurns(run.engineCtx, run.conversationId);
+    await stopTurns(run.engineCtx, run.conversationId, MOVE_EVERY_INPUT);
     await run.runUntilIdle();
 
     await expect(run.turn(turnId)).resolves.toMatchObject({
@@ -355,7 +356,11 @@ describe("Slack receipts of core Turns", () => {
       text: "How many Turns?",
       slackReceiptTs: MESSAGE_TS,
     });
-    await stopTurns(harness.engineCtx, harness.conversationId);
+    await stopTurns(
+      harness.engineCtx,
+      harness.conversationId,
+      MOVE_EVERY_INPUT,
+    );
     await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({

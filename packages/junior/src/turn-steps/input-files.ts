@@ -15,7 +15,7 @@ import {
 } from "@/chat/attachments/model-input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
 import { listThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
@@ -27,10 +27,12 @@ import {
   hasPotentialImageAttachment,
 } from "@/chat/slack/vision-context";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
+import type { EngineContext } from "@/core/engine-context";
 import { loader, type Loader } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
 import { turnInputPayloadSchema, type SlackFile } from "./input-payload";
 import { inputSource } from "./input-source";
+import { readsSteeredInputs } from "./steered-inputs";
 
 // Long enough for main's per-file download and image summary limits.
 const INPUT_FILES_TIMEOUT_MS = 120_000;
@@ -38,15 +40,21 @@ const INPUT_FILES_TIMEOUT_MS = 120_000;
 /** The prompt parts of each unread input's files, by input id. */
 export type InputFiles = ReadonlyMap<string, UserContentPart[]>;
 
+/** What a step's inputs need beyond their payloads. */
+export type StepInputs = { files: InputFiles; steered: boolean };
+
 /**
  * Loads the files of a step's unread inputs in one batch. An input with no
  * files has no entry. A file that cannot be downloaded, stored or summarized
- * gets main's note in its place.
+ * gets main's note in its place. It also tells whether the inputs were
+ * steered into a running Turn.
  */
-export function inputFilesLoader(deps: {
-  app: AppContext;
-  attachmentStorage?: AttachmentStorage | undefined;
-}): Loader<InputFiles> {
+export function stepInputsLoader(
+  deps: Pick<EngineContext, "executor"> & {
+    app: AppContext;
+    attachmentStorage?: AttachmentStorage | undefined;
+  },
+): Loader<StepInputs> {
   const { app, attachmentStorage } = deps;
   const { bot } = app.config;
   const vision = createVisionContextService(app, {
@@ -58,7 +66,8 @@ export function inputFilesLoader(deps: {
   });
   return loader(
     "input-files",
-    async ({ turn, inputs }) => {
+    async (ctx) => {
+      const { turn, inputs } = ctx;
       const files = new Map<string, UserContentPart[]>();
       // Main caps inline images per Turn, across the batch of its inputs.
       const modelImages: ModelImageCount = { used: 0 };
@@ -97,7 +106,7 @@ export function inputFilesLoader(deps: {
         }
       }
       /* oxlint-enable no-await-in-loop */
-      return files;
+      return { files, steered: await readsSteeredInputs(deps, ctx) };
     },
     { timeoutMs: INPUT_FILES_TIMEOUT_MS },
   );

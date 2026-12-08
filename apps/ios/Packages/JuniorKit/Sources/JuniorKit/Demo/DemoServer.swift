@@ -76,14 +76,14 @@ public actor DemoServer {
     case "listConversationMessages": return try listMessages(arguments)
     case "createConversation": return try createConversation(arguments)
     case "sendMessage": return try sendMessage(arguments)
-    case "archiveConversation": return try archive(arguments)
-    case "archiveDoneConversations": return archiveDone()
+    case "archiveConversations": return try archive(arguments)
     case "pinConversation": return try pin(arguments)
-    case "renameConversation": return try rename(arguments)
+    case "updateConversation": return try update(arguments)
     case "setConversationAutoArchive":
       _ = try conversationIndex(arguments)
       return .object(["autoArchive": .bool(arguments.flag("autoArchive") ?? true)])
-    case "setConversationSubscription": return try subscribe(arguments)
+    case "joinConversation": return try setJoined(arguments, true)
+    case "leaveConversation": return try setJoined(arguments, false)
     case "markConversationRead":
       let index = try conversationIndex(arguments)
       let lastReadSeq = arguments.integer("lastReadSeq") ?? conversations[index].lastSeq
@@ -253,29 +253,51 @@ public actor DemoServer {
     if let key = arguments.text("idempotencyKey") { sent[key] = (conversationId, messageId) }
   }
 
+  /// Archive or restore the listed Conversations, or archive the done ones.
   private func archive(_ arguments: JSONObject) throws -> JSONValue {
-    let index = try conversationIndex(arguments)
     let archived = arguments.flag("archived") ?? true
+    let changed: [Int]
+    if arguments.text("filter") == "done" {
+      guard archived else { throw DemoToolError("A restore takes `conversations`, not `filter`.") }
+      changed = archiveDone()
+    } else if let rows = arguments["conversations"]?.array?.compactMap(\.object), !rows.isEmpty {
+      changed = try rows.map { try archive($0, archived: archived) }
+    } else {
+      throw DemoToolError("Pass `conversations` or `filter`.")
+    }
+    return .object([
+      "conversations": .array(
+        changed.map { index in
+          .object([
+            "conversationId": .string(conversations[index].id),
+            "archivedAt": conversations[index].summary["archivedAt"] ?? .null,
+          ])
+        })
+    ])
+  }
+
+  private func archive(_ row: JSONObject, archived: Bool) throws -> Int {
+    let index = try conversationIndex(row)
     // Like the real tool, archive takes the newest activity time.
-    if archived, arguments.text("lastSeenAt").flatMap(Date.junior) != conversations[index].lastSeenAt {
+    if archived, row.text("lastSeenAt").flatMap(Date.junior) != conversations[index].lastSeenAt {
       throw DemoToolError("Conversation received new activity.")
     }
     conversations[index].summary["archivedAt"] = archived ? timestamp(now()) : nil
-    return .object(["archivedAt": conversations[index].summary["archivedAt"] ?? .null])
+    return index
   }
 
   /// Done Conversations that nobody pinned and that wait on nobody.
-  private func archiveDone() -> JSONValue {
-    var count = 0
+  private func archiveDone() -> [Int] {
+    var changed: [Int] = []
     for index in conversations.indices {
       let summary = conversations[index].summary
       guard conversations[index].listed, summary["status"]?.string == "done", summary["turnActive"]?.bool != true,
         !summary.has("pinnedAt"), !summary.has("archivedAt")
       else { continue }
       conversations[index].summary["archivedAt"] = timestamp(now())
-      count += 1
+      changed.append(index)
     }
-    return .object(["archived": .number(Double(count))])
+    return changed
   }
 
   private func pin(_ arguments: JSONObject) throws -> JSONValue {
@@ -287,7 +309,8 @@ public actor DemoServer {
     return .object(["pinnedAt": conversations[index].summary["pinnedAt"] ?? .null])
   }
 
-  private func rename(_ arguments: JSONObject) throws -> JSONValue {
+  /// The demo changes only the title, the one field that the app sets.
+  private func update(_ arguments: JSONObject) throws -> JSONValue {
     let index = try conversationIndex(arguments)
     guard let title = arguments.text("title"), title.utf16.count <= conversationTitleMaxLength else {
       throw DemoToolError("The title must have 1 to \(conversationTitleMaxLength) characters.")
@@ -296,15 +319,12 @@ public actor DemoServer {
     return .object(["title": .string(title)])
   }
 
-  /// Unsubscribe removes the Conversation from the viewer's feed.
-  private func subscribe(_ arguments: JSONObject) throws -> JSONValue {
+  /// Join puts the Conversation in the viewer's feed, and Leave removes it.
+  private func setJoined(_ arguments: JSONObject, _ joined: Bool) throws -> JSONValue {
     let index = try conversationIndex(arguments)
-    let subscribed = arguments.flag("subscribed") ?? true
-    conversations[index].listed = subscribed
-    if !subscribed { conversations[index].summary["pinnedAt"] = nil }
-    return .object([
-      "archivedAt": conversations[index].summary["archivedAt"] ?? .null, "subscribed": .bool(subscribed),
-    ])
+    conversations[index].listed = joined
+    if !joined { conversations[index].summary["pinnedAt"] = nil }
+    return .object(["archivedAt": conversations[index].summary["archivedAt"] ?? .null])
   }
 
   private func stop(_ arguments: JSONObject) throws -> JSONValue {
@@ -411,39 +431,7 @@ public actor DemoServer {
   private func timestamp(_ date: Date) -> JSONValue { .string(demoTimestamp(date)) }
 }
 
-struct DemoToolError: Error {
-  let message: String
-  init(_ message: String) { self.message = message }
-}
-
 typealias JSONObject = [String: JSONValue]
-
-/// One Conversation of the demo: the fields that `getConversation` returns,
-/// whether the viewer's feed lists it, and when its canned reply comes.
-struct DemoConversation {
-  var summary: JSONObject
-  var messages: [JSONObject]
-  var pending: [JSONValue]
-  var authorization: JSONValue?
-  var listed: Bool
-  var replyAt: Date?
-
-  var id: String { summary["conversationId"]?.string ?? "" }
-  var lastSeq: Int { messages.last.map(messageSeq) ?? -1 }
-  var lastSeenAt: Date { parsedDate(summary["lastSeenAt"]) }
-
-  /// Titles and summaries, as the real search reads them.
-  var searchText: String {
-    [summary["title"]?.string, summary["summary"]?.string].compactMap { $0 }.joined(separator: "\n").lowercased()
-  }
-
-  /// The `getConversation` fields without the cursor and messages.
-  var state: JSONObject {
-    var state: JSONObject = ["conversation": .object(summary), "pendingMessages": .array(pending)]
-    state["authorization"] = authorization
-    return state
-  }
-}
 
 func messageSeq(_ message: JSONObject) -> Int { Int(message["seq"]?.number ?? -1) }
 

@@ -12,8 +12,8 @@ import {
   actionFromGuardian,
   guardianContext,
 } from "@/chat/guardian/call-facts";
-import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
-import { resolveWorkOwner } from "@/chat/conversations/work-owner";
+import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
+import { resolveWorkOwner } from "@/conversations/work-owner";
 import { isCoreRegistrationName } from "@/chat/plugins/core-registrations";
 import { replaceSlackMentions } from "@/chat/identities/slack-mention-text";
 import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers";
@@ -21,13 +21,14 @@ import { findLinkedHandle } from "@/chat/identities/user-lookup";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { resolveUserTimezone } from "@/chat/identities/timezone";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { annotateToolResult } from "@/chat/conversations/annotation-results";
-import { createPluginConversations } from "@/chat/conversations/plugin-search";
-import { recordToolReply } from "@/chat/conversations/tool-replies";
+import { annotateToolResult } from "@/conversations/annotation-results";
+import { createPluginConversations } from "@/conversations/plugin-search";
+import { recordToolReply } from "@/conversations/tool-replies";
 import { logWarn } from "@/chat/logging";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
 import {
   basePluginContext,
+  createPluginWorkspaces,
   createSandboxCapability,
 } from "@/chat/plugins/hook-context";
 import {
@@ -46,10 +47,6 @@ import { getSlackToolContext } from "@/chat/slack/tool-support/context";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createSlackDirectCredentialSubject } from "@/chat/credentials/subject";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
-import {
-  getWorkspace,
-  listWorkspaceNamesByRepository,
-} from "@/chat/workspaces/store";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginArtifacts } from "@/chat/plugins/artifacts";
 import { pluginMcpContext } from "./context";
@@ -204,22 +201,17 @@ export function getPluginTools(
       locationId: context.locationId,
       ...(slackContext ? { slack: slackContext } : undefined),
       userText: context.userText,
-      decider: createPluginDecider(context.app.config.bot, pluginName, {
+      decider: createPluginDecider(context.app.config, pluginName, {
         onCost,
       }),
-      embedder: createPluginEmbedder(context.app.config.bot, pluginName, {
+      embedder: createPluginEmbedder(context.app.config, pluginName, {
         onCost,
       }),
       egress: context.egress,
       ...(mcp ? { mcp } : undefined),
-      model: createPluginModel(
-        context.app.config.bot,
-        pluginName,
-        plugin.model,
-        {
-          onCost,
-        },
-      ),
+      model: createPluginModel(context.app.config, pluginName, plugin.model, {
+        onCost,
+      }),
       events,
       sandbox,
       state: createPluginState(context.app, pluginName),
@@ -256,17 +248,9 @@ export function getPluginTools(
           });
         },
       },
-      workspaces: {
-        async active() {
-          const id = context.workspaces?.activeWorkspaceId();
-          if (!id) return undefined;
-          const workspace = await getWorkspace(context.app, db, id);
-          return workspace ? { name: workspace.name } : {};
-        },
-        async findByRepository(input: { provider: string; repo: string }) {
-          return await listWorkspaceNamesByRepository(db, input);
-        },
-      },
+      workspaces: createPluginWorkspaces(context.app, db, () =>
+        context.workspaces?.activeWorkspaceId(),
+      ),
     };
     const conversationIds = async () =>
       await readAncestorAndDescendantIds(db, context.conversationId);

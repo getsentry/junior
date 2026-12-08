@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { logAudit, logInfo, logWarn, withLogContext } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
-import { useLogRecords } from "../../fixtures/logging";
+import { configureTestLogging, useLogRecords } from "../../fixtures/logging";
 import { useSentryCapture } from "../../fixtures/sentry";
 
 const sentry = useSentryCapture();
@@ -45,7 +45,8 @@ describe("structured log events", () => {
   });
 
   it("sends audit events to Sentry in production but not other info events", () => {
-    vi.stubEnv("SENTRY_ENVIRONMENT", "production");
+    onTestFinished(() => configureTestLogging());
+    configureTestLogging({ SENTRY_ENVIRONMENT: "production" });
 
     logInfo("sandbox.egress.upstream.requested", {
       "app.grant.access": "read",

@@ -70,8 +70,10 @@ also wake a Conversation or run an Event automation.
   Junior posts no message about the draft. When the requester approves a
   draft that Junior held, Junior marks it ready, so GitHub asks its code
   owners only after the requester has looked.
-- When a Junior PR is merged or closed, Junior posts nothing, but its later
-  replies in that Conversation know it. When GitHub says that it can merge,
+- When a Junior PR is merged, Junior continues the original request if
+  work remains, and otherwise posts nothing. When one is closed without a
+  merge, Junior posts nothing. Its later replies in that Conversation know
+  it. When GitHub says that it can merge,
   no reviewer requests changes, and the requester has write access to the
   repo, the requester gets a "Ready to merge" Inbox item. A requester
   without write access gets no merge ask, because a person with write
@@ -90,11 +92,9 @@ also wake a Conversation or run an Event automation.
   have a linked account. Assigning a person on GitHub adds them, and
   unassigning removes them. The item closes when the issue closes or nobody
   is left.
-- A dismiss on a GitHub item also removes that person on GitHub: from the
-  issue's assignees, or from the PR's requested reviewers. Junior posts
-  nothing about it. If GitHub refuses, the dismiss fails and the person
-  stays. When the person holds no GitHub role on the item, such as on Ready
-  to merge, the dismiss works as for any item.
+- A dismiss on a GitHub item changes nothing on GitHub. The person stays an
+  assignee or a requested reviewer there, and the item comes back to them
+  only with a new ask, such as a new review request.
 - When GitHub fails the next-action read for a while (rate limit or
   outage), Junior syncs the pull request again later, after the rate limit
   resets. A failed webhook never leaves a stale action in place.

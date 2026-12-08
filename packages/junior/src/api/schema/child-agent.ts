@@ -1,11 +1,11 @@
 import * as z from "zod";
 import { CHILD_AGENT_RESULTS } from "@/chat/child-agents/results";
 import { conversationChildAgentTotalsSchema } from "./child-agent-totals";
-import { conversationReportStatusSchema } from "./conversation-status";
+import { conversationReportStatusSchema } from "@/conversations/schema/status";
 import {
   conversationAuxiliaryCostsSchema,
   conversationUsageSchema,
-} from "./conversation";
+} from "@/conversations/schema/conversation";
 
 /**
  * One direct child agent of a Conversation, from its stored agent config.

@@ -2,13 +2,13 @@
 // summary request and replacement as a main Turn. Core commits the
 // replacement under the step's lease, so the hook only keeps the plan.
 import type { BotConfig } from "@/chat/config";
-import { conversationMessageProvenanceSchema } from "@/chat/conversations/provenance";
+import { conversationMessageProvenanceSchema } from "@/conversations/provenance";
 import {
   CONTEXT_COMPACTION_PROMPT_NAME,
   summarizeContext,
 } from "@/chat/agent/context-summary";
 import { logException } from "@/chat/logging";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   ContextInputLimitExceededError,
   type ActiveContextCompactionArgs,
@@ -29,6 +29,7 @@ import {
   requestBeforeModelCall,
   type TurnBackgroundCompactionDeps,
 } from "./background-compaction";
+import { TURN_CONTEXT_FRAGMENT } from "./turn-context";
 
 type CompactionDeps = {
   app: ActiveContextCompactionArgs["app"] & TurnBackgroundCompactionDeps["app"];
@@ -36,6 +37,8 @@ type CompactionDeps = {
   bot: Pick<BotConfig, "contextWindowTokens">;
   /** Unset: the Turn requests no background summary. */
   backgroundCompactionQueue?: BackgroundCompactionQueue;
+  /** Runs before the summary request, as main shows its status then. */
+  onCompactionStart?: (turn: ClaimedTurn) => void | Promise<void>;
 };
 
 /** Main's blocking, active and prepared-summary compaction, as core's hook. */
@@ -51,7 +54,6 @@ export function turnCompaction(
           summarizeContext((appended, maxTokens) =>
             sendSummaryRequest(
               deps.client,
-              turn,
               request,
               [...messages, ...appended],
               maxTokens,
@@ -82,7 +84,7 @@ export function turnCompaction(
 }
 
 function compactionArgs(
-  { app, bot }: Omit<CompactionDeps, "client">,
+  { app, bot, onCompactionStart }: Omit<CompactionDeps, "client">,
   turn: ClaimedTurn,
   request: CompactionRequest,
   signal: AbortSignal,
@@ -99,28 +101,45 @@ function compactionArgs(
         ]
       : [],
   );
-  // Turn context and capability sections, which the next step adds again.
-  const fragments = request.newMessages.flatMap((message) =>
-    message.source === "fragment" ? [message.message] : [],
-  );
   const startsTurn =
     inputs.length > 0 &&
     !request.history.some((entry) => entry.turnId === turn.turnId);
+  // As main's history at a Turn's start, the history holds the new Turn
+  // context: the summary request sends it, and the replacement keeps it in
+  // its context message. Other fragments, such as capability sections, the
+  // next step adds again.
+  const isTurnContext = (message: (typeof request.newMessages)[number]) =>
+    startsTurn &&
+    message.source === "fragment" &&
+    message.fragment === TURN_CONTEXT_FRAGMENT;
+  const turnContext = request.newMessages.flatMap((message) =>
+    isTurnContext(message) ? [message.message] : [],
+  );
+  const fragments = request.newMessages.flatMap((message) =>
+    message.source === "fragment" && !isTurnContext(message)
+      ? [message.message]
+      : [],
+  );
   return {
     app,
     conversationId: turn.conversationId,
     modelId: request.model.id,
     contextWindowTokens: bot.contextWindowTokens,
     mode: startsTurn ? "blocking" : "active",
-    piMessages: request.history.map((entry) => entry.message),
+    piMessages: [
+      ...request.history.map((entry) => entry.message),
+      ...turnContext,
+    ],
     pendingMessages: inputs,
     appendedLater: fragments,
+    onCompactionStart: onCompactionStart && (() => onCompactionStart(turn)),
     requestOverheadTokens: estimateRequestOverheadTokens(
       request.baseSystemPrompt,
       request.tools,
       request.model.id,
     ),
     isTurnMessage: (_messages, index) =>
+      index >= request.history.length ||
       request.history[index]?.turnId === turn.turnId,
     signal,
   };
@@ -130,7 +149,6 @@ function compactionArgs(
 // summary ask, so the provider can read its cached prefix.
 async function sendSummaryRequest(
   client: ModelClient,
-  turn: ClaimedTurn,
   request: CompactionRequest,
   messages: PiMessage[],
   maxTokens: number,
@@ -140,7 +158,7 @@ async function sendSummaryRequest(
   const reply = await client.complete(
     {
       model: request.model,
-      session: turn.conversationId,
+      session: request.session,
       context: { ...folded, tools: request.tools },
       maxOutputTokens: maxTokens,
       spanAttributes: { "gen_ai.prompt.name": CONTEXT_COMPACTION_PROMPT_NAME },

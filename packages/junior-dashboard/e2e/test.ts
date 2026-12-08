@@ -37,7 +37,13 @@ export const test = base.extend<DashboardOptions, DashboardWorkerFixtures>({
     // because a retry starts a new worker. Give the boot its own limit.
     { scope: "worker", timeout: 60_000 },
   ],
-  page: async ({ page, controlTimers }, use, testInfo) => {
+  // `dashboard` boots first, so the cold import of the built app runs under
+  // its worker limit, not in the test's time.
+  page: async (
+    { page, controlTimers, dashboard: _dashboard },
+    use,
+    testInfo,
+  ) => {
     // The dashboard server is shared per worker; reset its mutable mock
     // state before every test so archive/restore and profile-update tests
     // cannot leak into unrelated specs.

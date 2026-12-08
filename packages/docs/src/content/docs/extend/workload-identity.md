@@ -5,7 +5,7 @@ type: tutorial
 summary: Declare a workload-identity credential in plugin.yaml and set up Google Cloud or Azure to trust only your production Junior deployment.
 prerequisites:
   - /extend/build-a-plugin/
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
 related:
   - /concepts/security-and-authority/
   - /cli/check/

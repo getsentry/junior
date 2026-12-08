@@ -144,7 +144,7 @@ describe("Child Agents", () => {
     let stopRequested = false;
     const conversation = await run(
       slackMention(
-        'Use startAgent to start one child agent named "scout" with the task "Use webSearch to research maple syrup, then write a detailed 2,000-word history of it." The work is no longer needed, so use stopAgent to stop it right away. Then reply here with only the word STOPPED.',
+        'I want to check that stopping a child agent works. Use startAgent to start one child agent named "scout" with the task "Use webSearch to research maple syrup, then write a detailed 2,000-word history of it." Right after it starts, use stopAgent to stop it, because I do not need that history. Then reply here with only the word STOPPED.',
       ),
       {
         onProgress: async (progress) => {

@@ -15,7 +15,7 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   promptModeTurnTools,
   turnBehavior,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
@@ -23,7 +23,7 @@ import { readSlackActionToken } from "@/chat/slack/action-token";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
 import {
   RUN_BUILT_TOOL_NAMES,
@@ -169,6 +169,7 @@ async function sentTurn(
       // No Turn here is a Lead's child.
       ...bindTurnTools(run, behavior, app.config.bot.maxAgentDepth),
     },
+    { toolState: createToolState() },
   );
   return {
     disabled: Object.keys(tools).filter((name) => tools[name]!.disabledReason),
@@ -243,6 +244,7 @@ describe("static tool registry", () => {
         [],
         { writeGeneratedFiles: () => [] },
         fullContext(app, platform, mode),
+        { toolState: createToolState() },
       );
       const staticBuilt = Object.fromEntries(
         Object.entries(built).filter(
@@ -291,7 +293,8 @@ describe("static tool registry", () => {
     expect(person.disabled).not.toContain("listAgents");
     expect(agent.disabled).toEqual(
       expect.arrayContaining([
-        "setConversationSubscription",
+        "joinConversation",
+        "leaveConversation",
         "moveConversationToSpace",
         "askUserQuestion",
         "searchInboxItems",
@@ -309,9 +312,9 @@ describe("static tool registry", () => {
       expect(turn.piTools.map((tool) => tool.name)).not.toContain("reply");
     }
 
-    await expect(
-      callTool(agent, "setConversationSubscription", { subscribed: true }),
-    ).rejects.toThrow("setConversationSubscription is disabled in this Turn.");
+    await expect(callTool(agent, "joinConversation", {})).rejects.toThrow(
+      "joinConversation is disabled in this Turn.",
+    );
     await expect(callTool(agent, "askUserQuestion")).rejects.toThrow(
       "askUserQuestion is disabled in this Turn.",
     );
@@ -328,17 +331,6 @@ describe("static tool registry", () => {
     expect(turnInputFact(agent)).toContain(
       "<turn-input>\nAn agent sent the input of this Turn.\n</turn-input>",
     );
-  });
-
-  // Every Turn of a Task reports to the parent with its final text.
-  it("sends a Task Turn no noReply", async () => {
-    const task = await sentTurn(
-      app,
-      turnBehavior({ kind: "task", hasParent: true, personInput: false }),
-      turnRun("slack:T0:C0:1.0:task", false, { kind: "parent_message" }),
-    );
-
-    expect(Object.keys(task.tools)).not.toContain("noReply");
   });
 
   // A person replies in an Automation run's thread between the run's Turns.
@@ -443,6 +435,7 @@ describe("static tool registry", () => {
         "stopWatchingResources",
         "systemTime",
         "updateInboxItem",
+        "updateSpace",
         // `updateUserCustomization` is listed only with its experiment on.
         "watchEvents",
         "watchTimer",
@@ -487,6 +480,7 @@ describe("static tool registry", () => {
               [],
               { writeGeneratedFiles: () => [] },
               fullContext(app, platform, mode),
+              { toolState: createToolState() },
             ),
           ),
         ),
@@ -494,19 +488,5 @@ describe("static tool registry", () => {
     );
 
     expect(RUN_BUILT_TOOL_NAMES.filter((name) => !built.has(name))).toEqual([]);
-  });
-
-  it("leaves out the MCP tools when the deployment has no MCP provider", () => {
-    const tools = createTools(
-      [],
-      { writeGeneratedFiles: () => [] },
-      {
-        ...fullContext(app, "local", "conversation"),
-        mcpToolManager: new McpToolManager(app, []),
-      },
-    );
-
-    expect(Object.keys(tools)).not.toContain("searchMcpTools");
-    expect(Object.keys(tools)).not.toContain("callMcpTool");
   });
 });

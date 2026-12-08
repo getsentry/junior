@@ -1,9 +1,8 @@
-import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toast } from "@base-ui/react/toast";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type {
   ActorProfileReport,
   ConversationReportEvent,
@@ -20,10 +19,6 @@ import {
   useConversationData,
 } from "../src/client/conversations/queries";
 import { ConversationTranscriptView } from "../src/client/conversations/ConversationTranscript";
-import {
-  ConversationDrawer,
-  type ConversationDrawerTarget,
-} from "../src/client/conversations/ConversationDrawer";
 import { Transcript } from "../src/client/conversations/TranscriptView";
 import { ConversationHeader } from "../src/client/shell/conversations/ConversationHeader";
 import { ConversationAnnotations } from "../src/client/conversations/ConversationMeta";
@@ -47,28 +42,6 @@ import type {
   ConversationTranscript,
   SystemPluginsData,
 } from "../src/client/types";
-
-// Browser journeys cover portals and focus. These checks cover transcript data.
-vi.mock("../src/client/components/Drawer", () => ({
-  Drawer: ({
-    header,
-    subheader,
-    actions,
-    children,
-  }: {
-    header: ReactNode;
-    subheader?: ReactNode;
-    actions?: ReactNode;
-    children: ReactNode;
-  }) => (
-    <>
-      {header}
-      {subheader}
-      {actions}
-      {children}
-    </>
-  ),
-}));
 
 const shimmerClass = /class="[^"]*\bshimmer\b/;
 const client = new QueryClient();
@@ -157,11 +130,13 @@ function systemData(): SystemFixture {
       ],
       personSpendDays: [
         {
+          automationCostUsd: 0.4,
           date: "2026-01-01",
+          eventCostUsd: 0.1,
           medianPersonCostUsd: 1.5,
+          otherCostUsd: 0.06,
           people: 2,
           personCostUsd: 4,
-          unattributedCostUsd: 0.56,
         },
       ],
       source: "conversation_index",
@@ -431,7 +406,7 @@ describe("dashboard canonical-event components", () => {
                 eventLog: () => {},
                 pin: () => {},
                 rename: () => {},
-                subscription: () => {},
+                join: () => {},
               },
               conversation: undefined,
               conversationId: "conversation-1",
@@ -441,7 +416,7 @@ describe("dashboard canonical-event components", () => {
                 archive: false,
                 delivery: false,
                 pin: false,
-                subscription: false,
+                join: false,
               },
             }}
             onDetailsClick={() => {}}
@@ -792,6 +767,13 @@ describe("dashboard canonical-event components", () => {
           text: "From the dashboard.",
           type: "message",
         }),
+        event(1, {
+          messageId: "continued-in-slack",
+          role: "user",
+          source: "slack",
+          text: "Continued in Slack.",
+          type: "message",
+        }),
       ]),
     );
 
@@ -804,7 +786,8 @@ describe("dashboard canonical-event components", () => {
     expect(slackHtml.match(/aria-label="GitHub"/g)).toHaveLength(2);
     expect(slackHtml).toContain("Replied somewhere without a mark.");
     expect(dashboardRootHtml).not.toContain("Dashboard");
-    expect(dashboardRootHtml).not.toContain('aria-label="Slack"');
+    // A dashboard Conversation continued in Slack marks its Slack messages.
+    expect(dashboardRootHtml.match(/aria-label="Slack"/g)).toHaveLength(1);
   });
 
   it("omits status badges from conversation detail while retaining progress", () => {
@@ -1303,63 +1286,6 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain(`aria-label="Open advisor transcript (${label})"`);
   });
 
-  it("loads child drawers from the ordinary conversation query", () => {
-    const child = conversation(
-      [
-        event(0, {
-          type: "message",
-          messageId: "child-answer",
-          role: "assistant",
-          text: "child detail answer",
-        }),
-      ],
-      { conversationId: "child-1", displayTitle: "Advisor review" },
-    );
-    client.setQueryData(conversationDetailQueryKey("child-1"), child);
-    const target: ConversationDrawerTarget = {
-      conversationId: "child-1",
-      status: "completed",
-    };
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <QueryClientProvider client={client}>
-          <ConversationDrawer icon={null} target={target} onClose={() => {}} />
-        </QueryClientProvider>
-      </MemoryRouter>,
-    );
-    expect(html).toContain("Advisor review");
-    expect(html).toContain("child detail answer");
-    expect(html).toContain("/conversations/child-1");
-    expect(html).toContain("Open conversation");
-    expect(html).toContain('aria-label="Search transcript"');
-    expect(html).toContain('aria-label="Conversation"');
-    expect(html).toContain('aria-label="Event log"');
-  });
-
-  it("keeps the terminal parent error when child detail says idle", () => {
-    const child = conversation([], {
-      conversationId: "child-1",
-      displayTitle: "Advisor review",
-      status: "done",
-    });
-    client.setQueryData(conversationDetailQueryKey("child-1"), child);
-    const target: ConversationDrawerTarget = {
-      conversationId: "child-1",
-      status: "error",
-    };
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <QueryClientProvider client={client}>
-          <ConversationDrawer icon={null} target={target} onClose={() => {}} />
-        </QueryClientProvider>
-      </MemoryRouter>,
-    );
-    expect(html).toContain(">error</span>");
-    expect(html).not.toContain(">completed</span>");
-  });
-
   it("keeps a child transcript openable when its end event is missing", () => {
     const parentHtml = renderToStaticMarkup(
       <QueryClientProvider client={client}>
@@ -1385,115 +1311,6 @@ describe("dashboard canonical-event components", () => {
     expect(parentHtml).toContain(
       'aria-label="Open advisor transcript (running)"',
     );
-
-    const child = conversation([], {
-      conversationId: "child-1",
-      displayTitle: "Advisor review",
-      status: "done",
-    });
-    client.setQueryData(conversationDetailQueryKey("child-1"), child);
-    const drawerHtml = renderToStaticMarkup(
-      <MemoryRouter>
-        <QueryClientProvider client={client}>
-          <ConversationDrawer
-            icon={null}
-            target={{
-              conversationId: "child-1",
-              status: "running",
-            }}
-            onClose={() => {}}
-          />
-        </QueryClientProvider>
-      </MemoryRouter>,
-    );
-    expect(drawerHtml).toContain(">done</span>");
-    expect(drawerHtml).not.toContain(">running</span>");
-    expect(drawerHtml).toContain("Open conversation");
-  });
-
-  it("announces child conversation load failures with an error tone", () => {
-    const errorClient = new QueryClient({
-      defaultOptions: {
-        queries: { refetchOnMount: false, retry: false, retryOnMount: false },
-      },
-    });
-    const error = new Error("unavailable");
-    errorClient.getQueryCache().build(
-      errorClient,
-      { queryKey: conversationDetailQueryKey("child-error") },
-      {
-        data: undefined,
-        dataUpdateCount: 0,
-        dataUpdatedAt: 0,
-        error,
-        errorUpdateCount: 1,
-        errorUpdatedAt: Date.now(),
-        fetchFailureCount: 1,
-        fetchFailureReason: error,
-        fetchMeta: null,
-        fetchStatus: "idle",
-        isInvalidated: false,
-        status: "error",
-      },
-    );
-    const target: ConversationDrawerTarget = {
-      conversationId: "child-error",
-      status: "error",
-    };
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <QueryClientProvider client={errorClient}>
-          <ConversationDrawer icon={null} target={target} onClose={() => {}} />
-        </QueryClientProvider>
-      </MemoryRouter>,
-    );
-    expect(html).toContain("Conversation failed to load.");
-    expect(html).toContain('role="alert"');
-  });
-
-  it("keeps a cached child transcript visible after a refresh failure", () => {
-    const staleClient = conversationQueryClient();
-    const staleDetail = conversation(
-      [
-        event(0, {
-          type: "message",
-          messageId: "cached-child-answer",
-          role: "assistant",
-          text: "cached child answer",
-        }),
-      ],
-      { conversationId: "child-stale", status: "working" },
-    );
-    staleClient.setQueryData(
-      conversationDetailQueryKey("child-stale"),
-      staleDetail,
-    );
-    const staleQuery = staleClient.getQueryCache().find({
-      queryKey: conversationDetailQueryKey("child-stale"),
-    });
-    staleQuery?.setState({
-      ...staleQuery.state,
-      error: new Error("refresh failed"),
-      errorUpdatedAt: Date.now(),
-      fetchStatus: "idle",
-      status: "error",
-    });
-    const target: ConversationDrawerTarget = {
-      conversationId: "child-stale",
-      status: "running",
-    };
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <QueryClientProvider client={staleClient}>
-          <ConversationDrawer icon={null} target={target} onClose={() => {}} />
-        </QueryClientProvider>
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain("cached child answer");
-    expect(html).not.toContain("Conversation failed to load.");
   });
 
   it("renders actor profiles with activity without recent conversations", () => {
