@@ -165,7 +165,7 @@ public struct ConversationScreen: View {
             ForEach(model.rows) { row in
               switch row {
               case .message(let message):
-                MessageRow(message: message, blocks: model.messageBlocks[message.seq])
+                MessageRow(message: message, blocks: model.messageBlocks[message.seq], conversationURL: model.conversation?.url)
               case .events(let seq, let count):
                 EventsRow(conversationURL: model.conversation?.url, seq: seq, count: count)
               }
