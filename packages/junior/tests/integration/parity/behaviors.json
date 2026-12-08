@@ -14401,7 +14401,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 39,
+        "line": 41,
         "name": "when an invoked skill references manual-only skills, load each one it references",
         "path": "switchable"
       }
@@ -15771,7 +15771,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 17,
+        "line": 19,
         "name": "when an explicit skill runs twice in one thread, keep its replies ordered",
         "path": "switchable",
         "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that a manual-only skill loaded once stays loadable in a later Turn with no $name."
@@ -15796,7 +15796,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 91,
+        "line": 93,
         "name": "when a GitHub review names a manual-only skill, do not load it",
         "path": "switchable"
       }
@@ -16155,14 +16155,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 91,
+        "line": 93,
         "name": "when a GitHub review names a manual-only skill, do not load it",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 135,
+        "line": 141,
         "name": "when an automation runs a manual-only skill, load it and follow it with its context",
         "path": "switchable"
       }
@@ -17765,7 +17765,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 61,
+        "line": 63,
         "name": "when one message invokes two manual-only skills, use both",
         "path": "switchable"
       }
