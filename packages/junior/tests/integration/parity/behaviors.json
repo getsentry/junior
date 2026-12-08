@@ -4955,7 +4955,7 @@
     "id": "delivery:slack-reply-plugin-formatting",
     "domain": "delivery",
     "area": "slack-reply",
-    "behavior": "An agent reply formats plugin references with the Location configuration defaults (such as a default repo) and turns known @handles into Slack mentions; a failed mention lookup still posts.",
+    "behavior": "An agent reply turns known @handles into Slack mentions and leaves plugin references, such as GitHub issue numbers, unlinked; a failed mention lookup still posts.",
     "sources": [
       "packages/junior/src/chat/slack/reply.ts:sendSlackReply / resolveReplyMentions"
     ],
@@ -4965,7 +4965,7 @@
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/reply-delivery.test.ts",
         "line": 389,
-        "name": "formats plugin references with the Location config and known people",
+        "name": "maps known GitHub logins to Slack mentions and leaves references unlinked",
         "path": "engine-neutral"
       }
     ],
