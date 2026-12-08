@@ -1,6 +1,6 @@
 #!/bin/sh
 # Pass when every job in NEEDS_JSON (the `needs` context) succeeded or was
-# skipped. Path-gated jobs skip on pull requests. The `changes` job must
+# skipped. Path-gated jobs can skip. The `changes` job must
 # succeed, because the gates are unknown without it.
 set -eu
 
