@@ -1763,6 +1763,7 @@ Conversation: \`local:test:old-conversation\`
           "pull_request.merge_conflict",
         ],
         supported_events: [
+          "pull_request.checks.completed",
           "pull_request.checks.failed",
           "pull_request.checks.passed",
           "pull_request.checks.recovered",
@@ -1952,7 +1953,7 @@ Conversation: \`local:test:old-conversation\`
     });
   });
 
-  it("gives the Watch of a draft its passing checks", async () => {
+  it("gives the Watch of a draft its finished checks", async () => {
     process.env["GITHUB_WEBHOOK_SECRET"] = "test-secret";
     const subscribe = vi.fn(async ({ events }) => ({
       events,
@@ -1983,7 +1984,7 @@ Conversation: \`local:test:old-conversation\`
     expect(subscribe).toHaveBeenCalledWith(
       expect.objectContaining({
         events: expect.arrayContaining([
-          "pull_request.checks.recovered",
+          "pull_request.checks.completed",
           "pull_request.review.approved",
           "pull_request.ready_for_review",
         ]),
@@ -1993,7 +1994,7 @@ Conversation: \`local:test:old-conversation\`
         ],
         guidance: expect.objectContaining({
           "pull_request.merged": expect.stringContaining("continue it now"),
-          "pull_request.checks.recovered": expect.stringContaining(
+          "pull_request.checks.completed": expect.stringContaining(
             "mark it ready with github_updatePullRequest and draft false",
           ),
           "pull_request.review.approved": expect.stringContaining(
@@ -2001,6 +2002,11 @@ Conversation: \`local:test:old-conversation\`
           ),
         }),
       }),
+    );
+    // checks.completed wakes it once for each head commit and set of
+    // suites. checks.recovered would wake it for each passing suite.
+    expect(subscribe.mock.calls[0]?.[0].events).not.toContain(
+      "pull_request.checks.recovered",
     );
   });
 
