@@ -29,6 +29,7 @@ import {
   escapeTagTextAndQuotes,
   findTags,
   indentTagLines,
+  LINE_BREAK,
   openingTag,
   renderInlineTag,
   renderTag,
@@ -201,9 +202,15 @@ function renderTagBlock(tag: string, content: string): string {
 }
 
 // `loadSkill` takes only the name and returns the skill's directory, so each
-// line leaves out the SKILL.md path.
+// line leaves out the SKILL.md path. A YAML block description can have line
+// breaks, so they become spaces to keep one skill per line.
 function formatSkillEntry(skill: SkillMetadata): string {
-  return `- ${skill.name}: ${escapeTagText(skill.description)}`;
+  const description = skill.description
+    .split(LINE_BREAK)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ");
+  return `- ${skill.name}: ${escapeTagText(description)}`;
 }
 
 // A child tag of a capability section and its body lines are indented under
