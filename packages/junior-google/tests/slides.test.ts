@@ -844,6 +844,7 @@ describe("Google Slides tools", () => {
         height: 450,
         path,
         target: "getGoogleSlideThumbnail",
+        url: DECK_LINK,
         width: 800,
       },
     });

@@ -26,6 +26,7 @@ const outputSchema = pluginToolOutputSchema.extend({
   target: z.literal("getGoogleSlideThumbnail"),
   height: z.number(),
   path: z.string().describe("PNG of the slide in the sandbox."),
+  url: z.string().optional(),
   width: z.number(),
 });
 
@@ -54,7 +55,7 @@ export const getGoogleSlideThumbnailTool = definePluginTool({
   outputSchema,
   async execute(input, _options, ctx: GoogleToolContext) {
     const ref = parseFileReference(input.presentation);
-    await readRequesterFile(ctx, ref, ["presentation"]);
+    const file = await readRequesterFile(ctx, ref, ["presentation"]);
     const response = await googleFileRequest(ctx, ref, {
       operation: "google.slides.page.thumbnail",
       path: `/v1/presentations/${ref.fileId}/pages/${input.slide_object_id}/thumbnail`,
@@ -91,6 +92,7 @@ export const getGoogleSlideThumbnailTool = definePluginTool({
       target: "getGoogleSlideThumbnail" as const,
       height: thumbnail.height,
       path,
+      ...(file.webViewLink ? { url: file.webViewLink } : undefined),
       width: thumbnail.width,
     };
     return {
