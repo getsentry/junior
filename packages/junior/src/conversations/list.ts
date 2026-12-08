@@ -17,7 +17,7 @@ import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { listedConversation } from "@/conversations/sql/listed";
 import { conversationAncestorsOrSelf } from "@/conversations/sql/subtree";
-import { isSpaceRoot } from "@/chat/spaces/tree-space";
+import { isSpaceRoot } from "@/spaces/tree-space";
 import { isSpaceRootConversation } from "@/conversations/kind-behavior";
 import {
   juniorConversationAnnotations,
@@ -68,7 +68,7 @@ import { listConversationWork } from "@/chat/plugins/unfinished-work";
 import { readConversationTrees } from "@/conversations/sql/conversation-tree";
 import { lastMessageAtSql } from "@/conversations/sql/last-message";
 import { isConversationPriority } from "./priority";
-import { readSpaceRefs } from "@/chat/spaces/conversations";
+import { readSpaceRefs } from "@/spaces/conversations";
 import { readLastUserMessageAtByConversation } from "./user-message-activity";
 import {
   latestMessageSeqQuery,

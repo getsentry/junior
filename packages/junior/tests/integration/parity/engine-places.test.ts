@@ -4,7 +4,7 @@
 import { eq } from "drizzle-orm";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
-import { spaceSchema } from "@/api/schema/space";
+import { spaceSchema } from "@/spaces/schema/space";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
 import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";

@@ -18,7 +18,7 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { JUNIOR_VERSION } from "@/version";
-import type { SpaceRef } from "@/chat/spaces/conversations";
+import type { SpaceRef } from "@/spaces/conversations";
 import type { ConversationAccess, ConversationAccessReader } from "./access";
 import { readConversationForks } from "./viewer-fork";
 import {

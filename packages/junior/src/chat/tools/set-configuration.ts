@@ -11,9 +11,9 @@ import {
   readConversationSpace,
   setSpaceConfiguration,
   unsetSpaceConfiguration,
-} from "@/chat/spaces/configuration";
+} from "@/spaces/configuration";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
-import { readSpace } from "@/chat/spaces/store";
+import { readSpace } from "@/spaces/store";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -83,7 +83,7 @@ export const setConfigurationToolDefinition = zodToolDefinition({
  * read when the tool runs. It changes every one that applies, and checks
  * them all before it writes any. The actor comes from the runtime, and only
  * a member of the Space changes the Space. Contracts:
- * `chat/configuration/service.ts` and `chat/spaces/configuration.ts`.
+ * `chat/configuration/service.ts` and `spaces/configuration.ts`.
  */
 export function createSetConfigurationTool(
   context: Pick<

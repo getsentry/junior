@@ -3,7 +3,7 @@ import {
   SPACE_NAME_MAX_CHARS,
   spaceNameSchema,
   spaceRefSchema,
-} from "@/api/schema/space";
+} from "@/spaces/schema/space";
 import {
   CONVERSATION_TITLE_MAX_LENGTH,
   conversationTitleSchema,

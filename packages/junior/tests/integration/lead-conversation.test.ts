@@ -11,10 +11,10 @@ import {
 } from "@/conversations/web-input";
 import { stopConversation } from "@/conversations/stop";
 import { ConversationTurnLifecycleService } from "@/conversations/turn-lifecycle";
-import { getSpaceRoot } from "@/chat/spaces/root";
+import { getSpaceRoot } from "@/spaces/root";
 import { readConversationTreeStates } from "@/conversations/tree-state";
-import { setConversationSpace } from "@/chat/spaces/conversations";
-import { createSpace, readSpace, updateSpace } from "@/chat/spaces/store";
+import { setConversationSpace } from "@/spaces/conversations";
+import { createSpace, readSpace, updateSpace } from "@/spaces/store";
 import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";

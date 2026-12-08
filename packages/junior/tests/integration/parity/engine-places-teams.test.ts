@@ -26,7 +26,7 @@ import {
   setSpaceEngine,
   turnEngines,
 } from "../../fixtures/engine-places";
-import { spaceSchema } from "@/api/schema/space";
+import { spaceSchema } from "@/spaces/schema/space";
 import { TEST_CHANNEL_ID } from "../../fixtures/slack/factories/ids";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;

@@ -384,13 +384,13 @@ export {
   spaceSchema,
   spaceVisibilitySchema,
   updateSpaceBodySchema,
-} from "./schema/space";
+} from "../spaces/schema/space";
 export type {
   SpaceListReport,
   SpaceRefReport,
   SpaceReport,
   SpaceVisibilityReport,
-} from "./schema/space";
+} from "../spaces/schema/space";
 export {
   USER_SEARCH_DEFAULT_LIMIT,
   USER_SEARCH_MAX_LIMIT,
@@ -406,8 +406,8 @@ export type {
 export {
   spaceConfigEntrySchema,
   spaceConfigurationSchema,
-} from "./schema/space-configuration";
-export type { SpaceConfigurationReport } from "./schema/space-configuration";
+} from "../spaces/schema/space-configuration";
+export type { SpaceConfigurationReport } from "../spaces/schema/space-configuration";
 export { userPageListSchema } from "./schema/user-page";
 export {
   USER_CUSTOMIZATION_MAX_CHARS,

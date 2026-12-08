@@ -22,7 +22,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { isPublicConversation } from "@/conversations/sql/privacy";
-import { makeSpaceRoot } from "@/chat/spaces/space-root";
+import { makeSpaceRoot } from "@/spaces/space-root";
 import { setConversationTitle } from "@/conversations/sql/title";
 import {
   recordWebConversationActivity,
