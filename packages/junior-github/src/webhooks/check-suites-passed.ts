@@ -33,18 +33,18 @@ const checkSuitesListResponseSchema = z.object({
 const MAX_CHECK_SUITE_PAGES = 10;
 
 /**
- * Whether every check suite on one commit passed; the webhook's suite did.
- * A queued suite with no check runs does not count: GitHub makes one for each
- * app that can write checks. A GitHub Actions suite always counts, because it
- * can be queued before it adds runs. Too many suites to read means false.
+ * When every check suite on one commit passed, the number of suites that
+ * count; the webhook's suite passed. A queued suite with no check runs does
+ * not count: GitHub makes one for each app that can write checks. A GitHub
+ * Actions suite always counts, because it can be queued before it adds runs.
  */
-export async function loadAllCheckSuitesPassed(args: {
+export async function loadPassedCheckSuiteCount(args: {
   checkSuiteId: number;
   headSha: string;
   owner: string;
   repoName: string;
   token: string;
-}): Promise<boolean> {
+}): Promise<number | undefined> {
   const suites: z.infer<typeof checkSuitesListResponseSchema>["check_suites"] =
     [];
   let totalCount = 0;
@@ -63,14 +63,20 @@ export async function loadAllCheckSuitesPassed(args: {
       break;
     }
   }
-  if (suites.length < totalCount) return false;
-  return suites.every(
+  if (suites.length < totalCount) return undefined;
+  const counted = suites.filter(
     (suite) =>
       suite.id === args.checkSuiteId ||
-      (suite.status === "queued" &&
-        suite.latest_check_runs_count === 0 &&
-        suite.app?.slug !== "github-actions") ||
+      suite.status !== "queued" ||
+      suite.latest_check_runs_count !== 0 ||
+      suite.app?.slug === "github-actions",
+  );
+  return counted.every(
+    (suite) =>
+      suite.id === args.checkSuiteId ||
       (suite.status === "completed" &&
         PASSING_SUITE_CONCLUSIONS.has(suite.conclusion ?? "")),
-  );
+  )
+    ? counted.length
+    : undefined;
 }

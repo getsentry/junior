@@ -265,7 +265,7 @@ async function publish(
         ...delivery,
         botEmail,
         checkSuiteFacts: {
-          allCheckSuitesPassed: true,
+          passedCheckSuiteCount: 1,
           pullRequestFactsByNumber: {
             [BASE_SCOPE.pullRequest]: {
               isDraft: false,

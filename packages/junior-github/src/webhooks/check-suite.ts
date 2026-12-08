@@ -27,7 +27,7 @@ import {
   pullRequestTargets,
 } from "./event-targets.js";
 import {
-  loadAllCheckSuitesPassed,
+  loadPassedCheckSuiteCount,
   PASSING_SUITE_CONCLUSIONS,
 } from "./check-suites-passed.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
@@ -256,11 +256,11 @@ export type GitHubCheckSuiteFacts = {
   /** Open or recent githubstatus.com incidents when the suite failed. */
   githubIncidents?: GitHubStatusIncident[];
   /**
-   * True when this suite passed and every other check suite on its head
-   * commit passed too. Set only when something listens for
-   * `pull_request.checks.passed`.
+   * Set when this suite passed and every other check suite on its head
+   * commit passed too: the number of suites that count. Set only when
+   * something listens for `pull_request.checks.passed`.
    */
-  allCheckSuitesPassed?: boolean;
+  passedCheckSuiteCount?: number;
   /** Pull request values by number when a match filter needs them. */
   pullRequestFactsByNumber?: Record<number, GitHubCheckSuitePullRequestFacts>;
 };
@@ -336,6 +336,8 @@ export function buildCheckSuiteEvent(args: {
   checkSuiteId?: number | undefined;
   deliveryId: string;
   eventType: CheckSuiteEventType;
+  /** Passing suites on the head commit, for `checks.passed`. */
+  passedCheckSuiteCount?: number | undefined;
   failingChecks?: GitHubFailingCheck[] | undefined;
   githubIncidents?: GitHubStatusIncident[] | undefined;
   headBranch?: string;
@@ -443,11 +445,12 @@ export function buildCheckSuiteEvent(args: {
 
   return {
     // Each suite that finishes last can see every suite green, so name the
-    // head commit, not the delivery. Core then delivers checks.passed once
-    // per head commit to each Watch and event automation.
+    // head commit and its suite count, not the delivery. Core then delivers
+    // checks.passed once per set of suites. A suite that GitHub adds after an
+    // early green, such as a required one, makes a new set.
     eventKey:
       args.eventType === CHECKS_PASSED && args.headSha
-        ? `github:${CHECKS_PASSED}:${resource.identifier}:${args.headSha.toLowerCase()}`
+        ? `github:${CHECKS_PASSED}:${resource.identifier}:${args.headSha.toLowerCase()}:${args.passedCheckSuiteCount ?? 0}`
         : gitHubEventKey(
             args.deliveryId,
             pullRequestNumber === undefined
@@ -523,7 +526,8 @@ export function normalizeCheckSuiteEvents(
   const conclusion = parsed.data.check_suite.conclusion;
   const eventType = checkSuiteEventType(conclusion);
   const eventTypes = checkSuiteEventTypes(conclusion).filter(
-    (type) => type !== CHECKS_PASSED || options?.allCheckSuitesPassed,
+    (type) =>
+      type !== CHECKS_PASSED || options?.passedCheckSuiteCount !== undefined,
   );
   if (eventTypes.length === 0 || typeof conclusion !== "string") return [];
   const suite = parsed.data.check_suite;
@@ -550,6 +554,7 @@ export function normalizeCheckSuiteEvents(
         ? options?.githubIncidents
         : undefined,
     headSha,
+    passedCheckSuiteCount: options?.passedCheckSuiteCount,
     latestCheckRunsCount:
       typeof suite.latest_check_runs_count === "number"
         ? suite.latest_check_runs_count
@@ -666,7 +671,7 @@ export async function wantsCheckSuitePassed(args: {
   if (args.matchKeys.some((key) => LATE_MATCH_KEYS.has(key))) return true;
   return await args.hasMatch(
     normalizeCheckSuiteEvents(args.deliveryId, args.body, {
-      allCheckSuitesPassed: true,
+      passedCheckSuiteCount: 1,
     }).filter((event) => event.eventType === CHECKS_PASSED),
   );
 }
@@ -843,16 +848,15 @@ export async function loadCheckSuiteFacts(args: {
         repositories: [target.repoName],
         tokens: args.tokens,
       });
-      if (
-        await loadAllCheckSuitesPassed({
-          checkSuiteId: target.checkSuiteId,
-          headSha: target.headSha,
-          owner: target.owner,
-          repoName: target.repoName,
-          token: token.token,
-        })
-      ) {
-        facts.allCheckSuitesPassed = true;
+      const passedCheckSuiteCount = await loadPassedCheckSuiteCount({
+        checkSuiteId: target.checkSuiteId,
+        headSha: target.headSha,
+        owner: target.owner,
+        repoName: target.repoName,
+        token: token.token,
+      });
+      if (passedCheckSuiteCount !== undefined) {
+        facts.passedCheckSuiteCount = passedCheckSuiteCount;
       }
     } catch (error) {
       // The other events still publish. Without the suites, checks.passed
@@ -942,7 +946,7 @@ export async function loadCheckSuiteFacts(args: {
   }
 
   return facts.failingChecks ||
-    facts.allCheckSuitesPassed ||
+    facts.passedCheckSuiteCount !== undefined ||
     facts.pullRequestFactsByNumber
     ? facts
     : undefined;

@@ -267,7 +267,7 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
     ]);
     expect(passed()).toEqual([
       expect.objectContaining({
-        eventKey: `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}`,
+        eventKey: `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}:3`,
         identifier: "getsentry/junior#946",
         objectType: "code_change",
         trustedSummary: `GitHub PR getsentry/junior#946 all check suites passed for ${HEAD_SHA.slice(0, 12)} on feat/green.`,
@@ -289,11 +289,11 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
     ).toEqual([
       [
         "getsentry/junior#946",
-        `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}`,
+        `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}:3`,
       ],
       [
         "getsentry/junior",
-        `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}`,
+        `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}:3`,
       ],
     ]);
   });
@@ -395,6 +395,22 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
         (event) => event.eventType === "pull_request.checks.recovered",
       ),
     ).toHaveLength(2);
+  });
+
+  it("delivers checks.passed again when GitHub adds a suite after an early green", async () => {
+    // Only the first suite exists yet, such as an app that finishes before
+    // the required workflows start.
+    const later = suites.slice(1);
+    suites = suites.slice(0, 1);
+    await deliver("delivery-early", 1);
+
+    suites = [suites[0]!, ...later];
+    await deliver("delivery-later", 2);
+
+    expect(passed().map((event) => event.eventKey)).toEqual([
+      `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}:1`,
+      `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}:3`,
+    ]);
   });
 
   it("sends a passing suite of an old commit only to the repository", async () => {
