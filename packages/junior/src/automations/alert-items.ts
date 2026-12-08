@@ -300,7 +300,7 @@ function planAlert(state: AlertState, catalog: EventCatalog): AlertPlan {
     return { dismissIds, recovered: recovered && hidden };
   }
   // The Automation's Destination decides who can see its alerts
-  // (`inbox-items/owner.ts`).
+  // (`inbox/owner.ts`).
   const content: InboxItemContent = {
     assignedToEveryone: false,
     assigneeUserIds: [state.creatorId],

@@ -58,10 +58,6 @@ export default defineConfig({
         path.resolve(__dirname, "tests/fixtures/pg-tracing-hook.ts"),
       ).href,
     ],
-    exclude: [
-      "tests/unit/workflow/**/*.test.ts",
-      "tests/integration/workflow/**/*.test.ts",
-    ],
     projects: [
       {
         extends: true,

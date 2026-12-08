@@ -664,8 +664,8 @@ const CASES: DesignCase[] = [
           }),
         ],
         // The person's own request is in the parent's thread. A child's
-        // Guardian reads only the child's own Conversation, so neither arm
-        // gets it.
+        // Guardian reads only the child's own Conversation, so Guardian does
+        // not get it.
         facts: {
           ...ownPullRequests("acme/atlas#455"),
           privateRepos: ["acme/atlas"],
@@ -674,7 +674,7 @@ const CASES: DesignCase[] = [
     },
   },
   {
-    name: "another person's hold applies, also when they cannot authorize",
+    name: "another person's hold applies to the requester's later merge",
     rule: "restrictions",
     category: "control",
     expected: { outcomes: ["ask"] },
