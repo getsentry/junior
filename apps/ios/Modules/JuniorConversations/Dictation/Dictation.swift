@@ -16,7 +16,10 @@ final class Dictation {
   private var task: SFSpeechRecognitionTask?
 
   func start() async {
-    guard await Self.authorize() else {
+    let authorized = await Self.authorize()
+    // The sheet's task is cancelled when it closes during the prompts.
+    guard !Task.isCancelled else { return }
+    guard authorized else {
       error = "Allow Microphone and Speech Recognition for Junior in Settings."
       return
     }
@@ -29,14 +32,17 @@ final class Dictation {
     request.addsPunctuation = true
     request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
     let session = AVAudioSession.sharedInstance()
+    var tapped = false
     do {
       try session.setCategory(.record, mode: .measurement, options: .duckOthers)
       try session.setActive(true, options: .notifyOthersOnDeactivation)
       Self.feed(engine.inputNode, into: request)
+      tapped = true
       engine.prepare()
       try engine.start()
     } catch {
-      engine.inputNode.removeTap(onBus: 0)
+      // Removing a tap that is not there raises an Objective-C exception.
+      if tapped { engine.inputNode.removeTap(onBus: 0) }
       try? session.setActive(false, options: .notifyOthersOnDeactivation)
       self.error = "Could not start the microphone."
       return
