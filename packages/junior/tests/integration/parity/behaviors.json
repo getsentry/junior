@@ -14093,21 +14093,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 152,
+        "line": 157,
         "name": "rejects the result on denial and ignores a check that fails",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 214,
+        "line": 219,
         "name": "keeps the finished result when the run aborts during a check",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 243,
+        "line": 248,
         "name": "keeps a JSON result intact for a Code Mode script and puts the nudge in the codemode result",
         "path": "main-only"
       }

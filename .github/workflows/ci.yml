@@ -117,6 +117,7 @@ jobs:
               - packages/junior-github/**
               - packages/junior-google/**
               - packages/junior-hex/**
+              - packages/junior-injection-scan/**
               - packages/junior-linear/**
               - packages/junior-maintenance/**
               - packages/junior-notion/**

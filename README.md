@@ -35,6 +35,7 @@ Start here:
 | `@sentry/junior-github`        | GitHub plugin package for issue workflows                                    |
 | `@sentry/junior-google`        | Google Workspace plugin package for calendar, Docs, Sheets, Slides as Junior |
 | `@sentry/junior-hex`           | Hex plugin package for data warehouse query workflows                        |
+| `@sentry/junior-injection-scan` | Warns the agent about tool results that try to direct it                    |
 | `@sentry/junior-linear`        | Linear plugin package for issue workflows                                    |
 | `@sentry/junior-notion`        | Notion plugin package for page search workflows                              |
 | `@sentry/junior-octolens`      | Octolens plugin package for social-listening workflows                       |

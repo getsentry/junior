@@ -24,6 +24,7 @@ Junior uses lockstep package releases for:
 - `@sentry/junior-github`
 - `@sentry/junior-google`
 - `@sentry/junior-hex`
+- `@sentry/junior-injection-scan`
 - `@sentry/junior-linear`
 - `@sentry/junior-maintenance`
 - `@sentry/junior-notion`

@@ -22,6 +22,7 @@ const files = [
   "packages/junior-github/package.json",
   "packages/junior-google/package.json",
   "packages/junior-hex/package.json",
+  "packages/junior-injection-scan/package.json",
   "packages/junior-linear/package.json",
   "packages/junior-notion/package.json",
   "packages/junior-octolens/package.json",
