@@ -15,7 +15,7 @@ import {
 } from "../fixtures/event-automations";
 import { loadPendingMessageCards } from "@/conversations/pending-cards";
 import { messageCardText } from "@/conversations/cards";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { commitAssistantMessage } from "@/chat/task-execution/assistant-message";
 import { sendSlackReply } from "@/chat/slack/reply";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
@@ -237,7 +237,7 @@ describe("event automations", () => {
     await commitAssistantMessage(configured, {
       assistantName: configured.config.bot.userName,
       cards,
-      conversation: coerceConversationState({}),
+      conversation: coerceThreadConversationState({}),
       conversationId,
       sessionId: "turn-card",
       text: "Updated the trigger.",

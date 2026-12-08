@@ -8,10 +8,10 @@
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { Message, Thread as SlackThread } from "chat";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import type {
   ConversationMessage,
-  ConversationState,
+  ThreadConversationState,
 } from "@/chat/state/conversation";
 import { setSpanAttributes } from "@/chat/logging";
 import { getSlackThreadTs } from "@/chat/runtime/slack-message";
@@ -35,8 +35,8 @@ import {
 import {
   getLocationConfigurationService,
   getPersistedSandboxState,
-  getPersistedConversationState,
-} from "@/chat/runtime/conversation-state";
+  getPersistedThreadState,
+} from "@/chat/runtime/thread-state";
 import {
   hydrateConversationMessages,
   persistConversationMessages,
@@ -56,7 +56,7 @@ const BACKFILL_MESSAGE_LIMIT = 80;
 export interface PreparedTurnState {
   configuration?: Record<string, unknown>;
   locationConfiguration?: LocationConfigurationService;
-  conversation: ConversationState;
+  conversation: ThreadConversationState;
   /** Latest thread Messages for reply decisions. A Turn prompt builds its own. */
   conversationContext?: string | undefined;
   sandboxRef?: SandboxRef | undefined;
@@ -66,7 +66,7 @@ export interface PreparedTurnState {
 
 export interface PrepareTurnStateDeps {
   hydrateConversationVisionContext: (
-    conversation: ConversationState,
+    conversation: ThreadConversationState,
     context: TurnContext & { threadTs?: string | undefined },
   ) => Promise<void>;
   resolveBackfillMessageActors: (
@@ -118,7 +118,7 @@ export async function fetchSlackThreadBackfill(
  */
 async function seedConversationBackfill(
   slackThread: SlackThread,
-  conversation: ConversationState,
+  conversation: ThreadConversationState,
   currentTurn: {
     messageId: string;
     messageCreatedAtMs: number;
@@ -196,12 +196,9 @@ export function createPrepareTurnState(
     args: PrepareTurnStateInput,
   ): Promise<PreparedTurnState> {
     const { conversationId } = args.context;
-    const existingState = await getPersistedConversationState(
-      app,
-      conversationId,
-    );
+    const existingState = await getPersistedThreadState(app, conversationId);
     const sandboxRef = getPersistedSandboxState(existingState);
-    const conversation = coerceConversationState(existingState);
+    const conversation = coerceThreadConversationState(existingState);
     if (isVisionEnabled(deps.bot)) {
       conversation.vision = await loadConversationVisionCache(
         app,

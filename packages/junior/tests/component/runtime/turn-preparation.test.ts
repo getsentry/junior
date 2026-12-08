@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Message } from "chat";
 import { persistConversationMessages } from "@/conversations/messages";
 import { createPrepareTurnState } from "@/chat/runtime/turn-preparation";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import {
   createTestDestination,
   createTestMessage,
@@ -38,7 +38,7 @@ async function prepare(slackThread: TestSlackThread, message: Message) {
 describe("turn state preparation", () => {
   it("reports a redelivered message that already has a delivered reply", async () => {
     const conversationId = "slack:C0PREPREPLAY:1700000000.000";
-    const conversation = coerceConversationState({});
+    const conversation = coerceThreadConversationState({});
     conversation.messages.push(
       {
         id: "msg-replayed",

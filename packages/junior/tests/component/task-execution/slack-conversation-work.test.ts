@@ -37,7 +37,7 @@ import {
   createSlackConversationWorker,
 } from "@/chat/task-execution/slack-work";
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { createSlackActor } from "@/chat/actor";
 import {
   failTurnRecord,
@@ -45,9 +45,9 @@ import {
   upsertTurnRecord,
 } from "@/chat/task-execution/turn-cursor";
 import {
-  getPersistedConversationState,
-  persistConversationState,
-} from "@/chat/runtime/conversation-state";
+  getPersistedThreadState,
+  persistThreadStateById,
+} from "@/chat/runtime/thread-state";
 import type { TurnInputTelemetry } from "@/chat/task-execution/turn-telemetry";
 import { createTestChatRuntime } from "../../fixtures/chat-runtime";
 import { createTestMessage } from "../../fixtures/slack-harness";
@@ -1497,7 +1497,7 @@ describe("Slack conversation work execution", () => {
         },
       ],
     });
-    await persistConversationState(testApp(), CONVERSATION_ID, {
+    await persistThreadStateById(testApp(), CONVERSATION_ID, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -2087,11 +2087,11 @@ describe("Slack conversation work execution", () => {
     });
     expect(work?.needsRun).toBe(true);
     expect(work?.messages).toEqual([]);
-    const persistedState = await getPersistedConversationState(
+    const persistedState = await getPersistedThreadState(
       testApp(),
       CONVERSATION_ID,
     );
-    const conversation = coerceConversationState(persistedState);
+    const conversation = coerceThreadConversationState(persistedState);
     expect(conversation.processing.activeTurnId).toBe(yieldedSessionId);
     const sessionRecord = await getTurnRecord(
       testApp(),

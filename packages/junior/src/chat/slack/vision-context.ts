@@ -7,7 +7,7 @@ import type { Attachment } from "chat";
 import type { BotConfig } from "@/chat/config";
 import type { completeText, ConversationModelCost } from "@/chat/core-model";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { ConversationState } from "@/chat/state/conversation";
+import type { ThreadConversationState } from "@/chat/state/conversation";
 import {
   detectImageMediaType,
   isVisionImageMediaType,
@@ -93,7 +93,7 @@ export interface VisionContextDeps {
 
 export interface VisionContextService {
   hydrateConversationVisionContext: (
-    conversation: ConversationState,
+    conversation: ThreadConversationState,
     context: {
       conversationId?: string;
       slackThreadId?: string;
@@ -115,14 +115,14 @@ interface ResolveUserAttachmentsContext {
   actorId?: string;
   channelId?: string;
   runId?: string;
-  conversation?: ConversationState;
+  conversation?: ThreadConversationState;
   messageTs?: string;
   modelImages?: ModelImageCount;
 }
 
 /** Report whether a person's Message has images that are not hydrated. */
 export function hasPendingImageHydration(
-  conversation: ConversationState,
+  conversation: ThreadConversationState,
 ): boolean {
   return conversation.messages.some(
     (message) =>
@@ -308,7 +308,7 @@ function truncateVisionSummary(summary: string): string {
 }
 
 function getCachedImageSummaries(args: {
-  conversation?: ConversationState | undefined;
+  conversation?: ThreadConversationState | undefined;
   messageTs?: string | undefined;
 }): Array<string | undefined> {
   if (!args.conversation || !args.messageTs) {
@@ -730,7 +730,7 @@ async function hydrateConversationVisionContextWithDeps(
     AppContext,
     "config" | "state" | "stores" | "gatewayProviderCopies"
   >,
-  conversation: ConversationState,
+  conversation: ThreadConversationState,
   context: {
     conversationId?: string;
     slackThreadId?: string;

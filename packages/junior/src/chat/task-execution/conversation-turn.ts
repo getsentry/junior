@@ -57,9 +57,9 @@ import { AgentRunError, executeTurn } from "@/chat/runtime/turn-execution";
 import { buildDeliveredTurnStatePatch } from "@/chat/runtime/delivered-turn-state";
 import {
   getPersistedSandboxState,
-  getPersistedConversationState,
-  persistConversationState,
-} from "@/chat/runtime/conversation-state";
+  getPersistedThreadState,
+  persistThreadStateById,
+} from "@/chat/runtime/thread-state";
 import {
   getConversationTurnBoundaryError,
   isTurnInputCommitLostError,
@@ -79,7 +79,7 @@ import { holdAtAutomatedTurnLimit } from "@/conversations/automated-turn-limit";
 import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
 import { finalizeFailedTurnReplyWithEvent } from "@/chat/services/turn-failure-response";
 import {
-  coerceConversationState,
+  coerceThreadConversationState,
   type ConversationMessage,
 } from "@/chat/state/conversation";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
@@ -258,11 +258,11 @@ export function createConversationTurnWorker(
       turnId = resolved.turnId;
     }
 
-    const persisted = await getPersistedConversationState(
+    const persisted = await getPersistedThreadState(
       app,
       context.conversationId,
     );
-    const conversation = coerceConversationState(persisted);
+    const conversation = coerceThreadConversationState(persisted);
     await hydrateConversationMessages(app, {
       conversation,
       conversationId: context.conversationId,
@@ -604,7 +604,7 @@ export function createConversationTurnWorker(
           ) {
             return await completeCancelledTurn();
           }
-          await persistConversationState(app, context.conversationId, {
+          await persistThreadStateById(app, context.conversationId, {
             conversation,
           });
           if (stopSignal?.aborted) {
@@ -715,14 +715,14 @@ export function createConversationTurnWorker(
                 checkStop: context.checkStop,
                 onSandboxRefChanged: async (nextSandboxRef) => {
                   sandboxRef = nextSandboxRef;
-                  await persistConversationState(app, context.conversationId, {
+                  await persistThreadStateById(app, context.conversationId, {
                     conversation,
                     sandboxRef,
                   });
                 },
                 recordPendingAuth: async (pendingAuth) => {
                   conversation.processing.pendingAuth = pendingAuth;
-                  await persistConversationState(app, context.conversationId, {
+                  await persistThreadStateById(app, context.conversationId, {
                     conversation,
                     sandboxRef,
                   });
@@ -771,7 +771,7 @@ export function createConversationTurnWorker(
                 sessionId: turnId,
                 userMessageId,
               });
-              await persistConversationState(app, context.conversationId, {
+              await persistThreadStateById(app, context.conversationId, {
                 conversation: completedState.conversation,
                 sandboxRef: reply.sandboxRef ?? sandboxRef,
               });
@@ -860,7 +860,7 @@ export function createConversationTurnWorker(
               conversation,
               sessionId: turnId,
             });
-            await persistConversationState(app, context.conversationId, {
+            await persistThreadStateById(app, context.conversationId, {
               conversation,
               sandboxRef,
             });

@@ -12,7 +12,7 @@ import type {
 import { isPostableObject, Message } from "chat";
 import { SlackAdapter } from "@chat-adapter/slack";
 import type { AppContext } from "@/app/context";
-import { JUNIOR_STATE_TTL_MS } from "@/chat/state/ttl";
+import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { Destination } from "@sentry/junior-plugin-api";
 import {
   getCapturedSlackApiCalls,
@@ -320,7 +320,7 @@ async function writeAdapterState(
   value: Record<string, unknown>,
 ): Promise<void> {
   await app.state.connect();
-  await app.state.set(key, value, JUNIOR_STATE_TTL_MS);
+  await app.state.set(key, value, JUNIOR_THREAD_STATE_TTL_MS);
 }
 
 async function deleteAdapterState(app: AppContext, key: string): Promise<void> {

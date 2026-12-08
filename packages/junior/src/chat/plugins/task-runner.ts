@@ -36,11 +36,11 @@ import {
   normalizeToolNameFromResult,
   stripRuntimeTurnContext,
 } from "@/chat/pi/transcript";
-import { getPersistedConversationState } from "@/chat/runtime/conversation-state";
+import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 import { resolveConversationRouting } from "@/chat/services/turn-session-routing";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/conversations/messages";
 import type { ConversationMessage } from "@/chat/state/conversation";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
@@ -288,8 +288,8 @@ async function loadConversationContextTranscriptEntries(
   if (location?.provider !== "slack" || visibility !== "public") {
     return [];
   }
-  const state = await getPersistedConversationState(app, record.conversationId);
-  const conversation = coerceConversationState(state);
+  const state = await getPersistedThreadState(app, record.conversationId);
+  const conversation = coerceThreadConversationState(state);
   await hydrateConversationMessages(app, {
     conversation,
     conversationId: record.conversationId,

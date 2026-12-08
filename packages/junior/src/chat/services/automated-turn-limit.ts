@@ -9,7 +9,7 @@ import type { AppContext } from "@/app/context-types";
 import type { Source } from "@sentry/junior-plugin-api";
 import type { Lock, StateAdapter } from "chat";
 import * as z from "zod";
-import { JUNIOR_STATE_TTL_MS } from "@/chat/state/ttl";
+import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 
 const AUTOMATED_TURN_LIMIT_PREFIX = "junior:automated_turn_limit:v1";
 const AUTOMATED_TURN_LIMIT_LOCK_TTL_MS = 5_000;
@@ -154,7 +154,7 @@ export async function countAutomatedTurn(
     await state.set(
       key,
       { consecutiveAutomatedTurns, updatedAtMs: nowMs },
-      JUNIOR_STATE_TTL_MS,
+      JUNIOR_THREAD_STATE_TTL_MS,
     );
     return {
       consecutiveAutomatedTurns,

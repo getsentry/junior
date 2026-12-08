@@ -75,13 +75,13 @@ import {
   isTurnInputCommitLostError,
 } from "@/chat/runtime/turn";
 import { buildTurnErrorResponse } from "@/chat/services/turn-limit";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/conversations/messages";
 import { commitAcceptedReply } from "@/conversations/projection";
 import {
-  getPersistedConversationState,
-  persistConversationState,
-} from "@/chat/runtime/conversation-state";
+  getPersistedThreadState,
+  persistThreadStateById,
+} from "@/chat/runtime/thread-state";
 import { getTurnUserMessage } from "@/chat/runtime/turn-user-message";
 import {
   markConversationMessage,
@@ -375,7 +375,7 @@ function buildResumedRun(
     durability: {
       ...savedRun.durability,
       onSandboxRefChanged: async (sandboxRef) => {
-        await persistConversationState(args.app, slackThreadId, {
+        await persistThreadStateById(args.app, slackThreadId, {
           sandboxRef,
         });
         await savedRun.durability?.onSandboxRefChanged?.(sandboxRef);
@@ -484,7 +484,7 @@ async function resumeSlackTurnInContext(
     const visibleConversationId = args.conversationId;
     const sessionId = runArgs.turnId;
     let deliveryConversation:
-      | ReturnType<typeof coerceConversationState>
+      | ReturnType<typeof coerceThreadConversationState>
       | undefined;
     /** Load the resumed conversation once for ordered delivery recording. */
     const getDeliveryConversation = async () => {
@@ -499,11 +499,11 @@ async function resumeSlackTurnInContext(
           ...(userMessageId ? { userMessageId } : undefined),
         };
       }
-      const persistedState = await getPersistedConversationState(
+      const persistedState = await getPersistedThreadState(
         args.app,
         visibleConversationId,
       );
-      const conversation = coerceConversationState(persistedState);
+      const conversation = coerceThreadConversationState(persistedState);
       await hydrateConversationMessages(args.app, {
         conversation,
         conversationId,

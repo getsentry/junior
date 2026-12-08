@@ -10,8 +10,8 @@ import {
 } from "@/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
-import { persistConversationState } from "@/chat/runtime/conversation-state";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { persistThreadStateById } from "@/chat/runtime/thread-state";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import { recordTurnAuthorization } from "@/chat/task-execution/authorized-turn";
 import { getAuthPausedConversationTurnId } from "@/chat/task-execution/mailbox-turn";
@@ -158,9 +158,9 @@ describe("Thread input", () => {
   it("runs a person's Turn in a Thread after its parent's task", async () => {
     const harness = await createHarness(testApp());
     try {
-      await persistConversationState(testApp(), slackParentConversationId, {
+      await persistThreadStateById(testApp(), slackParentConversationId, {
         conversation: {
-          ...coerceConversationState({}),
+          ...coerceThreadConversationState({}),
           messages: [
             {
               author: { userName: "dana" },

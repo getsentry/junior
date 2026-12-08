@@ -11,7 +11,7 @@ import { isRuntimeInputText, renderDataTag } from "@/chat/input-tags";
 import { instructionTextForProjection } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { buildConversationContext } from "@/chat/slack/thread-context";
-import type { ConversationState } from "@/chat/state/conversation";
+import type { ThreadConversationState } from "@/chat/state/conversation";
 import { renderTaskInput } from "@/chat/task-input";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -45,7 +45,7 @@ function expectFenced(text: string, tag: string): void {
   expect(hasCurrentInstruction(text)).toBe(false);
 }
 
-function memoryWith(text: string, summary: string): ConversationState {
+function memoryWith(text: string, summary: string): ThreadConversationState {
   return {
     schemaVersion: 1,
     processing: {},

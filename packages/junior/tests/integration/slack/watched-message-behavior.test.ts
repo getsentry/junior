@@ -13,7 +13,7 @@ import {
   toPostedText,
 } from "../../fixtures/slack-harness";
 import { hydrateConversationMessages } from "@/conversations/messages";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { createWatch, listWatches } from "@/chat/events/store";
 import {
   createModelAgentRunnerForRun,
@@ -693,7 +693,9 @@ describe("Slack behavior: subscribed messages", () => {
 
       expect(classifierCalled).toBe(false);
       expect(thread.posts).toHaveLength(0);
-      const conversation = coerceConversationState((await thread.state) ?? {});
+      const conversation = coerceThreadConversationState(
+        (await thread.state) ?? {},
+      );
       await hydrateConversationMessages(testApp(), {
         conversation,
         conversationId: thread.id,

@@ -4195,7 +4195,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 741,
+        "line": 738,
         "name": "projects a previously delivered reply without running the agent again",
         "path": "main-only"
       },
@@ -5251,7 +5251,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/plugin-tasks.test.ts",
-        "line": 131,
+        "line": 132,
         "name": "schedules and runs session.completed tasks from durable session records",
         "path": "main-only"
       },
@@ -5603,7 +5603,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/local-agent-runner.test.ts",
-        "line": 697,
+        "line": 688,
         "name": "rejects malformed local conversation ids before generation",
         "path": "engine-neutral"
       },
@@ -9065,7 +9065,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/local-agent-runner.test.ts",
-        "line": 399,
+        "line": 393,
         "name": "records a delivered sanitized model failure without raw error data",
         "path": "main-only"
       }
@@ -9724,7 +9724,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/local-agent-runner.test.ts",
-        "line": 399,
+        "line": 393,
         "name": "records a delivered sanitized model failure without raw error data",
         "path": "main-only"
       },
@@ -10672,7 +10672,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/bot-image-hydration.test.ts",
-        "line": 502,
+        "line": 506,
         "name": "reuses the thread image summary instead of re-analyzing the same upload",
         "path": "main-only"
       },
@@ -17326,7 +17326,7 @@
     "area": "sandbox-tools",
     "behavior": "A core Turn reopens the same sandbox (and its Workspace) that earlier Turns of the Conversation used, and a later main Turn reopens the sandbox a core Turn made.",
     "sources": [
-      "packages/junior/src/turn-steps/tools.ts:turnTools (getPersistedSandboxState, persistConversationRuntimeState)"
+      "packages/junior/src/turn-steps/tools.ts:turnTools (getPersistedSandboxState, persistThreadRuntimeState)"
     ],
     "entryPoints": ["bash"],
     "mainCases": [],
@@ -17616,7 +17616,7 @@
     "behavior": "In a Slack channel or DM Turn, setConfiguration is enabled and changes the configuration of that channel or DM, read from the Turn's Slack Destination.",
     "sources": [
       "packages/junior/src/chat/providers/slack/turn.ts:644 locationConfiguration",
-      "packages/junior/src/chat/runtime/conversation-state.ts:getLocationConfigurationService",
+      "packages/junior/src/chat/runtime/thread-state.ts:getLocationConfigurationService",
       "packages/junior/src/chat/tool-support/create-tools.ts STATIC_TOOL_BINDERS.setConfiguration"
     ],
     "entryPoints": ["setConfiguration"],

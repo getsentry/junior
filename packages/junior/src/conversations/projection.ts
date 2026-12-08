@@ -38,7 +38,7 @@ import {
   type PiConversationProjection,
 } from "@/chat/pi/conversation-events";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import type { ConversationState } from "@/chat/state/conversation";
+import type { ThreadConversationState } from "@/chat/state/conversation";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { appendConversationMessages } from "./messages";
 
@@ -385,7 +385,7 @@ export async function commitAcceptedReply(
   app: Pick<AppContext, "sql" | "state">,
   args: {
     agentMessage?: AssistantMessage;
-    conversation: ConversationState;
+    conversation: ThreadConversationState;
     conversationMessageId: string;
     conversationId: string;
     providerConversationBindings?: ProviderConversationReference[] | undefined;

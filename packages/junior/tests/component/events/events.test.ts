@@ -11,7 +11,7 @@ import {
   createEventAutomation,
   deleteEventAutomation,
 } from "@/automations/events/store";
-import { JUNIOR_STATE_TTL_MS } from "@/chat/state/ttl";
+import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { ingestEvent } from "@/chat/events/ingest";
 import {
@@ -932,6 +932,6 @@ describe("event delivery", () => {
       expiresAtMs - nowMs,
       expiresAtMs - nowMs,
     ]);
-    expect(Math.min(...ttlValues)).toBeGreaterThan(JUNIOR_STATE_TTL_MS);
+    expect(Math.min(...ttlValues)).toBeGreaterThan(JUNIOR_THREAD_STATE_TTL_MS);
   });
 });

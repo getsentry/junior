@@ -14,7 +14,7 @@ import {
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
-import { persistConversationState } from "@/chat/runtime/conversation-state";
+import { persistThreadStateById } from "@/chat/runtime/thread-state";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { wakePausedTurn } from "@/chat/task-execution/turn-wake";
 import type { PiMessage } from "@/core/model/pi-messages";
@@ -111,7 +111,7 @@ async function persistActiveTurn(
   conversationId: string,
   activeTurnId?: string,
 ): Promise<void> {
-  await persistConversationState(app, conversationId, {
+  await persistThreadStateById(app, conversationId, {
     conversation: {
       schemaVersion: 1,
       messages: [],

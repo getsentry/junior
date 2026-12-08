@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   buildConversationStatePatch,
-  coerceConversationState,
-  type ConversationState,
+  coerceThreadConversationState,
+  type ThreadConversationState,
 } from "@/chat/state/conversation";
 
 describe("conversation state", () => {
   it("defaults vision cache when missing from persisted state", () => {
-    const conversation = coerceConversationState({
+    const conversation = coerceThreadConversationState({
       conversation: {
         schemaVersion: 1,
         messages: [],
@@ -18,7 +18,7 @@ describe("conversation state", () => {
   });
 
   it("ignores any legacy transcript left in the persisted payload", () => {
-    const conversation = coerceConversationState({
+    const conversation = coerceThreadConversationState({
       conversation: {
         messages: [
           {
@@ -56,7 +56,7 @@ describe("conversation state", () => {
   });
 
   it("ignores legacy MCP pending auth without an attempt id", () => {
-    const conversation = coerceConversationState({
+    const conversation = coerceThreadConversationState({
       conversation: {
         processing: {
           pendingAuth: {
@@ -77,7 +77,7 @@ describe("conversation state", () => {
     { label: "missing conversation", value: {} },
     { label: "invalid processing", value: { conversation: { processing: 5 } } },
   ])("gives each $label fallback its own processing state", ({ value }) => {
-    const first = coerceConversationState(value);
+    const first = coerceThreadConversationState(value);
     first.processing.pendingAuth = {
       kind: "plugin",
       provider: "github",
@@ -86,13 +86,13 @@ describe("conversation state", () => {
       linkSentAtMs: 1,
     };
 
-    const second = coerceConversationState(value);
+    const second = coerceThreadConversationState(value);
 
     expect(second.processing.pendingAuth).toBeUndefined();
   });
 
   it("coerces message image file ids and vision summaries", () => {
-    const conversation = coerceConversationState({
+    const conversation = coerceThreadConversationState({
       conversation: {
         messages: [
           {
@@ -130,7 +130,7 @@ describe("conversation state", () => {
   });
 
   it("includes processing control but omits vision cache from thread scratch", () => {
-    const state: ConversationState = coerceConversationState({
+    const state: ThreadConversationState = coerceThreadConversationState({
       conversation: {
         messages: [
           {
@@ -171,7 +171,7 @@ describe("conversation state", () => {
   });
 
   it("omits rebuildable transcript and stats mirrors from the persisted patch", () => {
-    const conversation = coerceConversationState({
+    const conversation = coerceThreadConversationState({
       conversation: { messages: [] },
     });
     conversation.messages.push({

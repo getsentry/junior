@@ -20,7 +20,7 @@ import { isVisionEnabled } from "@/chat/slack/vision-context";
 import { ensureSlackThreadMessageActors } from "@/chat/services/message-actor-identity";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { lookupSlackUser } from "@/chat/slack/user";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -108,7 +108,7 @@ export async function compat__seedSlackThreadMessages(
       : undefined;
   if (location?.provider !== "slack" || !location.threadTs || !teamId) return;
 
-  const conversation = coerceConversationState(undefined);
+  const conversation = coerceThreadConversationState(undefined);
   await hydrateConversationMessages(app, { conversation, conversationId });
   const inputIds = new Set(inputs.map(compat__personMessageId));
   if (
@@ -176,7 +176,7 @@ export async function compat__trimSlackThreadMessages(
   if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) return;
   if (!(await firstSlackInput({ executor }, turn.turnId))) return;
   const { conversationId } = turn;
-  const conversation = coerceConversationState(undefined);
+  const conversation = coerceThreadConversationState(undefined);
   // Image summaries count toward the size, as in main's estimate.
   if (isVisionEnabled(bot)) {
     conversation.vision = await loadConversationVisionCache(

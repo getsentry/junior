@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-  getConversationTitleSourceMessage,
+  getThreadTitleSourceMessage,
   normalizeConversationText,
   turnHasReply,
 } from "@/chat/services/conversation-memory";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { buildDeterministicAssistantMessageId } from "@/chat/state/turn-id";
 
 describe("conversation memory title source", () => {
   it("selects the earliest human message known for the thread", () => {
-    const conversation = coerceConversationState({});
+    const conversation = coerceThreadConversationState({});
     conversation.messages = [
       {
         id: "assistant-1",
@@ -34,13 +34,13 @@ describe("conversation memory title source", () => {
       },
     ];
 
-    expect(getConversationTitleSourceMessage(conversation)?.text).toBe(
+    expect(getThreadTitleSourceMessage(conversation)?.text).toBe(
       "Original incident summary",
     );
   });
 
   it("ignores bot-authored user messages when choosing the title source", () => {
-    const conversation = coerceConversationState({});
+    const conversation = coerceThreadConversationState({});
     conversation.messages = [
       {
         id: "bot-user-1",
@@ -58,7 +58,7 @@ describe("conversation memory title source", () => {
       },
     ];
 
-    expect(getConversationTitleSourceMessage(conversation)?.text).toBe(
+    expect(getThreadTitleSourceMessage(conversation)?.text).toBe(
       "Real user request",
     );
   });
@@ -79,7 +79,7 @@ describe("normalizeConversationText", () => {
 
 describe("turnHasReply", () => {
   it("recognizes delivered assistant message ids", () => {
-    const conversation = coerceConversationState({});
+    const conversation = coerceThreadConversationState({});
     conversation.messages = [
       {
         id: buildDeterministicAssistantMessageId("turn-1"),

@@ -4,7 +4,7 @@ import type { Message } from "chat";
 import { getMessageTimestamp } from "@/chat/slack/message/identity";
 import type {
   ConversationMessage,
-  ConversationState,
+  ThreadConversationState,
 } from "@/chat/state/conversation";
 import {
   normalizeConversationText,
@@ -94,7 +94,7 @@ export function toConversationMessage(
 
 /** Store a Slack message that Junior did not answer, for later turns. */
 export function recordSkippedConversationMessage(args: {
-  conversation: ConversationState;
+  conversation: ThreadConversationState;
   message: Message;
   skippedReason: string;
   text: string;

@@ -15,7 +15,7 @@ import {
   getTurnRecord,
   upsertTurnRecord,
 } from "@/chat/task-execution/turn-cursor";
-import { persistConversationState } from "@/chat/runtime/conversation-state";
+import { persistThreadStateById } from "@/chat/runtime/thread-state";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import {
   SLACK_DESTINATION,
@@ -166,7 +166,7 @@ describe("paused turn scheduling", () => {
         },
       ],
     });
-    await persistConversationState(testApp(), conversationId, {
+    await persistThreadStateById(testApp(), conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -289,7 +289,7 @@ describe("paused turn scheduling", () => {
         },
       ],
     });
-    await persistConversationState(testApp(), conversationId, {
+    await persistThreadStateById(testApp(), conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [

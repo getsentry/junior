@@ -15,7 +15,7 @@ import {
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { maybeSyncAssistantTitle } from "@/chat/slack/assistant-thread/title";
 import { isDmChannel } from "@/chat/slack/client";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -110,7 +110,7 @@ async function syncAssistantThreadTitle(
 ): Promise<void> {
   const source = await findTurnRequesterSource({ executor }, { turnId });
   if (source?.kind !== "slack" || !source.threadTs) return;
-  const conversation = coerceConversationState(undefined);
+  const conversation = coerceThreadConversationState(undefined);
   await hydrateConversationMessages(app, { conversation, conversationId });
   scheduleConversationTitle(app, { conversation, conversationId });
   const title = await resolveConversationTitle(app, { conversationId });

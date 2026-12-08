@@ -5,7 +5,7 @@ import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import type {
   ConversationAuthor,
   ConversationMessage,
-  ConversationState,
+  ThreadConversationState,
 } from "@/chat/state/conversation";
 import type { AgentInstructionInput } from "@/chat/agent/types";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
@@ -98,7 +98,7 @@ export function webTurnInputMessages(
  * its other input ids have no saved Message.
  */
 export function savedTurnInputMessages(
-  conversation: ConversationState,
+  conversation: ThreadConversationState,
   turnMessage: ConversationMessage,
   inputMessageIds: readonly string[] | undefined,
 ): ConversationMessage[] {

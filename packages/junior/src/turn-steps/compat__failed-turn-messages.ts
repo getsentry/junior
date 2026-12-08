@@ -1,7 +1,7 @@
 // Compat: delete it once main's readers read `junior_turns`. As main's
 // markTurnFailed (chat/runtime/turn.ts), a failed Turn's person message stays
 // in the thread context, marked as not answered.
-import type { ConversationState } from "@/chat/state/conversation";
+import type { ThreadConversationState } from "@/chat/state/conversation";
 import type { EngineContext } from "@/core/engine-context";
 import { findFailedUnreadInputs } from "@/core/turn/inbox";
 import { compat__personMessageId } from "./compat__message-id";
@@ -13,7 +13,7 @@ import { compat__personMessageId } from "./compat__message-id";
 export async function compat__markFailedTurnMessages(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
-  conversation: ConversationState,
+  conversation: ThreadConversationState,
 ): Promise<Set<string>> {
   const ids = new Set(
     (await findFailedUnreadInputs({ executor }, conversationId)).map(

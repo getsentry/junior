@@ -29,9 +29,9 @@ import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-rep
 import { buildDeliveredTurnStatePatch } from "@/chat/runtime/delivered-turn-state";
 import {
   getPersistedSandboxState,
-  getPersistedConversationState,
-  persistConversationState,
-} from "@/chat/runtime/conversation-state";
+  getPersistedThreadState,
+  persistThreadStateById,
+} from "@/chat/runtime/thread-state";
 import { startActiveTurn, markTurnFailed } from "@/chat/runtime/turn";
 import { finalizeFailedTurnReplyWithEvent } from "@/chat/services/turn-failure-response";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
@@ -42,7 +42,7 @@ import {
   recordDeliveredAssistantMessage,
   upsertConversationMessage,
 } from "@/chat/services/conversation-memory";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/conversations/messages";
 import {
   commitAcceptedReply,
@@ -201,11 +201,11 @@ async function runLocalAgentTurnInContext(
     source: "local",
     visibility: "private",
   });
-  const persisted = await getPersistedConversationState(
+  const persisted = await getPersistedThreadState(
     deps.app,
     input.conversationId,
   );
-  const conversation = coerceConversationState(persisted);
+  const conversation = coerceThreadConversationState(persisted);
   await hydrateConversationMessages(deps.app, {
     conversation,
     conversationId: input.conversationId,
@@ -314,7 +314,7 @@ async function runLocalAgentTurnInContext(
     failureCode = "agent_run_failed";
   };
   try {
-    await persistConversationState(deps.app, input.conversationId, {
+    await persistThreadStateById(deps.app, input.conversationId, {
       conversation,
     });
     const piMessages = await loadLocalPiMessages(deps.app, {
@@ -374,14 +374,14 @@ async function runLocalAgentTurnInContext(
         durability: {
           onSandboxRefChanged: async (nextSandboxRef) => {
             sandboxRef = nextSandboxRef;
-            await persistConversationState(deps.app, input.conversationId, {
+            await persistThreadStateById(deps.app, input.conversationId, {
               conversation,
               sandboxRef,
             });
           },
           recordPendingAuth: async (pendingAuth) => {
             conversation.processing.pendingAuth = pendingAuth;
-            await persistConversationState(deps.app, input.conversationId, {
+            await persistThreadStateById(deps.app, input.conversationId, {
               conversation,
               sandboxRef,
             });
@@ -400,7 +400,7 @@ async function runLocalAgentTurnInContext(
       }
       completeAuthPauseTurn({ conversation, sessionId: turnId });
       // oxlint-disable-next-line no-await-in-loop -- Each step of an authorization resume waits on the step before.
-      await persistConversationState(deps.app, input.conversationId, {
+      await persistThreadStateById(deps.app, input.conversationId, {
         conversation,
         sandboxRef,
       });
@@ -471,7 +471,7 @@ async function runLocalAgentTurnInContext(
         userMessageId,
         markConversationMessage,
       });
-      await persistConversationState(deps.app, input.conversationId, {
+      await persistThreadStateById(deps.app, input.conversationId, {
         conversation,
         sandboxRef: initialSandboxRef ?? null,
       });
@@ -508,7 +508,7 @@ async function runLocalAgentTurnInContext(
 
   deps.authorization?.cancel();
   try {
-    await persistConversationState(deps.app, input.conversationId, {
+    await persistThreadStateById(deps.app, input.conversationId, {
       conversation: completedState.conversation,
       sandboxRef: reply.sandboxRef ?? sandboxRef,
     });

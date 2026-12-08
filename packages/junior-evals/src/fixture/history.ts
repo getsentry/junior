@@ -51,7 +51,7 @@ import type { PiMessage } from "@/core/model/pi-messages";
 import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import {
-  coerceConversationState,
+  coerceThreadConversationState,
   type ConversationMessage,
 } from "@/chat/state/conversation";
 import {
@@ -521,7 +521,7 @@ export async function loadHistory(
   if (!args.started)
     await recordRoot(appContext, conversation, tick(), turns[0]?.input);
   const lifecycle = createTurnLifecycle(appContext);
-  const state = coerceConversationState({});
+  const state = coerceThreadConversationState({});
   const agentHistory: PiMessage[] = [...(current?.messages ?? [])];
   const agentProvenance: ConversationMessageProvenance[] = [
     ...(current?.provenance ?? []),

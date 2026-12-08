@@ -13,7 +13,7 @@ import * as z from "zod";
 import { automationSkillNameSchema } from "@/automations/task";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { withLock } from "@/chat/state/locks";
-import { JUNIOR_STATE_TTL_MS } from "@/chat/state/ttl";
+import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { blockEventAutomation } from "@/automations/events/store";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
@@ -271,7 +271,11 @@ async function putRecord(
     );
   }
   const next = parsed.data as DispatchRecord;
-  await state.set(getDispatchStorageKey(next.id), next, JUNIOR_STATE_TTL_MS);
+  await state.set(
+    getDispatchStorageKey(next.id),
+    next,
+    JUNIOR_THREAD_STATE_TTL_MS,
+  );
 }
 
 async function updatePendingDispatchMailboxAppendIndex(
@@ -303,7 +307,7 @@ async function updatePendingDispatchMailboxAppendIndex(
     await state.set(
       pendingDispatchMailboxAppendIndexKey(),
       next,
-      JUNIOR_STATE_TTL_MS,
+      JUNIOR_THREAD_STATE_TTL_MS,
     );
   } finally {
     await state.releaseLock(lock);

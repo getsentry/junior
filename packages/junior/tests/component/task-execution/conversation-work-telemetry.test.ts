@@ -17,7 +17,7 @@ import type { AgentRun } from "@/chat/agent/types";
 import { withLogContext } from "@/chat/logging";
 import { withTurnSpan } from "@/chat/task-execution/turn-telemetry";
 import { completedAgentRun } from "@/chat/runtime/agent-run-outcome";
-import { persistConversationState } from "@/chat/runtime/conversation-state";
+import { persistThreadStateById } from "@/chat/runtime/thread-state";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
@@ -331,7 +331,7 @@ describe("conversation work telemetry", () => {
         reason: "yield",
       }),
     );
-    await persistConversationState(testApp(), conversationId, {
+    await persistThreadStateById(testApp(), conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [

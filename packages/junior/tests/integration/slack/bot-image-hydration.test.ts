@@ -14,7 +14,7 @@ import {
   hydrateConversationMessages,
   persistConversationMessages,
 } from "@/conversations/messages";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { resetTestEnv } from "../../fixtures/stub-env";
 
 const testApp = useAppContext();
@@ -123,7 +123,7 @@ describe("bot image hydration", () => {
 
     // The prior visible message lives in SQL now; thread-state only carries the
     // backfill/vision scratch that keeps this run from re-backfilling.
-    const seededConversation = coerceConversationState({});
+    const seededConversation = coerceThreadConversationState({});
     seededConversation.messages.push({
       id: "1700000000.100",
       role: "user",
@@ -220,7 +220,7 @@ describe("bot image hydration", () => {
       { AI_VISION_MODEL: "openai/gpt-5.4" },
     );
     const slackThreadId = "slack:C0IMAGE:1700000008.000";
-    const seededConversation = coerceConversationState({});
+    const seededConversation = coerceThreadConversationState({});
     seededConversation.messages.push({
       id: "1700000008.100",
       role: "user",
@@ -330,7 +330,9 @@ describe("bot image hydration", () => {
       conversation: Record<string, unknown>;
     };
     expect(persistedState.conversation).not.toHaveProperty("vision");
-    const conversation = coerceConversationState(await slackThread.getState());
+    const conversation = coerceThreadConversationState(
+      await slackThread.getState(),
+    );
     await hydrateConversationMessages(app, {
       conversation,
       conversationId: slackThread.id,
@@ -472,7 +474,9 @@ describe("bot image hydration", () => {
     const persistedState = (await secondThread.getState()) as {
       conversation: Record<string, unknown>;
     };
-    const conversation = coerceConversationState(await secondThread.getState());
+    const conversation = coerceThreadConversationState(
+      await secondThread.getState(),
+    );
     await hydrateConversationMessages(secondRuntime.app, {
       conversation,
       conversationId: secondThread.id,

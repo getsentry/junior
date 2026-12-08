@@ -5,10 +5,10 @@ import { describe, expect, it } from "vitest";
 import { stopConversation } from "@/conversations/stop";
 import { getMcpAuthSession } from "@/chat/mcp/auth-store";
 import {
-  getPersistedConversationState,
-  persistConversationRuntimeState,
-} from "@/chat/runtime/conversation-state";
-import { coerceConversationState } from "@/chat/state/conversation";
+  getPersistedThreadState,
+  persistThreadRuntimeState,
+} from "@/chat/runtime/thread-state";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { juniorConversationEvents } from "@/db/schema";
 import { createModelAgentRunnerForRun } from "../../fixtures/agent-runner";
 import {
@@ -188,8 +188,8 @@ describe("Slack MCP authorization", () => {
     // The resolver returns nothing, so the provider still answers.
     mswServer.use(
       http.post(`${EVAL_MCP_AUTH_ORIGIN}/oauth/token`, async () => {
-        const conversation = coerceConversationState(
-          await getPersistedConversationState(testApp(), conversationId),
+        const conversation = coerceThreadConversationState(
+          await getPersistedThreadState(testApp(), conversationId),
         );
         const pendingAuth = conversation.processing.pendingAuth;
         if (pendingAuth?.kind !== "mcp") {
@@ -199,7 +199,7 @@ describe("Slack MCP authorization", () => {
           ...pendingAuth,
           authSessionId: "newer-state",
         };
-        await persistConversationRuntimeState(testApp(), conversationId, {
+        await persistThreadRuntimeState(testApp(), conversationId, {
           conversation,
         });
       }),

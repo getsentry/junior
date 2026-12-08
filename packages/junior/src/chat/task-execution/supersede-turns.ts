@@ -4,13 +4,13 @@ import { deleteWebAuthorization } from "@/conversations/web-authorization";
 
 import { hydrateConversationMessages } from "@/conversations/messages";
 import {
-  getPersistedConversationState,
-  persistConversationState,
-} from "@/chat/runtime/conversation-state";
+  getPersistedThreadState,
+  persistThreadStateById,
+} from "@/chat/runtime/thread-state";
 import { markTurnClosed } from "@/chat/runtime/turn";
 import {
-  coerceConversationState,
-  type ConversationState,
+  coerceThreadConversationState,
+  type ThreadConversationState,
 } from "@/chat/state/conversation";
 import { canJoinTurn } from "@/chat/task-execution/attempt-selection";
 import {
@@ -35,7 +35,7 @@ export async function supersedeOpenMailboxTurns(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversation: ConversationState;
+    conversation: ThreadConversationState;
     conversationId: string;
     isStopped?: () => boolean;
     keepTurnId?: string;
@@ -60,7 +60,7 @@ export async function supersedeTurns(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversation: ConversationState;
+    conversation: ThreadConversationState;
     conversationId: string;
     isStopped?: () => boolean;
     turns: readonly TurnRecord[];
@@ -134,8 +134,8 @@ export async function supersedeTurnForInput(
     message: InboundMessage;
   },
 ): Promise<void> {
-  const conversation = coerceConversationState(
-    await getPersistedConversationState(app, args.conversationId),
+  const conversation = coerceThreadConversationState(
+    await getPersistedThreadState(app, args.conversationId),
   );
   const turnId = conversation.processing.activeTurnId;
   if (
@@ -158,5 +158,5 @@ export async function supersedeTurnForInput(
     conversationId: args.conversationId,
     turns: [turn],
   });
-  await persistConversationState(app, args.conversationId, { conversation });
+  await persistThreadStateById(app, args.conversationId, { conversation });
 }

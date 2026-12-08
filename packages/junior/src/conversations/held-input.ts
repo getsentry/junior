@@ -7,7 +7,7 @@ import type {
 import { loadThreadContextCursor } from "@/conversations/thread-context";
 import type {
   ConversationMessage,
-  ConversationState,
+  ThreadConversationState,
 } from "@/chat/state/conversation";
 import { compat__keptAsNote } from "@/turn-steps/compat__held-input";
 
@@ -30,7 +30,7 @@ export function isHeldInputMessage(message: ConversationMessage): boolean {
 export async function withHeldInput(
   app: Pick<AppContext, "stores">,
   args: {
-    conversation: ConversationState;
+    conversation: ThreadConversationState;
     conversationId: string;
     turnId: string;
   },

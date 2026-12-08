@@ -5,13 +5,13 @@ import { toOptionalString } from "@/chat/coerce";
 import { createDurableLocationConfigurationService } from "@/chat/configuration/sql";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { buildConversationStatePatch } from "@/chat/state/conversation";
-import type { ConversationState } from "@/chat/state/conversation";
+import type { ThreadConversationState } from "@/chat/state/conversation";
 import { persistConversationMessages } from "@/conversations/messages";
-import { JUNIOR_STATE_TTL_MS } from "@/chat/state/ttl";
+import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 
-export interface ConversationStatePatch {
-  conversation?: ConversationState;
+export interface ThreadStatePatch {
+  conversation?: ThreadConversationState;
   sandboxRef?: SandboxRef | null | undefined;
 }
 
@@ -23,8 +23,8 @@ function channelStateKey(channelId: string): string {
   return `channel-state:${channelId}`;
 }
 
-function buildConversationStatePayload(
-  patch: ConversationStatePatch,
+function buildThreadStatePayload(
+  patch: ThreadStatePatch,
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
   if (patch.conversation) {
@@ -60,7 +60,11 @@ async function mergePersistedState(
   const stateAdapter = app.state;
   await stateAdapter.connect();
   const existing = (await stateAdapter.get<Record<string, unknown>>(key)) ?? {};
-  await stateAdapter.set(key, { ...existing, ...payload }, JUNIOR_STATE_TTL_MS);
+  await stateAdapter.set(
+    key,
+    { ...existing, ...payload },
+    JUNIOR_THREAD_STATE_TTL_MS,
+  );
 }
 
 /** Extract persisted sandbox metadata from thread state payload. */
@@ -88,20 +92,20 @@ export function getPersistedSandboxState(
 }
 
 /** Persist only the Redis-backed runtime scratch in a thread-state patch. */
-export async function persistConversationRuntimeState(
+export async function persistThreadRuntimeState(
   app: { state: StateAdapter },
   conversationId: string,
-  patch: ConversationStatePatch,
+  patch: ThreadStatePatch,
 ): Promise<void> {
   await mergePersistedState(
     app,
     threadStateKey(conversationId),
-    buildConversationStatePayload(patch),
+    buildThreadStatePayload(patch),
   );
 }
 
 /** Load the persisted state payload for a thread without requiring a Chat singleton. */
-export async function getPersistedConversationState(
+export async function getPersistedThreadState(
   app: { state: StateAdapter },
   threadId: string,
 ): Promise<Record<string, unknown>> {
@@ -115,7 +119,7 @@ export async function getPersistedConversationState(
 }
 
 /** Persist a thread-state patch by thread id without constructing a Chat thread. */
-export async function persistConversationState(
+export async function persistThreadStateById(
   app: Pick<
     AppContext,
     | "catalog"
@@ -128,7 +132,7 @@ export async function persistConversationState(
     | "gatewayProviderCopies"
   >,
   threadId: string,
-  patch: ConversationStatePatch,
+  patch: ThreadStatePatch,
 ): Promise<void> {
   // The visible transcript is durable in SQL, keyed by the conversation id
   // (which is the thread id here); keep it in sync at this id-based persist
@@ -143,7 +147,7 @@ export async function persistConversationState(
   await mergePersistedState(
     app,
     threadStateKey(threadId),
-    buildConversationStatePayload(patch),
+    buildThreadStatePayload(patch),
   );
 }
 

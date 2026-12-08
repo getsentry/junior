@@ -7,7 +7,7 @@ import { scheduleConversationTitle } from "@/chat/services/conversation-title";
 import { projectConversationMessages } from "./message-projection";
 import type {
   ConversationMessage,
-  ConversationState,
+  ThreadConversationState,
 } from "@/chat/state/conversation";
 import type { ConversationEventStore } from "./history";
 
@@ -75,7 +75,7 @@ function messageUpdateKey(message: NewConversationMessage): string {
 export async function hydrateConversationMessages(
   app: Pick<AppContext, "stores">,
   args: {
-    conversation: ConversationState;
+    conversation: ThreadConversationState;
     conversationId: string | undefined;
   },
 ): Promise<void> {
@@ -127,7 +127,7 @@ export async function persistConversationMessages(
     | "gatewayProviderCopies"
   >,
   args: {
-    conversation: ConversationState;
+    conversation: ThreadConversationState;
     conversationId: string | undefined;
     repliedAtMs?: number;
   },
@@ -149,7 +149,7 @@ export async function persistConversationMessages(
 export async function appendConversationMessages(
   eventStore: ConversationEventStore,
   args: {
-    conversation: ConversationState;
+    conversation: ThreadConversationState;
     conversationId: string;
     repliedAtMs?: number;
   },

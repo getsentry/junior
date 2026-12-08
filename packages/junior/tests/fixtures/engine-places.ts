@@ -4,7 +4,7 @@
 // the engine of its place.
 import { and, asc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { getLocationConfigurationService } from "@/chat/runtime/conversation-state";
+import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import {
   juniorConversationEvents,
   juniorSpaceConfigurations,

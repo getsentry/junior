@@ -12,7 +12,7 @@ import {
 import * as z from "zod";
 import { getStateValues } from "@/chat/state/adapter";
 import { withLock } from "@/chat/state/locks";
-import { JUNIOR_STATE_TTL_MS } from "@/chat/state/ttl";
+import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { TIMER_WATCH_INDEX, updateTimerIndex } from "@/chat/events/timer-index";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
@@ -674,7 +674,11 @@ export async function cancelWatch(
       status: "cancelled",
       updatedAtMs: nowMs,
     };
-    await state.set(subscriptionKey(input.id), next, JUNIOR_STATE_TTL_MS);
+    await state.set(
+      subscriptionKey(input.id),
+      next,
+      JUNIOR_THREAD_STATE_TTL_MS,
+    );
     await removeFromIndex(
       state,
       resourceIndexKey(current.namespace, current.identifier),
@@ -857,7 +861,11 @@ export async function deliverWatch(
           status: "completed",
           updatedAtMs: nowMs,
         };
-        await state.set(subscriptionKey(current.id), next, JUNIOR_STATE_TTL_MS);
+        await state.set(
+          subscriptionKey(current.id),
+          next,
+          JUNIOR_THREAD_STATE_TTL_MS,
+        );
         await removeFromIndex(
           state,
           resourceIndexKey(current.namespace, current.identifier),

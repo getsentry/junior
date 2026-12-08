@@ -45,7 +45,7 @@ import {
 } from "@/chat/slack/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import { buildConversationContext } from "@/chat/slack/thread-context";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { withLock } from "@/chat/state/locks";
 import {
   inboundMessageSchema,
@@ -220,7 +220,7 @@ async function routeHeldMessages(
   // A reply that waits to send throws, and the consumer retries after it.
   await assertRepliesSettled(engineCtx, conversationId);
   const loadConversation = async () => {
-    const conversation = coerceConversationState(undefined);
+    const conversation = coerceThreadConversationState(undefined);
     await hydrateConversationMessages(app, { conversation, conversationId });
     return conversation;
   };

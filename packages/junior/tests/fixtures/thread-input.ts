@@ -13,8 +13,8 @@ import type { PiMessage } from "@/core/model/pi-messages";
 import type { TurnAnswer } from "@/chat/turn-answer";
 import { appendAndEnqueueWebMessage } from "@/conversations/web-input";
 import { openConversationProjection } from "@/conversations/projection";
-import { persistConversationState } from "@/chat/runtime/conversation-state";
-import { coerceConversationState } from "@/chat/state/conversation";
+import { persistThreadStateById } from "@/chat/runtime/thread-state";
+import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import {
   listTurnSummaries,
@@ -347,8 +347,8 @@ async function savePersonMessage(
   createdAtMs: number,
   pendingAuth?: ConversationPendingAuthState,
 ) {
-  const conversation = coerceConversationState({});
-  await persistConversationState(app, slackThreadId, {
+  const conversation = coerceThreadConversationState({});
+  await persistThreadStateById(app, slackThreadId, {
     conversation: {
       ...conversation,
       processing: { ...conversation.processing, pendingAuth },
