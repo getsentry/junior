@@ -535,7 +535,7 @@ async guardian(input, ctx) {
   Guardian's check that somebody asked for this exact step, such as an
   update of the text of Junior's own pull request. Every other check still
   applies, so Guardian still asks or refuses for a restriction, for private
-  data, or for planted instructions.
+  data, or for a search for credentials.
 - `reason` is a short, stable label, such as `own-pr-text`. The decision
   record keeps it.
 - `ctx.codeChanges.list(...)` reads Junior's own code records, and
