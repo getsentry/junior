@@ -757,7 +757,7 @@ export const ConversationComposer = memo(function ConversationComposer(
               >
                 <Square aria-hidden="true" fill="currentColor" size={12} />
                 <span className="hidden md:inline">
-                  <StableLabel labels={["Stopping…", "Stop"]}>
+                  <StableLabel align="start" labels={["Stopping…", "Stop"]}>
                     {props.stopPending ? "Stopping…" : "Stop"}
                   </StableLabel>
                 </span>
@@ -776,7 +776,10 @@ export const ConversationComposer = memo(function ConversationComposer(
               <Send aria-hidden="true" size={14} />
               {props.compact ? null : (
                 <span className="hidden md:inline">
-                  <StableLabel labels={["Sending…", props.submitLabel]}>
+                  <StableLabel
+                    align="start"
+                    labels={["Sending…", props.submitLabel]}
+                  >
                     {sendLocked ? "Sending…" : props.submitLabel}
                   </StableLabel>
                 </span>
