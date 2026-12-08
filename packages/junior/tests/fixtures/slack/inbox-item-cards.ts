@@ -75,13 +75,22 @@ export async function slackThread(
   });
 }
 
+// A Slack person without a Junior User when `user` is undefined. Their
+// questions have no assignees, so they are for Everyone.
+function actorIdentity(user: User | undefined) {
+  return user
+    ? { identity: { id: `identity:${user.id}` } as Identity, user }
+    : { identity: { id: "identity:slack:UNOUSER" } as Identity };
+}
+
 /**
- * Ask a question as `user`'s agent. `conversation_ids` links more
- * Conversations after the ask, with `updateInboxItem`, as an agent does.
+ * Ask a question as `user`'s agent, or as a Slack person without a User when
+ * `user` is undefined. `conversation_ids` links more Conversations after the
+ * ask, with `updateInboxItem`, as an agent does.
  */
 export async function addItem(
   app: AppContext,
-  user: User,
+  user: User | undefined,
   { conversation_ids, ...input }: Record<string, unknown>,
   conversationId = THREAD,
 ) {
@@ -89,10 +98,7 @@ export async function addItem(
     {
       app: app,
       conversationId,
-      resolveActorIdentity: async () => ({
-        identity: { id: `identity:${user.id}` } as Identity,
-        user,
-      }),
+      resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
     createSlackInboxItemToolServices(
@@ -119,7 +125,7 @@ export async function addItem(
 
 export async function updateItem(
   app: AppContext,
-  user: User,
+  user: User | undefined,
   input: Record<string, unknown>,
   conversationId = THREAD,
 ) {
@@ -127,10 +133,7 @@ export async function updateItem(
     {
       app: app,
       conversationId,
-      resolveActorIdentity: async () => ({
-        identity: { id: `identity:${user.id}` } as Identity,
-        user,
-      }),
+      resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
     createSlackInboxItemToolServices(

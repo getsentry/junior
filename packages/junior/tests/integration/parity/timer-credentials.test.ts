@@ -82,7 +82,7 @@ describe.each(ENGINES)(
     describe("intake:timer-creator-credentials", () => {
       it("reads the provider with the creator's grant when their timer fires", async () => {
         const { fixture } = await budgetThread(engine);
-        mockGuardianModel(["allow", "allow"]);
+        mockGuardianModel(["allow", "allow", "allow"]);
         fixture.model.reply(
           searchBudget,
           searchBudget,
@@ -148,7 +148,7 @@ describe.each(ENGINES)(
 
       it("uses no grant for a batch where one timer has none", async () => {
         const { fixture, conversationId } = await budgetThread(engine);
-        mockGuardianModel(["allow", "allow"]);
+        mockGuardianModel(["allow", "allow", "allow"]);
         fixture.model.reply(
           searchBudget,
           searchBudget,

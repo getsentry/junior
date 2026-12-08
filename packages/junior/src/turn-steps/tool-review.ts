@@ -7,7 +7,7 @@ import {
   EMPTY_USER_INTENT,
   requesterIntentParts,
 } from "@/chat/agent/user-intent";
-import { selectedGuardian } from "@/chat/agent/tools";
+import { appGuardian } from "@/chat/agent/tools";
 import { toolInvocationDestination } from "@/chat/agent/types";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { recordGuardianActionReviewed } from "@/conversations/projection";
@@ -117,8 +117,6 @@ export async function createTurnToolReview(
       readTurnConversation({ executor }, turn, requester),
       readRejectionCounts({ executor }, turn, wake),
     ]);
-  const agentGuardian = app.config.experimental["guardian-agent"] === true;
-  const agentWatch = agentGuardian ? watch : undefined;
   const { actor } = requester.payload;
   // As on main, a parent agent's task has no requester Actor.
   const requesterActor = inputProvenance(requester).actor;
@@ -155,36 +153,30 @@ export async function createTurnToolReview(
       evidence: () => buildToolActionEvidence(wake.history),
       // As on main, the requester's earlier messages can authorize: a
       // parent agent's tasks when it has none. A system Actor, such as an
-      // Event's, wrote none of them, so an Event Turn reads them only for the
-      // agent Guardian, as its Watch creator's. A brief that set the Watch is
-      // the creator's instruction, so the read labels it as one.
-      ...(requesterActor?.platform !== "system" || agentWatch
+      // Event's, wrote none of them, so an Event Turn reads them as its Watch
+      // creator's. A brief that set the Watch is the creator's instruction,
+      // so the read labels it as one.
+      ...(requesterActor?.platform !== "system" || watch
         ? {
             rootConversation: () =>
               readRootConversation(app, {
                 actor:
                   requesterActor?.platform !== "system"
                     ? requesterActor
-                    : agentWatch?.creator.brief
+                    : watch?.creator.brief
                       ? undefined
-                      : agentWatch?.creator.actor,
+                      : watch?.creator.actor,
                 conversationId: turn.conversationId,
               }),
           }
         : undefined),
-      ...(agentWatch ? { watch: agentWatch } : undefined),
-      // Only the agent Guardian reviews shell commands, as on main.
-      ...(agentGuardian
-        ? {
-            agentReviews: true,
-            workspaceRepos: async () => {
-              const id = activeWorkspaceId();
-              return id
-                ? ((await getWorkspace(app, executor.db(), id))?.repos ?? [])
-                : [];
-            },
-          }
-        : undefined),
+      ...(watch ? { watch } : undefined),
+      workspaceRepos: async () => {
+        const id = activeWorkspaceId();
+        return id
+          ? ((await getWorkspace(app, executor.db(), id))?.repos ?? [])
+          : [];
+      },
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
       recordGuardianActionReviewed(app, {
@@ -200,6 +192,6 @@ export async function createTurnToolReview(
     onFatal: (error) => failTurn(turn.turnId, error),
     priorRejections: restoreToolActionRejections(turnMessages),
     rejectionCounts,
-    guardian: selectedGuardian(app, agentGuardian),
+    guardian: appGuardian(app),
   });
 }

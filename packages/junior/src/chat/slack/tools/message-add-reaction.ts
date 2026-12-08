@@ -6,7 +6,7 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createOperationKey } from "@/chat/tool-support/idempotency";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
 import type { ToolState } from "@/chat/tool-support/types";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
 import type { AppContext } from "@/app/context-types";
@@ -18,7 +18,7 @@ import type { AppContext } from "@/app/context-types";
  */
 export function createSlackMessageAddReactionTool(
   app: Pick<AppContext, "config">,
-  context: SlackToolContext,
+  context: SlackPostTarget,
   state: ToolState,
 ) {
   return zodTool({

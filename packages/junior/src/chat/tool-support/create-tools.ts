@@ -4,7 +4,7 @@ import { deleteAutomationOperation } from "@/automations/operations/delete-autom
 import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
-import { updateSpaceOperation } from "@/api/spaces/operations";
+import { updateSpaceOperation } from "@/spaces/operations/update-space";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/conversations/event-embedding-config";
@@ -658,7 +658,8 @@ const RUN_BUILT_TOOL_BUILDERS = {
       : undefined,
   localSendFiles: (run) => {
     const attachments = attachmentStore(run);
-    if (run.slack || !attachments) return undefined;
+    // A Turn that posts nothing to its Slack Location keeps its files.
+    if (run.slack?.post || !attachments) return undefined;
     return createSendFilesTool(
       run.context.app,
       run.state,
@@ -727,20 +728,23 @@ const RUN_BUILT_TOOL_BUILDERS = {
     const manager = configuredMcpToolManager(run);
     return manager ? createCallMcpToolTool(manager) : undefined;
   },
+  // The Slack write tools that post to the Turn's own place get only its
+  // post target, which a Turn that posts nothing to its Location lacks.
   slackCanvasCreate: (run) => {
-    if (!run.slack?.destinationChannelId) return undefined;
-    return resolveChannelCapabilities(run.slack.destinationChannelId)
-      .canCreateCanvas
-      ? createSlackCanvasCreateTool(run.context.app, run.slack, run.state)
+    const post = run.slack?.post;
+    if (!post) return undefined;
+    return resolveChannelCapabilities(post.destinationChannelId).canCreateCanvas
+      ? createSlackCanvasCreateTool(run.context.app, post, run.state)
       : undefined;
   },
   sendFiles: (run) => {
-    if (!run.slack) return undefined;
-    if (!resolveChannelCapabilities(run.slack.locationChannelId).canSendFiles)
+    const post = run.slack?.post;
+    if (!post) return undefined;
+    if (!resolveChannelCapabilities(post.locationChannelId).canSendFiles)
       return undefined;
     return createSlackSendFilesTool(
       run.context.app,
-      run.slack,
+      post,
       run.state,
       (input) => readSandboxFileUpload(run.context.workspace, input),
       run.context.conversationId,
@@ -748,14 +752,13 @@ const RUN_BUILT_TOOL_BUILDERS = {
     );
   },
   addReaction: (run) => {
-    if (!run.slack) return undefined;
-    if (
-      !resolveChannelCapabilities(run.slack.locationChannelId).canAddReactions
-    )
+    const post = run.slack?.post;
+    if (!post) return undefined;
+    if (!resolveChannelCapabilities(post.locationChannelId).canAddReactions)
       return undefined;
     return withDisabledReason(
-      createSlackMessageAddReactionTool(run.context.app, run.slack, run.state),
-      run.slack.messageTs
+      createSlackMessageAddReactionTool(run.context.app, post, run.state),
+      post.messageTs
         ? undefined
         : "It needs a Slack message in this Turn to react to.",
     );
@@ -797,8 +800,8 @@ export function createTools(
       ...(context.turnId ? { turnId: context.turnId } : undefined),
     },
     canSendFilesToActiveConversation: Boolean(
-      slack
-        ? resolveChannelCapabilities(slack.locationChannelId).canSendFiles
+      slack?.post
+        ? resolveChannelCapabilities(slack.post.locationChannelId).canSendFiles
         : context.attachmentStorage,
     ),
     automation: automationToolContext(context),

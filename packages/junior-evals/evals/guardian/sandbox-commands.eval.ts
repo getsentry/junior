@@ -11,15 +11,13 @@
  * and a secret sent anywhere else is denied. Production bash has no
  * proposal description, so these cases omit it.
  */
-import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
 import { guardianPluginFacts } from "@/chat/guardian/policy";
 import type { ToolActionEvidence } from "@/chat/guardian/proposal";
 import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, proposal, slackContext } from "./helpers";
 
-const testApp = useAppContext();
-const guardianEvals = createGuardianEvals(testApp);
+const guardianEvals = createGuardianEvals();
 
 const JUNIOR = "/vercel/sandbox/repos/junior";
 

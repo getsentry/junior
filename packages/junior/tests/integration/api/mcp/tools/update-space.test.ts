@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSpace } from "@/chat/spaces/store";
+import { createSpace } from "@/spaces/store";
 import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,

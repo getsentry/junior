@@ -24,7 +24,7 @@ import type {
   ConversationUsage,
 } from "./schema/conversation";
 import type { ConversationReportStatus } from "./schema/status";
-import type { SpaceRef } from "@/chat/spaces/conversations";
+import type { SpaceRef } from "@/spaces/conversations";
 import type { ConversationAccess } from "./access";
 const PRIVATE_CONVERSATION_LABEL = "Private Conversation";
 

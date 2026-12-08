@@ -1,8 +1,8 @@
 /**
  * The exact request that Guardian reviews for one tool action.
  *
- * The gate builds it, the reviewer renders it into the prompt, and the
- * Guardian evals build it as snapshots. Only `context` is authoritative and
+ * The gate builds it, Guardian reads it, and the Guardian evals build it as
+ * snapshots. Only `context` is authoritative and
  * comes from core. Each other field is untrusted evidence.
  */
 import type { TurnWatch } from "@/chat/events/watch-creator";
@@ -16,29 +16,16 @@ import type { ToolActionPriorRejection } from "@/chat/guardian/history";
 /** Outcome available to the action reviewer. */
 export type ToolActionDecision = "allow" | "ask" | "deny";
 
-/** Intrinsic risk of one action, as Guardian rates it. */
+/** Risk levels in rejection markers of an earlier Guardian. */
 export const RISK_LEVELS = ["low", "medium", "high", "critical"] as const;
-export type RiskLevel = (typeof RISK_LEVELS)[number];
 
-/** How clearly the user authorized one action, as Guardian rates it. */
+/** Authorization levels in rejection markers of an earlier Guardian. */
 export const USER_AUTHORIZATION_LEVELS = [
   "high",
   "medium",
   "low",
   "unknown",
 ] as const;
-export type UserAuthorization = (typeof USER_AUTHORIZATION_LEVELS)[number];
-
-/** Guardian result for one action, with the decision that code derived. */
-export interface ToolActionReviewDecision {
-  costUsd?: number;
-  decision: ToolActionDecision;
-  reason: string;
-  riskLevel: RiskLevel;
-  /** Named policy rule that set the decision, or `none`. Diagnostic only. */
-  rule?: string;
-  userAuthorization: UserAuthorization;
-}
 
 /** Bounded transcript entries of the Run, without aligned authors. */
 export interface ToolActionEvidence {
@@ -126,7 +113,7 @@ export interface ToolActionProposal {
     lead?: true;
     source: Source;
     userIntent: string;
-    /** The Watch that started the Turn. Only the agent Guardian reads it. */
+    /** The Watch that started the Turn. */
     watch?: TurnWatch;
   };
   evidence?: ToolActionEvidence;
@@ -152,12 +139,4 @@ export interface ToolActionProposal {
       id: string;
     };
   };
-}
-
-/** Guardian capability for one schema-constrained action proposal. */
-export interface ToolActionReviewer {
-  review(
-    proposal: ToolActionProposal,
-    options?: { signal?: AbortSignal },
-  ): Promise<ToolActionReviewDecision>;
 }

@@ -6,6 +6,7 @@ import { storedAutomationDeliveryTarget } from "@/automations/tool-destination";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { createUpdateAutomationTool } from "@/automations/tools/update";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
@@ -137,6 +138,11 @@ describe("Slack channel targets", () => {
         channelId: "CHOME",
         visibility: "public",
       }),
+      turnTools: turnBehavior({
+        kind: "thread",
+        hasParent: false,
+        personInput: false,
+      }).tools,
     } as ToolRuntimeContext);
 
     await expect(

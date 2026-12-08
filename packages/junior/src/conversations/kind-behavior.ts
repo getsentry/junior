@@ -104,6 +104,14 @@ export type TurnBehavior = {
     reportBlocked: "none" | "parent" | "automation";
     noReply: boolean;
     /**
+     * The Turn's Slack write tools post to its Location, such as files,
+     * reactions, and canvases. Only a root posts there. A child keeps its
+     * root's Location for the Slack read tools, but it does not run in that
+     * thread. Its files stay in its own Conversation, and its parent decides
+     * what to post.
+     */
+    postsToLocation: boolean;
+    /**
      * When set, the Turn lists only these core tools. It gets no run-built,
      * plugin, or MCP tools, and no skills.
      */
@@ -135,6 +143,7 @@ const ROOT: TurnBehavior = {
     reply: false,
     reportBlocked: "none",
     noReply: true,
+    postsToLocation: true,
   },
 };
 
@@ -163,7 +172,11 @@ const PERSON_IN_THREAD: TurnBehavior = {
   sessionTasks: false,
   relatedConversations: false,
   slackFacts: false,
-  tools: { ...ROOT.tools, agents: "children_and_parent" },
+  tools: {
+    ...ROOT.tools,
+    agents: "children_and_parent",
+    postsToLocation: false,
+  },
 };
 
 // A child agent's Turn comes from its parent, its child agents, or its
@@ -190,6 +203,7 @@ const CHILD_AGENT_TURN: TurnBehavior = {
     reply: false,
     reportBlocked: "parent",
     noReply: false,
+    postsToLocation: false,
   },
 };
 

@@ -21,7 +21,7 @@ import {
 import { createApp, defineJuniorPlugins } from "@/app";
 import { attachmentUploadSchema } from "@/conversations/schema/attachment-upload";
 import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
-import { spaceSchema } from "@/api/schema/space";
+import { spaceSchema } from "@/spaces/schema/space";
 import type { RuntimeLimits } from "@/chat/config";
 import { readConversationMetadata } from "@/conversations/metadata/store";
 import {

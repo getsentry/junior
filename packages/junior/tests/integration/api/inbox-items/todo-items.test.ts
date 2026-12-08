@@ -8,7 +8,7 @@ import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { getInboxItem } from "@/inbox/store";
 import { listWaitingConversations } from "@/inbox/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { createSpace } from "@/chat/spaces/store";
+import { createSpace } from "@/spaces/store";
 import { setTodoStatusByUser } from "@/chat/todos/store";
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
 import {

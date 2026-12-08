@@ -232,7 +232,9 @@ test("reports file setup failures without turning skipped tests into passes", as
   });
   await writeFile(file, JSON.stringify(report));
   const requests = captureApi(t);
-  await reportEvals("guardian", [file], { SENTRY_EVALS_API_KEY: "evk_test" });
+  await reportEvals("guardian-agent", [file], {
+    SENTRY_EVALS_API_KEY: "evk_test",
+  });
   assert.equal(requests.length, 2);
   const [fileError, interrupted] = requests[1].body.scenarios;
   assert.deepEqual(fileError, {
@@ -250,9 +252,11 @@ test("does not contact the API without a key or with duplicate scenarios", async
   const root = await workspace(t);
   const file = await reportFile(root);
   const requests = captureApi(t);
-  await reportEvals("guardian", ["missing.json"], {});
+  await reportEvals("guardian-agent", ["missing.json"], {});
   await assert.rejects(
-    reportEvals("guardian", [file, file], { SENTRY_EVALS_API_KEY: "evk_test" }),
+    reportEvals("guardian-agent", [file, file], {
+      SENTRY_EVALS_API_KEY: "evk_test",
+    }),
     /Duplicate scenario names/,
   );
   assert.equal(requests.length, 0);
@@ -267,7 +271,7 @@ test("surfaces an upload failure without retrying or printing server content", a
       : undefined,
   );
   await assert.rejects(
-    reportEvals("guardian", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
+    reportEvals("guardian-agent", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
     {
       message: "Sentry Evals POST /api/runs/run-1/cases failed (HTTP 503)",
     },
@@ -284,7 +288,7 @@ test("rejects a silently ignored scenario", async (t) => {
       : undefined,
   );
   await assert.rejects(
-    reportEvals("guardian", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
+    reportEvals("guardian-agent", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
     /did not accept the batch of 1 that starts with: evals\/guardian\/review.eval.ts > Review allows the action/,
   );
 });
@@ -363,7 +367,9 @@ test("uploads every scenario once in concurrent batches to a local endpoint", as
   const root = await workspace(t);
   const file = await sizedReport(root, Array(110).fill(10));
   const state = await localSentryEvals(t);
-  await reportEvals("guardian", [file], { SENTRY_EVALS_API_KEY: "evk_test" });
+  await reportEvals("guardian-agent", [file], {
+    SENTRY_EVALS_API_KEY: "evk_test",
+  });
   assert.deepEqual(
     state.batches.map((names) => names.length).sort((a, b) => a - b),
     [10, 25, 25, 25, 25],
@@ -377,7 +383,9 @@ test("keeps batches under the size cap and sends an oversized scenario alone", a
   const sizes = [400_000, 400_000, 400_000, 400_000, 1_200_000, 10, 10];
   const file = await sizedReport(root, sizes);
   const state = await localSentryEvals(t);
-  await reportEvals("guardian", [file], { SENTRY_EVALS_API_KEY: "evk_test" });
+  await reportEvals("guardian-agent", [file], {
+    SENTRY_EVALS_API_KEY: "evk_test",
+  });
   assert.deepEqual(state.batches.sort(), [
     [
       "evals/guardian/review.eval.ts > case 000",
@@ -400,7 +408,7 @@ test("starts no batch after a failed batch and fails the upload", async (t) => {
   const file = await sizedReport(root, Array(200).fill(10));
   const state = await localSentryEvals(t, { failFirstBatch: true });
   await assert.rejects(
-    reportEvals("guardian", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
+    reportEvals("guardian-agent", [file], { SENTRY_EVALS_API_KEY: "evk_test" }),
     { message: "Sentry Evals POST /api/runs/run-1/cases failed (HTTP 503)" },
   );
   // Only the four batches already in flight reached the server.

@@ -390,13 +390,12 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     // JSON escapes each backslash as two characters, so the provider counts
     // more of the request than the size estimate does. Only the measured
     // usage of the reply that the steering came during shows that the step
-    // is over the threshold.
+    // is over the threshold. A 100k window keeps the slow-to-parse blob short.
     it("summarizes after a reply that steering came during, from that request's measured size", async () => {
-      const window = 200_000;
-      const { trigger, inputLimit } = limits(window);
+      const { contextWindow, trigger, inputLimit } = limits(100_000);
       const { fixture, mention, compactions } = await startConversation(
         engine,
-        window,
+        contextWindow,
       );
       const noted = heldReply("Noted.");
       fixture.model.reply("ok", noted, `<summary>${SUMMARY}</summary>`, ANSWER);

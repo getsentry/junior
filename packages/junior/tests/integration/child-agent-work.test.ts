@@ -34,6 +34,7 @@ import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { createConversationWorkHarness } from "../fixtures/conversation-work";
 import { createModelAgentRunner } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
+import { mockGuardianAllows } from "../fixtures/guardian-model";
 import { createEventSource } from "@sentry/junior-plugin-api";
 import { getCurrentConversationPrivacy } from "@/chat/conversation-privacy";
 import {
@@ -645,6 +646,8 @@ describe("child agent task work", () => {
       terminal,
       undelivered = [],
     }) => {
+      // Guardian reviews the waiting Task's watchTimer.
+      mockGuardianAllows();
       const { conversationStore, fixture } =
         await prepareParentConversation(testApp());
       const modelStream = vi.fn(createModelStream(outputs));

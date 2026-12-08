@@ -2,7 +2,7 @@ import { logError } from "@/chat/logging";
 import { slackChannelTarget } from "@/chat/slack/channel-audience";
 import { isConversationScopedChannel } from "@/chat/slack/client";
 import { createCanvas } from "@/chat/slack/tool-support/canvas/api";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
@@ -18,7 +18,7 @@ import type { AppContext } from "@/app/context-types";
  */
 export function createSlackCanvasCreateTool(
   app: Pick<AppContext, "config">,
-  context: SlackToolContext,
+  context: SlackPostTarget,
   state: ToolState,
 ) {
   return zodTool({

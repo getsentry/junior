@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
-import { spaceSchema } from "@/api/schema/space";
+import { spaceSchema } from "@/spaces/schema/space";
 
 /** The tool results in the prompt's last message. */
 function toolResults(prompt: AgentPrompt) {

@@ -7,7 +7,7 @@ import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { juniorConversations } from "@/db/schema";
 import { topLevelConversation } from "@/conversations/sql/listed";
-import { isSpaceRoot } from "@/chat/spaces/tree-space";
+import { isSpaceRoot } from "@/spaces/tree-space";
 import { conversationAncestorsOrSelf } from "@/conversations/sql/subtree";
 import type { ConversationEventStore } from "@/conversations/history";
 import { listChildMessages } from "@/chat/child-agents/child-message";

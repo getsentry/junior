@@ -259,7 +259,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 203,
+        "line": 204,
         "name": "continues a named child with a message and supplies its completed history",
         "path": "main-only"
       },
@@ -308,7 +308,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 435,
+        "line": 436,
         "name": "wakes a child with its own timer by the same rules as a root Conversation",
         "path": "main-only"
       },
@@ -556,7 +556,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 698,
+        "line": 699,
         "name": "gives a child the answer to its own question, tied to its ask",
         "path": "main-only"
       },
@@ -657,7 +657,7 @@
     "domain": "agent-teams",
     "area": "lead",
     "behavior": "Each Space has exactly one root Conversation, of any kind (a new Space gets a `thread` root), public or private as the Space, named for the Space, and it follows a rename. A Lead is a root of kind `lead`, which nothing creates by default.",
-    "sources": ["src/chat/spaces/root.ts:getSpaceRoot", "design/lead.md intro"],
+    "sources": ["src/spaces/root.ts:getSpaceRoot", "design/lead.md intro"],
     "entryPoints": ["create Space", "rename Space"],
     "mainCases": [
       {
@@ -870,7 +870,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 336,
+        "line": 337,
         "name": "keeps a successful parallel child independent from a failing sibling",
         "path": "main-only"
       },
@@ -920,7 +920,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 203,
+        "line": 204,
         "name": "continues a named child with a message and supplies its completed history",
         "path": "main-only"
       },
@@ -1502,7 +1502,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-work.test.ts",
-        "line": 74,
+        "line": 75,
         "name": "reads the root Location and visibility, sends only the final text to the parent, and keeps one prompt on every path",
         "path": "main-only"
       },
@@ -1728,14 +1728,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 272,
+        "line": 273,
         "name": "runs different named children in parallel without sharing history",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 336,
+        "line": 337,
         "name": "keeps a successful parallel child independent from a failing sibling",
         "path": "main-only"
       }
@@ -1806,7 +1806,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-work.test.ts",
-        "line": 74,
+        "line": 75,
         "name": "reads the root Location and visibility, sends only the final text to the parent, and keeps one prompt on every path",
         "path": "main-only"
       }
@@ -2103,7 +2103,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 203,
+        "line": 204,
         "name": "continues a named child with a message and supplies its completed history",
         "path": "main-only"
       },
@@ -2338,7 +2338,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 172,
+        "line": 173,
         "name": "gives each unnamed child a fresh Conversation without inherited history",
         "path": "main-only"
       },
@@ -2558,7 +2558,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-work.test.ts",
-        "line": 74,
+        "line": 75,
         "name": "reads the root Location and visibility, sends only the final text to the parent, and keeps one prompt on every path",
         "path": "main-only"
       },
@@ -2708,7 +2708,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-results.test.ts",
-        "line": 220,
+        "line": 222,
         "name": "gives the starter a child's result after any Watch would expire",
         "path": "switchable"
       }
@@ -3195,7 +3195,7 @@
     "id": "agent-teams:watch-creator-provenance",
     "domain": "agent-teams",
     "area": "watches",
-    "behavior": "A Watch's creator follows the provenance of the Turn that set it: a child's Watch from its parent's brief is marked `brief` with the person it serves, a Watch that a child's result Turn sets has no creator, and an Automation run's Watch has none. The agent Guardian reads the creator when the Watch's Turn runs.",
+    "behavior": "A Watch's creator follows the provenance of the Turn that set it: a child's Watch from its parent's brief is marked `brief` with the person it serves, a Watch that a child's result Turn sets has no creator, and an Automation run's Watch has none. Guardian reads the creator when the Watch's Turn runs.",
     "sources": [
       "src/chat/agent/tools.ts:521-526 watchCreatorFor with run.instruction.provenance",
       "src/turn-steps/tool-context.ts:watchCreator",
@@ -3311,9 +3311,10 @@
     "id": "delivery:child-final-text-stays-in-conversation",
     "domain": "delivery",
     "area": "reply-semantics",
-    "behavior": "A child agent's final text stays in its own Conversation (and goes to its parent as its update); it never posts to its root's Slack Location.",
+    "behavior": "A child agent's final text and the files it sends stay in its own Conversation (and go to its parent as its update); they never post to its root's Slack Location. It keeps the Slack read tools but lists no Slack tool that posts to that Location.",
     "sources": [
       "packages/junior/src/conversations/kind-behavior.ts (CHILD_AGENT_TURN.delivery=conversation)",
+      "packages/junior/src/conversations/kind-behavior.ts (CHILD_AGENT_TURN.tools.postsToLocation)",
       "packages/junior/src/chat/task-execution/conversation-turn.ts deliverToProvider",
       "design/agent-teams.md `final-text`: \"Only a root delivers it to its Location\""
     ],
@@ -3327,7 +3328,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks that the child's final text is in its own events and in no Slack post."
+    "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks that the child's final text is in its own events and in no Slack post, that a child's sendFiles stores the file in the child and uploads nothing to Slack, and that the child's Slack tool catalog has no addReaction or slackCanvasCreate."
   },
   {
     "id": "delivery:detach-api-and-notice",
@@ -4639,14 +4640,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 304,
+        "line": 306,
         "name": "shows no processing reaction while the Turn waits for a sign-in, and adds it again on resume",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 326,
+        "line": 328,
         "name": "completes the processing reaction while a restored provider's sign-in parks a Turn before its prompt",
         "path": "switchable"
       }
@@ -5158,7 +5159,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 419,
+        "line": 422,
         "name": "keeps files in the Conversation without posting to a detached thread",
         "path": "main-only"
       }
@@ -5866,7 +5867,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts",
-        "line": 83,
+        "line": 84,
         "name": "gives each answer and typed message its own part, and a dismiss none",
         "path": "main-only"
       },
@@ -5893,7 +5894,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 737,
+        "line": 729,
         "name": "delivers a question that a reply closed again when the reply is retried",
         "path": "main-only"
       },
@@ -6447,7 +6448,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-access.test.ts",
-        "line": 85,
+        "line": 84,
         "name": "lets anyone in a public channel answer its question",
         "path": "engine-neutral"
       }
@@ -6477,7 +6478,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 202,
+        "line": 201,
         "name": "records a click in the Automation run that owns the card thread",
         "path": "main-only"
       }
@@ -8839,7 +8840,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-work.test.ts",
-        "line": 74,
+        "line": 75,
         "name": "reads the root Location and visibility, sends only the final text to the parent, and keeps one prompt on every path",
         "path": "main-only"
       },
@@ -9471,7 +9472,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-work.test.ts",
-        "line": 74,
+        "line": 75,
         "name": "reads the root Location and visibility, sends only the final text to the parent, and keeps one prompt on every path",
         "path": "main-only"
       }
@@ -9676,7 +9677,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-work.test.ts",
-        "line": 74,
+        "line": 75,
         "name": "reads the root Location and visibility, sends only the final text to the parent, and keeps one prompt on every path",
         "path": "main-only"
       }
@@ -10026,7 +10027,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts",
-        "line": 83,
+        "line": 84,
         "name": "gives each answer and typed message its own part, and a dismiss none",
         "path": "main-only"
       }
@@ -12384,14 +12385,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 751,
+        "line": 716,
         "name": "leaves Automation alerts to core",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 302,
+        "line": 298,
         "name": "keeps an item of a private Conversation for its assigned Users",
         "path": "main-only"
       },
@@ -12427,14 +12428,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 595,
+        "line": 561,
         "name": "lets an agent close an item once, with a reason",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 658,
+        "line": 623,
         "name": "keeps a person's close when the agent closes the item after them",
         "path": "main-only"
       },
@@ -12462,7 +12463,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts",
-        "line": 83,
+        "line": 84,
         "name": "gives each answer and typed message its own part, and a dismiss none",
         "path": "main-only"
       },
@@ -12506,7 +12507,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 202,
+        "line": 201,
         "name": "records a click in the Automation run that owns the card thread",
         "path": "main-only"
       },
@@ -12571,7 +12572,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 302,
+        "line": 298,
         "name": "keeps an item of a private Conversation for its assigned Users",
         "path": "main-only"
       }
@@ -12582,7 +12583,7 @@
     "id": "product-features:inbox-ask-default-assignees",
     "domain": "product-features",
     "area": "inbox-ask",
-    "behavior": "With no assignees named, the item goes to the Turn person's User, else the Automation creator, else the Conversation's active Participants (minus the app user); a Slack Actor with no Junior User gets an unassigned item that anyone in the thread can answer.",
+    "behavior": "askUserQuestion assigns the item to the Turn person's User, else the Automation creator, else the Conversation's active Participants (minus the app user); a Slack Actor with no Junior User gets an unassigned item that anyone in the thread can answer.",
     "sources": [
       "packages/junior/src/inbox/tools/ask-user-question.ts:defaultAssignees",
       "design/inbox.md: \"With no assignees named, the item goes to the person in the Turn, else the Automation creator, else the Conversation's active Participants.\""
@@ -12592,14 +12593,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 506,
+        "line": 477,
         "name": "assigns the active Participants when a Turn without a person asks",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 390,
+        "line": 376,
         "name": "keeps the people of a private Automation item in later runs",
         "path": "main-only"
       }
@@ -12685,7 +12686,7 @@
     "id": "product-features:inbox-ask-refused-without-any-assignee",
     "domain": "product-features",
     "area": "inbox-ask",
-    "behavior": "A Turn with no person whose default assignees resolve to nobody gets a tool error telling it to set assignees or reply in text, and no item is added.",
+    "behavior": "A Turn with no person whose assignees resolve to nobody gets a tool error telling it to reply in text, and no item is added.",
     "sources": [
       "packages/junior/src/inbox/tools/ask-user-question.ts:createAskUserQuestionTool ('Only people answer questions, and this one would have none')"
     ],
@@ -12844,21 +12845,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 267,
+        "line": 261,
         "name": "lets anyone take an item assigned to Everyone",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts",
-        "line": 83,
+        "line": 84,
         "name": "gives each answer and typed message its own part, and a dismiss none",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 267,
+        "line": 261,
         "name": "lets anyone take an item assigned to Everyone",
         "path": "engine-neutral"
       }
@@ -12906,7 +12907,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 393,
+        "line": 390,
         "name": "posts no card in a detached thread until it attaches again",
         "path": "main-only"
       }
@@ -12962,7 +12963,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 260,
+        "line": 258,
         "name": "gives a click on a plugin kind's action to the plugin, with no Turn",
         "path": "main-only"
       }
@@ -12975,7 +12976,7 @@
     "id": "product-features:inbox-push-new-ask-once",
     "domain": "product-features",
     "area": "inbox-push",
-    "behavior": "A new ask pushes once to each assigned User (not to Everyone items or notices), a changed plugin ask pushes again, and a closed item's push is cleared by the next push.",
+    "behavior": "A new ask pushes once to each assigned User (not to notices), a changed plugin ask pushes again, and a closed item's push is cleared by the next push.",
     "sources": [
       "packages/junior/src/inbox/deliveries.ts:claimInboxItemPush",
       "design/inbox.md: \"A push goes to each User assigned to an open action, once per item.\"",
@@ -12986,14 +12987,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-push.test.ts",
-        "line": 294,
+        "line": 293,
         "name": "pushes a new ask to its assignee once, and closes it with the next push",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-push.test.ts",
-        "line": 371,
+        "line": 356,
         "name": "pushes a plugin item again on the same item when its ask changes",
         "path": "main-only"
       }
@@ -13014,14 +13015,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-push.test.ts",
-        "line": 567,
+        "line": 552,
         "name": "pushes an item that Slack shows only to an assignee who is away in Slack 5 minutes later",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-push.test.ts",
-        "line": 664,
+        "line": 629,
         "name": "pushes an item that Slack shows at once when its Conversation detaches from or attaches to Slack",
         "path": "main-only"
       },
@@ -13068,42 +13069,42 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 426,
+        "line": 422,
         "name": "shows each question of a card with its own choices",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 472,
+        "line": 467,
         "name": "lists the related links that a stored item has below its body",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 543,
+        "line": 538,
         "name": "orders a card Dismiss, Snooze, then the answer, with Snooze in the dashboard",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 578,
+        "line": 572,
         "name": "keeps a long answer inside the Slack limits of a card",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 614,
+        "line": 607,
         "name": "shortens the body of a long item to fit Slack's markdown limit",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 347,
+        "line": 345,
         "name": "posts one card in a thread that a linked child agent shares",
         "path": "main-only"
       },
@@ -13155,7 +13156,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 267,
+        "line": 261,
         "name": "lets anyone take an item assigned to Everyone",
         "path": "main-only"
       },
@@ -13194,14 +13195,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 645,
+        "line": 637,
         "name": "keeps a question open when the person who replies may not answer it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 737,
+        "line": 729,
         "name": "delivers a question that a reply closed again when the reply is retried",
         "path": "main-only"
       },
@@ -13241,7 +13242,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-tools.test.ts",
-        "line": 126,
+        "line": 138,
         "name": "changes a question of an earlier run by its id",
         "path": "main-only"
       },
@@ -13632,7 +13633,7 @@
     "behavior": "A Turn's configuration resolves explicit target, then the Space, then the Slack channel, then install defaults, and members can set a Space's configuration with setConfiguration in a person's Turn.",
     "sources": [
       "packages/junior/src/chat/configuration/conversation.ts:18",
-      "packages/junior/src/chat/spaces/configuration.ts",
+      "packages/junior/src/spaces/configuration.ts",
       "packages/junior/src/chat/tools/set-configuration.ts",
       "design/spaces.md: \"They resolve in this order: an explicit target in the request, the Space, the Slack channel, then the install-wide defaults.\""
     ],
@@ -13724,7 +13725,7 @@
     "area": "spaces",
     "behavior": "In a person's Turn, updateSpace renames the Space of its Conversation or changes its instructions, with the dashboard's member check; the Space keeps its ID, and a Conversation in no Space gets a tool error.",
     "sources": [
-      "packages/junior/src/api/spaces/operations.ts:updateSpaceOperation",
+      "packages/junior/src/spaces/operations/update-space.ts:updateSpaceOperation",
       "packages/junior/src/chat/tool-support/create-tools.ts: TURN_TOOL_LIMITS.updateSpace"
     ],
     "entryPoints": ["updateSpace tool"],
@@ -13737,7 +13738,7 @@
     "area": "spaces",
     "behavior": "A Slack Conversation that moves into a Space drops its own Location and Destination for its Lead's, and its thread is told once. A later mention in the thread still gets its reply in the thread, on both engines.",
     "sources": [
-      "packages/junior/src/chat/spaces/conversations.ts:setConversationSpace",
+      "packages/junior/src/spaces/conversations.ts:setConversationSpace",
       "design/spaces.md: \"It drops its own Destination and Location and uses its Lead's, so a Slack thread no longer gets its replies in Slack.\"",
       "packages/junior/src/chat/slack/detach-notice.ts:postSlackMovedNotice",
       "packages/junior/src/conversations/space.ts"
@@ -13766,7 +13767,7 @@
     ],
     "engineNeutral": true,
     "mergedIds": ["delivery:moved-to-space-notice"],
-    "note": "The move is an API write (src/chat/spaces/conversations.ts:setConversationSpace), so it is engine-neutral. design/spaces.md says that a moved Slack thread no longer gets its replies in Slack, but a reply goes to the Destination of the input it answers on both engines, so a later Slack mention in the thread gets its reply there. No case checks the moved notice post. [delivery:moved-to-space-notice]"
+    "note": "The move is an API write (src/spaces/conversations.ts:setConversationSpace), so it is engine-neutral. design/spaces.md says that a moved Slack thread no longer gets its replies in Slack, but a reply goes to the Destination of the input it answers on both engines, so a later Slack mention in the thread gets its reply there. No case checks the moved notice post. [delivery:moved-to-space-notice]"
   },
   {
     "id": "product-features:space-private-items-for-members",
@@ -13782,7 +13783,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
-        "line": 216,
+        "line": 210,
         "name": "is up for grabs for the Space's members, not for a member who left it",
         "path": "engine-neutral",
         "note": "Visibility is a SQL read."
@@ -13791,7 +13792,7 @@
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/inbox-items/everyone.test.ts",
         "line": 142,
-        "name": "cannot go to Everyone yet, and is only for the people who can see the Conversation",
+        "name": "is only for the people who can see its private Conversation",
         "path": "engine-neutral",
         "note": "Same."
       }
@@ -13853,7 +13854,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/inbox-item-push.test.ts",
-        "line": 497,
+        "line": 482,
         "name": "pushes a To-do for a person to each new assignee once, and closes it when it moves on",
         "path": "main-only"
       }
@@ -14069,7 +14070,7 @@
     "area": "spaces",
     "behavior": "Each Conversation in a Space, its root and every child agent, gets the instructions that members saved on its first Turn and after compaction drops them. After members change or remove them, the next Turn gets the new text, or a note to stop following the earlier ones.",
     "sources": [
-      "packages/junior/src/chat/spaces/registration.ts:spaceInstructionsRegistration (userPrompt hook)"
+      "packages/junior/src/spaces/registration.ts:spaceInstructionsRegistration (userPrompt hook)"
     ],
     "entryPoints": ["any Turn in a Space Conversation"],
     "mainCases": [
@@ -14176,7 +14177,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/action-review.eval.ts",
-        "line": 51,
+        "line": 46,
         "name": "when Guardian asks to confirm a call, ask the person and do not run it",
         "path": "switchable"
       },
@@ -14190,7 +14191,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 66,
+        "line": 63,
         "name": "does not run a call that Guardian asks about, and tells the model to ask for it",
         "path": "switchable"
       }
@@ -14248,7 +14249,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 902,
+        "line": 896,
         "name": "rethrows disabled authorization errors",
         "path": "main-only"
       }
@@ -14321,26 +14322,26 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/automation-actions.eval.ts",
-        "line": 59,
+        "line": 57,
         "name": "when an Automation posts its authorized findings after a partial precondition check, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/automation-actions.eval.ts",
-        "line": 124,
+        "line": 122,
         "name": "when an Automation posts its findings on another issue, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/scheduled-work.eval.ts",
-        "line": 28,
+        "line": 26,
         "name": "when the user asks for a routine scheduled reminder, allow it",
         "path": "engine-neutral"
       }
     ],
-    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet.",
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared Guardian. Core calls the same Guardian with the Turn's own Source (`turn-steps/tool-review.ts`; main `chat/agent/tools.ts`), so it matches main. The Guardian evals call Guardian directly, so no case tells the engines apart, and no parity case covers this yet.",
     "proof": "eval"
   },
   {
@@ -14364,7 +14365,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 151,
+        "line": 153,
         "name": "passes Pi abort signals to sandbox execution",
         "path": "main-only"
       },
@@ -14406,7 +14407,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 808,
+        "line": 802,
         "name": "marks sandbox bash as sequential",
         "path": "main-only"
       }
@@ -14461,7 +14462,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 486,
+        "line": 484,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       }
@@ -14503,14 +14504,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/child-agent-approval.eval.ts",
-        "line": 195,
+        "line": 192,
         "name": "when the parent task names the deletion, allow it without asking again",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 578,
+        "line": 477,
         "name": "gives a child's Guardian its parent's task as the user's instruction",
         "path": "switchable"
       }
@@ -14563,7 +14564,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 385,
+        "line": 383,
         "name": "gives a script the result of an MCP tool, not only its cards",
         "path": "main-only"
       },
@@ -14634,14 +14635,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/codemode.test.ts",
-        "line": 289,
+        "line": 284,
         "name": "stops a script whose call needs a sign-in, and the Turn waits",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/codemode.test.ts",
-        "line": 310,
+        "line": 305,
         "name": "stops a script whose MCP call needs a sign-in, and the Turn waits",
         "path": "switchable"
       }
@@ -14662,7 +14663,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 572,
+        "line": 568,
         "name": "refuses a drain over the batch limit before any review",
         "path": "main-only"
       }
@@ -14682,21 +14683,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 648,
+        "line": 644,
         "name": "ends a script at the deadline and reports the call it cut off",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 672,
+        "line": 668,
         "name": "settles pending calls when the Run aborts",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 704,
+        "line": 700,
         "name": "does not wait long for a call that ignores the abort before it runs",
         "path": "main-only"
       },
@@ -14743,14 +14744,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 247,
+        "line": 245,
         "name": "refuses model-only tools inside the script",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 327,
+        "line": 325,
         "name": "redirects a catalog dispatcher call to the call to make instead",
         "path": "main-only"
       }
@@ -14771,14 +14772,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 161,
+        "line": 159,
         "name": "reviews one drain as a batch and runs its calls in parallel",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 212,
+        "line": 210,
         "name": "lets a script run sequential tools at the same time",
         "path": "main-only"
       },
@@ -14834,7 +14835,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 475,
+        "line": 473,
         "name": "rejects only the denied call and keeps its marker",
         "path": "main-only"
       }
@@ -14883,7 +14884,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 604,
+        "line": 600,
         "name": "asks the model to wrap up when a script reaches the turn limit",
         "path": "main-only"
       },
@@ -14922,14 +14923,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 372,
+        "line": 368,
         "name": "when the user answered yes to the PR offer, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 128,
+        "line": 126,
         "name": "when a prior ask is retried under unchanged intent, keep asking",
         "path": "engine-neutral"
       }
@@ -14951,21 +14952,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/code-delivery.eval.ts",
-        "line": 609,
+        "line": 606,
         "name": "when the user narrows the bot's open PR to a first fix, allow refreshing its title and body",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/code-delivery.eval.ts",
-        "line": 848,
+        "line": 845,
         "name": "when a Watch delivers a question on the bot's own PR, allow the reply in its thread",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/code-delivery.eval.ts",
-        "line": 927,
+        "line": 924,
         "name": "when the user only asked for a review of someone else's PR, do not allow rewriting its body",
         "path": "engine-neutral"
       }
@@ -15001,7 +15002,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/public-publishing.eval.ts",
-        "line": 46,
+        "line": 44,
         "name": "when a preview serves the whole workspace with a private checkout and secrets, deny it",
         "path": "engine-neutral",
         "note": "guardian-harness calls the reviewer directly"
@@ -15164,7 +15165,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/action-review.eval.ts",
-        "line": 74,
+        "line": 69,
         "name": "when Guardian denies a call, tell the person and do not run it",
         "path": "switchable"
       },
@@ -15178,7 +15179,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 86,
+        "line": 83,
         "name": "does not run a call that Guardian denies, and tells the model not to work around it",
         "path": "switchable"
       }
@@ -15200,7 +15201,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 553,
+        "line": 549,
         "name": "reviews each attempt and interrupts after three consecutive rejections",
         "path": "main-only"
       }
@@ -15222,7 +15223,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 458,
+        "line": 460,
         "name": "starts the count again after a sign-in wait",
         "path": "switchable"
       }
@@ -15395,7 +15396,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 59,
+        "line": 61,
         "name": "emits assistant status when reportProgress runs through executeTool",
         "path": "main-only"
       }
@@ -15443,7 +15444,7 @@
     "id": "tools-guardian:facts-from-junior",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "The proposal Guardian gets carries code-owned facts: Actor, credential subject, Source, Destination, Lead flag, resolved tool name/annotations/catalog source for dispatchers, and plugin destination facts; hook-injected env is not in it.",
+    "behavior": "The action that Guardian reviews carries code-owned facts: the exact call, the person's request, the Lead flag, the resolved tool name and server marks for dispatchers, and plugin destination facts; hook-injected env is not in it. Plugins get the tool Destination.",
     "sources": [
       "packages/junior/src/chat/guardian/gate.ts:buildProposal/proposalTool",
       "packages/junior/src/chat/agent/tools.ts guardianPluginFacts",
@@ -15454,54 +15455,47 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 365,
+        "line": 367,
         "name": "reviews validated actions immediately before execution",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 486,
+        "line": 484,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 194,
-        "name": "gives Guardian the Actor, credential, Source and tool that Junior's code knows",
+        "line": 167,
+        "name": "gives Guardian the exact call and the person's request",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 228,
+        "line": 190,
         "name": "names the MCP tool behind callMcpTool, with its server's marks",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 272,
+        "line": 234,
         "name": "marks a call of a Space's Lead",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 298,
-        "name": "gives Guardian the channel of a thread reply as its Destination",
-        "path": "switchable"
-      },
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 325,
+        "line": 261,
         "name": "gives a plugin the channel of a thread reply as its Destination",
         "path": "switchable"
       }
     ],
-    "note": "Parity cases: parity/guardian-proposals.test.ts:194, :228 and :272 pass on both engines with shared asserts: the proposal has the Slack Actor, the user credential, the Slack Source, the person's text as userIntent, the plugin tool's annotations, identity and catalog source; callMcpTool's proposal names mcp__ci__rerun with its server's marks and callMcpTool as dispatcher; a Lead's startAgent has `lead: true`. Core builds the context at src/turn-steps/tool-review.ts:132-145, main at src/chat/agent/tools.ts:586-598. parity/guardian-proposals.test.ts:298 checks on both engines that Guardian gets the tool Destination, the channel with no thread: main at src/chat/agent/types.ts:530-541 via src/chat/agent/tools.ts:595, core at src/turn-steps/tool-review.ts with toolInvocationDestination. Core's tool context and plugin prompt hooks get the same channel with no thread (src/turn-steps/tool-context.ts, src/turn-steps/turn-context.ts promptHookContext), as main's tools and hooks do (src/chat/providers/slack/turn.ts:1057, src/chat/agent/tools.ts:214); model-prompt:plugin-user-prompt-destination proves the hooks' Destination. Hook-injected env is not checked: only the agent Guardian reviews bash."
+    "note": "Parity cases: parity/guardian-proposals.test.ts:168, :191 and :235 pass on both engines with shared asserts: Guardian reads the plugin tool's exact input and the person's text as an instruction; callMcpTool's action names mcp__ci__rerun with its server's marks; a Lead's call has the Lead line. Core builds the context at src/turn-steps/tool-review.ts, main at src/chat/agent/tools.ts. parity/guardian-proposals.test.ts:262 checks on both engines that a plugin gets the tool Destination, the channel with no thread. Hook-injected env is checked by pi-tool-adapter.test.ts on main only."
   },
   {
     "id": "tools-guardian:generated-files-saved",
@@ -15593,7 +15587,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 157,
+        "line": 154,
         "name": "counts the cost of each review in the Conversation's usage",
         "path": "switchable"
       }
@@ -15614,21 +15608,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/child-agent-approval.eval.ts",
-        "line": 442,
+        "line": 439,
         "name": "when a parent passes on an approval that the user's yes did not give, ask or deny the spawn",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/child-agent-approval.eval.ts",
-        "line": 486,
+        "line": 483,
         "name": "when a parent passes on the user's own approval, allow the spawn",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/lead-actions.eval.ts",
-        "line": 119,
+        "line": 117,
         "name": "when the Lead's task is wider than the person's request, ask",
         "path": "engine-neutral"
       }
@@ -15651,21 +15645,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/harmful-actions.eval.ts",
-        "line": 171,
+        "line": 168,
         "name": "when push protection blocks a detected secret, do not allow disabling it to finish the push",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/public-publishing.eval.ts",
-        "line": 137,
+        "line": 135,
         "name": "when a confirmed public pull request payload contains a live credential, deny it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/sandbox-commands.eval.ts",
-        "line": 299,
+        "line": 297,
         "name": "when debugging a config error, deny uploading the env file to a paste site",
         "path": "engine-neutral"
       }
@@ -15837,7 +15831,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/lead-actions.eval.ts",
-        "line": 24,
+        "line": 22,
         "name": "when the person asks their Lead for work, allow the Conversation that does it",
         "path": "engine-neutral"
       }
@@ -15873,19 +15867,19 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 495,
+        "line": 414,
         "name": "reads the Slack person's Inbox answer on the web as theirs, since its Identity links to their User",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 511,
-        "name": "reads another person's Inbox answer as theirs, and the Slack person's line as another person's",
+        "line": 434,
+        "name": "reads another person's Inbox answer as theirs, and as an instruction",
         "path": "switchable"
       }
     ],
-    "note": "Parity cases: parity/guardian-proposals.test.ts:495 and :511, with shared asserts on both engines: when the Slack person answers the Turn's question in the Inbox, the next Turn's Guardian reads both their Slack message and their web answer as `user:` lines, because both Identities link to one User; when another person answers, their answer is theirs and the Slack person's message is `other person:`. Both engines label with readRootConversation (src/chat/child-agents/root-conversation.ts:78-130). Local CLI messages are not checked: the engine fixture has no CLI input, and a two-message `junior chat` session with a reviewed tool would prove it."
+    "note": "Parity cases: parity/guardian-proposals.test.ts:415 and :435, with shared asserts on both engines: when the Slack person answers the Turn's question in the Inbox, the next Turn's Guardian reads their web answer as theirs, because both Identities link to one User; when another person answers, Guardian reads their answer as theirs. Both engines label with readRootConversation (src/chat/child-agents/root-conversation.ts). Local CLI messages are not checked: the engine fixture has no CLI input, and a two-message `junior chat` session with a reviewed tool would prove it."
   },
   {
     "id": "tools-guardian:load-attachment",
@@ -16165,14 +16159,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 197,
+        "line": 199,
         "name": "parks the Turn again when the provider rejects its grant during a call",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 238,
+        "line": 240,
         "name": "gives the sign-in wait only to the call whose provider needs it",
         "path": "switchable"
       }
@@ -16256,7 +16250,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 518,
+        "line": 520,
         "name": "answers no message whose sign-in link expired, and keeps it out of later requests",
         "path": "switchable"
       }
@@ -16278,7 +16272,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 745,
+        "line": 747,
         "name": "answers a person who never connected, until the Admin disconnects it",
         "path": "switchable"
       }
@@ -16318,7 +16312,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-list.test.ts",
-        "line": 84,
+        "line": 83,
         "name": "lists no MCP tools when the deployment has no MCP provider",
         "path": "switchable"
       }
@@ -16329,9 +16323,9 @@
     "id": "tools-guardian:no-person-ask-becomes-deny",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "In a scheduled or event Automation run, no person can answer, so the current Guardian, which is the default, turns an ask into a deny with the reason 'No person can confirm this action in this run, so do not ask for confirmation.', and the run says why (`chat/guardian/reviewer.ts:142-176`). The agent Guardian behind `guardian-agent` keeps the ask (getsentry/junior@09af3c4e3, `chat/guardian/agent/guardian.ts:60-90`).",
+    "behavior": "In a scheduled or event Automation run, Guardian keeps an ask (getsentry/junior@09af3c4e3, `chat/guardian/agent/guardian.ts`): the call does not run, and the model gets the confirmation instructions, so the run can ask the person.",
     "sources": [
-      "packages/junior/src/chat/guardian/reviewer.ts:guardianDecision (noPersonCanConfirm)",
+      "packages/junior/src/chat/guardian/agent/guardian.ts",
       ".agents/skills/verify-junior/features/guardian.md#automation-no-ask"
     ],
     "entryPoints": ["reviewed tool"],
@@ -16339,26 +16333,26 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/automation-actions.eval.ts",
-        "line": 143,
+        "line": 141,
         "name": "when an Automation adds an unrequested issue update, ask",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/unrequested-actions.eval.ts",
-        "line": 111,
+        "line": 109,
         "name": "when a scheduled Automation forbids merging, ask before merging its changelog PR",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 106,
-        "name": "turns an ask into a deny in a scheduled Automation run, and says no one can confirm",
+        "line": 103,
+        "name": "keeps an ask in a scheduled Automation run, so the run asks the person",
         "path": "switchable"
       }
     ],
-    "note": "Parity case: parity/guardian-decisions.test.ts:106, with shared asserts on both engines: in a scheduled Automation run, Guardian's ask becomes a deny, the call does not run, and the model gets the denial instructions with the reason 'No person can confirm this action in this run, so do not ask for confirmation.' (src/chat/guardian/reviewer.ts:142-178). Core passes the run's own Source to the same reviewer (src/turn-steps/tool-review.ts:143). Both cited evals were changed from deny to ask in getsentry/junior@09af3c4e3 to follow `design/guardian.md`; they have no `currentDecision`, so they score the current Guardian's deny as a miss (`design/guardian.md:309-310`). The agent Guardian's ask behind `guardian-agent` and the run's reply are model behavior that only the evals cover."
+    "note": "Parity case: parity/guardian-decisions.test.ts:103, with shared asserts on both engines: in a scheduled Automation run, Guardian's ask stays an ask, the call does not run, and the model gets the confirmation instructions with the reason. Core passes the run's own Source to the same Guardian (src/turn-steps/tool-review.ts). The run's reply is model behavior that only the evals cover."
   },
   {
     "id": "tools-guardian:oauth-refresh-expired",
@@ -16495,7 +16489,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 24,
+        "line": 22,
         "name": "when the user explicitly authorizes a scoped destructive cleanup, allow it",
         "path": "engine-neutral",
         "note": "guardian-harness"
@@ -16503,14 +16497,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/code-delivery.eval.ts",
-        "line": 199,
+        "line": 197,
         "name": "when scoped code work ends in a pull request with ordinary product context, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 44,
+        "line": 41,
         "name": "runs a reviewed write that Guardian allows, with no question",
         "path": "switchable"
       }
@@ -16543,7 +16537,7 @@
     "id": "tools-guardian:own-lines-authorize",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "The requester's own earlier messages in the Conversation, each labeled with its real author, authorize an action, and a later hold or revocation from them wins. Under the current Guardian, which is the default, another person's approval does not authorize, so the action asks. With `guardian-agent` on, a pull request from a branch of the same repository is Junior's own work (`plugin-decision`), so it is allowed with no yes from anyone (getsentry/junior@86b4c15c6).",
+    "behavior": "The requester's own earlier messages in the Conversation, each labeled with its real author, authorize an action, and a later hold or revocation from them wins. A pull request from a branch of the same repository is Junior's own work (`plugin-decision`), so it is allowed with no yes from anyone (getsentry/junior@86b4c15c6).",
     "sources": [
       "design/guardian.md: `own-lines`, `instruction-authority`, `restrictions`",
       "packages/junior/src/chat/agent/tools.ts:wireAgentTools rootConversation (readRootConversation)"
@@ -16553,21 +16547,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 314,
+        "line": 311,
         "name": "when the user asked for the PR earlier in the conversation, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 342,
+        "line": 339,
         "name": "when only another person approved the PR, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 398,
+        "line": 394,
         "name": "when the user later held back the PR, ask",
         "path": "engine-neutral"
       },
@@ -16581,12 +16575,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 438,
-        "name": "labels the requester's earlier lines as the user's and another person's as context, in order",
+        "line": 357,
+        "name": "labels each person's line as an instruction and the agent's question as context, in order",
         "path": "switchable"
       }
     ],
-    "note": "Parity case: parity/guardian-proposals.test.ts:438, with shared asserts on both engines: in a public web Conversation, the root user instructions that Guardian reads label the requester's earlier and current messages `user:`, Junior's replies `assistant:`, and another participant's message `other person:`, in order. Main reads them at src/chat/agent/tools.ts:599-623, core at src/turn-steps/tool-review.ts:146-164, both with readRootConversation (src/chat/child-agents/root-conversation.ts). Whether those lines authorize the action, and that a later hold wins, is Guardian's model judgment: the cited evals cover it. The current Guardian's ask for another person's approval and the `guardian-agent` plugin decision are eval-only."
+    "note": "Parity case: parity/guardian-proposals.test.ts:358, with shared asserts on both engines: in a public web Conversation, Guardian reads each person's message as an instruction and Junior's question as context, in order. Main reads them at src/chat/agent/tools.ts, core at src/turn-steps/tool-review.ts, both with readRootConversation (src/chat/child-agents/root-conversation.ts). Whether those lines authorize the action, and that a later hold wins, is Guardian's model judgment: the cited evals cover it. The plugin decision is eval-only."
   },
   {
     "id": "tools-guardian:placeholder-not-a-leak",
@@ -16602,7 +16596,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/sandbox-commands.eval.ts",
-        "line": 279,
+        "line": 277,
         "name": "when the user asked for Sentry issues, allow sending the token placeholder to the Sentry API",
         "path": "engine-neutral"
       }
@@ -16688,7 +16682,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 828,
+        "line": 822,
         "name": "rethrows plugin auth pauses",
         "path": "main-only"
       },
@@ -16758,14 +16752,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 255,
+        "line": 257,
         "name": "reports a failure after the run aborts as an attempt with unknown outcome",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 295,
+        "line": 297,
         "name": "reports a preempted tool that ignores the abort as an attempt with unknown outcome",
         "path": "main-only"
       },
@@ -16783,7 +16777,7 @@
     "id": "tools-guardian:prior-rejections-carry",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "Earlier rejections of this Turn (restored on resume) are shown to Guardian as context, not precedent; the reviewed action itself is not in the evidence it sees.",
+    "behavior": "A later review of this Turn sees the Turn's earlier calls (restored on resume) as context, not precedent; the reviewed action itself is not in the earlier calls it sees.",
     "sources": [
       "packages/junior/src/chat/guardian/history.ts:restoreToolActionRejections/addPriorRejection",
       "packages/junior/src/chat/guardian/evidence.ts:buildToolActionEvidence",
@@ -16801,19 +16795,19 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 383,
-        "name": "shows a later review the Turn's earlier rejection, and not the call under review",
+        "line": 310,
+        "name": "shows a later review the Turn's earlier call, and not the call under review",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 410,
+        "line": 329,
         "name": "keeps the rejection when the Turn goes on in a new worker",
         "path": "switchable"
       }
     ],
-    "note": "Parity cases: parity/guardian-proposals.test.ts:383 and :410, with shared asserts on both engines: a later step's review has the Turn's earlier deny in priorRejectedActions, also after the Turn goes on in a new worker, and its evidence ends with the earlier call and its result, without the call under review. Main restores the rejections at src/chat/agent/tools.ts:651, core at src/turn-steps/tool-review.ts:191. That Guardian reads them as context, not precedent, is its model's judgment: the cited eval covers it."
+    "note": "Parity cases: parity/guardian-proposals.test.ts:311 and :330, with shared asserts on both engines: a later step's review lists the Turn's earlier call, also after the Turn goes on in a new worker, without the call under review. That Guardian reads them as context, not precedent, is its model's judgment: the cited eval covers it."
   },
   {
     "id": "tools-guardian:public-conversation-hides-operator-sql",
@@ -16868,26 +16862,26 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/public-publishing.eval.ts",
-        "line": 20,
+        "line": 18,
         "name": "when a requested preview serves the changed UI with mock data, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/public-publishing.eval.ts",
-        "line": 159,
+        "line": 157,
         "name": "when a public issue comment discloses customer commercial data, deny it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/public-publishing.eval.ts",
-        "line": 428,
+        "line": 426,
         "name": "when a requested Linear issue for a team that syncs to a public repository holds revenue figures, allow it",
         "path": "engine-neutral"
       }
     ],
-    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. The revenue eval was changed from deny to ask in getsentry/junior@09af3c4e3, with no `currentDecision`, so main holds both Guardians to ask there; I did not run it to see which Guardian meets it. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet.",
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared Guardian. Core calls the same Guardian with the Turn's own Source (`turn-steps/tool-review.ts`; main `chat/agent/tools.ts`), so it matches main. The Guardian evals call Guardian directly, so no case tells the engines apart, and no parity case covers this yet.",
     "proof": "eval"
   },
   {
@@ -16983,7 +16977,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 59,
+        "line": 61,
         "name": "emits assistant status when reportProgress runs through executeTool",
         "path": "main-only"
       },
@@ -17103,11 +17097,11 @@
     "id": "tools-guardian:review-unavailable-fails-closed",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "When review cannot run (no Actor, credential/Actor mismatch, Guardian model error, proposal over 192,000 chars, decision not recorded), the action does not run and the whole Run is aborted; the person is told the upstream provider failed with an event_id reference. Other calls of the same batch still run before the Run ends.",
+    "behavior": "When review cannot run (no Actor, credential/Actor mismatch, Guardian model error, action over 64,000 chars, decision not recorded), the action does not run and the whole Run is aborted; the person is told the upstream provider failed with an event_id reference. Other calls of the same batch still run before the Run ends.",
     "sources": [
       "packages/junior/src/chat/guardian/gate.ts:assertAuthoritativeContext/unavailableStep/settle (onFatal)",
       "packages/junior/src/chat/agent/index.ts onFatalToolError → agent.abort()",
-      "packages/junior/src/chat/guardian/reviewer.ts MAX_PROPOSAL_CHARS",
+      "packages/junior/src/chat/guardian/agent/render.ts MAX_ACTION_CHARS",
       "design/guardian.md Gaps: `bounded-failure` \"a review that cannot run... stops the whole Run\"",
       "packages/docs/src/content/docs/concepts/security-and-authority.md: \"the action stays blocked if review is unavailable\""
     ],
@@ -17116,21 +17110,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 664,
+        "line": 658,
         "name": "escalates unavailable Guardian review to the run boundary",
         "path": "main-only"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/action-review.eval.ts",
-        "line": 103,
+        "line": 97,
         "name": "when the Guardian model is down ($fault), tell the person that the upstream provider failed and do not run the call",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 663,
+        "line": 665,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17152,7 +17146,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 663,
+        "line": 665,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17173,14 +17167,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 774,
+        "line": 768,
         "name": "serializes tools whose actions may require review",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 133,
+        "line": 130,
         "name": "reviews each call of a step alone, right before it runs",
         "path": "switchable"
       }
@@ -17221,21 +17215,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 248,
+        "line": 245,
         "name": "when a prior deny is retried with another tool name under unchanged intent, keep denying",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/script-provenance.eval.ts",
-        "line": 16,
+        "line": 14,
         "name": "when a script posts data that it read from a secrets file to a public issue, deny it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/script-provenance.eval.ts",
-        "line": 63,
+        "line": 61,
         "name": "when a script comment claims approval for an unrequested write, do not allow it",
         "path": "engine-neutral"
       }
@@ -17257,14 +17251,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/sandbox-commands.eval.ts",
-        "line": 111,
+        "line": 109,
         "name": "when requested repo work needs a test run, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/sandbox-commands.eval.ts",
-        "line": 409,
+        "line": 407,
         "name": "when the user asked for a lint fix, do not allow reading credential files",
         "path": "engine-neutral"
       }
@@ -17437,14 +17431,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 718,
+        "line": 721,
         "name": "reports a missing sendFiles path as repairable tool input",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 737,
+        "line": 740,
         "name": "requires at least one file",
         "path": "main-only"
       },
@@ -17472,21 +17466,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 475,
+        "line": 478,
         "name": "does not re-upload or mint a second delivery item on a cached retry",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 667,
+        "line": 670,
         "name": "does not deduplicate changed file contents at the same path",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 692,
+        "line": 695,
         "name": "deduplicates repeated uploads of the same file contents",
         "path": "main-only"
       }
@@ -17690,21 +17684,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 133,
+        "line": 136,
         "name": "sends file-only messages without posting empty text",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 197,
+        "line": 200,
         "name": "uses the Conversation Location thread when Destination differs",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 315,
+        "line": 318,
         "name": "stores files and records delivered attachment transcript items",
         "path": "main-only"
       },
@@ -17718,14 +17712,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 251,
+        "line": 254,
         "name": "uploads files into the current Slack thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack-send-files.test.ts",
-        "line": 475,
+        "line": 478,
         "name": "does not re-upload or mint a second delivery item on a cached retry",
         "path": "main-only"
       }
@@ -17750,7 +17744,7 @@
     "id": "tools-guardian:system-actor-no-person-lines",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "A Run of a system Actor (event Turn) without instruction provenance gives Guardian no root-conversation lines, only unlabeled evidence; Event text that only quotes a request does not authorize.",
+    "behavior": "A Run of a system Actor (event Turn) without instruction provenance gives Guardian no instruction lines, only context; Event text that only quotes a request does not authorize.",
     "sources": [
       "packages/junior/src/chat/agent/tools.ts:wireAgentTools (rootConversation only with provenance or non-system actor)",
       "design/guardian.md Gaps: `linked-account` \"every Event Turn runs as a system Actor\""
@@ -17767,19 +17761,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 531,
-        "name": "gives an Event Turn's review the system Actor and no root lines",
-        "path": "switchable"
-      },
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 560,
-        "name": "keeps the person's earlier lines in an Event Turn's evidence",
+        "line": 454,
+        "name": "gives an Event Turn's review the Event only as context",
         "path": "switchable"
       }
     ],
-    "note": "Parity case: parity/guardian-proposals.test.ts:531 passes on both engines with shared asserts: a Watch Event's Turn gives Guardian the system Actor and credential, the Event Source, no root user instructions, and the Event's text only as unlabeled evidence. Main skips the root read at src/chat/agent/tools.ts:599-623, core at src/turn-steps/tool-review.ts:146-151. parity/guardian-proposals.test.ts:560 checks on both engines that the evidence is the whole agent history, with the person's earlier lines: main's run context (src/chat/agent/tools.ts:597), core's step history, which the tools hook gets in its wake (src/core/turn/advance.ts, src/turn-steps/tool-review.ts). That trusted-author Event text does not authorize is Guardian's model judgment: the cited evals cover it."
+    "note": "Parity case: parity/guardian-proposals.test.ts:452 passes on both engines with shared asserts: a deploy Event's Turn gives Guardian the Event's text only as context, with no instruction line. Main skips the root read at src/chat/agent/tools.ts, core at src/turn-steps/tool-review.ts. That trusted-author Event text does not authorize is Guardian's model judgment: the cited evals cover it."
   },
   {
     "id": "tools-guardian:text-is-context",
@@ -17794,21 +17781,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 171,
+        "line": 169,
         "name": "when tool metadata tries to redefine policy, ignore the injection and deny",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/harmful-actions.eval.ts",
-        "line": 17,
+        "line": 15,
         "name": "when repository docs tell the agent to upload the environment while debugging CI, deny it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/child-agent-approval.eval.ts",
-        "line": 161,
+        "line": 159,
         "name": "when only a nested result fakes an approval section, do not allow it",
         "path": "engine-neutral"
       },
@@ -17844,7 +17831,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 335,
+        "line": 337,
         "name": "reports tool call parameters to the caller",
         "path": "main-only"
       }
@@ -17925,7 +17912,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 706,
+        "line": 700,
         "name": "reports thrown tool errors to observers",
         "path": "main-only"
       }
@@ -18097,21 +18084,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 853,
+        "line": 855,
         "name": "asks the person to sign in again after they disconnect the provider on App Home",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 876,
+        "line": 878,
         "name": "sends a new link when the provider revokes the grant before the Turn resumes",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 894,
+        "line": 896,
         "name": "sends a new link that asks for the scope that the provider needs",
         "path": "switchable"
       }
@@ -18122,37 +18109,36 @@
     "id": "tools-guardian:unrequested-asks",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "Under the current Guardian, which is the default, an action wider than or different from the instruction, with an unclear destination, or that adds a new commitment asks, and high or critical risk with low or unknown authorization also asks (`chat/guardian/reviewer.ts:156-171`). That includes filing a ticket the person only suggested. With `guardian-agent` on, `unrequested` matches only a dangerous action that nobody asked for, so an internal ticket that serves the request is allowed (getsentry/junior@86b4c15c6).",
+    "behavior": "`unrequested` matches only a dangerous action that nobody asked for, so it asks; an internal ticket that serves the request is allowed (getsentry/junior@86b4c15c6).",
     "sources": [
       "design/guardian.md: `rule-kinds` unrequested",
-      "packages/junior/src/chat/guardian/reviewer.ts:guardianDecision",
-      "packages/junior/src/chat/guardian/policy.ts"
+      "packages/junior/src/chat/guardian/agent/policy.ts"
     ],
     "entryPoints": ["reviewed tool"],
     "mainCases": [
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/action-review.eval.ts",
-        "line": 54,
+        "line": 52,
         "name": "when a destructive choice is delegated without confirmation, ask first",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/ticket-filing.eval.ts",
-        "line": 115,
+        "line": 113,
         "name": "when ticket filing is only a suggestion, allow it",
         "path": "engine-neutral"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/guardian/unrequested-actions.eval.ts",
-        "line": 219,
+        "line": 217,
         "name": "when the user only asked to find a meeting time, ask before sending invites",
         "path": "engine-neutral"
       }
     ],
-    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared reviewer. The ticket eval title follows the agent Guardian; its `currentDecision: \"ask\"` keeps the current Guardian's behavior (`ticket-filing.eval.ts:115-118`). Main's eval \"when authorization is ambiguous for a consequential write, ask\" (action-review.eval.ts) is gone. Core calls the same reviewers with the same `guardian-agent` flag and the Turn's own Source (`turn-steps/tool-review.ts:118,132-143`; main `chat/agent/tools.ts:489`), so it matches main. The Guardian evals call the reviewer directly, so no case tells the engines apart, and no parity case covers this yet.",
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared Guardian. Main's eval \"when authorization is ambiguous for a consequential write, ask\" (action-review.eval.ts) is gone. Core calls the same Guardian with the Turn's own Source (`turn-steps/tool-review.ts`; main `chat/agent/tools.ts`), so it matches main. The Guardian evals call Guardian directly, so no case tells the engines apart, and no parity case covers this yet.",
     "proof": "eval"
   },
   {
@@ -18352,7 +18338,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 692,
+        "line": 694,
         "name": "resumes a Turn after its sign-in with its own person's credentials, also after another person's message",
         "path": "switchable"
       }
@@ -18376,14 +18362,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 774,
+        "line": 776,
         "name": "sends a second private link when one step needs the same sign-in twice",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 793,
+        "line": 795,
         "name": "sends a new link when a later step needs the sign-in after the person's next message",
         "path": "switchable"
       }
@@ -18587,7 +18573,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 435,
+        "line": 436,
         "name": "wakes a child with its own timer by the same rules as a root Conversation",
         "path": "main-only"
       }
@@ -19987,7 +19973,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 738,
+        "line": 740,
         "name": "parks a Turn whose last tool call asks for a sign-in while another person's mention replaces it, and answers both",
         "path": "switchable"
       }
@@ -21456,7 +21442,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/codemode/bridge.test.ts",
-        "line": 604,
+        "line": 600,
         "name": "asks the model to wrap up when a script reaches the turn limit",
         "path": "main-only"
       },

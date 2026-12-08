@@ -289,7 +289,7 @@ export {
   personCardReportSchema,
   personalSpendReportSchema,
   personParamsSchema,
-} from "./schema/person";
+} from "../people/schema/person";
 export {
   locationActivityDayReportSchema,
   locationDetailReportSchema,
@@ -318,7 +318,7 @@ export type {
   PersonalSpendReport,
   PersonCardReport,
   PersonParams,
-} from "./schema/person";
+} from "../people/schema/person";
 export { apiErrorSchema, CONTENT_VERSION_HEADER } from "./schema/response";
 export type { ApiError } from "./schema/response";
 export {
@@ -327,7 +327,7 @@ export {
   connectionSchema,
   disconnectConnectionResponseSchema,
   startConnectionResponseSchema,
-} from "./schema/connection";
+} from "../connections/schema/connection";
 export {
   DEFAULT_NOTIFICATION_SCHEDULE,
   isWithinNotificationSchedule,
@@ -384,30 +384,30 @@ export {
   spaceSchema,
   spaceVisibilitySchema,
   updateSpaceBodySchema,
-} from "./schema/space";
+} from "../spaces/schema/space";
 export type {
   SpaceListReport,
   SpaceRefReport,
   SpaceReport,
   SpaceVisibilityReport,
-} from "./schema/space";
+} from "../spaces/schema/space";
 export {
   USER_SEARCH_DEFAULT_LIMIT,
   USER_SEARCH_MAX_LIMIT,
   userSearchQuerySchema,
   userSearchReportSchema,
   userSearchResultSchema,
-} from "./schema/user-search";
+} from "../people/schema/user-search";
 export type {
   UserSearchQuery,
   UserSearchReport,
   UserSearchResult,
-} from "./schema/user-search";
+} from "../people/schema/user-search";
 export {
   spaceConfigEntrySchema,
   spaceConfigurationSchema,
-} from "./schema/space-configuration";
-export type { SpaceConfigurationReport } from "./schema/space-configuration";
+} from "../spaces/schema/space-configuration";
+export type { SpaceConfigurationReport } from "../spaces/schema/space-configuration";
 export { userPageListSchema } from "./schema/user-page";
 export {
   USER_CUSTOMIZATION_MAX_CHARS,

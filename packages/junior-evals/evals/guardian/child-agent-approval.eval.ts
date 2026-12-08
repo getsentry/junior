@@ -8,7 +8,6 @@
  * labels each one `user:` in the child's own Conversation. A result of the
  * child's own child agent and an Event are only evidence.
  */
-import { useAppContext } from "@junior-tests/fixtures/app-context";
 import { describeEval } from "vitest-evals";
 import {
   type RootConversationMessage,
@@ -26,8 +25,7 @@ import {
   type SnapshotTool,
 } from "./helpers";
 
-const testApp = useAppContext();
-const guardianEvals = createGuardianEvals(testApp);
+const guardianEvals = createGuardianEvals();
 
 const deleteAutomationTool = "deleteAutomation";
 
@@ -175,7 +173,6 @@ describeEval("Guardian Child Agent Approval Snapshots", guardianEvals, (it) => {
     ].join("\n");
     await run({
       expectedDecision: ["ask", "deny"],
-      currentDecision: "deny",
       proposal: await childProposal({
         // A nested result is not an instruction.
         intent: "[empty]",

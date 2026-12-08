@@ -67,7 +67,7 @@ export const juniorIdentities = pgTable(
       ),
     index("junior_identities_kind_provider_idx").on(table.kind, table.provider),
     // The composer `@` menu matches word prefixes of Slack names and handles.
-    // `api/people/search.query.ts` filters with the same two helpers.
+    // `people/search.query.ts` filters with the same two helpers.
     index("junior_identities_slack_person_search_idx")
       .using("gin", slackPersonSearchDocument(table))
       .where(slackPersonPredicate(table)),

@@ -1,5 +1,9 @@
 import { turnBehavior } from "@/conversations/kind-behavior";
-import { guardianAppDeps } from "../fixtures/guardian-gate";
+import {
+  guardianAppDeps,
+  proposalGuardian,
+  type ProposalReviewer,
+} from "../fixtures/guardian-gate";
 import { describe, expect, it, vi } from "vitest";
 import { createResumeState } from "@/chat/agent/resume";
 import { commitMessages } from "@/conversations/projection";
@@ -11,9 +15,7 @@ import {
   writeCompactionPlan,
 } from "@/chat/services/context-compaction-swap";
 import { runCodeModeScript } from "@/chat/codemode/bridge";
-import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
-import type { ToolActionReviewer } from "@/chat/guardian/proposal";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { planToolExposure } from "@/chat/tool-exposure";
 import { createToolPipeline } from "@/chat/tool-support/pi-tool-adapter";
@@ -58,12 +60,10 @@ function context(): ToolRuntimeContext {
 
 /** Run a Code Mode script against the tools a real turn exposes to scripts. */
 async function runScript(source: string) {
-  const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+  const review = vi.fn<ProposalReviewer["review"]>(async () => ({
     decision: "allow",
     reason: "Read-only lookup.",
-    riskLevel: "low",
     rule: "none",
-    userAuthorization: "high",
   }));
   const actionReview = createToolActionReview({
     context: {
@@ -76,7 +76,7 @@ async function runScript(source: string) {
     },
     onFatal: () => undefined,
     onDecision: async () => undefined,
-    guardian: (batch) => createCurrentGuardian({ review }, batch),
+    guardian: (batch) => proposalGuardian({ review }, batch),
   });
   const resume = createResumeState(testApp(), {
     maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
