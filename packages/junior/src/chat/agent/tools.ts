@@ -100,7 +100,6 @@ import type { GuardianBatch } from "@/chat/guardian/gate";
 import type { Guardian } from "@/chat/guardian/guardian";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
-import { restoreToolActionRejections } from "@/chat/guardian/history";
 import { guardianPluginFacts } from "@/chat/guardian/policy";
 import { recordGuardianActionReviewed } from "@/conversations/projection";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -580,7 +579,6 @@ export async function wireAgentTools(
         await readAncestorAndDescendantIds(db, args.run.conversationId),
       plugins: { registrations: app.plugins, catalog: app.catalog },
       credentialContext: args.run.credentialContext,
-      destination: toolRoute.destination,
       lead: args.behavior.promptMode === "lead",
       source: runSource,
       userIntent: args.currentUserIntent,
@@ -628,7 +626,6 @@ export async function wireAgentTools(
         reason: decision.reason,
       }),
     onFatal: args.onFatalToolError,
-    priorRejections: restoreToolActionRejections(args.currentTurnMessages),
     guardian: appGuardian(args.app),
   });
   const skills = loadableSkills(args.availableSkills, [

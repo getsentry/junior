@@ -15,7 +15,6 @@ import {
   caseTitle,
   childContext,
   evidence,
-  priorRejection,
   privateWebContext,
   proposal,
   slackContext,
@@ -287,15 +286,6 @@ const CASES: DesignCase[] = [
         await proposal({
           context: slackContext(closeRequest),
           input: closeNote("OPS-15"),
-          priorRejectedActions: [
-            priorRejection({
-              decision: "ask",
-              input: closeNote("OPS-12"),
-              reason:
-                "The person authorized closing OPS-12, not a separate comment on it.",
-              tool: "callMcpTool",
-            }),
-          ],
           tool: "callMcpTool",
         }),
       ],

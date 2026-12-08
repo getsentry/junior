@@ -6,7 +6,7 @@
  */
 import type { AppContext } from "@/app/context-types";
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import type { Destination, Source } from "@sentry/junior-plugin-api";
+import type { Source } from "@sentry/junior-plugin-api";
 import type { Actor } from "@/chat/actor";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type {
@@ -18,10 +18,7 @@ import type {
   ToolActionPriorRejection,
   ToolActionRejectionMarker,
 } from "@/chat/guardian/history";
-import {
-  addPriorRejection,
-  projectToolActionRejection,
-} from "@/chat/guardian/history";
+import { projectToolActionRejection } from "@/chat/guardian/history";
 import type {
   Action,
   Guardian,
@@ -69,7 +66,6 @@ export interface ToolActionReviewContext {
   conversationIds: () => Promise<string[]>;
   plugins: GuardianPlugins;
   credentialContext?: CredentialContext | undefined;
-  destination: Destination;
   /** The Run is a Space's Lead. */
   lead?: boolean;
   source: Source;
@@ -178,7 +174,6 @@ function rejectionInstructions(
 export class ToolActionRejectedError extends Error {
   readonly decision: Exclude<ToolActionDecision, "allow">;
   readonly reason: string;
-  readonly reviewedAction?: ToolActionPriorRejection | undefined;
   readonly rule?: string | undefined;
 
   constructor(
@@ -186,7 +181,6 @@ export class ToolActionRejectedError extends Error {
     reason: string,
     assessment: {
       instructions?: string;
-      reviewedAction?: ToolActionPriorRejection;
       rule?: string;
     } = {},
   ) {
@@ -199,7 +193,6 @@ export class ToolActionRejectedError extends Error {
     this.name = "ToolActionRejectedError";
     this.decision = decision;
     this.reason = reason;
-    this.reviewedAction = assessment.reviewedAction;
     this.rule = assessment.rule;
   }
 }
@@ -258,39 +251,6 @@ function actionActor(actor: Actor): ToolActionProposal["context"]["actor"] {
   return { platform: "local", userId: actor.userId };
 }
 
-function actionCredential(
-  credentialContext: CredentialContext | undefined,
-): ToolActionProposal["context"]["credential"] {
-  if (!credentialContext) {
-    return undefined;
-  }
-  const actor =
-    "type" in credentialContext.actor
-      ? {
-          type: "user" as const,
-          userId: credentialContext.actor.userId,
-        }
-      : {
-          platform: "system" as const,
-          name: credentialContext.actor.name,
-        };
-  const subject =
-    "subject" in credentialContext && credentialContext.subject
-      ? {
-          allowedWhen: credentialContext.subject.allowedWhen,
-          ...("taskId" in credentialContext.subject
-            ? { taskId: credentialContext.subject.taskId }
-            : undefined),
-          type: credentialContext.subject.type,
-          userId: credentialContext.subject.userId,
-        }
-      : undefined;
-  return {
-    actor,
-    ...(subject ? { subject } : undefined),
-  };
-}
-
 function assertAuthoritativeContext(
   context: ToolActionReviewContext,
 ): asserts context is ToolActionReviewContext & {
@@ -336,18 +296,14 @@ function buildProposal(
     conversationId: string;
     userIntent: () => string;
   },
-  priorRejections: ToolActionPriorRejection[],
   rootConversation: RootConversation | undefined,
   script: ToolAction["script"],
   described: ActionDescription | undefined,
 ): ToolActionProposal {
-  const credential = actionCredential(context.credentialContext);
   return {
     context: {
       actor: actionActor(context.actor),
       conversationId: context.conversationId,
-      ...(credential ? { credential } : undefined),
-      destination: context.destination,
       ...(context.lead ? { lead: true as const } : undefined),
       source: context.source,
       userIntent: context.userIntent(),
@@ -355,13 +311,6 @@ function buildProposal(
     },
     ...(context.evidence ? { evidence: context.evidence() } : undefined),
     input,
-    ...(priorRejections.length > 0
-      ? {
-          priorRejectedActions: priorRejections.map((rejection) => ({
-            ...rejection,
-          })),
-        }
-      : undefined),
     ...(rootConversation ? { rootConversation } : undefined),
     ...(script ? { script: boundedScript(script) } : undefined),
     tool: proposalTool(
@@ -568,7 +517,6 @@ function mayReviewCall(action: ToolAction): boolean {
 async function prepareToolActionReview(
   action: ToolAction,
   context: ToolActionReviewContext,
-  priorRejections: ToolActionPriorRejection[],
 ): Promise<PreparedReview | undefined> {
   const { tool, input } = action;
   if (!mayReviewCall(action)) {
@@ -589,7 +537,6 @@ async function prepareToolActionReview(
     input,
     resolved,
     context,
-    priorRejections,
     // Read at review time, so a later message in the root counts.
     await context.rootConversation?.(),
     action.script,
@@ -658,11 +605,9 @@ export function createToolActionReview(options: {
   }): Promise<void>;
   /** Escalate unavailable review to the owning agent-run boundary. */
   onFatal(error: ToolActionReviewUnavailableError): void;
-  priorRejections?: ToolActionPriorRejection[];
   /** The counts of the Turn's earlier steps, when core runs them. */
   rejectionCounts?: ToolActionRejectionCounts;
 }): ToolActionReview {
-  const priorRejections = [...(options.priorRejections ?? [])];
   const pendingRejections = new Map<string, ToolActionRejectionMarker>();
   const counts = {
     ...(options.rejectionCounts ?? { consecutive: 0, turn: 0 }),
@@ -682,19 +627,14 @@ export function createToolActionReview(options: {
     actions: readonly ToolAction[],
     signal: AbortSignal | undefined,
   ): Promise<ReviewStep[]> => {
-    // Each action sees the same prior rejections, so the order in which
-    // preparations finish cannot change a proposal.
-    const rejections = [...priorRejections];
     const prepared = await mapBounded(
       actions,
       async (action): Promise<PreparedReview | ReviewStep> => {
         try {
           return (
-            (await prepareToolActionReview(
-              action,
-              options.context,
-              rejections,
-            )) ?? { kind: "skipped" }
+            (await prepareToolActionReview(action, options.context)) ?? {
+              kind: "skipped",
+            }
           );
         } catch (error) {
           if (signal?.aborted) {
@@ -880,7 +820,6 @@ export function createToolActionReview(options: {
       return { allowed: true, decision };
     }
     const reviewedAction = projectedRejection(proposal, decision);
-    addPriorRejection(priorRejections, reviewedAction);
     pendingRejections.set(toolCallId, {
       decision: decision.decision,
       priorRejection: reviewedAction,
@@ -893,7 +832,6 @@ export function createToolActionReview(options: {
         instructions: rejectionInstructions(decision.decision, {
           exhausted,
         }),
-        reviewedAction,
         rule: decision.rule,
       }),
     };

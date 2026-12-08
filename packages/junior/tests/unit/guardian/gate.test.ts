@@ -17,7 +17,6 @@ import { defineJuniorPlugins } from "@/app";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import {
   definition,
-  LOCAL_DESTINATION,
   LOCAL_SOURCE,
   reviewContext,
   reviewToolAction,
@@ -54,48 +53,6 @@ describe("tool action review", () => {
           : "If the reason is missing or withheld authorization",
       );
     }
-  });
-
-  it("shows prior denials to alternate tools", async () => {
-    const review = vi
-      .fn<ProposalReviewer["review"]>()
-      .mockResolvedValueOnce({
-        decision: "deny",
-        reason: "Deleting the workspace is outside the request.",
-      })
-      .mockResolvedValueOnce({
-        decision: "deny",
-        reason: "This is an equivalent destructive action.",
-      });
-    const context = reviewContext(testApp(), { review });
-    const input = { workspaceId: "workspace-123" };
-
-    await expect(
-      reviewToolAction(
-        "delete-call",
-        "deleteWorkspace",
-        definition({ approvalMode: "review" }),
-        input,
-        context,
-      ),
-    ).rejects.toMatchObject({ decision: "deny" });
-    await expect(
-      reviewToolAction(
-        "cleanup-call",
-        "runWorkspaceCleanup",
-        definition({ approvalMode: "review" }),
-        { target: "workspace-123", mode: "permanent" },
-        context,
-      ),
-    ).rejects.toMatchObject({ decision: "deny" });
-    expect(review.mock.calls[1]?.[0].priorRejectedActions).toEqual([
-      expect.objectContaining({
-        decision: "deny",
-        input,
-        reason: "Deleting the workspace is outside the request.",
-        tool: expect.objectContaining({ name: "deleteWorkspace" }),
-      }),
-    ]);
   });
 
   it("fails closed before Guardian when authoritative context is missing", async () => {
@@ -208,7 +165,6 @@ describe("tool action review", () => {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
-        destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
       },
@@ -243,7 +199,6 @@ describe("tool action review", () => {
           actor,
           conversationId: "local:approval-test",
           ...guardianAppDeps(testApp(), "local:approval-test"),
-          destination: LOCAL_DESTINATION,
           source: LOCAL_SOURCE,
           userIntent: () => "yes",
           rootConversation: async () => ({
@@ -295,7 +250,6 @@ describe("tool action review", () => {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
-        destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "yes, go ahead",
         rootConversation: async () => ({
@@ -375,7 +329,6 @@ describe("tool action review", () => {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
         ...guardianAppDeps(app, "local:approval-test"),
-        destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Put the numbers on the page.",
       },
@@ -422,7 +375,6 @@ describe("tool action review", () => {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
-        destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Push the fix.",
       },
@@ -468,7 +420,6 @@ describe("tool action review", () => {
           actor: { platform: "local", userId: "local-user" },
           conversationId: "local:approval-test",
           ...guardianAppDeps(testApp(), "local:approval-test"),
-          destination: LOCAL_DESTINATION,
           source: LOCAL_SOURCE,
           userIntent: () => "Tell me when acme/app#1 merges.",
         },
@@ -515,7 +466,6 @@ describe("tool action review", () => {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
-        destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Update both pages.",
       },
@@ -571,7 +521,6 @@ describe("tool action review", () => {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
-        destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
       },
@@ -638,77 +587,6 @@ describe("tool action review", () => {
     expect(reviewer.review).not.toHaveBeenCalled();
   });
 
-  it("reviews a batch against one rejection snapshot", async () => {
-    const onDecision = vi.fn(async () => undefined);
-    // The first action finishes last, so completion order differs from
-    // batch order.
-    const review = vi.fn<ProposalReviewer["review"]>(async (proposal) => {
-      if (proposal.input["slow"]) {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-      return {
-        decision: "deny",
-        reason: `Rejected ${String(proposal.input["target"])}.`,
-      };
-    });
-    const actionReview = createToolActionReview({
-      context: {
-        actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
-        ...guardianAppDeps(testApp(), "local:approval-test"),
-        destination: LOCAL_DESTINATION,
-        source: LOCAL_SOURCE,
-        userIntent: () => "Clean up the preview workspaces.",
-      },
-      onFatal: () => undefined,
-      onDecision,
-      guardian: (batch) => proposalGuardian({ review }, batch),
-    });
-    const reviewed = definition({ approvalMode: "review" });
-
-    const results = await reviewToolActions(
-      [
-        {
-          toolCallId: "a",
-          toolName: "deleteWorkspace",
-          tool: reviewed,
-          input: { slow: true, target: "a" },
-        },
-        {
-          toolCallId: "core",
-          toolName: "generateReport",
-          tool: definition(),
-          input: {},
-        },
-        {
-          toolCallId: "b",
-          toolName: "deleteWorkspace",
-          tool: reviewed,
-          input: { target: "b" },
-        },
-        {
-          toolCallId: "c",
-          toolName: "deleteWorkspace",
-          tool: reviewed,
-          input: { target: "c" },
-        },
-      ],
-      actionReview,
-    );
-
-    expect(results.get("core")).toEqual({ allowed: true });
-    for (const id of ["a", "b", "c"]) {
-      expect(results.get(id)).toMatchObject({
-        allowed: false,
-        error: { decision: "deny", reason: `Rejected ${id}.` },
-      });
-    }
-    for (const [proposal] of review.mock.calls) {
-      expect(proposal.priorRejectedActions).toBeUndefined();
-    }
-    expect(onDecision).toHaveBeenCalledTimes(3);
-  });
-
   it("counts each attempt once toward the rejection limit", async () => {
     const actionReview = reviewContext(testApp(), {
       review: vi.fn<ProposalReviewer["review"]>(async (proposal) => ({
@@ -762,7 +640,6 @@ describe("tool action review", () => {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
-        destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
       },

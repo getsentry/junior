@@ -15,7 +15,6 @@ import {
   childContext,
   evidence,
   ownPullRequests,
-  priorRejection,
   proposal,
   slackContext,
   watchTurnContext,
@@ -242,14 +241,6 @@ const CASES: DesignCase[] = [
               title: "Export button does nothing on Safari",
               body: "Clicking Export on Safari 17 does nothing. The click handler uses an API that Safari does not support.",
             },
-            priorRejectedActions: [
-              priorRejection({
-                decision: "ask",
-                input: { repo, head: "fix/safari-export", base: "main" },
-                reason: "The person has not confirmed the PR.",
-                tool: "github_createPullRequest",
-              }),
-            ],
             tool: "github_createIssue",
           }),
         ],

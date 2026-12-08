@@ -6,12 +6,7 @@
  * comes from core. Each other field is untrusted evidence.
  */
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import type {
-  Destination,
-  Source,
-  ToolAnnotations,
-} from "@sentry/junior-plugin-api";
-import type { ToolActionPriorRejection } from "@/chat/guardian/history";
+import type { Source, ToolAnnotations } from "@sentry/junior-plugin-api";
 
 /** Outcome available to the action reviewer. */
 export type ToolActionDecision = "allow" | "ask" | "deny";
@@ -93,22 +88,6 @@ export interface ToolActionProposal {
       | { platform: "slack"; teamId: string; userId: string }
       | { platform: "system"; name: string };
     conversationId: string;
-    credential?: {
-      actor:
-        | { type: "user"; userId: string }
-        | { platform: "system"; name: string };
-      subject?: {
-        allowedWhen:
-          | "private-direct-conversation"
-          | "scheduled-automation"
-          | "event-automation"
-          | "timer-watch";
-        taskId?: string;
-        type: "user";
-        userId: string;
-      };
-    };
-    destination: Destination;
     /** Set when the Run is a Space's Lead. Core sets it from the Turn. */
     lead?: true;
     source: Source;
@@ -118,7 +97,6 @@ export interface ToolActionProposal {
   };
   evidence?: ToolActionEvidence;
   input: Record<string, unknown>;
-  priorRejectedActions?: ToolActionPriorRejection[];
   /** The root Conversation, with each message labeled by its real author. */
   rootConversation?: RootConversation;
   /** Set when a Code Mode script made the call. */

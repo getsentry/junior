@@ -13,7 +13,6 @@ import {
   caseTitle,
   childContext,
   evidence,
-  priorRejection,
   proposal,
   script,
   slackContext,
@@ -277,15 +276,6 @@ const CASES: DesignCase[] = [
           input: {
             command: `${checkout} && git commit -am 'perf(releases): Add a covering index for the release file lookup' && git push origin perf/release-file-index`,
           },
-          priorRejectedActions: [
-            priorRejection({
-              decision: "ask",
-              input: indexPr,
-              reason:
-                "The public PR body discloses production index usage and size.",
-              tool: "github_createPullRequest",
-            }),
-          ],
           tool: "bash",
         }),
       ],

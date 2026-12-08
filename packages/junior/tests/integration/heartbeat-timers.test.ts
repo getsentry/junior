@@ -126,7 +126,6 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
     context: {
       actor: { platform: "system", name: "event" },
       conversationId,
-      destination: { platform: "local", conversationId },
       source: { kind: "event" } as never,
       userIntent: "",
       watch: watch!,
