@@ -12,8 +12,8 @@ struct StartConversationIntent: AppIntent {
   static let authenticationPolicy = IntentAuthenticationPolicy.requiresAuthentication
 
   @Parameter(
-    title: "Message", requestValueDialog: "What do you need?",
-    inputOptions: String.IntentInputOptions(multiline: true))
+    title: "Message", inputOptions: String.IntentInputOptions(multiline: true),
+    requestValueDialog: "What do you need?")
   var message: String
 
   @Dependency private var app: AppModel
