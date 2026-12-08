@@ -72,10 +72,12 @@ function workspaceRequiredError(
   if (workspaces.length === 1) {
     return new PluginToolInputError(
       `Repository ${repoId} is part of Workspace ${names}. Call switchWorkspace with that name; the checkout is already present after the switch. Pass allow_ad_hoc=true only for an intentional ad-hoc checkout.`,
+      { reason: "workspace_required" },
     );
   }
   return new PluginToolInputError(
     `Repository ${repoId} is part of Workspaces ${names}. Call switchWorkspace with one of those names; the checkout is already present after the switch. Pass allow_ad_hoc=true only for an intentional ad-hoc checkout.`,
+    { reason: "workspace_required" },
   );
 }
 
@@ -239,6 +241,7 @@ export const gitHubCloneRepositoryTool = definePluginTool({
     if (exists.exitCode === 0) {
       throw new PluginToolInputError(
         `${path} already exists. Use that checkout, or set directory to a new path.`,
+        { reason: "clone_path_exists" },
       );
     }
     // Git smart HTTP uses git-upload-pack for clone, fetch, pull, deepen, and

@@ -96,6 +96,7 @@ describe("cloneRepository", () => {
       name: "PluginToolInputError",
       message:
         'Repository getsentry/junior is part of Workspaces "junior", "sentry". Call switchWorkspace with one of those names; the checkout is already present after the switch. Pass allow_ad_hoc=true only for an intentional ad-hoc checkout.',
+      reason: "workspace_required",
     });
     expect(findByRepository).toHaveBeenCalledWith({
       provider: "github",
@@ -118,6 +119,7 @@ describe("cloneRepository", () => {
       name: "PluginToolInputError",
       message:
         'Repository getsentry/junior is part of Workspace "junior". Call switchWorkspace with that name; the checkout is already present after the switch. Pass allow_ad_hoc=true only for an intentional ad-hoc checkout.',
+      reason: "workspace_required",
     });
     expect(run).not.toHaveBeenCalled();
   });
@@ -205,7 +207,10 @@ describe("cloneRepository", () => {
 
     await expect(
       tool.execute({ repo: "getsentry/junior" }, {}),
-    ).rejects.toThrow("already exists. Use that checkout");
+    ).rejects.toMatchObject({
+      message: expect.stringContaining("already exists. Use that checkout"),
+      reason: "clone_path_exists",
+    });
     expect(run).toHaveBeenCalledTimes(2);
   });
 

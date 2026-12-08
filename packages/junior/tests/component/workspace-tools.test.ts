@@ -220,6 +220,14 @@ describe("Workspace tools", () => {
       createTool.execute!(createInput, { toolCallId: "create-workspace" }),
     ).resolves.toMatchObject({ workspace: { name: "relay" } });
     await expect(
+      createTool.execute!(createInput, {
+        toolCallId: "create-workspace-again",
+      }),
+    ).rejects.toMatchObject({
+      name: "ToolInputError",
+      reason: "workspace_name_exists",
+    });
+    await expect(
       updateTool.execute!(updateInput, { toolCallId: "update-workspace" }),
     ).resolves.toMatchObject({ workspace: { name: "sentry-web" } });
 

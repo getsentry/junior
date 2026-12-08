@@ -17874,21 +17874,21 @@
       {
         "kind": "unit-test",
         "file": "packages/junior/tests/unit/tools/execution/tool-error-handler.test.ts",
-        "line": 103,
+        "line": 149,
         "name": "expects %s",
         "path": "engine-neutral"
       },
       {
         "kind": "unit-test",
         "file": "packages/junior/tests/unit/tools/execution/tool-error-handler.test.ts",
-        "line": 107,
+        "line": 153,
         "name": "does not expect an error from a system call",
         "path": "engine-neutral"
       },
       {
         "kind": "unit-test",
         "file": "packages/junior/tests/unit/tools/execution/tool-error-handler.test.ts",
-        "line": 71,
+        "line": 117,
         "name": "leaves Guardian errors to their owning boundary",
         "path": "engine-neutral"
       }
