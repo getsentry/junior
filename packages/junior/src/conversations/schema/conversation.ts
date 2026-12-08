@@ -626,6 +626,23 @@ export const conversationReportEventDataSchema = z.discriminatedUnion("type", [
   conversationReportSubagentEventDataSchema,
 ]);
 
+/**
+ * The other Conversation of an agent message in one event: the sender of a
+ * received message, or the target of a `messageAgent` call. Read at read
+ * time, so its title is current.
+ */
+export const agentMessagePeerSchema = z
+  .object({
+    conversationId: z.string().min(1),
+    title: z.string().min(1),
+    /**
+     * The person whose Turn sent a received message. It names them. The
+     * Turn that runs the message never acts as them.
+     */
+    actor: actorIdentitySchema.optional(),
+  })
+  .strict();
+
 /** One ordered, privacy-safe canonical event projected for API consumers. */
 export const conversationReportEventSchema = z
   .object({
@@ -634,6 +651,7 @@ export const conversationReportEventSchema = z
     data: conversationReportEventDataSchema,
     /** People mentioned in the event text, resolved at read time. */
     mentions: z.array(actorIdentitySchema).optional(),
+    agentMessagePeers: z.array(agentMessagePeerSchema).optional(),
     model: z
       .object({
         modelId: z.string().min(1),
@@ -918,6 +936,7 @@ export type ConversationAuxiliaryCosts = z.infer<
   typeof conversationAuxiliaryCostsSchema
 >;
 export type ActorIdentity = z.infer<typeof actorIdentitySchema>;
+export type AgentMessagePeer = z.infer<typeof agentMessagePeerSchema>;
 export type ConversationActivityPreview = z.infer<
   typeof conversationActivityPreviewSchema
 >;

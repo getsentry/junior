@@ -9,6 +9,7 @@ import type {
 } from "@sentry/junior/api/schema";
 import type {
   ActorIdentity,
+  AgentMessagePeer,
   ConversationReportMessageEvent,
   ConversationFeedItem,
   ConversationSummaryReport,
@@ -112,6 +113,8 @@ export type TranscriptViewTurnContext = {
 };
 
 export type TranscriptViewMessage = {
+  /** The other Conversation of each agent message, resolved by the API. */
+  agentMessagePeers?: AgentMessagePeer[];
   cards?: MessageCard[];
   actorIdentity?: ActorIdentity;
   /** Set on input that a parent agent wrote, not a person. */
