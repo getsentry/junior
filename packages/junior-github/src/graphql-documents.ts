@@ -96,8 +96,10 @@ export const REVIEW_THREAD_OWNERSHIP = githubGraphql(`
       ... on PullRequestReviewThread {
         id
         isResolved
+        comments(first: 1) { nodes { url } }
         pullRequest {
           number
+          url
           repository { nameWithOwner }
           author { ... on Bot { databaseId } }
         }
