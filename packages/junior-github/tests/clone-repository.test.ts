@@ -172,6 +172,7 @@ describe("cloneRepository", () => {
       target: "cloneRepository",
       path: "/vercel/sandbox/repos/sentry",
       repo: "getsentry/sentry",
+      url: "https://github.com/getsentry/sentry",
       note: 'Cloned getsentry/sentry ad hoc to keep the current Workspace "monorepo". Workspace "sentry" also includes getsentry/sentry. switchWorkspace replaces this Sandbox and drops its files.',
     });
   });

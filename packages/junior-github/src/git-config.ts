@@ -142,7 +142,8 @@ export function additionalActorCoauthorTrailers(args: {
  * Client hooks that Junior's hooks directory passes to the repository.
  * Junior's `core.hooksPath` replaces the repository's own (husky) or
  * `.git/hooks`, so Git would skip them without these. `prepare-commit-msg`
- * is absent because Junior's own hook runs the repository hook first.
+ * and `pre-push` are absent because Junior's own hooks run the repository
+ * hook first.
  */
 export const REPOSITORY_HOOK_NAMES = [
   "applypatch-msg",
@@ -155,7 +156,6 @@ export const REPOSITORY_HOOK_NAMES = [
   "pre-rebase",
   "post-checkout",
   "post-merge",
-  "pre-push",
   "post-rewrite",
   "pre-auto-gc",
 ] as const;
@@ -211,6 +211,40 @@ ${findRepositoryHook(name)}
 if [ -n "$repository_hook" ]; then
   exec "$repository_hook" "$@"
 fi
+`;
+}
+
+/**
+ * Build the hook that runs the repository's `pre-push` hook, then prints the
+ * GitHub URL of each pushed commit, so the agent links commits with a URL
+ * that it did not build. Git runs it before the server takes the push, and
+ * a failed push prints its error after these lines.
+ */
+export function prePushHook(): string {
+  return `#!/bin/sh
+set -eu
+
+${findRepositoryHook("pre-push")}
+updates=$(cat)
+if [ -n "$repository_hook" ]; then
+  "$repository_hook" "$@" <<UPDATES
+$updates
+UPDATES
+fi
+
+case "\${2:-}" in
+  https://github.com/*) repo=\${2#https://github.com/} ;;
+  *) exit 0 ;;
+esac
+repo=\${repo%.git}
+zero_sha=0000000000000000000000000000000000000000
+while read -r _ local_sha remote_ref _; do
+  if [ -n "$local_sha" ] && [ "$local_sha" != "$zero_sha" ]; then
+    printf 'GitHub commit URL for %s: https://github.com/%s/commit/%s\\n' "$remote_ref" "$repo" "$local_sha"
+  fi
+done <<UPDATES
+$updates
+UPDATES
 `;
 }
 
@@ -463,6 +497,7 @@ export async function prepareSandboxGit(
 ): Promise<void> {
   const hooks = [
     ["prepare-commit-msg", prepareCommitMsgHook()],
+    ["pre-push", prePushHook()],
     ...REPOSITORY_HOOK_NAMES.map((name) => [name, repositoryHook(name)]),
   ];
   const result = await ctx.sandbox.run({
