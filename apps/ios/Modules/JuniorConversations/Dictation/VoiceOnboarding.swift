@@ -85,7 +85,7 @@ public struct VoiceOnboarding: View {
         .font(.system(size: 16, weight: .medium))
         .foregroundStyle(Tokens.accent)
         .frame(width: 32, height: 32)
-        .background(Tokens.surfaceHover, in: RoundedRectangle(cornerRadius: 8))
+        .background(Tokens.fillHover, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 2) {
         Text(title).type(.sm, .semibold).foregroundStyle(Tokens.text)
