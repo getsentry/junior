@@ -25,6 +25,7 @@ struct JuniorApp: App {
     WindowGroup {
       RootView(app: app)
         .environment(app)
+        .environment(\.sendReplyRating, replyRatingSender)
         .preferredColorScheme(app.theme.colorScheme)
         #if TESTING
           .transaction { transaction in

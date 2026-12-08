@@ -96,6 +96,8 @@ const LUCIDE = [
   "square",
   "square-terminal",
   "sun",
+  "thumbs-down",
+  "thumbs-up",
   "trash-2",
   "user",
   "wrench",

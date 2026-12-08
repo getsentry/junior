@@ -183,6 +183,9 @@ schemes:
         - variable: JUNIOR_ACCESS_TOKEN
           value: mock-access-token
           isEnabled: false
+        - variable: SENTRY_DSN
+          value: ""
+          isEnabled: false
       commandLineArguments:
         "-JuniorSignOut": false
         "-JuniorSignInWithoutSheet": false

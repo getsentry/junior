@@ -887,6 +887,8 @@ export async function readConversationFeedFromSql(
         ...summary,
         ...work,
         ...treeRead,
+        // The viewer's active feed holds only the roots that they joined.
+        ...(pinsFirst ? { joined: true } : undefined),
         ...(lastMessageAt ? { lastMessageAt } : undefined),
         ...(threads ? { threads: threads.threads } : undefined),
         ...(threads?.omittedThreadCount

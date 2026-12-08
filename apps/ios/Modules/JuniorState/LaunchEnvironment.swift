@@ -18,6 +18,9 @@ public enum LaunchEnvironment: String, CaseIterable, Sendable {
   case theme = "JUNIOR_THEME"
   /// Debug builds: start signed in with this access token.
   case accessToken = "JUNIOR_ACCESS_TOKEN"
+  /// A Sentry DSN in place of the build's, so a local run sends events and
+  /// shows the Reply rating thumbs.
+  case sentryDSN = "SENTRY_DSN"
 
   /// The `UserDefaults` key of the saved value. The remembered server keeps
   /// the key that earlier versions saved it under, so an upgrade keeps it.

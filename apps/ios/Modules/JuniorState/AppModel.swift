@@ -20,6 +20,8 @@ public final class AppModel {
   }
 
   public var serverVersion: String?
+  /// Nil until the shell loads, or when the server has no `getCurrentUser`.
+  public private(set) var currentUser: CurrentUser?
   public var inboxCount = 0
   public var shellError: JuniorAPIError?
 
@@ -130,6 +132,7 @@ public final class AppModel {
     signedIn = false
     inboxCount = 0
     serverVersion = nil
+    currentUser = nil
   }
 
   public func refreshShell() async {
@@ -142,6 +145,7 @@ public final class AppModel {
     } catch let error as JuniorAPIError {
       shellError = error
     } catch {}
+    currentUser = try? await call("getCurrentUser", as: CurrentUser.self)
     await refreshInboxCount()
   }
 

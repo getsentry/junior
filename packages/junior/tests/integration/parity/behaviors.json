@@ -3295,7 +3295,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/delivery.test.ts",
-        "line": 147,
+        "line": 154,
         "name": "reads a pause from the root, also under a Lead",
         "path": "engine-neutral"
       }
@@ -21168,14 +21168,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/runtime/agent-resume.test.ts",
-        "line": 99,
+        "line": 100,
         "name": "restores and checkpoints the durable tool-call total",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/runtime/agent-resume.test.ts",
-        "line": 137,
+        "line": 138,
         "name": "restores and checkpoints the turn-limit wrap-up across slices",
         "path": "main-only"
       }
@@ -21336,6 +21336,13 @@
         "file": "packages/junior/tests/component/task-execution/conversation-work.test.ts",
         "line": 2990,
         "name": "yields cooperatively and leaves the conversation resumable",
+        "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/runtime/agent-resume.test.ts",
+        "line": 223,
+        "name": "parks at the yield boundary when the hard timeout ends the same step",
         "path": "main-only"
       },
       {
