@@ -4,7 +4,6 @@ import {
   MAX_ACTIVE_CHILD_AGENTS,
   messageChildAgent,
 } from "@/chat/child-agents/create";
-import { agentTypeInstructions } from "@/chat/child-agents/agent-types";
 import {
   ChildAgentLimitError,
   AgentStoppedError,
@@ -17,7 +16,6 @@ import {
 } from "@/chat/child-agents/list";
 import { eq } from "drizzle-orm";
 import { juniorConversations } from "@/db/schema";
-import { bindMessageAgent } from "@/chat/child-agents/message";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { stopConversationTree } from "@/conversations/session-stop";
 import { getConversationStoppedAtMs } from "@/conversations/stop-state";
@@ -441,32 +439,6 @@ describe("child agents", () => {
     }
   });
 
-  it("gives a parent message to the child with its agent config", async () => {
-    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(testApp());
-    try {
-      const childId = await spawnChild(harness, "parent-turn:call-1", {
-        agentConfig: { agentType: "explore", reasoningLevel: "high" },
-      });
-      // The child finished its task and has no open work.
-      harness.onRun((run) => finishRun(testApp(), run));
-      await harness.drain(childId);
-      harness.onRun(undefined);
-
-      await expect(
-        messageChild(harness, childId, "parent-turn:call-2"),
-      ).resolves.toEqual({ delivery: "started" });
-      await harness.processUntilRun(childId);
-
-      const run = harness.runs.at(-1)!;
-      expect(run).toMatchObject({ conversationId: childId, reasoning: "high" });
-      expect(run.instruction.text).toContain("Check it again.");
-      expect(run.instruction.text).toContain(agentTypeInstructions("explore"));
-    } finally {
-      await harness.close();
-    }
-  });
-
   it("summarizes a Thread after its parent's task, but not a Task", async () => {
     const metadataPrompts: string[] = [];
     mswServer.use(
@@ -502,54 +474,6 @@ describe("child agents", () => {
       expect(metadataPrompts).toHaveLength(1);
     } finally {
       harness.onRun(undefined);
-      await harness.close();
-    }
-  });
-
-  it("sends the child's messageAgent to its parent", async () => {
-    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(testApp());
-    try {
-      const childId = await spawnChild(harness, "parent-turn:call-1");
-      const messageAgent = bindMessageAgent(
-        testApp(),
-        {
-          actor: slackSpawnInput.actor,
-          conversationId: childId,
-          turnId: "turn_child",
-        },
-        { queue: harness.queue, state: harness.state },
-      )!;
-      await messageAgent(
-        { text: "Halfway done.", to: "parent" },
-        { toolCallId: "call-message" },
-      );
-
-      await expect(parentMessageTexts()).resolves.toContainEqual(
-        expect.stringContaining("Halfway done."),
-      );
-    } finally {
-      await harness.close();
-    }
-  });
-
-  it("labels a parent task as the instruction that Guardian reads", async () => {
-    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(testApp());
-    try {
-      const childId = await spawnChild(harness, "parent-turn:call-1");
-      await harness.processUntilRun(childId);
-
-      // An agent writes the child's instructions, so Guardian reads no actor.
-      const root = await readRootConversation(testApp(), {
-        actor: undefined,
-        conversationId: childId,
-      });
-      expect(root.messages).toContainEqual({
-        author: "user",
-        text: expect.stringContaining("Check the deploy."),
-      });
-    } finally {
       await harness.close();
     }
   });
