@@ -87,10 +87,11 @@ export function $styleComposerDraft(
 /**
  * Continue a Markdown list when Enter ends a list item, with the next
  * item's marker on a new line. Enter on an item with only its marker
- * removes the marker, which ends the list. False when the caret is not at
- * the end of a list item.
+ * removes the marker, which ends the list. Enter after a rule starts a new
+ * line, because text comes after a rule. False when the caret is not at
+ * the end of a list item or rule.
  */
-export function $enterInMarkdownList(): boolean {
+export function $enterInMarkdownBlock(): boolean {
   const selection = $getSelection();
   if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
   const { anchor } = selection;
@@ -104,6 +105,10 @@ export function $enterInMarkdownList(): boolean {
   const at = lineAt(texts, offset);
   const text = texts[at.line]!;
   const { kind, number } = parseMarkdownLines(texts)[at.line]!;
+  if (kind === "rule" && at.offset === text.length) {
+    selection.insertRawText("\n");
+    return true;
+  }
   const enter =
     at.offset === text.length && (kind === "bullet" || kind === "ordered")
       ? listEnter(text, number)
