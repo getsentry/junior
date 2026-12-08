@@ -4,9 +4,12 @@ import JuniorState
 import Sentry
 
 /// Starts the Sentry SDK when the build has a DSN. Only TestFlight builds get
-/// one (`fastlane/Fastfile`), so local builds, CI, and UI tests send nothing.
+/// one (`fastlane/Fastfile`), so local builds, CI, and UI tests send nothing
+/// unless the `SENTRY_DSN` launch variable sets one.
 func startSentry() {
-  guard let dsn = Bundle.main.object(forInfoDictionaryKey: "SentryDSN") as? String, !dsn.isEmpty else { return }
+  let dsn = [LaunchEnvironment.sentryDSN.value, Bundle.main.object(forInfoDictionaryKey: "SentryDSN") as? String]
+    .compactMap { $0 }.first { !$0.isEmpty }
+  guard let dsn else { return }
   let build = AppBuild.current
   SentrySDK.start { options in
     options.dsn = dsn
