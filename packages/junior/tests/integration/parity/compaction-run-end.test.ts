@@ -23,7 +23,9 @@ const TRIGGER = calculateContextCompactionTriggerTokens({
 });
 const SUMMARY_ASK = "Write a summary of the conversation so far.";
 const SUMMARY = "<summary>The person asked for the deploy checksum.</summary>";
-const LOG_LINE = "deploy log line\n\n";
+// No line breaks: the repeated filler stays one Markdown paragraph, which
+// replies parse fast.
+const LOG_LINE = "deploy-log-line|";
 // About 950 tokens: enough to take a request just below the limit above it.
 const LONG_TEXT = "Build 7421 has the same checksum. ".repeat(110).trim();
 

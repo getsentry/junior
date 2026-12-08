@@ -59,7 +59,7 @@ async function threadReply(
     message: createTestMessage({
       id: ts,
       text,
-      threadId: `slack:${channelId}:${threadTs}`,
+      slackThreadId: `slack:${channelId}:${threadTs}`,
       author: { userId: "UOTHER", userName: "other", fullName: "Other Person" },
       raw: { channel: channelId, ts, thread_ts: threadTs },
       attachments,

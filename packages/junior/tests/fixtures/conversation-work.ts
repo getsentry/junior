@@ -703,7 +703,7 @@ export async function createConversationWorkSlackHarness(
         }),
       },
       visionContext: {
-        listThreadReplies: async () => [],
+        listSlackThreadReplies: async () => [],
       },
     },
   });

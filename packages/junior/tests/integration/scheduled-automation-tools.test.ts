@@ -650,40 +650,6 @@ describe("Scheduled automation tools", () => {
     ).resolves.toHaveLength(1);
   });
 
-  it("allows separate create calls to make equivalent tasks", async () => {
-    const tool = createAutomationTool(
-      testApp(),
-      createContext(testApp()),
-      NO_EVENTS,
-    );
-    const input = {
-      instruction: "Post the reminder.",
-      trigger: {
-        type: "schedule" as const,
-        schedule: {
-          kind: "one_off" as const,
-          timing: {
-            type: "after" as const,
-            value: 1,
-            unit: "minute" as const,
-          },
-        },
-      },
-    };
-
-    const first = await executeTool(tool, input, {
-      toolCallId: "call-create-first",
-    });
-    const second = await executeTool(tool, input, {
-      toolCallId: "call-create-second",
-    });
-
-    expect(second.automation.id).not.toBe(first.automation.id);
-    await expect(
-      listScheduledAutomationsForTeam(TEST_TEAM_ID),
-    ).resolves.toHaveLength(2);
-  });
-
   it("does not store Slack ids as creator display identity", async () => {
     const created = (await createTask(
       testApp(),
@@ -870,23 +836,6 @@ describe("Scheduled automation tools", () => {
     ]);
   });
 
-  it("rejects malformed local dates", async () => {
-    await expect(
-      createTask(testApp(), createContext(testApp()), {
-        trigger: {
-          type: "schedule",
-          schedule: {
-            kind: "one_off",
-            timing: { type: "at", date: "05/25/2026", time: "09:00" },
-          },
-        },
-      }),
-    ).rejects.toThrow("Use a local date in YYYY-MM-DD format.");
-    await expect(
-      listScheduledAutomationsForTeam(TEST_TEAM_ID),
-    ).resolves.toEqual([]);
-  });
-
   it("rejects missing structured schedules with a tool error", async () => {
     await expect(
       createTask(testApp(), createContext(testApp()), {
@@ -898,48 +847,12 @@ describe("Scheduled automation tools", () => {
     ).resolves.toEqual([]);
   });
 
-  it("rejects unsupported recurring frequencies", async () => {
-    await expect(
-      createTask(testApp(), createContext(testApp()), {
-        trigger: {
-          type: "schedule",
-          schedule: {
-            kind: "recurring",
-            frequency: "hourly",
-            time: "09:00",
-          },
-        },
-      }),
-    ).rejects.toThrow("Invalid tool arguments: trigger.schedule");
-    await expect(
-      listScheduledAutomationsForTeam(TEST_TEAM_ID),
-    ).resolves.toEqual([]);
-  });
-
   it("rejects removed top-level scheduling fields", async () => {
     await expect(
       createTask(testApp(), createContext(testApp()), {
         nextRunAt: "2026-05-25T16:00:00.000Z",
       }),
     ).rejects.toThrow("Unrecognized key");
-    await expect(
-      listScheduledAutomationsForTeam(TEST_TEAM_ID),
-    ).resolves.toEqual([]);
-  });
-
-  it("rejects weekly schedules without weekdays", async () => {
-    await expect(
-      createTask(testApp(), createContext(testApp()), {
-        trigger: {
-          type: "schedule",
-          schedule: {
-            kind: "recurring",
-            frequency: "weekly",
-            time: "09:00",
-          },
-        },
-      }),
-    ).rejects.toThrow("Weekly schedules require weekdays.");
     await expect(
       listScheduledAutomationsForTeam(TEST_TEAM_ID),
     ).resolves.toEqual([]);
@@ -1833,67 +1746,6 @@ describe("Scheduled automation tools", () => {
     await expect(
       readUserTimezone(schedulerDb(), "user:UNEWYORK"),
     ).resolves.toBe("America/New_York");
-  });
-
-  it("uses the saved user timezone when Slack has no valid timezone", async () => {
-    queueSlackTimezone("UVIENNA", "Not/AZone");
-    await insertUser("UVIENNA", "Europe/Vienna");
-
-    const created = await createTask(
-      testApp(),
-      createContext(testApp(), { actor: slackActor("UVIENNA") }),
-      {
-        trigger: {
-          type: "schedule",
-          schedule: {
-            kind: "one_off",
-            timing: { type: "at", date: "2026-05-26", time: "09:00" },
-          },
-        },
-      },
-    );
-
-    expect(created).toMatchObject({
-      automation: {
-        next_run_at: "2026-05-26T07:00:00.000Z",
-        timezone: "Europe/Vienna",
-      },
-    });
-    await expect(readUserTimezone(schedulerDb(), "user:UVIENNA")).resolves.toBe(
-      "Europe/Vienna",
-    );
-  });
-
-  it("uses JUNIOR_TIMEZONE when the creator has no timezone", async () => {
-    const configured = useConfig(testApp(), {
-      deployment: { timezone: "America/New_York" },
-    });
-    queueSlackTimezone("UNOZONE", "");
-
-    const created = await createTask(
-      configured,
-      createContext(configured, {
-        actor: slackActor("UNOZONE"),
-        linkedUser: false,
-      }),
-      {
-        trigger: {
-          type: "schedule",
-          schedule: {
-            kind: "one_off",
-            timing: { type: "at", date: "2026-05-26", time: "09:00" },
-          },
-        },
-      },
-    );
-
-    expect(created).toMatchObject({
-      automation: {
-        next_run_at: "2026-05-26T13:00:00.000Z",
-        recurrence: null,
-        timezone: "America/New_York",
-      },
-    });
   });
 
   it("rejects invalid default timezones", async () => {

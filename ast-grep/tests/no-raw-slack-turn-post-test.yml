@@ -1,7 +1,8 @@
 id: no-raw-slack-turn-post
 valid:
   - "await sendSlackReply({ channelId, conversationId, text });"
-  - "await thread.post(THREAD_OPTOUT_ACK);"
+  - "await thread.post(SLACK_THREAD_OPTOUT_ACK);"
+  - "await slackThread.post(SLACK_THREAD_OPTOUT_ACK);"
   - "await args.thread.post(SLACK_STOP_ACK);"
   - 'await http.post("/api", body);'
   - 'await app.post("/api", handler);'
@@ -21,5 +22,8 @@ invalid:
   - 'await args.thread!.post("Done.");'
   - 'await (thread).post("Done.");'
   - 'await (thread as Thread).post("Done.");'
+  - "await slackThread.post(buildTurnErrorResponse(error, eventId));"
+  - 'await args.slackThread?.post("Done.");'
+  - 'await (slackThread as SlackThread).post("Done.");'
   - "await adapter.postChannelMessage(channelId, message);"
   - "await adapter.postChannelMessage?.(channelId, message);"

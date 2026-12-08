@@ -81,6 +81,7 @@ export async function checkPullRequestDescription(
         ...fixes.map((fix) => `- ${fix}`),
         "Write for a reviewer with no context: what changes and why, whether anything breaks and what to do, linked issues, and open questions. Keep it short.",
       ].join("\n"),
+      { reason: "pull_request_description_rejected" },
     );
   }
 }

@@ -44,6 +44,7 @@ import type { ModelStream } from "@/chat/pi/model-streams";
 import type * as z from "zod";
 import type { ZodTypeAny } from "zod";
 import {
+  languageModelPiUsage,
   objectCompletionAttributes,
   structuredOutputErrorCause,
   structuredOutputTokenLimit,
@@ -306,36 +307,21 @@ function objectCompletionCost(
   modelId: string,
   usage: LanguageModelUsage,
 ): number | undefined {
-  const cacheRead = usage.inputTokenDetails.cacheReadTokens;
-  const cacheWrite = usage.inputTokenDetails.cacheWriteTokens;
-  const input =
-    usage.inputTokenDetails.noCacheTokens ??
-    (usage.inputTokens === undefined
-      ? undefined
-      : Math.max(0, usage.inputTokens - (cacheRead ?? 0) - (cacheWrite ?? 0)));
-  if (
-    input === undefined &&
-    usage.outputTokens === undefined &&
-    cacheRead === undefined &&
-    cacheWrite === undefined
-  ) {
+  const counts = languageModelPiUsage(usage);
+  const { input = 0, output = 0, cacheRead = 0, cacheWrite = 0 } = counts;
+  if (Object.keys(counts).length === 0) {
     return undefined;
   }
 
   return calculateCost(resolveGatewayModel(modelId), {
-    input: input ?? 0,
-    output: usage.outputTokens ?? 0,
-    cacheRead: cacheRead ?? 0,
-    cacheWrite: cacheWrite ?? 0,
-    ...(usage.outputTokenDetails.reasoningTokens !== undefined
-      ? { reasoning: usage.outputTokenDetails.reasoningTokens }
+    input,
+    output,
+    cacheRead,
+    cacheWrite,
+    ...(counts.reasoning !== undefined
+      ? { reasoning: counts.reasoning }
       : undefined),
-    totalTokens:
-      usage.totalTokens ??
-      (input ?? 0) +
-        (usage.outputTokens ?? 0) +
-        (cacheRead ?? 0) +
-        (cacheWrite ?? 0),
+    totalTokens: usage.totalTokens ?? input + output + cacheRead + cacheWrite,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
   }).total;
 }
@@ -770,7 +756,7 @@ export async function searchWeb(params: {
       const costUsd = gatewayCostUsd(response.providerMetadata);
       setSpanAttributes({
         "gen_ai.response.finish_reasons": [response.finishReason],
-        ...extractGenAiUsageAttributes(response.usage, {
+        ...extractGenAiUsageAttributes(languageModelPiUsage(response.usage), {
           cost: { total: costUsd },
         }),
       });

@@ -312,6 +312,7 @@ const checkSuiteEventDataSchema = z
   .object({
     repo: gitHubRepoDataSchema,
     pullRequest: z.number().optional(),
+    url: z.string().min(1).optional(),
     commitSha: gitHubCommitShaDataSchema.optional(),
     suiteConclusion: z.string().min(1),
     isDraft: z.boolean().optional(),
@@ -393,6 +394,9 @@ export function buildCheckSuiteEvent(args: {
     definedValues({
       repo: args.repo,
       pullRequest: pullRequestNumber,
+      url:
+        pullRequestNumber &&
+        `https://github.com/${args.repo}/pull/${pullRequestNumber}`,
       // A short SHA counts as missing, so a commitSha filter does not match.
       commitSha: gitHubCommitShaDataSchema.safeParse(args.headSha).data,
       suiteConclusion: args.suiteConclusion,

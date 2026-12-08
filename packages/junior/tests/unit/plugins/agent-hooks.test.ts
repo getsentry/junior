@@ -60,6 +60,7 @@ import {
   createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
+import { juniorWorkspaceRepos, juniorWorkspaces } from "@/db/schema";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
@@ -1849,6 +1850,68 @@ describe("agent plugin hooks", () => {
       env: { PUBLIC_MODE: "preview" },
     });
     expect(before.env).toEqual({ AGENT_PLUGIN: "U123" });
+  });
+
+  it("gives beforeToolExecute the Run's Workspace reads", async () => {
+    const workspaceId = "22222222-2222-4222-8222-222222222222";
+    const db = testApp().sql.db();
+    const now = new Date("2026-11-04T00:00:00.000Z");
+    await db.insert(juniorWorkspaces).values({
+      id: workspaceId,
+      name: "junior",
+      setupScript: "",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(juniorWorkspaceRepos).values({
+      workspaceId,
+      provider: "github",
+      repo: "getsentry/junior",
+    });
+    const seen: unknown[] = [];
+    const app = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "agent-demo",
+            displayName: "Agent Demo",
+            description: "Agent demo",
+          },
+          hooks: {
+            async beforeToolExecute(ctx) {
+              seen.push({
+                active: await ctx.workspaces.active(),
+                matches: await ctx.workspaces.findByRepository({
+                  provider: "github",
+                  repo: "getsentry/junior",
+                }),
+              });
+            },
+          },
+        }),
+      ],
+    });
+    let activeWorkspaceId: string | undefined;
+    const runner = createPluginHookRunner(app, {
+      toolRun: {
+        conversationId: "slack:C1:1700000000.000100",
+        models: app.config.bot,
+        turnId: "turn-1",
+        sandbox: () => ({
+          workspace: fakeSandbox([]),
+          workspaceId: () => activeWorkspaceId,
+        }),
+      },
+    });
+
+    await runner.beforeToolExecute({ name: "bash", input: { command: "ls" } });
+    activeWorkspaceId = workspaceId;
+    await runner.beforeToolExecute({ name: "bash", input: { command: "ls" } });
+
+    expect(seen).toEqual([
+      { active: undefined, matches: ["junior"] },
+      { active: { name: "junior" }, matches: ["junior"] },
+    ]);
   });
 
   it("runs Workspace preparation non-interactively with owner cancellation", async () => {

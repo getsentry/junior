@@ -1,6 +1,7 @@
 /** Run a mailbox Turn and store its assistant Messages. */
 import type { AppContext } from "@/app/context-types";
 import { readTurnWatch } from "@/chat/events/turn-watch";
+import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { isInvalidWatchRecordError } from "@/chat/events/store";
 import { blockRunAutomation } from "@/automations/block-run";
 import {
@@ -48,6 +49,7 @@ import { setTags } from "@/chat/logging";
 import {
   getTurnInputSpanAttributes,
   turnInputTelemetry,
+  turnTriggerLogContext,
   withTurnSpan,
 } from "@/chat/task-execution/turn-telemetry";
 import type { AgentFeature } from "@/chat/agent/types";
@@ -409,10 +411,23 @@ export function createConversationTurnWorker(
         ? { traceContexts: [savedTurn.traceContext] }
         : undefined);
 
+    // A resumed slice has no batch, so its Source names its one Event.
+    const eventTypes =
+      resolved.kind === "mailbox"
+        ? resolved.batch.flatMap(({ message }) =>
+            isEventMailboxMetadata(message.input.metadata)
+              ? [message.input.metadata.event.eventType]
+              : [],
+          )
+        : source.kind === "event"
+          ? [source.eventType]
+          : [];
+
     return await withTurnSpan(
       {
         conversationId: context.conversationId,
         platform: actor.platform,
+        ...turnTriggerLogContext(source.kind, eventTypes),
         ...(webActor
           ? {
               userId: webActor.userId,

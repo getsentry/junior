@@ -14,7 +14,7 @@ import { MAX_EAGER_SLACK_FILE_BYTES } from "@/chat/slack/vision-context";
 import { juniorAttachments } from "@/db/schema";
 import {
   createTestMessage,
-  createTestThread,
+  createTestSlackThread,
   createTestDestination,
   toPostedText,
 } from "../../fixtures/slack-harness";
@@ -128,14 +128,14 @@ describe("Slack behavior: mixed attachment media", () => {
       },
     });
 
-    const thread = await createTestThread(appContext, {
+    const slackThread = await createTestSlackThread(appContext, {
       id: "slack:C0BEHAVIOR:1700004011.000",
     });
     const message = createTestMessage({
       id: "m-attachment-mixed-2",
       text: "<@U0APP> summarize these files",
       isMention: true,
-      threadId: thread.id,
+      slackThreadId: slackThread.id,
       author: { userId: "U0TESTER" },
       attachments: [
         {
@@ -167,9 +167,9 @@ describe("Slack behavior: mixed attachment media", () => {
       ] as Message["attachments"],
     });
 
-    await slackRuntime.handleNewMention(thread, message, {
-      conversationId: thread.id,
-      destination: createTestDestination(thread),
+    await slackRuntime.handleNewMention(slackThread, message, {
+      conversationId: slackThread.id,
+      destination: createTestDestination(slackThread),
     });
 
     expect(imageFetch).toHaveBeenCalledTimes(1);
@@ -224,14 +224,14 @@ describe("Slack behavior: mixed attachment media", () => {
       { AI_MODEL: "alibaba/qwen3.7-max" },
     );
 
-    const thread = await createTestThread(appContext, {
+    const slackThread = await createTestSlackThread(appContext, {
       id: "slack:C0BEHAVIOR:1700004012.000",
     });
     const message = createTestMessage({
       id: "m-attachment-mixed-3",
       text: "<@U0APP> what about this image?",
       isMention: true,
-      threadId: thread.id,
+      slackThreadId: slackThread.id,
       author: { userId: "U0TESTER" },
       attachments: [
         {
@@ -244,16 +244,16 @@ describe("Slack behavior: mixed attachment media", () => {
       ] as Message["attachments"],
     });
 
-    await slackRuntime.handleNewMention(thread, message, {
-      conversationId: thread.id,
-      destination: createTestDestination(thread),
+    await slackRuntime.handleNewMention(slackThread, message, {
+      conversationId: slackThread.id,
+      destination: createTestDestination(slackThread),
     });
 
     expect(imageFetch).toHaveBeenCalledTimes(1);
     expect(streamForRun).toHaveBeenCalledTimes(1);
     expect(capturedOmittedImageCounts).toEqual([1]);
-    expect(thread.posts).toHaveLength(1);
-    expect(toPostedText(thread.posts[0])).toContain(
+    expect(slackThread.posts).toHaveLength(1);
+    expect(toPostedText(slackThread.posts[0])).toContain(
       "I can’t inspect the attached image",
     );
   });

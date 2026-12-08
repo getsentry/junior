@@ -263,6 +263,7 @@ export async function createWorkspace(
     if (isPostgresErrorCode(error, UNIQUE_VIOLATION)) {
       throw new WorkspaceValidationError(
         `Workspace name already exists: ${recipe.name}`,
+        "workspace_name_exists",
       );
     }
     throw error;
@@ -329,6 +330,7 @@ export async function updateWorkspace(
     if (isPostgresErrorCode(error, UNIQUE_VIOLATION)) {
       throw new WorkspaceValidationError(
         `Workspace name already exists: ${recipe.name}`,
+        "workspace_name_exists",
       );
     }
     throw error;

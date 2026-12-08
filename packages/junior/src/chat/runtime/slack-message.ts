@@ -1,4 +1,4 @@
-import type { Message, Thread } from "chat";
+import type { Message, Thread as SlackThread } from "chat";
 import { toOptionalString } from "@/chat/coerce";
 import { isDmChannel, normalizeSlackConversationId } from "@/chat/slack/client";
 import { getWorkspaceTeamId } from "@/chat/slack/workspace-context";
@@ -22,7 +22,7 @@ function escapeRegExp(value: string): string {
 }
 
 function readOptionalStringField(
-  value: Thread | Message,
+  value: SlackThread | Message,
   key: string,
 ): string | undefined {
   if (!(key in value)) {
@@ -73,26 +73,29 @@ export function stripLeadingBotMention(
   return next;
 }
 
-export function getThreadId(
-  thread: Thread,
+export function getSlackThreadId(
+  slackThread: SlackThread,
   _message: Message,
 ): string | undefined {
-  return toOptionalString(thread.id);
+  return toOptionalString(slackThread.id);
 }
 
-export function getRunId(thread: Thread, message: Message): string | undefined {
+export function getRunId(
+  slackThread: SlackThread,
+  message: Message,
+): string | undefined {
   return (
-    readOptionalStringField(thread, "runId") ??
+    readOptionalStringField(slackThread, "runId") ??
     readOptionalStringField(message, "runId")
   );
 }
 
 export function getChannelId(
-  thread: Thread,
+  slackThread: SlackThread,
   message: Message,
 ): string | undefined {
   return (
-    normalizeSlackConversationId(toOptionalString(thread.channelId)) ??
+    normalizeSlackConversationId(toOptionalString(slackThread.channelId)) ??
     resolveSlackChannelIdFromMessage(message)
   );
 }
@@ -103,7 +106,7 @@ export function getChannelId(
  * `Message.threadId`: a top-level dispatched post has a channel-level id with
  * no timestamp, and the raw event is the Slack source of truth.
  */
-export function getThreadTs(message: Message): SlackMessageTs | undefined {
+export function getSlackThreadTs(message: Message): SlackMessageTs | undefined {
   const rawContext = readSlackRawMessageContext(message);
   return rawContext?.threadTs ?? rawContext?.messageTs;
 }
