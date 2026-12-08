@@ -16,7 +16,7 @@ import { conversationReportStatusSchema } from "@/conversations/schema/status";
 import { agentWatch } from "@/conversations/watch-events";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import type { JuniorDatabase } from "@/db/db";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   loadParentAgentFields,
   parentAgentFields,
@@ -539,6 +539,8 @@ async function listTeam(
         parentConversationId: parent.conversationId,
       })
     : {};
+  const parentUrl =
+    parent && getDashboardConversationLink(app, parent.conversationId);
   return [
     ...(self ? [listedChildAgent(app, "self", self)] : []),
     ...(parent
@@ -547,6 +549,7 @@ async function listTeam(
             relation: "parent" as const,
             conversation_id: parent.conversationId,
             status: parent.status,
+            ...(parentUrl ? { url: parentUrl } : undefined),
             updated_at: new Date(parent.updatedAtMs).toISOString(),
             ...details,
           },

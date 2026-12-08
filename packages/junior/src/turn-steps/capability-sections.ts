@@ -7,7 +7,7 @@ import { discoverRunSkills } from "@/chat/agent/skills";
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import { systemSectionsUpdate } from "@/chat/pi/agent-history";
 import { buildCapabilitySections } from "@/chat/prompt";
-import { listWorkspaces } from "@/chat/workspaces/store";
+import { listWorkspaces } from "@/workspaces/store";
 import { fragment, loader, skip } from "@/core/prompt/layout";
 import { findStepToolPlan, type StepToolPlans } from "./tool-plan";
 

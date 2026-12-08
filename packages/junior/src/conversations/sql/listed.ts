@@ -1,6 +1,6 @@
 import { and, isNull, ne, not, or, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { isSpaceRoot } from "@/chat/spaces/tree-space";
+import { isSpaceRoot } from "@/spaces/tree-space";
 import { juniorConversations } from "@/db/schema";
 
 /** Match top-level Conversations: tree roots, with no parent. */

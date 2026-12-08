@@ -67,6 +67,7 @@ jobs:
               - "!.github/workflows/ios.yml"
               - "!.github/workflows/ios-beta.yml"
               - "!.github/workflows/ios-beta-label.yml"
+              - "!.github/workflows/ios-promote.yml"
             core:
               - packages/junior/**
               - packages/junior-plugin-api/**

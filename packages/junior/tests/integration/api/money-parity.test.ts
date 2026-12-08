@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { readCacheWarmingSavings } from "@/api/cache-warming/savings";
 import { readConversationStatsFromSql } from "@/conversations/stats.query";
-import { readPeopleListFromSql } from "@/api/people/list.query";
-import { readPersonalSpendFromSql } from "@/api/people/spend.query";
+import { readPeopleListFromSql } from "@/people/list.query";
+import { readPersonalSpendFromSql } from "@/people/spend.query";
 import { recordWarmupCost } from "@/chat/cache-warming/savings";
 import { migrateSchema } from "@/conversations/sql/migrations";
 import { createSqlStore } from "@/conversations/sql/store";

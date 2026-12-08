@@ -18,7 +18,7 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { JUNIOR_VERSION } from "@/version";
-import type { SpaceRef } from "@/chat/spaces/conversations";
+import type { SpaceRef } from "@/spaces/conversations";
 import type { ConversationAccess, ConversationAccessReader } from "./access";
 import { readConversationForks } from "./viewer-fork";
 import {
@@ -123,7 +123,7 @@ function viewerStateVersion(
     .where(eq(versionConversation.conversationId, conversationId));
   const participant = db
     .select({
-      state: sql<string>`row(${versionParticipant.pinnedAt}, ${versionParticipant.pinPosition}, ${versionParticipant.autoArchive}, ${versionParticipant.unsubscribedAt})::text`,
+      state: sql<string>`row(${versionParticipant.pinnedAt}, ${versionParticipant.pinPosition}, ${versionParticipant.autoArchive}, ${versionParticipant.leftAt})::text`,
     })
     .from(versionParticipant)
     .where(
@@ -280,7 +280,7 @@ async function readDetailStateRow(
       spaceId: spaceRoot.spaceId,
       // A Space's name is its root's title.
       spaceName: spaceRoot.title,
-      unsubscribedAt: juniorConversationParticipants.unsubscribedAt,
+      leftAt: juniorConversationParticipants.leftAt,
       subtreeMemberIds: token.memberIds,
       version: token.version,
     })
@@ -320,8 +320,8 @@ export type ConversationDetailState = {
    * ETag hashes it for each Conversation in the tree.
    */
   space: SpaceRef | null;
-  /** The viewer has not unsubscribed from the root. */
-  subscribed?: boolean;
+  /** The viewer has joined the root and not left it. */
+  joined?: boolean;
   /**
    * Changes when events that a reader already has may project differently,
    * so an `appendCursor` from before it cannot extend them.
@@ -398,7 +398,7 @@ async function readDetailState(
         row?.spaceId && row.spaceName && access?.canViewPrivateContent
           ? { id: row.spaceId, name: row.spaceName }
           : null,
-      ...(viewer ? { subscribed: !row?.unsubscribedAt } : undefined),
+      ...(viewer ? { joined: !row?.leftAt } : undefined),
       transcriptVersion,
       ...(viewerMarks ? { viewerMarks } : undefined),
     },
@@ -482,10 +482,10 @@ export async function readConversationDetailEtag(
     agentTree: agentTreeRootLabel ?? null,
     autoArchive: state.autoArchive ?? null,
     forks: state.forks,
+    joined: state.joined ?? null,
     junior: JUNIOR_VERSION,
     limit: options.limit ?? null,
     space: state.space,
-    subscribed: state.subscribed ?? null,
     version,
     viewerMarks: state.viewerMarks ?? null,
   });

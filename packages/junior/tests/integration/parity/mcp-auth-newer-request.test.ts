@@ -67,7 +67,7 @@ async function readAuthorization(fixture: Fixture, id: string) {
   return conversationPendingMessagesReportSchema.parse(
     await (
       await fixture.webRequest(
-        `/api/conversations/${encodeURIComponent(id)}/pending-messages`,
+        `/api/conversations/${encodeURIComponent(id)}/queued-messages`,
         { method: "GET" },
       )
     ).json(),
@@ -240,7 +240,7 @@ describe.each(ENGINES)(
             conversationPendingMessagesReportSchema.parse(
               await (
                 await fixture.webRequest(
-                  `/api/conversations/${encodeURIComponent(id)}/pending-messages`,
+                  `/api/conversations/${encodeURIComponent(id)}/queued-messages`,
                   { method: "GET" },
                 )
               ).json(),

@@ -17,6 +17,6 @@ export const listQueuedMessagesOperation = defineOperation({
     }),
   api: {
     method: "GET",
-    path: "/api/conversations/:conversationId/pending-messages",
+    path: "/api/conversations/:conversationId/queued-messages",
   },
 });

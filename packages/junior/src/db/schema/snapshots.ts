@@ -11,7 +11,7 @@ import {
 import type {
   WorkspaceSnapshotBuildPhase,
   WorkspaceSnapshotStatus,
-} from "@/chat/workspaces/types";
+} from "@/workspaces/types";
 import { timestamptz } from "./timestamps";
 import { juniorWorkspaces } from "./workspaces";
 

@@ -497,15 +497,6 @@ export function formatConversationDuration(
   return formatRuntime(conversation.cumulativeDurationMs) || "none";
 }
 
-/** Return the persisted cumulative conversation runtime. */
-export function conversationRuntimeMs(
-  conversation: Pick<Conversation, "cumulativeDurationMs">,
-): number | undefined {
-  return Number.isFinite(conversation.cumulativeDurationMs)
-    ? Math.max(0, Math.floor(conversation.cumulativeDurationMs))
-    : undefined;
-}
-
 function compareTimeDesc(a: string | undefined, b: string | undefined): number {
   return (parseTime(b) ?? 0) - (parseTime(a) ?? 0);
 }

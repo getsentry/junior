@@ -9,6 +9,7 @@ import {
   CONTEXT_PROVENANCE,
   historyItemFromPiMessage,
 } from "@/core/history/items";
+import { INPUT_READ_EVENT_TYPE } from "@/core/history/host-event-types";
 import type { HostEvent } from "@/core/history/write";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { inputEventKey } from "@/core/turn/inbox";
@@ -48,9 +49,6 @@ export function promptHistoryEntries(
         },
   );
 }
-
-/** The event type that marks an input read by another input's message. */
-export const INPUT_READ_EVENT_TYPE = "turn_input_read";
 
 /**
  * The events that mark read the inputs that share a message with an earlier

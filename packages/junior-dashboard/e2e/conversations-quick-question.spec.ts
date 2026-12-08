@@ -185,14 +185,20 @@ test("asks a quick question about selected reply text", async ({
   await panel
     .getByRole("button", { name: "Explain this", exact: true })
     .click();
-  await expect(panel.getByText("The model is busy.")).toBeVisible();
+  // The failed question stays in the thread, with a retry.
+  const failed = panel.getByRole("alert");
+  await expect(failed).toContainText("The model is busy.");
+  await expect(failed.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(panel.getByText("Explain this", { exact: true })).toBeVisible();
   const composer = panel.getByRole("textbox", { name: "Quick question" });
   await composer.fill("Why?");
   await composer.press("Enter");
-  // The held question stays in the composer. Thinking waits for it.
+  // A new question replaces the failed one, and shows before it is accepted.
   await expect.poll(() => asks).toBe(1);
-  await expect(composer).toHaveText("Why?", { useInnerText: true });
-  await expect(panel.getByText("Thinking…")).toBeHidden();
+  await expect(composer).toHaveText("", { useInnerText: true });
+  await expect(panel.getByText("Why?", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Thinking…")).toBeVisible();
+  await expect(failed).toBeHidden();
   acceptFirstAsk();
   await expect(panel.getByText("Answer 1.")).toBeVisible();
   await expect(composer).toHaveAttribute(

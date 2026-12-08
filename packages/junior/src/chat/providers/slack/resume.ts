@@ -336,7 +336,7 @@ function buildResumedRun(
     throw new TypeError("Slack resume requires a Slack Destination");
   }
   const requestDeadline = getTurnRequestDeadline();
-  const threadId = args.conversationId;
+  const slackThreadId = args.conversationId;
   const persistedLocationConfiguration =
     savedRun.environment?.locationConfiguration ??
     (savedRun.environment?.configuration
@@ -375,7 +375,7 @@ function buildResumedRun(
     durability: {
       ...savedRun.durability,
       onSandboxRefChanged: async (sandboxRef) => {
-        await persistThreadStateById(args.app, threadId, {
+        await persistThreadStateById(args.app, slackThreadId, {
           sandboxRef,
         });
         await savedRun.durability?.onSandboxRefChanged?.(sandboxRef);

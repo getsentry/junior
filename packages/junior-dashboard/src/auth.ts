@@ -2,7 +2,6 @@ import { isAllowedDomain, parseEmail } from "@sentry/junior/api";
 import { dashboardSessionSchema } from "./api/schema";
 import type { DashboardSession } from "./api/schema";
 
-export type DashboardUser = DashboardSession["user"];
 export type { DashboardSession };
 
 /** Google sign-in session that core owns. */

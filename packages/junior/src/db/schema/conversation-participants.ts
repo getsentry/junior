@@ -17,7 +17,7 @@ import { timestamptz } from "./timestamps";
  * the root Actor again when their Identity gets its User later. Invites add
  * rows too, also the people that a Message mentions in a public root. Thread
  * context authors do not get a row. Access and feeds read only these rows.
- * An unsubscribed row keeps access but leaves the active feed.
+ * A row that left keeps access but leaves the active feed.
  */
 export const juniorConversationParticipants = pgTable(
   "junior_conversation_participants",
@@ -43,10 +43,11 @@ export const juniorConversationParticipants = pgTable(
     autoArchive: boolean("auto_archive"),
     /**
      * Set when this user left the conversation. It stays out of their
-     * active feed until they mention Junior in it again, subscribe, or pin
-     * it. The row keeps its access, so it is not deleted.
+     * active feed until they mention Junior in it again, join, or pin it.
+     * The row keeps its access, so it is not deleted. The column keeps its
+     * old name, so no migration renames it.
      */
-    unsubscribedAt: timestamptz("unsubscribed_at"),
+    leftAt: timestamptz("unsubscribed_at"),
   },
   (table) => [
     primaryKey({
@@ -65,10 +66,10 @@ export const juniorConversationParticipants = pgTable(
     index("junior_conversation_participants_auto_archive_idx")
       .on(table.userId)
       .where(sql`${table.autoArchive}`),
-    // The active feed excludes a person's unsubscribed roots with an
-    // anti-join. Few rows are unsubscribed, so this index stays small.
+    // The active feed excludes the roots that a person left with an
+    // anti-join. Few rows have left, so this index stays small.
     index("junior_conversation_participants_unsubscribed_idx")
       .on(table.userId, table.rootConversationId)
-      .where(sql`${table.unsubscribedAt} is not null`),
+      .where(sql`${table.leftAt} is not null`),
   ],
 );

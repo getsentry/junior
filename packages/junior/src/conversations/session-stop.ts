@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { StateAdapter } from "chat";
 import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
 import { STOPPED_CONVERSATION_SKIP_REASON } from "@/conversations/held-input";
@@ -54,6 +54,7 @@ import {
   saveCoreStopRecord,
 } from "./core-stop-record";
 import { createEngineContext } from "@/turn-steps/engine-context";
+import { compat__engineFor } from "@/chat/configuration/compat__turn-engine";
 
 /**
  * Accept automated input, such as a Watch Event, a message from another
@@ -72,10 +73,16 @@ export async function enqueueAutomatedInput(
   if (args.message.source !== "event") {
     throw new Error("Automated input must be an Event");
   }
-  if (app.config.turnEngine === "core") {
+  const turnEngine = await compat__engineFor(app, args.message.conversationId, {
+    destination: args.message.destination,
+  });
+  if (turnEngine === "core") {
     // Core's placement keeps the Event as a note for the next Turn while
     // this hold lasts (turn-steps/placement-rules.ts), so report it as held.
-    const result = await appendAndEnqueueInboundMessage(app, args);
+    const result = await appendAndEnqueueInboundMessage(app, {
+      ...args,
+      turnEngine,
+    });
     return result.status === "appended" &&
       (await isHoldingAutomatedInput(app, args.message.conversationId))
       ? { status: "held" }
@@ -84,6 +91,7 @@ export async function enqueueAutomatedInput(
   let held = false;
   const result = await appendAndEnqueueInboundMessage(app, {
     ...args,
+    turnEngine,
     renderText: async (inboundMessageIds, messageSenders) => {
       const text = args.renderText
         ? await args.renderText(inboundMessageIds, messageSenders)

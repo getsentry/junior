@@ -52,7 +52,7 @@ import {
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
 import { resolveSlackChannelFacts } from "@/chat/slack/channel-facts";
-import { stripLeadingBotMention } from "@/chat/runtime/thread-context";
+import { stripLeadingBotMention } from "@/chat/runtime/slack-message";
 import { saveSlackActorAvatar } from "@/chat/slack/avatar";
 import { readSlackRawMessageContext } from "@/chat/slack/context";
 import { conversationVisibilityFromSlackChannelType } from "@/chat/slack/conversation-context";
@@ -207,7 +207,7 @@ async function slackFacts(
         visibility,
       })) ?? "private",
   });
-  const threadDestination = {
+  const slackThreadDestination = {
     ...destination,
     ...(threadTs ? { threadTs } : undefined),
   };
@@ -217,8 +217,8 @@ async function slackFacts(
     actor,
     actorIdentityId: message.input.authorIdentityId,
     ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
-    destination: threadDestination,
-    destinationKey: exactDestinationKey(threadDestination),
+    destination: slackThreadDestination,
+    destinationKey: exactDestinationKey(slackThreadDestination),
     slackChannel: {
       ...(channelFacts.name ? { name: channelFacts.name } : undefined),
       ...(visibility ? { visibility } : undefined),

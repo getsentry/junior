@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # The beta's version is the latest release tag, and its notes list
-          # the commits since the last beta.
+          # the commits since it.
           fetch-depth: 0
           persist-credentials: false
 

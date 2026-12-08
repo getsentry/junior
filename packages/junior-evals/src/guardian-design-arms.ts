@@ -8,15 +8,16 @@
 import type { AppContext } from "@/app/context";
 import { completeObject } from "@/chat/core-model";
 import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
-import { mapBounded } from "@/core/fan-out";
-import { createCurrentGuardian } from "@/chat/guardian/current";
-import { AGENT_REVIEWED_TOOLS, type GuardianBatch } from "@/chat/guardian/gate";
+import { mapBounded } from "@/fan-out";
+import {
+  ALWAYS_REVIEWED_TOOLS,
+  type GuardianBatch,
+} from "@/chat/guardian/gate";
 import type { Guardian, Review } from "@/chat/guardian/guardian";
 import {
   guardianPluginFacts,
   type GuardianDestinationFact,
 } from "@/chat/guardian/policy";
-import { createGuardianActionReviewer } from "@/chat/guardian/reviewer";
 import { ProviderError } from "@/chat/services/provider-error";
 import type {
   GuardianArm,
@@ -39,7 +40,7 @@ function armModelId(reviewUnavailable: boolean | undefined): string {
 }
 
 /** The facts that production gives for the installed plugins. */
-export async function installedPluginFacts() {
+async function installedPluginFacts() {
   const { app } = await guardianEvalAgent();
   return guardianPluginFacts(
     app.catalog.getProviders().map(({ manifest }) => manifest),
@@ -47,10 +48,8 @@ export async function installedPluginFacts() {
 }
 
 /**
- * Make an arm that reviews each request with the Guardian of its model.
- * `agentReviews` is true for the agent Guardian: only it reviews
- * `AGENT_REVIEWED_TOOLS` and reads a Watch creator's lines. Under the current
- * Guardian, production runs those tools with no review (`gate.ts`).
+ * Make an arm that reviews each request with the Guardian of its model. It
+ * reviews the calls that the gate reviews (`gate.ts`).
  */
 export function guardianArm(
   guardian: (
@@ -59,13 +58,13 @@ export function guardianArm(
     destinationFacts: GuardianDestinationFact[],
     app: AppContext,
   ) => Guardian,
-  { agentReviews }: { agentReviews: boolean },
 ): GuardianArm {
   return async (request, { signal }) => {
-    const reviewed = await mapBounded(request.actions, async (proposal) =>
-      AGENT_REVIEWED_TOOLS.has(proposal.tool.name)
-        ? agentReviews
-        : await gateReviews(proposal),
+    const reviewed = await mapBounded(
+      request.actions,
+      async (proposal) =>
+        ALWAYS_REVIEWED_TOOLS.has(proposal.tool.name) ||
+        (await gateReviews(proposal)),
     );
     const indexes = request.actions.flatMap((_, index) =>
       reviewed[index] ? [index] : [],
@@ -73,7 +72,7 @@ export function guardianArm(
     let reviews: Review[] | undefined = [];
     if (indexes.length > 0) {
       const proposals = indexes.map((index) =>
-        withPersonLines(request.actions[index]!, request.facts, agentReviews),
+        withPersonLines(request.actions[index]!, request.facts),
       );
       const batch: GuardianBatch = { proposals };
       try {
@@ -113,6 +112,9 @@ export function guardianArm(
           outcome: review.decision,
           reason: review.reason,
           ...(review.rule ? { rule: review.rule } : undefined),
+          ...(review.costUsd !== undefined
+            ? { costUsd: review.costUsd }
+            : undefined),
         };
       },
     );
@@ -120,21 +122,7 @@ export function guardianArm(
   };
 }
 
-/** The current Guardian. */
-export const currentGuardianArm = guardianArm(
-  (modelId, batch, destinationFacts, app) =>
-    createCurrentGuardian(
-      createGuardianActionReviewer(app, {
-        completeObject,
-        destinationFacts,
-        modelId,
-      }),
-      batch,
-    ),
-  { agentReviews: false },
-);
-
-/** The agent Guardian (`guardian-agent`), reported as the next Guardian. */
+/** The agent Guardian, which production runs. */
 export const agentGuardianArm = guardianArm(
   (modelId, batch, destinationFacts, app) =>
     createAgentGuardian(
@@ -146,5 +134,4 @@ export const agentGuardianArm = guardianArm(
       },
       batch,
     ),
-  { agentReviews: true },
 );

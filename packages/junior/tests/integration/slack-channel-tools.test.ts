@@ -3,7 +3,10 @@ import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
 import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-add-reaction";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import type {
+  SlackPostTarget,
+  SlackToolContext,
+} from "@/chat/slack/tool-support/context";
 import { readSandboxFileUpload } from "@/chat/sandbox/file-uploads";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { ToolState } from "@/chat/tool-support/types";
@@ -80,7 +83,7 @@ function requireSlackMessageTs(value: string) {
 function createContext(
   _userText: string,
   overrides: ContextOverrides = {},
-): SlackToolContext {
+): SlackToolContext & SlackPostTarget {
   const locationChannelId = requireSlackChannelId(
     overrides.locationChannelId ?? "C123",
   );
@@ -214,7 +217,7 @@ describe("slack channel tools", () => {
     });
     expect(result).not.toHaveProperty("next_cursor");
     expect(result.messages).toMatchObject([
-      { ts: "1700000000.300", text: "hello", user: "U1" },
+      { slack_ts: "1700000000.300", text: "hello", user: "U1" },
     ]);
 
     const historyCalls = getCapturedSlackApiCalls("conversations.history");
@@ -225,6 +228,63 @@ describe("slack channel tools", () => {
       latest: "1710000000",
     });
     expect(String(historyCalls[0]?.params["limit"])).toBe("150");
+  });
+
+  it("reads 25 messages by default and returns only the message fields that the model reads", async () => {
+    queueSlackApiResponse("conversations.history", {
+      body: conversationsHistoryPage({
+        messages: [
+          {
+            type: "message",
+            ts: "1700000000.300",
+            user: "U1",
+            text: "deploy is done",
+            team: "T123",
+            client_msg_id: "c0ffee",
+            blocks: [{ type: "rich_text", elements: [] }],
+            user_profile: { real_name: "Pat", image_72: "https://example.com" },
+            thread_ts: "1700000000.300",
+            reply_count: 3,
+            reply_users: ["U2"],
+            latest_reply: "1700000000.400",
+            files: [
+              {
+                id: "F1",
+                name: "log.txt",
+                mimetype: "text/plain",
+                size: 12,
+                url_private: "https://files.slack.com/F1",
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    const tool = createSlackChannelListMessagesTool(
+      testApp(),
+      createContext("list channel messages"),
+    );
+
+    const result = await executeTool(tool, {});
+
+    expect(result.messages).toEqual([
+      {
+        slack_ts: "1700000000.300",
+        user: "U1",
+        text: "deploy is done",
+        thread_ts: "1700000000.300",
+        type: "message",
+        reply_count: 3,
+        files: [
+          { id: "F1", name: "log.txt", mimetype: "text/plain", size: 12 },
+        ],
+      },
+    ]);
+    expect(
+      String(
+        getCapturedSlackApiCalls("conversations.history")[0]?.params["limit"],
+      ),
+    ).toBe("25");
   });
 
   it("normalizes Slack thread references before listing channel messages", async () => {
@@ -351,8 +411,8 @@ describe("slack channel tools", () => {
     });
     expect(result).not.toHaveProperty("next_cursor");
     expect(result.messages).toMatchObject([
-      { ts: "1700000000.500", text: "page-1", user: "U1" },
-      { ts: "1700000000.501", text: "page-2", user: "U2" },
+      { slack_ts: "1700000000.500", text: "page-1", user: "U1" },
+      { slack_ts: "1700000000.501", text: "page-2", user: "U2" },
     ]);
 
     const historyCalls = getCapturedSlackApiCalls("conversations.history");

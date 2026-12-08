@@ -6,7 +6,7 @@
 import type { JsonObject, ToolCall } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
 import { logException } from "@/chat/logging";
 import {
@@ -20,7 +20,7 @@ import {
   isToolResultError,
   isToolResultMessage,
 } from "@/chat/pi/transcript";
-import type { QueueConsumer } from "@/core/queue-provider";
+import type { QueueConsumer } from "@/queue/contract";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   clearTurnStatus,

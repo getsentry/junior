@@ -23,7 +23,7 @@ import { credentialAuditSource } from "@/chat/credentials/audit";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { watchCreatorFor } from "@/chat/events/watch-creator";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
-import { readConversationSpace } from "@/chat/spaces/configuration";
+import { readConversationSpace } from "@/spaces/configuration";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
@@ -34,7 +34,8 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { throwAuthRequired } from "./auth-signal";
 import {
   compat__coreChildInbox,
-  compat__onConfiguredEngine,
+  compat__messageOnTargetEngine,
+  compat__spawnOnTargetEngine,
 } from "./compat__agent-intake";
 import { appendCoreAgentInput } from "./ingress";
 import { inputProvenance, type TurnRequester } from "./requester";
@@ -243,7 +244,7 @@ function requesterSlackActionToken(
 // As main, a child's task or message goes to its inbox under the parent
 // lock, and the child wakes after the lock commits. A message to the parent
 // or to a top-level agent reaches the target's inbox at once, as on main.
-// Compat: while the configured engine is main, each goes to main's mailbox.
+// Compat: while the target's engine is main, each goes to main's mailbox.
 function agentToolsFor(
   deps: TurnToolDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
@@ -262,13 +263,13 @@ function agentToolsFor(
   const turnInbox = compat__coreChildInbox(deps.app);
   const queue = deps.compat__mainWorkQueue;
   const spawn = canStartChildAgents(agents, maxAgentDepth)
-    ? compat__onConfiguredEngine(deps.app, {
+    ? compat__spawnOnTargetEngine(deps.app, turn.conversationId, {
         core: bindSpawnAgent(deps.app, run, { maxAgentDepth, turnInbox }),
         main: bindSpawnAgent(deps.app, run, { maxAgentDepth, queue }),
       })
     : undefined;
   const messageAgent = canMessageAgents(agents, maxAgentDepth)
-    ? compat__onConfiguredEngine(deps.app, {
+    ? compat__messageOnTargetEngine(deps.app, turn.conversationId, {
         core: bindMessageAgent(deps.app, run, {
           agentInbox: async (message, childActor) =>
             await appendCoreAgentInput(deps.app, message, {

@@ -2,16 +2,13 @@
 // runs only messages that this deployment sent. Publish and consume record the
 // same spans and attributes for every topic. Core's Turn and outbox rows own
 // each attempt limit, so the queue retries a failed message without a limit.
-import type {
-  QueueConsumer,
-  QueueMessageMetadata,
-} from "@/core/queue-provider";
+import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   type QueueSignConfig,
   signQueueMessage,
   verifyQueueMessage,
-} from "@/core/queue-sign";
+} from "@/queue/sign";
 import type {
   EngineContext,
   EngineLogger,

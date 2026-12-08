@@ -35,12 +35,8 @@ async function joinAs(
   viewerEmail: string,
 ) {
   await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
-    {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ subscribed: true }),
-    },
+    `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+    { method: "PUT" },
     viewerEmail,
   );
 }
@@ -148,7 +144,7 @@ describe.each(ENGINES)(
         const cancelled = cancelConversationPendingMessagesResponseSchema.parse(
           await (
             await fixture.webRequest(
-              `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+              `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
               {
                 method: "DELETE",
                 headers: { "content-type": "application/json" },

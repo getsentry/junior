@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { useAppContext } from "../fixtures/app-context";
 import { createEngineFixture, ENGINES } from "../fixtures/engine";
 import { useLogRecords } from "../fixtures/logging";
@@ -12,6 +13,32 @@ const testApp = useAppContext();
 const { spans } = useSentryCapture();
 const records = useLogRecords();
 const THREAD_TS = "1712345.000100";
+
+// The Turn's agent, Turn and model spans, which name what started it.
+const TRIGGER_OPS = ["gen_ai.invoke_agent", "chat.turn", "gen_ai.chat"];
+
+/** Each trigger span op of a Conversation, with its trigger attributes. */
+const triggerSpans = (conversationId: string) =>
+  new Set(
+    spans
+      .filter(
+        (span) =>
+          span.attributes?.["gen_ai.conversation.id"] === conversationId &&
+          TRIGGER_OPS.includes(String(span.attributes?.["sentry.op"])) &&
+          // Side calls, such as the title, run after the Turn.
+          span.attributes?.["gen_ai.prompt.name"] === undefined,
+      )
+      .map((span) =>
+        JSON.stringify([
+          span.attributes?.["sentry.op"],
+          span.attributes?.["app.turn.source_kind"],
+          span.attributes?.["app.event.event_type"],
+        ]),
+      ),
+  );
+
+const expectedTrigger = (sourceKind: string, eventType?: string) =>
+  new Set(TRIGGER_OPS.map((op) => JSON.stringify([op, sourceKind, eventType])));
 
 describe.each(ENGINES)(
   "the run context of a Turn on %s",
@@ -62,6 +89,26 @@ describe.each(ENGINES)(
           (record) => record.eventName === "conversation.visibility.defaulted",
         ),
       ).toEqual([]);
+    });
+
+    it("names what started the Turn on its spans and model calls", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("Done.");
+      await fixture.mention({ text: "Say done.", ts: THREAD_TS });
+      await fixture.drain();
+      const conversationId = fixture.conversationId(THREAD_TS);
+      expect(triggerSpans(conversationId)).toEqual(expectedTrigger("slack"));
+
+      spans.length = 0;
+      fixture.model.reply("Checked.");
+      await fixture.timerFires({ conversationId, intent: "Check again." });
+      // Events wait for more Events before their Turn starts.
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      expect(triggerSpans(conversationId)).toEqual(
+        expectedTrigger("event", "timer.fired"),
+      );
     });
   },
 );

@@ -4,6 +4,7 @@ import { deleteAutomationOperation } from "@/automations/operations/delete-autom
 import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { updateSpaceOperation } from "@/spaces/operations/update-space";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/conversations/event-embedding-config";
@@ -68,7 +69,8 @@ import { createSystemTimeTool } from "@/chat/tools/system-time";
 import { createSubmitFeedbackTool } from "@/chat/tools/submit-feedback";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
-import { createSetConversationSubscriptionTool } from "@/chat/tools/conversation-subscription";
+import { createJoinConversationTool } from "@/chat/tools/join-conversation";
+import { createLeaveConversationTool } from "@/chat/tools/leave-conversation";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
 import { createSetConversationSpaceRootTool } from "@/chat/tools/set-conversation-space-root";
@@ -83,7 +85,6 @@ import {
   enabledMode,
   type RunBuiltToolSlot,
   type StaticToolName,
-  type ToolRegistryScope,
 } from "@/chat/tool-support/registry";
 import {
   automationToolContext,
@@ -115,12 +116,12 @@ import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
 import { systemHostnameLookup } from "@/chat/tool-support/web/network";
 import { createWebSearchTool } from "@/chat/tools/web/search";
 import { createWriteFileTool } from "@/chat/tools/sandbox/write-file";
-import { workspaceProviderNames } from "@/chat/workspaces/tool-support";
-import { createWorkspaceTool } from "@/chat/workspaces/tools/create";
-import { createDeleteWorkspaceTool } from "@/chat/workspaces/tools/delete";
-import { createListWorkspacesTool } from "@/chat/workspaces/tools/list";
-import { createSwitchWorkspaceTool } from "@/chat/workspaces/tools/switch";
-import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
+import { workspaceProviderNames } from "@/workspaces/tool-support";
+import { createWorkspaceTool } from "@/workspaces/tools/create";
+import { createDeleteWorkspaceTool } from "@/workspaces/tools/delete";
+import { createListWorkspacesTool } from "@/workspaces/tools/list";
+import { createSwitchWorkspaceTool } from "@/workspaces/tools/switch";
+import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
 
 /** Keeps a Turn's operation results in memory, for main's single run. */
 export function createToolState(): ToolState {
@@ -344,13 +345,15 @@ const STATIC_TOOL_BINDERS = {
     isPublic(run) ? undefined : createRunOperatorSqlTool(run.context.app),
   updateUserCustomization: (run) =>
     createUpdateUserCustomizationTool(run.context),
-  setConversationSubscription: (run) =>
-    createSetConversationSubscriptionTool(run.context),
+  joinConversation: (run) => createJoinConversationTool(run.context),
+  leaveConversation: (run) => createLeaveConversationTool(run.context),
   listSpaces: (run) => createListSpacesTool(run.context),
   moveConversationToSpace: (run) =>
     createMoveConversationToSpaceTool(run.context),
   setConversationSpaceRoot: (run) =>
     createSetConversationSpaceRootTool(run.context),
+  updateSpace: (run) =>
+    createAgentOperationTool(updateSpaceOperation, run.context),
   // The Turn keeps the tool listed, so its tool list stays the same, but only
   // a Conversation with a Slack channel or a Space can use it.
   setConfiguration: (run) =>
@@ -512,10 +515,14 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.userCustomization
       ? undefined
       : "Only a person's Turn can change user customization.",
-  setConversationSubscription: (turnTools) =>
-    turnTools.subscriptions
+  joinConversation: (turnTools) =>
+    turnTools.joinLeave
       ? undefined
-      : "Only a person's Turn can change subscriptions.",
+      : "Only a person's Turn can join a conversation.",
+  leaveConversation: (turnTools) =>
+    turnTools.joinLeave
+      ? undefined
+      : "Only a person's Turn can leave a conversation.",
   moveConversationToSpace: (turnTools) =>
     turnTools.settings
       ? undefined
@@ -524,6 +531,8 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.settings
       ? undefined
       : "Only a person's request makes or removes a Space.",
+  updateSpace: (turnTools) =>
+    turnTools.settings ? undefined : "Only a person's request changes a Space.",
   setConfiguration: (turnTools) =>
     turnTools.settings
       ? undefined
@@ -532,34 +541,6 @@ const TURN_TOOL_LIMITS: Partial<
   searchInboxItems: INBOX_LIMIT,
   updateInboxItem: INBOX_LIMIT,
 };
-
-function isAnswerToolSlot(name: StaticToolName): name is AnswerToolName {
-  return Object.hasOwn(ANSWER_TOOL_BINDERS, name);
-}
-
-/**
- * Main's answer tools that a Turn lists, in provider order, each disabled as
- * `createTools` disables it when the Turn's own tools do not allow it. For a
- * host that binds the answer tools without main's other tools.
- */
-export function createAnswerTools(
-  scope: ToolRegistryScope,
-  turnTools: TurnTools,
-): ToolRegistry {
-  const tools: ToolRegistry = {};
-  for (const slot of coreToolSlots(scope)) {
-    if (slot.kind !== "static" || !isAnswerToolSlot(slot.name)) continue;
-    tools[slot.name] = listedToolExposure(
-      scope.listedTools,
-      slot.name,
-      withDisabledReason(
-        ANSWER_TOOL_BINDERS[slot.name](scope.listedTools),
-        TURN_TOOL_LIMITS[slot.name]?.(turnTools),
-      ),
-    );
-  }
-  return tools;
-}
 
 function attachmentStore(run: ToolRun) {
   const storage = run.context.attachmentStorage;
@@ -648,7 +629,8 @@ const RUN_BUILT_TOOL_BUILDERS = {
       : undefined,
   localSendFiles: (run) => {
     const attachments = attachmentStore(run);
-    if (run.slack || !attachments) return undefined;
+    // A Turn that posts nothing to its Slack Location keeps its files.
+    if (run.slack?.post || !attachments) return undefined;
     return createSendFilesTool(
       run.context.app,
       run.state,
@@ -717,20 +699,23 @@ const RUN_BUILT_TOOL_BUILDERS = {
     const manager = configuredMcpToolManager(run);
     return manager ? createCallMcpToolTool(manager) : undefined;
   },
+  // The Slack write tools that post to the Turn's own place get only its
+  // post target, which a Turn that posts nothing to its Location lacks.
   slackCanvasCreate: (run) => {
-    if (!run.slack?.destinationChannelId) return undefined;
-    return resolveChannelCapabilities(run.slack.destinationChannelId)
-      .canCreateCanvas
-      ? createSlackCanvasCreateTool(run.context.app, run.slack, run.state)
+    const post = run.slack?.post;
+    if (!post) return undefined;
+    return resolveChannelCapabilities(post.destinationChannelId).canCreateCanvas
+      ? createSlackCanvasCreateTool(run.context.app, post, run.state)
       : undefined;
   },
   sendFiles: (run) => {
-    if (!run.slack) return undefined;
-    if (!resolveChannelCapabilities(run.slack.locationChannelId).canSendFiles)
+    const post = run.slack?.post;
+    if (!post) return undefined;
+    if (!resolveChannelCapabilities(post.locationChannelId).canSendFiles)
       return undefined;
     return createSlackSendFilesTool(
       run.context.app,
-      run.slack,
+      post,
       run.state,
       (input) => readSandboxFileUpload(run.context.workspace, input),
       run.context.conversationId,
@@ -738,14 +723,13 @@ const RUN_BUILT_TOOL_BUILDERS = {
     );
   },
   addReaction: (run) => {
-    if (!run.slack) return undefined;
-    if (
-      !resolveChannelCapabilities(run.slack.locationChannelId).canAddReactions
-    )
+    const post = run.slack?.post;
+    if (!post) return undefined;
+    if (!resolveChannelCapabilities(post.locationChannelId).canAddReactions)
       return undefined;
     return withDisabledReason(
-      createSlackMessageAddReactionTool(run.context.app, run.slack, run.state),
-      run.slack.messageTs
+      createSlackMessageAddReactionTool(run.context.app, post, run.state),
+      post.messageTs
         ? undefined
         : "It needs a Slack message in this Turn to react to.",
     );
@@ -787,8 +771,8 @@ export function createTools(
       ...(context.turnId ? { turnId: context.turnId } : undefined),
     },
     canSendFilesToActiveConversation: Boolean(
-      slack
-        ? resolveChannelCapabilities(slack.locationChannelId).canSendFiles
+      slack?.post
+        ? resolveChannelCapabilities(slack.post.locationChannelId).canSendFiles
         : context.attachmentStorage,
     ),
     automation: automationToolContext(context),

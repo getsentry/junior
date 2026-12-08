@@ -5,10 +5,7 @@
 // reads only what the end committed.
 import { and, asc, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import * as z from "zod";
-import type {
-  QueueConsumer,
-  QueueMessageMetadata,
-} from "@/core/queue-provider";
+import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import { reportTurnsEnded } from "@/core/turn/end-report";

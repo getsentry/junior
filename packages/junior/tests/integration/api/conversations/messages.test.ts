@@ -47,15 +47,11 @@ function apiFor(email: string): Hono<JuniorApiEnv> {
   return app;
 }
 
-/** Join a public root through its Subscribe route, as the dashboard does. */
+/** Join a public root, as the dashboard does. */
 async function join(email: string, conversationId: string) {
   return await apiFor(email).request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
-    {
-      body: JSON.stringify({ subscribed: true }),
-      headers: { "content-type": "application/json" },
-      method: "PATCH",
-    },
+    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+    { method: "PUT" },
   );
 }
 
@@ -90,7 +86,7 @@ describe("conversation messages API", () => {
     const pending = conversationPendingMessagesReportSchema.parse(
       await (
         await apiFor("newcomer@example.com").request(
-          `http://localhost/api/conversations/${encodeURIComponent(shared.conversationId)}/pending-messages`,
+          `http://localhost/api/conversations/${encodeURIComponent(shared.conversationId)}/queued-messages`,
         )
       ).json(),
     );
@@ -203,7 +199,7 @@ describe("conversation messages API", () => {
     const pending = conversationPendingMessagesReportSchema.parse(
       await (
         await api.request(
-          `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+          `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
         )
       ).json(),
     );

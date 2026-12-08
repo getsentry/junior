@@ -84,7 +84,7 @@ export type TurnBehavior = {
   tools: {
     agents: AgentTools;
     inbox: boolean;
-    subscriptions: boolean;
+    joinLeave: boolean;
     userCustomization: boolean;
     /**
      * The Turn changes settings for its person, such as the configuration of
@@ -103,6 +103,14 @@ export type TurnBehavior = {
      */
     reportBlocked: "none" | "parent" | "automation";
     noReply: boolean;
+    /**
+     * The Turn's Slack write tools post to its Location, such as files,
+     * reactions, and canvases. Only a root posts there. A child keeps its
+     * root's Location for the Slack read tools, but it does not run in that
+     * thread. Its files stay in its own Conversation, and its parent decides
+     * what to post.
+     */
+    postsToLocation: boolean;
     /**
      * When set, the Turn lists only these core tools. It gets no run-built,
      * plugin, or MCP tools, and no skills.
@@ -129,12 +137,13 @@ const ROOT: TurnBehavior = {
   tools: {
     agents: "children",
     inbox: true,
-    subscriptions: true,
+    joinLeave: true,
     userCustomization: true,
     settings: true,
     reply: false,
     reportBlocked: "none",
     noReply: true,
+    postsToLocation: true,
   },
 };
 
@@ -163,7 +172,11 @@ const PERSON_IN_THREAD: TurnBehavior = {
   sessionTasks: false,
   relatedConversations: false,
   slackFacts: false,
-  tools: { ...ROOT.tools, agents: "children_and_parent" },
+  tools: {
+    ...ROOT.tools,
+    agents: "children_and_parent",
+    postsToLocation: false,
+  },
 };
 
 // A child agent's Turn comes from its parent, its child agents, or its
@@ -184,12 +197,13 @@ const CHILD_AGENT_TURN: TurnBehavior = {
   tools: {
     agents: "children_and_parent",
     inbox: false,
-    subscriptions: false,
+    joinLeave: false,
     userCustomization: false,
     settings: false,
     reply: false,
     reportBlocked: "parent",
     noReply: false,
+    postsToLocation: false,
   },
 };
 
@@ -207,7 +221,7 @@ const AGENT_IN_THREAD: TurnBehavior = {
 const THREAD_TOOLS: TurnBehavior["tools"] = {
   ...AGENT_IN_THREAD.tools,
   inbox: PERSON_IN_THREAD.tools.inbox,
-  subscriptions: PERSON_IN_THREAD.tools.subscriptions,
+  joinLeave: PERSON_IN_THREAD.tools.joinLeave,
   userCustomization: PERSON_IN_THREAD.tools.userCustomization,
   settings: PERSON_IN_THREAD.tools.settings,
   noReply: PERSON_IN_THREAD.tools.noReply,
@@ -270,6 +284,7 @@ const LEAD_TOOLS = [
   "setConfiguration",
   "listSpaces",
   "moveConversationToSpace",
+  "updateSpace",
   "noReply",
 ] as const satisfies readonly StaticToolName[];
 
@@ -292,7 +307,7 @@ const LEAD: TurnBehavior = {
   conversationMetadata: false,
   tools: {
     ...ROOT.tools,
-    subscriptions: false,
+    joinLeave: false,
     only: LEAD_TOOLS,
     direct: LEAD_DIRECT_TOOLS,
   },
@@ -519,7 +534,7 @@ export function steeredInputNamesAuthor(source: string): boolean {
 /**
  * Return whether input from this Source shows the Conversation as `working`
  * as soon as it is accepted, before its Turn starts, as main's queued work
- * does (chat/conversations/sql/store.ts). Only a web message is checked.
+ * does (conversations/sql/store.ts). Only a web message is checked.
  */
 export function showsWorkingWhenAccepted(source: string): boolean {
   return source === "web";

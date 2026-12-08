@@ -234,3 +234,24 @@ export async function readConversationAuthors(
   }
   return { authors, participants: [...group.values()] };
 }
+
+/** Read the person of each Identity id, keyed by that id. */
+export async function readIdentityActors(
+  db: JuniorDatabase,
+  identityIds: readonly string[],
+): Promise<Map<string, ActorIdentity>> {
+  if (identityIds.length === 0) return new Map();
+  const rows = await db
+    .select(identityColumns)
+    .from(juniorIdentities)
+    .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
+    .leftJoin(userPhotos, userPhotoJoin)
+    .where(inArray(juniorIdentities.id, [...identityIds]));
+  const userAvatarUrls = userAvatarUrlsFromJoinedPhotos(rows);
+  const actors = new Map<string, ActorIdentity>();
+  for (const row of rows) {
+    const actor = participantIdentity(row, userAvatarUrls);
+    if (actor) actors.set(row.identityId, actor);
+  }
+  return actors;
+}

@@ -113,22 +113,20 @@ export function conversationIsMemberRoot(member: ConversationMember): SQL {
 }
 
 /**
- * True when the person has not unsubscribed from the conversation's root.
- * The active feed uses it, so a conversation that someone else carries on
- * leaves the feed of a person who left it. A feed row can be a Space
- * root's child, which has no subscription of its own, so it uses its root's.
+ * True when the person has not left the conversation's root. The active
+ * feed uses it, so a conversation that someone else carries on leaves the
+ * feed of a person who left it. A feed row can be a Space root's child,
+ * which is never joined or left itself, so it uses its root's.
  */
-export function conversationIsNotUnsubscribedRoot(
-  member: ConversationMember,
-): SQL {
+export function conversationRootIsNotLeft(member: ConversationMember): SQL {
   // An anti-join keeps the feed plan driven by the person's member roots, so
   // Postgres does not scan every root. The partial `unsubscribed` index
-  // holds only unsubscribed rows, so the anti-join stays cheap.
+  // holds only the rows that left, so the anti-join stays cheap.
   return not(
     exists(
       memberParticipantRow(
         member,
-        isNotNull(juniorConversationParticipants.unsubscribedAt),
+        isNotNull(juniorConversationParticipants.leftAt),
         eq(
           juniorConversationParticipants.rootConversationId,
           sql`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId})`,

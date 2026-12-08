@@ -78,7 +78,7 @@ async function webPost(fixture: Fixture, path: string, body: unknown) {
 }
 
 async function pendingReport(fixture: Fixture, path: string) {
-  const response = await fixture.webRequest(`${path}/pending-messages`, {
+  const response = await fixture.webRequest(`${path}/queued-messages`, {
     method: "GET",
   });
   return conversationPendingMessagesReportSchema.parse(await response.json());
@@ -379,7 +379,7 @@ describe.each(ENGINES)(
         const pending = await pendingReport(fixture, path);
         const cancelled = cancelConversationPendingMessagesResponseSchema.parse(
           await (
-            await fixture.webRequest(`${path}/pending-messages`, {
+            await fixture.webRequest(`${path}/queued-messages`, {
               method: "DELETE",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({ receivedBefore: pending.generatedAt }),
@@ -427,7 +427,7 @@ describe.each(ENGINES)(
           idempotencyKey: "new",
           message: "WEB-NEW",
         });
-        await fixture.webRequest(`${path}/pending-messages`, {
+        await fixture.webRequest(`${path}/queued-messages`, {
           method: "DELETE",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ inboundMessageIds: [later.messageId] }),

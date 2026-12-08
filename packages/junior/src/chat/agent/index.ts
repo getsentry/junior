@@ -29,7 +29,7 @@ import {
   type SetSpanAttributes,
 } from "@/chat/logging";
 import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
-import { readConversationSpace } from "@/chat/spaces/configuration";
+import { readConversationSpace } from "@/spaces/configuration";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { findSkillByName, parseSkillInvocations } from "@/chat/skills";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
@@ -113,7 +113,7 @@ import {
   hasAgentTurnUsage,
   type AgentTurnUsage,
   extractGenAiUsageSummary,
-} from "@/core/usage";
+} from "@/usage";
 import {
   AuthPausePersistenceError,
   AuthorizationFlowDisabledError,
@@ -188,7 +188,7 @@ import {
   recordToolBatch,
   toolBatchSpanAttributes,
 } from "@/chat/agent/tool-batch";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { loadModelSession } from "@/core/history/base";
 import { loadForkPromptLocation } from "@/conversations/fork-prompt";
 

@@ -5,9 +5,9 @@ import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { getSpaceRoot } from "@/chat/spaces/root";
-import { createSpace } from "@/chat/spaces/store";
-import { leaveConversation } from "@/conversations/subscription";
+import { getSpaceRoot } from "@/spaces/root";
+import { createSpace } from "@/spaces/store";
+import { leaveConversation } from "@/conversations/participation";
 import { juniorConversationParticipants, juniorIdentities } from "@/db/schema";
 import { getInboxItem, insertInboxItem, takeInboxItem } from "@/inbox/store";
 import { sendInboxItemMessages } from "@/inbox/messages";
@@ -139,7 +139,7 @@ describe("inbox item with no assignees", () => {
 });
 
 describe("inbox item in a private Conversation", () => {
-  it("cannot go to Everyone yet, and is only for the people who can see the Conversation", async () => {
+  it("is only for the people who can see its private Conversation", async () => {
     const fixture = await createConversationFixture(testApp());
     const privateId = "slack:CPRIV:1.000001";
     await testApp().stores.conversations.recordActivity({
@@ -172,10 +172,9 @@ describe("inbox item in a private Conversation", () => {
       },
       createSlackInboxItemToolServices(testApp(), () => fixture.queue),
     ) as any;
-    const ask = (assignees?: string[]) =>
+    const ask = () =>
       add.execute(
         add.prepareArguments({
-          ...(assignees ? { assignees } : undefined),
           questions: [
             {
               question: "Which day should the deploy roll out?",
@@ -189,15 +188,10 @@ describe("inbox item in a private Conversation", () => {
         }),
         {} as any,
       );
-    // The old visibility check stays for the release before this one, so a
-    // private item cannot name Everyone yet.
-    await expect(ask(["everyone"])).rejects.toThrow(
-      "cannot be assigned to Everyone",
-    );
     const added = await ask();
     expect(added.item).toMatchObject({ visibility: "private" });
 
-    // With no assignees named, the item goes to Ana, who asked.
+    // The item goes to Ana, who asked.
     const anas = await api(fixture, ana)("?for=viewer&sort=waiting");
     expect(anas.items).toMatchObject([{ id: added.item.id, canAct: true }]);
     expect(await api(fixture, ana)(`/${added.item.id}`)).toMatchObject({

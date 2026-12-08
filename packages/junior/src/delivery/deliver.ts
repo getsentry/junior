@@ -8,10 +8,10 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { logException } from "@/chat/logging";
 import { persistWithRetry } from "@/chat/services/persist-retry";
-import type { QueueConsumer } from "@/core/queue-provider";
+import type { QueueConsumer } from "@/queue/contract";
 import { findTurnSource } from "@/core/turn/inbox";
 import { wakeForInput } from "@/core/turn/schedule";
 import { replyText } from "@/core/turn/replies";
@@ -20,7 +20,7 @@ import {
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
 import {
-  compat__bindReplyThread,
+  compat__bindReplySlackThread,
   compat__failureNoticeText,
   compat__writeReplySettled,
   compat__writeTurnEnded,
@@ -607,7 +607,7 @@ async function sendNextRow(
     await persistWithRetry(() =>
       executor.transaction(async () => {
         if (result.providerConversationId) {
-          await compat__bindReplyThread(
+          await compat__bindReplySlackThread(
             { executor, state },
             {
               conversationId,

@@ -116,6 +116,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       );
       expect(disabledTools(result!)).toEqual([
         "moveConversationToSpace",
+        "updateSpace",
         "setConfiguration",
       ]);
     });

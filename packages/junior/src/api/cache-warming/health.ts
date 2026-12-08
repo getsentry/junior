@@ -3,7 +3,7 @@ import type { ListOrganizationEventsData } from "@sentry/api";
 import * as z from "zod";
 import { breakerStates, connectedState } from "@/chat/cache-warming/request";
 import type { BotConfig } from "@/chat/config";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { withLock } from "@/chat/state/locks";
 import {
   sentryTelemetry,

@@ -18,7 +18,7 @@ import { claimProviderConversation } from "@/conversations/sql/bindings";
 import { compat__recordCoreProgress } from "@/conversations/sql/compat__core-work";
 import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { createSqlStore } from "@/conversations/sql/store";
-import { startLocationThread } from "@/conversations/sql/location";
+import { startLocationSlackThread } from "@/conversations/sql/location";
 import {
   turnEndStatus,
   type ConversationStatusWrite,
@@ -27,7 +27,7 @@ import { turnTerminalKey } from "@/conversations/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import { asksPerson } from "@/chat/services/turn-result";
 import type { EngineContext } from "@/core/engine-context";
@@ -200,7 +200,7 @@ export async function compat__writeOpenTurnReplies(
  * elsewhere, such as an Automation creator's DM, so it starts its own
  * Conversation there.
  */
-export async function compat__bindReplyThread(
+export async function compat__bindReplySlackThread(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     conversationId: string;
@@ -229,7 +229,7 @@ export async function compat__bindReplyThread(
   };
   // A reply into a thread that another Conversation started leaves it there.
   if (await claimProviderConversation(executor, binding)) {
-    await startLocationThread(executor, binding);
+    await startLocationSlackThread(executor, binding);
   }
 }
 

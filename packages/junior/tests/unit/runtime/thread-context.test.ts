@@ -4,7 +4,7 @@ import {
   getMessageTs,
   getTeamId,
   stripLeadingBotMention,
-} from "@/chat/runtime/thread-context";
+} from "@/chat/runtime/slack-message";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { useAppContext } from "../../fixtures/app-context";
 

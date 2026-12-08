@@ -118,13 +118,10 @@ function sectionGroup(name: string): string {
   return "rules";
 }
 
-// Each `<skill>` entry of `<available-skills>`.
+// Each `- name: description` line of `<available-skills>`.
 function splitSkills(section: string): Array<{ name: string; text: string }> {
-  return [...section.matchAll(/^ {2}<skill>\n[\s\S]*?^ {2}<\/skill>$/gm)].map(
-    ([entry]) => ({
-      name: /<name>(.*)<\/name>/.exec(entry)?.[1] ?? "unknown",
-      text: entry,
-    }),
+  return [...section.matchAll(/^- ([a-z0-9-]+): .*$/gm)].map(
+    ([entry, name]) => ({ name: name!, text: entry }),
   );
 }
 

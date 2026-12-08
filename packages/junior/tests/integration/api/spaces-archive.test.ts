@@ -5,7 +5,7 @@ import {
   getConversationStoppedAtMs,
   resumeConversationTree,
 } from "@/conversations/stop-state";
-import { getSpaceRoot } from "@/chat/spaces/root";
+import { getSpaceRoot } from "@/spaces/root";
 import {
   apiFor,
   createSpace,

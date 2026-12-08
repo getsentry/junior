@@ -31,7 +31,7 @@ import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import type { MessageAgent, SpawnAgent } from "@/chat/agent/types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { Workspace } from "@/workspaces/types";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { WatchCreator } from "@/chat/events/watch-creator";

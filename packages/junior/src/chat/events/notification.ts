@@ -293,6 +293,7 @@ export function eventBatchMessageMeta(
   | "eventWatchId"
   | "events"
   | "reviewItemChanges"
+  | "senderIdentityId"
   | "trustedSummary"
 > {
   const reviewItemChanges = messages.flatMap((message) =>
@@ -319,6 +320,9 @@ export function eventBatchMessageMeta(
       : undefined),
     ...(metadata.event.subscriptionId
       ? { eventWatchId: metadata.event.subscriptionId }
+      : undefined),
+    ...(metadata.event.senderIdentityId
+      ? { senderIdentityId: metadata.event.senderIdentityId }
       : undefined),
     ...(metadata.event.trustedSummary
       ? { trustedSummary: metadata.event.trustedSummary }

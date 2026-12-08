@@ -1,11 +1,11 @@
-import type { Message, Thread } from "chat";
+import type { Message, Thread as SlackThread } from "chat";
 import { getSlackErrorObservabilityAttributes } from "@/chat/slack/errors";
 import { normalizeSlackEmojiName } from "@/chat/slack/emoji";
 import {
   addReactionToMessage,
   removeReactionFromMessage,
 } from "@/chat/slack/outbound";
-import { getChannelId, getMessageTs } from "@/chat/runtime/thread-context";
+import { getChannelId, getMessageTs } from "@/chat/runtime/slack-message";
 import type { TurnToolInvocation } from "@/chat/runtime/turn-input";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import { logException, logWarn } from "@/chat/logging";
@@ -77,7 +77,7 @@ export async function startProcessingReaction(
   app: Pick<AppContext, "config">,
   args: {
     message: Message;
-    thread: Thread;
+    slackThread: SlackThread;
     timeoutMs?: number;
   },
 ): Promise<ProcessingReaction> {
@@ -85,7 +85,7 @@ export async function startProcessingReaction(
     return noProcessingReaction;
   }
 
-  const channelId = getChannelId(args.thread, args.message);
+  const channelId = getChannelId(args.slackThread, args.message);
   const messageTs = getMessageTs(args.message);
   if (!channelId || !messageTs) {
     return noProcessingReaction;

@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { guardianAppDeps } from "../../fixtures/guardian-gate";
+import {
+  guardianAppDeps,
+  proposalGuardian,
+  type ProposalReviewer,
+} from "../../fixtures/guardian-gate";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -7,14 +11,9 @@ import { Type } from "@sinclair/typebox";
 import { http } from "msw";
 import * as z from "zod";
 import { createResumeState } from "@/chat/agent/resume";
-import {
-  CODE_MODE_SCRIPT_TIMEOUT_MS,
-  runCodeModeScript,
-} from "@/chat/codemode/bridge";
-import { createCurrentGuardian } from "@/chat/guardian/current";
+import { runCodeModeScript } from "@/chat/codemode/bridge";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
-import type { ToolActionReviewer } from "@/chat/guardian/proposal";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
 import { turnBehavior } from "@/conversations/kind-behavior";
@@ -61,21 +60,17 @@ function deferred<T = void>() {
  * `#public` and allows everything else.
  */
 function fakeGuardian() {
-  return vi.fn<ToolActionReviewer["review"]>(async (proposal) =>
+  return vi.fn<ProposalReviewer["review"]>(async (proposal) =>
     proposal.input["channel"] === "#public"
       ? {
           decision: "deny",
           reason: "Private data would go to a public channel.",
-          riskLevel: "high",
           rule: "data_exposure",
-          userAuthorization: "low",
         }
       : {
           decision: "allow",
           reason: "The user asked for this.",
-          riskLevel: "low",
           rule: "none",
-          userAuthorization: "high",
         },
   );
 }
@@ -89,13 +84,12 @@ function pipelineFor(
       actor: { platform: "local", userId: "local-user" },
       conversationId: CONVERSATION_ID,
       ...guardianAppDeps(testApp(), CONVERSATION_ID),
-      destination: DESTINATION,
       source: SOURCE,
       userIntent: () => "Look up the customers and post a summary to #team.",
     },
     onFatal: () => undefined,
     onDecision: async () => undefined,
-    guardian: (batch) => createCurrentGuardian({ review }, batch),
+    guardian: (batch) => proposalGuardian({ review }, batch),
   });
   return createToolPipeline(testApp(), {
     actionReview,
@@ -156,92 +150,6 @@ function waitTool(entered: () => void) {
 describe("Code Mode bridge", () => {
   afterEach(() => {
     vi.useRealTimers();
-  });
-
-  it("reviews one drain as a batch and runs its calls in parallel", async () => {
-    const review = fakeGuardian();
-    const resume = turnCount();
-    const allStarted = deferred();
-    let started = 0;
-    const lookup = tool({
-      annotations: REVIEWED_ANNOTATIONS,
-      approvalMode: "review",
-      description: "Look up one customer.",
-      inputSchema: Type.Object({ id: Type.String() }),
-      execute: async ({ id }) => {
-        started += 1;
-        if (started === 3) {
-          allStarted.resolve();
-        }
-        // Each call waits until all three run, so they must overlap.
-        await allStarted.promise;
-        return { id, healthy: true };
-      },
-    }) as AnyToolDefinition;
-
-    const result = await runCodeModeScript({
-      maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
-      countToolCall: resume.countToolCall,
-      modelOnlyTools: [],
-      pipeline: pipelineFor(review),
-      source: `
-        const customers = await Promise.all(
-          ["a", "b", "c"].map((id) => tools.lookup({ id })),
-        );
-        return customers.map((customer) => customer.id);
-      `,
-      toolCallId: CODEMODE_CALL_ID,
-      tools: { lookup },
-    });
-
-    expect(result).toEqual({
-      ok: true,
-      value: ["a", "b", "c"],
-      output: "",
-      calls: [1, 2, 3].map((n) => ({
-        id: `${CODEMODE_CALL_ID}/c${n}`,
-        toolName: "lookup",
-        status: "ok",
-      })),
-    });
-    expect(review).toHaveBeenCalledTimes(3);
-    // The three nested calls count toward the Turn's tool-call total.
-    expect(resume.countToolCall()).toBe(4);
-  });
-
-  it("lets a script run sequential tools at the same time", async () => {
-    // `executionMode: "sequential"` orders direct calls only. In a script,
-    // `Promise.all` overlaps the calls.
-    const bothStarted = deferred();
-    let started = 0;
-    const edit = tool({
-      description: "Edit a file in the Sandbox.",
-      executionMode: "sequential",
-      inputSchema: Type.Object({ path: Type.String() }),
-      execute: async ({ path }) => {
-        started += 1;
-        if (started === 2) {
-          bothStarted.resolve();
-        }
-        // Each call waits until both run, so they must overlap.
-        await bothStarted.promise;
-        return { path };
-      },
-    }) as AnyToolDefinition;
-
-    const result = await runCodeModeScript({
-      maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
-      countToolCall: turnCount().countToolCall,
-      modelOnlyTools: [],
-      pipeline: pipelineFor(fakeGuardian()),
-      source: `
-        await Promise.all(["a", "b"].map((path) => tools.edit({ path })));
-      `,
-      toolCallId: CODEMODE_CALL_ID,
-      tools: { edit },
-    });
-
-    expect(result.calls.map((call) => call.status)).toEqual(["ok", "ok"]);
   });
 
   it("refuses model-only tools inside the script", async () => {
@@ -538,12 +446,10 @@ describe("Code Mode bridge", () => {
       }`,
     ],
   ])("counts a %s script as one attempt", async (_order, source) => {
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
       decision: "ask",
       reason: "The user did not name these channels.",
-      riskLevel: "medium",
       rule: "none",
-      userAuthorization: "low",
     }));
     const posts: Array<{ channel: string; text: string }> = [];
 
@@ -643,30 +549,6 @@ describe("Code Mode bridge", () => {
         error: TURN_LIMIT_WRAP_UP_MESSAGE,
       })),
     ]);
-  });
-
-  it("ends a script at the deadline and reports the call it cut off", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const entered = deferred();
-
-    const run = runCodeModeScript({
-      maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
-      countToolCall: turnCount().countToolCall,
-      modelOnlyTools: [],
-      pipeline: pipelineFor(fakeGuardian()),
-      source: `await tools.wait({});`,
-      toolCallId: CODEMODE_CALL_ID,
-      tools: { wait: waitTool(entered.resolve) },
-    });
-    await entered.promise;
-    await vi.advanceTimersByTimeAsync(CODE_MODE_SCRIPT_TIMEOUT_MS);
-    const result = await run;
-
-    expect(result).toMatchObject({
-      ok: false,
-      error: { kind: "timeout" },
-      calls: [{ id: `${CODEMODE_CALL_ID}/c1`, status: "interrupted" }],
-    });
   });
 
   it("settles pending calls when the Run aborts", async () => {

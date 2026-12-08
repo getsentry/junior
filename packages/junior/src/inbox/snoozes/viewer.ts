@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { ObjectLinkApp } from "@/api/objects/link-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   canActOnInboxItem,

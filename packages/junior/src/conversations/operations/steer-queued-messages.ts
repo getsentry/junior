@@ -23,6 +23,6 @@ export const steerQueuedMessagesOperation = defineOperation({
     ),
   api: {
     method: "POST",
-    path: "/api/conversations/:conversationId/pending-messages/steer",
+    path: "/api/conversations/:conversationId/queued-messages/steer",
   },
 });

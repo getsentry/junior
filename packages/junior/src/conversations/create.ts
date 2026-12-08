@@ -32,7 +32,7 @@ import {
   canAddConversationMessages,
   readConversationAccessFromSql,
 } from "./access";
-import { getSpaceRoot } from "@/chat/spaces/root";
+import { getSpaceRoot } from "@/spaces/root";
 import { requireSpaceForWork } from "./space";
 
 /** Check uploads before accepting work. A bad upload is a request error. */
@@ -104,7 +104,7 @@ function actorFromViewer(viewer: User): WebActor {
 }
 
 /** Services that accept web input into the conversation work queue. */
-export interface WebInputServices {
+interface WebInputServices {
   attachmentStorage: AttachmentStorage;
   queue: ConversationWorkQueue;
 }

@@ -3,7 +3,7 @@ import * as z from "zod";
 import { readConversationFeed } from "@/conversations/list";
 import { conversationFeedQuerySchema } from "@/conversations/schema/feed";
 import { conversationKindSchema } from "@/conversations/schema/kind";
-import { spaceRefSchema } from "@/api/schema/space";
+import { spaceRefSchema } from "@/spaces/schema/space";
 import { mcpConversation, mcpConversationSchema } from "../conversation";
 import { mcpToolResult, type McpToolContext } from "../tool-context";
 

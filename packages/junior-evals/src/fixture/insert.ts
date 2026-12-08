@@ -33,7 +33,7 @@ import {
   SCHEDULED_AUTOMATION_SYSTEM_ACTOR,
   type ScheduledAutomation,
 } from "@/automations/schedules/types";
-import { createWorkspace, deleteWorkspace } from "@/chat/workspaces/store";
+import { createWorkspace, deleteWorkspace } from "@/workspaces/store";
 import { juniorAutomationRuns } from "@/db/schema";
 import { fixtureId } from "./ids";
 import type { InboxItem, SlackAuthor } from "./inputs";

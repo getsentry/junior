@@ -24,7 +24,7 @@ import type {
   ConversationUsage,
 } from "./schema/conversation";
 import type { ConversationReportStatus } from "./schema/status";
-import type { SpaceRef } from "@/chat/spaces/conversations";
+import type { SpaceRef } from "@/spaces/conversations";
 import type { ConversationAccess } from "./access";
 const PRIVATE_CONVERSATION_LABEL = "Private Conversation";
 
@@ -140,7 +140,7 @@ function titleFromConversation(args: {
   const slackThread = parseSlackThreadId(args.conversation.conversationId);
   const effectiveChannelName = args.conversation.channelName;
   const slackConversation = resolveSlackConversationContextFromThreadId({
-    threadId: args.conversation.conversationId,
+    slackThreadId: args.conversation.conversationId,
     channelName: effectiveChannelName,
     ...(args.visibility ? { visibility: args.visibility } : undefined),
   });
@@ -179,7 +179,7 @@ function channelNameFromConversation(
     return undefined;
   }
   const slackConversation = resolveSlackConversationContextFromThreadId({
-    threadId: conversation.conversationId,
+    slackThreadId: conversation.conversationId,
     channelName: effectiveChannelName,
     ...(visibility ? { visibility } : undefined),
   });

@@ -1,8 +1,20 @@
 // The tools of the mock MCP server at `/api/mcp`. Each tool reads or writes
 // the mock dashboard API in-process and maps its JSON to the result of the
-// real tool in `packages/junior/src/api/mcp/tools`.
+// real tool in `packages/junior/src/api/mcp/tools` or the operation in
+// `packages/junior/src/<feature>/operations`.
 import { randomUUID } from "node:crypto";
 import { isEventMessage } from "../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/api/schema.js";
+import {
+  conversationId,
+  conversationTitle,
+  cursorParam,
+  DESTRUCTIVE,
+  idempotencyKey,
+  MANAGE,
+  messageText,
+  READ_ONLY,
+  SEND,
+} from "./mock-mcp-inputs.mjs";
 
 /** Every MCP scope, in canonical order. */
 export const MCP_SCOPES = [
@@ -38,52 +50,6 @@ const REPLY_NOTICE = {
 
 /** A tool error that the client model can read, like `mcpToolError`. */
 class ToolError extends Error {}
-
-const READ_ONLY = {
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
-  readOnlyHint: true,
-};
-const MANAGE = { ...READ_ONLY, readOnlyHint: false };
-const DESTRUCTIVE = { ...MANAGE, destructiveHint: true };
-const SEND = {
-  destructiveHint: false,
-  idempotentHint: false,
-  openWorldHint: true,
-  readOnlyHint: false,
-};
-
-const conversationId = {
-  type: "string",
-  min: 1,
-  description:
-    "Conversation id from searchConversations or createConversation.",
-};
-const messageText = {
-  type: "string",
-  trim: true,
-  min: 1,
-  max: 32_000,
-  description: "Message text.",
-};
-const conversationTitle = { type: "string", trim: true, min: 1, max: 200 };
-const idempotencyKey = {
-  type: "string",
-  trim: true,
-  min: 1,
-  max: 200,
-  optional: true,
-  description:
-    "Reuse the same key to retry without sending the message twice. Omit it to send a new message.",
-};
-const cursorParam = (description) => ({
-  type: "string",
-  min: 1,
-  max: 1_000,
-  optional: true,
-  description,
-});
 
 /**
  * Build the mock MCP tools over the mock dashboard `app`. Tool state that
@@ -246,7 +212,7 @@ export function createMockMcpTools({ app, origin }) {
   async function readPendingWork(id) {
     const result = await api(
       "GET",
-      `/conversations/${enc(id)}/pending-messages`,
+      `/conversations/${enc(id)}/queued-messages`,
     );
     if (!result.ok) throw apiFailure(result);
     const report = result.json;
@@ -625,23 +591,35 @@ export function createMockMcpTools({ app, origin }) {
       },
     },
     {
-      name: "setConversationSubscription",
+      name: "joinConversation",
       scope: "conversations:manage",
-      title: "Set conversation subscription",
+      title: "Join conversation",
       description:
-        "Subscribe to one of your conversations, or unsubscribe from it. Unsubscribe removes it only from your feed and clears your pin. When nobody else is subscribed, it archives the conversation for everyone. Your next mention of the bot in it subscribes you again.",
+        "Join a public conversation, or join again one that you left. It puts the conversation in your feed, and you can send messages to it. Only an invite adds you back to a private conversation that you left. Your next mention of the bot in a conversation also joins you.",
       annotations: MANAGE,
-      input: {
-        conversationId,
-        subscribed: { type: "boolean", description: "False unsubscribes you." },
-      },
-      async run({ conversationId: id, subscribed }) {
+      input: { conversationId },
+      async run({ conversationId: id }) {
         const result = await apiJson(
-          "PATCH",
-          `/conversations/${enc(id)}/subscription`,
-          { subscribed },
+          "PUT",
+          `/conversations/${enc(id)}/participants/me`,
         );
-        return { archivedAt: result.archivedAt, subscribed: result.subscribed };
+        return { archivedAt: result.archivedAt };
+      },
+    },
+    {
+      name: "leaveConversation",
+      scope: "conversations:manage",
+      title: "Leave conversation",
+      description:
+        "Leave one of your conversations. It leaves your feed and clears your pin. In a private conversation you also lose access, and only another participant can invite you back. A public one stays readable, and you can join it again. When nobody else is still in it, it archives the conversation for everyone.",
+      annotations: DESTRUCTIVE,
+      input: { conversationId },
+      async run({ conversationId: id }) {
+        const result = await apiJson(
+          "DELETE",
+          `/conversations/${enc(id)}/participants/me`,
+        );
+        return { archivedAt: result.archivedAt };
       },
     },
     {

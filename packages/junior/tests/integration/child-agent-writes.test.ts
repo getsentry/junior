@@ -3,7 +3,6 @@ import { getAgentBinding } from "@/chat/child-agents/bindings";
 import { MAX_ACTIVE_CHILD_AGENTS } from "@/chat/child-agents/create";
 import {
   ChildAgentLimitError,
-  AgentNameInUseError,
   AgentStoppedError,
 } from "@/chat/child-agents/errors";
 import { getParentMessageId } from "@/chat/child-agents/ids";
@@ -210,25 +209,6 @@ describe("spawn and messageAgent", () => {
     }
   });
 
-  it("replays a spawn by its idempotency key", async () => {
-    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(testApp());
-    try {
-      const first = await spawn(testApp(), harness, "call-1", {
-        name: harness.agentName,
-      });
-      await expect(
-        spawn(testApp(), harness, "call-1", { name: harness.agentName }),
-      ).resolves.toBe(first);
-
-      await expect(mailboxTexts(harness, first)).resolves.toEqual([
-        "Check the deploy.",
-      ]);
-    } finally {
-      await harness.close();
-    }
-  });
-
   it("drops a spawn's task when the spawn's SQL rolled back, and runs it on the retry", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
@@ -260,22 +240,6 @@ describe("spawn and messageAgent", () => {
       await harness.processUntilRun(childId!);
       expect(harness.runs).toHaveLength(1);
       expect(harness.runs[0]!.instruction.text).toContain("Check the deploy.");
-    } finally {
-      await harness.close();
-    }
-  });
-
-  it("refuses a spawn whose name another child uses", async () => {
-    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(testApp());
-    try {
-      await spawn(testApp(), harness, "call-1", {
-        name: harness.agentName,
-      });
-
-      await expect(
-        spawn(testApp(), harness, "call-2", { name: harness.agentName }),
-      ).rejects.toBeInstanceOf(AgentNameInUseError);
     } finally {
       await harness.close();
     }

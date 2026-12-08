@@ -1,7 +1,7 @@
 import { listConversationSidebarAnnotations } from "@/chat/plugins/conversation-sidebar";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Conversation } from "@/conversations/store";
-import type { SpaceRef } from "@/chat/spaces/conversations";
+import type { SpaceRef } from "@/spaces/conversations";
 import type { AppContext } from "@/app/context-types";
 import { startSpan } from "@/chat/sentry";
 import { buildSentryConversationUrl } from "@/chat/sentry-links";
@@ -405,9 +405,9 @@ async function readConversationDetailFromSql(
     // is not a Participant of a public root can Join it.
     ...(isRoot &&
     (report.isParticipant
-      ? state.subscribed !== undefined
+      ? state.joined !== undefined
       : access?.visibility === "public")
-      ? { subscribed: report.isParticipant && state.subscribed === true }
+      ? { joined: report.isParticipant && state.joined === true }
       : undefined),
     ...(canContinueInSlack(record.conversation, access)
       ? { canContinueInSlack: true as const }

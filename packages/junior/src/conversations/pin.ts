@@ -89,8 +89,8 @@ async function setPin(
   conversationId: string,
   pinned: boolean,
 ): Promise<PinConversationResponse> {
-  // The lock orders a pin with a last-subscriber unsubscribe, so the pin
-  // sees and restores that archive (contract: `subscription.ts`).
+  // The lock orders a pin with the last Participant's Leave, so the pin
+  // sees and restores that archive (contract: `participation.ts`).
   const [conversation] = await db
     .select({
       archivedAt: juniorConversations.archivedAt,
@@ -147,8 +147,8 @@ async function setPin(
         juniorConversationParticipants.rootConversationId,
       ],
       // A new pin has no place yet, so it sorts first in Pinned. A pin also
-      // subscribes the viewer again, because Pinned is part of the feed.
-      set: { pinnedAt, pinPosition: null, unsubscribedAt: null },
+      // joins the viewer again, because Pinned is part of the feed.
+      set: { pinnedAt, pinPosition: null, leftAt: null },
     });
   return { pinnedAt: pinnedAt.toISOString() };
 }

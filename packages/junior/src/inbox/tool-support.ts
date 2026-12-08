@@ -13,6 +13,7 @@ import {
   USER_INPUT_LIMITS,
   type UserInputField,
 } from "@/inbox/user-input-request";
+import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { parseToolInput } from "@/chat/tool-support/zod-tool";
 import {
   getInboxItem,
@@ -29,15 +30,6 @@ export const INBOX_TOOL_SOURCE = {
   id: "inbox",
   description: "Update and search Inbox items: work that needs a person.",
 } as const;
-
-/** Who can act on an Inbox item. */
-export const assigneesSchema = z
-  .array(z.string().trim().min(1).max(320))
-  .min(1)
-  .max(20)
-  .describe(
-    "Who can act on the item. Each entry is `everyone`, an email, or a mention such as `<@U123>`. Everyone means any person who can see the item.",
-  );
 
 /** Conversations that an Inbox item links to. */
 export const conversationIdsSchema = z
@@ -92,9 +84,11 @@ export async function readableItem(
 }
 
 /** Render one Inbox item for a tool result. */
-export function itemResult(item: InboxItem) {
+export function itemResult(app: Pick<AppContext, "config">, item: InboxItem) {
+  const url = getDashboardInboxItemLink(app, item.id);
   return {
     id: item.id,
+    ...(url ? { url } : undefined),
     kind: item.kind,
     status: item.status,
     title: inboxItemHeadline(item),

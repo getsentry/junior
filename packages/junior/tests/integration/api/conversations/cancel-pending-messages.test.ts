@@ -107,7 +107,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
       {
         body: JSON.stringify({}),
         headers: { "content-type": "application/json" },
@@ -125,7 +125,7 @@ describe("conversation cancel pending messages API", () => {
     );
 
     const pending = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
     );
     expect(pending.status).toBe(200);
     const report = conversationPendingMessagesReportSchema.parse(
@@ -177,7 +177,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
       {
         body: JSON.stringify({
           inboundMessageIds: [created.messageId, later.messageId],
@@ -230,7 +230,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
       {
         body: JSON.stringify({}),
         headers: { "content-type": "application/json" },
@@ -290,7 +290,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
       {
         body: JSON.stringify({}),
         headers: { "content-type": "application/json" },
@@ -326,7 +326,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      "http://localhost/api/conversations/missing/pending-messages",
+      "http://localhost/api/conversations/missing/queued-messages",
       {
         body: JSON.stringify({}),
         headers: { "content-type": "application/json" },

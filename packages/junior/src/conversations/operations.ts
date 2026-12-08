@@ -10,6 +10,7 @@ import { createConversationOperation } from "./operations/create-conversation";
 import { forkConversationOperation } from "./operations/fork-conversation";
 import { getConversationOutlineOperation } from "./operations/get-conversation-outline";
 import { inviteToConversationOperation } from "./operations/invite-to-conversation";
+import { joinConversationOperation } from "./operations/join-conversation";
 import { leaveConversationOperation } from "./operations/leave-conversation";
 import { listConversationAgentsOperation } from "./operations/list-conversation-agents";
 import { listConversationQuestionsOperation } from "./operations/list-conversation-questions";
@@ -20,7 +21,6 @@ import { pinConversationOperation } from "./operations/pin-conversation";
 import { reorderPinnedConversationsOperation } from "./operations/reorder-pinned-conversations";
 import { sendConversationMessageOperation } from "./operations/send-conversation-message";
 import { setConversationAutoArchiveOperation } from "./operations/set-conversation-auto-archive";
-import { setConversationSubscriptionOperation } from "./operations/set-conversation-subscription";
 import { steerQueuedMessagesOperation } from "./operations/steer-queued-messages";
 import { stopConversationOperation } from "./operations/stop-conversation";
 import { updateConversationOperation } from "./operations/update-conversation";
@@ -36,6 +36,7 @@ export const conversationOperations: readonly SignedInOperation[] = [
   forkConversationOperation,
   getConversationOutlineOperation,
   inviteToConversationOperation,
+  joinConversationOperation,
   listConversationAgentsOperation,
   listConversationQuestionsOperation,
   listConversationWatchesOperation,
@@ -48,7 +49,6 @@ export const conversationOperations: readonly SignedInOperation[] = [
   markConversationReadOperation,
   pinConversationOperation,
   setConversationAutoArchiveOperation,
-  setConversationSubscriptionOperation,
   stopConversationOperation,
   updateConversationOperation,
 ];

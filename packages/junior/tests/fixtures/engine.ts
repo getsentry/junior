@@ -8,20 +8,15 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
-import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { onTestFinished, vi } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
-import {
-  createJuniorApi,
-  type ConversationWorkQueue,
-  type JuniorApiVariables,
-} from "@/api";
+import type { ConversationWorkQueue } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { attachmentUploadSchema } from "@/conversations/schema/attachment-upload";
 import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
-import { spaceSchema } from "@/api/schema/space";
+import { spaceSchema } from "@/spaces/schema/space";
 import type { RuntimeLimits } from "@/chat/config";
 import { readConversationMetadata } from "@/conversations/metadata/store";
 import {
@@ -53,6 +48,7 @@ import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
+import { createDashboardRequest } from "./engine-dashboard-api";
 import { createEngineHolds } from "./engine-holds";
 import { createLostWorkers, type FixtureWorker } from "./engine-lost-workers";
 import { createSlackButtons } from "./engine-slack-buttons";
@@ -84,7 +80,6 @@ const pushSchema = z.object({
 export type Engine = "main" | "core";
 
 const ADMIN_EMAIL = "admin@example.com";
-const FIXTURE_VIEWER_HEADER = "x-fixture-viewer";
 
 /** The engines that each parity test runs on. */
 export const ENGINES: Engine[] = ["main", "core"];
@@ -469,43 +464,11 @@ export async function createEngineFixture({
     }
   };
 
-  // The dashboard package mounts this API and signs people in, and junior's
-  // tests can't import it. Its sign-in is the one part the fixture skips: each
-  // request names its viewer's email in a header that only this mount reads.
-  const dashboardApi = new Hono<{ Variables: JuniorApiVariables }>();
-  dashboardApi.use("*", async (context, next) => {
-    const email = context.req.header(FIXTURE_VIEWER_HEADER) ?? "";
-    const viewer = await resolveViewerUser(deployed.context, email);
-    if (!viewer) throw new Error(`Expected a viewer for ${email}`);
-    context.set("viewer", viewer);
-    await next();
+  const dashboardRequest = createDashboardRequest({
+    app: deployed.context,
+    conversationWorkQueue: appWorkQueue,
+    waitUntil: (task) => track(typeof task === "function" ? task() : task),
   });
-  dashboardApi.route(
-    "/",
-    createJuniorApi({
-      app: deployed.context,
-      conversationWorkQueue: appWorkQueue,
-      waitUntil: (task) => track(typeof task === "function" ? task() : task),
-    }),
-  );
-  const dashboardRequest = async (
-    viewerEmail: string,
-    url: string | URL,
-    init?: RequestInit,
-  ) => {
-    const headers = new Headers(init?.headers);
-    headers.set(FIXTURE_VIEWER_HEADER, viewerEmail);
-    const response = await dashboardApi.request(
-      new URL(url, "http://fixture.localhost"),
-      { ...init, headers },
-    );
-    if (!response.ok) {
-      throw new Error(
-        `${url} returned ${response.status}: ${await response.text()}`,
-      );
-    }
-    return response;
-  };
   const webRequest = async (
     path: string,
     init: RequestInit,
@@ -715,7 +678,7 @@ export async function createEngineFixture({
         const upload = attachmentUploadSchema.parse(
           await (
             await postJson(
-              "/api/conversations/attachment-uploads",
+              "/api/attachment-uploads",
               {
                 bytes: bytes.byteLength,
                 contentType: file.contentType,
@@ -770,12 +733,8 @@ export async function createEngineFixture({
     /** The web viewer joins a public root Conversation, as Join does. */
     webJoin: async (conversationId: string, viewerEmail?: string) => {
       await webRequest(
-        `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
-        {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ subscribed: true }),
-        },
+        `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+        { method: "PUT" },
         viewerEmail,
       );
     },

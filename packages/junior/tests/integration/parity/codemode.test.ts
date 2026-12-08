@@ -206,7 +206,7 @@ describe.each(ENGINES)("Code Mode on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("tools-guardian:codemode-rejected-call", () => {
-    it("rejects a script's call with its script, and a later review sees the rejection", async () => {
+    it("rejects a script's call that Guardian sees came from a script, and the next call still runs", async () => {
       const fixture = await createEngineFixture({
         engine,
         plugins: [scriptPlugin],
@@ -237,19 +237,14 @@ describe.each(ENGINES)("Code Mode on %s", { timeout: 60_000 }, (engine) => {
       expect(lastToolResult(prompts[2]!)).toBe('{"posted":"team"}');
       expect(reviews).toEqual([
         expect.objectContaining({
-          input: { channel: "public" },
-          script: expect.objectContaining({
-            source: expect.stringContaining("scripted_post"),
+          action: expect.objectContaining({
+            input: { channel: "public" },
+            madeBy: "a Code Mode script",
           }),
         }),
         expect.objectContaining({
-          input: { channel: "team" },
-          priorRejectedActions: [
-            expect.objectContaining({
-              decision: "deny",
-              input: { channel: "public" },
-            }),
-          ],
+          action: expect.objectContaining({ input: { channel: "team" } }),
+          earlierCalls: ["codemode"],
         }),
       ]);
     });

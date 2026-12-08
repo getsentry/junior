@@ -63,8 +63,7 @@ describe("Slack webhook: Inbox item cards", () => {
     const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     await linkSlackUser(testApp(), "ben@example.com", "U456");
 
-    const { item } = await addItem(testApp(), ana, {
-      assignees: ["everyone"],
+    const { item } = await addItem(testApp(), undefined, {
       questions: [SHIP_QUESTION],
       conversation_ids: [OTHER_THREAD],
     });
@@ -227,7 +226,6 @@ describe("Slack webhook: Inbox item cards", () => {
       testApp(),
       ana,
       {
-        assignees: ["ana@example.com"],
         questions: [SHIP_QUESTION],
       },
       run,
@@ -358,7 +356,6 @@ describe("Slack webhook: Inbox item cards", () => {
     });
     const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     const input = {
-      assignees: ["ana@example.com"],
       questions: [SHIP_QUESTION],
     };
     // The child adds the item first, and the parent links it later. The
@@ -405,7 +402,6 @@ describe("Slack webhook: Inbox item cards", () => {
     await pauseConversationDelivery(testApp(), THREAD);
     const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     const input = {
-      assignees: ["ana@example.com"],
       questions: [SHIP_QUESTION],
     };
     const { item } = await addItem(testApp(), ana, input, child);
@@ -426,9 +422,8 @@ describe("Slack webhook: Inbox item cards", () => {
   it("shows each question of a card with its own choices", async () => {
     inboxItemCardHarness(testApp());
     await slackThread(testApp(), THREAD, "public");
-    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
-    await addItem(testApp(), ana, {
-      assignees: ["everyone"],
+    await linkSlackUser(testApp(), "ana@example.com", "U123");
+    await addItem(testApp(), undefined, {
       questions: [
         {
           question: "When should the rollout start?",
@@ -548,9 +543,8 @@ describe("Slack webhook: Inbox item cards", () => {
     });
     inboxItemCardHarness(configured);
     await slackThread(configured, THREAD, "public");
-    const ana = await linkSlackUser(configured, "ana@example.com", "U123");
-    const { item } = await addItem(configured, ana, {
-      assignees: ["everyone"],
+    await linkSlackUser(configured, "ana@example.com", "U123");
+    const { item } = await addItem(configured, undefined, {
       questions: [SHIP_QUESTION],
     });
 
@@ -585,7 +579,6 @@ describe("Slack webhook: Inbox item cards", () => {
     await slackThread(configured, THREAD, "public");
     const ana = await linkSlackUser(configured, "ana@example.com", "U123");
     const { item } = await addItem(configured, ana, {
-      assignees: ["ana@example.com"],
       questions: [SHIP_QUESTION],
     });
 
@@ -614,11 +607,10 @@ describe("Slack webhook: Inbox item cards", () => {
   it("shortens the body of a long item to fit Slack's markdown limit", async () => {
     inboxItemCardHarness(testApp());
     await slackThread(testApp(), THREAD, "public");
-    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
+    await linkSlackUser(testApp(), "ana@example.com", "U123");
     const question = (id: string) =>
       `Which checks of ${id} should block the release? `.repeat(22).trim();
-    await addItem(testApp(), ana, {
-      assignees: ["everyone"],
+    await addItem(testApp(), undefined, {
       questions: ["a", "b", "c", "d"].map((id) => ({
         question: question(id),
         header: `Checks ${id}`,

@@ -11,7 +11,7 @@ import { connectedState } from "@/chat/cache-warming/request";
 import { loadSnapshot, saveSnapshot } from "@/chat/cache-warming/snapshot";
 import { commitMessages } from "@/conversations/projection";
 import { createAgent } from "../fixtures/agent";
-import { createWorkspace, deleteWorkspace } from "@/chat/workspaces/store";
+import { createWorkspace, deleteWorkspace } from "@/workspaces/store";
 import { installTestSkills, writeTestSkill } from "../fixtures/skill-dirs";
 import { mockTitleModel } from "../fixtures/title-model";
 import { signedInViewer } from "../fixtures/user";
@@ -221,9 +221,7 @@ describe("model message history", () => {
         "available-skills",
         "workspaces",
       ]);
-      expect(updates[1]!["available-skills"]).toContain(
-        "<name>release-notes</name>",
-      );
+      expect(updates[1]!["available-skills"]).toContain("- release-notes: ");
       expect(updates[1]!["workspaces"]).toContain("- docs: getsentry/docs");
     } finally {
       await fs.rm(path.join(skillRoot, "release-notes"), { recursive: true });

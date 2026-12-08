@@ -17,6 +17,7 @@ import { deleteAutomationOperation } from "@/automations/operations/delete-autom
 import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { updateSpaceOperation } from "@/spaces/operations/update-space";
 import { agentOperationToolDefinition } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context-types";
 import { searchInboxItemsToolDefinition } from "@/inbox/tools/search";
@@ -51,7 +52,8 @@ import {
   type StaticZodToolDefinition,
   zodTool,
 } from "@/chat/tool-support/zod-tool";
-import { setConversationSubscriptionToolDefinition } from "@/chat/tools/conversation-subscription";
+import { joinConversationToolDefinition } from "@/chat/tools/join-conversation";
+import { leaveConversationToolDefinition } from "@/chat/tools/leave-conversation";
 import { listSpacesToolDefinition } from "@/chat/tools/list-spaces";
 import { moveConversationToSpaceToolDefinition } from "@/chat/tools/move-conversation-to-space";
 import { setConversationSpaceRootToolDefinition } from "@/chat/tools/set-conversation-space-root";
@@ -89,12 +91,12 @@ import { watchTimerToolDefinition } from "@/chat/tools/watch-timer";
 import { webFetchToolDefinition } from "@/chat/tools/web/fetch-tool";
 import { webSearchToolDefinition } from "@/chat/tools/web/search";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
-import { workspaceProviderNames } from "@/chat/workspaces/tool-support";
-import { createWorkspaceToolDefinition } from "@/chat/workspaces/tools/create";
-import { deleteWorkspaceToolDefinition } from "@/chat/workspaces/tools/delete";
-import { listWorkspacesToolDefinition } from "@/chat/workspaces/tools/list";
-import { switchWorkspaceToolDefinition } from "@/chat/workspaces/tools/switch";
-import { updateWorkspaceToolDefinition } from "@/chat/workspaces/tools/update";
+import { workspaceProviderNames } from "@/workspaces/tool-support";
+import { createWorkspaceToolDefinition } from "@/workspaces/tools/create";
+import { deleteWorkspaceToolDefinition } from "@/workspaces/tools/delete";
+import { listWorkspacesToolDefinition } from "@/workspaces/tools/list";
+import { switchWorkspaceToolDefinition } from "@/workspaces/tools/switch";
+import { updateWorkspaceToolDefinition } from "@/workspaces/tools/update";
 
 /** The platform and Prompt mode that a definitions snapshot is for. */
 export interface ToolDefinitionsKey {
@@ -217,9 +219,13 @@ const CORE_TOOLS = {
       listedTools.userCustomization,
     definition: () => updateUserCustomizationToolDefinition,
   },
-  setConversationSubscription: {
-    when: ({ listedTools }) => listedTools.subscriptions,
-    definition: () => setConversationSubscriptionToolDefinition,
+  joinConversation: {
+    when: ({ listedTools }) => listedTools.joinLeave,
+    definition: () => joinConversationToolDefinition,
+  },
+  leaveConversation: {
+    when: ({ listedTools }) => listedTools.joinLeave,
+    definition: () => leaveConversationToolDefinition,
   },
   listSpaces: always(listSpacesToolDefinition),
   moveConversationToSpace: {
@@ -229,6 +235,10 @@ const CORE_TOOLS = {
   setConversationSpaceRoot: {
     when: ({ listedTools }) => listedTools.settings,
     definition: () => setConversationSpaceRootToolDefinition,
+  },
+  updateSpace: {
+    when: ({ listedTools }) => listedTools.settings,
+    definition: () => agentOperationToolDefinition(updateSpaceOperation),
   },
   setConfiguration: {
     when: ({ listedTools }) => listedTools.settings,

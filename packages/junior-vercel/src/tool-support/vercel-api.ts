@@ -33,6 +33,7 @@ export const aliasNameSchema = z
 const deploymentSchema = z.object({
   id: nonEmptyText,
   url: nonEmptyText,
+  inspectorUrl: nonEmptyText.nullable().optional(),
   readyState: nonEmptyText,
   target: z.string().nullable().optional(),
   projectId: nonEmptyText.optional(),
@@ -46,6 +47,9 @@ export const deploymentOutputSchema = pluginToolOutputSchema.extend({
   target: z.literal("deployment"),
   deployment_id: nonEmptyText,
   url: nonEmptyText,
+  inspector_url: nonEmptyText
+    .optional()
+    .describe("The deployment's page in the Vercel dashboard."),
   state: nonEmptyText,
   deployment_target: z.string().nullable(),
   project_id: nonEmptyText.nullable(),
@@ -61,6 +65,7 @@ const aliasSchema = z.object({
 export const aliasOutputSchema = pluginToolOutputSchema.extend({
   target: z.literal("alias"),
   alias: nonEmptyText,
+  url: nonEmptyText,
   deployment_id: nonEmptyText.nullable(),
   redirect: nonEmptyText.nullable(),
 });
@@ -88,6 +93,7 @@ export function deploymentResult(
     target: "deployment" as const,
     deployment_id: value.id,
     url: `https://${value.url}`,
+    ...(value.inspectorUrl ? { inspector_url: value.inspectorUrl } : undefined),
     state: value.readyState,
     deployment_target: value.target ?? null,
     project_id: value.projectId ?? null,
@@ -152,6 +158,7 @@ export async function inspectAlias(
   return {
     target: "alias" as const,
     alias: result.alias,
+    url: `https://${result.alias}`,
     deployment_id: result.deploymentId,
     redirect: result.redirect ?? null,
   };

@@ -17,7 +17,7 @@ import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
 import { hydrateConversationMessages } from "@/conversations/messages";
 import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
-import { listThreadReplies } from "@/chat/slack/channel";
+import { listSlackThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
 import {
@@ -62,7 +62,7 @@ export function stepInputsLoader(
     bot,
     completeText,
     downloadFile: (url) => downloadPrivateSlackFile(app, url),
-    listThreadReplies: (input) => listThreadReplies(app, input),
+    listSlackThreadReplies: (input) => listSlackThreadReplies(app, input),
   });
   return loader(
     "input-files",

@@ -267,6 +267,8 @@ export const DASHBOARD_QA_CONVERSATION_ID = "internal:dashboard-qa";
 export const ARCHIVED_CONVERSATION_ID = "internal:archived-restore-qa";
 export const DASHBOARD_QA_PLAN_ID = "junior:internal:dashboard-qa:advisor-plan";
 const DASHBOARD_QA_REVIEW_ID = "junior:internal:dashboard-qa:advisor-review";
+/** A Slack thread outside the QA tree that messages the QA agent. */
+const DASHBOARD_QA_PEER_ID = "slack:CQA789:1770028800.000300";
 const DASHBOARD_QA_PLAN_CHECK_ID =
   "junior:internal:dashboard-qa:advisor-plan:claim-check";
 export const DASHBOARD_QA_THREAD_ID = "junior:internal:dashboard-qa:thread";
@@ -286,8 +288,8 @@ const mockTitles = new Map<string, string>();
 /** Process-local auto-archive choices for mock visual QA. */
 const mockAutoArchiveByConversationId = new Map<string, boolean>();
 
-/** Process-local unsubscribes for mock visual QA. */
-const mockUnsubscribedConversationIds = new Set<string>();
+/** Process-local Leaves for mock visual QA. */
+const mockLeftConversationIds = new Set<string>();
 
 /** Process-local Joins of public roots for mock visual QA. */
 const mockJoinedConversationIds = new Set<string>();
@@ -318,7 +320,7 @@ export function resetMockConversationViewerState(): void {
   mockPinPositions.clear();
   mockTitles.clear();
   mockAutoArchiveByConversationId.clear();
-  mockUnsubscribedConversationIds.clear();
+  mockLeftConversationIds.clear();
   mockJoinedConversationIds.clear();
   mockDeliveryPausedConversationIds.clear();
   mockArchivedAt.clear();
@@ -1287,7 +1289,8 @@ Run targeted tests before broad suites, and keep durable explanations beside the
       }),
       // Messages to and from child agents show as message rows: one that
       // started a Task again, its reply, a long one to a blocked Task, and
-      // one that no agent got.
+      // one that no agent got. Then a message from a Slack thread outside
+      // the tree, sent for a person, and the reply to it.
       ...dashboardQaAgentMessages(startedAt, 25),
     ],
   });
@@ -1344,7 +1347,30 @@ function dashboardQaAgentMessages(
         '"designer" is not "parent", a child agent of this conversation, or a top-level agent that you can message. Use listAgents to find an agent.',
     },
   });
-  const events: [number, ConversationReportEvent["data"]][] = [
+  // A top-level agent outside this tree messages it for a person. The API
+  // names that Conversation and the person, and the reply goes back.
+  const peer = {
+    conversationId: DASHBOARD_QA_PEER_ID,
+    title: "Guardian false positive on a direct ask",
+  };
+  const peerMessage = mockReceivedAgentMessage({
+    messageId: "qa-peer-message",
+    sender: { conversationId: DASHBOARD_QA_PEER_ID, source: "top_level_agent" },
+    text: "New Guardian false positive to look at. It asked for approval although the person asked for the work directly.",
+  });
+  const [peerSending, peerSent] = mockSentAgentMessage({
+    toolCallId: "qa-message-peer",
+    startedAt: at(108_000),
+    startedSeq: firstSeq + 8,
+    to: DASHBOARD_QA_PEER_ID,
+    text: "Found it: the review-by-default rule fired before the direct-ask check.",
+    result: { conversationId: DASHBOARD_QA_PEER_ID, delivery: "queued" },
+  });
+  const events: [
+    number,
+    ConversationReportEvent["data"],
+    ConversationReportEvent["agentMessagePeers"]?,
+  ][] = [
     [94_000, plannerSending],
     [95_000, plannerSent],
     [98_000, plannerReply],
@@ -1352,10 +1378,18 @@ function dashboardQaAgentMessages(
     [101_000, reviewerSent],
     [104_000, unknownSending],
     [104_500, unknownRefused],
+    [
+      106_000,
+      peerMessage,
+      [{ ...peer, actor: actor("dev@example.com", "Morgan Lee", "morgan") }],
+    ],
+    [108_000, peerSending, [peer]],
+    [109_000, peerSent, [peer]],
   ];
-  return events.map(([offsetMs, data], index) =>
-    reportEvent(firstSeq + index, at(offsetMs), data),
-  );
+  return events.map(([offsetMs, data, agentMessagePeers], index) => ({
+    ...reportEvent(firstSeq + index, at(offsetMs), data),
+    ...(agentMessagePeers ? { agentMessagePeers } : undefined),
+  }));
 }
 
 function advisorConversation(
@@ -3058,7 +3092,7 @@ export function readMockConversationFeed(
     .filter((conversation) =>
       status === "archived"
         ? Boolean(conversation.archivedAt)
-        : !mockUnsubscribedConversationIds.has(conversation.conversationId) &&
+        : !mockLeftConversationIds.has(conversation.conversationId) &&
           (!conversation.archivedAt ||
             Date.parse(conversation.archivedAt) >= recentArchiveCutoffMs),
     )
@@ -3228,29 +3262,29 @@ export function archiveMockDoneConversations(): {
 }
 
 /**
- * Subscribe to or unsubscribe from one mock root for local dashboard visual
- * QA. Like the API, an unsubscribe drops the pin. The mock viewer is never
- * the last subscriber, so it never archives.
+ * Join or leave one mock root for local dashboard visual QA. Like the API,
+ * Leave drops the pin. The mock viewer is never the last joined Participant,
+ * so it never archives.
  */
-export function setMockConversationSubscribed(
+export function setMockConversationJoined(
   conversationId: string,
-  subscribed: boolean,
-): { archivedAt: string | null; subscribed: boolean } | undefined {
+  joined: boolean,
+): { archivedAt: string | null; joined: boolean } | undefined {
   const conversation = mockConversations(NOW_MS).find(
     (candidate) => candidate.conversationId === conversationId,
   );
   if (!conversation) return undefined;
   const rootId =
     mockAgentTree(conversation)?.[0]?.conversationId ?? conversationId;
-  if (subscribed) {
-    mockUnsubscribedConversationIds.delete(rootId);
+  if (joined) {
+    mockLeftConversationIds.delete(rootId);
     mockJoinedConversationIds.add(rootId);
   } else {
-    mockUnsubscribedConversationIds.add(rootId);
+    mockLeftConversationIds.add(rootId);
     mockPinnedConversationIds.delete(rootId);
     mockPinPositions.delete(rootId);
   }
-  return { archivedAt: mockArchivedAt.get(rootId) ?? null, subscribed };
+  return { archivedAt: mockArchivedAt.get(rootId) ?? null, joined };
 }
 
 /**
@@ -3579,12 +3613,12 @@ export function readMockConversationDetail(
       ? {
           autoArchive:
             mockAutoArchiveByConversationId.get(conversationId) ?? false,
-          subscribed: !mockUnsubscribedConversationIds.has(rootId),
+          joined: !mockLeftConversationIds.has(rootId),
         }
       : // Match the API: a reader of a public root can Join it.
         !conversation.parentConversationId &&
           conversation.visibility === "public"
-        ? { subscribed: false }
+        ? { joined: false }
         : undefined),
   };
   const withViewerState = withMockViewerState(

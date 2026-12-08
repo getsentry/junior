@@ -10,7 +10,7 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import { rootSpaceIdSql } from "@/chat/spaces/tree-space";
+import { rootSpaceIdSql } from "@/spaces/tree-space";
 import { conversationStatusColumn } from "@/conversations/sql/stored-status";
 import { conversationExecutionStatusSql } from "@/conversations/sql/status";
 
