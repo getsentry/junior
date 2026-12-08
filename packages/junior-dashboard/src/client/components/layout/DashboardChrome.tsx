@@ -121,7 +121,10 @@ export function InboxDashboardChrome(props: {
           showing or hiding one moves nothing. On desktop a page can draw
           its own header row, so they start one header row down. */}
       <div className="pointer-events-none absolute inset-x-0 top-full flex justify-center px-4 md:top-header">
-        <div className="pointer-events-auto overflow-hidden rounded-b-lg border border-t-0 border-dashboard-border-strong bg-dashboard-bg shadow-lg empty:hidden">
+        <div
+          className="pointer-events-auto overflow-hidden rounded-b-lg border border-t-0 border-dashboard-border-strong bg-dashboard-bg shadow-lg empty:hidden"
+          data-dashboard-chrome-banner=""
+        >
           {props.banner}
         </div>
       </div>
