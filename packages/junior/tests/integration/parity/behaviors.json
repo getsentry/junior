@@ -5808,7 +5808,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 729,
+        "line": 731,
         "name": "delivers a question that a reply closed again when the reply is retried",
         "path": "main-only"
       },
@@ -12709,7 +12709,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 390,
+        "line": 392,
         "name": "posts no card in a detached thread until it attaches again",
         "path": "main-only"
       }
@@ -12871,42 +12871,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 422,
+        "line": 424,
         "name": "shows each question of a card with its own choices",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 467,
-        "name": "lists the related links that a stored item has below its body",
-        "path": "main-only"
-      },
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 538,
+        "line": 540,
         "name": "orders a card Dismiss, Snooze, then the answer, with Snooze in the dashboard",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 572,
+        "line": 574,
         "name": "keeps a long answer inside the Slack limits of a card",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 607,
-        "name": "shortens the body of a long item to fit Slack's markdown limit",
-        "path": "main-only"
-      },
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 345,
+        "line": 347,
         "name": "posts one card in a thread that a linked child agent shares",
         "path": "main-only"
       },
@@ -12997,14 +12983,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 637,
+        "line": 639,
         "name": "keeps a question open when the person who replies may not answer it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 729,
+        "line": 731,
         "name": "delivers a question that a reply closed again when the reply is retried",
         "path": "main-only"
       },
