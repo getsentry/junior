@@ -1922,8 +1922,8 @@ Conversation: \`local:test:old-conversation\`
     expect(created).toEqual([]);
 
     await tool?.execute?.(
-      { ...input, overlap_checked: true },
-      { toolCallId: "call-create-overlap-checked" },
+      { ...input, force: true },
+      { toolCallId: "call-create-forced" },
     );
     expect(created).toEqual(["/repos/getsentry/overlap/pulls"]);
   });

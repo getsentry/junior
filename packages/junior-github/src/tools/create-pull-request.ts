@@ -136,10 +136,10 @@ const createPullRequestToolInputSchema = z
       .min(1)
       .describe(ASSIGNEES_DESCRIPTION)
       .optional(),
-    overlap_checked: z
+    force: z
       .boolean()
       .describe(
-        "Set true only after you read the open pull requests that an earlier call named and found that this one is different work.",
+        "Set true to open the pull request after an earlier call named open pull requests that overlap it and you confirmed this is different work.",
       )
       .optional(),
   })
@@ -726,7 +726,7 @@ async function assertNoOverlappingPullRequests(
   if (overlapping.length === 0) return;
   const refs = overlapping.map((number) => `${repo.ref}#${number}`).join(", ");
   throw new PluginToolInputError(
-    `Open pull requests from another conversation change the same files: ${refs}. Read them first. If one already does this work, do not open this pull request: link it in your reply. If this is different work, call again with overlap_checked: true.`,
+    `Open pull requests from another conversation change the same files: ${refs}. Read them first. If one already does this work, do not open this pull request: link it in your reply. If this is different work, call again with force: true.`,
     { reason: "overlapping_pull_request" },
   );
 }
@@ -758,7 +758,7 @@ export function createGitHubPullRequestTool(
       // People fields skip the Slack mention rewrite that other text gets:
       // an unlinked person's mention would become a name and lose the Slack
       // user ID that the lookup needs.
-      const { assignees, overlap_checked, reviewers, ...text } = input;
+      const { assignees, force, reviewers, ...text } = input;
       const [githubText, people] = await Promise.all([
         ctx.users.replaceSlackMentions(text, "github"),
         resolveNamedPeople(ctx, { assignees, reviewers }),
@@ -811,7 +811,7 @@ export function createGitHubPullRequestTool(
               parsedInput.body ?? "",
             );
           }
-          if (!overlap_checked) {
+          if (!force) {
             await assertNoOverlappingPullRequests(
               ctx,
               parsedInput,
