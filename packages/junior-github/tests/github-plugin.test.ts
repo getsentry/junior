@@ -1893,9 +1893,11 @@ Conversation: \`local:test:old-conversation\`
       actor: PULL_REQUEST_REQUESTER,
       findRelated: (query) => {
         queries.push(query);
+        // A Thread under the root that opened the pull request.
         return [
           {
-            conversationId: related,
+            conversationId: "agent:related-thread",
+            rootConversationId: related,
             status: "idle",
             title: "Fix the redirectToProject spec",
             updatedAt: "2026-02-01T10:00:00.000Z",
@@ -1987,6 +1989,44 @@ Conversation: \`local:test:old-conversation\`
     );
 
     expect(created).toEqual(["/repos/getsentry/unrelated-work/pulls"]);
+    expect(result).not.toHaveProperty("related_work");
+  });
+
+  it("returns the created pull request when the related work lookup fails", async () => {
+    const created: string[] = [];
+    const ctx = githubToolsContext({
+      actor: PULL_REQUEST_REQUESTER,
+      findRelated: () => {
+        throw new Error("search failed");
+      },
+      egressFetch: async ({ request }) => {
+        created.push(new URL(request.url).pathname);
+        return Response.json(
+          {
+            html_url: "https://github.com/getsentry/lookup-fails/pull/9201",
+            number: 9201,
+          },
+          { status: 201 },
+        );
+      },
+    });
+
+    const result = await bindPluginTool(
+      githubPlugin({
+        pullRequestEvents: { subscribeAfterCreate: false },
+      }).hooks?.tools?.()?.["createPullRequest"],
+      ctx as any,
+    )?.execute?.(
+      {
+        repo: "getsentry/lookup-fails",
+        title: "Fix",
+        head: "fix/x",
+        base: "main",
+      },
+      { toolCallId: "call-create-lookup-fails" },
+    );
+
+    expect(result).toMatchObject({ number: 9201 });
     expect(result).not.toHaveProperty("related_work");
   });
 

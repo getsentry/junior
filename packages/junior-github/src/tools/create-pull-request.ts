@@ -726,26 +726,43 @@ async function readRelatedWork(
   ctx: ToolRegistrationHookContext,
   input: CreateGitHubPullRequestInput,
 ): Promise<RelatedWork | undefined> {
-  const related =
-    (await ctx.conversations?.findRelated({
-      query: [input.title, input.body].filter(Boolean).join("\n"),
-    })) ?? [];
-  if (related.length === 0) return undefined;
-  const repo = parseRepo(input.repo);
-  const open = await ctx.codeChanges.list({
-    conversationIds: related.map((match) => match.conversationId),
-    repository: { name: repo.ref },
-    state: "open",
-  });
-  const pullRequests = open
-    .filter(
-      (change) =>
-        !ctx.conversationId ||
-        !change.conversationIds.includes(ctx.conversationId),
-    )
-    .map((change) => `${repo.ref}#${change.number}`);
-  if (pullRequests.length === 0) return undefined;
-  return { note: RELATED_WORK_NOTE, pull_requests: pullRequests };
+  // The pull request already exists here, so a failed lookup must not lose
+  // its result or its Watch. The notice is only advice.
+  try {
+    const related =
+      (await ctx.conversations?.findRelated({
+        query: [input.title, input.body].filter(Boolean).join("\n"),
+      })) ?? [];
+    if (related.length === 0) return undefined;
+    const repo = parseRepo(input.repo);
+    // A pull request is linked only to the Conversation that opened it. A
+    // child agent's work can be its root's pull request.
+    const conversationIds = related.flatMap((match) =>
+      match.rootConversationId
+        ? [match.conversationId, match.rootConversationId]
+        : [match.conversationId],
+    );
+    const open = await ctx.codeChanges.list({
+      conversationIds: [...new Set(conversationIds)],
+      repository: { name: repo.ref },
+      state: "open",
+    });
+    const pullRequests = open
+      .filter(
+        (change) =>
+          !ctx.conversationId ||
+          !change.conversationIds.includes(ctx.conversationId),
+      )
+      .map((change) => `${repo.ref}#${change.number}`);
+    if (pullRequests.length === 0) return undefined;
+    return { note: RELATED_WORK_NOTE, pull_requests: pullRequests };
+  } catch (error) {
+    ctx.log.warn("github.pull_request.related_work.failed", {
+      error: error instanceof Error ? error.message : String(error),
+      repo: input.repo,
+    });
+    return undefined;
+  }
 }
 
 /** Own PR creation so provider writes use host egress and the footer stays deterministic. */
