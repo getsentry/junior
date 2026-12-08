@@ -21,6 +21,8 @@ public final class WindowModel {
   public var openRename = false
   /// The changelog sheet, which the drawer opens.
   public var changelogOpen = false
+  /// The sheet that starts a Conversation by voice.
+  public var dictating = false
 
   private let app: AppModel
 
@@ -98,5 +100,6 @@ public final class WindowModel {
     webPage = nil
     demoWebNotice = false
     changelogOpen = false
+    dictating = false
   }
 }

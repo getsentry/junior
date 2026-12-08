@@ -25,6 +25,9 @@ public final class AppModel {
 
   /// The app is in front; refreshes stop otherwise.
   public var isActive = true
+  /// The Ask Junior App Intent asks for a Conversation by voice. The first
+  /// window that sees it clears it and shows the dictation sheet.
+  public var dictationRequested = false
   /// Badges the drawer's Changelog after an install or update, until the person opens it.
   public var changelogBadge = false
 

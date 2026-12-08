@@ -5,9 +5,9 @@ import AppIntents
 struct JuniorShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
     AppShortcut(
-      intent: StartConversationIntent(),
+      intent: AskJuniorIntent(),
       phrases: ["Ask \(.applicationName)", "Start a \(.applicationName) conversation"],
       shortTitle: "Ask Junior",
-      systemImageName: "bubble.left.and.text.bubble.right")
+      systemImageName: "mic")
   }
 }

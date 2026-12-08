@@ -30,6 +30,11 @@
 	<string>$(JUNIOR_CHANNEL)</string>
 	<key>JuniorCommit</key>
 	<string>$(JUNIOR_COMMIT)</string>
+	<!-- Ask Junior (the App Intent) listens for the first message. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Junior listens when you say a message to it.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Junior turns what you say into the text of your message.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

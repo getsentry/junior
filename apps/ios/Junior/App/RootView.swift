@@ -38,6 +38,7 @@ struct RootView: View {
       SafariView(url: url).ignoresSafeArea()
     }
     .sheet(isPresented: $window.changelogOpen) { ChangelogSheet { window.changelogOpen = false } }
+    .sheet(isPresented: $window.dictating) { DictationSheet() }
     .alert("The demo has no web dashboard", isPresented: $window.demoWebNotice) {
       Button("OK", role: .cancel) {}
     } message: {
@@ -45,6 +46,12 @@ struct RootView: View {
     }
     .onChange(of: app.signedIn) { _, signedIn in
       if !signedIn { window.reset() }
+    }
+    // Read the live value: another window may have taken the request.
+    .onChange(of: app.dictationRequested, initial: true) {
+      guard app.dictationRequested else { return }
+      app.dictationRequested = false
+      window.dictating = true
     }
     .environment(window)
     .environment(inbox)

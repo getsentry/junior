@@ -57,16 +57,11 @@ public struct NewConversationComposer: View {
     Task {
       defer { sending = false }
       do {
-        let accepted = try await app.call(
-          "createConversation",
-          [
-            "message": .string(String(message.prefix(32_000))), "visibility": .string(visibility.rawValue),
-            "idempotencyKey": .string(idempotencyKey.uuidString),
-          ], as: AcceptedMessage.self)
+        let accepted = try await app.startConversation(
+          message, visibility: visibility, idempotencyKey: idempotencyKey)
         text = ""
         idempotencyKey = UUID()
         focused = false
-        app.didWrite()
         window.path = [.conversation(accepted.conversationId)]
       } catch {
         self.error = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."
