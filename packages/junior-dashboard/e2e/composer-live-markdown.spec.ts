@@ -136,6 +136,29 @@ test("Shift+Enter continues a bullet list", async ({ page, dashboard }) => {
   await expect.poll(() => sent).toEqual(["- one\n- two"]);
 });
 
+test("three dashes become a rule after Enter, and Backspace shows them again", async ({
+  page,
+  dashboard,
+}) => {
+  const sent = await recordSent(page);
+  const composer = await openComposer(page, dashboard.baseURL);
+  await composer.pressSequentially("---");
+  const rule = composer.getByText("---", { exact: true });
+  await expect(rule).toBeVisible();
+
+  // Enter leaves the rule for a new line, and does not send.
+  await page.keyboard.press("Enter");
+  await expect(rule).toHaveAttribute("data-hidden");
+  await page.keyboard.press("Backspace");
+  await expect(rule).not.toHaveAttribute("data-hidden");
+
+  await page.keyboard.press("Enter");
+  await composer.pressSequentially("logs");
+  expect(sent).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => sent).toEqual(["---\nlogs"]);
+});
+
 test("turning off the live Markdown preview gives a plain composer", async ({
   page,
   dashboard,
