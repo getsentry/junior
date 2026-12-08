@@ -104,7 +104,7 @@ function actorFromViewer(viewer: User): WebActor {
 }
 
 /** Services that accept web input into the conversation work queue. */
-export interface WebInputServices {
+interface WebInputServices {
   attachmentStorage: AttachmentStorage;
   queue: ConversationWorkQueue;
 }

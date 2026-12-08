@@ -96,7 +96,6 @@ export function reviewContext(
           },
         },
       },
-      destination: LOCAL_DESTINATION,
       source: LOCAL_SOURCE,
       userIntent: () => "Run my scheduled report.",
       evidence: () => ({

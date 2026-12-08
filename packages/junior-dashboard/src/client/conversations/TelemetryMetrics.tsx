@@ -12,7 +12,6 @@ import {
   summarizeUsage,
   totalConversationCost,
   type CostUsageSummary,
-  type MessageSummary,
   type TokenUsageSummary,
   type ToolCallSummary,
 } from "../format";
@@ -508,24 +507,4 @@ export function ToolCallsMetric(props: {
       </ShimmerText>
     </MetricValue>
   );
-}
-
-/** Render a conversational message count. */
-export function MessagesMetric(props: {
-  loading?: boolean;
-  summary: MessageSummary | undefined;
-}) {
-  if (props.loading) return <span>messages loading</span>;
-  if (!props.summary) return null;
-  return <MetricValue>{plural("message", props.summary.total)}</MetricValue>;
-}
-
-/** Render an actor-initiated conversation turn count. */
-export function TurnsMetric(props: {
-  loading?: boolean;
-  summary: MessageSummary | undefined;
-}) {
-  if (props.loading) return <span>turns loading</span>;
-  if (!props.summary) return null;
-  return <MetricValue>{plural("turn", props.summary.total)}</MetricValue>;
 }

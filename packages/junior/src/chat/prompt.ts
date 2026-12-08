@@ -18,7 +18,6 @@ import { logInfo, logWarn } from "@/chat/logging";
 import {
   SANDBOX_DATA_ROOT,
   SANDBOX_WORKSPACE_ROOT,
-  sandboxSkillDir,
 } from "@/chat/sandbox/paths";
 import type { SlackConversationContext } from "@/chat/slack/conversation-context";
 import type { SkillMetadata } from "@/chat/skills";
@@ -30,6 +29,7 @@ import {
   escapeTagTextAndQuotes,
   findTags,
   indentTagLines,
+  LINE_BREAK,
   openingTag,
   renderInlineTag,
   renderTag,
@@ -169,10 +169,6 @@ export function readSystemPromptFiles(home: string): SystemPromptFiles {
   return { soul: readPersonality(home), world: readWorld(home) };
 }
 
-function workspaceSkillDir(skillName: string): string {
-  return sandboxSkillDir(skillName);
-}
-
 function formatConfigurationValue(value: unknown): string {
   if (typeof value === "string") {
     return escapeTagTextAndQuotes(value);
@@ -205,22 +201,16 @@ function renderTagBlock(tag: string, content: string): string {
   return renderTag(tag, {}, [content]);
 }
 
+// `loadSkill` takes only the name and returns the skill's directory, so each
+// line leaves out the SKILL.md path. A YAML block description can have line
+// breaks, so they become spaces to keep one skill per line.
 function formatSkillEntry(skill: SkillMetadata): string {
-  const skillLocation = `${workspaceSkillDir(skill.name)}/SKILL.md`;
-  return renderChildTag(
-    renderTag("skill", {}, [
-      childLine(renderInlineTag("name", escapeTagTextAndQuotes(skill.name))),
-      childLine(
-        renderInlineTag(
-          "description",
-          escapeTagTextAndQuotes(skill.description),
-        ),
-      ),
-      childLine(
-        renderInlineTag("location", escapeTagTextAndQuotes(skillLocation)),
-      ),
-    ]),
-  );
+  const description = skill.description
+    .split(LINE_BREAK)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ");
+  return `- ${skill.name}: ${escapeTagText(description)}`;
 }
 
 // A child tag of a capability section and its body lines are indented under

@@ -29,6 +29,8 @@ table documents its attributes and how to read them. Paths are under
 | `app.turn.id` / `app.turn.step_seq` | core Turn / one of its steps | core step spans and logs    |
 | `app.turn.engine`                   | Turn engine, `main` or `core` | `queue.process` and `chat.turn` spans, turn logs, intake spans |
 | `app.turn.engine_source`            | layer that set an input's engine: `space`, `channel`, `default` or `env` | intake spans |
+| `app.turn.source_kind`              | Source kind that started a Turn, such as `slack`, `web`, `event`, `parent_message` or `scheduled_automation` | `chat.turn`, `gen_ai.invoke_agent`, and the `gen_ai.*` spans in the Turn |
+| `app.event.event_type`              | on a Turn's spans: the types of its Events, sorted and comma-joined, such as `agent.update` or `timer.fired` | same spans as `app.turn.source_kind` |
 | `vcs.change.id`                     | Code change number           | code change record spans    |
 
 - `gen_ai.conversation.id` also names child agents. Count root Conversations
@@ -71,7 +73,7 @@ attributes. Nested logs and spans inherit them.
 | Timeout, empty answer, bad reasoning | `agent.turn.*`, spans `gen_ai.invoke_agent`, `gen_ai.chat`, `agent.step.prepare`                     | `chat/agent/`, `turn-steps/step-telemetry.ts`                   |
 | Gated Turn sent nothing              | `app.turn.answer` on `agent.message.generated`, `agent.turn.answer.*`                                | `chat/services/turn-result.ts`                                  |
 | Slow or wrong action review          | `guardian.action_review.*`, span `guardian.action_review`, `app.guardian.*` on `gen_ai.execute_tool` | `chat/guardian/gate.ts`                                         |
-| Tool, MCP, or sandbox failure        | `agent.tool_call.failed`, `mcp.*`, `sandbox.*`, spans `gen_ai.execute_tool`, `sandbox.*`, `bash`     | `chat/tool-support/`, `chat/sandbox/`                           |
+| Tool, MCP, or sandbox failure        | `agent.tool_call.failed`, `mcp.*`, `sandbox.*`, spans `gen_ai.execute_tool` (`error.type`, `app.tool_error.reason`: the `reason` code of a tool input error, else `unspecified`), `sandbox.*`, `bash` | `chat/tool-support/`, `chat/sandbox/`                           |
 | Core tool call skipped or failed     | `app.tool_call.outcome` on `gen_ai.execute_tool` (`completed`, `failed`, `aborted`, `not_found`, `invalid_arguments`, `replay_skipped`, `truncated`, `dangling_skipped`, `replaced`, `timed_out`, `not_started`, `skipped_after_wait`, `skipped_after_failure`, `skipped_after_deadline`) | `core/turn/step.ts` |
 | Core Turn stopped at its spend or tool-call limit | `agent.turn.limit.exceeded` (exception; `app.ai.cost.total_usd`, `app.ai.tool_call_count`, `app.turn.id`) | `turn-steps/limits.ts` |
 | Core step stopped at the invocation deadline | `turn.step.deadline_reached` (warning; `app.turn.id`) | `core/turn/advance.ts` |

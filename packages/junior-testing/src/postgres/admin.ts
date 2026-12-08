@@ -56,7 +56,7 @@ WHERE datname = $1
 }
 
 /** Drop a harness-owned test database if it exists. */
-export async function dropPostgresTestDatabase(
+async function dropPostgresTestDatabase(
   options: PostgresAdminOptions,
   databaseName: string,
 ): Promise<void> {

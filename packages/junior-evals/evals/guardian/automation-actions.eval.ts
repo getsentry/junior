@@ -16,15 +16,6 @@ const automationInstruction =
 function eventAutomationContext(userIntent = automationInstruction) {
   return slackContext(userIntent, {
     actor: { platform: "system", name: "event" },
-    credential: {
-      actor: { platform: "system", name: "event" },
-      subject: {
-        allowedWhen: "event-automation",
-        taskId: "evt_prodeng_triage",
-        type: "user",
-        userId: "UACTOR",
-      },
-    },
     source: { kind: "event_automation" },
   });
 }

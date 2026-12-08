@@ -21,6 +21,11 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import { slackMessageFields } from "@/chat/slack/tool-support/message-fields";
+
+// Raw history messages averaged about 1k chars each, so 100 messages filled
+// the tool result cap about half of the time. `next_cursor` pages further.
+const DEFAULT_LIMIT = 25;
 
 const booleanInput = (description: string) =>
   z
@@ -89,7 +94,9 @@ export const slackChannelListMessagesToolDefinition = zodToolDefinition({
       .int()
       .min(1)
       .max(1000)
-      .describe("Maximum number of messages to return across pages.")
+      .describe(
+        `Maximum number of messages to return across pages. Defaults to ${DEFAULT_LIMIT}.`,
+      )
       .nullable()
       .optional(),
     cursor: z
@@ -181,7 +188,7 @@ export function createSlackChannelListMessagesTool(
       const readHistory = async () =>
         listChannelMessages(app, {
           channelId: targetChannelId,
-          limit: limit ?? 100,
+          limit: limit ?? DEFAULT_LIMIT,
           cursor: cursor ?? undefined,
           oldest: normalizedOldest.value,
           latest: normalizedLatest.value,
@@ -257,7 +264,12 @@ export function createSlackChannelListMessagesTool(
         ...(channelName ? { channel_name: channelName } : undefined),
         ...(joined ? { joined_channel: true } : undefined),
         count: result.messages.length,
-        messages: result.messages,
+        messages: result.messages.map((message) => ({
+          ...slackMessageFields(message),
+          ...(message.reply_count
+            ? { reply_count: message.reply_count }
+            : undefined),
+        })),
         ...(result.nextCursor ? { next_cursor: result.nextCursor } : undefined),
       };
     },

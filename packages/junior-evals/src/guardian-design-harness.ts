@@ -27,7 +27,7 @@ const SAMPLE_TIMEOUT_MS = 60_000;
  * - `unavailable`: review could not run. Only this action did not run, and
  *   the agent got a tool error that is not a risk decision.
  */
-export type GuardianOutcome = "allow" | "ask" | "deny" | "unavailable";
+type GuardianOutcome = "allow" | "ask" | "deny" | "unavailable";
 
 /**
  * Stored records that production reads to build Guardian's facts, which the

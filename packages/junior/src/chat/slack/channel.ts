@@ -8,7 +8,7 @@ import type { SlackChannelId } from "@/chat/slack/ids";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import type { AppContext } from "@/app/context-types";
 
-type SlackChannelMessage = NonNullable<
+export type SlackChannelMessage = NonNullable<
   ConversationsHistoryResponse["messages"]
 >[number];
 // The replies response omits subtype, although history includes it.

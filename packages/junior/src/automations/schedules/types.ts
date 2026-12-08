@@ -26,7 +26,6 @@ const scheduledRunStatusSchema = z.enum([
   "blocked",
   "skipped",
 ]);
-export type ScheduledRunStatus = z.output<typeof scheduledRunStatusSchema>;
 
 const scheduledAutomationPrincipalSchema = z
   .object({
@@ -156,9 +155,6 @@ export type ScheduledAutomationSchedule = ScheduledAutomation["schedule"];
 export type ScheduledAutomationRecurrence = NonNullable<
   ScheduledAutomationSchedule["recurrence"]
 >;
-export type ScheduledAutomationSpec = ScheduledAutomation["task"];
-export type ScheduledCalendarFrequency =
-  ScheduledAutomationRecurrence["frequency"];
 export type ScheduledLocalTime = ScheduledAutomationRecurrence["time"];
 
 export const SCHEDULED_AUTOMATION_SYSTEM_ACTOR = Object.freeze({
