@@ -369,8 +369,8 @@ jobs:
           pattern: junior-blob-${{ matrix.suite }}-*
           merge-multiple: true
           path: packages/junior/.vitest-reports
-      # Vitest writes no coverage when a test failed, like the test jobs. The
-      # dot reporter does not annotate the test jobs' failures again.
+      # When a test failed, the merge fails and the suite reports no coverage.
+      # The dot reporter does not annotate the test jobs' failures again.
       - run: pnpm --filter @sentry/junior exec vitest run --merge-reports --coverage --coverage.reporter=json --reporter=dot
       # The junior-coverage job reports it.
       - name: Save coverage
