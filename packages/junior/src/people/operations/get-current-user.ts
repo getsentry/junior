@@ -3,7 +3,7 @@ import { defineOperation, readAnnotations } from "@/api/operation";
 
 /**
  * Read who signed in, for a client that only has an MCP token, such as the
- * iOS app. The dashboard reads the same from `/api/me`.
+ * iOS app.
  */
 export const getCurrentUserOperation = defineOperation({
   name: "getCurrentUser",
@@ -15,5 +15,6 @@ export const getCurrentUserOperation = defineOperation({
     email: viewer.email,
     ...(viewer.displayName ? { name: viewer.displayName } : undefined),
   }),
+  api: { method: "GET", path: "/api/people/me" },
   mcp: { title: "Get current user", scope: "conversations:read" },
 });
