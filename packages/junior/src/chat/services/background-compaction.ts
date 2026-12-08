@@ -46,7 +46,7 @@ import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import { createTracedStreamFn } from "@/chat/pi/traced-stream";
-import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/core/queue-sign";
+import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/queue/sign";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { withCompactionSpan } from "@/chat/services/context-compaction-telemetry";
 import { findProviderError } from "@/chat/services/provider-error";

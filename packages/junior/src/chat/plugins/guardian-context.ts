@@ -8,7 +8,7 @@ import {
   type PluginGuardianCall,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 
 /** Most lines, and most characters in all lines, that one call gets. */
 const MAX_CONTEXT_LINES = 40;

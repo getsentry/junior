@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractGenAiUsageSummary } from "@/core/usage";
+import { extractGenAiUsageSummary } from "@/usage";
 import { extractGenAiUsageAttributes } from "@/chat/logging";
 
 describe("extractGenAiUsageSummary", () => {

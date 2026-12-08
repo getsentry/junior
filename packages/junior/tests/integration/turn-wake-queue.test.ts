@@ -16,11 +16,8 @@ import {
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
 import { createQueueProvider } from "@/chat/queue/provider";
-import type {
-  QueueConsumer,
-  QueueMessageMetadata,
-} from "@/core/queue-provider";
-import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/core/queue-sign";
+import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
+import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/queue/sign";
 import * as Sentry from "@/chat/sentry";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createWakeConsumer, publishWake } from "@/core/turn/wake";

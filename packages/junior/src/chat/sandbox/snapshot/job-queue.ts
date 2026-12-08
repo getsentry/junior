@@ -6,7 +6,7 @@ import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   signQueueMessage,
   verifyQueueMessage,
-} from "@/core/queue-sign";
+} from "@/queue/sign";
 import { WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC } from "@/chat/queue/topics";
 
 const SIGNATURE_CONTEXT = "junior.workspace_snapshot_queue.v1";

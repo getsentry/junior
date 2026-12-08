@@ -5,7 +5,7 @@
  * It calls `executeTurn` to run and finish the Turn.
  */
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { loadPendingMessageCards } from "@/conversations/pending-cards";
 import type { Message, Thread } from "chat";
 import type { SlackAdapter } from "@chat-adapter/slack";

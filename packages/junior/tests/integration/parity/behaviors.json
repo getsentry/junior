@@ -10464,7 +10464,7 @@
     "area": "usage",
     "behavior": "A Turn's token and cost usage is summed over its model calls, slices and compaction phases without double counting provider totals, and saved with the completed Turn for its run metrics.",
     "sources": [
-      "packages/junior/src/core/usage.ts:addAgentTurnUsage",
+      "packages/junior/src/usage.ts:addAgentTurnUsage",
       "packages/junior/src/chat/agent/index.ts:1612-1616",
       "packages/junior/src/chat/task-execution/checkpoint.ts:333 (cumulativeUsage)"
     ],
@@ -10486,7 +10486,7 @@
     "area": "usage",
     "behavior": "A Turn whose model request failed stores zero tokens and zero cost with its duration, so the dashboard's detail, list and people spend show zero usage for it, not none.",
     "sources": [
-      "packages/junior/src/core/usage.ts:extractGenAiUsageSummary (the failed reply's zero usage)",
+      "packages/junior/src/usage.ts:extractGenAiUsageSummary (the failed reply's zero usage)",
       "packages/junior/src/chat/agent/index.ts:1612-1616",
       "packages/junior/src/turn-steps/metrics.ts:recordTurnMetrics"
     ],
@@ -20201,14 +20201,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-wake-queue.test.ts",
-        "line": 308,
+        "line": 305,
         "name": "acknowledges a changed message without running it",
         "path": "core-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-wake-queue.test.ts",
-        "line": 331,
+        "line": 328,
         "name": "retries a message that it cannot check, and runs it once it can",
         "path": "core-only"
       }
@@ -21925,7 +21925,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-wake-queue.test.ts",
-        "line": 296,
+        "line": 293,
         "name": "drops a second send with the same idempotency key",
         "path": "core-only"
       }

@@ -4,7 +4,7 @@ import { logWarn } from "@/chat/logging";
 import { createSlackActor, type SlackActor } from "@/chat/actor";
 import { parseAvatarUrl } from "@/chat/identities/avatar";
 import { getStateValues, setStateValues } from "@/chat/state/adapter";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 
 interface SlackUserLookupResult {
   userName?: string | undefined;

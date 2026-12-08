@@ -1,7 +1,7 @@
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FAN_OUT_CONCURRENCY } from "@/core/fan-out";
+import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import { assemblePrompt } from "@/core/prompt/assemble";
 import {
   definePromptLayout,
