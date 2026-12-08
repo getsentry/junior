@@ -15,6 +15,24 @@ describe("createApp bot name", () => {
     });
 
     expect(created.context.config.bot.userName).toBe("jr");
+    expect(created.context.config.bot.displayName).toBe("jr");
+  });
+
+  it("shows the build's display name on web pages and keeps the bot name", async () => {
+    const build = await createTestBuild({
+      botDisplayName: "Junior",
+      botName: "jr",
+    });
+
+    const created = await createTestApp({
+      build,
+      plugins: defineJuniorPlugins([]),
+    });
+
+    expect(created.context.config.bot).toMatchObject({
+      displayName: "Junior",
+      userName: "jr",
+    });
   });
 
   it("keeps JUNIOR_BOT_NAME without a juniorNitro() build", async () => {

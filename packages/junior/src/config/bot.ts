@@ -176,6 +176,16 @@ export const botSchema = z.strictObject({
     .trim()
     .refine((name) => name.length > 0, optionCheck("botName must not be empty"))
     .default("junior"),
+  // The build's `juniorNitro({ botDisplayName })` is the option. Defaults to
+  // `userName` in `deriveBot`.
+  displayName: z
+    .string()
+    .trim()
+    .refine(
+      (name) => name.length > 0,
+      optionCheck("botDisplayName must not be empty"),
+    )
+    .optional(),
   contextWindowTokens: positiveInt.default(DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS),
   reasoningLevel: z.enum(TURN_REASONING_LEVELS).default("high"),
   loadingMessages: z
@@ -211,6 +221,7 @@ export const botEnvNames: Record<string, string> = {
   "bot.imageGenerationModelId": "AI_IMAGE_MODEL",
   "bot.transcriptionModelId": "AI_TRANSCRIPTION_MODEL",
   "bot.userName": "JUNIOR_BOT_NAME",
+  "bot.displayName": "JUNIOR_BOT_DISPLAY_NAME",
   "bot.contextWindowTokens": "AI_MODEL_CONTEXT_WINDOW_TOKENS",
   "bot.reasoningLevel": "AI_REASONING_LEVEL",
   "bot.loadingMessages": "JUNIOR_LOADING_MESSAGES",
@@ -288,6 +299,7 @@ export function readBotEnv(env: Env) {
     imageGenerationModelId: toOptionalTrimmed(env["AI_IMAGE_MODEL"]),
     transcriptionModelId: toOptionalTrimmed(env["AI_TRANSCRIPTION_MODEL"]),
     userName: toOptionalTrimmed(env["JUNIOR_BOT_NAME"]),
+    displayName: toOptionalTrimmed(env["JUNIOR_BOT_DISPLAY_NAME"]),
     contextWindowTokens: parseOptionalPositiveInteger(
       "AI_MODEL_CONTEXT_WINDOW_TOKENS",
       env["AI_MODEL_CONTEXT_WINDOW_TOKENS"],
@@ -313,6 +325,7 @@ export function deriveBot(
   const maxTurnTimeoutMs = resolveMaxTurnTimeoutMs(functionMaxDurationSeconds);
   return {
     ...bot,
+    displayName: bot.displayName ?? bot.userName,
     contextWindowTokens: limits.contextWindowTokens ?? bot.contextWindowTokens,
     maxAgentDepth: limits.maxAgentDepth ?? bot.maxAgentDepth,
     maxConsecutiveAutomatedTurns:

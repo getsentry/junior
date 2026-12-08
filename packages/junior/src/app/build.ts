@@ -11,6 +11,8 @@ import { isMissingVirtualModule } from "@/virtual-module";
 export interface JuniorBuild {
   /** The bot name that the build put in the system prompts. */
   botName: string;
+  /** The name that web pages show for the bot. */
+  botDisplayName: string;
   createDashboardApp?: CreateDashboardApp | undefined;
   dashboard?: JuniorDashboardOptions | undefined;
   functionMaxDurationSeconds?: number | undefined;
@@ -41,6 +43,7 @@ export async function readBuild(): Promise<JuniorBuild | undefined> {
   const { personality, systemPrompts } = await import("#junior/system-prompts");
   return {
     botName: config.botName,
+    botDisplayName: config.botDisplayName,
     createDashboardApp: config.createDashboardApp,
     dashboard: config.dashboard,
     functionMaxDurationSeconds: config.functionMaxDurationSeconds,

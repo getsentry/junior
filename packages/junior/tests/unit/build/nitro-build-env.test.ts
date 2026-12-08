@@ -36,7 +36,7 @@ it("builds the virtual modules without runtime configuration", async () => {
         virtual,
       },
     } as never,
-    { botName: "jr", plugins: "./plugins" },
+    { botDisplayName: "Junior", botName: "jr", plugins: "./plugins" },
     {},
   );
   const rendered = await Promise.all(
@@ -47,7 +47,9 @@ it("builds the virtual modules without runtime configuration", async () => {
   );
 
   expect(rendered).toEqual([
-    expect.stringContaining('export const botName = "jr";'),
+    expect.stringMatching(
+      /export const botName = "jr";\nexport const botDisplayName = "Junior";/,
+    ),
     expect.stringContaining("export const systemPrompts = "),
   ]);
 });

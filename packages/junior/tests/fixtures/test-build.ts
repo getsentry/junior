@@ -15,6 +15,7 @@ export async function createTestBuild(
     pluginRuntimeRegistrations: [],
     ...overrides,
     botName,
+    botDisplayName: overrides.botDisplayName ?? botName,
     systemPrompts: await buildSystemPrompts(
       [],
       botName,

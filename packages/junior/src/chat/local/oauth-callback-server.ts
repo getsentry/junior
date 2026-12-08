@@ -65,7 +65,7 @@ export async function startLocalOAuthCallbackServer(
     | "stores"
   >,
 ): Promise<LocalOAuthCallbackServer> {
-  const botName = app.config.bot.userName;
+  const botName = app.config.bot.displayName;
   let pendingAuthorization: PendingAuthorization | undefined;
 
   const completeAuthorization = (

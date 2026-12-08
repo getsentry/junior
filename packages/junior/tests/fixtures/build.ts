@@ -12,6 +12,7 @@ export async function createTestBuild(
   const botName = build.botName ?? "junior";
   return {
     botName,
+    botDisplayName: build.botDisplayName ?? botName,
     pluginRuntimeRegistrations: [],
     systemPrompts: await buildSystemPrompts(
       [],

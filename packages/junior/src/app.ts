@@ -320,6 +320,7 @@ function appConfigInput(
       webSearchModelId: options?.webSearchModelId,
       refusalFallbackModelId: options?.refusalFallbackModelId,
       userName: build?.botName,
+      displayName: build?.botDisplayName,
     },
     configDefaults: options?.configDefaults,
     dashboard: dashboard && {
@@ -509,7 +510,7 @@ async function mountApp({
     dashboard && !dashboard.disabled
       ? resolveSignInAuthConfig(
           context,
-          config.bot.userName,
+          config.bot.displayName,
           allowedDomains,
           dashboard,
         )
@@ -639,7 +640,7 @@ async function mountApp({
         ...(dashboard && !dashboard.disabled
           ? {
               browserAuth: {
-                agentName: config.bot.userName,
+                agentName: config.bot.displayName,
                 baseURL: context.config.deployment.baseUrl,
               },
             }
@@ -665,7 +666,7 @@ async function mountApp({
   const mcpConsentRoute: AuthenticatedRoute = {
     handler: (request, user) =>
       handleMcpConsentPage({
-        agentName: config.bot.userName,
+        agentName: config.bot.displayName,
         baseURL: context.config.deployment.baseUrl,
         request,
         state: context.state,
@@ -680,7 +681,7 @@ async function mountApp({
           {
             handler: (request, user) =>
               handleAcpAuthorizationPage({
-                agentName: config.bot.userName,
+                agentName: config.bot.displayName,
                 request,
                 state: getAcpRuntime().state,
                 user,
@@ -781,7 +782,7 @@ async function mountApp({
       c.req.param("provider"),
       waitUntil,
       {
-        botName: context.config.bot.userName,
+        botName: context.config.bot.displayName,
         conversationWorkQueue,
         engineCtx,
       },
@@ -799,7 +800,7 @@ async function mountApp({
       c.req.param("provider"),
       waitUntil,
       {
-        botName: context.config.bot.userName,
+        botName: context.config.bot.displayName,
         catalog: context.catalog,
         conversationWorkQueue,
         engineCtx,

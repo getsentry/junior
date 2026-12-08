@@ -215,6 +215,7 @@ export async function createEngineFixture({
       ? {
           build: {
             botName: "junior",
+            botDisplayName: "junior",
             createDashboardApp: createCookieSignInDashboardApp,
             pluginRuntimeRegistrations: [],
             systemPrompts: await buildSystemPrompts(

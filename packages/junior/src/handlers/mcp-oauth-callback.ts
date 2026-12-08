@@ -90,7 +90,7 @@ function callbackPages(botName: string) {
 }
 
 interface McpOAuthCallbackOptions {
-  /** The bot's `userName`, which brands the callback page. */
+  /** The bot's `displayName`, which brands the callback page. */
   botName: string;
   /** Queue used to wake parked turns after authorization completes. */
   conversationWorkQueue?: ConversationWorkQueue;
