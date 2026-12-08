@@ -1825,11 +1825,11 @@ Conversation: \`local:test:old-conversation\`
           JSON.stringify({
             base: {
               ref: "main",
-              repo: { full_name: "getsentry/junior", id: 4242 },
+              repo: { full_name: "getsentry/code-records", id: 4242 },
             },
             head: { ref: "feat/typed-pr" },
             created_at: "2026-02-01T10:00:00Z",
-            html_url: "https://github.com/getsentry/junior/pull/7701",
+            html_url: "https://github.com/getsentry/code-records/pull/7701",
             id: 77001,
             number: 7701,
             title: "Typed PR",
@@ -1846,7 +1846,7 @@ Conversation: \`local:test:old-conversation\`
 
     await bindPluginTool(tools?.["createPullRequest"], ctx as any)?.execute?.(
       {
-        repo: "getsentry/junior",
+        repo: "getsentry/code-records",
         title: "Typed PR",
         head: "feat/typed-pr",
         base: "main",
@@ -1859,9 +1859,119 @@ Conversation: \`local:test:old-conversation\`
     await expect(
       dbFixture.codeIndex.codeChanges.list({
         conversationIds: [conversationId],
-        repository: { name: "getsentry/junior", numbers: [7701] },
+        repository: { name: "getsentry/code-records", numbers: [7701] },
       }),
     ).resolves.toHaveLength(1);
+  });
+
+  it("refuses a pull request that changes the files of another Conversation's open pull request", async () => {
+    const repo = "getsentry/overlap";
+    await dbFixture.codeIndex.codeChanges.record({
+      conversationIds: ["slack:C123:other-conversation"],
+      number: 9001,
+      openedAt: new Date("2026-02-01T10:00:00Z"),
+      providerId: "99001",
+      repository: { name: repo, providerId: "9900" },
+      state: "open",
+      updatedAt: new Date("2026-02-01T10:00:00Z"),
+    });
+    const created: string[] = [];
+    const ctx = githubToolsContext({
+      actor: PULL_REQUEST_REQUESTER,
+      egressFetch: async ({ request }) => {
+        const { pathname } = new URL(request.url);
+        if (pathname.includes("/compare/")) {
+          return Response.json({
+            files: [{ filename: "static/app/a.tsx" }],
+          });
+        }
+        if (pathname.endsWith("/pulls/9001/files")) {
+          return Response.json([
+            { filename: "static/app/a.tsx" },
+            { filename: "static/app/b.tsx" },
+          ]);
+        }
+        created.push(pathname);
+        return Response.json(
+          {
+            html_url: "https://github.com/getsentry/overlap/pull/9002",
+            number: 9002,
+          },
+          { status: 201 },
+        );
+      },
+    });
+    const tool = bindPluginTool(
+      githubPlugin({
+        pullRequestEvents: { subscribeAfterCreate: false },
+      }).hooks?.tools?.()?.["createPullRequest"],
+      ctx as any,
+    );
+    const input = {
+      repo,
+      title: "Fix the spec",
+      head: "fix/spec",
+      base: "main",
+    };
+
+    await expect(
+      tool?.execute?.(input, { toolCallId: "call-create-overlapping" }),
+    ).rejects.toThrow(
+      "Open pull requests from another conversation change the same files: getsentry/overlap#9001.",
+    );
+    expect(created).toEqual([]);
+
+    await tool?.execute?.(
+      { ...input, overlap_checked: true },
+      { toolCallId: "call-create-overlap-checked" },
+    );
+    expect(created).toEqual(["/repos/getsentry/overlap/pulls"]);
+  });
+
+  it("opens a pull request whose files no other Conversation's open pull request changes", async () => {
+    const repo = "getsentry/no-overlap";
+    await dbFixture.codeIndex.codeChanges.record({
+      conversationIds: ["slack:C123:other-conversation"],
+      number: 9101,
+      openedAt: new Date("2026-02-01T10:00:00Z"),
+      providerId: "99101",
+      repository: { name: repo, providerId: "9910" },
+      state: "open",
+      updatedAt: new Date("2026-02-01T10:00:00Z"),
+    });
+    const created: string[] = [];
+    const ctx = githubToolsContext({
+      actor: PULL_REQUEST_REQUESTER,
+      egressFetch: async ({ request }) => {
+        const { pathname } = new URL(request.url);
+        if (pathname.includes("/compare/")) {
+          return Response.json({ files: [{ filename: "src/a.ts" }] });
+        }
+        if (pathname.endsWith("/pulls/9101/files")) {
+          return Response.json([{ filename: "src/b.ts" }]);
+        }
+        created.push(pathname);
+        return Response.json(
+          {
+            html_url: "https://github.com/getsentry/no-overlap/pull/9102",
+            number: 9102,
+          },
+          { status: 201 },
+        );
+      },
+    });
+
+    await bindPluginTool(
+      githubPlugin({
+        pullRequestEvents: { subscribeAfterCreate: false },
+      }).hooks?.tools?.()?.["createPullRequest"],
+      ctx as any,
+    )?.execute?.(
+      { repo, title: "Other work", head: "feat/other", base: "main" },
+      { toolCallId: "call-create-no-overlap" },
+    );
+
+    expect(created).toEqual(["/repos/getsentry/no-overlap/pulls"]);
   });
 
   it("subscribes configured events after creating a pull request", async () => {

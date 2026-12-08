@@ -54,6 +54,7 @@ import {
   parseRepo,
   repoPath,
 } from "../tool-support/github-api.js";
+import { findOverlappingPullRequests } from "../tool-support/overlapping-pull-requests.js";
 const GITHUB_PULL_REQUEST_CREATE_IDEMPOTENCY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const GITHUB_PULL_REQUEST_CREATE_LOCK_TTL_MS = 60_000;
 
@@ -134,6 +135,12 @@ const createPullRequestToolInputSchema = z
       .array(z.string())
       .min(1)
       .describe(ASSIGNEES_DESCRIPTION)
+      .optional(),
+    overlap_checked: z
+      .boolean()
+      .describe(
+        "Set true only after you read the open pull requests that an earlier call named and found that this one is different work.",
+      )
       .optional(),
   })
   .strict();
@@ -699,6 +706,31 @@ async function gitHubPullRequestStructuredResult(
   }
 }
 
+/**
+ * Refuse to open a pull request that changes the same files as an open pull
+ * request from another Conversation, so two Conversations on the same work
+ * do not both open one.
+ */
+async function assertNoOverlappingPullRequests(
+  ctx: ToolRegistrationHookContext,
+  input: CreateGitHubPullRequestInput,
+  conversationId: string,
+): Promise<void> {
+  const repo = parseRepo(input.repo);
+  const overlapping = await findOverlappingPullRequests(ctx, {
+    base: input.base,
+    conversationId,
+    head: input.head,
+    repo,
+  });
+  if (overlapping.length === 0) return;
+  const refs = overlapping.map((number) => `${repo.ref}#${number}`).join(", ");
+  throw new PluginToolInputError(
+    `Open pull requests from another conversation change the same files: ${refs}. Read them first. If one already does this work, do not open this pull request: link it in your reply. If this is different work, call again with overlap_checked: true.`,
+    { reason: "overlapping_pull_request" },
+  );
+}
+
 /** Own PR creation so provider writes use host egress and the footer stays deterministic. */
 export function createGitHubPullRequestTool(
   subscriptionConfig?: GitHubPullRequestSubscriptionConfig,
@@ -726,7 +758,7 @@ export function createGitHubPullRequestTool(
       // People fields skip the Slack mention rewrite that other text gets:
       // an unlinked person's mention would become a name and lose the Slack
       // user ID that the lookup needs.
-      const { assignees, reviewers, ...text } = input;
+      const { assignees, overlap_checked, reviewers, ...text } = input;
       const [githubText, people] = await Promise.all([
         ctx.users.replaceSlackMentions(text, "github"),
         resolveNamedPeople(ctx, { assignees, reviewers }),
@@ -777,6 +809,13 @@ export function createGitHubPullRequestTool(
             await checkPullRequestDescription(
               ctx.decider,
               parsedInput.body ?? "",
+            );
+          }
+          if (!overlap_checked) {
+            await assertNoOverlappingPullRequests(
+              ctx,
+              parsedInput,
+              conversationId,
             );
           }
           const identityId = requesterPerson(requester)?.identity?.id;
