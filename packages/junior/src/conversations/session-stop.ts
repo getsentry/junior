@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { StateAdapter } from "chat";
 import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
 import { STOPPED_CONVERSATION_SKIP_REASON } from "@/conversations/held-input";

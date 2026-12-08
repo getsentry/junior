@@ -17,7 +17,7 @@ import {
 } from "@/chat/credentials/context";
 import { combineTurnWatch } from "@/chat/events/turn-watch";
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { readTaskInstructions } from "@/chat/task-input";
 import { verifiedTimerWatchSubject } from "@/chat/task-execution/turn-credentials";
 import type { EngineContext } from "@/core/engine-context";

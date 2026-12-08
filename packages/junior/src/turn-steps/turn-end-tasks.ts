@@ -4,7 +4,7 @@
 // Turn's end event does not hold up the other steps after a Turn.
 import type { AppContext } from "@/app/context-types";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
-import type { QueueConsumer } from "@/core/queue-provider";
+import type { QueueConsumer } from "@/queue/contract";
 import { hydrateConversationMessages } from "@/conversations/messages";
 import {
   scheduleConversationTitle,

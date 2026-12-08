@@ -10,7 +10,7 @@ const preferMapBounded = [{ messageId: "preferMapBounded" }];
 
 new RuleTester().run("prefer-map-bounded", preferMapBoundedRule, {
   valid: [
-    `import { mapBounded } from "@/core/fan-out";
+    `import { mapBounded } from "@/fan-out";
     await mapBounded(ids, (id) => read(id));`,
     `import pLimit from "p-limit";
     await pLimit(4).map(ids, (id) => read(id));`,

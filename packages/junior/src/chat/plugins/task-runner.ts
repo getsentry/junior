@@ -69,7 +69,7 @@ import {
 import { processStartedPluginTask } from "./started-task-runner";
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 
 // Plugin task messages that one run sends at once.
 const PLUGIN_MESSAGE_SEND_CONCURRENCY = 5;

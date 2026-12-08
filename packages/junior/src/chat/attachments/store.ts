@@ -21,7 +21,7 @@ import {
   conversationDetailTouch,
   touchConversationDetail,
 } from "@/conversations/sql/detail-version";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   AttachmentSourceUnavailableError,
   type AttachmentSource,

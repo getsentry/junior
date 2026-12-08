@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { and, eq, or, sql } from "drizzle-orm";
 import { publishAgentUpdate } from "@/conversations/watch-events";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   PluginInboxItemOwnerError,
   type PluginInboxItemRecord,

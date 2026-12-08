@@ -93,7 +93,7 @@ async function cancelCoreInputs(
 }
 
 // As main's work that ended with no Turn end (`endedWork` in
-// chat/conversations/sql/store.ts), a cancel that leaves no open Turn and
+// conversations/sql/store.ts), a cancel that leaves no open Turn and
 // no waiting input sets `idle` over the `working` that the input set.
 async function settleDroppedWork(
   app: Pick<AppContext, "sql">,

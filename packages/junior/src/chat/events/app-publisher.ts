@@ -20,7 +20,7 @@ import {
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 
 // Each Watch check reads the state adapter. Bound the reads for a webhook
 // with many events.

@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import type {

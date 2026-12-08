@@ -7,7 +7,7 @@ import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { hydrateConversationMessages } from "@/conversations/messages";
 import { logException, logWarn } from "@/chat/logging";
-import type { QueueConsumer } from "@/core/queue-provider";
+import type { QueueConsumer } from "@/queue/contract";
 import {
   resolveConversationTitle,
   scheduleConversationTitle,

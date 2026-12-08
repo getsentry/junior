@@ -534,7 +534,7 @@ export function steeredInputNamesAuthor(source: string): boolean {
 /**
  * Return whether input from this Source shows the Conversation as `working`
  * as soon as it is accepted, before its Turn starts, as main's queued work
- * does (chat/conversations/sql/store.ts). Only a web message is checked.
+ * does (conversations/sql/store.ts). Only a web message is checked.
  */
 export function showsWorkingWhenAccepted(source: string): boolean {
   return source === "web";

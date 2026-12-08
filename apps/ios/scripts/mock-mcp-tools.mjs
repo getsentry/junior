@@ -1,6 +1,7 @@
 // The tools of the mock MCP server at `/api/mcp`. Each tool reads or writes
 // the mock dashboard API in-process and maps its JSON to the result of the
-// real tool in `packages/junior/src/api/mcp/tools`.
+// real tool in `packages/junior/src/api/mcp/tools` or the operation in
+// `packages/junior/src/<feature>/operations`.
 import { randomUUID } from "node:crypto";
 import { isEventMessage } from "../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/api/schema.js";
 import {

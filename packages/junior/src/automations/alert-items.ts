@@ -19,7 +19,7 @@ import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { inboxItemRequestSchema, type InboxItemRequest } from "@/inbox/request";
 import { USER_INPUT_LIMITS } from "@/inbox/user-input-request";
 import { eventAutomationTriggerSchema } from "@/automations/events/types";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   dismissOpenInboxItems,
   insertInboxItem,
@@ -300,7 +300,7 @@ function planAlert(state: AlertState, catalog: EventCatalog): AlertPlan {
     return { dismissIds, recovered: recovered && hidden };
   }
   // The Automation's Destination decides who can see its alerts
-  // (`inbox-items/owner.ts`).
+  // (`inbox/owner.ts`).
   const content: InboxItemContent = {
     assignedToEveryone: false,
     assigneeUserIds: [state.creatorId],

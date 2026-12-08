@@ -7,7 +7,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { findTurnActor } from "@/core/turn/inbox";
 import { findTurn } from "@/core/turn/state";
-import { addAgentTurnUsage, type AgentTurnUsage } from "@/core/usage";
+import { addAgentTurnUsage, type AgentTurnUsage } from "@/usage";
 import { turnUsage } from "@/turn-steps/usage";
 
 // Main keeps the reply of a failed model request, and its usage is zero, so

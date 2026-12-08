@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { CacheEntry, PluginCache } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { BatchedReads } from "@/chat/state/batched-reads";
 import { withLock } from "@/chat/state/locks";
 

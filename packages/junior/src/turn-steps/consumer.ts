@@ -23,10 +23,7 @@ import {
 import { listSlackThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import { createVisionContextService } from "@/chat/slack/vision-context";
-import type {
-  QueueConsumer,
-  QueueMessageMetadata,
-} from "@/core/queue-provider";
+import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import {
   advanceConversation,

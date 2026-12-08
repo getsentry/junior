@@ -8,7 +8,7 @@ import { http, HttpResponse } from "msw";
 import { beforeEach } from "vitest";
 import { conversationsInfoOk } from "@junior-tests/fixtures/slack/factories/api";
 import { mswServer } from "@junior-tests/msw/server";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { GUARDIAN_ACTOR, guardianEvalAgent } from "./guardian-tools";

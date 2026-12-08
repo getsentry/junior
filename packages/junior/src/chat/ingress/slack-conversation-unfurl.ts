@@ -37,7 +37,7 @@ import {
 import { slackMessageTsSchema } from "@/chat/slack/timestamp";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
 import { deferConversationMove } from "@/chat/task-execution/store";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { resolveSlackActingUser } from "./slack-acting-user";
 import type {
   SlackChannelScope,

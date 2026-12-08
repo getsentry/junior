@@ -113,7 +113,7 @@ import {
   hasAgentTurnUsage,
   type AgentTurnUsage,
   extractGenAiUsageSummary,
-} from "@/core/usage";
+} from "@/usage";
 import {
   AuthPausePersistenceError,
   AuthorizationFlowDisabledError,
@@ -188,7 +188,7 @@ import {
   recordToolBatch,
   toolBatchSpanAttributes,
 } from "@/chat/agent/tool-batch";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { loadModelSession } from "@/core/history/base";
 import { loadForkPromptLocation } from "@/conversations/fork-prompt";
 

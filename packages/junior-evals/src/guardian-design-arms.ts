@@ -8,7 +8,7 @@
 import type { AppContext } from "@/app/context";
 import { completeObject } from "@/chat/core-model";
 import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   ALWAYS_REVIEWED_TOOLS,
   type GuardianBatch,
