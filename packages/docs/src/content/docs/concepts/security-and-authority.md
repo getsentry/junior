@@ -28,7 +28,7 @@ Junior rejects work when required identity or destination context is missing.
 
 ## Action Review
 
-A reviewer called **Guardian** checks each action that can change something outside Junior's sandbox, immediately before it runs. It allows the action, asks the person the work is for to confirm it, or denies it. Only that person can authorize an action. Guardian does not receive credential values, and it works alongside fixed controls such as provider permissions, tool validation, and credential scope. See [Guardian](/concepts/security-and-authority/guardian/).
+A reviewer called **Guardian** checks each action that can change something outside Junior's sandbox, immediately before it runs. It allows the action, asks a person in the Conversation to confirm it, or denies it. Any person in the Conversation can authorize an action. Guardian does not receive credential values, and it works alongside fixed controls such as provider permissions, tool validation, and credential scope. See [Guardian](/concepts/security-and-authority/guardian/).
 
 ## Limits
 
