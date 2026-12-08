@@ -218,6 +218,7 @@ export type {
 } from "../conversations/schema/update";
 export type {
   ActorIdentity,
+  AgentMessagePeer,
   ConversationActivityPreview,
   ConversationAgentTreeNode,
   ConversationAuxiliaryCosts,

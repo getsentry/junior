@@ -441,6 +441,22 @@ test.describe("new UI", () => {
         { exact: true },
       ),
     ).toBeVisible();
+    // A message from a root outside this tree names the person it was sent
+    // for and where the sender lives. The reply to it names the same root.
+    const peerTitle = "Guardian false positive on a direct ask";
+    const fromPeer = transcript.getByRole("group", {
+      name: `Message from Morgan Lee via ${peerTitle}`,
+    });
+    await expect(fromPeer).toContainText("#proj-junior");
+    await expect(
+      fromPeer.getByRole("link", { name: peerTitle }),
+    ).toHaveAttribute(
+      "href",
+      `/conversations/${encodeURIComponent("slack:CQA789:1770028800.000300")}`,
+    );
+    await expect(
+      transcript.getByRole("group", { name: `Message to ${peerTitle}` }),
+    ).toContainText("#proj-junior");
     // The viewer started this private Conversation and is no longer a
     // Participant, so the dock says how to get back in.
     await expect(
@@ -448,6 +464,8 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await sent.scrollIntoViewIfNeeded();
     await screenshot(page, "conversation-agent-messages", { lightTheme: true });
+    await fromPeer.scrollIntoViewIfNeeded();
+    await screenshot(page, "conversation-top-level-agent-messages");
 
     await archivedCard.scrollIntoViewIfNeeded();
     await screenshot(page, "conversation-thread-cards", { view: "desktop" });

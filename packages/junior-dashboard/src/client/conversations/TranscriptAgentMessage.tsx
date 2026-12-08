@@ -2,11 +2,14 @@ import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useContext } from "react";
 import { Link } from "react-router";
 
+import { PersonReference } from "../components/PersonReference";
 import { ClampedDisplayText } from "../display-text/DisplayText";
+import { personFromActor } from "../person";
 import { cn } from "../styles";
 import type { ConversationTranscript, TranscriptViewMessage } from "../types";
 import {
   agentMessageConversationTitle,
+  agentMessagePeer,
   receivedAgentMessage,
   type AgentMessage,
   type AgentMessageDelivery,
@@ -28,9 +31,10 @@ const deliveryLabels: Record<AgentMessageDelivery, string> = {
 
 /**
  * Show one message between two agents as a compact row: which way it went,
- * the other Conversation linked by its title, what happened to a sent one
- * and why a refused one did not go, and the text, clamped when long. A sent
- * and a received message share it, so they read as a pair.
+ * the person a received one was sent for, the other Conversation linked by
+ * its title after where it lives, what happened to a sent one and why a
+ * refused one did not go, and the text, clamped when long. A sent and a
+ * received message share it, so they read as a pair.
  */
 export function TranscriptAgentMessage(props: {
   conversation: ConversationTranscript;
@@ -39,8 +43,14 @@ export function TranscriptAgentMessage(props: {
 }) {
   const { message } = props;
   const sent = message.direction === "sent";
-  const title = useAgentMessageTitle(props.conversation, message);
-  const label = `${sent ? "Message to" : "Message from"} ${title}`;
+  const { location, title } = useAgentMessageConversation(
+    props.conversation,
+    message,
+  );
+  const person = personFromActor(message.actor);
+  const label = `${sent ? "Message to" : "Message from"} ${
+    person ? `${person.name} via ` : ""
+  }${title}`;
   return (
     <TranscriptRailEvent
       icon={sent ? ArrowUpRight : ArrowDownLeft}
@@ -48,7 +58,22 @@ export function TranscriptAgentMessage(props: {
     >
       <div aria-label={label} className="grid min-w-0 gap-0.5" role="group">
         <div className="flex min-h-6 min-w-0 items-center gap-1.5 font-sans text-xs text-dashboard-text-muted">
-          <span className="shrink-0">{sent ? "To" : "From"}</span>
+          {person ? (
+            <>
+              <span className="min-w-0 truncate font-medium text-dashboard-text">
+                <PersonReference person={person} />
+              </span>
+              <span className="shrink-0">via</span>
+            </>
+          ) : (
+            <span className="shrink-0">{sent ? "To" : "From"}</span>
+          )}
+          {location ? (
+            <>
+              <span className="shrink-0">{location}</span>
+              <span aria-hidden="true">›</span>
+            </>
+          ) : null}
           {message.conversationId ? (
             <ConversationLink id={message.conversationId} title={title} />
           ) : (
@@ -126,19 +151,22 @@ function ConversationLink(props: { id: string; title: string }) {
 
 /**
  * The other Conversation's own title when the feed lists it, as the sidebar
- * does. Otherwise the name that this transcript recorded for it.
+ * does. Otherwise the name that this transcript recorded for it. Where it
+ * lives comes from the API, for a Conversation outside this tree.
  */
-function useAgentMessageTitle(
+function useAgentMessageConversation(
   conversation: ConversationTranscript,
   message: AgentMessage,
-): string {
+): { location?: string | undefined; title: string } {
   const feedThreads = useContext(FeedThreads);
   // A refused message has no target id, but its `to` can be one.
   const id =
     message.conversationId ??
     (message.delivery === "refused" ? message.to : undefined);
-  return (
-    (id ? feedThreads.get(id)?.displayTitle : undefined) ??
-    agentMessageConversationTitle(conversation, message)
-  );
+  return {
+    location: agentMessagePeer(conversation, id)?.location,
+    title:
+      (id ? feedThreads.get(id)?.displayTitle : undefined) ??
+      agentMessageConversationTitle(conversation, message),
+  };
 }
