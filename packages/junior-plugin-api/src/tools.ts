@@ -15,7 +15,7 @@ import {
   annotatedObjectSchema,
   type ObjectSubject,
 } from "./object-annotations";
-import type { WatchResult, SubscribableResource } from "./events";
+import type { EventMatch, WatchResult, SubscribableResource } from "./events";
 import type { PluginCache } from "./cache";
 import type { PluginState } from "./state";
 import * as z from "zod";
@@ -793,6 +793,13 @@ export interface PluginEventToolContext {
      * resource type guidance when a matching Event arrives.
      */
     guidance?: Partial<Record<string, string>>;
+    /**
+     * Exact values on Event data, by the keys that the resource type's
+     * match fields declare, such as `{ isDraft: true }`. The Watch drops
+     * Events that do not match. Use it for a Watch that applies only while
+     * the resource is in one state.
+     */
+    match?: EventMatch;
     /**
      * Event types, from `events`, that this Watch delivers quietly: core
      * saves each one as a Conversation note and starts no Turn. Use it for

@@ -148,18 +148,27 @@ async function sendGitHubWebhook(
   expect(response.status).toBe(202);
 }
 
-async function approve(): Promise<void> {
+async function approve(
+  options: { deliveryId?: string; draft?: boolean } = {},
+): Promise<void> {
   // The reviewer has no linked account, so the review text is untrusted.
-  await sendGitHubWebhook("pull_request_review", "delivery-approval", {
-    action: "submitted",
-    pull_request: { number: 691 },
-    review: {
-      body: REVIEW_TEXT,
-      id: 9_002,
-      state: "approved",
-      user: { login: "octo-reviewer" },
+  await sendGitHubWebhook(
+    "pull_request_review",
+    options.deliveryId ?? "delivery-approval",
+    {
+      action: "submitted",
+      pull_request: {
+        number: 691,
+        ...(options.draft === undefined ? undefined : { draft: options.draft }),
+      },
+      review: {
+        body: REVIEW_TEXT,
+        id: 9_002,
+        state: "approved",
+        user: { login: "octo-reviewer" },
+      },
     },
-  });
+  );
 }
 
 async function merge(): Promise<void> {
@@ -324,6 +333,71 @@ describe("Quiet Events from GitHub", () => {
     await expect(
       nextTurnContext(appContext, "turn-for-approval"),
     ).resolves.not.toContain(QUIET_NOTE_RULE);
+  });
+
+  it("wakes the draft Watch for an approval only while the pull request is a draft", async () => {
+    await watchJuniorPullRequest(appContext);
+    // The draft Watch that the plugin adds next to it after Junior opens a
+    // draft. The plugin tests prove that `createPullRequest` passes it.
+    const draftWatch = await createPluginWatches(
+      appContext,
+      githubPlugin(),
+      CONVERSATION_ID,
+    ).subscribe({
+      events: ["pull_request.review.approved"],
+      intent: "Mark the draft ready when the requester approves it.",
+      match: { isDraft: true },
+      resource: {
+        identifier: "getsentry/junior#691",
+        label: LABEL,
+        namespace: "github",
+        supported_events: JUNIOR_PULL_REQUEST_EVENTS,
+        type: "pull_request",
+      },
+    });
+
+    await approve({ deliveryId: "delivery-draft-approval", draft: true });
+    expect(conversationWakes()).toEqual([
+      expect.objectContaining({
+        idempotencyKey: `event:${draftWatch.id}:github:delivery-draft-approval:pull_request.review.approved`,
+      }),
+    ]);
+    await expect(
+      nextTurnContext(appContext, "turn-for-draft-approval"),
+    ).resolves.not.toContain(QUIET_NOTE_RULE);
+
+    // Once it is ready, the draft Watch no longer matches.
+    await approve({ deliveryId: "delivery-ready-approval", draft: false });
+    expect(conversationWakes()).toHaveLength(1);
+    await expect(
+      nextTurnContext(appContext, "turn-after-ready-approval"),
+    ).resolves.toContain(
+      `${QUIET_NOTE_RULE} ${LABEL}, pull_request.review.approved:`,
+    );
+  });
+
+  it("rejects a plugin Watch whose match is not set on its events", async () => {
+    await expect(
+      createPluginWatches(
+        appContext,
+        githubPlugin(),
+        CONVERSATION_ID,
+      ).subscribe({
+        events: ["pull_request.merge_conflict"],
+        intent: "Fix conflicts while the pull request is a draft.",
+        match: { isDraft: true },
+        resource: {
+          identifier: "getsentry/junior#691",
+          label: LABEL,
+          namespace: "github",
+          supported_events: JUNIOR_PULL_REQUEST_EVENTS,
+          type: "pull_request",
+        },
+      }),
+    ).rejects.toThrow("Watch match does not fit its events");
+    await expect(
+      listWatches(appContext, { conversationId: CONVERSATION_ID }),
+    ).resolves.toEqual([]);
   });
 
   it("adds the note when the other Watch starts no Turn", async () => {

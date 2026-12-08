@@ -6090,28 +6090,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 237,
+        "line": 246,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 289,
+        "line": 298,
         "name": "adds no note when another Watch starts a Turn for the same Event",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 308,
+        "line": 317,
         "name": "adds no note when a retried approval reaches a Watch that already started a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 329,
+        "line": 403,
         "name": "adds the note when the other Watch starts no Turn",
         "path": "main-only"
       },
@@ -8704,21 +8704,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 237,
+        "line": 246,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 289,
+        "line": 298,
         "name": "adds no note when another Watch starts a Turn for the same Event",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 329,
+        "line": 403,
         "name": "adds the note when the other Watch starts no Turn",
         "path": "main-only"
       }
@@ -10258,7 +10258,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 237,
+        "line": 246,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       }

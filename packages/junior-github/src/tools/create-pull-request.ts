@@ -22,7 +22,7 @@ import { createPullRequestCall } from "../tool-support/guardian-call.js";
 import * as z from "zod";
 import { appendGitHubFooter } from "../conversation-footer.js";
 import {
-  gitHubPullRequestCreateWatch,
+  gitHubPullRequestCreateWatches,
   gitHubPullRequestSubscribable,
   type GitHubPullRequestSubscriptionConfig,
 } from "../events/pull-request.js";
@@ -661,14 +661,21 @@ async function gitHubPullRequestStructuredResult(
       ...(stack ? { stack } : undefined),
     };
   }
-  const watch = gitHubPullRequestCreateWatch(subscriptionConfig, {
-    draft: input.draft === true,
-  });
+  const { watch, draftWatch } = gitHubPullRequestCreateWatches(
+    subscriptionConfig,
+    { draft: input.draft === true },
+  );
   try {
     const subscription = await ctx.events.subscribe({
       ...watch,
       resource: base.subscribable,
     });
+    if (draftWatch) {
+      await ctx.events.subscribe({
+        ...draftWatch,
+        resource: base.subscribable,
+      });
+    }
     // Quiet Events stay suggested, so the agent can still watch a close
     // when a person asks to hear about it.
     const data = gitHubPullRequestToolResult(

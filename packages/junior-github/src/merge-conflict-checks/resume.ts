@@ -13,7 +13,7 @@ import { eq } from "drizzle-orm";
 import type { GitHubDb } from "../db/database.js";
 import { juniorGitHubPullRequests } from "../db/schema.js";
 import {
-  gitHubPullRequestCreateWatch,
+  gitHubPullRequestCreateWatches,
   gitHubPullRequestSubscribable,
   type GitHubPullRequestSubscriptionConfig,
 } from "../events/pull-request.js";
@@ -95,9 +95,9 @@ export async function resumeGitHubConflictFixes(args: {
     }))
   ) {
     await args.watches.subscribe({
-      ...gitHubPullRequestCreateWatch(args.subscription, {
+      ...gitHubPullRequestCreateWatches(args.subscription, {
         draft: false,
-      }),
+      }).watch,
       resource,
     });
   }

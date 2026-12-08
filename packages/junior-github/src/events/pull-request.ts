@@ -170,32 +170,34 @@ const QUIET_PULL_REQUEST_EVENTS = [
 const MERGED_GUIDANCE =
   "This pull request can be one step of a larger request in this Conversation. If that request has work left, such as a follow-up that you said you would do, continue it now without asking, and reply with the result.";
 
-/**
- * Build the Watch created after Junior creates a pull request. Only a draft
- * Watch gets passing checks, so a ready pull request is not woken by each
- * passing check suite.
- */
-export function gitHubPullRequestCreateWatch(
-  config: GitHubPullRequestSubscriptionConfig,
-  pullRequest: { draft: boolean },
-): {
+/** One Watch that the plugin creates after Junior creates a pull request. */
+export type GitHubPullRequestCreateWatch = {
   events: GitHubPullRequestEvent[];
   guidance?: Partial<Record<GitHubPullRequestEvent, string>>;
   intent: string;
+  match?: { isDraft: true };
   quietEvents?: GitHubPullRequestEvent[];
+};
+
+/**
+ * Build the Watches created after Junior creates a pull request. A draft
+ * also gets a Watch that matches only while it is a draft, so its passing
+ * checks and approvals stop waking Junior once it is ready.
+ */
+export function gitHubPullRequestCreateWatches(
+  config: GitHubPullRequestSubscriptionConfig,
+  pullRequest: { draft: boolean },
+): {
+  watch: GitHubPullRequestCreateWatch;
+  draftWatch?: GitHubPullRequestCreateWatch;
 } {
   const quietEvents = [
-    // The requester's approval of a draft can mark it ready, so it starts a
-    // Turn.
-    ...QUIET_PULL_REQUEST_EVENTS.filter(
-      (eventType) =>
-        !pullRequest.draft || eventType !== "pull_request.review.approved",
-    ),
+    ...QUIET_PULL_REQUEST_EVENTS,
     // A draft can leave draft state without Junior, such as when a person
     // marks it ready. A ready pull request has no such change to learn.
     ...(pullRequest.draft ? ["pull_request.ready_for_review" as const] : []),
   ].filter((eventType) => !config.events.includes(eventType));
-  return {
+  const watch: GitHubPullRequestCreateWatch = {
     events: [
       ...new Set([
         ...config.events,
@@ -204,26 +206,30 @@ export function gitHubPullRequestCreateWatch(
         "pull_request.merge_conflict" as const,
         // The rest of the request may wait on the merge (MERGED_GUIDANCE).
         "pull_request.merged" as const,
-        ...(pullRequest.draft
-          ? [
-              "pull_request.checks.completed" as const,
-              "pull_request.review.approved" as const,
-            ]
-          : []),
         ...quietEvents,
       ]),
     ],
     ...(quietEvents.length > 0 ? { quietEvents } : undefined),
-    guidance: {
-      "pull_request.merged": MERGED_GUIDANCE,
-      ...(pullRequest.draft
-        ? {
-            "pull_request.checks.completed": DRAFT_CHECKS_COMPLETED_GUIDANCE,
-            "pull_request.review.approved": DRAFT_APPROVED_GUIDANCE,
-          }
-        : undefined),
-    },
+    guidance: { "pull_request.merged": MERGED_GUIDANCE },
     intent: config.intent,
+  };
+  if (!pullRequest.draft) return { watch };
+  return {
+    watch,
+    draftWatch: {
+      events: [
+        "pull_request.checks.completed",
+        // The requester's approval of a draft can mark it ready, so it
+        // starts a Turn. The other Watch gets it quietly.
+        "pull_request.review.approved",
+      ],
+      guidance: {
+        "pull_request.checks.completed": DRAFT_CHECKS_COMPLETED_GUIDANCE,
+        "pull_request.review.approved": DRAFT_APPROVED_GUIDANCE,
+      },
+      intent: config.intent,
+      match: { isDraft: true },
+    },
   };
 }
 
