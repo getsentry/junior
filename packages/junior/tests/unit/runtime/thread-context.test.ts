@@ -14,7 +14,7 @@ describe("stripLeadingBotMention", () => {
   it("strips the Slack adapter's normalized bot user id mention", () => {
     expect(
       stripLeadingBotMention("@U0BOT start the incident summary", {
-        botUserName: testApp().config.bot.userName,
+        botUserName: testApp().config.bot.name,
         botUserId: "U0BOT",
         stripLeadingSlackMentionToken: true,
       }),
@@ -24,7 +24,7 @@ describe("stripLeadingBotMention", () => {
   it("keeps non-bot normalized mentions intact", () => {
     expect(
       stripLeadingBotMention("@U0OTHER ask junior for help", {
-        botUserName: testApp().config.bot.userName,
+        botUserName: testApp().config.bot.name,
         botUserId: "U0BOT",
         stripLeadingSlackMentionToken: true,
       }),
@@ -34,7 +34,7 @@ describe("stripLeadingBotMention", () => {
   it("preserves a referenced user after the leading bot mention", () => {
     expect(
       stripLeadingBotMention("<@U0BOT> <@U0OTHER> status?", {
-        botUserName: testApp().config.bot.userName,
+        botUserName: testApp().config.bot.name,
         botUserId: "U0BOT",
         stripLeadingSlackMentionToken: true,
       }),

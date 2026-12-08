@@ -52,7 +52,7 @@ export function automationTurnEndedConsumer(
   delivery: Delivery,
   compat__mainWorkQueue: ConversationWorkQueue,
 ): QueueConsumer {
-  const botName = app.config.bot.userName;
+  const botName = app.config.bot.name;
   return retryWhileRepliesPending(
     readTurnEndedMessages(engineCtx, async (message) => {
       const answersRun = Boolean(

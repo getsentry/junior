@@ -76,7 +76,7 @@ export interface PrepareTurnStateDeps {
   /** The bot name, the models that read images, and the context budget. */
   bot: Pick<
     BotConfig,
-    "contextWindowTokens" | "fastModelId" | "userName" | "visionModelId"
+    "contextWindowTokens" | "fastModelId" | "name" | "visionModelId"
   >;
 }
 
@@ -294,7 +294,7 @@ export function createPrepareTurnState(
     }
 
     const conversationContext = buildConversationContext(conversation, {
-      assistantName: deps.bot.userName,
+      assistantName: deps.bot.name,
       excludeMessageIds: [userMessageId],
     }).text;
 
@@ -302,7 +302,7 @@ export function createPrepareTurnState(
       "app.backfill_source": backfillSource ?? "none",
       "app.context_tokens_estimated": estimateConversationMessagesTokens(
         conversation,
-        deps.bot.userName,
+        deps.bot.name,
       ),
     });
 

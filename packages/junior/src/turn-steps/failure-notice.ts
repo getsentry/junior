@@ -96,7 +96,7 @@ export async function recordFailureNotice(
     const eventSeq = await compat__writeFailureNotice(
       { executor, state: engineCtx.state },
       {
-        botName: bot.userName,
+        botName: bot.name,
         conversationId: turn.conversationId,
         turnId: turn.turnId,
         text,

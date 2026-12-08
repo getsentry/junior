@@ -56,7 +56,7 @@ describe("Slack contract: assistant lifecycle delivery", () => {
         params: expect.objectContaining({
           channel_id: DM_CHANNEL_ID,
           thread_ts: DM_THREAD_TS,
-          title: testApp().config.bot.userName,
+          title: testApp().config.bot.name,
         }),
       }),
     ]);

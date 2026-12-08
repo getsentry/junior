@@ -168,7 +168,7 @@ export async function compat__trimSlackThreadMessages(
   { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
   bot: Pick<
     BotConfig,
-    "contextWindowTokens" | "fastModelId" | "userName" | "visionModelId"
+    "contextWindowTokens" | "fastModelId" | "name" | "visionModelId"
   >,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   inputs: readonly Pick<TurnInputRecord, "inputId" | "payload">[],

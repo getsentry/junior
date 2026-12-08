@@ -164,7 +164,7 @@ export async function buildHomeView(
         type: "header",
         text: {
           type: "plain_text",
-          text: app.config.bot.userName,
+          text: app.config.bot.name,
         },
       },
       {

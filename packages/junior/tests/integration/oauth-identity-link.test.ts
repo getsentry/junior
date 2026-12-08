@@ -62,7 +62,7 @@ describe("oauth identity link", () => {
       "eval-oauth",
       testWaitUntil,
       {
-        botName: configured.config.bot.userName,
+        botName: configured.config.bot.name,
         catalog: configured.catalog,
       },
     );
@@ -111,7 +111,7 @@ describe("oauth identity link", () => {
       "eval-oauth",
       testWaitUntil,
       {
-        botName: configured.config.bot.userName,
+        botName: configured.config.bot.name,
         catalog: configured.catalog,
       },
     );
@@ -197,7 +197,7 @@ describe("oauth identity link", () => {
       "google",
       testWaitUntil,
       {
-        botName: configured.config.bot.userName,
+        botName: configured.config.bot.name,
         catalog: configured.catalog,
       },
     );

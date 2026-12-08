@@ -215,11 +215,12 @@ export async function createEngineFixture({
       ? {
           build: {
             botName: "junior",
+            botSlackName: "junior",
             createDashboardApp: createCookieSignInDashboardApp,
             pluginRuntimeRegistrations: [],
             systemPrompts: await buildSystemPrompts(
               [],
-              "junior",
+              { name: "junior", slackUserName: "junior" },
               resolveAppPaths().home,
             ),
           },

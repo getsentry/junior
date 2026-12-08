@@ -173,7 +173,7 @@ async function notifyReply(
   // hold only counts.
   const title =
     (await readConversationTitle(db, run.conversationId)) ??
-    app.config.bot.userName;
+    app.config.bot.name;
   const body = notificationPreview(reply.text) || "New reply";
   const itemId = await upsertReplyNotice(app, db, {
     body,

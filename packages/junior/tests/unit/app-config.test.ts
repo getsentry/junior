@@ -839,7 +839,7 @@ describe("createApp plugin config", () => {
 
     expect(createDashboardApp).toHaveBeenCalledWith(
       expect.objectContaining({
-        agentName: context.config.bot.userName,
+        agentName: context.config.bot.name,
       }),
     );
 

@@ -84,7 +84,7 @@ async function writeSystemPromptPlugin(
 async function renderBuild(
   tempRoot: string,
   options: JuniorNitroOptions = {},
-  env: Env = { JUNIOR_BOT_NAME: testApp().config.bot.userName },
+  env: Env = { JUNIOR_BOT_NAME: testApp().config.bot.name },
 ): Promise<{ config: string; systemPrompts: string }> {
   const virtual: Record<string, (() => Promise<string>) | string> = {};
   setupJuniorNitro(
@@ -169,7 +169,7 @@ describe("juniorNitro system prompts", () => {
             testApp(),
             platform,
             mode,
-            testApp().config.bot.userName,
+            testApp().config.bot,
           ),
         );
         expect(sections.at(-1)).toEqual({ name: "plugins", text: guidance });
@@ -177,12 +177,12 @@ describe("juniorNitro system prompts", () => {
     }
   });
 
-  it("builds the system prompts and the runtime bot name from juniorNitro({ botName })", async () => {
+  it("builds the system prompts and the runtime bot names from juniorNitro({ botName, botSlackName })", async () => {
     const tempRoot = await makeTempDir();
     await writeSystemPromptPlugin(tempRoot, "return [];");
     const named = await renderBuild(
       tempRoot,
-      { botName: "jr" },
+      { botName: "Junior", botSlackName: "jr" },
       { JUNIOR_BOT_NAME: "junior" },
     );
     const unnamed = await importSystemPrompts(
@@ -192,17 +192,26 @@ describe("juniorNitro system prompts", () => {
     const identity = (sections: { name: string; text: string }[]) =>
       sections.find((section) => section.name === "identity");
 
-    expect(named.config).toContain('export const botName = "jr";');
-    const configured = useConfig(testApp(), { bot: { userName: "jr" } });
+    expect(named.config).toContain('export const botName = "Junior";');
+    expect(named.config).toContain('export const botSlackName = "jr";');
+    expect(identity(table.slack.conversation)?.text).toContain(
+      "Your name is `Junior`. Your Slack username is `jr`.",
+    );
+    expect(identity(table.local.conversation)?.text).toContain(
+      "Your assistant name is `Junior`.",
+    );
+    const configured = useConfig(testApp(), {
+      bot: { name: "Junior", slackUserName: "jr" },
+    });
     for (const platform of ["slack", "local"] as const) {
       const sections = table[platform].conversation;
-      // The runtime builds the same prompt when its bot name is `jr`.
+      // The runtime builds the same prompt with the same bot names.
       expect(sections.map((section) => section.text).join("\n\n")).toBe(
         await buildDeploymentSystemPrompt(
           configured,
           platform,
           "conversation",
-          configured.config.bot.userName,
+          configured.config.bot,
         ),
       );
       expect(identity(sections)).not.toEqual(
@@ -263,7 +272,7 @@ describe("juniorNitro system prompts", () => {
         app,
         "local",
         "conversation",
-        app.config.bot.userName,
+        app.config.bot,
       ),
     );
   });
@@ -303,7 +312,7 @@ describe("juniorNitro system prompts", () => {
       app,
       "local",
       "conversation",
-      app.config.bot.userName,
+      app.config.bot,
     );
     expect(runtimePrompt).not.toContain("# World");
     expect(sections.map((section) => section.text).join("\n\n")).toBe(
@@ -329,7 +338,7 @@ describe("juniorNitro system prompts", () => {
       app,
       "slack",
       "conversation",
-      app.config.bot.userName,
+      app.config.bot,
     );
 
     expect(prompt).toBe(
@@ -345,12 +354,7 @@ describe("juniorNitro system prompts", () => {
     const app = createTestAppContext({ plugins: [runtimeSystemPromptPlugin] });
 
     await expect(
-      buildDeploymentSystemPrompt(
-        app,
-        "slack",
-        "conversation",
-        app.config.bot.userName,
-      ),
+      buildDeploymentSystemPrompt(app, "slack", "conversation", app.config.bot),
     ).resolves.toContain("Runtime guidance");
   });
 

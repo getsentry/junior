@@ -50,11 +50,15 @@ export type JuniorNitroPluginSource =
 
 export interface JuniorNitroOptions {
   /**
-   * Name Junior uses for itself, such as its Slack bot username. Defaults to
-   * `JUNIOR_BOT_NAME` at build, then `junior`. The build puts it in the
-   * system prompt, and the runtime reads the same value.
+   * Name Junior goes by, such as in the dashboard, web pages, and its system
+   * prompt. Defaults to `JUNIOR_BOT_NAME` at build, then `junior`.
    */
   botName?: string;
+  /**
+   * Slack bot username, which people type to address Junior in Slack.
+   * Defaults to `JUNIOR_BOT_SLACK_NAME` at build, then `botName`.
+   */
+  botSlackName?: string;
   cwd?: string;
   /** Authenticated dashboard configuration injected for createApp(). */
   dashboard?: JuniorNitroDashboardOptions;
@@ -70,17 +74,17 @@ export interface JuniorNitroOptions {
   includeFiles?: string[];
 }
 
-// `nitro dev` does not resolve `#junior/config`, so the runtime reads
-// `JUNIOR_BOT_NAME`. Each app worker copies `process.env` when it starts.
-function shareDevBotName(nitro: Nitro, botName: string): void {
-  const previous = process.env["JUNIOR_BOT_NAME"];
-  process.env["JUNIOR_BOT_NAME"] = botName;
+// `nitro dev` does not resolve `#junior/config`, so the runtime reads the
+// names from env. Each app worker copies `process.env` when it starts.
+function shareDevEnv(nitro: Nitro, name: string, value: string): void {
+  const previous = process.env[name];
+  process.env[name] = value;
   // A change to the Nitro config closes this instance and runs modules again.
   nitro.hooks.hook("close", () => {
     if (previous === undefined) {
-      delete process.env["JUNIOR_BOT_NAME"];
+      delete process.env[name];
     } else {
-      process.env["JUNIOR_BOT_NAME"] = previous;
+      process.env[name] = previous;
     }
   });
 }
@@ -92,11 +96,16 @@ export function juniorNitro(options: JuniorNitroOptions = {}): {
   return {
     nitro: {
       setup(nitro: Nitro) {
-        const { botName } = setupJuniorNitro(nitro, options, process.env);
+        const { botName, botSlackName } = setupJuniorNitro(
+          nitro,
+          options,
+          process.env,
+        );
         if (!nitro.options.dev) {
           return undefined;
         }
-        shareDevBotName(nitro, botName);
+        shareDevEnv(nitro, "JUNIOR_BOT_NAME", botName);
+        shareDevEnv(nitro, "JUNIOR_BOT_SLACK_NAME", botSlackName);
         return startDevQueue(nitro);
       },
     },
