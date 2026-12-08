@@ -121,7 +121,7 @@ import {
   prepareSandboxGit,
   setGitHooksPathEnv,
 } from "./git-config.js";
-import { mentionGitHubLogins } from "./reply-markdown.js";
+import { mentionGitHubLogins } from "./login-mentions.js";
 import { loadGitHubConversationTitleContext } from "./conversation-title-context.js";
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
