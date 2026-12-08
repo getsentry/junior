@@ -186,6 +186,10 @@ export type Conversation = {
   channel?: string | undefined;
   channelName?: string | undefined;
   channelNameRedacted?: boolean | undefined;
+  canContinueInSlack?: true | undefined;
+  /** Set for a root with a Location when the viewer can change it. */
+  deliveryPaused?: boolean | undefined;
+  leaveEndsAccess?: true | undefined;
   childAgentTotals?: ConversationSummaryReport["childAgentTotals"] | undefined;
   cumulativeDurationMs: number;
   cumulativeUsage?: ConversationSummaryReport["cumulativeUsage"] | undefined;

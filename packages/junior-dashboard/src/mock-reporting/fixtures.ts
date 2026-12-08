@@ -2692,8 +2692,38 @@ function feedItemFromConversation(
 ): ConversationFeedItem {
   return {
     ...summaryFromConversation(conversation),
+    ...mockMenuFlags(conversation),
     media: mockFeedMedia(conversation),
     links: mockFeedLinks(conversation),
+  };
+}
+
+/**
+ * What the Conversation menu offers, on feed rows and the detail alike, as
+ * in the API.
+ */
+function mockMenuFlags(
+  conversation: Pick<
+    MockConversation,
+    "channel" | "conversationId" | "isParticipant" | "parentConversationId"
+  >,
+): Pick<ConversationSummaryReport, "canContinueInSlack" | "deliveryPaused"> {
+  const { conversationId } = conversation;
+  const movedChannel = mockSlackChannelByConversationId.get(conversationId);
+  const channel = movedChannel?.channel ?? conversation.channel;
+  return {
+    // Stands in for a public dashboard conversation.
+    ...(conversationId === DASHBOARD_QA_CONVERSATION_ID && !movedChannel
+      ? { canContinueInSlack: true as const }
+      : undefined),
+    ...((conversation.isParticipant ||
+      mockJoinedConversationIds.has(conversationId)) &&
+    !conversation.parentConversationId &&
+    channel
+      ? {
+          deliveryPaused: mockDeliveryPausedConversationIds.has(conversationId),
+        }
+      : undefined),
   };
 }
 
@@ -3637,19 +3667,11 @@ export function readMockConversationDetail(
         }
       : withViewerState;
   const movedChannel = mockSlackChannelByConversationId.get(conversationId);
-  const located = movedChannel
-    ? { ...bounded, ...movedChannel }
-    : conversationId === DASHBOARD_QA_CONVERSATION_ID
-      ? // Stands in for a public dashboard conversation.
-        { ...bounded, canContinueInSlack: true as const }
-      : bounded;
-  const withDelivery =
-    located.isParticipant && !located.parentConversationId && located.channel
-      ? {
-          ...located,
-          deliveryPaused: mockDeliveryPausedConversationIds.has(conversationId),
-        }
-      : located;
+  const withDelivery = {
+    ...bounded,
+    ...movedChannel,
+    ...mockMenuFlags(bounded),
+  };
   return withDelivery.channel &&
     PUBLIC_MOCK_CHANNEL_IDS.has(withDelivery.channel)
     ? { ...withDelivery, locationId: `mock:${withDelivery.channel}` }

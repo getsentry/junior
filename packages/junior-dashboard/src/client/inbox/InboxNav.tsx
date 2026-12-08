@@ -50,10 +50,10 @@ function InFlightRow(props: {
     move: drag?.move,
     selected: props.selected,
   });
-  // The row menus wait for the detail, so a resting pointer reads it first.
+  // A resting pointer reads the detail, so the row menu opens with it.
   const prefetch = usePrefetchConversation(conversation.id);
   return (
-    <ContextMenu {...actions.menuRoot("context")}>
+    <ContextMenu onOpenChange={actions.onMenuOpenChange}>
       <ContextMenuTrigger
         {...prefetch}
         {...browserMenuOnLinks}
@@ -114,7 +114,7 @@ function InFlightRow(props: {
             title={actions.title}
           />
         ) : null}
-        <DropdownMenu modal={false} {...actions.menuRoot("button")}>
+        <DropdownMenu modal={false} onOpenChange={actions.onMenuOpenChange}>
           <DropdownMenuTrigger
             render={
               <button

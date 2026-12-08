@@ -27,8 +27,9 @@ export async function prefetchConversationDetail(
     exact: true,
     queryKey: conversationDetailQueryKey(conversationId),
   });
-  // An open Conversation polls by itself.
-  if (query?.getObserversCount()) return;
+  // An open Conversation polls by itself. A row menu only reads the cache,
+  // so its observer does not count.
+  if (query?.isActive()) return;
   await client.prefetchQuery({
     ...conversationDetailQueryOptions(conversationId),
     queryFn: async ({ signal }): Promise<ConversationSnapshot> => {

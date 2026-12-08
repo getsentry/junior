@@ -260,6 +260,15 @@ export const conversationSummaryReportSchema = z
     channelName: z.string().optional(),
     channelNameRedacted: z.boolean().optional(),
     locationId: z.string().optional(),
+    /** The viewer can move this dashboard conversation to a Slack thread. */
+    canContinueInSlack: z.literal(true).optional(),
+    /** Leave removes the viewer from this private conversation's access. */
+    leaveEndsAccess: z.literal(true).optional(),
+    /**
+     * Event Turn replies stay out of the Location. Set only for a root with
+     * a Location, when the viewer is a participant, who can change it.
+     */
+    deliveryPaused: z.boolean().optional(),
     sentryTraceUrl: z.string().optional(),
     locationUrl: z.string().url().optional(),
     traceId: z.string().optional(),
@@ -861,17 +870,8 @@ export const conversationDetailReportSchema = conversationSummaryReportSchema
     autoArchive: z.boolean().optional(),
     /** The viewer can fork this conversation from an assistant reply. */
     canFork: z.boolean().optional(),
-    /** The viewer can move this dashboard conversation to a Slack thread. */
-    canContinueInSlack: z.literal(true).optional(),
     /** The viewer can Invite a person to this conversation. */
     canInvite: z.literal(true).optional(),
-    /** Leave removes the viewer from this private conversation's access. */
-    leaveEndsAccess: z.literal(true).optional(),
-    /**
-     * Event Turn replies stay out of the Location. Set only for a root with
-     * a Location, when the viewer is a participant, who can change it.
-     */
-    deliveryPaused: z.boolean().optional(),
     /**
      * The viewer joined this conversation, so it is in their active feed.
      * False after they leave, until they join or mention Junior again.

@@ -192,16 +192,25 @@ test.describe("new UI", () => {
       });
       await finishedRow.click({ button: "right" });
       const menu = page.getByRole("menu");
+      const rows = menu.getByRole("menuitem");
       await expect(menu).toBeVisible();
       // The row menu shows the rows of the `⋯` menu, in the same order. It
-      // opens with them all, so no row moves under the pointer: read them
-      // once, without a retry that would pass on a later set.
-      expect(await menu.getByRole("menuitem").allTextContents()).toEqual([
+      // opens with them all, before the detail loads, so no row moves under
+      // the pointer when it does: read them once, with no retry.
+      const opened = await rows.allTextContents();
+      // Copy as Markdown waits for the detail.
+      await expect(
+        menu.getByRole("menuitem", { name: "Copy as Markdown" }),
+      ).not.toHaveAttribute("aria-disabled", "true");
+      expect(await rows.allTextContents()).toEqual(opened);
+      expect(opened).toEqual([
         "Share",
         "Pin",
         "Rename",
         "Copy as Markdown",
+        "Join",
         "Open event log",
+        "Open in Sentry",
         "Archive",
       ]);
       await screenshot(page, "conversation-row-context-menu", {

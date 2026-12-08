@@ -3295,7 +3295,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/delivery.test.ts",
-        "line": 147,
+        "line": 154,
         "name": "reads a pause from the root, also under a Lead",
         "path": "engine-neutral"
       }

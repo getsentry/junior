@@ -333,7 +333,10 @@ function ConversationInboxRow(
       {/* A closed card opens the menu anywhere on it. An open card opens it
           only from its title, so its text selects and the browser menu
           works there. Both stay mounted, so a toggle keeps focus. */}
-      <ContextMenu disabled={props.expanded} {...actions.menuRoot("context")}>
+      <ContextMenu
+        disabled={props.expanded}
+        onOpenChange={actions.onMenuOpenChange}
+      >
         <ContextMenuTrigger
           {...prefetch}
           {...browserMenuOnLinks}
@@ -395,7 +398,7 @@ function ConversationInboxRow(
 
 type TitleMenu = Pick<
   ReturnType<typeof useInboxRowActions>,
-  "menu" | "menuRoot"
+  "menu" | "onMenuOpenChange"
 >;
 
 /** The line that holds a row's title link, and an open row's menu. */
@@ -408,7 +411,10 @@ function RowTitle(props: {
   if (!props.menu) return <span className={className}>{props.children}</span>;
   // A closed row's own menu takes the right-click, so this one waits.
   return (
-    <ContextMenu disabled={!props.expanded} {...props.menu.menuRoot("title")}>
+    <ContextMenu
+      disabled={!props.expanded}
+      onOpenChange={props.menu.onMenuOpenChange}
+    >
       <ContextMenuTrigger className={className} render={<span />}>
         {props.children}
       </ContextMenuTrigger>
