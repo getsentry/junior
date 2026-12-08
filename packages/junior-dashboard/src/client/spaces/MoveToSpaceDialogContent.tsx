@@ -6,6 +6,7 @@ import type {
 } from "@sentry/junior/api/schema";
 
 import { Button } from "../components/ui/button";
+import { StableLabel } from "../components/ui/stable-label";
 import {
   Command,
   CommandInput,
@@ -165,7 +166,9 @@ export function MoveToSpaceDialogContent(props: MoveToSpaceDialogProps) {
               type="submit"
               variant="default"
             >
-              {move.isPending ? "Moving…" : "Move"}
+              <StableLabel labels={["Moving…", "Move"]}>
+                {move.isPending ? "Moving…" : "Move"}
+              </StableLabel>
             </Button>
           </DialogFooter>
         </form>

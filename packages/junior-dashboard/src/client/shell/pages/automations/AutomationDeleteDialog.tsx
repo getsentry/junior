@@ -13,6 +13,7 @@ import {
 import { FormNotice } from "../../../components/FormNotice";
 import { deleteDashboardResource } from "../../../http";
 import { refreshDeletedAutomation } from "../../../inbox/inboxQueries";
+import { StableLabel } from "../../../components/ui/stable-label";
 
 /** Confirm deletion by name and keep a failed request available for retry. */
 export function AutomationDeleteDialog(props: {
@@ -70,7 +71,9 @@ export function AutomationDeleteDialog(props: {
             disabled={deletion.isPending}
             onClick={() => deletion.mutate()}
           >
-            {deletion.isPending ? "Deleting…" : "Delete automation"}
+            <StableLabel labels={["Deleting…", "Delete automation"]}>
+              {deletion.isPending ? "Deleting…" : "Delete automation"}
+            </StableLabel>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

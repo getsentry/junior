@@ -46,7 +46,7 @@ function CommandDialog({
     <Dialog {...props}>
       <DialogContent
         className={cn(
-          "flex max-w-xl flex-col gap-0 overflow-hidden p-0 sm:top-[15vh] sm:translate-y-0",
+          "flex max-w-xl flex-col gap-0 overflow-hidden p-0",
           "max-md:flex-1 max-md:[&_[data-slot=command-input-wrapper]]:pr-12",
           className,
         )}
