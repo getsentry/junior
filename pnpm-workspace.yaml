@@ -16,7 +16,6 @@ catalog:
   "@types/mdast": ^4.0.4
   # Node 24 is the supported runtime in development, CI, and deployments.
   "@types/node": ^24.19.2
-  "@vitest/coverage-v8": 4.1.12
   drizzle-kit: 1.0.0-rc.6
   drizzle-orm: 1.0.0-rc.6
   mdast-util-from-markdown: ^2.1.0

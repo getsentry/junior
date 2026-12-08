@@ -25,7 +25,6 @@
   ],
   "ignorePatterns": [
     "**/dist/**",
-    "**/coverage/**",
     "**/.vercel/**",
     "**/.output/**",
     "**/.nitro/**",
