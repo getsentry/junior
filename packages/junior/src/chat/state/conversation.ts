@@ -116,7 +116,7 @@ export interface ConversationVisionState {
   byFileId: Record<string, ConversationVisionSummary>;
 }
 
-export interface ThreadConversationState {
+export interface ConversationState {
   /** Seq where the loaded Message window starts, after older Messages were trimmed. */
   historyFromSeq?: number | undefined;
   messages: ConversationMessage[];
@@ -125,7 +125,7 @@ export interface ThreadConversationState {
   vision: ConversationVisionState;
 }
 
-function defaultConversationState(): ThreadConversationState {
+function defaultConversationState(): ConversationState {
   return {
     schemaVersion: 1,
     messages: [],
@@ -164,7 +164,7 @@ const visionSummarySchema = z.object({
 
 // Stored thread state is read leniently: each invalid field falls back on its
 // own instead of failing the whole read.
-const storedThreadStateSchema = z.object({
+const storedConversationStateSchema = z.object({
   conversation: z
     .object({
       processing: z
@@ -184,11 +184,9 @@ const storedThreadStateSchema = z.object({
     .catch(() => ({ processing: {}, vision: { byFileId: {} } })),
 });
 
-/** Safely coerce an unknown persisted value into a ThreadConversationState. */
-export function coerceThreadConversationState(
-  value: unknown,
-): ThreadConversationState {
-  const parsed = storedThreadStateSchema.safeParse(value);
+/** Safely coerce an unknown persisted value into a ConversationState. */
+export function coerceConversationState(value: unknown): ConversationState {
+  const parsed = storedConversationStateSchema.safeParse(value);
   if (!parsed.success) {
     return defaultConversationState();
   }
@@ -221,10 +219,8 @@ export function coerceThreadConversationState(
  * Visible history lives in SQL. Image summaries use a separate disposable
  * cache, so thread scratch does not retain them.
  */
-export function buildConversationStatePatch(
-  conversation: ThreadConversationState,
-): {
-  conversation: Pick<ThreadConversationState, "schemaVersion" | "processing">;
+export function buildConversationStatePatch(conversation: ConversationState): {
+  conversation: Pick<ConversationState, "schemaVersion" | "processing">;
 } {
   return {
     conversation: {

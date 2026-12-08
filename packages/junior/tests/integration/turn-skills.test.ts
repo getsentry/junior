@@ -2,8 +2,8 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   getPersistedSandboxState,
-  getPersistedThreadState,
-} from "@/chat/runtime/thread-state";
+  getPersistedConversationState,
+} from "@/chat/runtime/conversation-state";
 import {
   modelCalls,
   setModelReplies,
@@ -112,7 +112,7 @@ describe("the skills of a core Turn", () => {
     });
     expect(
       getPersistedSandboxState(
-        await getPersistedThreadState(app, harness.conversationId),
+        await getPersistedConversationState(app, harness.conversationId),
       ),
     ).toBeUndefined();
   });

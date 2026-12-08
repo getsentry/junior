@@ -7,7 +7,7 @@
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { authorizationId } from "@/chat/oauth-authorization";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 
 import {
   formatProviderLabel,
@@ -20,7 +20,7 @@ import { postSlackMessage } from "@/chat/slack/outbound";
 
 import { logWarn, runBestEffort } from "@/chat/logging";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
-import { getPersistedThreadState } from "@/chat/runtime/thread-state";
+import { getPersistedConversationState } from "@/chat/runtime/conversation-state";
 
 import type { AppContext } from "@/app/context-types";
 import {
@@ -185,8 +185,8 @@ async function wakeAuthorizedPluginTurn(
     !stored.destination
   )
     return;
-  const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(app, stored.resumeConversationId),
+  const conversation = coerceConversationState(
+    await getPersistedConversationState(app, stored.resumeConversationId),
   );
   const pendingAuth = getConversationPendingAuth({
     conversation,

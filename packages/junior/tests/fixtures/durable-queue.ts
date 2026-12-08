@@ -12,8 +12,8 @@ import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { loadConversationProjection } from "@/conversations/projection";
 import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import { hydrateConversationMessages } from "@/conversations/messages";
-import { getPersistedThreadState } from "@/chat/runtime/thread-state";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { getPersistedConversationState } from "@/chat/runtime/conversation-state";
+import { coerceConversationState } from "@/chat/state/conversation";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
   CONVERSATION_WORK_LEASE_TTL_MS,
@@ -73,8 +73,8 @@ export async function expectTerminalTurn(
     ]),
   );
 
-  const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(app, CONVERSATION_ID),
+  const conversation = coerceConversationState(
+    await getPersistedConversationState(app, CONVERSATION_ID),
   );
   await hydrateConversationMessages(app, {
     conversation,
@@ -194,8 +194,8 @@ export async function expectAnotherPersonsTurn(
     expect.objectContaining({ slackUserId: "U0OTHER" }),
   );
   expect(q.replies()).toEqual(["Deploy checked."]);
-  const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(app, CONVERSATION_ID),
+  const conversation = coerceConversationState(
+    await getPersistedConversationState(app, CONVERSATION_ID),
   );
   expect(conversation.processing.activeTurnId).toBeUndefined();
   await expect(

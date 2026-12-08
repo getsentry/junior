@@ -6,7 +6,7 @@ import {
 } from "@/chat/providers/slack/runtime";
 import { createJuniorRuntimeServices } from "@/chat/app/services";
 import type { JuniorRuntimeServiceOverrides } from "@/chat/app/services";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import { createSlackTurn } from "@/chat/providers/slack/turn";
 import {
   initializeAssistantThread as initializeAssistantThreadImpl,
@@ -14,9 +14,9 @@ import {
 } from "@/chat/slack/assistant-thread/lifecycle";
 import {
   getLocationConfigurationService,
-  getPersistedThreadState,
-  persistThreadStateById,
-} from "@/chat/runtime/thread-state";
+  getPersistedConversationState,
+  persistConversationState,
+} from "@/chat/runtime/conversation-state";
 import {
   createPrepareTurnState,
   type PreparedTurnState,
@@ -95,7 +95,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
     now: options.now ?? (() => Date.now()),
     prepareTurnState,
     persistPreparedState: async ({ conversationId, preparedState }) => {
-      await persistThreadStateById(options.app, conversationId, {
+      await persistConversationState(options.app, conversationId, {
         conversation: preparedState.conversation,
       });
     },
@@ -123,8 +123,8 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       decision,
       text,
     }) => {
-      const conversation = coerceThreadConversationState(
-        await getPersistedThreadState(options.app, conversationId),
+      const conversation = coerceConversationState(
+        await getPersistedConversationState(options.app, conversationId),
       );
       recordSkippedConversationMessage({
         conversation,
@@ -132,7 +132,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
         skippedReason: decision.reason,
         text: text.userText,
       });
-      await persistThreadStateById(options.app, conversationId, {
+      await persistConversationState(options.app, conversationId, {
         conversation,
       });
     },
@@ -143,8 +143,8 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       completedAtMs,
       text,
     }) => {
-      const conversation = coerceThreadConversationState(
-        await getPersistedThreadState(options.app, conversationId),
+      const conversation = coerceConversationState(
+        await getPersistedConversationState(options.app, conversationId),
       );
       recordSkippedConversationMessage({
         conversation,
@@ -154,7 +154,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       });
       clearSkippedTurnIfActive(conversation, message.id);
       conversation.processing.lastCompletedAtMs = completedAtMs;
-      await persistThreadStateById(options.app, conversationId, {
+      await persistConversationState(options.app, conversationId, {
         conversation,
       });
     },
@@ -175,7 +175,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       );
       clearSkippedTurnIfActive(preparedState.conversation, message.id);
       preparedState.conversation.processing.lastCompletedAtMs = completedAtMs;
-      await persistThreadStateById(options.app, conversationId, {
+      await persistConversationState(options.app, conversationId, {
         conversation: preparedState.conversation,
       });
     },

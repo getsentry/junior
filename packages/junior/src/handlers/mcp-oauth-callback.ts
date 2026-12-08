@@ -8,7 +8,7 @@
  */
 import type { AppContext } from "@/app/context-types";
 import { acquireActiveLock } from "@/chat/state/locks";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 
 import {
   deleteMcpAuthSession,
@@ -21,7 +21,7 @@ import { finalizeMcpAuthorization } from "@/chat/mcp/oauth";
 import { getMcpProviderErrorAttributes } from "@/chat/mcp/errors";
 import { logException } from "@/chat/logging";
 
-import { getPersistedThreadState } from "@/chat/runtime/thread-state";
+import { getPersistedConversationState } from "@/chat/runtime/conversation-state";
 
 import { getConversationPendingAuth } from "@/chat/services/pending-auth";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
@@ -194,8 +194,8 @@ async function readMcpAuthorizationAttempt(
     return "expired";
   }
 
-  const currentState = await getPersistedThreadState(app, conversationId);
-  const conversation = coerceThreadConversationState(currentState);
+  const currentState = await getPersistedConversationState(app, conversationId);
+  const conversation = coerceConversationState(currentState);
   const pendingAuth = getConversationPendingAuth({
     conversation,
     kind: "mcp",

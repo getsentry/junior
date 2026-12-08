@@ -29,11 +29,11 @@ import {
   hydrateConversationMessages,
   persistConversationMessages,
 } from "@/conversations/messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import {
-  getPersistedThreadState,
-  persistThreadStateById,
-} from "@/chat/runtime/thread-state";
+  getPersistedConversationState,
+  persistConversationState,
+} from "@/chat/runtime/conversation-state";
 import { getUserMessageInstructionText } from "@/chat/pi/transcript";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { TEST_MESSAGE_TS } from "../fixtures/slack/factories/ids";
@@ -260,7 +260,10 @@ describe("agent dispatch conversation work", () => {
         providerSubjectId: "U123",
       })
     ).id;
-    const threadDestination = { ...destination, threadTs: "1700000000.000200" };
+    const slackThreadDestination = {
+      ...destination,
+      threadTs: "1700000000.000200",
+    };
     await saveScheduledAutomation(testApp(), testApp().sql.db(), {
       id: "sched_watch_follow_up",
       conversationAccess: { audience: "channel", visibility: "public" },
@@ -293,8 +296,8 @@ describe("agent dispatch conversation work", () => {
       { kind: "scheduled_automation", automationId: "sched_watch_follow_up" },
       undefined,
       "Post the scheduled digest.",
-      [{ action: "send_message", destination: threadDestination }],
-      threadDestination,
+      [{ action: "send_message", destination: slackThreadDestination }],
+      slackThreadDestination,
     );
     const conversationId = getDispatchConversationId(dispatch);
     const modelStream = vi.fn(
@@ -359,10 +362,10 @@ describe("agent dispatch conversation work", () => {
     // The thread already has state from a person's Conversation. The run
     // keeps its own state under its Conversation id.
     const slackThreadId = `slack:${destination.channelId}:1700000000.000200`;
-    await persistThreadStateById(testApp(), slackThreadId, {
+    await persistConversationState(testApp(), slackThreadId, {
       sandboxRef: { id: "sandbox-person" },
     });
-    const personThreadState = await getPersistedThreadState(
+    const personThreadState = await getPersistedConversationState(
       testApp(),
       slackThreadId,
     );
@@ -376,9 +379,9 @@ describe("agent dispatch conversation work", () => {
       thread_ts: "1700000000.000200",
     });
     await expect(
-      getPersistedThreadState(testApp(), slackThreadId),
+      getPersistedConversationState(testApp(), slackThreadId),
     ).resolves.toEqual(personThreadState);
-    const runThreadState = await getPersistedThreadState(
+    const runThreadState = await getPersistedConversationState(
       testApp(),
       conversationId,
     );
@@ -554,7 +557,7 @@ describe("agent dispatch conversation work", () => {
 
     // The run stores its reply, and the thread stays with the person's
     // Conversation.
-    const stored = coerceThreadConversationState({});
+    const stored = coerceConversationState({});
     await hydrateConversationMessages(testApp(), {
       conversation: stored,
       conversationId: getDispatchConversationId(dispatch),
@@ -663,16 +666,19 @@ describe("agent dispatch conversation work", () => {
     // Top-level runs in one channel share its channel-level Slack thread id,
     // but each keeps state under its own Conversation.
     await expect(
-      getPersistedThreadState(testApp(), `slack:${destination.channelId}:`),
+      getPersistedConversationState(
+        testApp(),
+        `slack:${destination.channelId}:`,
+      ),
     ).resolves.toEqual({});
     for (const answered of [quietDispatch, blockedDispatch]) {
       const conversationId = getDispatchConversationId(answered);
       await expect(
-        getPersistedThreadState(testApp(), conversationId),
+        getPersistedConversationState(testApp(), conversationId),
       ).resolves.toEqual({
         conversation: expect.objectContaining({ schemaVersion: 1 }),
       });
-      const stored = coerceThreadConversationState({});
+      const stored = coerceConversationState({});
       await hydrateConversationMessages(testApp(), {
         conversation: stored,
         conversationId,
@@ -736,7 +742,7 @@ describe("agent dispatch conversation work", () => {
     const dispatch = await createDispatch(testApp(), "delivered-replay");
     const conversationId = getDispatchConversationId(dispatch);
     const turnId = getDispatchTurnId(dispatch.id);
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceConversationState({});
     conversation.messages.push(
       {
         id: getDispatchInputMessageId(dispatch.id),

@@ -4,11 +4,11 @@ import type { Actor } from "@sentry/junior-plugin-api";
 import type { ConversationTurnFailureCode } from "@/conversations/history";
 import type { ConversationTurnLifecycle } from "@/conversations/turn-lifecycle";
 import { logException } from "@/chat/logging";
-import { persistThreadStateById } from "@/chat/runtime/thread-state";
+import { persistConversationState } from "@/chat/runtime/conversation-state";
 import { markTurnFailed } from "@/chat/runtime/turn";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { markConversationMessage } from "@/chat/services/conversation-memory";
-import type { ThreadConversationState } from "@/chat/state/conversation";
+import type { ConversationState } from "@/chat/state/conversation";
 import {
   failTurnRecord,
   getTurnRecord,
@@ -51,7 +51,7 @@ export async function failConversationTurn(
     | "gatewayProviderCopies"
   >,
   args: {
-    conversation: ThreadConversationState;
+    conversation: ConversationState;
     conversationId: string;
     failure: unknown;
     failureCode: ConversationTurnFailureCode;
@@ -116,7 +116,7 @@ export async function failConversationTurn(
       userMessageId,
       markConversationMessage,
     });
-    await persistThreadStateById(app, conversationId, {
+    await persistConversationState(app, conversationId, {
       conversation,
       sandboxRef: args.sandboxRef ?? null,
     });

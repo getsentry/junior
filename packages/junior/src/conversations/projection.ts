@@ -30,7 +30,7 @@ import {
   type ProviderConversationReference,
 } from "@/conversations/sql/bindings";
 import { withConversationEventLock } from "@/conversation-events/lock";
-import { startLocationThread } from "@/conversations/sql/location";
+import { startLocationSlackThread } from "@/conversations/sql/location";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import {
   projectConversationEvents,
@@ -38,7 +38,7 @@ import {
   type PiConversationProjection,
 } from "@/chat/pi/conversation-events";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import type { ThreadConversationState } from "@/chat/state/conversation";
+import type { ConversationState } from "@/chat/state/conversation";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { appendConversationMessages } from "./messages";
 
@@ -385,7 +385,7 @@ export async function commitAcceptedReply(
   app: Pick<AppContext, "sql" | "state">,
   args: {
     agentMessage?: AssistantMessage;
-    conversation: ThreadConversationState;
+    conversation: ConversationState;
     conversationMessageId: string;
     conversationId: string;
     providerConversationBindings?: ProviderConversationReference[] | undefined;
@@ -424,7 +424,7 @@ export async function commitAcceptedReply(
         // A Conversation claims its thread when it starts. A reply into a
         // thread that another Conversation started in leaves it with that one.
         if (await claimProviderConversation(executor, binding)) {
-          await startLocationThread(executor, binding);
+          await startLocationSlackThread(executor, binding);
         }
       }
       /* oxlint-enable no-await-in-loop */

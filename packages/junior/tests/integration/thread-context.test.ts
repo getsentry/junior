@@ -8,9 +8,9 @@ import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
 import {
-  coerceThreadConversationState,
+  coerceConversationState,
   type ConversationMessage,
-  type ThreadConversationState,
+  type ConversationState,
 } from "@/chat/state/conversation";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -35,7 +35,7 @@ function threadMessage(
 
 /** Save Messages as Slack ingress does, then reload them with their seqs. */
 async function saveMessages(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   messages: ConversationMessage[],
 ): Promise<void> {
   conversation.messages.push(...messages);
@@ -51,7 +51,7 @@ async function saveMessages(
 
 /** Start a Turn the way the runtime does and build its thread context. */
 async function startTurn(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   args: { hasHistory: boolean; inputMessageId: string; turnId: string },
 ): Promise<string | undefined> {
   await createTurnLifecycle(testApp()).start({
@@ -79,7 +79,7 @@ describe("Turn thread context", () => {
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       nowMs: Date.now(),
     });
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceConversationState({});
 
     await saveMessages(conversation, [
       threadMessage("m-before", "chatter before the first mention"),

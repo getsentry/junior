@@ -37,7 +37,7 @@ export interface SubscribedDecisionInput {
   isExplicitMention?: boolean;
   context: {
     conversationId: string;
-    threadId?: string | undefined;
+    slackThreadId?: string | undefined;
     actorId?: string | undefined;
     channelId?: string | undefined;
     runId?: string | undefined;
@@ -158,7 +158,7 @@ function isBareStop(rawText: string, text: string): boolean {
  * Return a stop decision only when the message is not addressed to another party.
  * Deferred batches must call this on each body, not on joined text.
  */
-export function getThreadStopDecision(args: {
+export function getSlackThreadStopDecision(args: {
   botUserName: string;
   rawText: string;
   text: string;
@@ -427,7 +427,7 @@ export function getSubscribedReplyPreflightDecision(args: {
 }
 
 /** Decide whether to reply to a message in a subscribed thread using a decision model. */
-export async function decideSubscribedThreadReply(
+export async function decideSubscribedSlackThreadReply(
   app: Pick<AppContext, "config">,
   args: {
     botUserName: string;
@@ -454,7 +454,7 @@ export async function decideSubscribedThreadReply(
 ): Promise<SubscribedDecisionResult> {
   const text = args.input.text.trim();
   const rawText = args.input.rawText.trim();
-  const stopDecision = getThreadStopDecision({
+  const stopDecision = getSlackThreadStopDecision({
     botUserName: args.botUserName,
     rawText,
     text,
@@ -525,7 +525,7 @@ export async function decideSubscribedThreadReply(
       metadata: {
         modelId: args.modelId,
         conversationId: args.input.context.conversationId,
-        threadId: args.input.context.threadId ?? "",
+        threadId: args.input.context.slackThreadId ?? "",
         channelId: args.input.context.channelId ?? "",
         actorId: args.input.context.actorId ?? "",
         runId: args.input.context.runId ?? "",

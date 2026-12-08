@@ -2,7 +2,7 @@ import { messageCardRef, type MessageCard } from "@/conversations/cards";
 import type { BotConfig } from "@/chat/config";
 import type {
   ConversationMessage,
-  ThreadConversationState,
+  ConversationState,
 } from "@/chat/state/conversation";
 import { setSpanAttributes } from "@/chat/logging";
 import {
@@ -27,7 +27,7 @@ export function normalizeConversationText(text: string): string {
 
 function buildImageContextSuffix(
   message: ConversationMessage,
-  conversation: ThreadConversationState | undefined,
+  conversation: ConversationState | undefined,
 ): string {
   const byFileId = conversation?.vision.byFileId;
   const imageFileIds = message.meta?.imageFileIds ?? [];
@@ -52,7 +52,7 @@ function buildImageContextSuffix(
 export function renderConversationMessageLine(
   message: ConversationMessage,
   assistantName: string,
-  conversation?: ThreadConversationState,
+  conversation?: ConversationState,
   text: string = message.text,
 ): string {
   const displayName = escapeTagTextAndQuotes(
@@ -107,7 +107,7 @@ function authorDisplayField(
 
 /** Estimate the visible Message working set that trimming bounds. */
 export function estimateConversationMessagesTokens(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   assistantName: string,
 ): number {
   return estimateTextTokens(
@@ -120,7 +120,7 @@ export function estimateConversationMessagesTokens(
 }
 
 export function upsertConversationMessage(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   message: ConversationMessage,
 ): string {
   const existingIndex = conversation.messages.findIndex(
@@ -147,7 +147,7 @@ export function recordDeliveredAssistantMessage(args: {
   /** The bot name, as the author of the reply. */
   assistantName: string;
   cards?: MessageCard[] | undefined;
-  conversation: ThreadConversationState;
+  conversation: ConversationState;
   sessionId: string;
   source?: "slack" | "web" | undefined;
   text: string;
@@ -184,7 +184,7 @@ export function recordDeliveredAssistantMessage(args: {
 
 /** Return whether a turn already has a destination-accepted assistant reply. */
 export function turnHasReply(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   turnId: string,
 ): boolean {
   const assistantPrefix = `${turnId}:assistant:`;
@@ -195,7 +195,7 @@ export function turnHasReply(
 }
 
 export function markConversationMessage(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   messageId: string | undefined,
   patch: Partial<NonNullable<ConversationMessage["meta"]>>,
 ): void {
@@ -219,7 +219,7 @@ export function markConversationMessage(
 
 /** Return the highest saved Message seq, the thread context cursor of a Turn. */
 export function latestConversationMessageSeq(
-  conversation: Pick<ThreadConversationState, "messages">,
+  conversation: Pick<ConversationState, "messages">,
 ): number | undefined {
   let latest: number | undefined;
   for (const message of conversation.messages) {
@@ -231,8 +231,8 @@ export function latestConversationMessageSeq(
 }
 
 /** Return the earliest human-authored message known for a thread. */
-export function getThreadTitleSourceMessage(
-  conversation: ThreadConversationState,
+export function getConversationTitleSourceMessage(
+  conversation: ConversationState,
 ): ConversationMessage | undefined {
   let firstMessage: ConversationMessage | undefined;
 
@@ -268,7 +268,7 @@ export function getThreadTitleSourceMessage(
  * Return whether a Message was dropped.
  */
 export async function trimConversationMessages(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   bot: Pick<BotConfig, "contextWindowTokens" | "fastModelId" | "userName">,
   /** Load the seq after which a thread context delta still needs Messages. */
   loadKeepAfterSeq: () => Promise<number | undefined>,

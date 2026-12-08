@@ -116,11 +116,10 @@ async function seedVisibleMessages(
   conversationId: string,
   messages: ConversationMessage[],
 ): Promise<void> {
-  const { coerceThreadConversationState } =
-    await import("@/chat/state/conversation");
+  const { coerceConversationState } = await import("@/chat/state/conversation");
   const { persistConversationMessages } =
     await import("@/conversations/messages");
-  const conversation = coerceThreadConversationState({});
+  const conversation = coerceConversationState({});
   conversation.messages.push(...messages);
   await persistConversationMessages(app, {
     conversation,
@@ -717,9 +716,9 @@ describe("plugin background tasks", () => {
       await import("@/chat/plugins/task-runner");
     const { upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const { persistThreadStateById } =
-      await import("@/chat/runtime/thread-state");
-    const { coerceThreadConversationState } =
+    const { persistConversationState } =
+      await import("@/chat/runtime/conversation-state");
+    const { coerceConversationState } =
       await import("@/chat/state/conversation");
     const builtApp = createTestAppContext({
       plugins: [
@@ -747,8 +746,8 @@ describe("plugin background tasks", () => {
       visibility: "private",
     });
 
-    await persistThreadStateById(builtApp, slackConversationId, {
-      conversation: coerceThreadConversationState({
+    await persistConversationState(builtApp, slackConversationId, {
+      conversation: coerceConversationState({
         conversation: {
           messages: [
             {

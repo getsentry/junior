@@ -3,7 +3,7 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import type { DeliverMessage } from "@/chat/task-execution/assistant-message";
 import { RetryableDeliveryError } from "@/chat/agent/types";
-import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
+import { getLocationConfigurationService } from "@/chat/runtime/conversation-state";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { isRetryableSlackPostError } from "@/chat/slack/errors";
 import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";

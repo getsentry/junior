@@ -15,7 +15,7 @@ import {
 } from "../fixtures/event-automations";
 import { loadPendingMessageCards } from "@/conversations/pending-cards";
 import { messageCardText } from "@/conversations/cards";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import { commitAssistantMessage } from "@/chat/task-execution/assistant-message";
 import { sendSlackReply } from "@/chat/slack/reply";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
@@ -237,7 +237,7 @@ describe("event automations", () => {
     await commitAssistantMessage(configured, {
       assistantName: configured.config.bot.userName,
       cards,
-      conversation: coerceThreadConversationState({}),
+      conversation: coerceConversationState({}),
       conversationId,
       sessionId: "turn-card",
       text: "Updated the trigger.",
@@ -616,7 +616,10 @@ describe("event automations", () => {
       automation.id,
     ))!;
     const destination = task.destination;
-    const threadDestination = { ...destination, threadTs: "1700000000.000100" };
+    const slackThreadDestination = {
+      ...destination,
+      threadTs: "1700000000.000100",
+    };
     const outcomes = [destination, { ...destination, channelId: "D456" }].map(
       (destination) => ({ action: "send_message" as const, destination }),
     );
@@ -624,13 +627,13 @@ describe("event automations", () => {
       ...outcome,
       destination: {
         ...outcome.destination,
-        threadTs: threadDestination.threadTs,
+        threadTs: slackThreadDestination.threadTs,
       },
     }));
     await expect(
       saveEventAutomation(appContext, db, {
         ...task,
-        destination: threadDestination,
+        destination: slackThreadDestination,
       }),
     ).rejects.toThrow(/threadTs/);
     await expect(

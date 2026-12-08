@@ -1,4 +1,4 @@
-import type { ThreadConversationState } from "@/chat/state/conversation";
+import type { ConversationState } from "@/chat/state/conversation";
 import type { ConversationTurnFailureCode } from "@/conversations/history";
 
 export { buildDeterministicTurnId } from "@/chat/state/turn-id";
@@ -96,14 +96,14 @@ export function isTurnInputDeferredError(
 
 /** Mark a turn as the active turn in conversation state. */
 export function startActiveTurn(args: {
-  conversation: ThreadConversationState;
+  conversation: ConversationState;
   nextTurnId: string;
 }): void {
   args.conversation.processing.activeTurnId = args.nextTurnId;
 }
 
 function clearActiveTurn(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   sessionId?: string,
 ): void {
   if (!sessionId || conversation.processing.activeTurnId === sessionId) {
@@ -117,7 +117,7 @@ function clearActiveTurn(
  * turn but do not produce a completed Pi session.
  */
 export function markTurnClosed(args: {
-  conversation: ThreadConversationState;
+  conversation: ConversationState;
   nowMs: number;
   sessionId?: string;
 }): void {
@@ -129,7 +129,7 @@ export function markTurnClosed(args: {
  * Mark a turn as completed after its assistant output has been handled.
  */
 export function markTurnCompleted(args: {
-  conversation: ThreadConversationState;
+  conversation: ConversationState;
   nowMs: number;
   sessionId: string;
 }): void {
@@ -143,12 +143,12 @@ export function markTurnCompleted(args: {
  * cleared when it still matches the failing turn.
  */
 export function markTurnFailed(args: {
-  conversation: ThreadConversationState;
+  conversation: ConversationState;
   nowMs: number;
   sessionId?: string;
   userMessageId?: string | undefined;
   markConversationMessage: (
-    conversation: ThreadConversationState,
+    conversation: ConversationState,
     messageId: string | undefined,
     patch: { replied?: boolean; skippedReason?: string },
   ) => void;

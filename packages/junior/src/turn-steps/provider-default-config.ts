@@ -12,7 +12,7 @@ import {
 import type { AppContext } from "@/app/context-types";
 import { isUserActor } from "@/chat/actor";
 import { settleProcessingReaction } from "@/chat/providers/slack/processing-reaction";
-import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
+import { getLocationConfigurationService } from "@/chat/runtime/conversation-state";
 import { bindMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import {
   isProviderDefaultConfigRequest,

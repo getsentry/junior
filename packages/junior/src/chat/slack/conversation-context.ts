@@ -162,12 +162,12 @@ export function resolveSlackConversationContext(input: {
 
 /** Build Slack conversation facts from Junior's persisted Slack thread id. */
 export function resolveSlackConversationContextFromThreadId(input: {
-  threadId?: string;
+  slackThreadId?: string;
   channelName?: string | undefined;
   visibility?: SlackConversationVisibility;
 }): SlackConversationContext | undefined {
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- reads the Slack-native Thread.id of an inbound message
-  const slackThread = parseSlackThreadId(input.threadId);
+  const slackThread = parseSlackThreadId(input.slackThreadId);
   const context = resolveSlackConversationContext({
     channelId: slackThread?.channelId,
     channelName: input.channelName,

@@ -11,7 +11,7 @@ import {
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
 import { hydrateConversationMessages } from "@/conversations/messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import type { AgentRun } from "@/chat/agent/types";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
@@ -45,7 +45,7 @@ function slackSource(threadTs: string) {
   });
 }
 
-type ThreadStateModule = typeof import("@/chat/runtime/thread-state");
+type ThreadStateModule = typeof import("@/chat/runtime/conversation-state");
 type PausedTurnModule = typeof import("@/chat/task-execution/paused-turn");
 type RequestDeadlineModule = typeof import("@/chat/runtime/request-deadline");
 type TurnSessionStoreModule =
@@ -115,7 +115,7 @@ describe("paused turn Slack integration", () => {
 
     vi.resetModules();
     app = await createFreshAppContext();
-    threadStateModule = await import("@/chat/runtime/thread-state");
+    threadStateModule = await import("@/chat/runtime/conversation-state");
     pausedTurnModule = await import("@/chat/task-execution/paused-turn");
     requestDeadlineModule = await import("@/chat/runtime/request-deadline");
     turnSessionStoreModule = await import("@/chat/task-execution/turn-cursor");
@@ -160,7 +160,7 @@ describe("paused turn Slack integration", () => {
       errorMessage: "Agent turn timed out",
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistConversationState(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -287,7 +287,7 @@ describe("paused turn Slack integration", () => {
       ),
     ).toBe("acme");
 
-    const persisted = await threadStateModule.getPersistedThreadState(
+    const persisted = await threadStateModule.getPersistedConversationState(
       app,
       conversationId,
     );
@@ -297,7 +297,7 @@ describe("paused turn Slack integration", () => {
       }
     ).processing;
     expect(processing?.activeTurnId).toBeUndefined();
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceConversationState({});
     await hydrateConversationMessages(app, {
       conversation,
       conversationId,
@@ -361,7 +361,7 @@ describe("paused turn Slack integration", () => {
       },
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistConversationState(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -584,7 +584,7 @@ describe("paused turn Slack integration", () => {
       },
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistConversationState(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -640,7 +640,7 @@ describe("paused turn Slack integration", () => {
       errorMessage: "Agent turn timed out",
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistConversationState(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -712,7 +712,7 @@ describe("paused turn Slack integration", () => {
       errorMessage: "Agent turn timed out",
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistConversationState(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -785,7 +785,7 @@ describe("paused turn Slack integration", () => {
       errorMessage: "Agent turn timed out",
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistConversationState(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -847,7 +847,7 @@ describe("paused turn Slack integration", () => {
       errorMessage: "Agent turn timed out",
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistConversationState(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -920,7 +920,7 @@ describe("paused turn Slack integration", () => {
       },
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistConversationState(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [

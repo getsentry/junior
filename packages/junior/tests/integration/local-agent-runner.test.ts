@@ -19,13 +19,13 @@ import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { AgentRun } from "@/chat/agent/types";
 import {
   getPersistedSandboxState,
-  getPersistedThreadState,
-} from "@/chat/runtime/thread-state";
+  getPersistedConversationState,
+} from "@/chat/runtime/conversation-state";
 import {
   commitMessages,
   loadConversationProjection,
 } from "@/conversations/projection";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/conversations/messages";
 import { getMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
 import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
@@ -153,8 +153,11 @@ describe("local agent runner", () => {
       }),
     ).resolves.toMatchObject({ visibility: "private" });
 
-    const state = await getPersistedThreadState(testApp(), conversationId!);
-    const conversation = coerceThreadConversationState(state);
+    const state = await getPersistedConversationState(
+      testApp(),
+      conversationId!,
+    );
+    const conversation = coerceConversationState(state);
     await hydrateConversationMessages(testApp(), {
       conversation,
       conversationId: conversationId!,
@@ -340,8 +343,8 @@ describe("local agent runner", () => {
           }),
         ]),
       });
-      const state = coerceThreadConversationState(
-        await getPersistedThreadState(configured, conversationId!),
+      const state = coerceConversationState(
+        await getPersistedConversationState(configured, conversationId!),
       );
       expect(state.processing.pendingAuth).toBeUndefined();
     } finally {
@@ -370,8 +373,11 @@ describe("local agent runner", () => {
     );
 
     expect(deliverReply).not.toHaveBeenCalled();
-    const state = await getPersistedThreadState(testApp(), conversationId!);
-    const conversation = coerceThreadConversationState(state);
+    const state = await getPersistedConversationState(
+      testApp(),
+      conversationId!,
+    );
+    const conversation = coerceConversationState(state);
     await hydrateConversationMessages(testApp(), {
       conversation,
       conversationId: conversationId!,
@@ -669,10 +675,13 @@ describe("local agent runner", () => {
     expect(secondHistory).toContain("reply to first question");
     expect(agentRuns[1]?.instruction.context).toBeUndefined();
 
-    const state = await getPersistedThreadState(testApp(), conversationId!);
+    const state = await getPersistedConversationState(
+      testApp(),
+      conversationId!,
+    );
     expect(state["conversation"]).not.toHaveProperty("stats");
     expect(state["conversation"]).not.toHaveProperty("backfill");
-    const conversation = coerceThreadConversationState(state);
+    const conversation = coerceConversationState(state);
     await hydrateConversationMessages(testApp(), {
       conversation,
       conversationId: conversationId!,
@@ -919,9 +928,12 @@ describe("local agent runner", () => {
     expect(projection.some((message) => message.role === "assistant")).toBe(
       false,
     );
-    const state = await getPersistedThreadState(testApp(), conversationId!);
+    const state = await getPersistedConversationState(
+      testApp(),
+      conversationId!,
+    );
     expect(getPersistedSandboxState(state)).toBeUndefined();
-    const visible = coerceThreadConversationState(state);
+    const visible = coerceConversationState(state);
     await hydrateConversationMessages(testApp(), {
       conversation: visible,
       conversationId: conversationId!,

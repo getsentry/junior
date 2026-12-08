@@ -11,11 +11,11 @@ import {
 } from "@/conversations/projection";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import {
-  getPersistedThreadState,
-  persistThreadStateById,
-} from "@/chat/runtime/thread-state";
+  getPersistedConversationState,
+  persistConversationState,
+} from "@/chat/runtime/conversation-state";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/conversations/messages";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
@@ -212,7 +212,7 @@ async function seedDeadWorkerResidue(
   } else {
     await saveTurnCheckpoint(testApp(), { ...checkpoint, mode });
   }
-  await persistThreadStateById(testApp(), CONVERSATION_ID, {
+  await persistConversationState(testApp(), CONVERSATION_ID, {
     conversation: {
       schemaVersion: 1,
       messages: [
@@ -335,8 +335,8 @@ describe("durable queue contract", () => {
           providerConversationId: "1712345.0042",
         }),
       ).resolves.toBe(watchConversationId);
-      const conversation = coerceThreadConversationState(
-        await getPersistedThreadState(q.app, watchConversationId),
+      const conversation = coerceConversationState(
+        await getPersistedConversationState(q.app, watchConversationId),
       );
       await hydrateConversationMessages(q.app, {
         conversation,

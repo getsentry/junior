@@ -1,7 +1,7 @@
 id: no-slack-thread-id-as-conversation-id
 language: TypeScript
 severity: error
-message: "Do not use a Slack thread id as a Conversation id. Thread.id, TurnContext.threadId, and getThreadId() give the Slack thread. A Conversation that owns a Slack thread, such as an Automation run, has another id. Pass the owning conversationId explicitly."
+message: "Do not use a Slack thread id as a Conversation id. SlackThread.id, Message.threadId, TurnContext.slackThreadId, and getSlackThreadId() give the Slack thread. A Conversation that owns a Slack thread, such as an Automation run, has another id. Pass the owning conversationId explicitly."
 files:
   - packages/junior/src/**/*.ts
 rule:
@@ -24,7 +24,15 @@ utils:
       - pattern: $A?.thread.id
       - pattern: $A.threadId
       - pattern: $A?.threadId
-      - pattern: getThreadId($$$)
+      - pattern: slackThread.id
+      - pattern: slackThread?.id
+      - pattern: $A.slackThread.id
+      - pattern: $A.slackThread?.id
+      - pattern: $A?.slackThread?.id
+      - pattern: $A?.slackThread.id
+      - pattern: $A.slackThreadId
+      - pattern: $A?.slackThreadId
+      - pattern: getSlackThreadId($$$)
   thread-id-or-fallback:
     any:
       - matches: slack-thread-id

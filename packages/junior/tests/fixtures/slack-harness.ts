@@ -7,12 +7,12 @@ import type {
   PostableObject,
   ScheduledMessage,
   SentMessage,
-  Thread,
+  Thread as SlackThread,
 } from "chat";
 import { isPostableObject, Message } from "chat";
 import { SlackAdapter } from "@chat-adapter/slack";
 import type { AppContext } from "@/app/context";
-import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
+import { JUNIOR_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { Destination } from "@sentry/junior-plugin-api";
 import {
   getCapturedSlackApiCalls,
@@ -21,8 +21,8 @@ import {
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
-function parseChannelFromThreadId(threadId: string): string | undefined {
-  const parts = threadId.split(":");
+function parseChannelFromThreadId(slackThreadId: string): string | undefined {
+  const parts = slackThreadId.split(":");
   if (parts.length === 3 && parts[0] === "slack" && parts[1]) return parts[1];
   return undefined;
 }
@@ -36,19 +36,19 @@ function parseChannelFromAdapterChannelId(
   return channelId;
 }
 
-function toAdapterChannelId(threadId: string): string | undefined {
-  const channelId = parseChannelFromThreadId(threadId);
+function toAdapterChannelId(slackThreadId: string): string | undefined {
+  const channelId = parseChannelFromThreadId(slackThreadId);
   return channelId ? `slack:${channelId}` : undefined;
 }
 
 export const TEST_SLACK_TEAM_ID = "TTEST";
 
 export function createTestDestination(
-  thread: Pick<Thread, "channelId" | "id">,
+  slackThread: Pick<SlackThread, "channelId" | "id">,
 ): Destination {
   const channelId =
-    parseChannelFromThreadId(thread.id) ??
-    parseChannelFromAdapterChannelId(thread.channelId);
+    parseChannelFromThreadId(slackThread.id) ??
+    parseChannelFromAdapterChannelId(slackThread.channelId);
   if (!channelId) {
     throw new Error("Test Slack destination requires a Slack channel id");
   }
@@ -87,7 +87,7 @@ export interface SlackRawMessage {
 export function createTestMessage(args: {
   text?: string;
   id?: string;
-  threadId?: string;
+  slackThreadId?: string;
   author?: Partial<Author> | undefined;
   isMention?: boolean;
   attachments?: Message["attachments"];
@@ -95,13 +95,13 @@ export function createTestMessage(args: {
   formatted?: Message["formatted"];
   raw?: SlackRawMessage;
 }): Message<SlackRawMessage> {
-  const threadId = args.threadId ?? "slack:C0TEST:1700000000.000";
-  const threadParts = threadId.split(":");
+  const slackThreadId = args.slackThreadId ?? "slack:C0TEST:1700000000.000";
+  const threadParts = slackThreadId.split(":");
   const inferredChannel = threadParts.length === 3 ? threadParts[1] : undefined;
   const inferredTs = threadParts.length === 3 ? threadParts[2] : undefined;
   return new Message({
     id: args.id ?? "msg-1",
-    threadId,
+    threadId: slackThreadId,
     text: args.text ?? "hello",
     author: createTestAuthor(args.author),
     isMention: args.isMention,
@@ -155,7 +155,7 @@ function postedText(value: unknown): string {
   return String(value);
 }
 
-function createSchedule(channelId: string): Thread["schedule"] {
+function createSchedule(channelId: string): SlackThread["schedule"] {
   return async (_message, options): Promise<ScheduledMessage> => ({
     scheduledMessageId: "scheduled-1",
     channelId,
@@ -175,8 +175,8 @@ function createPost(args: {
     onDelete: () => void;
     onEdit: (value: unknown) => void;
   };
-  threadId: string;
-}): Thread["post"] {
+  slackThreadId: string;
+}): SlackThread["post"] {
   function post<T extends PostableObject>(message: T): Promise<T>;
   function post(
     message: string | PostableMessage | ChatElement,
@@ -187,7 +187,7 @@ function createPost(args: {
       message.onPosted({
         adapter: args.adapter,
         messageId: recorded?.id ?? "sent-1",
-        threadId: args.threadId,
+        threadId: args.slackThreadId,
       });
       return message;
     }
@@ -212,7 +212,7 @@ function createPost(args: {
       createTestMessage({
         id: recorded?.id ?? "sent-1",
         text: postedText(value),
-        threadId: args.threadId,
+        slackThreadId: args.slackThreadId,
       }),
       recorded,
     );
@@ -287,7 +287,7 @@ export class FakeSlackAdapter extends SlackAdapter {
 
 // ── Test Thread ──────────────────────────────────────────────────────
 
-export interface TestThread extends Thread {
+export interface TestSlackThread extends SlackThread {
   posts: unknown[];
   postKinds: Array<"stream" | "value">;
   runId?: string;
@@ -298,8 +298,8 @@ export interface TestThread extends Thread {
   getState: () => Promise<Record<string, unknown>>;
 }
 
-function threadStateKey(threadId: string): string {
-  return `thread-state:${threadId}`;
+function threadStateKey(slackThreadId: string): string {
+  return `thread-state:${slackThreadId}`;
 }
 
 function channelStateKey(channelId: string): string {
@@ -320,7 +320,7 @@ async function writeAdapterState(
   value: Record<string, unknown>,
 ): Promise<void> {
   await app.state.connect();
-  await app.state.set(key, value, JUNIOR_THREAD_STATE_TTL_MS);
+  await app.state.set(key, value, JUNIOR_STATE_TTL_MS);
 }
 
 async function deleteAdapterState(app: AppContext, key: string): Promise<void> {
@@ -328,7 +328,7 @@ async function deleteAdapterState(app: AppContext, key: string): Promise<void> {
   await app.state.delete(key);
 }
 
-export async function createTestThread(
+export async function createTestSlackThread(
   app: AppContext,
   args: {
     id?: string;
@@ -338,7 +338,7 @@ export async function createTestThread(
     runId?: string;
     threadTs?: string;
   },
-): Promise<TestThread> {
+): Promise<TestSlackThread> {
   const id = args.id ?? "slack:C0TEST:1700000000.000";
   const channelId = args.channelId ?? toAdapterChannelId(id) ?? id;
   // Local cache for fixture seeding before the first adapter round-trip. Reads
@@ -440,7 +440,7 @@ export async function createTestThread(
     mentionUser(userId: string) {
       return `<@${userId}>`;
     },
-    post: createPost({ adapter: stubAdapter, threadId: channelId }),
+    post: createPost({ adapter: stubAdapter, slackThreadId: channelId }),
     async postEphemeral() {
       return null;
     },
@@ -484,7 +484,7 @@ export async function createTestThread(
     },
   } satisfies Channel;
 
-  const thread: TestThread = {
+  const slackThread: TestSlackThread = {
     adapter: stubAdapter,
     id,
     channelId,
@@ -505,7 +505,7 @@ export async function createTestThread(
     },
     post: createPost({
       adapter: stubAdapter,
-      threadId: id,
+      slackThreadId: id,
       record(entry, kind) {
         recordApiPosts();
         const postId = Symbol("post");
@@ -600,7 +600,7 @@ export async function createTestThread(
   await seedThreadState();
   await seedChannelState();
 
-  return thread;
+  return slackThread;
 }
 
 // ── Compile-time guards ──────────────────────────────────────────────
@@ -608,7 +608,7 @@ export async function createTestThread(
 // required property, typecheck will fail here rather than silently at runtime.
 type AssertAssignable<_TSub extends TSuper, TSuper> = true;
 
-type _ThreadCheck = AssertAssignable<TestThread, Thread>;
+type _ThreadCheck = AssertAssignable<TestSlackThread, SlackThread>;
 
 // Prevent unused-type warnings
 const threadCheck: _ThreadCheck = true;

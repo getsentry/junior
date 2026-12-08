@@ -7,12 +7,12 @@
  * Pi/MCP internals and durable session storage behind injected services.
  */
 import type { AppContext } from "@/app/context-types";
-import type { Message, MessageContext, Thread } from "chat";
+import type { Message, MessageContext, Thread as SlackThread } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import {
   getSubscribedReplyPreflightDecision,
-  getThreadStopDecision,
+  getSlackThreadStopDecision,
 } from "@/chat/services/subscribed-decision";
 import { isProviderRetryError } from "@/chat/services/provider-error";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
@@ -49,10 +49,10 @@ import {
   getChannelId,
   getMessageTs,
   getRunId,
-  getThreadId,
-  getThreadTs,
+  getSlackThreadId,
+  getSlackThreadTs,
   stripLeadingBotMention,
-} from "@/chat/runtime/thread-context";
+} from "@/chat/runtime/slack-message";
 import { sendSlackReply } from "@/chat/slack/reply";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import {
@@ -75,7 +75,7 @@ export interface AssistantLifecycleEvent {
   context?: {
     channelId?: string | undefined;
   };
-  threadId: string;
+  slackThreadId: string;
   threadTs: string;
   userId?: string;
 }
@@ -113,7 +113,7 @@ export interface SlackTurnOptions extends ReplyHooks {
 }
 
 /** Sent when a stop decision unsubscribes a thread. */
-export const THREAD_OPTOUT_ACK =
+export const SLACK_THREAD_OPTOUT_ACK =
   "Understood. I'll stay out of this thread unless someone @mentions me again.";
 
 /** Preserve retry/yield control flow for the durable worker boundary. */
@@ -152,13 +152,13 @@ export interface SlackTurnRuntimeDependencies<TPreparedState> {
   initializeAssistantThread: (event: {
     channelId: string;
     sourceChannelId?: string | undefined;
-    threadId: string;
+    slackThreadId: string;
     threadTs: string;
   }) => Promise<void>;
   refreshAssistantThreadContext: (event: {
     channelId: string;
     sourceChannelId?: string | undefined;
-    threadId: string;
+    slackThreadId: string;
     threadTs: string;
   }) => Promise<void>;
   modelId: string;
@@ -189,7 +189,7 @@ export interface SlackTurnRuntimeDependencies<TPreparedState> {
   }) => Promise<void>;
   prepareTurnState: (args: PrepareTurnStateInput) => Promise<TPreparedState>;
   executeSlackTurn: (
-    thread: Thread,
+    slackThread: SlackThread,
     message: Message,
     options: {
       beforeFirstResponsePost?: (() => Promise<void>) | undefined;
@@ -332,13 +332,13 @@ export interface SlackTurnRuntime<
   handleAssistantContextChanged: (event: TAssistantEvent) => Promise<void>;
   handleAssistantThreadStarted: (event: TAssistantEvent) => Promise<void>;
   handleNewMention: (
-    thread: Thread,
+    slackThread: SlackThread,
     message: Message,
     hooks: SlackTurnOptions,
   ) => Promise<void>;
   /** Webhook entry for subscribed Slack Message traffic. */
   handleSubscribedMessage: (
-    thread: Thread,
+    slackThread: SlackThread,
     message: Message,
     hooks: SlackTurnOptions,
   ) => Promise<void>;
@@ -354,13 +354,13 @@ function buildLogContext(
     actorId?: string | undefined;
     actorUserName?: string | undefined;
     conversationId?: string | undefined;
-    threadId?: string | undefined;
+    slackThreadId?: string | undefined;
     runId?: string | undefined;
   },
 ): RuntimeLogContext {
   return {
     conversationId: args.conversationId,
-    messageConversationId: args.threadId,
+    messageConversationId: args.slackThreadId,
     userId: args.actorId,
     userName: args.actorUserName,
     destinationName: args.channelId,
@@ -387,25 +387,25 @@ export function createSlackTurnRuntime<
     actorId?: string | undefined;
     actorUserName?: string | undefined;
     conversationId?: string | undefined;
-    threadId?: string | undefined;
+    slackThreadId?: string | undefined;
     runId?: string | undefined;
   }): RuntimeLogContext => buildLogContext(deps, args);
 
   /** Unsubscribe the thread and cancel resource watches for a stop decision. */
-  const maybeHandleThreadOptOutDecision = async (args: {
+  const maybeHandleSlackThreadOptOutDecision = async (args: {
     beforeFirstResponsePost?: (() => Promise<void>) | undefined;
     conversationId: string;
     decision?: { shouldUnsubscribe?: boolean };
-    thread: Thread;
+    slackThread: SlackThread;
   }): Promise<boolean> => {
     if (!args.decision?.shouldUnsubscribe) {
       return false;
     }
 
     await deps.cancelWatches({ conversationId: args.conversationId });
-    await args.thread.unsubscribe();
+    await args.slackThread.unsubscribe();
     await args.beforeFirstResponsePost?.();
-    await args.thread.post(THREAD_OPTOUT_ACK);
+    await args.slackThread.post(SLACK_THREAD_OPTOUT_ACK);
     return true;
   };
 
@@ -448,7 +448,7 @@ export function createSlackTurnRuntime<
     await mapBounded(processingReactions, (reaction) => reaction.complete());
   };
 
-  const createProcessingReactionTracker = (thread: Thread) => {
+  const createProcessingReactionTracker = (slackThread: SlackThread) => {
     const processingReactions: ProcessingReaction[] = [];
     const processingReactionByMessage = new Map<string, ProcessingReaction>();
 
@@ -457,7 +457,7 @@ export function createSlackTurnRuntime<
         _context: RuntimeLogContext,
         targetMessage: Message,
       ): Promise<ProcessingReaction> => {
-        const channelId = getChannelId(thread, targetMessage);
+        const channelId = getChannelId(slackThread, targetMessage);
         const messageTs = getMessageTs(targetMessage);
         const reactionKey =
           channelId && messageTs ? `${channelId}:${messageTs}` : undefined;
@@ -469,7 +469,7 @@ export function createSlackTurnRuntime<
         }
 
         const started = await startProcessingReaction(deps.app, {
-          thread,
+          slackThread,
           message: targetMessage,
         });
         processingReactions.push(started);
@@ -485,7 +485,7 @@ export function createSlackTurnRuntime<
 
   const postFallbackErrorReplyWithLogging = async (args: {
     conversationId: string;
-    thread: Thread;
+    slackThread: SlackThread;
     message: Message;
     eventId: string;
     error?: unknown;
@@ -494,11 +494,11 @@ export function createSlackTurnRuntime<
       | "subscribed_message.handler.failure_reply_post.failed";
   }): Promise<void> => {
     try {
-      const channelId = getChannelId(args.thread, args.message);
+      const channelId = getChannelId(args.slackThread, args.message);
       if (!channelId) {
         throw new Error("Slack fallback error reply requires a channel id");
       }
-      const threadTs = getThreadTs(args.message);
+      const threadTs = getSlackThreadTs(args.message);
       await sendSlackReply(deps.app, {
         channelId,
         conversationId: args.conversationId,
@@ -516,7 +516,7 @@ export function createSlackTurnRuntime<
   };
 
   const decideSteeringMessage = async (
-    thread: Thread,
+    slackThread: SlackThread,
     candidate: SteeringCandidateMessage,
     conversationContext: string | undefined,
     conversationId: string,
@@ -528,10 +528,10 @@ export function createSlackTurnRuntime<
     const { message } = candidate;
     const context: TurnContext = {
       conversationId,
-      threadId: getThreadId(thread, message),
+      slackThreadId: getSlackThreadId(slackThread, message),
       actorId: message.author.userId,
-      channelId: getChannelId(thread, message),
-      runId: getRunId(thread, message),
+      channelId: getChannelId(slackThread, message),
+      runId: getRunId(slackThread, message),
     };
     const content = parseContent(message);
     const strippedUserText = stripLeadingBotMention(
@@ -569,7 +569,7 @@ export function createSlackTurnRuntime<
     withLogContext(
       logContext({
         conversationId: args.context.conversationId,
-        threadId: args.context.threadId,
+        slackThreadId: args.context.slackThreadId,
         actorId: args.context.actorId,
         actorUserName: actorUserName(args.message),
         channelId: args.context.channelId,
@@ -622,13 +622,13 @@ export function createSlackTurnRuntime<
     conversationContext: string | undefined;
     conversationId: string;
     messages: SteeringCandidateMessage[];
-    thread: Thread;
+    slackThread: SlackThread;
   }): Promise<SteeringMessageSelection> => {
     const selected: SteeringMessageDecision[] = await mapBounded(
       args.messages,
       async (candidate) => {
         const decision = await decideSteeringMessage(
-          args.thread,
+          args.slackThread,
           candidate,
           args.conversationContext,
           args.conversationId,
@@ -675,13 +675,13 @@ export function createSlackTurnRuntime<
     conversationId: string;
     pending: SteeringMessageDecision[];
     skipped: SteeringMessageDecision[];
-    thread: Thread;
+    slackThread: SlackThread;
   }): Promise<void> => {
     for (const skipped of args.skipped) {
       // oxlint-disable-next-line no-await-in-loop -- Handle skipped messages in arrival order.
-      await maybeHandleThreadOptOutDecision({
+      await maybeHandleSlackThreadOptOutDecision({
         conversationId: args.conversationId,
-        thread: args.thread,
+        slackThread: args.slackThread,
         decision: skipped.decision,
         beforeFirstResponsePost: args.beforeFirstResponsePost,
       });
@@ -723,12 +723,12 @@ export function createSlackTurnRuntime<
 
   return {
     async handleNewMention(
-      thread: Thread,
+      slackThread: SlackThread,
       message: Message,
       hooks: SlackTurnOptions,
     ): Promise<void> {
       const { conversationId } = hooks;
-      const processingReactions = createProcessingReactionTracker(thread);
+      const processingReactions = createProcessingReactionTracker(slackThread);
       let processingReaction: ProcessingReaction | undefined;
       const skippedSteeringMessages: SteeringMessageDecision[] = [];
       let completed = false;
@@ -740,27 +740,27 @@ export function createSlackTurnRuntime<
           pending: skippedSteeringMessages,
           context: logContext({
             conversationId,
-            threadId: getThreadId(thread, message),
+            slackThreadId: getSlackThreadId(slackThread, message),
             actorId: message.author.userId,
             actorUserName: actorUserName(message),
-            channelId: getChannelId(thread, message),
-            runId: getRunId(thread, message),
+            channelId: getChannelId(slackThread, message),
+            runId: getRunId(slackThread, message),
           }),
         });
       };
       try {
-        const threadId = getThreadId(thread, message);
-        const channelId = getChannelId(thread, message);
-        const runId = getRunId(thread, message);
+        const slackThreadId = getSlackThreadId(slackThread, message);
+        const channelId = getChannelId(slackThread, message);
+        const runId = getRunId(slackThread, message);
         const context = logContext({
           conversationId,
-          threadId,
+          slackThreadId,
           channelId,
           actorId: message.author.userId,
           actorUserName: actorUserName(message),
           runId,
         });
-        await thread.subscribe();
+        await slackThread.subscribe();
         processingReaction = await processingReactions.start(context, message);
         const toolInvocationHook = createToolInvocationHook(
           processingReaction,
@@ -807,17 +807,17 @@ export function createSlackTurnRuntime<
                 conversationId,
                 pending: skippedSteeringMessages,
                 skipped,
-                thread,
+                slackThread,
               }),
             selectMessages: (messages, drainContext) =>
               selectAcceptedSteeringMessages({
                 conversationContext: drainContext?.conversationContext,
                 conversationId,
                 messages,
-                thread,
+                slackThread,
               }),
           });
-          await deps.executeSlackTurn(thread, message, {
+          await deps.executeSlackTurn(slackThread, message, {
             explicitMention: true,
             beforeFirstResponsePost: hooks.beforeFirstResponsePost,
             conversationId,
@@ -836,11 +836,11 @@ export function createSlackTurnRuntime<
       } catch (error) {
         const failureLogContext = logContext({
           conversationId,
-          threadId: getThreadId(thread, message),
+          slackThreadId: getSlackThreadId(slackThread, message),
           actorId: message.author.userId,
           actorUserName: actorUserName(message),
-          channelId: getChannelId(thread, message),
-          runId: getRunId(thread, message),
+          channelId: getChannelId(slackThread, message),
+          runId: getRunId(slackThread, message),
         });
         const classifiedFailure = getConversationTurnBoundaryError(error);
         const failureCause = classifiedFailure?.cause ?? error;
@@ -893,7 +893,7 @@ export function createSlackTurnRuntime<
         await hooks.beforeFirstResponsePost?.();
         await postFallbackErrorReplyWithLogging({
           conversationId,
-          thread,
+          slackThread,
           message,
           eventId,
           error: failureCause,
@@ -909,11 +909,11 @@ export function createSlackTurnRuntime<
             pending: skippedSteeringMessages,
             context: logContext({
               conversationId,
-              threadId: getThreadId(thread, message),
+              slackThreadId: getSlackThreadId(slackThread, message),
               actorId: message.author.userId,
               actorUserName: actorUserName(message),
-              channelId: getChannelId(thread, message),
-              runId: getRunId(thread, message),
+              channelId: getChannelId(slackThread, message),
+              runId: getRunId(slackThread, message),
             }),
           });
           await processingReactions.stopAll();
@@ -922,12 +922,12 @@ export function createSlackTurnRuntime<
     },
 
     async handleSubscribedMessage(
-      thread: Thread,
+      slackThread: SlackThread,
       message: Message,
       hooks: SlackTurnOptions,
     ): Promise<void> {
       const { conversationId } = hooks;
-      const processingReactions = createProcessingReactionTracker(thread);
+      const processingReactions = createProcessingReactionTracker(slackThread);
       let processingReaction: ProcessingReaction | undefined;
       const skippedSteeringMessages: SteeringMessageDecision[] = [];
       let completed = false;
@@ -939,22 +939,22 @@ export function createSlackTurnRuntime<
           pending: skippedSteeringMessages,
           context: logContext({
             conversationId,
-            threadId: getThreadId(thread, message),
+            slackThreadId: getSlackThreadId(slackThread, message),
             actorId: message.author.userId,
             actorUserName: actorUserName(message),
-            channelId: getChannelId(thread, message),
-            runId: getRunId(thread, message),
+            channelId: getChannelId(slackThread, message),
+            runId: getRunId(slackThread, message),
           }),
         });
       };
       try {
-        const threadId = getThreadId(thread, message);
-        const channelId = getChannelId(thread, message);
-        const runId = getRunId(thread, message);
+        const slackThreadId = getSlackThreadId(slackThread, message);
+        const channelId = getChannelId(slackThread, message);
+        const runId = getRunId(slackThread, message);
         const actorId = message.author.userId;
         const turnContext = logContext({
           conversationId,
-          threadId,
+          slackThreadId,
           actorId,
           actorUserName: actorUserName(message),
           channelId,
@@ -982,7 +982,7 @@ export function createSlackTurnRuntime<
           };
           const threadContext: TurnContext = {
             conversationId,
-            threadId,
+            slackThreadId,
             actorId,
             channelId,
             runId,
@@ -1002,7 +1002,7 @@ export function createSlackTurnRuntime<
             { ...currentText, explicitMention: Boolean(message.isMention) },
           ]
             .map((entry) =>
-              getThreadStopDecision({
+              getSlackThreadStopDecision({
                 botUserName: deps.assistantUserName,
                 rawText: entry.rawText,
                 text: entry.userText,
@@ -1018,9 +1018,9 @@ export function createSlackTurnRuntime<
                 ? `${stopDecision.reason}:${stopDecision.reasonDetail}`
                 : stopDecision.reason,
             };
-            await maybeHandleThreadOptOutDecision({
+            await maybeHandleSlackThreadOptOutDecision({
               conversationId,
-              thread,
+              slackThread,
               decision,
               beforeFirstResponsePost: hooks.beforeFirstResponsePost,
             });
@@ -1073,9 +1073,9 @@ export function createSlackTurnRuntime<
               isExplicitMention: false,
               context: threadContext,
             });
-            await maybeHandleThreadOptOutDecision({
+            await maybeHandleSlackThreadOptOutDecision({
               conversationId,
-              thread,
+              slackThread,
               decision,
               beforeFirstResponsePost: hooks.beforeFirstResponsePost,
             });
@@ -1091,7 +1091,7 @@ export function createSlackTurnRuntime<
           }
 
           const preparedState = await deps.prepareTurnState({
-            thread,
+            slackThread,
             message,
             text: currentText,
             explicitMention: Boolean(message.isMention),
@@ -1121,9 +1121,9 @@ export function createSlackTurnRuntime<
             });
 
           if (
-            await maybeHandleThreadOptOutDecision({
+            await maybeHandleSlackThreadOptOutDecision({
               conversationId,
-              thread,
+              slackThread,
               decision,
               beforeFirstResponsePost: hooks.beforeFirstResponsePost,
             })
@@ -1170,7 +1170,7 @@ export function createSlackTurnRuntime<
                 conversationId,
                 pending: skippedSteeringMessages,
                 skipped,
-                thread,
+                slackThread,
               }),
             selectMessages: (messages, drainContext) =>
               selectAcceptedSteeringMessages({
@@ -1178,7 +1178,7 @@ export function createSlackTurnRuntime<
                   drainContext?.conversationContext ?? conversationContext,
                 conversationId,
                 messages,
-                thread,
+                slackThread,
               }),
           });
           processingReaction = await processingReactions.start(
@@ -1205,7 +1205,7 @@ export function createSlackTurnRuntime<
             hooks,
           );
 
-          await deps.executeSlackTurn(thread, message, {
+          await deps.executeSlackTurn(slackThread, message, {
             explicitMention: Boolean(message.isMention),
             conversationId,
             destination: hooks.destination,
@@ -1225,11 +1225,11 @@ export function createSlackTurnRuntime<
       } catch (error) {
         const failureLogContext = logContext({
           conversationId,
-          threadId: getThreadId(thread, message),
+          slackThreadId: getSlackThreadId(slackThread, message),
           actorId: message.author.userId,
           actorUserName: actorUserName(message),
-          channelId: getChannelId(thread, message),
-          runId: getRunId(thread, message),
+          channelId: getChannelId(slackThread, message),
+          runId: getRunId(slackThread, message),
         });
         const classifiedFailure = getConversationTurnBoundaryError(error);
         const failureCause = classifiedFailure?.cause ?? error;
@@ -1282,7 +1282,7 @@ export function createSlackTurnRuntime<
         await hooks.beforeFirstResponsePost?.();
         await postFallbackErrorReplyWithLogging({
           conversationId,
-          thread,
+          slackThread,
           message,
           eventId,
           error: failureCause,
@@ -1299,11 +1299,11 @@ export function createSlackTurnRuntime<
             pending: skippedSteeringMessages,
             context: logContext({
               conversationId,
-              threadId: getThreadId(thread, message),
+              slackThreadId: getSlackThreadId(slackThread, message),
               actorId: message.author.userId,
               actorUserName: actorUserName(message),
-              channelId: getChannelId(thread, message),
-              runId: getRunId(thread, message),
+              channelId: getChannelId(slackThread, message),
+              runId: getRunId(slackThread, message),
             }),
           });
           await processingReactions.stopAll();
@@ -1314,14 +1314,14 @@ export function createSlackTurnRuntime<
     async handleAssistantThreadStarted(event: TAssistantEvent): Promise<void> {
       await withLogContext(
         logContext({
-          threadId: event.threadId,
+          slackThreadId: event.slackThreadId,
           actorId: event.userId,
           channelId: event.channelId,
         }),
         async () => {
           try {
             await deps.initializeAssistantThread({
-              threadId: event.threadId,
+              slackThreadId: event.slackThreadId,
               channelId: event.channelId,
               threadTs: event.threadTs,
               sourceChannelId: event.context?.channelId,
@@ -1336,14 +1336,14 @@ export function createSlackTurnRuntime<
     async handleAssistantContextChanged(event: TAssistantEvent): Promise<void> {
       await withLogContext(
         logContext({
-          threadId: event.threadId,
+          slackThreadId: event.slackThreadId,
           actorId: event.userId,
           channelId: event.channelId,
         }),
         async () => {
           try {
             await deps.refreshAssistantThreadContext({
-              threadId: event.threadId,
+              slackThreadId: event.slackThreadId,
               channelId: event.channelId,
               threadTs: event.threadTs,
               sourceChannelId: event.context?.channelId,

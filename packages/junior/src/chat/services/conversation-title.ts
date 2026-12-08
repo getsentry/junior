@@ -6,7 +6,7 @@ import { readLocationConfigurationValues } from "@/chat/configuration/sql";
 import { logException, logWarn } from "@/chat/logging";
 import { completeText } from "@/chat/core-model";
 import { getPluginConversationTitleContext } from "@/chat/plugins/conversation-title-context";
-import { getThreadTitleSourceMessage } from "@/chat/services/conversation-memory";
+import { getConversationTitleSourceMessage } from "@/chat/services/conversation-memory";
 import {
   fallbackShortTitle,
   generateShortTitle,
@@ -14,7 +14,7 @@ import {
 import type { Destination } from "@sentry/junior-plugin-api";
 import type {
   ConversationMessage,
-  ThreadConversationState,
+  ConversationState,
 } from "@/chat/state/conversation";
 
 /**
@@ -39,7 +39,7 @@ async function ensureConversationTitle(
     | "gatewayProviderCopies"
   >,
   args: {
-    conversation: ThreadConversationState;
+    conversation: ConversationState;
     conversationId: string;
     conversationStore?: Pick<ConversationStore, "get" | "recordActivity">;
     nowMs?: number;
@@ -63,7 +63,7 @@ async function ensureConversationTitle(
 
 /** Return the earliest user message, which is the input of a dispatched run. */
 function getRunInputMessage(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
 ): ConversationMessage | undefined {
   let earliest: ConversationMessage | undefined;
   for (const message of conversation.messages) {
@@ -116,7 +116,7 @@ async function ensureConversationTitleOnce(
     | "gatewayProviderCopies"
   >,
   args: {
-    conversation: ThreadConversationState;
+    conversation: ConversationState;
     conversationId: string;
     conversationStore?: Pick<ConversationStore, "get" | "recordActivity">;
     /** The bot's `fastModelId`, which writes the title. */
@@ -124,7 +124,7 @@ async function ensureConversationTitleOnce(
     nowMs?: number;
   },
 ): Promise<string | undefined> {
-  const humanMessage = getThreadTitleSourceMessage(args.conversation);
+  const humanMessage = getConversationTitleSourceMessage(args.conversation);
   const runInputMessage = humanMessage
     ? undefined
     : getRunInputMessage(args.conversation);
@@ -229,7 +229,7 @@ export function scheduleConversationTitle(
     | "gatewayProviderCopies"
   >,
   args: {
-    conversation: ThreadConversationState;
+    conversation: ConversationState;
     conversationId: string | undefined;
   },
 ): void {

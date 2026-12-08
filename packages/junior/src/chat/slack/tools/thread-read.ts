@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { SlackActionError } from "@/chat/slack/client";
-import { listThreadReplies } from "@/chat/slack/channel";
+import { listSlackThreadReplies } from "@/chat/slack/channel";
 import {
   checkSlackChannelReadAccess,
   joinPublicChannelForRead,
@@ -29,7 +29,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
 
-interface ThreadReadAttachmentDeps {
+interface SlackThreadReadAttachmentDeps {
   conversationId: string;
   db: JuniorSqlDatabase;
 }
@@ -100,7 +100,7 @@ function sanitizeMessage(
  * A thread that an automation run started is bound to the run's Conversation.
  * Other threads use `slack:<channel>:<threadTs>`. Return both when both exist.
  */
-async function findThreadConversationIds(
+async function findSlackThreadConversationIds(
   app: Pick<AppContext, "config" | "stores">,
   args: {
     channelId: SlackChannelId;
@@ -115,10 +115,13 @@ async function findThreadConversationIds(
     providerTenantId: args.teamId,
     providerConversationId: args.threadTs,
   });
-  const threadId = `slack:${args.channelId}:${args.threadTs}`;
+  const slackThreadId = `slack:${args.channelId}:${args.threadTs}`;
   const ids = boundId ? [boundId] : [];
-  if (threadId !== boundId && (await store.get({ conversationId: threadId }))) {
-    ids.push(threadId);
+  if (
+    slackThreadId !== boundId &&
+    (await store.get({ conversationId: slackThreadId }))
+  ) {
+    ids.push(slackThreadId);
   }
   return ids;
 }
@@ -169,7 +172,7 @@ export const slackThreadReadToolDefinition = zodToolDefinition({
 export function createSlackThreadReadTool(
   app: Pick<AppContext, "config" | "stores">,
   context: SlackToolContext,
-  attachmentDeps?: ThreadReadAttachmentDeps,
+  attachmentDeps?: SlackThreadReadAttachmentDeps,
 ) {
   return zodTool({
     ...slackThreadReadToolDefinition,
@@ -220,7 +223,7 @@ export function createSlackThreadReadTool(
 
       const lookupTs = threadTs ?? messageTs;
       const readReplies = async () =>
-        listThreadReplies(app, {
+        listSlackThreadReplies(app, {
           channelId,
           threadTs: lookupTs,
           limit: limit ?? 1000,
@@ -315,7 +318,7 @@ export function createSlackThreadReadTool(
       const messages = replies.map((reply) =>
         sanitizeMessage(reply, attachmentIdsBySlackFileId),
       );
-      const conversationIds = await findThreadConversationIds(app, {
+      const conversationIds = await findSlackThreadConversationIds(app, {
         channelId,
         teamId: context.teamId,
         threadTs: resolvedThreadTs,

@@ -1,7 +1,7 @@
 import { buildDeterministicTurnId } from "@/chat/runtime/turn";
 import type {
   ConversationMessage,
-  ThreadConversationState,
+  ConversationState,
 } from "@/chat/state/conversation";
 import {
   parseSlackMessageTs,
@@ -10,7 +10,7 @@ import {
 
 /** Return the user message for a persisted turn/session, if one exists. */
 export function getTurnUserMessage(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   sessionId: string,
 ): ConversationMessage | undefined {
   for (let index = conversation.messages.length - 1; index >= 0; index -= 1) {
@@ -28,7 +28,7 @@ export function getTurnUserMessage(
 
 /** Return the persisted user-message id for a turn/session, if one exists. */
 export function getTurnUserMessageId(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   sessionId: string,
 ): string | undefined {
   return getTurnUserMessage(conversation, sessionId)?.id;

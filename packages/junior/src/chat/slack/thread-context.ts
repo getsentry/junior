@@ -10,7 +10,7 @@ import {
 } from "@/chat/services/conversation-memory";
 import type {
   ConversationMessage,
-  ThreadConversationState,
+  ConversationState,
 } from "@/chat/state/conversation";
 import { indentTagLines, renderTag } from "@sentry/junior-plugin-api";
 
@@ -48,7 +48,7 @@ function capMessageText(text: string): string {
 
 function renderThreadContextMessage(
   message: ConversationMessage,
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   index: number,
   assistantName: string,
 ): string {
@@ -105,7 +105,7 @@ interface ThreadContextBlock {
  * under one hard size cap, so the block cannot grow with the thread.
  */
 export function buildConversationContext(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   options: {
     /** The bot name, for assistant Messages with no author name. */
     assistantName: string;
@@ -185,7 +185,7 @@ export async function buildTurnThreadContext(
   app: Pick<AppContext, "stores">,
   args: {
     assistantName: string;
-    conversation: ThreadConversationState;
+    conversation: ConversationState;
     conversationId: string;
     /** Turn input Messages, which the prompt already holds. */
     excludeMessageIds: readonly string[];

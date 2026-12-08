@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { AuthorizationPauseKind } from "@/chat/services/auth-pause";
 import type {
   ConversationPendingAuthState,
-  ThreadConversationState,
+  ConversationState,
 } from "@/chat/state/conversation";
 import { abandonTurnRecord } from "@/chat/task-execution/checkpoint";
 
@@ -41,21 +41,21 @@ export function canReusePendingAuthLink(args: {
 
 /** Return the exact pending authorization target for one actor and provider. */
 export function getConversationPendingAuth(args: {
-  conversation: ThreadConversationState;
+  conversation: ConversationState;
   kind: "mcp";
   provider: string;
   actorId: string;
   scope?: string;
 }): Extract<ConversationPendingAuthState, { kind: "mcp" }> | undefined;
 export function getConversationPendingAuth(args: {
-  conversation: ThreadConversationState;
+  conversation: ConversationState;
   kind: "plugin";
   provider: string;
   actorId: string;
   scope?: string;
 }): Extract<ConversationPendingAuthState, { kind: "plugin" }> | undefined;
 export function getConversationPendingAuth(args: {
-  conversation: ThreadConversationState;
+  conversation: ConversationState;
   kind: AuthorizationPauseKind;
   provider: string;
   actorId: string;
@@ -77,7 +77,7 @@ export function getConversationPendingAuth(args: {
 }
 
 export function clearPendingAuth(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   sessionId?: string,
 ): void {
   if (!conversation.processing.pendingAuth) {

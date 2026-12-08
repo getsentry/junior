@@ -20,7 +20,7 @@ import {
   showStepStatus,
   type StepStatus,
 } from "@/chat/providers/slack/turn-status";
-import { listThreadReplies } from "@/chat/slack/channel";
+import { listSlackThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import { createVisionContextService } from "@/chat/slack/vision-context";
 import type {
@@ -54,7 +54,7 @@ import { queueAssistantThreadTitle } from "./assistant-thread-title";
 import {
   compat__seedSlackThreadMessages,
   compat__trimSlackThreadMessages,
-} from "./compat__thread-backfill";
+} from "./compat__slack-thread-backfill";
 import { hydrateTurnVisionContext } from "./vision-context";
 import { findTurnRequesterSource } from "./requester";
 import { inSourceSlackWorkspace } from "./slack-installation";
@@ -153,7 +153,7 @@ export async function turnWakeConsumer(
     bot,
     completeText,
     downloadFile: (url) => downloadPrivateSlackFile(app, url),
-    listThreadReplies: (input) => listThreadReplies(app, input),
+    listSlackThreadReplies: (input) => listSlackThreadReplies(app, input),
   });
   // Main's kill switch (chat/task-execution/vercel-callback.ts:224-236): with
   // conversation work off, the wake is acknowledged before its signature

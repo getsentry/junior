@@ -25,7 +25,7 @@ import { watchCreatorFor } from "@/chat/events/watch-creator";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { readConversationSpace } from "@/spaces/configuration";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
+import { getLocationConfigurationService } from "@/chat/runtime/conversation-state";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";

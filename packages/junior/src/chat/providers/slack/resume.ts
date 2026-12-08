@@ -75,13 +75,13 @@ import {
   isTurnInputCommitLostError,
 } from "@/chat/runtime/turn";
 import { buildTurnErrorResponse } from "@/chat/services/turn-limit";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/conversations/messages";
 import { commitAcceptedReply } from "@/conversations/projection";
 import {
-  getPersistedThreadState,
-  persistThreadStateById,
-} from "@/chat/runtime/thread-state";
+  getPersistedConversationState,
+  persistConversationState,
+} from "@/chat/runtime/conversation-state";
 import { getTurnUserMessage } from "@/chat/runtime/turn-user-message";
 import {
   markConversationMessage,
@@ -336,7 +336,7 @@ function buildResumedRun(
     throw new TypeError("Slack resume requires a Slack Destination");
   }
   const requestDeadline = getTurnRequestDeadline();
-  const threadId = args.conversationId;
+  const slackThreadId = args.conversationId;
   const persistedLocationConfiguration =
     savedRun.environment?.locationConfiguration ??
     (savedRun.environment?.configuration
@@ -375,7 +375,7 @@ function buildResumedRun(
     durability: {
       ...savedRun.durability,
       onSandboxRefChanged: async (sandboxRef) => {
-        await persistThreadStateById(args.app, threadId, {
+        await persistConversationState(args.app, slackThreadId, {
           sandboxRef,
         });
         await savedRun.durability?.onSandboxRefChanged?.(sandboxRef);
@@ -484,7 +484,7 @@ async function resumeSlackTurnInContext(
     const visibleConversationId = args.conversationId;
     const sessionId = runArgs.turnId;
     let deliveryConversation:
-      | ReturnType<typeof coerceThreadConversationState>
+      | ReturnType<typeof coerceConversationState>
       | undefined;
     /** Load the resumed conversation once for ordered delivery recording. */
     const getDeliveryConversation = async () => {
@@ -499,11 +499,11 @@ async function resumeSlackTurnInContext(
           ...(userMessageId ? { userMessageId } : undefined),
         };
       }
-      const persistedState = await getPersistedThreadState(
+      const persistedState = await getPersistedConversationState(
         args.app,
         visibleConversationId,
       );
-      const conversation = coerceThreadConversationState(persistedState);
+      const conversation = coerceConversationState(persistedState);
       await hydrateConversationMessages(args.app, {
         conversation,
         conversationId,

@@ -11,16 +11,16 @@ import {
 import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 
 import {
-  getPersistedThreadState,
-  persistThreadRuntimeState,
-} from "@/chat/runtime/thread-state";
+  getPersistedConversationState,
+  persistConversationRuntimeState,
+} from "@/chat/runtime/conversation-state";
 import { markTurnClosed } from "@/chat/runtime/turn";
 import { getTurnUserMessage } from "@/chat/runtime/turn-user-message";
 import { markConversationMessage } from "@/chat/services/conversation-memory";
 import { clearPendingAuth } from "@/chat/services/pending-auth";
 import {
-  coerceThreadConversationState,
-  type ThreadConversationState,
+  coerceConversationState,
+  type ConversationState,
 } from "@/chat/state/conversation";
 import { abandonTurnRecord } from "@/chat/task-execution/checkpoint";
 import { getAuthPausedConversationTurnId } from "@/chat/task-execution/mailbox-turn";
@@ -44,7 +44,7 @@ export async function completeCancelledConversationTurn(
   >,
   args: {
     acknowledge(): Promise<void>;
-    conversation: ThreadConversationState;
+    conversation: ConversationState;
     conversationId: string;
     sandboxRef?: SandboxRef | undefined;
     /** The state that holds the web sign-in request, if not the app's. */
@@ -86,7 +86,7 @@ export async function completeCancelledConversationTurn(
     conversation: args.conversation,
     conversationId: args.conversationId,
   });
-  await persistThreadRuntimeState(stateApp, args.conversationId, {
+  await persistConversationRuntimeState(stateApp, args.conversationId, {
     conversation: args.conversation,
     sandboxRef: args.sandboxRef,
   });
@@ -125,8 +125,8 @@ export async function cancelSignInWait(
 ): Promise<void> {
   const turnId =
     (await getAuthPausedConversationTurnId(app, conversationId)) ??
-    coerceThreadConversationState(
-      await getPersistedThreadState(
+    coerceConversationState(
+      await getPersistedConversationState(
         { state: state ?? app.state },
         conversationId,
       ),
@@ -168,8 +168,8 @@ export async function cancelSignInPausedTurn(
     turnId: args.turnId,
   });
   if (!claimed) return;
-  const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(
+  const conversation = coerceConversationState(
+    await getPersistedConversationState(
       { state: args.state ?? app.state },
       args.conversationId,
     ),

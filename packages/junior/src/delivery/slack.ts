@@ -5,7 +5,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { SlackDestination } from "@sentry/junior-plugin-api";
-import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
+import { getLocationConfigurationService } from "@/chat/runtime/conversation-state";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { SlackActionError } from "@/chat/slack/client";
 import { logWarn } from "@/chat/logging";

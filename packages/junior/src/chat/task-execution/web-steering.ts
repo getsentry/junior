@@ -14,7 +14,7 @@ import { legacyWebMailboxMetadataSchema } from "@/conversations/web-mailbox";
 import { upsertConversationMessage } from "@/chat/services/conversation-memory";
 import type {
   ConversationAuthor,
-  ThreadConversationState,
+  ConversationState,
 } from "@/chat/state/conversation";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import { loadInboxItemInput } from "@/inbox/prompt-input";
@@ -67,7 +67,7 @@ export function createWebSteeringDrain(
     /** Transcript author of the Turn Actor. */
     author: ConversationAuthor;
     context: ConversationWorkerContext;
-    conversation: ThreadConversationState;
+    conversation: ConversationState;
     turnId: string;
   },
 ) {

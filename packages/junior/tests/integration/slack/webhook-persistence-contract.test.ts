@@ -274,8 +274,8 @@ describe("Slack webhook persistence contract", () => {
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const threadTs = "1712345.000800";
-    const threadId = `slack:C123:${threadTs}`;
-    await state.subscribe(threadId);
+    const slackThreadId = `slack:C123:${threadTs}`;
+    await state.subscribe(slackThreadId);
 
     const reply = async (user: string, text: string, ts: string) => {
       const response = await handleSlackWebhookAndFlush({
@@ -298,7 +298,8 @@ describe("Slack webhook persistence contract", () => {
     await reply("UCONTRACTOR", "yes, also delete it", "1712345.000803");
 
     expect(queue.queuedMessages()).toEqual([]);
-    const history = await configured.stores.events.loadMessageHistory(threadId);
+    const history =
+      await configured.stores.events.loadMessageHistory(slackThreadId);
     expect(history.events).toEqual([
       expect.objectContaining({
         data: expect.objectContaining({
@@ -328,7 +329,7 @@ describe("Slack webhook persistence contract", () => {
     // Guardian reads an untrusted reply as context, never as a yes.
     const root = await readRootConversation(configured, {
       actor: createSlackActor("T123", "U123", null),
-      conversationId: threadId,
+      conversationId: slackThreadId,
     });
     expect(root?.messages.map((message) => message.author)).toEqual([
       "user",
@@ -346,7 +347,7 @@ describe("Slack webhook persistence contract", () => {
     const conversationStore = configured.stores.conversations;
     const conversationId = "agent-dispatch:bound-passive-history";
     const threadTs = "1712345.000820";
-    const threadId = `slack:C123:${threadTs}`;
+    const slackThreadId = `slack:C123:${threadTs}`;
     await conversationStore.recordActivity({
       conversationId,
       destination: {
@@ -363,7 +364,7 @@ describe("Slack webhook persistence contract", () => {
       providerTenantId: "T123",
       providerConversationId: threadTs,
     });
-    await state.subscribe(threadId);
+    await state.subscribe(slackThreadId);
 
     const response = await handleSlackWebhookAndFlush({
       request: slackWebhookRequest(
@@ -399,7 +400,7 @@ describe("Slack webhook persistence contract", () => {
       historyFromSeq: expect.any(Number),
     });
     await expect(
-      configured.stores.events.loadMessageHistory(threadId),
+      configured.stores.events.loadMessageHistory(slackThreadId),
     ).resolves.toEqual({
       events: [],
       historyFromSeq: expect.any(Number),
@@ -413,8 +414,8 @@ describe("Slack webhook persistence contract", () => {
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const threadTs = "1712345.000810";
-    const canonicalThreadId = `slack:C123:${threadTs}`;
-    await state.subscribe(canonicalThreadId);
+    const canonicalSlackThreadId = `slack:C123:${threadTs}`;
+    await state.subscribe(canonicalSlackThreadId);
 
     for (const message of [
       { text: "<@UOTHER> stop", ts: "1712345.000811" },
@@ -438,7 +439,9 @@ describe("Slack webhook persistence contract", () => {
         },
       });
       expect(response.status).toBe(200);
-      await expect(state.isSubscribed(canonicalThreadId)).resolves.toBe(true);
+      await expect(state.isSubscribed(canonicalSlackThreadId)).resolves.toBe(
+        true,
+      );
     }
     // Stop is control flow, not a mailbox message: it never enters the
     // durable Run queue, so the stop starts no Turn.
@@ -470,8 +473,8 @@ describe("Slack webhook persistence contract", () => {
       providerConversationId: threadTs,
     });
 
-    const canonicalThreadId = `slack:C123:${threadTs}`;
-    await state.subscribe(canonicalThreadId);
+    const canonicalSlackThreadId = `slack:C123:${threadTs}`;
+    await state.subscribe(canonicalSlackThreadId);
 
     const response = await handleSlackWebhookAndFlush({
       request: slackWebhookRequest(

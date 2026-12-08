@@ -4,7 +4,7 @@ import {
   webActorFromUser,
 } from "@/conversations/web-input";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import {
   savedTurnInputMessages,
   webConversationMessage,
@@ -46,7 +46,7 @@ describe("savedTurnInputMessages", () => {
       kind: "submitted",
       reviewItemId: "item-b",
     });
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceConversationState({});
     conversation.messages.push(answer, first);
 
     expect(
@@ -59,7 +59,7 @@ describe("savedTurnInputMessages", () => {
   // Before Messages were saved apart, the Turn Message held the joined text.
   it("returns only the Turn Message when the other inputs were not saved", () => {
     const joined = webMessage("a");
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceConversationState({});
     conversation.messages.push(joined);
 
     expect(savedTurnInputMessages(conversation, joined, ["a", "b"])).toEqual([

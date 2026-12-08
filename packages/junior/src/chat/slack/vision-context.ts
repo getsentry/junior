@@ -7,7 +7,7 @@ import type { Attachment } from "chat";
 import type { BotConfig } from "@/chat/config";
 import type { completeText, ConversationModelCost } from "@/chat/core-model";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { ThreadConversationState } from "@/chat/state/conversation";
+import type { ConversationState } from "@/chat/state/conversation";
 import {
   detectImageMediaType,
   isVisionImageMediaType,
@@ -47,7 +47,7 @@ export interface UserInputAttachment {
   promptText?: string;
 }
 
-interface VisionThreadFile {
+interface VisionSlackThreadFile {
   id?: string;
   mimetype?: string;
   name?: string;
@@ -56,11 +56,11 @@ interface VisionThreadFile {
   url_private_download?: string;
 }
 
-interface VisionThreadReply {
+interface VisionSlackThreadReply {
   ts?: string;
   subtype?: string;
   bot_id?: string;
-  files?: VisionThreadFile[];
+  files?: VisionSlackThreadFile[];
 }
 
 /**
@@ -82,21 +82,21 @@ export interface VisionContextDeps {
   bot: VisionBotConfig;
   completeText: typeof completeText;
   downloadFile: (url: string) => Promise<Buffer>;
-  listThreadReplies: (input: {
+  listSlackThreadReplies: (input: {
     channelId: SlackChannelId;
     threadTs: SlackMessageTs;
     limit?: number;
     maxPages?: number;
     targetMessageTs?: string[];
-  }) => Promise<VisionThreadReply[]>;
+  }) => Promise<VisionSlackThreadReply[]>;
 }
 
 export interface VisionContextService {
   hydrateConversationVisionContext: (
-    conversation: ThreadConversationState,
+    conversation: ConversationState,
     context: {
       conversationId?: string;
-      threadId?: string;
+      slackThreadId?: string;
       channelId?: string;
       actorId?: string;
       runId?: string;
@@ -111,18 +111,18 @@ export interface VisionContextService {
 
 interface ResolveUserAttachmentsContext {
   conversationId?: string;
-  threadId?: string;
+  slackThreadId?: string;
   actorId?: string;
   channelId?: string;
   runId?: string;
-  conversation?: ThreadConversationState;
+  conversation?: ConversationState;
   messageTs?: string;
   modelImages?: ModelImageCount;
 }
 
 /** Report whether a person's Message has images that are not hydrated. */
 export function hasPendingImageHydration(
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
 ): boolean {
   return conversation.messages.some(
     (message) =>
@@ -308,7 +308,7 @@ function truncateVisionSummary(summary: string): string {
 }
 
 function getCachedImageSummaries(args: {
-  conversation?: ThreadConversationState | undefined;
+  conversation?: ConversationState | undefined;
   messageTs?: string | undefined;
 }): Array<string | undefined> {
   if (!args.conversation || !args.messageTs) {
@@ -596,7 +596,7 @@ async function resolveUserAttachmentsWithDeps(
           ].join(" "),
           metadata: {
             conversationId: context.conversationId ?? "",
-            threadId: context.threadId ?? "",
+            threadId: context.slackThreadId ?? "",
             channelId: context.channelId ?? "",
             actorId: context.actorId ?? "",
             runId: context.runId ?? "",
@@ -674,7 +674,7 @@ async function summarizeConversationImage(
     fileId: string;
     context: {
       conversationId?: string;
-      threadId?: string;
+      slackThreadId?: string;
       channelId?: string;
       actorId?: string;
       runId?: string;
@@ -703,7 +703,7 @@ async function summarizeConversationImage(
       ].join(" "),
       metadata: {
         conversationId: args.context.conversationId ?? "",
-        threadId: args.context.threadId ?? "",
+        threadId: args.context.slackThreadId ?? "",
         channelId: args.context.channelId ?? "",
         actorId: args.context.actorId ?? "",
         runId: args.context.runId ?? "",
@@ -730,10 +730,10 @@ async function hydrateConversationVisionContextWithDeps(
     AppContext,
     "config" | "state" | "stores" | "gatewayProviderCopies"
   >,
-  conversation: ThreadConversationState,
+  conversation: ConversationState,
   context: {
     conversationId?: string;
-    threadId?: string;
+    slackThreadId?: string;
     channelId?: string;
     actorId?: string;
     runId?: string;
@@ -775,9 +775,9 @@ async function hydrateConversationVisionContextWithDeps(
     return;
   }
 
-  let replies: VisionThreadReply[];
+  let replies: VisionSlackThreadReply[];
   try {
-    replies = await deps.listThreadReplies({
+    replies = await deps.listSlackThreadReplies({
       channelId,
       threadTs,
       limit: 1000,

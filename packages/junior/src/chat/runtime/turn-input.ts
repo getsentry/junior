@@ -1,4 +1,4 @@
-import type { Message, Thread } from "chat";
+import type { Message, Thread as SlackThread } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 
@@ -10,7 +10,7 @@ export interface TurnContext {
    * a Slack thread belongs to another Conversation, such as a task post.
    */
   conversationId: string;
-  threadId?: string | undefined;
+  slackThreadId?: string | undefined;
   runId?: string | undefined;
 }
 
@@ -38,7 +38,7 @@ export interface PrepareTurnStateInput {
   queuedMessages?: QueuedTurnMessage[] | undefined;
   skipBackfill?: boolean | undefined;
   text: TurnMessageText;
-  thread: Thread;
+  slackThread: SlackThread;
 }
 
 function combineTextParts(queuedTexts: readonly string[], latestText: string) {

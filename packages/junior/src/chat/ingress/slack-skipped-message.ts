@@ -3,7 +3,7 @@ import type { Message } from "chat";
 import { appendConversationMessages } from "@/conversations/messages";
 import { recordSkippedConversationMessage } from "@/chat/runtime/conversation-message";
 import { parseContent } from "@/chat/slack/message/content";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 
 /**
  * Save a Slack message that starts no Turn as a skipped Message, so later
@@ -18,7 +18,7 @@ export async function saveSkippedSlackMessage(
     skippedReason: string;
   },
 ): Promise<void> {
-  const conversation = coerceThreadConversationState(undefined);
+  const conversation = coerceConversationState(undefined);
   recordSkippedConversationMessage({
     conversation,
     message: args.message,

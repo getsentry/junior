@@ -24,12 +24,12 @@ import {
   type ProcessingReaction,
   startProcessingReactionForMessage,
 } from "@/chat/providers/slack/processing-reaction";
-import { THREAD_OPTOUT_ACK } from "@/chat/providers/slack/runtime";
+import { SLACK_THREAD_OPTOUT_ACK } from "@/chat/providers/slack/runtime";
 import type { QueueConsumer } from "@/core/queue-provider";
 import {
   getMessageTs,
   stripLeadingBotMention,
-} from "@/chat/runtime/thread-context";
+} from "@/chat/runtime/slack-message";
 import {
   combineTurnText,
   type TurnMessageText,
@@ -45,7 +45,7 @@ import {
 } from "@/chat/slack/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import { buildConversationContext } from "@/chat/slack/thread-context";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import { withLock } from "@/chat/state/locks";
 import {
   inboundMessageSchema,
@@ -220,7 +220,7 @@ async function routeHeldMessages(
   // A reply that waits to send throws, and the consumer retries after it.
   await assertRepliesSettled(engineCtx, conversationId);
   const loadConversation = async () => {
-    const conversation = coerceThreadConversationState(undefined);
+    const conversation = coerceConversationState(undefined);
     await hydrateConversationMessages(app, { conversation, conversationId });
     return conversation;
   };
@@ -369,7 +369,7 @@ async function decideBatch(
     hasAttachments: batch.some((entry) => entry.message.attachments.length > 0),
     context: {
       conversationId,
-      threadId: first.saved.thread.id,
+      slackThreadId: first.saved.thread.id,
       actorId: first.message.author.userId,
       channelId: first.saved.thread.channelId,
     },
@@ -450,7 +450,7 @@ async function optOut(
   await runWithSlackInstallation(app, {
     adapter,
     installation: saved.installation ?? {},
-    task: () => adapter.postMessage(saved.thread.id, THREAD_OPTOUT_ACK),
+    task: () => adapter.postMessage(saved.thread.id, SLACK_THREAD_OPTOUT_ACK),
   });
 }
 

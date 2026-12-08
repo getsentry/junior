@@ -14,7 +14,7 @@ import {
   hydrateConversationMessages,
   persistConversationMessageWindow,
 } from "@/conversations/messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import { migrateSchema } from "@/conversations/sql/migrations";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
@@ -965,7 +965,7 @@ INSERT INTO junior_conversation_events (
         createdAtMs: index + 1,
       })),
     );
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceConversationState({});
     await hydrateConversationMessages(testApp(), {
       conversation,
       conversationId: CONVERSATION_ID,
@@ -997,7 +997,7 @@ INSERT INTO junior_conversation_events (
       conversationId: CONVERSATION_ID,
       historyFromSeq: conversation.historyFromSeq!,
     });
-    const reloaded = coerceThreadConversationState({});
+    const reloaded = coerceConversationState({});
     await hydrateConversationMessages(testApp(), {
       conversation: reloaded,
       conversationId: CONVERSATION_ID,

@@ -31,7 +31,7 @@ import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messa
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { hasRuntimeTurnContext } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
+import { getLocationConfigurationService } from "@/chat/runtime/conversation-state";
 import { readConversationSpace } from "@/spaces/configuration";
 import {
   resolveSlackConversationContext,

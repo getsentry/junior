@@ -7,7 +7,7 @@ import type { AppContext } from "@/app/context-types";
 import { hydrateConversationMessages } from "@/conversations/messages";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import {
   fragment,
   loader,
@@ -31,7 +31,7 @@ async function loadThreadContext(
   { turn, history, inputs }: PromptBuildContext,
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
-  const conversation = coerceThreadConversationState(undefined);
+  const conversation = coerceConversationState(undefined);
 
   // The step's vision hook saved the thread's image summaries.
   conversation.vision = await loadConversationVisionCache(

@@ -7,7 +7,7 @@
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/core/fan-out";
 import { loadPendingMessageCards } from "@/conversations/pending-cards";
-import type { Message, Thread } from "chat";
+import type { Message, Thread as SlackThread } from "chat";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { createSlackSource, type Destination } from "@sentry/junior-plugin-api";
 import { getMessageTimestamp } from "@/chat/slack/message/identity";
@@ -51,20 +51,20 @@ import {
   getAssistantThreadContext,
   getChannelId,
   getMessageTs,
-  getThreadId,
-  getThreadTs,
+  getSlackThreadId,
+  getSlackThreadTs,
   getRunId,
   stripLeadingBotMention,
-} from "@/chat/runtime/thread-context";
+} from "@/chat/runtime/slack-message";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import {
   parseContent,
   replaceTopLevelText,
 } from "@/chat/slack/message/content";
 import {
-  persistThreadRuntimeState,
-  persistThreadStateById,
-} from "@/chat/runtime/thread-state";
+  persistConversationRuntimeState,
+  persistConversationState,
+} from "@/chat/runtime/conversation-state";
 import { buildDeliveredTurnStatePatch } from "@/chat/runtime/delivered-turn-state";
 import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { completeAuthPauseTurn } from "@/chat/runtime/auth-pause-state";
@@ -175,13 +175,13 @@ import { resolveSlackChannelFacts } from "@/chat/slack/channel-facts";
  * Persist post-delivery Redis scratch with a short retry after durable SQL
  * completion has succeeded.
  */
-async function persistThreadRuntimeStateWithRetry(
+async function persistConversationRuntimeStateWithRetry(
   app: Pick<AppContext, "state">,
   conversationId: string,
-  patch: Parameters<typeof persistThreadRuntimeState>[2],
+  patch: Parameters<typeof persistConversationRuntimeState>[2],
 ): Promise<void> {
   await persistWithRetry(() =>
-    persistThreadRuntimeState(app, conversationId, patch),
+    persistConversationRuntimeState(app, conversationId, patch),
   );
 }
 
@@ -246,7 +246,7 @@ interface SlackTurnDeps {
     attachments: Message["attachments"] | undefined,
     context: {
       conversationId?: string;
-      threadId?: string | undefined;
+      slackThreadId?: string | undefined;
       actorId?: string | undefined;
       channelId?: string | undefined;
       runId?: string | undefined;
@@ -271,7 +271,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
   const { bot } = deps.app.config;
 
   return async function executeSlackTurn(
-    thread: Thread,
+    slackThread: SlackThread,
     message: Message,
     options: {
       beforeFirstResponsePost?: () => Promise<void>;
@@ -301,8 +301,8 @@ export function createSlackTurn(deps: SlackTurnDeps) {
       return;
     }
 
-    const threadId = getThreadId(thread, message);
-    const channelId = getChannelId(thread, message);
+    const slackThreadId = getSlackThreadId(slackThread, message);
+    const channelId = getChannelId(slackThread, message);
     const channelFacts = options.execution
       ? { channelType: resolveSlackChannelTypeFromMessage(message) }
       : await resolveSlackChannelFacts(deps.app, message, channelId);
@@ -326,7 +326,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
     const destinationVisibility =
       conversationVisibilityFromSlackChannelType(slackChannelType);
     const assistantThreadContext = getAssistantThreadContext(message);
-    const threadTs = getThreadTs(message);
+    const threadTs = getSlackThreadTs(message);
     const messageTs = getMessageTs(message);
     const teamId = destination.teamId;
     const source =
@@ -344,7 +344,8 @@ export function createSlackTurn(deps: SlackTurnDeps) {
       });
     const replyTarget = resolveSlackReplyTarget({ destination, source });
     const slackActionToken = readSlackActionToken(message);
-    const runId = options.execution?.dispatch?.id ?? getRunId(thread, message);
+    const runId =
+      options.execution?.dispatch?.id ?? getRunId(slackThread, message);
     const { conversationId } = options;
 
     await withSpan(
@@ -352,7 +353,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
       "chat.reply",
       {
         conversationId,
-        messageConversationId: threadId,
+        messageConversationId: slackThreadId,
         userId: message.author.userId,
         destinationName: channelId,
         runId,
@@ -419,7 +420,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         const preparedState =
           options.preparedState ??
           (await deps.prepareTurnState({
-            thread,
+            slackThread,
             message,
             text: currentText,
             explicitMention: Boolean(
@@ -430,7 +431,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             locationConfiguration: options.execution?.locationConfiguration,
             context: {
               conversationId,
-              threadId,
+              slackThreadId,
               actorId: slackActorId,
               channelId,
               runId,
@@ -505,7 +506,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                   : 0,
               attachments: await deps.resolveUserAttachments(attachments, {
                 conversationId,
-                threadId,
+                slackThreadId,
                 actorId: queued.message.author.userId,
                 channelId,
                 runId,
@@ -563,7 +564,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             );
           options.onTurnDeliveryAccepted?.(deliveredMessage?.meta?.slackTs);
           options.onTurnOutcome?.({ outcome: "completed" });
-          await persistThreadStateById(deps.app, conversationId, {
+          await persistConversationState(deps.app, conversationId, {
             conversation: preparedState.conversation,
           });
           await options.onTurnStatePersisted?.();
@@ -597,7 +598,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               throw error;
             }
 
-            await persistThreadStateById(deps.app, conversationId, {
+            await persistConversationState(deps.app, conversationId, {
               conversation: preparedState.conversation,
             });
             await options.onTurnStatePersisted?.();
@@ -676,7 +677,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               source: "slack",
             },
           });
-          await persistThreadStateById(deps.app, conversationId, {
+          await persistConversationState(deps.app, conversationId, {
             conversation: preparedState.conversation,
           });
           await options.onTurnStatePersisted?.();
@@ -738,7 +739,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             ...(messageTs ? { "messaging.message.id": messageTs } : undefined),
           });
         }
-        await persistThreadStateById(deps.app, conversationId, {
+        await persistConversationState(deps.app, conversationId, {
           conversation: preparedState.conversation,
         });
         await options.onTurnStatePersisted?.();
@@ -761,7 +762,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           turnAttachments,
           {
             conversationId,
-            threadId,
+            slackThreadId,
             actorId: slackActorId,
             channelId,
             runId,
@@ -1205,13 +1206,13 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               shouldYield: options.shouldYield,
               checkIn: options.checkIn,
               onSandboxRefChanged: async (sandboxRef) => {
-                await persistThreadStateById(deps.app, conversationId, {
+                await persistConversationState(deps.app, conversationId, {
                   sandboxRef,
                 });
               },
               recordPendingAuth: async (pendingAuth) => {
                 preparedState.conversation.processing.pendingAuth = pendingAuth;
-                await persistThreadStateById(deps.app, conversationId, {
+                await persistConversationState(deps.app, conversationId, {
                   conversation: preparedState.conversation,
                 });
               },
@@ -1311,7 +1312,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                   conversationId,
                 }),
               );
-              await persistThreadRuntimeStateWithRetry(
+              await persistConversationRuntimeStateWithRetry(
                 deps.app,
                 conversationId,
                 completedState,
@@ -1392,7 +1393,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 nowMs: Date.now(),
                 sessionId: turnId,
               });
-              await persistThreadStateById(deps.app, conversationId, {
+              await persistConversationState(deps.app, conversationId, {
                 conversation: preparedState.conversation,
               });
               if (conversationId) {
@@ -1417,7 +1418,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               conversation: preparedState.conversation,
               sessionId: turnId,
             });
-            await persistThreadStateById(deps.app, conversationId, {
+            await persistConversationState(deps.app, conversationId, {
               conversation: preparedState.conversation,
             });
             runState = "released";
@@ -1554,7 +1555,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               nowMs: Date.now(),
               sessionId: turnId,
             });
-            await persistThreadStateById(deps.app, conversationId, {
+            await persistConversationState(deps.app, conversationId, {
               conversation: preparedState.conversation,
             });
             await turnLifecycle.complete({
@@ -1641,7 +1642,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 );
               }
             }
-            await persistThreadStateById(deps.app, conversationId, {
+            await persistConversationState(deps.app, conversationId, {
               conversation: preparedState.conversation,
             });
             if (shouldEmitDevAgentTrace(deps.app)) {

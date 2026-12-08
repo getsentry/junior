@@ -3,7 +3,7 @@ import { completeDecision, completeText } from "@/chat/core-model";
 import { executeAgentRun as executeAgentRunImpl } from "@/chat/agent";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
-import { listThreadReplies } from "@/chat/slack/channel";
+import { listSlackThreadReplies } from "@/chat/slack/channel";
 import {
   createSubscribedReplyPolicy,
   type SubscribedReplyPolicy,
@@ -49,9 +49,9 @@ export function createJuniorRuntimeServices(
     attachmentStorage: overrides.visionContext?.attachmentStorage,
     bot,
     completeText: overrides.visionContext?.completeText ?? completeText,
-    listThreadReplies:
-      overrides.visionContext?.listThreadReplies ??
-      ((input) => listThreadReplies(app, input)),
+    listSlackThreadReplies:
+      overrides.visionContext?.listSlackThreadReplies ??
+      ((input) => listSlackThreadReplies(app, input)),
     downloadFile:
       overrides.visionContext?.downloadFile ??
       ((url) => downloadPrivateSlackFile(app, url)),

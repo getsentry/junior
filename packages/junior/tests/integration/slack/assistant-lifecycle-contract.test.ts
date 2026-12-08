@@ -45,7 +45,7 @@ describe("Slack contract: assistant lifecycle delivery", () => {
     });
 
     await slackRuntime.handleAssistantThreadStarted({
-      threadId: `slack:${DM_CHANNEL_ID}:${DM_THREAD_TS}`,
+      slackThreadId: `slack:${DM_CHANNEL_ID}:${DM_THREAD_TS}`,
       channelId: `slack:${DM_CHANNEL_ID}`,
       threadTs: DM_THREAD_TS,
       userId: "U0TEST",

@@ -24,9 +24,9 @@ import { recordLoadedSkill } from "@/chat/agent/skills";
 import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
 import {
   getPersistedSandboxState,
-  getPersistedThreadState,
-  persistThreadRuntimeState,
-} from "@/chat/runtime/thread-state";
+  getPersistedConversationState,
+  persistConversationRuntimeState,
+} from "@/chat/runtime/conversation-state";
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { loadTurnToolState } from "@/turn-steps/operation-results";
@@ -292,7 +292,7 @@ async function turnTools(
 ): Promise<StepTools> {
   const [sandboxRef, toolState, facts, { requester, review, skills, place }] =
     await Promise.all([
-      getPersistedThreadState(deps.app, turn.conversationId).then(
+      getPersistedConversationState(deps.app, turn.conversationId).then(
         getPersistedSandboxState,
       ),
       loadTurnToolState(deps.app, turn.turnId),
@@ -375,7 +375,9 @@ async function turnTools(
       : undefined,
     onSandboxRefChanged: () => {},
     persistSandboxRef: (sandboxRef) =>
-      persistThreadRuntimeState(deps.app, turn.conversationId, { sandboxRef }),
+      persistConversationRuntimeState(deps.app, turn.conversationId, {
+        sandboxRef,
+      }),
   });
   // As main's `activeModelId`, the Turn's model, or the refusal fallback
   // that answers after a refusal. A step runs the tool calls of the reply

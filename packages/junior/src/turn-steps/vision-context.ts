@@ -14,7 +14,7 @@ import {
   loadConversationVisionCache,
   persistConversationVisionCache,
 } from "@/chat/slack/vision-cache";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { compat__saveVisionMessages } from "./compat__vision-messages";
@@ -44,7 +44,7 @@ export async function hydrateTurnVisionContext(
     ?.location;
   if (location?.provider !== "slack" || !location.threadTs) return;
 
-  const conversation = coerceThreadConversationState(undefined);
+  const conversation = coerceConversationState(undefined);
   conversation.vision = await loadConversationVisionCache(app, conversationId);
   await hydrateConversationMessages(app, {
     conversation,

@@ -10,7 +10,7 @@ import {
   normalizeConversationText,
   upsertConversationMessage,
 } from "@/chat/services/conversation-memory";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import {
   buildDeterministicAssistantMessageId,
   buildDeterministicTurnId,
@@ -44,7 +44,7 @@ export async function compat__saveProviderDefaultAnswer(
     answerText: string;
   },
 ): Promise<void> {
-  const conversation = coerceThreadConversationState(undefined);
+  const conversation = coerceConversationState(undefined);
   const request = toConversationMessage({
     entry: args.request,
     explicitMention: args.explicitMention,

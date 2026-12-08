@@ -10,7 +10,7 @@ import {
   recordDeliveredAssistantMessage,
 } from "@/chat/services/conversation-memory";
 import { persistWithRetry } from "@/chat/services/persist-retry";
-import type { ThreadConversationState } from "@/chat/state/conversation";
+import type { ConversationState } from "@/chat/state/conversation";
 
 /** Facts returned after provider Delivery. */
 export type DeliveryResult = {
@@ -40,7 +40,7 @@ export async function commitAssistantMessage(
     assistantName: string;
     cards?: MessageCard[];
     agentMessage?: AssistantMessage;
-    conversation: ThreadConversationState;
+    conversation: ConversationState;
     conversationId: string;
     deliveryResult?: DeliveryResult;
     sessionId: string;

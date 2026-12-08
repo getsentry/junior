@@ -18,7 +18,7 @@ import { parseDestination, sameDestination } from "@/chat/destination";
 import { parseStoredSlackActor, type StoredSlackActor } from "@/chat/actor";
 import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
 import { connectedRedisState, getStateValues } from "@/chat/state/adapter";
-import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
+import { JUNIOR_STATE_TTL_MS } from "@/chat/state/ttl";
 import { logException } from "@/chat/logging";
 import { mapBounded } from "@/core/fan-out";
 import { isAttemptInterrupt } from "./attempt-selection";
@@ -931,7 +931,7 @@ function redisConversationIndexStore(
           key,
           String(args.score),
           args.conversationId,
-          String(JUNIOR_THREAD_STATE_TTL_MS),
+          String(JUNIOR_STATE_TTL_MS),
           String(CONVERSATION_ACTIVITY_INDEX_MAX_LENGTH),
         ]);
         return;
@@ -943,11 +943,7 @@ function redisConversationIndexStore(
           String(args.score),
           args.conversationId,
         ]);
-        await client.sendCommand([
-          "PEXPIRE",
-          key,
-          String(JUNIOR_THREAD_STATE_TTL_MS),
-        ]);
+        await client.sendCommand(["PEXPIRE", key, String(JUNIOR_STATE_TTL_MS)]);
         return;
       }
       throw new Error(`Unknown conversation index ${args.indexKey}`);
@@ -967,7 +963,7 @@ function emulatedConversationIndexStore(
     indexKey: string,
     entries: ConversationIndexEntry[],
   ): Promise<void> => {
-    await state.set(indexKey, entries, JUNIOR_THREAD_STATE_TTL_MS);
+    await state.set(indexKey, entries, JUNIOR_STATE_TTL_MS);
   };
 
   return {
@@ -1162,7 +1158,7 @@ async function writeConversation(
   await state.set(
     conversationKey(next.conversationId),
     stored,
-    JUNIOR_THREAD_STATE_TTL_MS,
+    JUNIOR_STATE_TTL_MS,
   );
   await upsertIndexEntry({
     state,
@@ -1274,7 +1270,7 @@ export async function withSavedInboundMessageIds<T>(
         await state.set(
           key,
           uniqueStrings([...stored, ...ids]),
-          JUNIOR_THREAD_STATE_TTL_MS,
+          JUNIOR_STATE_TTL_MS,
         );
       },
     );
@@ -1876,7 +1872,7 @@ export async function deferConversationMove(args: {
     const stored = await state.get(key);
     if (stored !== null) return { move: stored, status: "deferred" };
     await fenceConversationMutation(state, lock, args.conversationId);
-    await state.set(key, args.move, JUNIOR_THREAD_STATE_TTL_MS);
+    await state.set(key, args.move, JUNIOR_STATE_TTL_MS);
     return { move: args.move, status: "deferred" };
   });
 }
@@ -2269,7 +2265,7 @@ export async function stopConversationWork(args: {
     await state.set(
       conversationStopKey(args.conversationId),
       { inboundMessageIds, runId } satisfies ConversationStop,
-      JUNIOR_THREAD_STATE_TTL_MS,
+      JUNIOR_STATE_TTL_MS,
     );
     return { runId, status: "requested", pendingMessages };
   });

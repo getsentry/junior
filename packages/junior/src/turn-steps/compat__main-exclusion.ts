@@ -2,10 +2,10 @@ import type { AppContext } from "@/app/context-types";
 import { isPersonInput } from "@/conversations/kind-behavior";
 import { hydrateConversationMessages } from "@/conversations/messages";
 import {
-  getPersistedThreadState,
-  persistThreadStateById,
-} from "@/chat/runtime/thread-state";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+  getPersistedConversationState,
+  persistConversationState,
+} from "@/chat/runtime/conversation-state";
+import { coerceConversationState } from "@/chat/state/conversation";
 import type { TurnRecord } from "@/chat/task-execution/checkpoint";
 import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
 import { logWarn } from "@/chat/logging";
@@ -86,12 +86,12 @@ export async function compat__endMainWaitsForPlaced(
   await withConversationEventLock(app.sql, conversationId, async () => {
     const turns = await openMainTurns(app, conversationId);
     if (turns.length === 0) return;
-    const conversation = coerceThreadConversationState(
-      await getPersistedThreadState(app, conversationId),
+    const conversation = coerceConversationState(
+      await getPersistedConversationState(app, conversationId),
     );
     await hydrateConversationMessages(app, { conversation, conversationId });
     await supersedeTurns(app, { conversation, conversationId, turns });
-    await persistThreadStateById(app, conversationId, { conversation });
+    await persistConversationState(app, conversationId, { conversation });
   });
 }
 

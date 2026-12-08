@@ -10,7 +10,7 @@ import {
   scheduleConversationTitle,
   settleConversationTitleWork,
 } from "@/chat/services/conversation-title";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceConversationState } from "@/chat/state/conversation";
 import { runTurnEndTasks } from "@/chat/task-execution/turn-end-tasks";
 import type { EngineContext } from "@/core/engine-context";
 import { readTurnEndedMessages } from "@/core/turn/ended";
@@ -113,7 +113,7 @@ export async function writeConversationTitle(
   app: Parameters<typeof scheduleConversationTitle>[0],
   conversationId: string,
 ): Promise<void> {
-  const conversation = coerceThreadConversationState(undefined);
+  const conversation = coerceConversationState(undefined);
   await hydrateConversationMessages(app, { conversation, conversationId });
   scheduleConversationTitle(app, { conversation, conversationId });
   await settleConversationTitleWork(app, conversationId);
