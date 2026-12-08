@@ -75,12 +75,15 @@ async function person(name: string, teamId = "T1") {
     viewer,
     /** Call the Conversations API as this person. */
     api,
-    async feed(query = "") {
+    async feedRows(query = "") {
       const response = await api(query);
       expect(response.status).toBe(200);
-      return conversationFeedSchema
-        .parse(await response.json())
-        .conversations.map((conversation) => conversation.conversationId);
+      return conversationFeedSchema.parse(await response.json()).conversations;
+    },
+    async feed(query = "") {
+      return (await this.feedRows(query)).map(
+        (conversation) => conversation.conversationId,
+      );
     },
     async open() {
       const response = await api(`/${CONVERSATION_ID}`);
@@ -240,9 +243,13 @@ describe("conversation Join and Leave", () => {
     await ana.leave();
 
     expect(await ana.feed()).toEqual([]);
-    expect(await ben.feed()).toEqual([CONVERSATION_ID]);
+    // A row of your active feed says that you joined, so its menu offers
+    // Leave before the detail loads. A search row does not know.
+    expect(await ben.feedRows()).toMatchObject([{ joined: true }]);
     expect(await ana.open()).toMatchObject({ joined: false });
-    expect(await ana.feed("?q=shared")).toEqual([CONVERSATION_ID]);
+    const [searched] = await ana.feedRows("?q=shared");
+    expect(searched?.conversationId).toBe(CONVERSATION_ID);
+    expect(searched).not.toHaveProperty("joined");
   });
 
   it("stays out of your feed until you address Junior again", async () => {

@@ -265,6 +265,12 @@ export const conversationSummaryReportSchema = z
     /** Leave removes the viewer from this private conversation's access. */
     leaveEndsAccess: z.literal(true).optional(),
     /**
+     * The viewer joined this root, so it is in their active feed. False
+     * after they leave, until they join or mention Junior again. Rows of the
+     * viewer's active feed and the detail set it.
+     */
+    joined: z.boolean().optional(),
+    /**
      * Event Turn replies stay out of the Location. Set only for a root with
      * a Location, when the viewer is a participant, who can change it.
      */
@@ -872,11 +878,6 @@ export const conversationDetailReportSchema = conversationSummaryReportSchema
     canFork: z.boolean().optional(),
     /** The viewer can Invite a person to this conversation. */
     canInvite: z.literal(true).optional(),
-    /**
-     * The viewer joined this conversation, so it is in their active feed.
-     * False after they leave, until they join or mention Junior again.
-     */
-    joined: z.boolean().optional(),
     /** How far the signed-in viewer has read. Absent until they read. */
     readPosition: conversationReadPositionSchema.optional(),
     /**

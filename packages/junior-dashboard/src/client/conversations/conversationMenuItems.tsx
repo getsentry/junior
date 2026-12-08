@@ -216,7 +216,8 @@ export function useConversationMenuItems(
   // Participant always gets Leave, which ends access, so only a menu with
   // its dialog offers it. A reader who is not a Participant of a private
   // root gets no Join. A child follows its root's.
-  const joined = detail?.joined === true;
+  const joinedState = detail?.joined ?? conversation?.joined;
+  const joined = joinedState === true;
   const leaveEndsAccess = flags?.leaveEndsAccess === true;
   const showsLeave = joined || leaveEndsAccess;
   if (
@@ -228,7 +229,7 @@ export function useConversationMenuItems(
       conversation.visibility === "public")
   ) {
     notifyItems.push({
-      disabled: detail?.joined === undefined || pending.join,
+      disabled: joinedState === undefined || pending.join,
       icon: showsLeave ? LogOut : Bell,
       key: "join-leave",
       label: showsLeave ? "Leave" : "Join",

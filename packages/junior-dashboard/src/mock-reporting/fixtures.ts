@@ -3132,7 +3132,18 @@ export function readMockConversationFeed(
         conversation.actorIdentity?.email?.toLowerCase() ===
           actorEmail.toLowerCase(),
     );
-  return { ...feed, conversations };
+  // As in the API, the viewer's active feed marks the roots they joined.
+  return {
+    ...feed,
+    conversations:
+      status === "active" && !actorEmail
+        ? conversations.map((conversation) =>
+            conversation.isParticipant
+              ? { ...conversation, joined: true }
+              : conversation,
+          )
+        : conversations,
+  };
 }
 
 /**

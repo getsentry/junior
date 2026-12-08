@@ -701,6 +701,7 @@ export function buildConversations(
       canContinueInSlack: summary.canContinueInSlack,
       deliveryPaused: summary.deliveryPaused,
       leaveEndsAccess: summary.leaveEndsAccess,
+      joined: summary.joined,
       childAgentTotals: summary.childAgentTotals,
       cumulativeDurationMs: summary.cumulativeDurationMs,
       cumulativeUsage: summary.cumulativeUsage,
