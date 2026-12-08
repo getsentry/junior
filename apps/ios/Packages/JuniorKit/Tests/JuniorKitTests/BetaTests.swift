@@ -19,6 +19,18 @@ import Testing
     #expect(betaCommit(notes: "") == nil)
   }
 
+  @Test func startsPromotionNotesWhereTheExternalBuildStopped() {
+    let fromCommit = promotionStart(externalCommit: "abc1234", externalRelease: "0.315.0", fallback: "0.333.0")
+    #expect(fromCommit.start == "abc1234")
+    #expect(fromCommit.since == "the last external build")
+    let fromRelease = promotionStart(externalCommit: nil, externalRelease: "0.315.0", fallback: "0.333.0")
+    #expect(fromRelease.start == "0.315.0")
+    #expect(fromRelease.since == "0.315.0")
+    let fromFallback = promotionStart(externalCommit: nil, externalRelease: nil, fallback: "0.333.0")
+    #expect(fromFallback.start == "0.333.0")
+    #expect(fromFallback.since == "0.333.0")
+  }
+
   @Test func sortsSubjectsOfAnyScopeIntoCraftCategories() {
     #expect(rename.title == "Rename a conversation (#4044)")
     #expect(rename.category == "New Features ✨")

@@ -55,7 +55,8 @@ def prepare_beta
 end
 
 # The notes for `build` in the external group: the `(ios)` commits since the
-# group's newest other build.
+# group's newest other build. Its version tells the tool where that build
+# stopped when its notes have no `Commit` line.
 def promotion_notes(app, build)
   group = app.get_beta_groups(filter: { name: EXTERNAL_GROUP }).first
   UI.user_error!("No TestFlight group named #{EXTERNAL_GROUP}") unless group
@@ -64,7 +65,7 @@ def promotion_notes(app, build)
     external_notes, build_notes, notes = %w[external build notes].map { |name| File.join(dir, "#{name}.txt") }
     File.write(external_notes, notes_of(external))
     File.write(build_notes, notes_of(build))
-    sh(*CHANGELOG_TOOL, "promote", external_notes, build_notes, notes)
+    sh(*CHANGELOG_TOOL, "promote", external_notes, external&.app_version.to_s, build_notes, notes)
     File.read(notes)
   end
 end
