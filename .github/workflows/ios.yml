@@ -263,10 +263,11 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 15
     steps:
+      # The run's ref, not `inputs.commit`: this job saves the pnpm cache for
+      # that ref, so it runs only code from it. An app build of an older
+      # commit talks to the current server in production too.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # Empty unless a manual run sets it. Empty checks out the run's ref.
-          ref: ${{ inputs.commit }}
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
       - name: Build the dashboard
@@ -398,6 +399,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # Empty unless a manual run sets it. Empty checks out the run's ref.
           ref: ${{ inputs.commit }}
           persist-credentials: false
       - name: Install the CI tools
