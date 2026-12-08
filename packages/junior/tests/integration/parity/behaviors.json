@@ -8346,14 +8346,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 164,
+        "line": 166,
         "name": "summarizes with the new Turn's context, and keeps it with the earlier context in one message",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 180,
+        "line": 182,
         "name": "shows that it compacts the context",
         "path": "switchable"
       }
@@ -8553,7 +8553,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 164,
+        "line": 166,
         "name": "summarizes with the new Turn's context, and keeps it with the earlier context in one message",
         "path": "switchable"
       }
@@ -8893,14 +8893,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 333,
+        "line": 335,
         "name": "tries once more after an empty reply in a compacted history",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 347,
+        "line": 349,
         "name": "tries only once",
         "path": "switchable"
       }
@@ -9223,14 +9223,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction-run-end.test.ts",
-        "line": 98,
+        "line": 100,
         "name": "replies once and ends without compacting when the final reply crosses the limit",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction-run-end.test.ts",
-        "line": 108,
+        "line": 110,
         "name": "ends with no reply and without compacting when a noReply call crosses the limit",
         "path": "switchable"
       }
@@ -9308,7 +9308,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction-run-end.test.ts",
-        "line": 123,
+        "line": 125,
         "name": "sends the request without a summary, and fails the Turn with main's reply when it is too long",
         "path": "switchable"
       }
