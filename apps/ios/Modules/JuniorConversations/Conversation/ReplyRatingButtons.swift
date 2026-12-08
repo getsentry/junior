@@ -7,6 +7,7 @@ import SwiftUI
 /// an optional comment first. Each Reply sends at most one rating while its
 /// transcript stays open.
 struct ReplyRatingButtons: View {
+  @Environment(AppModel.self) private var app
   let send: @Sendable (ReplyRating) -> Void
   let conversationId: String
   let messageId: String
@@ -74,6 +75,7 @@ struct ReplyRatingButtons: View {
     let text = comment.trimmingCharacters(in: .whitespacesAndNewlines)
     send(
       ReplyRating(
-        value: value, conversationId: conversationId, messageId: messageId, comment: text.isEmpty ? nil : text))
+        value: value, conversationId: conversationId, messageId: messageId, comment: text.isEmpty ? nil : text,
+        reader: app.currentUser))
   }
 }

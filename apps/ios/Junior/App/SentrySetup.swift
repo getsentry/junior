@@ -34,7 +34,7 @@ var replyRatingSender: (@Sendable (ReplyRating) -> Void)? {
 }
 
 /// Sends a Reply rating as Sentry user feedback, with the message and tags
-/// of the dashboard's `sendFeedback`. It holds no Reply text or person.
+/// of the dashboard's `sendFeedback`. It holds no Reply text.
 private func sendReplyRating(_ rating: ReplyRating) {
   let label = rating.value == .good ? "Good reply" : "Bad reply"
   let tags = [
@@ -44,8 +44,8 @@ private func sendReplyRating(_ rating: ReplyRating) {
   ]
   let feedback = SentryFeedback(
     message: [label, rating.comment].compactMap { $0 }.joined(separator: ": "),
-    name: nil,
-    email: nil,
+    name: rating.reader?.name,
+    email: rating.reader?.email,
     source: .custom
   )
   // The Swift SDK takes no tags or scope with a feedback, so the tags go on
