@@ -10,8 +10,9 @@ label to its pull request.
 - **Version:** the latest server release tag, such as `0.333.0`. TestFlight
   sets the build number. Betas keep the same version until the next server
   release.
-- **What to Test:** the subjects of the iOS commits since that tag, then a
-  `Commit <sha>` line. A promotion reads that line.
+- **What to Test:** the beta's `Upcoming` section as the in-app changelog
+  shows it, in plain text without emoji, then a `Commit <sha>` line.
+  TestFlight rejects emoji in these notes. A promotion reads that line.
 - **In-app changelog:** the beta adds the same commits as an `Upcoming`
   section to the root `CHANGELOG.md` that the app bundles. Craft writes the
   released sections at each server release, from the pull request titles.
@@ -30,9 +31,13 @@ In `apps/ios`, `make promote BUILD=59` runs
 the notes in the run log. The workflow:
 
 1. Finds the build and the newest other build in External Testers.
-2. Sets the build's "What to Test" to the iOS commits between the
-   `Commit` lines of the two builds, across server releases. Without an
-   earlier external build, the list starts at the build's release tag.
+2. Sets the build's "What to Test" to what the app's What's New shows a
+   tester who updates from the other build: the `Upcoming` section, then
+   each release after the other build's version, by category. It reads the
+   changelog that the build bundles, so the text matches the app. The notes
+   have no `Commit` line. Without an earlier external build, it lists the
+   `Upcoming` section only. If the build's notes have no `Commit` line, for
+   example after a promotion that stopped after it set them, it keeps them.
 3. Gives the build to External Testers, which submits it for Beta App
    Review. The first build of each version gets a full review.
 
