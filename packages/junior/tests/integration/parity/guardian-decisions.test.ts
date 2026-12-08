@@ -99,7 +99,7 @@ describe.each(ENGINES)(
       });
     });
 
-    describe("tools-guardian:no-person-ask-becomes-deny", () => {
+    describe("tools-guardian:automation-ask-stays-ask", () => {
       it("keeps an ask in a scheduled Automation run, so the run asks the person", async () => {
         mockGuardianModel(["ask"]);
         const ledger = ledgerPlugin();
