@@ -104,11 +104,11 @@ runs an older Junior rejects the app's client ID.
 - Icons are the dashboard's own Lucide icons, Octicons, and Slack and GitHub
   marks. Regenerate `Modules/JuniorComponents/Theme/IconPaths.swift` with
   `node apps/ios/scripts/generate-icons.mjs` after you add an icon name.
-- The Junior stickers are crops of the art in `brand/` (`brand/README.md`).
-  The Seer stickers come from the Seer mascots in getsentry/apple-apps
-  (`lib/SeerShared/Resources/Assets.xcassets/Mascots`). Each sticker is a
-  408x408 PNG or APNG under 500 KB, the size of Messages' regular grid. The
-  iMessage App Icon is the app icon, on cream at the wide sizes.
+- The stickers come from `brand/`, the Seer mascots in getsentry/apple-apps,
+  and getsentry/sentry `static/images`: the logo, the brand characters in
+  `brandPageLayout/animated` at their `artworkLayers.ts` frame times, and
+  `spot` art. Each is a 408x408 PNG or APNG under 500 KB. The iMessage App
+  Icon is the app icon.
 
 ## Not in the public API
 
