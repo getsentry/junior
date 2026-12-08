@@ -100,7 +100,7 @@ export function InboxDashboardChrome(props: {
       className="sticky top-0 z-30 bg-dashboard-bg/95 pt-[env(safe-area-inset-top)]"
       data-dashboard-chrome=""
     >
-      <div className="border-b border-dashboard-border-strong md:border-b-0 md:has-[[data-secondary-slot]>*]:border-b">
+      <div className="relative border-b border-dashboard-border-strong md:border-b-0 md:has-[[data-secondary-slot]>*]:border-b">
         {props.header}
         {/* One header row on desktop: the hidden pane's controls, then the
             page links, so hiding the pane does not add a row. */}
@@ -116,16 +116,15 @@ export function InboxDashboardChrome(props: {
             ref={chrome.secondarySlotRef}
           />
         </div>
-      </div>
-      {/* Banners float over the page, centered below its header, so
-          showing or hiding one moves nothing. On desktop a page can draw
-          its own header row, so they start one header row down. */}
-      <div className="pointer-events-none absolute inset-x-0 top-full flex justify-center px-4 md:top-header">
-        <div
-          className="pointer-events-auto overflow-hidden rounded-b-lg border border-t-0 border-dashboard-border-strong bg-dashboard-bg shadow-lg empty:hidden"
-          data-dashboard-chrome-banner=""
-        >
-          {props.banner}
+        {/* Banners float below the header, so showing one moves nothing.
+            On desktop a page can draw its own header row below this block. */}
+        <div className="pointer-events-none absolute inset-x-0 top-full flex justify-center px-4 md:top-header">
+          <div
+            className="pointer-events-auto overflow-hidden rounded-b-lg border border-t-0 border-dashboard-border-strong bg-dashboard-bg shadow-lg empty:hidden"
+            data-dashboard-chrome-banner=""
+          >
+            {props.banner}
+          </div>
         </div>
       </div>
     </div>
