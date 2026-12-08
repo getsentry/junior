@@ -20,13 +20,13 @@ import type {
   ActorActivityDayReport,
   ConversationStatsItem,
   ActorTotalsReport,
-} from "../schema/person";
+} from "./schema/person";
 import {
   WINDOW_SEVEN_DAY_HOURS,
   fillUtcDays,
   fillUtcHours,
   sumUtcHoursIntoSixHours,
-} from "../reporting-window";
+} from "@/api/reporting-window";
 
 export const RECENT_LIMIT = 25;
 export const ACTIVITY_DAYS = 365;

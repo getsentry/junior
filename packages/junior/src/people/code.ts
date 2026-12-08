@@ -2,8 +2,8 @@ import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import type { JuniorDatabase } from "@/db/db";
 import { findUserByEmail } from "@/chat/plugins/viewer";
-import { readPersonCodeOverview } from "../code/overview";
-import type { CodePersonReport } from "../schema/code";
+import { readPersonCodeOverview } from "@/api/code/overview";
+import type { CodePersonReport } from "@/api/schema/code";
 
 /** Read person-scoped native code activity for one People profile. */
 export async function readPeopleCode(

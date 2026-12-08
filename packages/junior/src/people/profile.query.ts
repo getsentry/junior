@@ -24,7 +24,7 @@ import type {
   ActorActivityDayReport,
   ActorIdentity,
   ActorProfileReport,
-} from "../schema/person";
+} from "./schema/person";
 import {
   ACTIVITY_DAYS,
   activityDays,
@@ -44,7 +44,7 @@ import {
   turnRoot,
   verifiedActorWhere,
 } from "./person-report";
-import { trailingUtcHourWindow } from "../reporting-window";
+import { trailingUtcHourWindow } from "@/api/reporting-window";
 
 type AggregateRow = {
   active: number;

@@ -12,7 +12,7 @@ import { gatewayProviderOperations } from "./gateway-providers/operations";
 import { inboxOperations } from "../inbox/operations";
 import { locationOperations } from "./locations/operations";
 import { notificationOperations } from "./notifications/operations";
-import { peopleOperations } from "./people/operations";
+import { peopleOperations } from "../people/operations";
 import { serviceAccountOperations } from "./service-accounts/operations";
 import { personalTokenOperations } from "./personal-tokens/operations";
 import { searchOperations } from "./search/operations";

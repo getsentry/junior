@@ -9,7 +9,7 @@ import {
   slackPersonPredicate,
   slackPersonSearchDocument,
 } from "@/db/schema/identities";
-import type { MentionablePerson } from "../schema/person";
+import type { MentionablePerson } from "./schema/person";
 
 // One menu of names. More rows do not help a person who is still typing.
 const PEOPLE_SEARCH_LIMIT = 8;
