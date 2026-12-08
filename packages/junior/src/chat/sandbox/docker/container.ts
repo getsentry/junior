@@ -13,7 +13,7 @@ import {
 import { packTar } from "@/chat/sandbox/docker/tar";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { sleep } from "@/chat/sleep";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
 
 // Module overview: the lifecycle of one sandbox container.

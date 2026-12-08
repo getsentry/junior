@@ -9,7 +9,7 @@ import {
   type CacheWarmingRecorder,
 } from "@/chat/cache-warming/recorder";
 import { ANSWER_TOOL_ENDINGS } from "@/chat/cache-warming/warmup";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { isPersonSource } from "@/conversations/kind-behavior";
 import type { EngineContext } from "@/core/engine-context";
 import type { ModelClient, SendModelRequest } from "@/core/model/client";

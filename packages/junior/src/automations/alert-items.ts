@@ -19,7 +19,7 @@ import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { inboxItemRequestSchema, type InboxItemRequest } from "@/inbox/request";
 import { USER_INPUT_LIMITS } from "@/inbox/user-input-request";
 import { eventAutomationTriggerSchema } from "@/automations/events/types";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   dismissOpenInboxItems,
   insertInboxItem,

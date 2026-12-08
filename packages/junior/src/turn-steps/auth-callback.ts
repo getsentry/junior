@@ -4,7 +4,7 @@
 // with the token.
 import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { AuthorizationKind } from "@/conversations/history";
 import { recordAuthorizationCompleted } from "@/conversations/projection";
 import { createSqlConversationEventStore } from "@/conversations/sql/history";

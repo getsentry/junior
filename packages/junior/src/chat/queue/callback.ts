@@ -4,12 +4,12 @@ import {
   type QueueConsumer,
   type QueueMessageMetadata,
   type QueueRetryDirective,
-} from "@/core/queue-provider";
+} from "@/queue/contract";
 import {
   runWithNewTurnRequestDeadline,
   runWithTurnRequestDeadline,
 } from "@/chat/runtime/request-deadline";
-import type { QueueRejectReason, QueueVerifyResult } from "@/core/queue-sign";
+import type { QueueRejectReason, QueueVerifyResult } from "@/queue/sign";
 
 export interface QueueCallbackOptions<Message> {
   /** Use `null` when durable state already owns the attempt limit. */

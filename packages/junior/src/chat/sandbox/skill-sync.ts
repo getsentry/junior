@@ -11,7 +11,7 @@ import { throwSandboxOperationError } from "@/chat/sandbox/errors";
 import type { SetSpanAttributes } from "@/chat/logging";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
 import type { SkillMetadata } from "@/chat/skills";
-import { FAN_OUT_CONCURRENCY } from "@/core/fan-out";
+import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 
 interface SkillSyncFile {
   path: string;

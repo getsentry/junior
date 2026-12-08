@@ -20,7 +20,7 @@ import {
   dropWaitingAgentUpdates,
   findCutWorkActor,
 } from "@/turn-steps/child-stops";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { recordStoppedChildAgentEnded } from "./markers";
 import { dropWaitingParentMessages } from "./parent-message";
 import { readParentMessage } from "./parent-message-input";

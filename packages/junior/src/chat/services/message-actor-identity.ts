@@ -8,7 +8,7 @@ import {
   type SlackActorProfile,
   type UserActor,
 } from "@/chat/actor";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 
 const messageActors = new WeakMap<Message, UserActor>();
 // What ingress learned about a message's author.

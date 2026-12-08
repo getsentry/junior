@@ -4,7 +4,7 @@ import { mentionsTag } from "@sentry/junior-plugin-api";
 import { pathToFileURL } from "node:url";
 import pLimit from "p-limit";
 import * as z from "zod";
-import { FAN_OUT_CONCURRENCY, mapBounded } from "@/core/fan-out";
+import { FAN_OUT_CONCURRENCY, mapBounded } from "@/fan-out";
 import type { ParsedSkillFile } from "@/chat/skills";
 import { parseSkillFile } from "@/chat/skills";
 import {
