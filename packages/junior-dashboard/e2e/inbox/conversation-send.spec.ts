@@ -151,16 +151,26 @@ test.describe("new UI", () => {
     // A long text paste goes in as a file, not as draft text.
     await startComposer.click();
     for (const name of ["pasted-text.txt", "pasted-text-2.txt"]) {
-      await pasteText(page, "pasted line\n".repeat(1_000));
+      await pasteText(page, "a".repeat(2_500));
       await expect(
         page.getByRole("button", { name: `Remove ${name}` }),
       ).toBeVisible();
     }
     await expect(startComposer).toHaveText("");
+    // Backspace right after puts the last one back as text. The next
+    // Backspace deletes a letter.
+    await startComposer.press("Backspace");
+    await expect(
+      page.getByRole("button", { name: "Remove pasted-text-2.txt" }),
+    ).toBeHidden();
+    await expect(startComposer).toHaveText("a".repeat(2_500));
+    await startComposer.press("Backspace");
+    await expect(startComposer).toHaveText("a".repeat(2_499));
+    await expect(
+      page.getByRole("button", { name: "Remove pasted-text.txt" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Remove pasted-text.txt" }).click();
-    await page
-      .getByRole("button", { name: "Remove pasted-text-2.txt" })
-      .click();
+    await startComposer.fill("");
     await startComposer.evaluate((element, data) => {
       const clipboardData = new DataTransfer();
       clipboardData.items.add(

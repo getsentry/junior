@@ -28,8 +28,10 @@ export function composerFilesFit(files: readonly File[]): boolean {
   );
 }
 
-/** A paste this long goes in as a file, so the draft stays readable. */
-export const PASTED_TEXT_FILE_CHARS = 10_000;
+/** True when pasted text is long enough to go in as a file. */
+export function isLongPaste(text: string): boolean {
+  return text.length >= 2_500 || text.split("\n").length >= 10;
+}
 
 /** Pasted text as a `.txt` file, with a name no attached file has. */
 export function pastedTextFile(text: string, files: readonly File[]): File {

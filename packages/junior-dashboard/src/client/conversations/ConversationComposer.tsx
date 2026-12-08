@@ -2,7 +2,7 @@ import {
   COMPOSER_FILE_LIMIT,
   ComposerFiles,
   composerFilesFit,
-  PASTED_TEXT_FILE_CHARS,
+  isLongPaste,
   pastedTextFile,
 } from "./ComposerFiles";
 import {
@@ -217,6 +217,10 @@ export const ConversationComposer = memo(function ConversationComposer(
   );
   const [files, setFiles] = useState<File[]>([]);
   const filesRef = useRef(files);
+  // The last text paste that went in as a file, until the draft changes.
+  const foldedPasteRef = useRef<{ file: File; text: string } | undefined>(
+    undefined,
+  );
   const [fileError, setFileError] = useState<string>();
   const [dragging, setDragging] = useState(false);
   const replyLayout = !props.footerStart && !props.compact;
@@ -330,25 +334,47 @@ export const ConversationComposer = memo(function ConversationComposer(
     focusField();
   };
 
+  const fitsDraft = (text: string) =>
+    draftRef.current.text.length + text.length <= DRAFT_MAX_LENGTH;
+
   // Pasted files go in as files, and so does text that is long or does
   // not fit the draft. When no file fits, text that fits stays text. True
   // when the paste went in as files.
   const takePaste = (data: DataTransfer) => {
     if (sendLocked) return false;
+    foldedPasteRef.current = undefined;
     const pasted = Array.from(data.files);
     if (!pasted.length) {
       const text = data.getData("text/plain");
-      const fitsDraft =
-        draftRef.current.text.length + text.length <= DRAFT_MAX_LENGTH;
-      if (fitsDraft && text.length < PASTED_TEXT_FILE_CHARS) return false;
+      const fits = fitsDraft(text);
+      if (fits && !isLongPaste(text)) return false;
       const file = pastedTextFile(text, filesRef.current);
-      if (fitsDraft && !composerFilesFit([...filesRef.current, file])) {
+      if (fits && !composerFilesFit([...filesRef.current, file])) {
         return false;
       }
       pasted.push(file);
+      foldedPasteRef.current = { file, text };
     }
     addFiles(pasted);
     return true;
+  };
+
+  // Backspace right after a text paste went in as a file takes the file
+  // out and returns its text, to put at the caret, when it fits the draft.
+  const unfoldPaste = () => {
+    const folded = foldedPasteRef.current;
+    foldedPasteRef.current = undefined;
+    if (
+      sendLocked ||
+      !folded ||
+      !filesRef.current.includes(folded.file) ||
+      !fitsDraft(folded.text)
+    ) {
+      return undefined;
+    }
+    replaceFiles(filesRef.current.filter((file) => file !== folded.file));
+    setFileError(undefined);
+    return folded.text;
   };
 
   const focusField = () => {
@@ -389,6 +415,7 @@ export const ConversationComposer = memo(function ConversationComposer(
   const setMessage = (text: string) => {
     const current = draftRef.current;
     if (current.text === text) return;
+    foldedPasteRef.current = undefined;
     draftRef.current = { ...current, ...draftChips(text), text };
     updateCanSend(text);
     scheduleDraftStorage();
@@ -585,6 +612,21 @@ export const ConversationComposer = memo(function ConversationComposer(
       }}
       onFocus={props.onFocus}
       onKeyDown={(event) => {
+        if (event.key === "Backspace" && !event.nativeEvent.isComposing) {
+          const field = event.currentTarget;
+          const text = unfoldPaste();
+          if (text === undefined) return;
+          event.preventDefault();
+          field.setRangeText(
+            text,
+            field.selectionStart,
+            field.selectionEnd,
+            "end",
+          );
+          fitToText(field);
+          setMessage(field.value);
+          return;
+        }
         if (
           enterSends &&
           event.key === "Enter" &&
@@ -714,6 +756,7 @@ export const ConversationComposer = memo(function ConversationComposer(
                 }
               }}
               onPaste={props.compact ? undefined : takePaste}
+              onUnfoldPaste={unfoldPaste}
               placeholder={placeholder}
               placeholderClassName={textClass}
               readText={() => draftRef.current.text}

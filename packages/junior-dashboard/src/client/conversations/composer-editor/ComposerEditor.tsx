@@ -7,6 +7,7 @@ import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import {
   $getRoot,
   $getSelection,
+  $isRangeSelection,
   $setSelection,
   CLEAR_HISTORY_COMMAND,
   COMMAND_PRIORITY_HIGH,
@@ -16,6 +17,7 @@ import {
   BLUR_COMMAND,
   COMMAND_PRIORITY_LOW,
   FOCUS_COMMAND,
+  KEY_BACKSPACE_COMMAND,
   KEY_DOWN_COMMAND,
   KEY_ENTER_COMMAND,
   mergeRegister,
@@ -90,6 +92,11 @@ type ComposerEditorProps = {
    * inserts nothing. Without it, a paste of files adds nothing.
    */
   onPaste?: ((data: DataTransfer) => boolean) | undefined;
+  /**
+   * Text to put at the caret in place of a Backspace, from a paste that
+   * went in as a file. Undefined lets the Backspace delete.
+   */
+  onUnfoldPaste(): string | undefined;
   placeholder: string;
   /** Padding and type of the editor, which the placeholder also uses. */
   placeholderClassName: string;
@@ -352,6 +359,22 @@ function ComposerBehavior(
             event instanceof ClipboardEvent ? event.clipboardData : null;
           if (!data || !callbacks.current.onPaste?.(data)) return false;
           event.preventDefault();
+          return true;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      editor.registerCommand(
+        KEY_BACKSPACE_COMMAND,
+        (event) => {
+          if (event.isComposing) return false;
+          const text = callbacks.current.onUnfoldPaste();
+          if (text === undefined) return false;
+          event.preventDefault();
+          const selection = $getSelection();
+          ($isRangeSelection(selection)
+            ? selection
+            : $getRoot().selectEnd()
+          ).insertRawText(text);
           return true;
         },
         COMMAND_PRIORITY_HIGH,

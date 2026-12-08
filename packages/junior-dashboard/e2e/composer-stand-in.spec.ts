@@ -68,11 +68,19 @@ test("a file or long text pasted into the stand-in is attached", async ({
   await expect(
     page.getByRole("button", { name: "Remove notes.txt" }),
   ).toBeVisible();
-  await pasteText(page, "pasted line\n".repeat(1_000));
+  // Ten lines are long enough. Backspace right after puts them back as
+  // text.
+  const lines = "pasted line\n".repeat(10);
+  await pasteText(page, lines);
   await expect(
     page.getByRole("button", { name: "Remove pasted-text.txt" }),
   ).toBeVisible();
   await expect(composer).toHaveValue("");
+  await composer.press("Backspace");
+  await expect(
+    page.getByRole("button", { name: "Remove pasted-text.txt" }),
+  ).toBeHidden();
+  await expect(composer).toHaveValue(lines);
 });
 
 test("an editor chunk that fails to load is loaded again", async ({
