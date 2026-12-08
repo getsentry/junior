@@ -182,7 +182,7 @@ interface GitHubPullRequestResult {
 // Related Conversations can be about different work, so the result only
 // tells the agent. It does not block the pull request.
 const RELATED_WORK_NOTE =
-  "Related conversations have these open pull requests. Read them. If one does the same work, link it in your reply and ask the person which to keep.";
+  "Related conversations have these open pull requests. Read them. If one is related to or conflicts with this pull request, take an appropriate action, such as confirming with its authors, and link it in your reply.";
 
 interface RelatedWork {
   note: string;
