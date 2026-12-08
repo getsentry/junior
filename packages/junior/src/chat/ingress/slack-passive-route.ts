@@ -24,12 +24,12 @@ import {
   type ProcessingReaction,
   startProcessingReactionForMessage,
 } from "@/chat/providers/slack/processing-reaction";
-import { THREAD_OPTOUT_ACK } from "@/chat/providers/slack/runtime";
+import { SLACK_THREAD_OPTOUT_ACK } from "@/chat/providers/slack/runtime";
 import type { QueueConsumer } from "@/queue/contract";
 import {
   getMessageTs,
   stripLeadingBotMention,
-} from "@/chat/runtime/thread-context";
+} from "@/chat/runtime/slack-message";
 import {
   combineTurnText,
   type TurnMessageText,
@@ -369,7 +369,7 @@ async function decideBatch(
     hasAttachments: batch.some((entry) => entry.message.attachments.length > 0),
     context: {
       conversationId,
-      threadId: first.saved.thread.id,
+      slackThreadId: first.saved.thread.id,
       actorId: first.message.author.userId,
       channelId: first.saved.thread.channelId,
     },
@@ -450,7 +450,7 @@ async function optOut(
   await runWithSlackInstallation(app, {
     adapter,
     installation: saved.installation ?? {},
-    task: () => adapter.postMessage(saved.thread.id, THREAD_OPTOUT_ACK),
+    task: () => adapter.postMessage(saved.thread.id, SLACK_THREAD_OPTOUT_ACK),
   });
 }
 

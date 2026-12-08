@@ -3431,7 +3431,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 1723,
+        "line": 1728,
         "name": "posts one fallback reply on the final queued Slack delivery attempt",
         "path": "main-only"
       },
@@ -3517,7 +3517,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 1723,
+        "line": 1728,
         "name": "posts one fallback reply on the final queued Slack delivery attempt",
         "path": "main-only"
       },
@@ -4066,7 +4066,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Main reads thread.messages, and when that fails or is empty, thread.refresh() (one backward page of 50) and recentMessages (turn-preparation.ts:142-156). A failed refresh leaves only the Turn's own message, which the seed drops. Core does the same in turn-steps/compat__thread-backfill.ts:slackRecentMessages. Parity case with shared asserts on both engines."
+    "note": "Main reads thread.messages, and when that fails or is empty, thread.refresh() (one backward page of 50) and recentMessages (turn-preparation.ts:142-156). A failed refresh leaves only the Turn's own message, which the seed drops. Core does the same in turn-steps/compat__slack-thread-backfill.ts:slackRecentMessages. Parity case with shared asserts on both engines."
   },
   {
     "id": "delivery:reader-person-message-text",
@@ -4108,7 +4108,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core trims at the step that reads a Slack Turn's first inputs (turn-steps/compat__thread-backfill.ts:compat__trimSlackThreadMessages). Main also trims on a dispatched Turn to a Slack Destination (chat/slack/dispatch-turn.ts); core trims only for a Turn of a Slack message. Parity case with shared asserts on both engines."
+    "note": "Core trims at the step that reads a Slack Turn's first inputs (turn-steps/compat__slack-thread-backfill.ts:compat__trimSlackThreadMessages). Main also trims on a dispatched Turn to a Slack Destination (chat/slack/dispatch-turn.ts); core trims only for a Turn of a Slack message. Parity case with shared asserts on both engines."
   },
   {
     "id": "delivery:reply-already-delivered-not-repeated",
@@ -4123,7 +4123,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 735,
+        "line": 738,
         "name": "projects a previously delivered reply without running the agent again",
         "path": "main-only"
       },
@@ -5102,7 +5102,7 @@
     "sources": [
       "packages/junior/src/chat/providers/slack/turn.ts deliverAssistantMessage (providerConversationBindings for dispatch)",
       "packages/junior/src/chat/providers/slack/system-turn.ts",
-      "packages/junior/src/delivery/compat__turn-ended.ts:compat__bindReplyThread (claimProviderConversation)",
+      "packages/junior/src/delivery/compat__turn-ended.ts:compat__bindReplySlackThread (claimProviderConversation)",
       "design/automations.md: \"puts later replies in that message's thread, where people continue it\""
     ],
     "entryPoints": [
@@ -5326,7 +5326,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 467,
+        "line": 470,
         "name": "sends successful work to each outcome destination in order",
         "path": "main-only"
       },
@@ -5377,7 +5377,7 @@
     "behavior": "An Automation run claims only the threads of its posts at its own Destination. A person's reply in the thread of a post elsewhere, such as the creator's DM, starts its own Conversation there and gets an answer in that thread, not a 503 retry loop.",
     "sources": [
       "src/chat/providers/slack/turn.ts: sameDestination check before messageDestinations (getsentry/junior#5049)",
-      "src/delivery/compat__turn-ended.ts:compat__bindReplyThread",
+      "src/delivery/compat__turn-ended.ts:compat__bindReplySlackThread",
       "src/conversations/destination-rule.ts:conversationTakesDestination"
     ],
     "entryPoints": ["Slack thread reply after an Automation run"],
@@ -5385,7 +5385,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 467,
+        "line": 470,
         "name": "sends successful work to each outcome destination in order",
         "path": "main-only"
       },
@@ -5397,7 +5397,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Proven on both engines in parity/automation-run.test.ts. Core's compat__bindReplyThread claimed every outcome thread, and Slack ingress (turn-steps/ingress.ts assertConversationTakesDestination) then refused the DM reply with 'Conversation destination changed', so the webhook returned 503 (JUNIOR-V4). It now claims a thread only when the Conversation takes that Destination, the rule that ingress applies. With the check removed, core's case fails with 'Slack webhook returned 503'."
+    "note": "Proven on both engines in parity/automation-run.test.ts. Core's compat__bindReplySlackThread claimed every outcome thread, and Slack ingress (turn-steps/ingress.ts assertConversationTakesDestination) then refused the DM reply with 'Conversation destination changed', so the webhook returned 503 (JUNIOR-V4). It now claims a thread only when the Conversation takes that Destination, the rule that ingress applies. With the check removed, core's case fails with 'Slack webhook returned 503'."
   },
   {
     "id": "intake:child-parent-message",
@@ -6174,7 +6174,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 271,
+        "line": 275,
         "name": "lets only Slack authors on the allowed domains or allowed bots start a Turn",
         "path": "main-only"
       },
@@ -6203,7 +6203,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 271,
+        "line": 275,
         "name": "lets only Slack authors on the allowed domains or allowed bots start a Turn",
         "path": "main-only"
       }
@@ -6645,7 +6645,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 126,
+        "line": 130,
         "name": "uses mention author fields without a lookup and rejects external authors and shared channels",
         "path": "engine-neutral"
       }
@@ -6701,7 +6701,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 412,
+        "line": 416,
         "name": "preserves rich message fields through validation and durable handoff",
         "path": "main-only"
       },
@@ -6750,7 +6750,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 384,
+        "line": 388,
         "name": "rejects malformed signed payloads: %j",
         "path": "engine-neutral"
       },
@@ -6864,7 +6864,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 509,
+        "line": 512,
         "name": "returns retryable response for unresolved bot identity and recovers on redelivery",
         "path": "main-only"
       },
@@ -7185,7 +7185,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 488,
+        "line": 492,
         "name": "rejects invalid Slack signatures before durable state is required",
         "path": "engine-neutral"
       }
@@ -7242,7 +7242,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 340,
+        "line": 341,
         "name": "keeps passive-routing history on the bound Conversation",
         "path": "engine-neutral"
       },
@@ -7270,7 +7270,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 448,
+        "line": 451,
         "name": "routes a provider conversation into its bound durable conversation",
         "path": "main-only"
       },
@@ -7375,7 +7375,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 184,
+        "line": 188,
         "name": "shares membership lookups, isolates users and workspaces, and rechecks expired access",
         "path": "main-only"
       }
@@ -9025,7 +9025,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 572,
+        "line": 575,
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       }
@@ -9160,7 +9160,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 572,
+        "line": 575,
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       }
@@ -10052,14 +10052,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/runtime/turn-preparation.test.ts",
-        "line": 97,
+        "line": 101,
         "name": "gives the first turn the earlier thread messages without the current message",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/runtime/turn-preparation.test.ts",
-        "line": 135,
+        "line": 141,
         "name": "leaves thread messages that are newer than the current message out of the context",
         "path": "main-only"
       },
@@ -10071,7 +10071,7 @@
         "path": "switchable"
       }
     ],
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout adds turn-steps/thread-context.ts:threadContextFragment, which wraps main's buildTurnThreadContext, for Slack Turns. Main's first Turn seeds a thread with no Messages from Slack (chat/runtime/turn-preparation.ts:seedConversationBackfill), and core's first step does the same (turn-steps/compat__thread-backfill.ts). The parity tests prove on both engines the first Turn's earlier messages, the later Turns' cursor, a failed Turn's and a retry's cursor, and the omitted note when trimmed. A cancelled Turn's cursor is not proved: in the stop-button flow the next Turn shows the same replies with or without that rule."
+    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout adds turn-steps/thread-context.ts:threadContextFragment, which wraps main's buildTurnThreadContext, for Slack Turns. Main's first Turn seeds a thread with no Messages from Slack (chat/runtime/turn-preparation.ts:seedConversationBackfill), and core's first step does the same (turn-steps/compat__slack-thread-backfill.ts). The parity tests prove on both engines the first Turn's earlier messages, the later Turns' cursor, a failed Turn's and a retry's cursor, and the omitted note when trimmed. A cancelled Turn's cursor is not proved: in the stop-button flow the next Turn shows the same replies with or without that rule."
   },
   {
     "id": "model-prompt:soul-world-defaults",
@@ -10537,14 +10537,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/bot-image-hydration.test.ts",
-        "line": 271,
+        "line": 276,
         "name": "does not hydrate thread images when AI_VISION_MODEL is explicitly empty",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/bot-image-hydration.test.ts",
-        "line": 496,
+        "line": 506,
         "name": "reuses the thread image summary instead of re-analyzing the same upload",
         "path": "main-only"
       },
@@ -10929,7 +10929,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automations.test.ts",
-        "line": 644,
+        "line": 647,
         "name": "rejects event types that the plugin did not register",
         "path": "main-only"
       },
@@ -11148,7 +11148,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automations.test.ts",
-        "line": 744,
+        "line": 747,
         "name": "dispatches one task for every selected event type",
         "path": "main-only"
       },
@@ -11550,7 +11550,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 467,
+        "line": 470,
         "name": "sends successful work to each outcome destination in order",
         "path": "main-only"
       },
@@ -11579,7 +11579,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 572,
+        "line": 575,
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       },
@@ -11718,14 +11718,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 467,
+        "line": 470,
         "name": "sends successful work to each outcome destination in order",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 572,
+        "line": 575,
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       },
@@ -11872,7 +11872,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 572,
+        "line": 575,
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       },
@@ -18790,7 +18790,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 1790,
+        "line": 1795,
         "name": "requeues deferred Slack mailbox records without consuming retry attempts",
         "path": "main-only"
       },
@@ -18966,14 +18966,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 1723,
+        "line": 1728,
         "name": "posts one fallback reply on the final queued Slack delivery attempt",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 1651,
+        "line": 1656,
         "name": "marks the terminal Slack delivery attempt before dead-lettering",
         "path": "main-only"
       }
@@ -19219,7 +19219,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 627,
+        "line": 632,
         "name": "processes an interrupt before a queued deferred follow-up",
         "path": "main-only"
       },
@@ -19429,7 +19429,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 858,
+        "line": 863,
         "name": "drains only the active author's Slack messages into steering",
         "path": "main-only"
       }
@@ -19747,14 +19747,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 949,
+        "line": 954,
         "name": "leaves a steered web message pending during a Slack turn",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 1013,
+        "line": 1018,
         "name": "leaves events deferred during an active turn",
         "path": "main-only"
       }
@@ -19807,7 +19807,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 1013,
+        "line": 1018,
         "name": "leaves events deferred during an active turn",
         "path": "main-only"
       },
@@ -20045,7 +20045,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 858,
+        "line": 863,
         "name": "drains only the active author's Slack messages into steering",
         "path": "main-only"
       }
@@ -20105,7 +20105,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 858,
+        "line": 863,
         "name": "drains only the active author's Slack messages into steering",
         "path": "main-only"
       },
@@ -20174,7 +20174,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 409,
+        "line": 410,
         "name": "keeps a stopped thread subscribed without enqueuing mailbox work when passive routing is off",
         "path": "main-only"
       },
@@ -20262,7 +20262,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 1093,
+        "line": 1098,
         "name": "defers Slack assistant-thread messages without a mention",
         "path": "main-only"
       }
@@ -20319,7 +20319,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 1911,
+        "line": 1916,
         "name": "completes Slack mailbox work when the handler finishes after the soft deadline",
         "path": "main-only"
       }
@@ -20661,7 +20661,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts",
-        "line": 1201,
+        "line": 1206,
         "name": "does not replay injected Slack mailbox records after lease recovery",
         "path": "main-only"
       },

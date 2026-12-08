@@ -80,7 +80,7 @@ export async function listChannelMessages(
 }
 
 /** Read replies from a Slack thread identified by a validated native thread timestamp. */
-export async function listThreadReplies(
+export async function listSlackThreadReplies(
   app: Pick<AppContext, "config">,
   input: {
     channelId: SlackChannelId;

@@ -616,7 +616,10 @@ describe("event automations", () => {
       automation.id,
     ))!;
     const destination = task.destination;
-    const threadDestination = { ...destination, threadTs: "1700000000.000100" };
+    const slackThreadDestination = {
+      ...destination,
+      threadTs: "1700000000.000100",
+    };
     const outcomes = [destination, { ...destination, channelId: "D456" }].map(
       (destination) => ({ action: "send_message" as const, destination }),
     );
@@ -624,13 +627,13 @@ describe("event automations", () => {
       ...outcome,
       destination: {
         ...outcome.destination,
-        threadTs: threadDestination.threadTs,
+        threadTs: slackThreadDestination.threadTs,
       },
     }));
     await expect(
       saveEventAutomation(appContext, db, {
         ...task,
-        destination: threadDestination,
+        destination: slackThreadDestination,
       }),
     ).rejects.toThrow(/threadTs/);
     await expect(

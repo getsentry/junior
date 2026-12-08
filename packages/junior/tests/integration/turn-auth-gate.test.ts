@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopConversationTree } from "@/conversations/session-stop";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
 import type { InboundMessage } from "@/chat/task-execution/state";
-import { ThreadImpl } from "chat";
+import { ThreadImpl as SlackThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/conversation-work";
 import { getWebAuthorization } from "@/conversations/web-authorization";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
@@ -66,12 +66,12 @@ async function sendFromSlackBot() {
   const { teamId, channelId, threadTs } = harness.location;
   const message = createTestMessage({
     text: "List the issues.",
-    threadId: `slack:${channelId}:${threadTs}`,
+    slackThreadId: `slack:${channelId}:${threadTs}`,
     author: { userId, isBot: true },
     isMention: true,
     raw: { channel: channelId, ts: threadTs, bot_id: "B_OTHER" },
   });
-  const thread = new ThreadImpl({
+  const slackThread = new SlackThreadImpl({
     adapter: createSlackAdapterFixture(),
     stateAdapter: testApp().state,
     id: `slack:${channelId}:${threadTs}`,
@@ -86,7 +86,7 @@ async function sendFromSlackBot() {
     message,
     receivedAtMs: Date.now(),
     route: "mention",
-    thread,
+    slackThread,
   });
   const inbound: InboundMessage = {
     ...built,
