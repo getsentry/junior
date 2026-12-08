@@ -8301,7 +8301,7 @@
     "id": "model-prompt:available-skills-model-invocable-only",
     "domain": "model-prompt",
     "area": "capability-sections",
-    "behavior": "<available-skills> lists only skills the model may load on its own (not disable-model-invocation), with name, description and sandbox SKILL.md location; a Turn with an `only` tool list gets no skills.",
+    "behavior": "<available-skills> lists only skills the model may load on its own (not disable-model-invocation), as `- name: description` lines; a Turn with an `only` tool list gets no skills.",
     "sources": [
       "packages/junior/src/chat/prompt.ts:formatAvailableSkillsForPrompt",
       "packages/junior/src/chat/agent/index.ts:509 (behavior.tools.only ? [] : discoverRunSkills)",
@@ -8319,7 +8319,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/skills.test.ts",
-        "line": 173,
+        "line": 165,
         "name": "lists no skills on a Lead Turn, whose tools are an `only` list",
         "path": "switchable"
       },
@@ -8327,11 +8327,11 @@
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/skills.test.ts",
         "line": 153,
-        "name": "lists each model-invocable skill with its description and SKILL.md location",
+        "name": "lists each model-invocable skill with its description",
         "path": "switchable"
       }
     ],
-    "note": "Covered on both engines in skills.test.ts: the system prompt's <available-skills> lists the model-invocable skill with its name, description and sandbox SKILL.md location, and no manual-only skill. A Lead Turn, whose tools are an only list, gets no <available-skills> on either engine: core reads the step's tool plan (src/turn-steps/capability-sections.ts). Parity cases: parity/skills.test.ts, with shared asserts on both engines."
+    "note": "Covered on both engines in skills.test.ts: the system prompt's <available-skills> lists the model-invocable skill as a `- name: description` line, and no manual-only skill. A Lead Turn, whose tools are an only list, gets no <available-skills> on either engine: core reads the step's tool plan (src/turn-steps/capability-sections.ts). Parity cases: parity/skills.test.ts, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:background-job-stale-history",
@@ -8556,7 +8556,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/skills.test.ts",
-        "line": 190,
+        "line": 182,
         "name": "folds the first sections into the system prompt, and later sends only a changed one",
         "path": "switchable"
       }
@@ -10321,14 +10321,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/model-message-history.test.ts",
-        "line": 245,
+        "line": 243,
         "name": "sends To-do changes that a person made once, and none for the agent's own",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/model-message-history.test.ts",
-        "line": 334,
+        "line": 332,
         "name": "sends the open To-dos again after a few Turns without a To-do change",
         "path": "main-only"
       }
@@ -17661,7 +17661,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/skills.test.ts",
-        "line": 206,
+        "line": 198,
         "name": "loads a skill that a deploy added after the first Turn",
         "path": "switchable"
       }

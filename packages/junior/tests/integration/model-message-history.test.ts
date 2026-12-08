@@ -221,9 +221,7 @@ describe("model message history", () => {
         "available-skills",
         "workspaces",
       ]);
-      expect(updates[1]!["available-skills"]).toContain(
-        "<name>release-notes</name>",
-      );
+      expect(updates[1]!["available-skills"]).toContain("- release-notes: ");
       expect(updates[1]!["workspaces"]).toContain("- docs: getsentry/docs");
     } finally {
       await fs.rm(path.join(skillRoot, "release-notes"), { recursive: true });

@@ -141,8 +141,8 @@ describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
         { text: "Check the deploy.", steps: [loadSkill("other-manual")] },
       ]);
 
-      expect(prompts[0]!.system).toContain("<name>deploy-check</name>");
-      expect(prompts[0]!.system).not.toContain("<name>other-manual</name>");
+      expect(prompts[0]!.system).toContain("- deploy-check: ");
+      expect(prompts[0]!.system).not.toContain("- other-manual: ");
       expect(results).toEqual([
         { content: unknownSkill("other-manual"), isError: true },
       ]);
@@ -150,7 +150,7 @@ describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("model-prompt:available-skills-model-invocable-only", () => {
-    it("lists each model-invocable skill with its description and SKILL.md location", async () => {
+    it("lists each model-invocable skill with its description", async () => {
       const { prompts } = await runTurns(engine, [
         { text: "Check the deploy.", steps: [] },
       ]);
@@ -158,15 +158,7 @@ describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
         prompts[0]!.system,
       )?.[0];
 
-      expect(listed).toContain(
-        [
-          "  <skill>",
-          "    <name>deploy-check</name>",
-          "    <description>Check a deploy.</description>",
-          "    <location>/vercel/sandbox/skills/deploy-check/SKILL.md</location>",
-          "  </skill>",
-        ].join("\n"),
-      );
+      expect(listed).toContain("\n- deploy-check: Check a deploy.\n");
       expect(listed).not.toMatch(/secret-ops|other-manual/);
     });
 
@@ -197,7 +189,7 @@ describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
       expect(sectionTags(second)).toEqual([]);
       // The deploy changed only the skills.
       expect(sectionTags(third)).toEqual(["available-skills"]);
-      expect(messageTexts(third).join("\n")).toContain("<name>triage</name>");
+      expect(messageTexts(third).join("\n")).toContain("- triage: ");
       expect(third.system).toBe(first.system);
     });
   });
