@@ -207,14 +207,14 @@ export async function listActiveMailboxTurns(
 }
 
 /**
- * List the Source of each active mailbox Turn of several Conversations. It
+ * List the ids of the active mailbox Turns of several Conversations. It
  * reads the stored Turn cursors and not their Turn history, so unlike
  * `listActiveMailboxTurns` it keeps a Turn whose history was deleted.
  */
-export async function listActiveMailboxTurnSources(
+export async function listActiveMailboxTurnIds(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   conversationIds: readonly string[],
-): Promise<Map<string, Array<Source | undefined>>> {
+): Promise<Map<string, string[]>> {
   const limit = pLimit(FAN_OUT_CONCURRENCY);
   const summaries = (
     await Promise.all(
@@ -224,7 +224,7 @@ export async function listActiveMailboxTurnSources(
     )
   ).flatMap((list) => list.filter(isOpenTurnSummary));
   const stored = await getStoredTurnFields(app, summaries);
-  const sources = new Map<string, Array<Source | undefined>>(
+  const turnIds = new Map<string, string[]>(
     conversationIds.map((conversationId) => [conversationId, []]),
   );
   await Promise.all(
@@ -238,12 +238,12 @@ export async function listActiveMailboxTurnSources(
             ? await getTurnRecord(app, summary.conversationId, summary.turnId)
             : fields;
         if (turn && isActiveMailboxTurn(turn)) {
-          sources.get(summary.conversationId)?.push(turn.source);
+          turnIds.get(summary.conversationId)?.push(summary.turnId);
         }
       }),
     ),
   );
-  return sources;
+  return turnIds;
 }
 
 function isOpenTurnSummary(summary: TurnSummary): boolean {
