@@ -13,6 +13,7 @@ never the dashboard's `/api/*` routes.
 | `Packages/JuniorKit`    | Logic with no UI: the MCP client and OAuth, tool result models, Markdown, display rules, and the demo.        |
 | `Junior`                | The app target: the app and its windows, the drawer and split layout, and the Changelog.                       |
 | `Modules/`              | Static libraries the app links. `JuniorState` has the app and window state; `JuniorComponents` has shared views and `Theme/`, which mirrors the dashboard tokens; `JuniorInbox`, `JuniorConversations`, `JuniorAutomations`, and `JuniorSettings` each hold one area. `Modules/README.md` tells how CI builds each one once and links the app to it. |
+| `JuniorStickers`        | The Messages sticker pack that the app embeds. It has no code.                                                 |
 | `JuniorUITests`         | UI journeys against the mock MCP server.                                                                       |
 | `project.yml`           | The XcodeGen project. `Junior.xcodeproj` is generated and not committed.                                       |
 | `Config/`               | Build settings, one xcconfig for the project and one for each target. `Signing.xcconfig` has the signing settings. |
@@ -103,6 +104,11 @@ runs an older Junior rejects the app's client ID.
 - Icons are the dashboard's own Lucide icons, Octicons, and Slack and GitHub
   marks. Regenerate `Modules/JuniorComponents/Theme/IconPaths.swift` with
   `node apps/ios/scripts/generate-icons.mjs` after you add an icon name.
+- The stickers come from `brand/`, the Seer mascots in getsentry/apple-apps,
+  and getsentry/sentry `static/images`: the logo, the brand characters in
+  `brandPageLayout/animated` at their `artworkLayers.ts` frame times, and
+  `spot` art. Each is a 408x408 PNG or APNG under 500 KB. The iMessage App
+  Icon is the app icon.
 
 ## Not in the public API
 

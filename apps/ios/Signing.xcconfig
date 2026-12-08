@@ -13,5 +13,6 @@ JUNIOR_BUNDLE_ID = io.sentry.junior
 DEVELOPMENT_TEAM = 97JCY7859U
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = Apple Development
-PROVISIONING_PROFILE_SPECIFIER = match Development $(JUNIOR_BUNDLE_ID)
+// The sticker pack sets JUNIOR_PROFILE_SUFFIX for its own profile.
+PROVISIONING_PROFILE_SPECIFIER = match Development $(JUNIOR_BUNDLE_ID)$(JUNIOR_PROFILE_SUFFIX)
 #include? "Local.xcconfig"

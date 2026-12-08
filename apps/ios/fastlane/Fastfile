@@ -3,8 +3,8 @@
 # .github/workflows/ios-promote.yml.
 #
 # Before the first beta, io.sentry.junior needs an app in App Store Connect
-# and a profile in the match repo: run `bundle exec fastlane ios
-# create_signing` once, with the workflow's environment.
+# and profiles in the match repo for it and its sticker pack: run `bundle
+# exec fastlane ios create_signing` once, with the workflow's environment.
 
 require "json"
 require "shellwords"
@@ -12,7 +12,11 @@ require "tmpdir"
 
 BUNDLE_ID = "io.sentry.junior"
 TEAM_ID = "97JCY7859U"
-PROFILE = "match AppStore #{BUNDLE_ID}"
+STICKERS_BUNDLE_ID = "#{BUNDLE_ID}.stickers"
+# Each target that a beta signs, and its bundle ID.
+TARGETS = { "Junior" => BUNDLE_ID, "JuniorStickers" => STICKERS_BUNDLE_ID }.freeze
+
+def profile(bundle_id) = "match AppStore #{bundle_id}"
 
 def api_key
   app_store_connect_api_key(
@@ -85,15 +89,17 @@ platform :ios do
 
     # `sh` runs in fastlane/; the project is generated and not committed.
     sh("make -C .. xcodegen")
-    # Signing.xcconfig signs with the development profile. Release uses this one.
-    update_code_signing_settings(
-      path: "Junior.xcodeproj",
-      targets: ["Junior"],
-      use_automatic_signing: false,
-      team_id: TEAM_ID,
-      code_sign_identity: "Apple Distribution",
-      profile_name: PROFILE
-    )
+    # Signing.xcconfig signs with the development profiles. Release uses these.
+    TARGETS.each do |target, bundle_id|
+      update_code_signing_settings(
+        path: "Junior.xcodeproj",
+        targets: [target],
+        use_automatic_signing: false,
+        team_id: TEAM_ID,
+        code_sign_identity: "Apple Distribution",
+        profile_name: profile(bundle_id)
+      )
+    end
 
     build_app(
       project: "Junior.xcodeproj",
@@ -105,7 +111,7 @@ platform :ios do
       xcargs: "CURRENT_PROJECT_VERSION=#{build} MARKETING_VERSION=#{beta["version"]} " \
         "JUNIOR_CHANNEL=#{beta["channel"]} JUNIOR_COMMIT=#{beta["commit"]} " \
         "SENTRY_DSN=#{Shellwords.escape(ENV.fetch("SENTRY_DSN", ""))}",
-      export_options: { provisioningProfiles: { BUNDLE_ID => PROFILE } }
+      export_options: { provisioningProfiles: TARGETS.values.to_h { |bundle_id| [bundle_id, profile(bundle_id)] } }
     )
 
     # sentry-cli reads SENTRY_ORG, SENTRY_PROJECT, and SENTRY_AUTH_TOKEN from
@@ -155,6 +161,10 @@ platform :ios do
   desc "Create the certificates and profiles in the match repo. Run once, by hand."
   lane :create_signing do
     key = api_key
+    # match makes no bundle IDs. The app's exists; register the sticker pack's.
+    unless Spaceship::ConnectAPI::BundleId.find(STICKERS_BUNDLE_ID)
+      Spaceship::ConnectAPI::BundleId.create(name: "Junior Stickers", platform: "IOS", identifier: STICKERS_BUNDLE_ID)
+    end
     match(type: "appstore", readonly: false, api_key: key)
     # The development profile holds the devices registered to the team when it
     # is made. After you register a device, run this lane again.
