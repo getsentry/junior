@@ -56,15 +56,15 @@ import Testing
       testerNotes(releases: update, since: "0.313.0", commit: nil) == """
         Upcoming
 
-        New Features ✨
+        New Features
         - Rename a conversation (#4044)
 
-        Bug Fixes 🐛
+        Bug Fixes
         - Keep the drawer open (#4050)
 
         0.314.0
 
-        Bug Fixes 🐛
+        Bug Fixes
         - Keep the title (#4062)
         """)
     let empty = testerNotes(releases: [], since: "0.313.0", commit: "abc1234")
@@ -76,7 +76,7 @@ import Testing
     let releases = ChangelogParser.parse(from: upcoming)
     let notes = testerNotes(releases: releases, since: "0.313.0", commit: "abc1234")
     #expect(notes.utf16.count <= whatToTestLimit)
-    #expect(notes.hasPrefix("Upcoming\n\nNew Features ✨\n- Rename a conversation (#4044)\n"))
+    #expect(notes.hasPrefix("Upcoming\n\nNew Features\n- Rename a conversation (#4044)\n"))
     #expect(notes.hasSuffix("more.\n\nCommit abc1234"))
     #expect(betaCommit(notes: notes) == "abc1234")
   }

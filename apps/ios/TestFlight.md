@@ -11,8 +11,8 @@ label to its pull request.
   sets the build number. Betas keep the same version until the next server
   release.
 - **What to Test:** the beta's `Upcoming` section as the in-app changelog
-  shows it, in plain text, then a `Commit <sha>` line. A promotion reads
-  that line.
+  shows it, in plain text without emoji, then a `Commit <sha>` line.
+  TestFlight rejects emoji in these notes. A promotion reads that line.
 - **In-app changelog:** the beta adds the same commits as an `Upcoming`
   section to the root `CHANGELOG.md` that the app bundles. Craft writes the
   released sections at each server release, from the pull request titles.

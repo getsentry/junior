@@ -56,7 +56,7 @@ struct IOSCommit: Equatable {
 /// TestFlight's limit become one "And N more." line.
 func testerNotes(releases: [ChangelogRelease], since: String, commit: String?) -> String {
   let entries = releases.flatMap { release in
-    release.groups.flatMap { group in group.entries.map { (release.version, group.title, plainText($0)) } }
+    release.groups.flatMap { group in group.entries.map { (release.version, plainText(group.title), plainText($0)) } }
   }
   let commitLine = commit.map { "\n\nCommit \($0)" } ?? ""
   guard !entries.isEmpty else { return "No iOS changes since \(since)." + commitLine }
@@ -84,10 +84,17 @@ func testerNotes(releases: [ChangelogRelease], since: String, commit: String?) -
   return notes(keeping: count)
 }
 
-/// A changelog entry without its Markdown links: `Rename (#4044)` for
-/// `Rename ([#4044](…))`. TestFlight shows plain text.
-private func plainText(_ entry: String) -> String {
-  entry.replacing(#/\[([^\]]+)\]\([^)]*\)/#) { String($0.1) }
+/// Changelog text without Markdown links or emoji: `Rename (#4044)` for
+/// `Rename ([#4044](…))`, and `Bug Fixes` for `Bug Fixes 🐛`. TestFlight
+/// shows plain text and rejects "What to Test" notes with emoji.
+private func plainText(_ text: String) -> String {
+  var scalars = String.UnicodeScalarView()
+  for scalar in text.replacing(#/\[([^\]]+)\]\([^)]*\)/#, with: { String($0.1) }).unicodeScalars {
+    let properties = scalar.properties
+    let emoji = properties.isEmojiPresentation || (properties.isEmoji && scalar.value > 0x238C)
+    if !emoji && scalar != "\u{FE0F}" && scalar != "\u{200D}" { scalars.append(scalar) }
+  }
+  return String(scalars).trimmingCharacters(in: .whitespaces)
 }
 
 /// `markdown` with an `## Upcoming` section on top in Craft's format, so the
