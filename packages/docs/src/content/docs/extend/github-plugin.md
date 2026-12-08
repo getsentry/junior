@@ -339,33 +339,11 @@ and person profiles.
 Once configured, Junior can:
 
 - Create, update, and comment on issues and pull requests
-- End each issue, pull request, comment, and review that it writes with a
-  `via` line that names the person or Automation it works for, when there is
-  one
-- After it files an issue for a person, ask them with an Inbox item whether
-  to start a Thread that implements it. When they already asked for the fix,
-  start the Thread without asking. Automation runs, events, and child agents
-  do not ask
 - Review pull requests and leave inline review comments as the App bot
 - Push branches and open draft pull requests
 - Dispatch workflows, rerun workflow runs or jobs, and cancel workflow runs
 - Look up deployments and releases
-- Check githubstatus.com for open or recent incidents when GitHub requests or
-  checks fail
 - Watch or automate matching events when webhooks are enabled
-- Tell the agent to write each issue, pull request, and commit reference as a
-  link to its GitHub URL, such as `[getsentry/sentry#123](https://github.com/getsentry/sentry/pull/123)`
-- Turn `@login` into a Slack mention in Slack when the login links to a known
-  person
-- Show a GitHub profile link in the dashboard as the person card of the known
-  person who linked that login, or else as a GitHub account card
-- Show a GitHub issue or pull request link in the dashboard as its issue or
-  pull request card, to a viewer whose linked GitHub account can see the
-  repository. A pull request at its issue URL, such as a linked
-  `owner/repo#12`, shows the pull request card. Other viewers get the public
-  web page card
-- Rewrite Slack mentions in text that tools send to GitHub. A person becomes
-  their linked GitHub `@login`, or their name
 
 Bot-owned writes use installation credentials. Personal operations still use
 private user authorization when required. Merge remains outside the write
@@ -376,13 +354,6 @@ allowlist.
 Set `GITHUB_WEBHOOK_SECRET` to enable events. See
 [Watches](/concepts/watches/) for temporary watches versus durable event
 automations.
-
-After `github_createIssue` or `github_updateIssue` in a turn that a person
-started, Junior watches comments on the issue. Automation runs, events, and
-child agents do not get this Watch. It posts in the thread only when a comment needs an answer or a
-decision from the person who asked for the issue. It does not reply on GitHub.
-A later create or update of the same issue in the same conversation replaces
-this Watch.
 
 Issue and pull request events can target one item with `owner/repo#number`, or
 every item of that kind in a repository with `owner/repo`. Deployment events can
@@ -776,10 +747,6 @@ A local `git commit` does not call GitHub. The write happens on push. Grant
   or event automation first. A webhook alone does not create either one.
 - Missing repository context: include `owner/repo`, or set a thread default
   repository.
-- A `403` that names `github_createIssue`, `github_getIssue`,
-  `github_updateIssue`, `github_createPullRequest`, or
-  `github_updatePullRequest` is a Junior routing denial. Retry with the named
-  tool.
 - Private OAuth prompt for a personal operation: complete the private
   authorization prompt. Do not paste personal access tokens into chat.
 - Permission failures on issue or PR workflows: update App permissions or the
