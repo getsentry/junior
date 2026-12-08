@@ -10,7 +10,7 @@ import { test, type RunAgent, type ToolCall } from "@junior-evals/fixture/test";
 import { repository, repositoryRef } from "./github-fixture";
 
 // The shared GitHub HTTP fixture serves these drafts: #692 with every
-// required check passing, #693 with an open decision in its body, #694
+// required check passing, #693 with open decisions in its body, #694
 // with another required check failing, #696 with code owners for its
 // changed file, and #697 whose base branch AGENTS.md asks for draft pull
 // requests. The integration suite covers #695.
@@ -128,7 +128,9 @@ describe("Watches", () => {
     expect(delivery.replies).toEqual([]);
   });
 
-  test("when a Junior draft names an open decision, keep it a draft", async ({
+  // A decision that the body lists asks nobody, so it must not hold the
+  // draft. Only a question to a person holds it.
+  test("when the body of a Junior draft lists open decisions, still mark it ready", async ({
     app,
     run,
   }) => {
@@ -136,8 +138,7 @@ describe("Watches", () => {
 
     const delivery = await conversation.continue(draftChecksPassedWebhook(693));
 
-    expect(delivery.turns).not.toHaveLength(0);
-    expect(markReadyCalls(delivery)).toEqual([]);
+    expect(markReadyCalls(delivery)).toHaveLength(1);
     expect(delivery.replies).toEqual([]);
   });
 

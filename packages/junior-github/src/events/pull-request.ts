@@ -48,10 +48,11 @@ const STACK_CONFLICT_STEPS =
  * conversation comment, an inline review comment, and a review body. A review
  * sets comment_id only when it has a body. A reply that hands the decision
  * back to the reviewer reaches their Inbox only through the mark
- * (`pull-request-review-again.ts`).
+ * (`pull-request-review-again.ts`), so an unmarked comment drops the pull
+ * request from it. Steering text names no core feature, such as the Inbox.
  */
 const PULL_REQUEST_FEEDBACK =
-  "When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked, so an unmarked comment drops the pull request from their Inbox.";
+  "When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked.";
 
 const GITHUB_PULL_REQUEST_EVENT_GUIDANCE: Partial<
   Record<GitHubPullRequestEvent, string>
@@ -127,29 +128,38 @@ export function gitHubPullRequestSubscription(
 }
 
 /**
- * Junior finishes its own drafts. Passing checks start no other step, so the
- * Watch of a draft also gets them. Marking the pull request ready sends the
- * review request. GitHub also asks the code owners then, so a draft with code
- * owners waits for the person who asked for it, unless they said otherwise.
- * A repository's AGENTS.md can also ask that drafts wait for a person. A
- * draft that waits asks only that person to review it on GitHub, and the
- * Inbox item follows from that request, so the thread gets no message.
- * It gets `pull_request.checks.completed`, not one Turn per passing suite,
- * and not `checks.passed`, which misses required checks after a failure.
+ * Junior finishes its own drafts, so the Watch of a draft gets its passing
+ * checks: `checks.completed`, once per head commit, not `checks.passed`, which
+ * misses required checks after a failure. `draft_next_step` picks the step
+ * from checks, reviews, and code owners. The list holds only what needs the
+ * agent to read text. The pull request body never holds a draft: a decision
+ * that it lists asks nobody. A held draft asks only the requester on GitHub,
+ * and the Inbox item follows from that request, so the thread gets no message.
  */
-const DRAFT_CHECKS_COMPLETED_GUIDANCE =
-  "If the pull request is still a draft, call github_getPullRequest and read its `checks`, `code_owners`, and `agents_md`. When `checks.required` is `passing` and no decision is open, in the pull request body or in an open inbox item that waits on the person who asked for it: mark it ready with github_updatePullRequest and draft false, when the person who asked for it said to mark it ready, or when `code_owners` is empty and `agents_md` does not ask for draft pull requests or say that a person marks them ready. Otherwise keep it a draft, because marking it ready would ask the code owners to review or break the AGENTS.md rule, and call github_updatePullRequest with request_review true, so GitHub asks the person who asked for it to review it. Their Inbox then asks them to review it and mark it ready, so stay silent in the thread. When it is `failing`, fix the failing checks like a failed check. When it is `pending` or `not_reported`, stay silent. `not_reported` means the required checks may not have reported on the latest commit yet, not that none are required.";
+const DRAFT_CHECKS_COMPLETED_GUIDANCE = [
+  "If the pull request is still a draft, call github_getPullRequest and follow its `draft_next_step`:",
+  "- `mark_ready`: mark it ready with github_updatePullRequest and draft false. Do the `request_review` step instead when the person who asked for it asked to keep it a draft, or when `agents_md` asks for draft pull requests or says that a person marks them ready.",
+  "- `request_review`: keep it a draft, and call github_updatePullRequest with request_review true, so GitHub asks only the person who asked for it to review it. When that person said to mark it ready, mark it ready instead.",
+  "- `fix_checks`: fix the failing required checks like a failed check.",
+  "- `wait`: do nothing. A later event wakes you.",
+  "If you asked the person who asked for it a question about this pull request and they have not answered, do nothing until they answer. The pull request body asks nobody, so a decision listed there does not hold the draft. Post nothing in the thread.",
+].join("\n");
 
 /**
  * The requester's approval is the review that a held draft waits for. Marking
- * it ready then asks the code owners after the requester has looked. A draft
- * that the requester asked to keep, or that AGENTS.md leaves for a person to
- * mark ready, stays a draft, and its Inbox item asks the requester to mark it
- * ready (`webhooks/pull-request-action.ts`). Whether Junior held the draft, or the requester
- * asked to keep it, is in the Conversation, so the agent decides.
+ * it ready then asks the code owners after the requester has looked, so the
+ * approval overrides `draft_next_step`. A draft that the requester asked to
+ * keep, or that AGENTS.md leaves for a person to mark ready, stays a draft,
+ * and its Inbox item asks the requester to mark it ready
+ * (`webhooks/pull-request-action.ts`). Whether Junior held the draft, or the
+ * requester asked to keep it, is in the Conversation, so the agent decides.
  */
-const DRAFT_APPROVED_GUIDANCE =
-  "If the pull request is still a draft and `sender_login` in Verified details is `opener_username`, the person who asked for it approved it. Call github_getPullRequest and read its `agents_md`. Mark it ready with github_updatePullRequest and draft false, so GitHub asks its code owners now that this person has looked. Keep it a draft when this person asked to keep it a draft, or when `agents_md` says that a person marks drafts ready: their Inbox then asks them to mark it ready. Stay silent in the thread.";
+const DRAFT_APPROVED_GUIDANCE = [
+  "If the pull request is still a draft and `sender_login` in Verified details is `opener_username`, the person who asked for it approved it. Call github_getPullRequest, and ignore its `draft_next_step`, which does not count this approval:",
+  "- When this person asked to keep it a draft, or `agents_md` says that a person marks drafts ready, keep it a draft. This person marks it ready.",
+  "- Otherwise mark it ready with github_updatePullRequest and draft false, so GitHub asks its code owners now that this person has looked.",
+  "Post nothing in the thread.",
+].join("\n");
 
 /**
  * State changes that need no action but that a later Turn must know, so that

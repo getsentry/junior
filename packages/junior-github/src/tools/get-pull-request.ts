@@ -1,4 +1,8 @@
-import { readDraftReadiness } from "../draft-readiness.js";
+import {
+  DRAFT_NEXT_STEPS,
+  draftNextStep,
+  readDraftReadiness,
+} from "../draft-readiness.js";
 import {
   type ObjectSubject,
   type PluginConversationToolContext,
@@ -94,6 +98,12 @@ const pullRequestSchema = z.object({
       "Draft only: the CODEOWNERS owners of the changed files. GitHub asks them to review when the pull request is marked ready for review.",
     ),
   draft: z.boolean(),
+  draft_next_step: z
+    .enum(DRAFT_NEXT_STEPS)
+    .optional()
+    .describe(
+      "Open draft only: the next step from checks, reviews, and code owners. request_review: marking it ready would ask code_owners. wait: required checks are pending or not reported, or a reviewer requested changes.",
+    ),
   head: z.string(),
   head_sha: commitShaSchema,
   merged: z.boolean(),
@@ -326,7 +336,16 @@ export const gitHubGetPullRequestTool = definePluginTool({
       base: providerResult.base.ref,
       ...(readiness?.agentsMd ? { agents_md: readiness.agentsMd } : undefined),
       checks,
-      ...(readiness ? { code_owners: readiness.codeOwners } : undefined),
+      ...(readiness
+        ? {
+            code_owners: readiness.codeOwners,
+            draft_next_step: draftNextStep({
+              codeOwners: readiness.codeOwners,
+              required: checks.required,
+              reviewDecision: checks.review_decision,
+            }),
+          }
+        : undefined),
       draft: providerResult.draft,
       head: providerResult.head.ref,
       head_sha: providerResult.head.sha.toLowerCase(),

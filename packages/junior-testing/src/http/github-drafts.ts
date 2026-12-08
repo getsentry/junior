@@ -3,11 +3,11 @@ import {
   pullRequestCardsResponse,
 } from "./github-pull-request-cards";
 
-// Draft pull requests whose check suite just passed. Each draft has the same
-// passing suite; they differ in other required checks and in the body.
-// #695's checks are not required, like a suite that reports before the
-// required checks start. #696 changes a file that has code owners. #697's
-// base branch has an AGENTS.md that asks for draft pull requests.
+// Draft pull requests whose check suite just passed. They differ in other
+// required checks and in the body. #693's body lists open decisions. #695's
+// checks are not required, like a suite that reports before the required
+// checks start. #696 changes a file that has code owners. #697's base branch
+// has an AGENTS.md that asks for draft pull requests.
 const repo = "getsentry/junior";
 const web = `https://github.com/${repo}`;
 const api = `/repos/${repo}`;
@@ -32,7 +32,7 @@ const drafts: DraftFixture[] = [
     sha: "6920000000000000000000000000000000000692",
   },
   {
-    body: `${draftBody}\n\n## Open decision\n\nShould the warmup also run after each deploy? I need the requester to choose before this is ready.`,
+    body: `${draftBody}\n\n## Open decisions\n\n- Should the warmup also run after each deploy?`,
     number: 693,
     sha: "6930000000000000000000000000000000000693",
   },

@@ -82,6 +82,32 @@ const responseSchema = z.object({
   }),
 });
 
+/** The next steps of an open draft that code can pick. */
+export const DRAFT_NEXT_STEPS = [
+  "mark_ready",
+  "request_review",
+  "fix_checks",
+  "wait",
+] as const;
+
+/**
+ * Pick the next step of an open draft from its checks, reviews, and code
+ * owners. A change request waits for its reviewer: the feedback flow asks
+ * them to review again. Code owners hold the draft, because marking it ready
+ * asks them to review. What the requester said and what AGENTS.md asks need
+ * the agent to read them, so the agent can still change the step.
+ */
+export function draftNextStep(input: {
+  codeOwners: readonly string[];
+  required: "passing" | "failing" | "pending" | "not_reported";
+  reviewDecision: string | null;
+}): (typeof DRAFT_NEXT_STEPS)[number] {
+  if (input.required === "failing") return "fix_checks";
+  if (input.required !== "passing") return "wait";
+  if (input.reviewDecision === "CHANGES_REQUESTED") return "wait";
+  return input.codeOwners.length > 0 ? "request_review" : "mark_ready";
+}
+
 /**
  * Read the code owners of the files that one draft changes and the root
  * AGENTS.md, both from its base branch.

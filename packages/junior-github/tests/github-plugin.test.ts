@@ -1998,7 +1998,7 @@ Conversation: \`local:test:old-conversation\`
             "mark it ready with github_updatePullRequest and draft false",
           ),
           "pull_request.review.approved": expect.stringContaining(
-            "Mark it ready with github_updatePullRequest and draft false",
+            "mark it ready with github_updatePullRequest and draft false",
           ),
         }),
       }),

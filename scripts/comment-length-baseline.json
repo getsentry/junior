@@ -580,7 +580,7 @@
     "packages/junior-github/src/db/schema.ts": 1,
     "packages/junior-github/src/egress-policy.ts": 2,
     "packages/junior-github/src/events/issue.ts": 1,
-    "packages/junior-github/src/events/pull-request.ts": 3,
+    "packages/junior-github/src/events/pull-request.ts": 2,
     "packages/junior-github/src/events/repository.ts": 1,
     "packages/junior-github/src/images.ts": 1,
     "packages/junior-github/src/merge-conflict-checks/heartbeat.ts": 1,

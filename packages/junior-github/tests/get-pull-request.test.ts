@@ -1,6 +1,7 @@
 import type { PluginConversationMatch } from "@sentry/junior-plugin-api";
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { describe, expect, it } from "vitest";
+import { draftNextStep } from "../src/draft-readiness";
 import { gitHubGetPullRequestTool } from "../src/tools/get-pull-request";
 import { createGitHubApiTestAdapter } from "./github-api-adapter";
 const HEAD_SHA = "c610b5d6a88c9da5d65627a1cdb3829b05c14f75";
@@ -303,6 +304,8 @@ describe("getPullRequest", () => {
       agents_md: "Always open PRs as draft.",
       code_owners: ["@alice", "@getsentry/docs"],
       draft: true,
+      // No required check has reported yet.
+      draft_next_step: "wait",
     });
     const pages = await Promise.all(
       adapter
@@ -323,6 +326,23 @@ describe("getPullRequest", () => {
       { variables: { after: "page-2" } },
     ]);
   });
+
+  it.each([
+    ["failing", null, ["@alice"], "fix_checks"],
+    ["pending", null, [], "wait"],
+    ["not_reported", null, [], "wait"],
+    ["passing", "CHANGES_REQUESTED", [], "wait"],
+    ["passing", null, ["@alice"], "request_review"],
+    ["passing", "APPROVED", [], "mark_ready"],
+    ["passing", null, [], "mark_ready"],
+  ] as const)(
+    "picks the next step of a draft with %s checks, review %s, and owners %j",
+    (required, reviewDecision, codeOwners, step) => {
+      expect(draftNextStep({ codeOwners, required, reviewDecision })).toBe(
+        step,
+      );
+    },
+  );
 
   it("fails when GitHub does not list the changed files of a draft with code owners", async () => {
     const draft = pullRequestResponse();
