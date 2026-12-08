@@ -9,6 +9,8 @@ import UIKit
 /// Shift-Return from Return on a hardware keyboard.
 struct MessageTextView: UIViewRepresentable {
   @Binding var text: String
+  /// The cursor or selection, in UTF-16 units.
+  @Binding var selection: NSRange
   @Binding var focused: Bool
   let placeholder: String
   let onSubmit: (() -> Void)?
@@ -16,9 +18,9 @@ struct MessageTextView: UIViewRepresentable {
   /// 16pt Inter with the dashboard's `leading-relaxed` (1.625) line height.
   /// Computed so it follows Dynamic Type.
   private static var font: UIFont { Typography.uiFont(.sans, .base, weight: .regular) }
-  private static var lineHeight: CGFloat { (font.pointSize * 1.625).rounded() }
+  static var lineHeight: CGFloat { (font.pointSize * 1.625).rounded() }
   /// Lines before the view scrolls.
-  private static let maxLines: CGFloat = 4
+  static let maxLines: CGFloat = 4
 
   private static var attributes: [NSAttributedString.Key: Any] {
     let font = font
@@ -65,14 +67,27 @@ struct MessageTextView: UIViewRepresentable {
     context.coordinator.parent = self
     view.onSubmit = onSubmit
     view.accessibilityLabel = placeholder
+    // Changes made here are not the person's, so the delegate ignores them.
+    context.coordinator.updating = true
+    defer { context.coordinator.updating = false }
     if view.text != text {
       view.attributedText = NSAttributedString(string: text, attributes: Self.attributes)
       view.typingAttributes = Self.attributes
     }
+    // A selection from before the text changed, such as after a send, can
+    // fall outside it.
+    if view.selectedRange != selection, NSMaxRange(selection) <= view.textStorage.length {
+      view.selectedRange = selection
+    }
     // After the update: changing the first responder during one warns.
     if focused != view.isFirstResponder {
-      let focus = focused
+      let coordinator = context.coordinator
       Task { @MainActor in
+        // Read the binding again: this update can run inside
+        // `becomeFirstResponder`, such as for the selection that a tap sets,
+        // before `textViewDidBeginEditing` sets `focused`.
+        let focus = coordinator.parent.focused
+        guard focus != view.isFirstResponder else { return }
         if focus { view.becomeFirstResponder() } else { view.resignFirstResponder() }
       }
     }
@@ -92,11 +107,16 @@ struct MessageTextView: UIViewRepresentable {
   @MainActor
   final class Coordinator: NSObject, UITextViewDelegate {
     var parent: MessageTextView
+    var updating = false
 
     init(_ parent: MessageTextView) { self.parent = parent }
 
     func textViewDidChange(_ textView: UITextView) {
       if parent.text != textView.text { parent.text = textView.text }
+    }
+
+    func textViewDidChangeSelection(_ textView: UITextView) {
+      if !updating, parent.selection != textView.selectedRange { parent.selection = textView.selectedRange }
     }
 
     func textViewDidBeginEditing(_ textView: UITextView) {
