@@ -1,7 +1,7 @@
 // Main's work after a Turn, for a core Turn: its Conversation title, its
 // session tasks, such as memory capture, and its Conversation metadata. Its
-// own consumer group of the Turn-ended messages runs it, so its wait for the
-// Turn's end event does not hold up the other steps after a Turn.
+// own consumer group of the Turn-settled messages runs it, after main's end
+// event of the Turn, so its model calls do not hold up the next Turn.
 import type { AppContext } from "@/app/context-types";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import type { QueueConsumer } from "@/queue/contract";
@@ -13,7 +13,6 @@ import {
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { runTurnEndTasks } from "@/chat/task-execution/turn-end-tasks";
 import type { EngineContext } from "@/core/engine-context";
-import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { withLogContext } from "@/chat/logging";
 import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
@@ -26,6 +25,7 @@ import type { HostEngineContext } from "./engine-context";
 import { findTurnRequester, findTurnRequesterSource } from "./requester";
 import { findRootConversationId, requesterLogContext } from "./step-telemetry";
 import { readTurnConversation } from "./turn-behavior";
+import { readTurnSettledMessages } from "./turn-settled";
 
 /**
  * The queue consumer that runs the work after each core Turn, once main's end
@@ -39,7 +39,7 @@ export function turnEndTasksConsumer(
   sendPluginTask?: SendPluginTask,
 ): QueueConsumer {
   return retryWhileRepliesPending(
-    readTurnEndedMessages(engineCtx, async ({ turnId }) => {
+    readTurnSettledMessages(engineCtx, async ({ turnId }) => {
       await runCoreTurnEndTasks(app, engineCtx, turnId, sendPluginTask);
     }),
   );
@@ -56,8 +56,8 @@ async function runCoreTurnEndTasks(
   if (!turn?.startedAt) {
     return;
   }
-  // The end event follows the Turn's replies, and a run's answer, so this
-  // tries again until another consumer writes it.
+  // The Turn-settled message follows the end event, so this retries only if
+  // the end is missing.
   if (!(await compat__hasWrittenTurnEnd(ctx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }

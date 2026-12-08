@@ -571,6 +571,11 @@ export async function createEngineFixture({
      */
     wakesRetriedByQueue: () => coreDelays?.failedPushes() ?? 0,
     /**
+     * How many core queue deliveries a consumer handed back to retry, such
+     * as a Turn-end step that ran before what it reads was written.
+     */
+    coreQueueRetries: () => coreDelays?.retries() ?? 0,
+    /**
      * The person opens an authorization link and approves, so the provider
      * sends them to the app's OAuth callback route.
      */

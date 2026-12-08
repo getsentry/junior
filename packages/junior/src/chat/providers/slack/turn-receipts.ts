@@ -1,6 +1,6 @@
 // The Slack receipts of core Turns. Slack ingress adds the processing
-// reaction to a mention before the Turn engine takes it. When the Turn ends,
-// this consumer group settles it as main's Slack runtime does: the completed
+// reaction to a mention before the Turn engine takes it. After the Turn, this
+// consumer group settles it as main's Slack runtime does: the completed
 // reaction after the replies when the model run returned, and otherwise only
 // the processing reaction's removal. While the Turn waits, it has none.
 import type { JsonObject, ToolCall } from "@earendil-works/pi-ai";
@@ -32,7 +32,6 @@ import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
 import type { StepTools, ToolResult } from "@/core/tool";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";
-import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
 import { findTurn, type ClaimedTurn, type TurnRecord } from "@/core/turn/state";
 import { compat__hasFailureNotice } from "@/delivery/compat__turn-ended";
@@ -45,6 +44,7 @@ import { getsFailureNotice } from "@/turn-steps/failure-notice";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { inputSource } from "@/turn-steps/input-source";
 import { endedWithModelRun } from "@/turn-steps/returned-run";
+import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 import { findStepRequesterSource } from "@/turn-steps/requester";
 
 type ReceiptApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
@@ -57,8 +57,8 @@ type SlackReceipt = {
 };
 
 /**
- * The queue consumer of the Turn-ended messages for Slack receipts. Once the
- * Turn's replies are sent, it clears the Turn's status and settles the
+ * The queue consumer of the Turn-settled messages for Slack receipts. Once
+ * the Turn's replies are sent, it clears the Turn's status and settles the
  * processing reaction of each input that has one. A redelivery does both
  * again, which Slack takes as a no-op, and leaves a later Turn's status.
  */
@@ -67,7 +67,7 @@ export function slackReceiptTurnEndedConsumer(
   engineCtx: EngineContext,
 ): QueueConsumer {
   return retryWhileRepliesPending(
-    readTurnEndedMessages(engineCtx, async ({ conversationId, turnId }) => {
+    readTurnSettledMessages(engineCtx, async ({ conversationId, turnId }) => {
       await settleTurnReceipts(app, engineCtx, turnId);
       // As main's worker, the messages that the Turn held get their reply
       // decision after its replies.

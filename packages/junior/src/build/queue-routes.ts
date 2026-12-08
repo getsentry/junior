@@ -10,6 +10,7 @@ import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import type { Env } from "@/config/fields";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { compat__wakeTopic } from "@/turn-steps/compat__wake-topic";
 import {
   JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
@@ -69,13 +70,20 @@ export function queueCallbackRoutes(
       topic: compat__wakeTopic(env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]),
     },
     { route: JUNIOR_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
-    // Their own consumer groups, which get every Turn-ended message too.
+    // The steps that read a Turn's sent replies and end event. The Turn-ended
+    // consumer sends each Turn-settled message once it writes them.
     {
       route: JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
-      topic: TURN_ENDED_TOPIC,
+      topic: TURN_SETTLED_TOPIC,
     },
-    { route: JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
-    { route: JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
+    {
+      route: JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+      topic: TURN_SETTLED_TOPIC,
+    },
+    {
+      route: JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
+      topic: TURN_SETTLED_TOPIC,
+    },
     {
       route: JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
       topic: DELIVERY_RETRY_TOPIC,
