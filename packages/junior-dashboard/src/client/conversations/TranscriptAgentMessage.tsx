@@ -169,7 +169,11 @@ function useAgentMessageConversation(
     message.conversationId ??
     (message.delivery === "refused" ? message.to : undefined);
   return {
-    location: agentMessagePeer(conversation, id)?.location,
+    // The API names a peer by `to` before the result sets the id.
+    location: agentMessagePeer(
+      conversation,
+      message.conversationId ?? message.to,
+    )?.location,
     title:
       (id ? feedThreads.get(id)?.displayTitle : undefined) ??
       agentMessageConversationTitle(conversation, message),
