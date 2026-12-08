@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { guardianAppDeps } from "../../fixtures/guardian-gate";
+import {
+  guardianAppDeps,
+  proposalGuardian,
+  type ProposalReviewer,
+} from "../../fixtures/guardian-gate";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -11,14 +15,12 @@ import {
   CODE_MODE_SCRIPT_TIMEOUT_MS,
   runCodeModeScript,
 } from "@/chat/codemode/bridge";
-import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
-import type { ToolActionReviewer } from "@/chat/guardian/proposal";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { turnBehavior } from "@/conversations/kind-behavior";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 import { planToolExposure } from "@/chat/tool-exposure";
 import { createToolPipeline } from "@/chat/tool-support/pi-tool-adapter";
@@ -61,21 +63,17 @@ function deferred<T = void>() {
  * `#public` and allows everything else.
  */
 function fakeGuardian() {
-  return vi.fn<ToolActionReviewer["review"]>(async (proposal) =>
+  return vi.fn<ProposalReviewer["review"]>(async (proposal) =>
     proposal.input["channel"] === "#public"
       ? {
           decision: "deny",
           reason: "Private data would go to a public channel.",
-          riskLevel: "high",
           rule: "data_exposure",
-          userAuthorization: "low",
         }
       : {
           decision: "allow",
           reason: "The user asked for this.",
-          riskLevel: "low",
           rule: "none",
-          userAuthorization: "high",
         },
   );
 }
@@ -95,7 +93,7 @@ function pipelineFor(
     },
     onFatal: () => undefined,
     onDecision: async () => undefined,
-    guardian: (batch) => createCurrentGuardian({ review }, batch),
+    guardian: (batch) => proposalGuardian({ review }, batch),
   });
   return createToolPipeline(testApp(), {
     actionReview,
@@ -263,6 +261,7 @@ describe("Code Mode bridge", () => {
         turnTools: ROOT_TURN_TOOLS,
         workspace: {} as never,
       },
+      { toolState: createToolState() },
     );
     const { directTools, scriptTools } = planToolExposure(registry);
     const modelOnlyTools = Object.keys(directTools).filter(
@@ -441,6 +440,7 @@ describe("Code Mode bridge", () => {
           turnTools: ROOT_TURN_TOOLS,
           workspace: {} as never,
         },
+        { toolState: createToolState() },
       );
       const { scriptTools } = planToolExposure(registry);
 
@@ -536,12 +536,10 @@ describe("Code Mode bridge", () => {
       }`,
     ],
   ])("counts a %s script as one attempt", async (_order, source) => {
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
       decision: "ask",
       reason: "The user did not name these channels.",
-      riskLevel: "medium",
       rule: "none",
-      userAuthorization: "low",
     }));
     const posts: Array<{ channel: string; text: string }> = [];
 

@@ -16,7 +16,7 @@ import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { TIMER_WATCH_INDEX, updateTimerIndex } from "@/chat/events/timer-index";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import {
   watchCreatorSchema,
   type WatchCreator,
@@ -572,7 +572,7 @@ export async function takeDueTimerWatches(
 
 /** List active subscriptions bound to one conversation. */
 export async function listWatches(
-  app: Pick<AppContext, "config" | "state">,
+  app: { state: StateAdapter },
   input: {
     conversationId: string;
     nowMs?: number;

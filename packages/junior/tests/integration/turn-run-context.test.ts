@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { useAppContext } from "../fixtures/app-context";
+import { createEngineFixture, ENGINES } from "../fixtures/engine";
+import { useLogRecords } from "../fixtures/logging";
+import { useSentryCapture } from "../fixtures/sentry";
+
+// Instrumentation: each engine gives a Turn's spans, and the work after it,
+// main's run context (TELEMETRY.md). The step spans' context of a core Turn
+// is in turn-failure-capture.test.ts.
+
+const testApp = useAppContext();
+const { spans } = useSentryCapture();
+const records = useLogRecords();
+const THREAD_TS = "1712345.000100";
+
+describe.each(ENGINES)(
+  "the run context of a Turn on %s",
+  { timeout: 60_000 },
+  (engine) => {
+    it("gives the Turn's spans and the work after it the Conversation's root and requester", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("Done.");
+
+      await fixture.mention({ text: "Say done.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const conversationId = fixture.conversationId(THREAD_TS);
+      const context = {
+        "gen_ai.conversation.id": conversationId,
+        "app.conversation.root_id": conversationId,
+        "app.turn.engine": engine,
+        "app.platform": "slack",
+        "user.id": expect.any(String),
+      };
+      const ops = [
+        "gen_ai.invoke_agent",
+        "chat.turn",
+        "chat.reply",
+        "plugin.task",
+      ];
+      const runSpans = spans.filter((span) =>
+        ops.includes(String(span.attributes?.["sentry.op"])),
+      );
+      expect(
+        new Set(runSpans.map((span) => span.attributes?.["sentry.op"])),
+      ).toEqual(new Set(ops));
+      for (const span of runSpans) {
+        expect(span.attributes).toMatchObject(context);
+      }
+      // The title's model call runs after the Turn.
+      expect(spans).toContainEqual(
+        expect.objectContaining({
+          attributes: expect.objectContaining({
+            ...context,
+            "sentry.op": "gen_ai.chat",
+            "gen_ai.request.model": testApp().config.bot.fastModelId,
+          }),
+        }),
+      );
+      expect(
+        records.filter(
+          (record) => record.eventName === "conversation.visibility.defaulted",
+        ),
+      ).toEqual([]);
+    });
+  },
+);

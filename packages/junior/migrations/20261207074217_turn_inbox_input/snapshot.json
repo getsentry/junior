@@ -1,0 +1,57 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d71b2726-80fb-415a-80a8-d4819a934e77",
+  "prevIds": ["73619b97-1f73-4f7b-96ce-e11398322b69"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_turn_inbox",
+        "actor_identity_id"
+      ],
+      "writes": [
+        "s|colprop|public.junior_turn_inbox.actor_identity_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.actor_identity_id"
+      ],
+      "sqlHash": "891804b45172d5e5"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "junior_turn_inbox"],
+      "writes": [
+        "s|ck|public.junior_turn_inbox.junior_turn_inbox_delivery_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.delivery",
+        "e|col|public.junior_turn_inbox.delivery"
+      ],
+      "sqlHash": "41c03543a43ac72d"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"junior_turn_inbox\",\"actor_identity_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"junior_turn_inbox\",\"junior_turn_inbox_delivery_check\"]",
+      "set": {
+        "value": "\"delivery\" in ('interrupt', 'steer', 'defer')"
+      }
+    }
+  ]
+}

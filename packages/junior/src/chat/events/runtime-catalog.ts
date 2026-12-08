@@ -4,7 +4,7 @@ import {
   eventCatalogEntry,
   type EventCatalog,
 } from "@/chat/events/catalog";
-import { agentEvents } from "@/chat/conversations/watch-events";
+import { agentEvents } from "@/conversations/watch-events";
 import { workspaceSnapshotEvents } from "@/chat/sandbox/snapshot/events";
 import {
   SLACK_EVENT_NAMESPACE,

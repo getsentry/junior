@@ -1,7 +1,14 @@
-import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
+import { createSearchInboxItemsTool } from "@/inbox/tools/search";
+import { activateAutomationVersionOperation } from "@/automations/operations/activate-automation-version";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
+import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { updateSpaceOperation } from "@/spaces/operations/update-space";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
-import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
-import { createConversationEmbedder } from "@/chat/conversations/embedding";
+import { isEventEmbeddingsEnabled } from "@/conversations/event-embedding-config";
+import { createConversationEmbedder } from "@/conversations/embedding";
 import { listedToolExposure } from "@/chat/tool-exposure";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
@@ -27,8 +34,8 @@ import { createArchiveAgentTool } from "@/chat/tools/runtime/archive-agent";
 import { createReplyTool } from "@/chat/tools/runtime/reply";
 import { createNoReplyTool } from "@/chat/tools/runtime/no-reply";
 import { createReportBlockedTool } from "@/chat/tools/runtime/report-blocked";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
@@ -62,11 +69,13 @@ import { createSystemTimeTool } from "@/chat/tools/system-time";
 import { createSubmitFeedbackTool } from "@/chat/tools/submit-feedback";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
-import { createSetConversationSubscriptionTool } from "@/chat/tools/conversation-subscription";
+import { createJoinConversationTool } from "@/chat/tools/join-conversation";
+import { createLeaveConversationTool } from "@/chat/tools/leave-conversation";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
+import { createSetConversationSpaceRootTool } from "@/chat/tools/set-conversation-space-root";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
-import type { TurnBehavior } from "@/chat/conversations/kind-behavior";
+import type { TurnBehavior } from "@/conversations/kind-behavior";
 import type {
   AnyToolDefinition,
   ToolRegistry,
@@ -82,15 +91,10 @@ import {
   automationToolContext,
   automationToolsDisabledReason,
   type AutomationToolContext,
-} from "@/chat/automations/tool-access";
-import { createAutomationTool } from "@/chat/automations/tools/create";
-import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
-import { createActivateAutomationVersionTool } from "@/chat/automations/tools/activate-version";
-import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
-import { createListAutomationVersionsTool } from "@/chat/automations/tools/list-versions";
-import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
-import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
+} from "@/automations/tool-access";
+import { createAutomationTool } from "@/automations/tools/create";
+import { createListAutomationRunsTool } from "@/automations/tools/list-runs";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { createListWatchesTool } from "@/chat/tools/list-watches";
 import { createSearchEventTypesTool } from "@/chat/tools/search-event-types";
@@ -120,12 +124,13 @@ import { createListWorkspacesTool } from "@/chat/workspaces/tools/list";
 import { createSwitchWorkspaceTool } from "@/chat/workspaces/tools/switch";
 import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
 
-function createToolState(): ToolState {
+/** Keeps a Turn's operation results in memory, for main's single run. */
+export function createToolState(): ToolState {
   const operationResultCache = new Map<string, unknown>();
   return {
     getOperationResult: <T>(operationKey: string): T | undefined =>
       operationResultCache.get(operationKey) as T | undefined,
-    setOperationResult: (operationKey: string, result: unknown) => {
+    setOperationResult: async (operationKey: string, result: unknown) => {
       operationResultCache.set(operationKey, result);
     },
   };
@@ -141,6 +146,8 @@ export interface CreateToolsOptions {
    */
   automationSkills?: readonly SkillMetadata[];
   pluginSandbox?: PluginSandbox;
+  /** The Turn's operation results, which its tools read and add to. */
+  toolState: ToolState;
 }
 
 type ModelCost = { conversationId: string; turnId?: string };
@@ -287,17 +294,17 @@ const STATIC_TOOL_BINDERS = {
   stopWatchingResources: (run) => createStopWatchingResourcesTool(run.context),
   searchAutomations: (run) =>
     withDisabledReason(
-      createSearchAutomationsTool(run.context.app, run.automation, run.catalog),
+      createAgentOperationTool(searchAutomationsOperation, run.context),
       run.automationDisabledReason,
     ),
   deleteAutomation: (run) =>
     withDisabledReason(
-      createDeleteAutomationTool(run.context.app, run.automation, run.catalog),
+      createAgentOperationTool(deleteAutomationOperation, run.context),
       run.automationDisabledReason,
     ),
   runAutomationNow: (run) =>
     withDisabledReason(
-      createRunAutomationNowTool(run.context.app, run.automation, run.catalog),
+      createAgentOperationTool(runAutomationNowOperation, run.context),
       run.automationDisabledReason,
     ),
 
@@ -311,16 +318,12 @@ const STATIC_TOOL_BINDERS = {
     }),
   listAutomationVersions: (run) =>
     withDisabledReason(
-      createListAutomationVersionsTool(run.context.app, run.automation),
+      createAgentOperationTool(listAutomationVersionsOperation, run.context),
       run.automationDisabledReason,
     ),
   activateAutomationVersion: (run) =>
     withDisabledReason(
-      createActivateAutomationVersionTool(
-        run.context.app,
-        run.automation,
-        run.catalog,
-      ),
+      createAgentOperationTool(activateAutomationVersionOperation, run.context),
       run.automationDisabledReason,
     ),
   createWorkspace: (run) =>
@@ -343,11 +346,15 @@ const STATIC_TOOL_BINDERS = {
     isPublic(run) ? undefined : createRunOperatorSqlTool(run.context.app),
   updateUserCustomization: (run) =>
     createUpdateUserCustomizationTool(run.context),
-  setConversationSubscription: (run) =>
-    createSetConversationSubscriptionTool(run.context),
+  joinConversation: (run) => createJoinConversationTool(run.context),
+  leaveConversation: (run) => createLeaveConversationTool(run.context),
   listSpaces: (run) => createListSpacesTool(run.context),
   moveConversationToSpace: (run) =>
     createMoveConversationToSpaceTool(run.context),
+  setConversationSpaceRoot: (run) =>
+    createSetConversationSpaceRootTool(run.context),
+  updateSpace: (run) =>
+    createAgentOperationTool(updateSpaceOperation, run.context),
   // The Turn keeps the tool listed, so its tool list stays the same, but only
   // a Conversation with a Slack channel or a Space can use it.
   setConfiguration: (run) =>
@@ -509,14 +516,24 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.userCustomization
       ? undefined
       : "Only a person's Turn can change user customization.",
-  setConversationSubscription: (turnTools) =>
-    turnTools.subscriptions
+  joinConversation: (turnTools) =>
+    turnTools.joinLeave
       ? undefined
-      : "Only a person's Turn can change subscriptions.",
+      : "Only a person's Turn can join a conversation.",
+  leaveConversation: (turnTools) =>
+    turnTools.joinLeave
+      ? undefined
+      : "Only a person's Turn can leave a conversation.",
   moveConversationToSpace: (turnTools) =>
     turnTools.settings
       ? undefined
       : "Only a person's request moves a conversation to a Space.",
+  setConversationSpaceRoot: (turnTools) =>
+    turnTools.settings
+      ? undefined
+      : "Only a person's request makes or removes a Space.",
+  updateSpace: (turnTools) =>
+    turnTools.settings ? undefined : "Only a person's request changes a Space.",
   setConfiguration: (turnTools) =>
     turnTools.settings
       ? undefined
@@ -641,7 +658,8 @@ const RUN_BUILT_TOOL_BUILDERS = {
       : undefined,
   localSendFiles: (run) => {
     const attachments = attachmentStore(run);
-    if (run.slack || !attachments) return undefined;
+    // A Turn that posts nothing to its Slack Location keeps its files.
+    if (run.slack?.post || !attachments) return undefined;
     return createSendFilesTool(
       run.context.app,
       run.state,
@@ -710,20 +728,23 @@ const RUN_BUILT_TOOL_BUILDERS = {
     const manager = configuredMcpToolManager(run);
     return manager ? createCallMcpToolTool(manager) : undefined;
   },
+  // The Slack write tools that post to the Turn's own place get only its
+  // post target, which a Turn that posts nothing to its Location lacks.
   slackCanvasCreate: (run) => {
-    if (!run.slack?.destinationChannelId) return undefined;
-    return resolveChannelCapabilities(run.slack.destinationChannelId)
-      .canCreateCanvas
-      ? createSlackCanvasCreateTool(run.context.app, run.slack, run.state)
+    const post = run.slack?.post;
+    if (!post) return undefined;
+    return resolveChannelCapabilities(post.destinationChannelId).canCreateCanvas
+      ? createSlackCanvasCreateTool(run.context.app, post, run.state)
       : undefined;
   },
   sendFiles: (run) => {
-    if (!run.slack) return undefined;
-    if (!resolveChannelCapabilities(run.slack.locationChannelId).canSendFiles)
+    const post = run.slack?.post;
+    if (!post) return undefined;
+    if (!resolveChannelCapabilities(post.locationChannelId).canSendFiles)
       return undefined;
     return createSlackSendFilesTool(
       run.context.app,
-      run.slack,
+      post,
       run.state,
       (input) => readSandboxFileUpload(run.context.workspace, input),
       run.context.conversationId,
@@ -731,14 +752,13 @@ const RUN_BUILT_TOOL_BUILDERS = {
     );
   },
   addReaction: (run) => {
-    if (!run.slack) return undefined;
-    if (
-      !resolveChannelCapabilities(run.slack.locationChannelId).canAddReactions
-    )
+    const post = run.slack?.post;
+    if (!post) return undefined;
+    if (!resolveChannelCapabilities(post.locationChannelId).canAddReactions)
       return undefined;
     return withDisabledReason(
-      createSlackMessageAddReactionTool(run.context.app, run.slack, run.state),
-      run.slack.messageTs
+      createSlackMessageAddReactionTool(run.context.app, post, run.state),
+      post.messageTs
         ? undefined
         : "It needs a Slack message in this Turn to react to.",
     );
@@ -762,7 +782,7 @@ export function createTools(
   availableSkills: SkillMetadata[],
   hooks: ToolHooks = {},
   context: ToolRuntimeContext,
-  options: CreateToolsOptions = {},
+  options: CreateToolsOptions,
 ) {
   const slack = getSlackToolContext(context);
   const listedTools = context.listedTools ?? context.turnTools;
@@ -772,7 +792,7 @@ export function createTools(
     context,
     listedTools,
     options,
-    state: createToolState(),
+    state: options.toolState,
     slack,
     catalog: buildEventCatalog(context.app),
     modelCost: {
@@ -780,8 +800,8 @@ export function createTools(
       ...(context.turnId ? { turnId: context.turnId } : undefined),
     },
     canSendFilesToActiveConversation: Boolean(
-      slack
-        ? resolveChannelCapabilities(slack.locationChannelId).canSendFiles
+      slack?.post
+        ? resolveChannelCapabilities(slack.post.locationChannelId).canSendFiles
         : context.attachmentStorage,
     ),
     automation: automationToolContext(context),

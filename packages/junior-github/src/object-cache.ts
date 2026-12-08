@@ -195,6 +195,26 @@ export function githubPullRequestEntry(fields: GitHubPullRequestFields) {
 }
 
 /**
+ * Keep the merge queue flag of the cached entry on a REST read, which does
+ * not have it. A push takes a pull request out of the queue, so the flag
+ * stays only for an open pull request with the same head commit.
+ */
+export function withCachedMergeQueue(
+  fields: GitHubPullRequestFields,
+  cached: unknown,
+): GitHubPullRequestFields {
+  if (fields.state !== "open" || fields.in_merge_queue !== undefined) {
+    return fields;
+  }
+  const previous = githubPullRequestFieldsSchema.safeParse(cached).data;
+  return previous?.in_merge_queue !== undefined &&
+    previous.state === "open" &&
+    previous.head?.sha === fields.head?.sha
+    ? { ...fields, in_merge_queue: previous.in_merge_queue }
+    : fields;
+}
+
+/**
  * The cache key of one issue or pull request, such as
  * `pulls:getsentry/junior#12`.
  */

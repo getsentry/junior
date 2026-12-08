@@ -3,7 +3,10 @@ import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
 import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-add-reaction";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import type {
+  SlackPostTarget,
+  SlackToolContext,
+} from "@/chat/slack/tool-support/context";
 import { readSandboxFileUpload } from "@/chat/sandbox/file-uploads";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { ToolState } from "@/chat/tool-support/types";
@@ -30,7 +33,7 @@ function createToolState(): ToolState {
   return {
     getOperationResult: <T>(operationKey: string): T | undefined =>
       operationResultCache.get(operationKey) as T | undefined,
-    setOperationResult: (operationKey, result) => {
+    setOperationResult: async (operationKey, result) => {
       operationResultCache.set(operationKey, result);
     },
   };
@@ -80,7 +83,7 @@ function requireSlackMessageTs(value: string) {
 function createContext(
   _userText: string,
   overrides: ContextOverrides = {},
-): SlackToolContext {
+): SlackToolContext & SlackPostTarget {
   const locationChannelId = requireSlackChannelId(
     overrides.locationChannelId ?? "C123",
   );

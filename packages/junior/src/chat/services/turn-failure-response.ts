@@ -1,4 +1,4 @@
-import type { ConversationTurnFailureReason } from "@/chat/conversations/history";
+import type { ConversationTurnFailureReason } from "@/conversations/history";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import { formatSentryEventReference } from "@/chat/sentry-links";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";

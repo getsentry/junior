@@ -7,7 +7,7 @@ import {
 import {
   createAndEnqueueConversation,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { findTrustedUser } from "@/chat/identities/trust";
 import { logInfo } from "@/chat/logging";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";

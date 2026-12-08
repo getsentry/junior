@@ -1,6 +1,6 @@
 import { AwsClient } from "aws4fetch";
 import { rangeHeader, type AttachmentStorage } from "./storage";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import type { S3StorageConfig } from "@/config";
 
 // S3 objects that one delete removes at once.

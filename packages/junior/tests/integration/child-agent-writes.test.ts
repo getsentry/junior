@@ -11,22 +11,22 @@ import { bindMessageAgent } from "@/chat/child-agents/message";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { stopChildAgentsOf } from "@/chat/child-agents/stop";
-import { stopConversationAndChildAgents } from "@/chat/conversations/stop";
+import { stopConversationAndChildAgents } from "@/conversations/stop";
 import type { AgentRun } from "@/chat/agent/types";
-import { readAgentConfig } from "@/chat/conversations/agent-config";
+import { readAgentConfig } from "@/conversations/agent-config";
 import {
   addConversationNote,
   loadTurnConversationNotes,
-} from "@/chat/conversations/notes";
-import { stopConversationTree } from "@/chat/conversations/session-stop";
+} from "@/conversations/notes";
+import { stopConversationTree } from "@/conversations/session-stop";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
-} from "@/chat/conversations/stop-state";
+} from "@/conversations/stop-state";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
 import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
-import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
+import { ConversationTurnLifecycleService } from "@/conversations/turn-lifecycle";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import {

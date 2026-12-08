@@ -3,7 +3,7 @@ import * as z from "zod";
 import { credentialContextSchema } from "@/chat/credentials/context";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import { agentTypeSchema } from "./agent-types";
-import type { StoredConversationStatus } from "@/chat/conversations/sql/stored-status";
+import type { StoredConversationStatus } from "@/conversations/sql/stored-status";
 import { CHILD_AGENT_RESULTS } from "./results";
 
 const exactStringSchema = z

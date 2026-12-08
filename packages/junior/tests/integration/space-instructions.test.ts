@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getSpaceRoot } from "@/chat/spaces/root";
-import { createSpace, updateSpace } from "@/chat/spaces/store";
+import { getSpaceRoot } from "@/spaces/root";
+import { createSpace, updateSpace } from "@/spaces/store";
 import { createAgent } from "../fixtures/agent";
 import { webTestActor } from "../fixtures/conversation";
 import { signedInViewer } from "../fixtures/user";

@@ -9,11 +9,11 @@ import {
   versionsSchema,
 } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { openConversationProjection } from "@/chat/conversations/projection";
+import { openConversationProjection } from "@/conversations/projection";
 import { historyItemFromPiMessage } from "@/core/history/items";
-import { contextProvenance } from "@/chat/conversations/provenance";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { purgeConversationTree } from "@/chat/conversations/sql/purge";
+import { contextProvenance } from "@/conversations/provenance";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
+import { purgeConversationTree } from "@/conversations/sql/purge";
 import { createReadConversationEventTool } from "@/chat/tools/read-conversation-event";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { HistoryBaseMissingError, loadModelSession } from "@/core/history/base";
@@ -24,6 +24,8 @@ import { MEMORY_REGISTRATION_NAME } from "@/chat/memory/registration";
 import { juniorConversations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { useAppContext } from "../../../fixtures/app-context";
+import { runEventSearchHeartbeat } from "../../../fixtures/conversation-work";
+import { readUnindexedEventTypes } from "../../../fixtures/event-search";
 
 const testApp = useAppContext();
 
@@ -277,6 +279,11 @@ describe("Quick question forks", () => {
     expect(
       (await events.loadHistory(forkId)).map((event) => event.data.type),
     ).toEqual(["history_base", "user_message"]);
+    // The event search index takes in the fork's note.
+    const unindexed = () => readUnindexedEventTypes(testApp().sql.db(), forkId);
+    await expect(unindexed()).resolves.toEqual(["user_message"]);
+    await runEventSearchHeartbeat(testApp());
+    await expect(unindexed()).resolves.toEqual([]);
     const projection = await openConversationProjection(testApp(), {
       conversationId: forkId,
     });

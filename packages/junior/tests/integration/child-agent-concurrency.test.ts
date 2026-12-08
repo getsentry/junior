@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { actorAs } from "../fixtures/questions";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentRun } from "@/chat/agent/types";
 import { messageChildAgent, spawnChildAgent } from "@/chat/child-agents/create";
@@ -13,11 +14,11 @@ import { createWatchTimerTool } from "@/chat/tools/watch-timer";
 import type { User } from "@sentry/junior-plugin-api";
 import { juniorConversations } from "@/db/schema";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
+import { actOnInboxItem } from "@/inbox/actions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { context, execute } from "../fixtures/event-automations";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
@@ -725,14 +726,13 @@ describe("child agent identity and concurrency", () => {
         {
           app: testApp(),
           conversationId: child.childConversationId,
-          resolveActorIdentity: async () => undefined,
+          resolveActorIdentity: actorAs(testApp(), "alice@example.com"),
           source: { kind: "scheduled_automation" },
         },
         createSlackInboxItemToolServices(testApp(), () => harness.queue),
       ) as any;
       const added = (await tool.execute(
         tool.prepareArguments({
-          assignees: ["alice@example.com"],
           questions: [
             {
               question: "Who should own the login bug?",

@@ -10,7 +10,7 @@ import { eq } from "drizzle-orm";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
 import { createTestAppContext } from "../../fixtures/app-context";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { juniorConversations } from "@/db/schema";
 import { useDatabase } from "../../fixtures/sql";
 

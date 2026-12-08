@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { createConversationRoutes } from "@/api/conversations/routes";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   acceptedConversationMessageSchema,
   conversationPendingMessagesReportSchema,
 } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
+import { createAndEnqueueConversation } from "@/conversations/web-input";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   startLocalVercelQueueServer,
@@ -37,26 +37,21 @@ function apiFor(email: string): Hono<JuniorApiEnv> {
     await next();
   });
   app.route(
-    "/api/conversations",
-    createConversationRoutes({
-      app: testApp(),
-      attachmentStorage: createMemoryAttachmentStorage(),
-      queue: createConversationWorkQueueTestAdapter(),
+    "/",
+    createJuniorApi({
+      app: { ...testApp(), attachmentStorage: createMemoryAttachmentStorage() },
+      conversationWorkQueue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );
   return app;
 }
 
-/** Join a public root through its Subscribe route, as the dashboard does. */
+/** Join a public root, as the dashboard does. */
 async function join(email: string, conversationId: string) {
   return await apiFor(email).request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
-    {
-      body: JSON.stringify({ subscribed: true }),
-      headers: { "content-type": "application/json" },
-      method: "PATCH",
-    },
+    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+    { method: "PUT" },
   );
 }
 
@@ -91,7 +86,7 @@ describe("conversation messages API", () => {
     const pending = conversationPendingMessagesReportSchema.parse(
       await (
         await apiFor("newcomer@example.com").request(
-          `http://localhost/api/conversations/${encodeURIComponent(shared.conversationId)}/pending-messages`,
+          `http://localhost/api/conversations/${encodeURIComponent(shared.conversationId)}/queued-messages`,
         )
       ).json(),
     );
@@ -204,7 +199,7 @@ describe("conversation messages API", () => {
     const pending = conversationPendingMessagesReportSchema.parse(
       await (
         await api.request(
-          `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+          `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
         )
       ).json(),
     );

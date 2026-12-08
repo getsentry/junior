@@ -2,8 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import type { Context } from "@earendil-works/pi-ai/compat";
-import { createJuniorApi } from "@/api";
-import { setConversationArchive } from "@/api/conversations/archive";
+import { setConversationArchive } from "@/conversations/archive";
 import { cacheWarmingSavingsReportSchema } from "@/api/schema";
 import { NO_REPLY_GAP_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import {
@@ -40,6 +39,7 @@ import {
   type QueuedApp,
 } from "../../fixtures/cache-warming-idle";
 import { useAppContext } from "../../fixtures/app-context";
+import { signedInJuniorApi } from "../../fixtures/viewer-api";
 import { useInProcessQueue } from "../../fixtures/in-process-queue";
 import { createTestApp } from "../../fixtures/test-app";
 import { useDatabase } from "../../fixtures/sql";
@@ -622,9 +622,9 @@ describe("cache warming gap segments", () => {
       minutesLater(7);
       await endTurnWith(0);
 
-      const response = await createJuniorApi({ app: testApp() }).request(
-        "http://localhost/api/cache-warming/savings?days=1",
-      );
+      const response = await (
+        await signedInJuniorApi(testApp(), "reader@example.com")
+      ).request("http://localhost/api/cache-warming/savings?days=1");
       const { totals } = cacheWarmingSavingsReportSchema.parse(
         await response.json(),
       );

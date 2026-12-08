@@ -3,7 +3,7 @@ import { createRedisState } from "@chat-adapter/state-redis";
 import type { RedisStateAdapter } from "@chat-adapter/state-redis";
 import type { Lock, QueueEntry, StateAdapter } from "chat";
 import type { ChatConfig } from "@/chat/config";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import { ACTIVE_LOCK_TTL_MS } from "@/chat/state/locks";
 import {
   REDIS_STATE_KEY_PREFIX,

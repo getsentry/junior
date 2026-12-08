@@ -1,64 +1,233 @@
 /**
- * Own API operations: one definition serves a REST route and an MCP tool.
- *
- * Define an operation only when both surfaces take the same input and return
- * the same result. A tool with its own view of the data stays a hand-written
- * MCP tool.
+ * Own operations: one definition serves the REST API, an MCP tool, and an
+ * agent tool. The core fields define the work. Each distribution can
+ * override the input and output, such as a slimmer MCP result or snake_case
+ * agent keys, and adds the fields that only it needs. Hand-write a tool only
+ * when no operation does the same work.
  */
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import type { Context } from "hono";
+import type { Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type * as z from "zod";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
+import type { AnyToolDefinition } from "@/chat/tool-support/definition";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { invalidRequestMessage, jsonResponse, throwApiError } from "./http";
+import {
+  emptyResponse,
+  invalidRequestMessage,
+  jsonResponse,
+  throwApiError,
+} from "./http";
 import type { McpScope } from "./mcp/oauth/scopes";
-import type { AuthenticatedApiEnv } from "./route";
+import type { AuthenticatedApiEnv, JuniorApiEnv } from "./route";
+import { requireViewer, type Viewer } from "./viewer";
 
-/** Services that both surfaces give an operation. */
-export interface ApiOperationServices {
+/** Services that every distribution gives an operation. */
+export interface OperationServices {
   app: AppContext;
+  attachmentStorage: AttachmentStorage;
   queue: ConversationWorkQueue;
 }
 
-/** A result that both surfaces return: a JSON object. */
-type ApiOperationOutput = z.ZodType<
+/** The hints that an operation gives MCP clients about its effects. */
+export type OperationAnnotations = Required<
+  Pick<ToolAnnotations, "destructiveHint" | "idempotentHint" | "readOnlyHint">
+>;
+
+/** The hints of an operation that only reads. */
+export const readAnnotations: OperationAnnotations = {
+  destructiveHint: false,
+  idempotentHint: true,
+  readOnlyHint: true,
+};
+
+/** The hints of an operation that writes and is safe to repeat. */
+export const writeAnnotations: OperationAnnotations = {
+  destructiveHint: false,
+  idempotentHint: true,
+  readOnlyHint: false,
+};
+
+/** A result that every distribution returns: a JSON object. */
+export type OperationOutput = z.ZodType<
   Record<string, unknown>,
   Record<string, unknown>
 >;
 
 /**
- * One operation that a viewer can run. `input` holds the route params, the
- * query, and the request body as one object. Its field descriptions are the
- * MCP tool docs. `output` is an object, or a union of objects that MCP lists
- * with no output schema. `run` reports a client error with `throwApiError`.
+ * The input and output that one distribution uses instead of the core ones.
+ * `toInput` maps its input to the core input, and `toOutput` maps the core
+ * result to its output. Both get the viewer that runs the operation.
  */
-export interface ApiOperation<
-  TInput extends z.ZodObject = z.ZodObject,
-  TOutput extends ApiOperationOutput = ApiOperationOutput,
+export interface OperationOverrides<
+  TInput extends z.ZodObject,
+  TOutput extends OperationOutput,
+  TContext,
+  TViewer extends Viewer,
+  TOverrideInput extends z.ZodObject,
+  TOverrideOutput extends z.ZodObject,
 > {
-  name: string;
-  title: string;
-  description: string;
-  /** The MCP scope that unlocks the tool. */
-  scope: McpScope;
-  input: TInput;
-  output: TOutput;
-  annotations: Required<
-    Pick<ToolAnnotations, "destructiveHint" | "idempotentHint" | "readOnlyHint">
-  >;
-  run: (
-    viewer: User,
-    input: z.output<TInput>,
-    services: ApiOperationServices,
-  ) => Promise<z.input<TOutput>>;
+  input?: {
+    schema: TOverrideInput;
+    toInput(
+      input: z.output<TOverrideInput>,
+      context: TContext,
+      viewer: TViewer,
+    ): z.input<TInput> | Promise<z.input<TInput>>;
+  };
+  output?: {
+    schema: TOverrideOutput;
+    toOutput(
+      result: z.input<TOutput>,
+      context: TContext,
+      viewer: TViewer,
+    ): z.input<TOverrideOutput> | Promise<z.input<TOverrideOutput>>;
+  };
 }
 
-/** Define an operation and keep its input and output types. */
-export function defineApiOperation<
+/** How REST serves an operation as a route. */
+export interface ApiOverrides {
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /**
+   * The full route path, such as `/api/automations/:id`. Each `:name`
+   * segment fills the input field of that name. A GET route reads the other
+   * fields from the query, and other methods read them from the JSON body.
+   */
+  path: `/api/${string}`;
+  /** `201` answers a created resource, and `204` answers with no body. */
+  status?: 201 | 204;
+  /** The largest request body in bytes, for a route that takes large text. */
+  bodyLimit?: number;
+  /** Headers of a JSON response, such as a private cache policy. */
+  headers?: Record<string, string>;
+}
+
+/** How MCP serves an operation as a tool. */
+export interface McpOverrides<
   TInput extends z.ZodObject,
-  TOutput extends ApiOperationOutput,
->(operation: ApiOperation<TInput, TOutput>): ApiOperation<TInput, TOutput> {
+  TOutput extends OperationOutput,
+  TOverrideInput extends z.ZodObject,
+  TOverrideOutput extends z.ZodObject,
+> extends OperationOverrides<
+  TInput,
+  TOutput,
+  OperationServices,
+  User,
+  TOverrideInput,
+  TOverrideOutput
+> {
+  title: string;
+  /** The OAuth scope that unlocks the tool. */
+  scope: McpScope;
+}
+
+/** How the agent runs an operation as a tool in a Turn. */
+export interface AgentOverrides<
+  TInput extends z.ZodObject,
+  TOutput extends OperationOutput,
+  TViewer extends Viewer,
+  TOverrideInput extends z.ZodObject,
+  TOverrideOutput extends z.ZodObject,
+> extends OperationOverrides<
+  TInput,
+  TOutput,
+  ToolRuntimeContext,
+  TViewer,
+  TOverrideInput,
+  TOverrideOutput
+> {
+  /** Replaces the core description in the tool list. */
+  description?: string;
+  /** How a Turn lists the tool. `deferred` tools are found with searchTools. */
+  exposure: AnyToolDefinition["exposure"];
+  /** The searchTools group of a deferred tool, such as `automations`. */
+  source?: AnyToolDefinition["source"];
+  /** The viewer that the Turn acts as. Throws a repairable error when none. */
+  viewer(context: ToolRuntimeContext): Promise<TViewer>;
+  /** `review` sends each call to Guardian before it runs. */
+  approvalMode?: AnyToolDefinition["approvalMode"];
+  /** `sequential` runs the call alone in its step. */
+  executionMode?: AnyToolDefinition["executionMode"];
+  /** Describe one call for Guardian from stored records. */
+  guardian?(
+    input: z.output<TOverrideInput>,
+    context: ToolRuntimeContext,
+  ): ReturnType<NonNullable<AnyToolDefinition["guardian"]>>;
+}
+
+/**
+ * One unit of work that a viewer can run. `input` holds the route params,
+ * the query, and the request body as one object. `output` is an object, or a
+ * union of objects that MCP lists with no output schema. `run` reports a
+ * client error with `throwApiError`. REST and MCP pass a User as `TViewer`.
+ */
+export interface Operation<
+  TInput extends z.ZodObject = z.ZodObject,
+  TOutput extends OperationOutput = OperationOutput,
+  TViewer extends Viewer = User,
+  TMcpInput extends z.ZodObject = z.ZodObject,
+  TMcpOutput extends z.ZodObject = z.ZodObject,
+  TAgentInput extends z.ZodObject = z.ZodObject,
+  TAgentOutput extends z.ZodObject = z.ZodObject,
+> {
+  name: string;
+  description: string;
+  input: TInput;
+  output: TOutput;
+  annotations: OperationAnnotations;
+  run(
+    viewer: TViewer,
+    input: z.output<TInput>,
+    services: OperationServices,
+  ): Promise<z.input<TOutput>>;
+  /** Set when REST serves the operation. */
+  api?: ApiOverrides;
+  /** Set when MCP serves the operation. */
+  mcp?: McpOverrides<TInput, TOutput, TMcpInput, TMcpOutput>;
+  /** Set when the agent runs the operation. */
+  agent?: AgentOverrides<TInput, TOutput, TViewer, TAgentInput, TAgentOutput>;
+}
+
+/**
+ * An operation as REST and MCP see it. They run it as the signed-in User and
+ * ignore its agent overrides.
+ */
+export type SignedInOperation<
+  TInput extends z.ZodObject = z.ZodObject,
+  TOutput extends OperationOutput = OperationOutput,
+> = Omit<Operation<TInput, TOutput>, "agent">;
+
+/** Define an operation and keep its input, output, and override types. */
+export function defineOperation<
+  TInput extends z.ZodObject,
+  TOutput extends OperationOutput,
+  TViewer extends Viewer = User,
+  TMcpInput extends z.ZodObject = z.ZodObject,
+  TMcpOutput extends z.ZodObject = z.ZodObject,
+  TAgentInput extends z.ZodObject = z.ZodObject,
+  TAgentOutput extends z.ZodObject = z.ZodObject,
+>(
+  operation: Operation<
+    TInput,
+    TOutput,
+    TViewer,
+    TMcpInput,
+    TMcpOutput,
+    TAgentInput,
+    TAgentOutput
+  >,
+): Operation<
+  TInput,
+  TOutput,
+  TViewer,
+  TMcpInput,
+  TMcpOutput,
+  TAgentInput,
+  TAgentOutput
+> {
   return operation;
 }
 
@@ -70,18 +239,15 @@ async function readJsonBody(
   try {
     return JSON.parse(text);
   } catch (error) {
-    throwApiError(400, "Invalid request body.", error);
+    throwApiError(400, "Malformed JSON in request body", error);
   }
 }
 
-/**
- * Serve an operation as a REST handler after `requireViewer`. Route params
- * win over body fields, and body fields win over query fields.
- */
-export function apiOperationHandler<
+// Route params win over body fields, and body fields win over query fields.
+function apiOperationHandler<
   TInput extends z.ZodObject,
-  TOutput extends ApiOperationOutput,
->(operation: ApiOperation<TInput, TOutput>, services: ApiOperationServices) {
+  TOutput extends OperationOutput,
+>(operation: SignedInOperation<TInput, TOutput>, services: OperationServices) {
   return async (context: Context<AuthenticatedApiEnv>): Promise<Response> => {
     const body = await readJsonBody(context);
     // A body that is not an object fails the input schema as it is.
@@ -93,13 +259,54 @@ export function apiOperationHandler<
     if (!input.success) {
       throwApiError(
         400,
-        invalidRequestMessage("Invalid request body.", input.error),
+        invalidRequestMessage(
+          context.req.method === "GET"
+            ? "Invalid request parameters."
+            : "Invalid request body.",
+          input.error,
+        ),
         input.error,
       );
     }
-    return jsonResponse(
-      operation.output,
-      await operation.run(context.get("viewer"), input.data, services),
+    const result = await operation.run(
+      context.get("viewer"),
+      input.data,
+      services,
     );
+    const status = operation.api?.status;
+    if (status === 204) return emptyResponse();
+    return jsonResponse(operation.output, result, {
+      headers: operation.api?.headers,
+      status: status ?? 200,
+    });
   };
+}
+
+/**
+ * Serve an operation at its `api` route for the signed-in viewer. Each
+ * operation names its full path, so the API serves every operation from
+ * the one registry.
+ */
+export function serveOperation<
+  TInput extends z.ZodObject,
+  TOutput extends OperationOutput,
+>(
+  router: Hono<JuniorApiEnv>,
+  operation: SignedInOperation<TInput, TOutput>,
+  services: OperationServices,
+): void {
+  const route = operation.api;
+  if (!route) return;
+  const handler = apiOperationHandler(operation, services);
+  if (route.bodyLimit) {
+    router.on(
+      route.method,
+      route.path,
+      requireViewer,
+      bodyLimit({ maxSize: route.bodyLimit }),
+      handler,
+    );
+  } else {
+    router.on(route.method, route.path, requireViewer, handler);
+  }
 }

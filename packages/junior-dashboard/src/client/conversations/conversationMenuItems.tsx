@@ -50,7 +50,7 @@ export type ConversationMenu = {
     moveToSpace?: (() => void) | undefined;
     pin(pinned: boolean): void;
     rename(): void;
-    subscription(subscribed: boolean): void;
+    join(joined: boolean): void;
   };
   /** Unset until the Conversation loads. */
   conversation: Conversation | undefined;
@@ -65,7 +65,7 @@ export type ConversationMenu = {
         | "leaveEndsAccess"
         | "agentTree"
         | "sentryConversationUrl"
-        | "subscribed"
+        | "joined"
         | "turnActive"
       >
     | undefined;
@@ -78,7 +78,7 @@ export type ConversationMenu = {
     archive: boolean;
     delivery: boolean;
     pin: boolean;
-    subscription: boolean;
+    join: boolean;
   };
 };
 
@@ -210,26 +210,26 @@ export function useConversationMenuItems(
   const notifyItems: ConversationMenuItem[] = [];
   // Leave takes it out of your feed, and Join puts it back. A private
   // Participant always gets Leave, which ends access, so only a menu with
-  // its dialog offers it. With no subscription from the API, as for a
+  // its dialog offers it. With no `joined` from the API, as for a
   // reader who is not a Participant of a private root, there is no Join. A
   // child follows its root's.
-  const subscribed = detail?.subscribed === true;
+  const joined = detail?.joined === true;
   const leaveEndsAccess = detail?.leaveEndsAccess === true;
-  const joined = subscribed || leaveEndsAccess;
+  const showsLeave = joined || leaveEndsAccess;
   if (
     !conversation?.parentConversationId &&
     (!leaveEndsAccess || actions.leave) &&
-    (!detail || detail.subscribed !== undefined || leaveEndsAccess)
+    (!detail || detail.joined !== undefined || leaveEndsAccess)
   ) {
     notifyItems.push({
-      disabled: detail?.subscribed === undefined || pending.subscription,
-      icon: joined ? LogOut : Bell,
-      key: "subscription",
-      label: joined ? "Leave" : "Join",
+      disabled: detail?.joined === undefined || pending.join,
+      icon: showsLeave ? LogOut : Bell,
+      key: "join-leave",
+      label: showsLeave ? "Leave" : "Join",
       onClick:
         leaveEndsAccess && actions.leave
           ? actions.leave
-          : () => actions.subscription(!subscribed),
+          : () => actions.join(!joined),
       toggle: !leaveEndsAccess,
     });
   }

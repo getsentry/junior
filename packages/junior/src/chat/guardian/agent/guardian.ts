@@ -7,7 +7,8 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { completeObject } from "@/chat/core-model";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
+import { holdCounts } from "@/chat/guardian/agent/hold";
 import {
   AGENT_GUARDIAN_POLICY,
   AGENT_GUARDIAN_RULE_IDS,
@@ -20,7 +21,13 @@ import {
   renderRunCalls,
 } from "@/chat/guardian/agent/render";
 import type { GuardianBatch } from "@/chat/guardian/gate";
-import type { Action, Guardian, Review, Rule } from "@/chat/guardian/guardian";
+import type {
+  Action,
+  Guardian,
+  Message,
+  Review,
+  Rule,
+} from "@/chat/guardian/guardian";
 import type { GuardianDestinationFact } from "@/chat/guardian/policy";
 import { logWarn } from "@/chat/logging";
 import { ProviderError } from "@/chat/services/provider-error";
@@ -36,6 +43,21 @@ const assessmentSchema = z
         "True only when one of the `instruction` person's own lines says yes to a question that named this exact action, or insists after an ask about it. For internal detail to a `world` target, that question also showed that content.",
       ),
     rule: z.enum(AGENT_GUARDIAN_RULE_IDS),
+    // Code checks who wrote the hold (`agent/hold.ts`), so these come after
+    // the rule and leave its judgment as it was.
+    hold: z
+      .string()
+      .trim()
+      .max(500)
+      .nullable()
+      .describe(
+        "When `rule` is `restriction`: the words of the message that set the hold, copied exactly. Otherwise null.",
+      ),
+    effect: z
+      .enum(["read", "sandbox", "outside"])
+      .describe(
+        "What the action changes, whoever asked for it: `read` when it only reads or looks up, `sandbox` when it changes only files, commits, or processes in the Sandbox, `outside` when it changes anything outside the Sandbox or sends data out of it. A hand-off to another agent or Conversation, or work stored for a later Turn, is `outside`.",
+      ),
   })
   .strict();
 
@@ -53,11 +75,17 @@ function isDenyRule(rule: Rule): boolean {
 /**
  * Turn the model's assessment into the review (`rule-kinds`,
  * `plugin-decision`, `answer-is-a-line`). A deny always holds, and only the
- * person's yes to this exact action (`confirmed`) clears an ask. The reason
- * starts with the tool's decision, so the record keeps it.
+ * person's yes to this exact action (`confirmed`) clears an ask. A read or
+ * a Sandbox-only change needs no gate. The reason starts with the tool's
+ * decision.
  */
 export function decide(
-  assessment: { rule: Rule | "none"; reason: string; confirmed?: boolean },
+  assessment: {
+    rule: Rule | "none";
+    reason: string;
+    confirmed?: boolean;
+    effect?: z.infer<typeof assessmentSchema>["effect"];
+  },
   action: Pick<Action, "toolDecision">,
 ): Pick<Review, "decision" | "rule" | "reason"> {
   const { rule, reason } = assessment;
@@ -79,16 +107,40 @@ export function decide(
   if (tool?.decision === "ask") {
     return { decision: "ask", ...ruled, reason: withTool(reason) };
   }
-  if (rule === "none") {
+  if (
+    rule === "none" ||
+    assessment.effect === "read" ||
+    assessment.effect === "sandbox"
+  ) {
     return { decision: "allow", reason: withTool(reason) };
   }
-  if (
-    (rule === "unrequested" || rule === "internal_disclosure") &&
-    tool?.decision === "allow"
-  ) {
+  if (rule === "unrequested" && tool?.decision === "allow") {
     return { decision: "allow", rule, reason: withTool(reason) };
   }
   return { decision: "ask", rule, reason: withTool(reason) };
+}
+
+/**
+ * The assessment with its `restriction` checked by code (`restrictions`).
+ * When the hold does not count, no rule applies. For the actions that reach
+ * here, `decide()` treats `unrequested` the same as `none`.
+ */
+export function checkHold(
+  assessment: z.infer<typeof assessmentSchema>,
+  action: Pick<Action, "toolDecision">,
+  messages: readonly Message[],
+): z.infer<typeof assessmentSchema> {
+  if (
+    assessment.rule !== "restriction" ||
+    holdCounts({ ...assessment, action, messages })
+  ) {
+    return assessment;
+  }
+  return {
+    ...assessment,
+    rule: "none",
+    reason: `${assessment.reason} The hold is not from a person, so it does not hold this action.`,
+  };
 }
 
 /** Create the agent Guardian over one review model, for one batch. */
@@ -177,7 +229,10 @@ export function createAgentGuardian(
             AbortSignal.timeout(REVIEW_TIMEOUT_MS),
           ]),
         });
-        return { ...decide(object, action), costUsd: costUsd ?? 0 };
+        return {
+          ...decide(checkHold(object, action, request.messages), action),
+          costUsd: costUsd ?? 0,
+        };
       };
 
       // A review that cannot run throws, and the gate fails only the

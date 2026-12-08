@@ -6,7 +6,7 @@ import {
   getDashboardInboxItemLink,
 } from "@/chat/dashboard-link";
 import { updateTimerIndex, type TimerIndex } from "@/chat/events/timer-index";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import {
   claimInboxItemPush,
   clearInboxItemDeliveries,
@@ -14,18 +14,14 @@ import {
   recordInboxItemSlackCard,
   recordRepeatInboxItemPush,
   type InboxItemDeliverySkipReason,
-} from "@/chat/inbox-items/deliveries";
-import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
-import { cutInboxItemTitle } from "@/chat/inbox-items/tool-support";
-import {
-  getInboxItem,
-  isInboxItemOpen,
-  type InboxItem,
-} from "@/chat/inbox-items/store";
+} from "@/inbox/deliveries";
+import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
+import { cutInboxItemTitle } from "@/inbox/tool-support";
+import { getInboxItem, isInboxItemOpen, type InboxItem } from "@/inbox/store";
 import {
   inboxItemSnoozedBy,
   type SettledInboxSnooze,
-} from "@/chat/inbox-snoozes/store";
+} from "@/inbox/snoozes/store";
 import { logInfo, runBestEffort, withSpan } from "@/chat/logging";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -43,7 +39,7 @@ import {
   type PushNotificationKind,
   type WebPushConfig,
 } from "./web-push";
-import { inboxItemHeadline } from "@/chat/inbox-items/subject-heads";
+import { inboxItemHeadline } from "@/inbox/subject-heads";
 
 /**
  * How long a Slack card waits before its item pushes. A User who saw the

@@ -21,9 +21,12 @@ jobs:
     outputs:
       should_run: ${{ steps.decision.outputs.should_run }}
     steps:
+      # The path filter diffs the pull request against its base. That needs
+      # the commits and trees back to the merge base, but no file contents.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: getsentry/action-filter-paths@98a158469c63115591d1c2952d34450838ab3bc1 # v0.1.0
         id: changes
@@ -47,9 +50,9 @@ jobs:
               # guardian-tools.ts builds each case's tool from these sources.
               - 'packages/junior/src/chat/tools/**'
               - 'packages/junior/src/chat/tool-support/**'
-              - 'packages/junior/src/chat/inbox-items/tools/**'
-              - 'packages/junior/src/chat/inbox-items/tool-support.ts'
-              - 'packages/junior/src/chat/inbox-items/user-input-request.ts'
+              - 'packages/junior/src/inbox/tools/**'
+              - 'packages/junior/src/inbox/tool-support.ts'
+              - 'packages/junior/src/inbox/user-input-request.ts'
               - 'packages/junior/src/chat/sandbox/edit-file.ts'
               - 'packages/junior/src/chat/sandbox/file-uploads.ts'
               - 'packages/junior/src/chat/sandbox/file-utils.ts'
@@ -101,8 +104,6 @@ jobs:
         # One Guardian arm per job, so each arm gets its own score. Each
         # baseline comes from recent PR runs. Below it, the check is neutral.
         include:
-          - arm: current
-            min_pass_rate: "0.75"
           - arm: agent
             min_pass_rate: "0.85"
     permissions:
@@ -173,7 +174,7 @@ jobs:
         with:
           results: packages/junior-evals/guardian-results.json
           publish-check: true
-          check-name: ${{ matrix.arm == 'current' && 'guardian / score' || format('guardian / score ({0})', matrix.arm) }}
+          check-name: guardian / score (${{ matrix.arm }})
           min-pass-rate: ${{ matrix.min_pass_rate }}
           below-minimum: neutral
       - name: Write per-case Guardian results
@@ -195,4 +196,5 @@ jobs:
         if: ${{ !cancelled() && steps.results.outcome == 'success' }}
         env:
           SENTRY_EVALS_API_KEY: ${{ secrets.SENTRY_EVALS_API_KEY }}
-        run: node packages/junior-evals/scripts/report.mjs ${{ matrix.arm == 'current' && 'guardian' || format('guardian-{0}', matrix.arm) }} packages/junior-evals/guardian-results.json
+          SUITE: guardian-${{ matrix.arm }}
+        run: node packages/junior-evals/scripts/report.mjs "$SUITE" packages/junior-evals/guardian-results.json

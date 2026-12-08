@@ -1,6 +1,7 @@
 // A reply that its Destination refused for good. Delivery records it as its
-// own event, as the Turn has already ended, and sends the Turn's thread
-// main's failure notice unless the refusal says not to.
+// own event, and sends the Turn's thread main's failure notice unless the
+// refusal says not to. A Turn that still runs fails at its next step, as main
+// stops a Turn whose post failed (src/chat/agent/index.ts:1011-1028).
 import { and, eq, sql } from "drizzle-orm";
 import type * as z from "zod";
 import type { AppContext } from "@/app/context-types";
@@ -8,15 +9,18 @@ import {
   JUNIOR_NATIVE_EVENT_NAMESPACE,
   replyFailedContentSchema,
   replyFailedEvent,
-} from "@/chat/conversations/structured-events";
+} from "@/conversations/structured-events";
 import { buildTurnFailureResponse } from "@/chat/services/turn-failure-response";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { findTurnPlace } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { juniorConversationEvents } from "@/db/schema";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 type EventRow = typeof juniorConversationEvents.$inferSelect;
+
+/** The `failureReason` of a Turn that failed after a reply was refused. */
+export const REPLY_REFUSED_FAILURE_REASON = "reply_refused";
 
 /** One recorded refusal of a Turn's reply. */
 export type ReplyFailure = z.output<typeof replyFailedContentSchema>;

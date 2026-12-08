@@ -9,7 +9,7 @@ import {
   type LocalJuniorSqlFixture,
   useDatabase,
 } from "../fixtures/sql";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 
 useDatabase();
 

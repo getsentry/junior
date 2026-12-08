@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
+import { recordConversationParticipant } from "@/conversations/sql/participants";
 import {
   juniorConversations,
   juniorDestinations,
@@ -55,7 +55,7 @@ describe("the requested reviewers of a Junior pull request", () => {
     vi.unstubAllEnvs();
   });
 
-  it("removes the person who dismisses from the requested reviewers, and a GitHub refusal keeps them", async () => {
+  it("removes the person who dismisses from the item, and changes nothing on GitHub", async () => {
     ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
@@ -78,41 +78,27 @@ describe("the requested reviewers of a Junior pull request", () => {
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
       await migrateGitHubPlugin(fixture.sql);
-      const github = {
-        approved: false,
-        gone: false,
-        refuse: true,
-        reviewers: ["pat"],
-      };
+      const github = { reviewers: ["pat"] };
       const removed: unknown[] = [];
       mswServer.use(
         http.get(API, () =>
-          github.gone
-            ? HttpResponse.json({ message: "Not Found" }, { status: 404 })
-            : HttpResponse.json({
-                auto_merge: null,
-                draft: false,
-                head: { sha: "head-1" },
-                html_url: PULL_URL,
-                mergeable_state: "clean",
-                merged: false,
-                requested_reviewers: github.reviewers.map((login) => ({
-                  login,
-                })),
-                state: "open",
-                title: "fix: Check",
-                user: { id: 264270552 },
-              }),
+          HttpResponse.json({
+            auto_merge: null,
+            draft: false,
+            head: { sha: "head-1" },
+            html_url: PULL_URL,
+            mergeable_state: "clean",
+            merged: false,
+            requested_reviewers: github.reviewers.map((login) => ({
+              login,
+            })),
+            state: "open",
+            title: "fix: Check",
+            user: { id: 264270552 },
+          }),
         ),
         http.delete(`${API}/requested_reviewers`, async ({ request }) => {
-          if (github.refuse) {
-            return HttpResponse.json(
-              { message: "Resource not accessible by integration" },
-              { status: 403 },
-            );
-          }
           removed.push(await request.json());
-          github.reviewers = [];
           return HttpResponse.json({ requested_reviewers: [] });
         }),
         http.get(`${API}/commits`, () => HttpResponse.json([])),
@@ -141,17 +127,7 @@ describe("the requested reviewers of a Junior pull request", () => {
                     })),
                   },
                   reviews: {
-                    // Sam approves after Pat dismissed the review ask.
-                    nodes: github.approved
-                      ? [
-                          {
-                            author: { __typename: "User", login: "sam" },
-                            commit: { oid: "head-1" },
-                            state: "APPROVED",
-                            submittedAt: "2026-07-02T12:00:00Z",
-                          },
-                        ]
-                      : [],
+                    nodes: [],
                     pageInfo: { hasPreviousPage: false, startCursor: null },
                   },
                   state: "OPEN",
@@ -205,50 +181,23 @@ describe("the requested reviewers of a Junior pull request", () => {
             .where(eq(juniorInboxItems.id, review!.id))
         )[0]?.status;
 
-      // GitHub refuses, so the dismiss fails and the item stays open.
-      expect((await dismiss()).status).toBe(409);
-      expect(await status()).toBe("open");
-
-      github.refuse = false;
       expect((await dismiss()).status).toBe(200);
-      expect(removed).toEqual([{ reviewers: ["pat"] }]);
+      // Pat stays a requested reviewer on GitHub.
+      expect(removed).toEqual([]);
       // Pat was the only person on it, so the item closes.
       expect(await status()).toBe("dismissed");
 
-      // Pat dismissed only the review that GitHub asked of them. They still
-      // own the pull request, so the merge ask comes to them once it is
-      // approved, on a new item.
-      github.approved = true;
+      // GitHub still asks Pat to review. A later sync gives Pat no new ask,
+      // so the item does not come back.
       await sendGitHubWebhook(app, "pull_request_review", {
         action: "submitted",
         pull_request: { number: 1592, user: { login: BOT } },
-        review: { state: "approved", user: { login: "sam" } },
+        review: { state: "commented", user: { login: "sam" } },
       });
       const inbox = await api.request(
         "http://localhost/api/inbox-items?for=viewer",
       );
-      const { items } = (await inbox.json()) as {
-        items: Array<{ id: string; subject: { id: string } }>;
-      };
-      expect(items).toEqual([
-        expect.objectContaining({
-          subject: expect.objectContaining({ id: PULL_ID }),
-        }),
-      ]);
-      expect(items[0]!.id).not.toBe(review!.id);
-
-      // Once the pull request is gone from GitHub, nobody is left to
-      // remove, so a dismiss still takes Pat off the item.
-      github.gone = true;
-      const dismissGone = await api.request(
-        `http://localhost/api/inbox-items/${items[0]!.id}/actions`,
-        {
-          body: JSON.stringify({ action: "dismiss" }),
-          headers: { "content-type": "application/json" },
-          method: "POST",
-        },
-      );
-      expect(dismissGone.status).toBe(200);
+      expect(((await inbox.json()) as { items: unknown[] }).items).toEqual([]);
     } finally {
       await fixture.close();
     }
@@ -306,9 +255,6 @@ describe("the requested reviewers of a Junior pull request", () => {
         ),
         http.delete(`${API}/requested_reviewers`, async ({ request }) => {
           removed.push(await request.json());
-          github.reviewers = github.reviewers.filter(
-            (login) => login !== "out",
-          );
           return HttpResponse.json({ requested_reviewers: [] });
         }),
         http.get(`${API}/commits`, () => HttpResponse.json([])),
@@ -330,17 +276,8 @@ describe("the requested reviewers of a Junior pull request", () => {
                 p0: {
                   pullRequest: cardNode({
                     reviewDecision: null,
-                    // More reviewers than the card keeps, so Out is not
-                    // among the five that it lists.
                     reviewRequests: {
-                      nodes: [
-                        "r1",
-                        "r2",
-                        "r3",
-                        "r4",
-                        "r5",
-                        ...github.reviewers,
-                      ].map((login) => ({
+                      nodes: github.reviewers.map((login) => ({
                         requestedReviewer: { __typename: "User", login },
                       })),
                     },
@@ -454,8 +391,6 @@ describe("the requested reviewers of a Junior pull request", () => {
         canAct: true,
         conversationIds: [],
         subject: {
-          // Dismiss says that it also removes Out from the reviewers.
-          dismissNote: "Also removes you from the reviewers on GitHub.",
           kind: "github:pull_request",
           url: PULL_URL,
         },
@@ -472,9 +407,11 @@ describe("the requested reviewers of a Junior pull request", () => {
         },
       );
       expect(dismissed.status).toBe(200);
-      expect(removed).toEqual([{ reviewers: ["out"] }]);
+      expect(removed).toEqual([]);
       expect(await reviewItem()).toMatchObject({ status: "dismissed" });
-      // A later webhook's next-action read keeps the App on the card.
+      // Someone removes Out on GitHub. The webhook's next-action read keeps
+      // the App on the card.
+      github.reviewers = ["nolink"];
       await sendGitHubWebhook(app, "pull_request", {
         action: "review_request_removed",
         pull_request: pullRequest(body, false, "2026-07-01T12:03:00.000Z"),

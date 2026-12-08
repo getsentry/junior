@@ -237,7 +237,7 @@ function namesPredefinedLayout(
 
 const replySchema = z.object({ replies: z.array(z.unknown()).default([]) });
 
-/** Count request kinds for the current Guardian, such as `insertText ×2`. */
+/** Count request kinds for Guardian, such as `insertText ×2`. */
 function describeRequests(requests: Array<Record<string, unknown>>): string {
   const counts = new Map<string, number>();
   for (const request of requests) {

@@ -1,0 +1,13 @@
+# Main's telemetry names that only main's readers need: its conversation work
+# events, its provider error attributes, and the engine attribute that tells
+# the two engines apart. Core reports neutral facts, and the host's
+# turn-steps or compat__*.ts files give them these names.
+id: no-core-main-telemetry-names
+language: TypeScript
+severity: error
+message: Core must not write main's telemetry names. Report the fact through a host hook, such as ModelSpans, ReportStep or EngineLogger, and name it in turn-steps.
+files:
+  - packages/junior/src/core/**/*.ts
+rule:
+  kind: string_fragment
+  regex: ^(conversation\.work\.|app\.ai\.provider_error\.|app\.turn\.engine$)

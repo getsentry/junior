@@ -1,19 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import {
-  canReadInboxItem,
-  type InboxItemReader,
-} from "@/chat/inbox-items/access";
+import { canReadInboxItem, type InboxItemReader } from "@/inbox/access";
 import {
   getInboxItem,
   insertInboxItem,
   searchInboxItems,
   type InboxItemVisibility,
-} from "@/chat/inbox-items/store";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+} from "@/inbox/store";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { juniorAutomations, juniorIdentities } from "@/db/schema";
 import { useAppContext } from "../fixtures/app-context";
-import { automationDestinationId } from "@/chat/automations/destination-id";
+import { automationDestinationId } from "@/automations/destination-id";
 
 const testApp = useAppContext();
 

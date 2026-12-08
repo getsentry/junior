@@ -65,7 +65,7 @@ public struct ConversationScreen: View {
     }
     .onChange(of: app.savedTitleVersion) { model.state = model.state?.applying(app.savedTitle) }
     .renameAlert($renaming) { _, title in
-      Task { await model.write("renameConversation", ["title": .string(title)], as: RenameResult.self, app: app) }
+      Task { await model.write("updateConversation", ["title": .string(title)], as: RenameResult.self, app: app) }
     }
   }
 
@@ -109,11 +109,9 @@ public struct ConversationScreen: View {
           }
         }
         Button("Rename", systemImage: "pencil") { renaming = conversation }
-        Button("Unfollow", systemImage: "bell.slash") {
+        Button("Leave", systemImage: "rectangle.portrait.and.arrow.right") {
           Task {
-            if await model.write(
-              "setConversationSubscription", ["subscribed": false], as: SubscriptionResult.self, app: app)
-            {
+            if await model.write("leaveConversation", [:], as: LeaveResult.self, app: app) {
               window.path.removeLast()
             }
           }
@@ -123,11 +121,11 @@ public struct ConversationScreen: View {
           Task {
             // `lastSeenAt` is the exact value the viewer saw; newer activity wins.
             await model.write(
-              "archiveConversation",
-              [
-                "archived": .bool(!archived), "lastSeenAt": .string(conversation.lastSeenAt.raw),
-                "applyToChildren": true,
-              ], as: ArchiveResult.self, app: app)
+              "archiveConversations",
+              ArchiveResult.arguments(
+                conversationId: model.conversationId, archived: !archived,
+                lastSeenAt: conversation.lastSeenAt),
+              as: ArchiveResult.self, app: app, withConversationId: false)
           }
         }
       }

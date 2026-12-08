@@ -8,7 +8,7 @@ import {
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import {
   appendInboundMessage,
   getConversation,
@@ -23,7 +23,7 @@ import {
   SLACK_DESTINATION,
 } from "../../../fixtures/conversation-work";
 import { slackApiOutbox } from "../../../fixtures/slack-api-outbox";
-import { cancelConversationPendingMessagesForViewer } from "@/api/conversations/cancel-pending-messages";
+import { cancelConversationPendingMessagesForViewer } from "@/conversations/cancel-pending-messages";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -107,7 +107,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
       {
         body: JSON.stringify({}),
         headers: { "content-type": "application/json" },
@@ -125,7 +125,7 @@ describe("conversation cancel pending messages API", () => {
     );
 
     const pending = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
     );
     expect(pending.status).toBe(200);
     const report = conversationPendingMessagesReportSchema.parse(
@@ -177,7 +177,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
       {
         body: JSON.stringify({
           inboundMessageIds: [created.messageId, later.messageId],
@@ -230,7 +230,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
       {
         body: JSON.stringify({}),
         headers: { "content-type": "application/json" },
@@ -290,7 +290,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
       {
         body: JSON.stringify({}),
         headers: { "content-type": "application/json" },
@@ -326,7 +326,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      "http://localhost/api/conversations/missing/pending-messages",
+      "http://localhost/api/conversations/missing/queued-messages",
       {
         body: JSON.stringify({}),
         headers: { "content-type": "application/json" },

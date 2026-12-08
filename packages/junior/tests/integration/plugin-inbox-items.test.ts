@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import {
   defineJuniorPlugin,
   type PluginRegistration,
@@ -9,15 +9,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
-import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
-import {
-  getOpenInboxItemBySubject,
-  getInboxItem,
-} from "@/chat/inbox-items/store";
+import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
+import { getOpenInboxItemBySubject, getInboxItem } from "@/inbox/store";
 import {
   countInboxItemsNeedingUserBySubject,
   listWaitingConversations,
-} from "@/chat/inbox-items/waiting";
+} from "@/inbox/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { measureSql } from "../fixtures/sql-budget";

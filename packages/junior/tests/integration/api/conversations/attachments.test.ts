@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
-import { createConversationRoutes } from "@/api/conversations/routes";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
@@ -38,11 +38,10 @@ function apiWithViewer(
     });
   }
   app.route(
-    "/api/conversations",
-    createConversationRoutes({
-      app: testApp(),
-      attachmentStorage: storage,
-      queue: createConversationWorkQueueTestAdapter(),
+    "/",
+    createJuniorApi({
+      app: { ...testApp(), attachmentStorage: storage },
+      conversationWorkQueue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );
@@ -278,7 +277,7 @@ describe("conversation attachment API", () => {
     const rejectedWrite = await apiWithViewer(
       "outsider@example.com",
       storage,
-    ).request("/api/conversations/attachment-uploads", {
+    ).request("/api/attachment-uploads", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -328,7 +327,7 @@ describe("conversation attachment API", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(value),
     });
-    const uploadPath = "/api/conversations/attachment-uploads";
+    const uploadPath = "/api/attachment-uploads";
     expect(
       (
         await apiWithViewer(undefined, storage).request(

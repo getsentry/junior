@@ -694,4 +694,41 @@ describe("GitHub call context", () => {
   it("says nothing about another pull request", async () => {
     await expect(contextOf(false)).resolves.toEqual([]);
   });
+
+  it("names this work's open pull requests for a brief, with no GitHub read", async () => {
+    const fetch = vi.fn();
+    const context = await githubGuardianContext(
+      {
+        tool: "messageAgent",
+        input: { to: "unit-tests", text: "Rebase getsentry/junior#691." },
+      },
+      {
+        ...guardianContext(),
+        egress: { fetch },
+        codeChanges: {
+          list: async () => [
+            {
+              closedAt: undefined,
+              conversationIds: ["conversation-2"],
+              mergedAt: undefined,
+              number: 691,
+              providerId: "getsentry/junior#691",
+              repository: {
+                name: "getsentry/junior",
+                providerId: "getsentry/junior",
+              },
+              state: "open",
+            },
+          ],
+        },
+        workspaceRepos: async () => [
+          { provider: "github", repo: "getsentry/junior" },
+        ],
+      },
+    );
+    expect(context).toEqual([
+      "The agent's open pull request getsentry/junior#691 is in this work.",
+    ]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });

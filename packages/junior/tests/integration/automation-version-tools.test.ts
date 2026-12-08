@@ -1,33 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { activateAutomationVersionOperation } from "@/automations/operations/activate-automation-version";
+import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import {
   readViewerAutomationEdit,
   updateViewerAutomation,
-} from "@/chat/automations/edit";
-import type { AutomationToolContext } from "@/chat/automations/tool-access";
-import { createActivateAutomationVersionTool } from "@/chat/automations/tools/activate-version";
-import { createListAutomationVersionsTool } from "@/chat/automations/tools/list-versions";
-import type { EventCatalog } from "@/chat/events/catalog";
+} from "@/automations/edit";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import { createAgentOperationTool } from "@/chat/tools/operation";
+import { context } from "../fixtures/event-automations";
 import { seedMcpAutomation } from "../fixtures/mcp-tools";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const NO_EVENTS: EventCatalog = {};
 const AUTOMATION_ID = "sched_version_digest";
-
-/** The tool context of a Slack Turn that one person started in `C123`. */
-function slackTurn(userId: string): AutomationToolContext {
-  return {
-    actor: { platform: "slack", teamId: "T123", userId },
-    conversationId: `slack:C123:${AUTOMATION_ID}`,
-    destination: { platform: "slack", teamId: "T123", channelId: "C123" },
-    titleModelId: "test-model",
-    users: { resolveActor: async () => undefined },
-    visibility: "public",
-  };
-}
 
 async function execute<T>(tool: { execute?: Function }, input: unknown) {
   if (!tool.execute) throw new Error("tool execute function missing");
@@ -61,10 +48,12 @@ describe("Automation version tools", () => {
       title: "Daily digest",
     });
     // Anyone in the channel manages a public Automation.
-    const reader = slackTurn("U456");
     const list = () =>
       execute<ListedVersions>(
-        createListAutomationVersionsTool(testApp(), reader),
+        createAgentOperationTool(
+          listAutomationVersionsOperation,
+          context(testApp(), "U456", "C123", "public", undefined, "T123"),
+        ),
         { automation_id: AUTOMATION_ID },
       );
 
@@ -73,7 +62,11 @@ describe("Automation version tools", () => {
       (version) => version.title === "Weekly digest",
     );
     const restored = await execute<{ automation: { title: string | null } }>(
-      createActivateAutomationVersionTool(testApp(), reader, NO_EVENTS),
+      createAgentOperationTool(activateAutomationVersionOperation, {
+        ...context(testApp(), "U456", "C123", "public", undefined, "T123"),
+        // The seeded run Conversation holds the Automation's card.
+        conversationId: `slack:C123:${AUTOMATION_ID}`,
+      }),
       { automation_id: AUTOMATION_ID, version: original?.version },
     );
     const after = await list();
@@ -104,10 +97,9 @@ describe("Automation version tools", () => {
 
     await expect(
       execute(
-        createActivateAutomationVersionTool(
-          testApp(),
-          slackTurn("U123"),
-          NO_EVENTS,
+        createAgentOperationTool(
+          activateAutomationVersionOperation,
+          context(testApp(), "U123", "C123", "public", undefined, "T123"),
         ),
         { automation_id: AUTOMATION_ID, version: 99 },
       ),

@@ -1,7 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import type { Platform } from "@sentry/junior-plugin-api";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
-import { readPersonality, readSystemPromptFiles } from "@/chat/prompt";
+import {
+  readPersonality,
+  readSystemPromptFiles,
+  type SystemPromptFiles,
+} from "@/chat/prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import {
   buildModeSections,
@@ -13,7 +17,7 @@ import {
  * and Prompt mode. A `juniorNitro()` build reads it from the table that the
  * build made. With no build, such as in `nitro dev`, the CLI and tests, it
  * builds the sections of that platform and mode from the registered plugins
- * and the files in `app.paths.home`.
+ * and `files`, which default to the files in `app.paths.home`.
  */
 export async function buildDeploymentSystemPrompt(
   app: Pick<
@@ -30,6 +34,7 @@ export async function buildDeploymentSystemPrompt(
   platform: Platform,
   mode: PromptMode,
   botName: string,
+  files?: SystemPromptFiles,
 ): Promise<string> {
   const built = app.builtSystemPrompts;
   const sections = built
@@ -42,7 +47,7 @@ export async function buildDeploymentSystemPrompt(
           getRegistrations(app),
           platform,
         ),
-        files: readSystemPromptFiles(app.paths.home),
+        files: files ?? readSystemPromptFiles(app.paths.home),
       });
   return sections.map((section) => section.text).join("\n\n");
 }

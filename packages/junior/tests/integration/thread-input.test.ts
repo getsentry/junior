@@ -7,7 +7,7 @@ import { type AgentRun } from "@/chat/agent/types";
 import {
   createAndEnqueueConversation,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";

@@ -9,13 +9,13 @@ import {
   getDispatchTurnId,
 } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
+} from "@/automations/schedules/tasks";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
@@ -28,7 +28,7 @@ import {
 import {
   hydrateConversationMessages,
   persistConversationMessages,
-} from "@/chat/conversations/messages";
+} from "@/conversations/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import {
   getPersistedThreadState,

@@ -12,21 +12,23 @@
  * MCP tools, the `codemode` declarations and the `searchTools` sources are
  * also built by each run, outside `createTools`.
  */
+import { activateAutomationVersionOperation } from "@/automations/operations/activate-automation-version";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
+import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { updateSpaceOperation } from "@/spaces/operations/update-space";
+import { agentOperationToolDefinition } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context-types";
-import { searchInboxItemsToolDefinition } from "@/chat/inbox-items/tools/search";
+import { searchInboxItemsToolDefinition } from "@/inbox/tools/search";
 import type { Platform } from "@sentry/junior-plugin-api";
 import type { ZodTypeAny } from "zod";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
-import { deleteAutomationToolDefinition } from "@/chat/automations/tools/delete";
-import { activateAutomationVersionToolDefinition } from "@/chat/automations/tools/activate-version";
-import { listAutomationRunsToolDefinition } from "@/chat/automations/tools/list-runs";
-import { listAutomationVersionsToolDefinition } from "@/chat/automations/tools/list-versions";
-import { runAutomationNowToolDefinition } from "@/chat/automations/tools/run-now";
-import { searchAutomationsToolDefinition } from "@/chat/automations/tools/search";
+import { listAutomationRunsToolDefinition } from "@/automations/tools/list-runs";
 import {
   promptModeTurnTools,
   type TurnBehavior,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { hasEventCatalogEntries } from "@/chat/events/catalog";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
@@ -50,17 +52,19 @@ import {
   type StaticZodToolDefinition,
   zodTool,
 } from "@/chat/tool-support/zod-tool";
-import { setConversationSubscriptionToolDefinition } from "@/chat/tools/conversation-subscription";
+import { joinConversationToolDefinition } from "@/chat/tools/join-conversation";
+import { leaveConversationToolDefinition } from "@/chat/tools/leave-conversation";
 import { listSpacesToolDefinition } from "@/chat/tools/list-spaces";
 import { moveConversationToSpaceToolDefinition } from "@/chat/tools/move-conversation-to-space";
+import { setConversationSpaceRootToolDefinition } from "@/chat/tools/set-conversation-space-root";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
 import { listedToolExposure } from "@/chat/tool-exposure";
 import { listWatchesToolDefinition } from "@/chat/tools/list-watches";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { readConversationEventToolDefinition } from "@/chat/tools/read-conversation-event";
-import { updateInboxItemToolDefinition } from "@/chat/inbox-items/tools/update";
-import { askUserQuestionToolDefinition } from "@/chat/inbox-items/tools/ask-user-question";
+import { updateInboxItemToolDefinition } from "@/inbox/tools/update";
+import { askUserQuestionToolDefinition } from "@/inbox/tools/ask-user-question";
 import { archiveAgentToolDefinition } from "@/chat/tools/runtime/archive-agent";
 import { messageAgentToolDefinition } from "@/chat/tools/runtime/message-agent";
 import { noReplyToolDefinition } from "@/chat/tools/runtime/no-reply";
@@ -183,13 +187,23 @@ const CORE_TOOLS = {
   listWatches: always(listWatchesToolDefinition),
   stopWatchingResources: always(stopWatchingResourcesToolDefinition),
   createAutomation: RUN_BUILT,
-  searchAutomations: always(searchAutomationsToolDefinition),
+  searchAutomations: always(
+    agentOperationToolDefinition(searchAutomationsOperation),
+  ),
   updateAutomation: RUN_BUILT,
-  deleteAutomation: always(deleteAutomationToolDefinition),
-  runAutomationNow: always(runAutomationNowToolDefinition),
+  deleteAutomation: always(
+    agentOperationToolDefinition(deleteAutomationOperation),
+  ),
+  runAutomationNow: always(
+    agentOperationToolDefinition(runAutomationNowOperation),
+  ),
   listAutomationRuns: always(listAutomationRunsToolDefinition),
-  listAutomationVersions: always(listAutomationVersionsToolDefinition),
-  activateAutomationVersion: always(activateAutomationVersionToolDefinition),
+  listAutomationVersions: always(
+    agentOperationToolDefinition(listAutomationVersionsOperation),
+  ),
+  activateAutomationVersion: always(
+    agentOperationToolDefinition(activateAutomationVersionOperation),
+  ),
   createWorkspace: workspaceWriteTool(createWorkspaceToolDefinition),
   updateWorkspace: workspaceWriteTool(updateWorkspaceToolDefinition),
   deleteWorkspace: workspaceWriteTool(() => deleteWorkspaceToolDefinition),
@@ -205,14 +219,26 @@ const CORE_TOOLS = {
       listedTools.userCustomization,
     definition: () => updateUserCustomizationToolDefinition,
   },
-  setConversationSubscription: {
-    when: ({ listedTools }) => listedTools.subscriptions,
-    definition: () => setConversationSubscriptionToolDefinition,
+  joinConversation: {
+    when: ({ listedTools }) => listedTools.joinLeave,
+    definition: () => joinConversationToolDefinition,
+  },
+  leaveConversation: {
+    when: ({ listedTools }) => listedTools.joinLeave,
+    definition: () => leaveConversationToolDefinition,
   },
   listSpaces: always(listSpacesToolDefinition),
   moveConversationToSpace: {
     when: ({ listedTools }) => listedTools.settings,
     definition: () => moveConversationToSpaceToolDefinition,
+  },
+  setConversationSpaceRoot: {
+    when: ({ listedTools }) => listedTools.settings,
+    definition: () => setConversationSpaceRootToolDefinition,
+  },
+  updateSpace: {
+    when: ({ listedTools }) => listedTools.settings,
+    definition: () => agentOperationToolDefinition(updateSpaceOperation),
   },
   setConfiguration: {
     when: ({ listedTools }) => listedTools.settings,

@@ -32,6 +32,7 @@ import {
   githubObjectCacheKey,
   githubPullRequestEntry,
   githubPullRequestFieldsSchema,
+  withCachedMergeQueue,
   type GitHubIssueFields,
   type GitHubPullRequestFields,
 } from "./object-cache.js";
@@ -242,7 +243,10 @@ async function readFields<T>(
   ctx: ObjectLinkContext,
   link: GitHubObjectLink,
   schema: z.ZodType<T>,
-  entry: (value: T) => { staleIfError: true; ttlMs: number; value: T },
+  entry: (
+    value: T,
+    cached: unknown,
+  ) => { staleIfError: true; ttlMs: number; value: T },
 ): Promise<T | null> {
   const collection = link.kind === "issue" ? "issues" : "pulls";
   const key = githubObjectCacheKey(
@@ -266,7 +270,12 @@ async function readFields<T>(
         `GitHub ${link.kind} lookup failed with HTTP ${response.status}`,
       );
     }
-    return entry(schema.parse(response.body));
+    // Only a pulls entry keeps a field that the REST read does not have.
+    const cached =
+      collection === "pulls"
+        ? await ctx.cache.get(key, { stale: true })
+        : undefined;
+    return entry(schema.parse(response.body), cached);
   };
   // The page read ran out of time for this card, or reads only the cache,
   // so it shows its stale entry, or no card yet, and does not wait for one
@@ -296,7 +305,8 @@ async function readObject(
       ctx,
       link,
       githubPullRequestFieldsSchema,
-      githubPullRequestEntry,
+      (fields, cached) =>
+        githubPullRequestEntry(withCachedMergeQueue(fields, cached)),
     );
     return (
       pull &&

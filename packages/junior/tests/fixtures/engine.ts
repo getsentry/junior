@@ -3,13 +3,14 @@
 // and reads only what people see: Slack posts and the Conversation's events.
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
+import * as z from "zod";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
-import { onTestFinished, vi, type TestOptions } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
 import {
@@ -18,48 +19,55 @@ import {
   type JuniorApiVariables,
 } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { attachmentUploadSchema } from "@/api/schema/conversation-attachment-upload";
-import { acceptedConversationMessageSchema } from "@/api/schema/conversation-create";
-import { spaceSchema } from "@/api/schema/space";
+import { attachmentUploadSchema } from "@/conversations/schema/attachment-upload";
+import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
+import { spaceSchema } from "@/spaces/schema/space";
 import type { RuntimeLimits } from "@/chat/config";
-import { readConversationMetadata } from "@/chat/conversations/metadata/store";
+import { readConversationMetadata } from "@/conversations/metadata/store";
 import {
   createTimerWatch,
   createWatch,
   type CreateWatchInput,
 } from "@/chat/events/store";
-import { upsertIdentity } from "@/chat/identities/sql";
-import type { AutomationTask } from "@/chat/automations/task";
 import { resolveAppPaths } from "@/chat/discovery";
 import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
-import {
-  readScheduledAutomation,
-  saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
 import {
   juniorConversationEvents,
   juniorConversations,
   juniorTurnInbox,
 } from "@/db/schema";
-import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
 import { watchCoreQueueDelays } from "./core-queue-delays";
+import { readUnindexedEventTypes } from "./event-search";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
+import { engineAutomations } from "./engine-automations";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
+import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
-import { testSkillPaths, type TestSkill } from "./skill-dirs";
+import { createEngineHolds } from "./engine-holds";
+import { createLostWorkers, type FixtureWorker } from "./engine-lost-workers";
+import { createSlackButtons } from "./engine-slack-buttons";
+import { createSlackHistory } from "./engine-slack-history";
+import { testAppPaths, writeTestSkill, type TestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
+import { linkSlackUser } from "./slack-user";
+import {
+  callMcpTool,
+  connectMcpClient,
+  createCookieSignInDashboardApp,
+} from "./mcp-http";
 import { createSlackTsLabels } from "./slack-ts-labels";
-import { authTestOk, conversationsRepliesPage } from "./slack/factories/api";
+import { resetAssistantTitleProjectionForTests } from "@/chat/slack/assistant-thread/title";
+import { authTestOk } from "./slack/factories/api";
 import {
   TEST_BOT_USER_ID,
   TEST_CHANNEL_ID,
@@ -67,6 +75,11 @@ import {
   TEST_USER_ID,
 } from "./slack/factories/ids";
 import { createSlackWebhookTestClient } from "./slack/webhook-client";
+
+// The CloudEvent body of a push from core's local queue server.
+const pushSchema = z.object({
+  data: z.object({ consumerGroup: z.string(), messageId: z.string() }),
+});
 
 export type Engine = "main" | "core";
 
@@ -84,22 +97,6 @@ export const OTHER_WEB_VIEWER_EMAIL = "bob@example.com";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
 
-/**
- * Test options for a test of a known core gap: the core run must fail. When
- * core closes the gap, that run fails, so the marker must go.
- */
-export function coreGap(engine: Engine): TestOptions {
-  return { fails: engine === "core" };
-}
-
-/**
- * Test options for a test that main fails at times through a known race that
- * cutover removes: main's run is skipped, and core's run stays required.
- */
-export function mainRace(engine: Engine): TestOptions {
-  return { skip: engine === "main" };
-}
-
 /** One stored Conversation event, as the dashboard transcript reads it. */
 export interface ConversationEvent {
   type: string;
@@ -111,26 +108,45 @@ export interface ConversationEvent {
  * `skills` and `limits`. The app and its queues close when the test ends.
  */
 export async function createEngineFixture({
+  allowedBotUserIds,
   allowedDomains,
   dashboardUrl,
   engine,
   experimental,
+  flippable,
   limits,
+  memory = { disableRecall: true, disableExtraction: true },
   plugins,
+  referenceFiles,
   skills,
 }: {
+  /** Other Slack apps' bot users whose messages get a Turn. */
+  allowedBotUserIds?: string[];
   /** Only Slack authors with a verified email on these domains get a Turn. */
   allowedDomains?: string[];
   /**
-   * Where the dashboard is served, so Junior builds dashboard links. The
-   * dashboard app itself is an empty stub. Not with `plugins`.
+   * Where the dashboard is served, so Junior builds dashboard links. Its
+   * only routes are the authenticated ones, such as MCP consent, with the
+   * cookie sign-in of `mcp-http.ts`. Not with `plugins`.
    */
   dashboardUrl?: string;
   engine: Engine;
   /** Experimental features to turn on, such as `passive-routing`. */
   experimental?: Partial<Record<ExperimentalFeature, boolean>>;
+  /**
+   * Runs core's queue on main too, so `flipEngine` can switch the engine
+   * that new inputs go to while the other engine's work runs on.
+   */
+  flippable?: true;
   limits?: RuntimeLimits;
+  /**
+   * Memory settings. Recall and extraction are off by default, because they
+   * call the model on their own.
+   */
+  memory?: { disableRecall: boolean; disableExtraction: boolean };
   plugins?: PluginRegistration[];
+  /** Reference documents in the app's home, by file name. */
+  referenceFiles?: Record<string, string>;
   /** Skills that the app's skill directory holds, besides the built-in ones. */
   skills?: TestSkill[];
 }) {
@@ -138,21 +154,27 @@ export async function createEngineFixture({
   // The last test's teardown lets its held Turns finish after the Slack mock
   // reset, so their posts would count here.
   resetSlackApiMockState();
+  // A process titles each assistant thread once, and every case starts at
+  // one clock time, so a fixture starts as a new process: no titles set.
+  resetAssistantTitleProjectionForTests();
   mswServer.use(
     http.post("https://slack.com/api/auth.test", () =>
       HttpResponse.json(authTestOk({ userId: TEST_BOT_USER_ID })),
     ),
   );
   // A worker dies at a `lostWorker` model request: its delivery ends with
-  // `done`, as a killed process's message, and its run never comes back.
-  const workers = new AsyncLocalStorage<{ lose(): void }>();
+  // `done`, as a killed process's message, and its run never comes back,
+  // unless it only stalled: then its run goes on when `returns` resolves.
+  const workers = new AsyncLocalStorage<FixtureWorker>();
   const deadRuns: Promise<unknown>[] = [];
+  const lostWorkers = createLostWorkers(workers);
   const runAsWorker = <T>(done: T, run: () => Promise<T>) =>
     new Promise<T>((resolve, reject) => {
       const running: Promise<T> = workers.run(
         {
-          lose: () => {
-            deadRuns.push(running);
+          lose: (returns) => {
+            if (returns) void returns.then(() => track(running));
+            else deadRuns.push(running);
             resolve(done);
           },
         },
@@ -161,10 +183,10 @@ export async function createEngineFixture({
       running.then(resolve, reject);
     });
   const model = await installGateway({
-    loseWorker: () => {
+    loseWorker: (returns) => {
       const worker = workers.getStore();
       if (!worker) throw new Error("The lost request ran in no worker");
-      worker.lose();
+      worker.lose(returns);
     },
   });
   const workQueue = createInProcessWorkQueue();
@@ -178,16 +200,27 @@ export async function createEngineFixture({
     void tracked.finally(() => background.delete(tracked));
   };
   let appWorkQueue: ConversationWorkQueue | undefined;
-  // Sandboxes are temp directories on this host, on both engines.
-  const sandbox = createLocalSandboxProvider();
+  // Sandboxes are temp directories on this host, on both engines. Their
+  // credentialed requests go through the app's sandbox egress.
+  let egressApp: Parameters<typeof executeSandboxEgressRequest>[0] | undefined;
+  const sandbox = createLocalSandboxProvider({
+    egress: async (request) => {
+      if (!egressApp) throw new Error("The app is not deployed yet");
+      return await executeSandboxEgressRequest(egressApp, request);
+    },
+  });
+  const paths =
+    skills || referenceFiles
+      ? await testAppPaths({ skills, referenceFiles })
+      : undefined;
   const deployed = await createApp({
     allowedDomains,
-    paths: skills && (await testSkillPaths(skills)),
+    paths,
     ...(dashboardUrl
       ? {
           build: {
             botName: "junior",
-            createDashboardApp: () => new Hono(),
+            createDashboardApp: createCookieSignInDashboardApp,
             pluginRuntimeRegistrations: [],
             systemPrompts: await buildSystemPrompts(
               [],
@@ -199,17 +232,16 @@ export async function createEngineFixture({
         }
       : undefined),
     turnEngine: engine,
+    slack: { allowedBotUserIds },
     experimental,
     // Core's Turn queue is a local queue server on this port.
     queue: {
       apiUrl:
-        engine === "core"
+        engine === "core" || flippable
           ? `http://127.0.0.1:${await freeLocalPort()}`
           : undefined,
     },
-    // Recall and extraction call the model on their own; no parity test
-    // covers them yet.
-    memory: { disableRecall: true, disableExtraction: true },
+    memory,
     limits,
     sandbox: { provider: sandbox },
     plugins: plugins && defineJuniorPlugins(plugins),
@@ -232,15 +264,27 @@ export async function createEngineFixture({
     }),
     waitUntil: (task) => track(typeof task === "function" ? task() : task),
   });
+  egressApp = deployed.context;
   // While set, core's queue holds its pushes, as main's queue holds its
   // deliveries, so inputs that arrive meanwhile wait together.
   let corePushGate: Promise<void> | undefined;
+  const holds = createEngineHolds({ core: engine === "core" });
   const turnQueue = await startCoreTurnQueue(deployed.context, {
+    run: engine === "core" || flippable === true,
     // A dead worker's push gets no retry: the sweep finds its Turn.
+    // A push whose handler threw holds its message until the lease ends,
+    // and the real queue then redelivers it, so the drain brings it back.
     fetch: (request) =>
       runAsWorker(new Response(null, { status: 200 }), async () => {
         await corePushGate;
-        return await deployed.app.request(request);
+        return await holds.push(request, async () => {
+          const pushed = pushSchema.parse(await request.clone().json());
+          const response = await deployed.app.request(request);
+          if (response.status >= 500) {
+            await coreDelays?.pushFailed(pushed.data);
+          }
+          return response;
+        });
       }),
     track,
   });
@@ -264,6 +308,7 @@ export async function createEngineFixture({
     // A dead worker's run ends before the queue server closes, so the queue
     // SDK's lease extension of its core push stops with it.
     model.failLostRequests();
+    lostWorkers.failWaits();
     for (const run of deadRuns.splice(0)) track(run);
     workQueue.close();
     await settle();
@@ -278,49 +323,23 @@ export async function createEngineFixture({
     signingSecret: process.env["SLACK_SIGNING_SECRET"] ?? "",
   });
   let eventSequence = 0;
+  let externallyShared = false;
   const slackTsLabels = createSlackTsLabels();
   const slackTs = slackTsLabels.ts;
 
-  // Slack answers a thread's history with the messages people sent in it.
-  const sentMessages: Array<Record<string, unknown>> = [];
-  mswServer.use(
-    http.post(
-      "https://slack.com/api/conversations.replies",
-      async ({ request }) => {
-        const params = new URLSearchParams(await request.text());
-        const threadTs = params.get("ts") ?? undefined;
-        return HttpResponse.json(
-          conversationsRepliesPage({
-            messages: sentMessages.filter(
-              (message) =>
-                message["channel"] === params.get("channel") &&
-                message["thread_ts"] === threadTs,
-            ),
-            threadTs,
-          }),
-        );
-      },
-    ),
-  );
+  const slackHistory = createSlackHistory();
+  const slackButtons = createSlackButtons({
+    request: (request) => deployed.app.request(request),
+    slack,
+    slackTeamId: SLACK_TEAM_ID,
+    slackTs,
+  });
 
   const postSlackEvent = async (
     event: Record<string, unknown>,
     delivery: { eventId?: string; retryNum?: number } = {},
   ): Promise<string> => {
-    const { channel, text, ts } = event;
-    const sentBefore = sentMessages.some(
-      (message) => message["ts"] === ts && message["channel"] === channel,
-    );
-    if (typeof text === "string" && typeof ts === "string" && !sentBefore) {
-      sentMessages.push({
-        type: "message",
-        channel,
-        user: event["user"],
-        text,
-        ts,
-        thread_ts: event["thread_ts"] ?? ts,
-      });
-    }
+    slackHistory.record(event);
     eventSequence += 1;
     const eventId = delivery.eventId ?? `EvPARITY${eventSequence}`;
     const signed = slack.event({
@@ -330,6 +349,7 @@ export async function createEngineFixture({
       type: "event_callback",
       event_id: eventId,
       event_time: Math.floor(Date.now() / 1000),
+      ...(externallyShared ? { is_ext_shared_channel: true } : undefined),
       event,
     });
     const headers = new Headers(signed.headers);
@@ -532,6 +552,24 @@ export async function createEngineFixture({
     advanceTime,
     /** The heartbeat route runs, as its cron calls it. */
     heartbeat,
+    /** The worker that runs the caller, such as a plugin hook, dies here. */
+    loseWorker: lostWorkers.loseWorker,
+    /**
+     * The deploy flips `JUNIOR_TURN_ENGINE`: new inputs go to the other
+     * engine, and work that the old one has runs on, as queue sends stay on
+     * the deployment that sent them. Needs `flippable` on main.
+     */
+    flipEngine: () => {
+      if (!turnQueue) throw new Error("flipEngine needs `flippable`");
+      const config = deployed.context.config;
+      config.turnEngine = config.turnEngine === "core" ? "main" : "core";
+    },
+    /**
+     * How many core wakes threw, so the real queue delivers them again only
+     * after their visibility timeout. A main delivery that throws fails
+     * `drain()` instead.
+     */
+    wakesRetriedByQueue: () => coreDelays?.failedPushes() ?? 0,
     /**
      * The person opens an authorization link and approves, so the provider
      * sends them to the app's OAuth callback route.
@@ -552,6 +590,15 @@ export async function createEngineFixture({
     /** Any other request reaches the app, such as a webhook. */
     request: async (path: string, init?: RequestInit) =>
       await deployed.app.request(path, init),
+    /**
+     * The person with `email` connects an MCP client over OAuth, with every
+     * scope. Calls each tool as them. Needs `dashboardUrl` at the MCP origin.
+     */
+    mcpClient: async (email: string) => {
+      const token = await connectMcpClient(deployed.app, email);
+      return (name: string, args: Record<string, unknown> = {}) =>
+        callMcpTool(deployed.app, token, name, args);
+    },
     /**
      * An Admin connects `provider`'s service account in the dashboard: the
      * provider approves the sign-in with `code`, and its callback returns.
@@ -580,9 +627,18 @@ export async function createEngineFixture({
     disconnectServiceAccount: async (provider: string) => {
       await adminRequest(serviceAccountPath(provider), { method: "DELETE" });
     },
-    /** The queue refuses the next wake that the app sends. */
+    /** The app's home, where a deploy changes `SOUL.md` and `WORLD.md`. */
+    home: paths?.home,
+    /** A deploy adds `skill`, so the next instance discovers it. */
+    deploySkill: async (skill: TestSkill) => {
+      const root = paths?.skillRoots[0];
+      if (!root) throw new Error("deploySkill needs `skills`");
+      await writeTestSkill(root, skill);
+      delete deployed.context.skillDiscovery.entry;
+    },
+    /** The configured engine's queue refuses the next wake the app sends. */
     failNextWake: () => {
-      if (!turnQueue) {
+      if (!turnQueue || deployed.context.config.turnEngine === "main") {
         workQueue.rejectNextSend();
         return;
       }
@@ -621,8 +677,15 @@ export async function createEngineFixture({
       });
       return { eventId, event: { ...message, type: "app_mention" } };
     },
-    /** A person sends Junior a direct message, with no mention. */
-    directMessage: async (args: { text: string; ts: string }) =>
+    /**
+     * A person sends Junior a direct message, with no mention. With
+     * `threadTs`, it is a reply in that DM thread, as in an assistant thread.
+     */
+    directMessage: async (args: {
+      text: string;
+      ts: string;
+      threadTs?: string;
+    }) =>
       await postSlackEvent({
         ...slackMessage(args),
         channel: TEST_DM_CHANNEL_ID,
@@ -652,7 +715,7 @@ export async function createEngineFixture({
         const upload = attachmentUploadSchema.parse(
           await (
             await postJson(
-              "/api/conversations/attachment-uploads",
+              "/api/attachment-uploads",
               {
                 bytes: bytes.byteLength,
                 contentType: file.contentType,
@@ -707,12 +770,8 @@ export async function createEngineFixture({
     /** The web viewer joins a public root Conversation, as Join does. */
     webJoin: async (conversationId: string, viewerEmail?: string) => {
       await webRequest(
-        `/api/conversations/${encodeURIComponent(conversationId)}/subscription`,
-        {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ subscribed: true }),
-        },
+        `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+        { method: "PUT" },
         viewerEmail,
       );
     },
@@ -731,60 +790,29 @@ export async function createEngineFixture({
       user?: string;
       /** The `action_token` that Slack gives this interaction. */
       actionToken?: string;
+      /** The Slack files of the message, as Slack sends them. */
+      files?: Array<Record<string, unknown>>;
     }) =>
       await postSlackEvent({
         ...slackMessage(args),
         ...(args.actionToken ? { action_token: args.actionToken } : undefined),
+        ...(args.files ? { files: args.files } : undefined),
         type: "message",
         channel_type: "channel",
       }),
-    /** A person presses a button of Junior's latest card in a thread. */
-    pressSlackButton: async (args: { actionId: string; threadTs: string }) => {
-      const value = slackApiOutbox
-        .messages()
-        .filter((call) => call.params["thread_ts"] === slackTs(args.threadTs))
-        .flatMap((call) => {
-          const blocks = call.params["blocks"];
-          const parsed = (
-            typeof blocks === "string" ? JSON.parse(blocks) : (blocks ?? [])
-          ) as Array<{
-            elements?: Array<{ action_id?: string; value?: string }>;
-          }>;
-          return parsed.flatMap((block) => block.elements ?? []);
-        })
-        .filter((element) => element.action_id === args.actionId)
-        .at(-1)?.value;
-      if (!value) throw new Error(`No card in the thread has ${args.actionId}`);
-      const response = await deployed.app.request(
-        slack.form(
-          new URLSearchParams({
-            payload: JSON.stringify({
-              type: "block_actions",
-              team: { id: SLACK_TEAM_ID },
-              trigger_id: "trigger-parity",
-              user: { id: TEST_USER_ID, team_id: SLACK_TEAM_ID },
-              channel: { id: TEST_CHANNEL_ID },
-              message: {
-                ts: slackTs("card"),
-                thread_ts: slackTs(args.threadTs),
-              },
-              actions: [
-                {
-                  action_id: args.actionId,
-                  action_ts: slackTs("press"),
-                  type: "button",
-                  value,
-                },
-              ],
-            }),
-          }),
-        ),
-      );
-      if (response.status !== 200) {
-        throw new Error(`Slack webhook returned ${response.status}`);
-      }
+    /** Another app posts `text` in the channel, with no event to Junior. */
+    appMessage: (args: { text: string; ts: string }) =>
+      slackHistory.appMessage({ text: args.text, ts: slackTs(args.ts) }),
+    ...slackButtons,
+    /** The Slack test user signs in to the dashboard as the web viewer. */
+    linkSlackUser: async () => {
+      await linkSlackUser(deployed.context, WEB_VIEWER_EMAIL, TEST_USER_ID);
     },
     /** A person presses Slack's native stop button in a thread. */
+    /** The test channel is now shared with another organization. */
+    shareChannelExternally: () => {
+      externallyShared = true;
+    },
     stopButton: async (args: { eventTs: string; threadTs: string }) =>
       await postSlackEvent({
         type: "agent_session_stopped",
@@ -827,70 +855,11 @@ export async function createEngineFixture({
       });
       await heartbeat();
     },
-    /**
-     * The person's one-off Scheduled automation, which posts to the
-     * fixture's channel, comes due on the heartbeat route. A string is an
-     * instruction task. Returns its id.
-     */
-    scheduledRunDue: async (task: string | AutomationTask): Promise<string> => {
-      const app = deployed.context;
-      const creator = await upsertIdentity(app, app.sql, {
-        kind: "user",
-        provider: "slack",
-        providerTenantId: SLACK_TEAM_ID,
-        providerSubjectId: TEST_USER_ID,
-      });
-      const destination = {
-        platform: "slack",
-        teamId: SLACK_TEAM_ID,
-        channelId: TEST_CHANNEL_ID,
-      } as const;
-      const dueAtMs = Date.now() - 1000;
-      const id = `sched_parity_${randomUUID()}`;
-      await saveScheduledAutomation(app, app.sql.db(), {
-        id,
-        conversationAccess: { audience: "channel", visibility: "public" },
-        createdAtMs: dueAtMs,
-        createdBy: { slackUserId: TEST_USER_ID },
-        creatorIdentityId: creator.id,
-        credentialMode: "system",
-        destination,
-        outcomes: [{ action: "send_message", destination }],
-        nextRunAtMs: dueAtMs,
-        schedule: { description: "Once", kind: "one_off", timezone: "UTC" },
-        status: "active",
-        task:
-          typeof task === "string"
-            ? { kind: "instruction", instruction: task }
-            : task,
-        updatedAtMs: dueAtMs,
-      });
-      await heartbeat();
-      return id;
-    },
-    /** An Automation's status, as its dashboard page shows it. */
-    automationStatus: async (id: string) =>
-      (await readScheduledAutomation(deployed.context.sql.db(), id))?.status,
-    /** An Automation's runs, as its dashboard page lists them. */
-    automationRuns: async (automationId: string) =>
-      await deployed.context.sql
-        .db()
-        .select({
-          status: juniorAutomationRuns.status,
-          resultMessageTs: juniorAutomationRuns.resultMessageTs,
-          errorMessage: juniorAutomationRuns.errorMessage,
-        })
-        .from(juniorAutomationRuns)
-        .where(eq(juniorAutomationRuns.automationId, automationId)),
-    /** The Conversation of each of an Automation's runs. */
-    automationRunConversations: async (automationId: string) =>
-      (
-        await deployed.context.sql
-          .db()
-          .select({ conversationId: juniorAutomationRuns.conversationId })
-          .from(juniorAutomationRuns)
-          .where(eq(juniorAutomationRuns.automationId, automationId))
-      ).flatMap((row) => (row.conversationId ? [row.conversationId] : [])),
+    ...engineAutomations({
+      app: deployed.context,
+      heartbeat,
+      slackTeamId: SLACK_TEAM_ID,
+    }),
     /**
      * Send inputs that wait together: no Turn starts until `send` finishes,
      * as when they reach a busy worker at once.
@@ -910,16 +879,41 @@ export async function createEngineFixture({
       }
     },
     /**
+     * Runs `send`, then waits for the work that it starts, while work that
+     * was running before, such as a Turn at a held model request, goes on.
+     */
+    settleNewWork: async (send: () => Promise<unknown>) => {
+      const before = new Set([...workQueue.started(), ...background]);
+      await send();
+      for (;;) {
+        // Let work that a finished delivery started reach a queue. A wake
+        // that waits for its delay is not work yet.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const started = [...workQueue.started(), ...background].filter(
+          (work) => !before.has(work),
+        );
+        if (started.length === 0) break;
+        await Promise.allSettled(started);
+      }
+    },
+    /** Core's Turn wakes wait while `send` runs and the passive route runs. */
+    wakesWait: holds.wakes,
+    /** Junior's Slack posts wait while `send` runs and the route runs. */
+    postsWait: holds.posts,
+    /**
      * Read or delete a path of the latest Sandbox, and count the Sandboxes
-     * made.
+     * made and the sessions stopped.
      */
     sandbox: {
       readFile: sandbox.readFile,
       removePath: sandbox.removePath,
       created: sandbox.created,
+      stopped: sandbox.stopped,
     },
     /** The app's real state store, for a test that makes one call fail. */
     state: deployed.context.state,
+    /** The app's real attachment storage, for a test that fails a write. */
+    attachmentStorage: deployed.context.attachmentStorage,
     /** Text of each message that Junior posted in a thread, oldest first. */
     slackPosts: (threadTs: string) =>
       slackApiOutbox
@@ -972,6 +966,7 @@ export async function createEngineFixture({
           actorIdentityId: juniorTurnInbox.actorIdentityId,
           groupKey: juniorTurnInbox.groupKey,
           payload: juniorTurnInbox.payload,
+          turnId: juniorTurnInbox.turnId,
         })
         .from(juniorTurnInbox)
         .where(eq(juniorTurnInbox.conversationId, conversationId))
@@ -992,5 +987,8 @@ export async function createEngineFixture({
         .from(juniorConversationEvents)
         .where(eq(juniorConversationEvents.conversationId, conversationId))
         .orderBy(asc(juniorConversationEvents.seq)),
+    /** Types of a Conversation's searchable events that have no lexemes. */
+    unindexedEvents: (conversationId: string) =>
+      readUnindexedEventTypes(deployed.context.sql.db(), conversationId),
   };
 }

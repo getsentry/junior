@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { TranscriptEntry } from "@/chat/conversations/transcript-entries";
+import type { TranscriptEntry } from "@/conversations/transcript-entries";
 import type { completeText, ConversationModelCost } from "@/chat/core-model";
 
 /** Bound the request so a long unread range keeps a fixed cost. */

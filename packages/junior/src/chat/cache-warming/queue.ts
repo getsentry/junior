@@ -3,12 +3,12 @@ import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
-import { type QueueMessageMetadata } from "@/chat/queue/provider";
+import { type QueueMessageMetadata } from "@/core/queue-provider";
 import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   signQueueMessage,
   verifyQueueMessage,
-} from "@/chat/queue/sign";
+} from "@/core/queue-sign";
 import { CACHE_WARMUP_QUEUE_TOPIC } from "@/chat/queue/topics";
 
 const cacheWarmupMessageSchema = z.discriminatedUnion("kind", [

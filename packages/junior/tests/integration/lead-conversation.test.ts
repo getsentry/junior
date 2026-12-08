@@ -1,20 +1,20 @@
 import { createWebSource, type User } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
-import { canReadConversation } from "@/api/conversations/access";
-import { readConversationFeed } from "@/api/conversations/list";
+import { canReadConversation } from "@/conversations/access";
+import { readConversationFeed } from "@/conversations/list";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import type { AgentRun } from "@/chat/agent/types";
 import {
   createAndEnqueueConversation,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
-import { stopConversation } from "@/chat/conversations/stop";
-import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
-import { getSpaceRoot } from "@/chat/spaces/root";
-import { readConversationTreeStates } from "@/api/conversations/tree-state";
-import { setConversationSpace } from "@/chat/spaces/conversations";
-import { createSpace, readSpace, updateSpace } from "@/chat/spaces/store";
+} from "@/conversations/web-input";
+import { stopConversation } from "@/conversations/stop";
+import { ConversationTurnLifecycleService } from "@/conversations/turn-lifecycle";
+import { getSpaceRoot } from "@/spaces/root";
+import { readConversationTreeStates } from "@/conversations/tree-state";
+import { setConversationSpace } from "@/spaces/conversations";
+import { createSpace, readSpace, updateSpace } from "@/spaces/store";
 import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";

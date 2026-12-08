@@ -27,6 +27,10 @@ function delivery() {
   });
 }
 
+// The Turn of each reply; it has no inputs, so its replies have no
+// attribution.
+const TURN_ID = "turn-1";
+
 describe("deployment Delivery", () => {
   beforeEach(() => {
     resetSlackApiMockState();
@@ -41,6 +45,7 @@ describe("deployment Delivery", () => {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       text: "Three.",
+      turnId: TURN_ID,
     });
 
     const posts = getCapturedSlackApiCalls("chat.postMessage");
@@ -65,6 +70,7 @@ describe("deployment Delivery", () => {
         conversationId: CONVERSATION_ID,
         destination: SLACK_DESTINATION,
         text: "Three.",
+        turnId: TURN_ID,
       }),
     ).rejects.toBeInstanceOf(DeliveryRetryableError);
   });
@@ -76,6 +82,7 @@ describe("deployment Delivery", () => {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       text: "Three.",
+      turnId: TURN_ID,
     });
 
     await expect(send).rejects.toThrow(/channel_not_found/);
@@ -88,6 +95,7 @@ describe("deployment Delivery", () => {
         conversationId: "local:1",
         destination: { platform: "local", conversationId: "local:1" },
         text: "Three.",
+        turnId: TURN_ID,
       }),
     ).rejects.toThrow("No sender for local Destinations");
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);

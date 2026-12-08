@@ -6,8 +6,9 @@ summary: Install the GitHub plugin, configure the App, then use repository workf
 prerequisites:
   - /extend/
 related:
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
   - /concepts/watches/
+  - /concepts/code-changes/
   - /reference/config-and-env/
   - /reference/runtime-commands/
 ---
@@ -219,7 +220,7 @@ export const plugins = defineJuniorPlugins([
 - **Required:** No
 - **Environment override:** None
 
-`pullRequestDescriptionChecks` checks the description before `github_createPullRequest` or `github_updatePullRequest` writes it. The decision model answers a few yes/no questions about it. The tool rejects a description that has check results, a test plan or test coverage notes, a work log, or talk about the request, or that does not say why the change is needed. Before and after measurements of the change's effect, such as CI timings for a CI speedup, are allowed. The agent gets the fixes and sends the description again.
+`pullRequestDescriptionChecks` checks the description before `github_createPullRequest` or `github_updatePullRequest` writes it. The decision model answers a few yes/no questions about it. The tool rejects a description that has check results, a test plan or test coverage notes, a work log, or talk about the request, or that does not say why the change is needed. Before and after measurements of the change's effect, such as CI timings for a CI speedup, are allowed. When the change is tests, such as a new test suite, the description can say what the tests catch and why they are needed. The agent gets the fixes and sends the description again.
 
 </details>
 

@@ -266,13 +266,11 @@ test.describe("new UI", () => {
 
     const joined = page.waitForResponse(
       (response) =>
-        response.request().method() === "PATCH" &&
-        response.url().endsWith("/subscription"),
+        response.request().method() === "PUT" &&
+        response.url().endsWith("/participants/me"),
     );
     await join.click();
-    expect((await joined).request().postDataJSON()).toEqual({
-      subscribed: true,
-    });
+    expect((await joined).ok()).toBe(true);
     await expect(composer).toBeVisible();
     await expect(join).toHaveCount(0);
   });
@@ -406,9 +404,8 @@ test.describe("new UI", () => {
     // Archive is for everyone, so it asks first.
     const archive = page.waitForResponse(
       (response) =>
-        response.request().method() === "PATCH" &&
-        response.url() ===
-          `${dashboard.baseURL}/api/conversations/${encodeURIComponent(childId)}/archive`,
+        response.request().method() === "POST" &&
+        response.url() === `${dashboard.baseURL}/api/conversations/archive`,
     );
     await page.getByRole("menuitem", { name: "Archive" }).click();
     await page
@@ -420,6 +417,7 @@ test.describe("new UI", () => {
     expect(archived.request().postDataJSON()).toMatchObject({
       applyToChildren: true,
       archived: true,
+      conversations: [{ conversationId: childId }],
     });
     // An archived child stays listed, with nothing left to change and no
     // status.

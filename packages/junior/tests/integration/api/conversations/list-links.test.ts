@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { conversationFeedSchema } from "@/api/schema";
-import { purgeConversation } from "@/chat/conversations/retention";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { purgeConversation } from "@/conversations/retention";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { patchConfig } from "../../../fixtures/config";
 import { useAppContext } from "../../../fixtures/app-context";

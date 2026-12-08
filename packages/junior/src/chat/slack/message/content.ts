@@ -137,3 +137,16 @@ export function parseContent(
     topLevelText,
   };
 }
+
+/**
+ * Slack text as main's history stores it. The SDK text turns `<@U123>` into
+ * `@U123` or `@name`, which the dashboard cannot render as a mention.
+ */
+export function slackDisplayText(raw: unknown, sdkText: string): string {
+  return parseContent({
+    attachments: [],
+    formatted: { type: "root", children: [] },
+    raw,
+    text: sdkText,
+  }).text;
+}

@@ -7,7 +7,7 @@ import {
   findToolNameHint,
   renderToolNameHint,
 } from "@/chat/tool-support/tool-name-suggestions";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { isToolResultMessage } from "@/chat/pi/transcript";
 
 /** Where each tool name of a Turn can be called from. */

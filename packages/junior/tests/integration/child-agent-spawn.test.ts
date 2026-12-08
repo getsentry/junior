@@ -9,7 +9,7 @@ import {
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
-import { openConversationProjection } from "@/chat/conversations/projection";
+import { openConversationProjection } from "@/conversations/projection";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import {
   appendAndEnqueueInboundMessage,
@@ -23,10 +23,10 @@ import {
   createEventSource,
   type SavedObjectAnnotation,
 } from "@sentry/junior-plugin-api";
-import { readConversationFeedFromSql } from "@/api/conversations/list";
-import { saveObjectAnnotations } from "@/chat/conversations/annotation-results";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
-import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
+import { readConversationFeedFromSql } from "@/conversations/list";
+import { saveObjectAnnotations } from "@/conversations/annotation-results";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
+import { ConversationTurnLifecycleService } from "@/conversations/turn-lifecycle";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversations } from "@/db/schema";
 import {

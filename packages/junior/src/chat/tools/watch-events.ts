@@ -12,12 +12,12 @@ import {
   requireValidEventTrigger,
   type EventCatalog,
 } from "@/chat/events/catalog";
-import { canReadConversation } from "@/api/conversations/access";
-import { watcherStartedConversation } from "@/chat/conversations/kind-behavior";
+import { canReadConversation } from "@/conversations/access";
+import { watcherStartedConversation } from "@/conversations/kind-behavior";
 import {
   AGENT_RESOURCE_TYPE,
   starterWatchId,
-} from "@/chat/conversations/watch-events";
+} from "@/conversations/watch-events";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { createWatch } from "@/chat/events/store";
 import {

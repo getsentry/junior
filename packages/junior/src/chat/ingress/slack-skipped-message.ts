@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { Message } from "chat";
-import { appendConversationMessages } from "@/chat/conversations/messages";
+import { appendConversationMessages } from "@/conversations/messages";
 import { recordSkippedConversationMessage } from "@/chat/runtime/conversation-message";
 import { parseContent } from "@/chat/slack/message/content";
 import { coerceThreadConversationState } from "@/chat/state/conversation";

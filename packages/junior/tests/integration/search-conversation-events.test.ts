@@ -1,5 +1,5 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { turnBehavior } from "@/conversations/kind-behavior";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   createWebSource,
@@ -8,18 +8,13 @@ import {
 import {
   recordWebConversationActivity,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
-import { embedConversationEvents } from "@/chat/conversations/event-embedding";
-import {
-  backfillEventSearchIndex,
-  runEventSearchBackfill,
-} from "@/chat/conversations/event-search-backfill";
-import { storeConversationEventLexemes } from "@/chat/conversations/event-lexemes";
+} from "@/conversations/web-input";
+import { embedConversationEvents } from "@/conversations/event-embedding";
+import { storeConversationEventLexemes } from "@/conversations/event-lexemes";
 import { createSearchConversationEventsTool } from "@/chat/tools/search-conversation-events";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
   juniorConversationEventEmbeddings,
-  juniorConversationEventLexemes,
   juniorConversationEvents,
 } from "@/db/schema";
 import { useAppContext } from "../fixtures/app-context";
@@ -133,10 +128,6 @@ const embedder: PluginEmbedder = {
 };
 
 describe("searchConversationEvents", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it("queries bounded stored events and omits replacement history", async () => {
     await recordSlackConversation({
       channelId: "C123",
@@ -193,13 +184,11 @@ describe("searchConversationEvents", () => {
       has_older: true,
       has_newer: false,
       events: [
-        { seq: 1, data: { type: "message", text: "second" } },
+        { seq: 1, type: "message", role: "assistant", text: "second" },
         {
           seq: 2,
-          data: {
-            type: "compaction",
-            replacement_history_count: 1,
-          },
+          type: "compaction",
+          data: { replacement_history_count: 1 },
         },
       ],
     });
@@ -215,13 +204,11 @@ describe("searchConversationEvents", () => {
     ).resolves.toMatchObject({
       conversation_id: CURRENT_CONVERSATION_ID,
       events: [
-        { seq: 1, data: { type: "message", text: "second" } },
+        { seq: 1, type: "message", role: "assistant", text: "second" },
         {
           seq: 2,
-          data: {
-            type: "compaction",
-            replacement_history_count: 1,
-          },
+          type: "compaction",
+          data: { replacement_history_count: 1 },
         },
       ],
     });
@@ -234,13 +221,11 @@ describe("searchConversationEvents", () => {
     ).resolves.toMatchObject({
       conversation_id: CURRENT_CONVERSATION_ID,
       events: [
-        { seq: 1, data: { type: "message", text: "second" } },
+        { seq: 1, type: "message", role: "assistant", text: "second" },
         {
           seq: 2,
-          data: {
-            type: "compaction",
-            replacement_history_count: 1,
-          },
+          type: "compaction",
+          data: { replacement_history_count: 1 },
         },
       ],
     });
@@ -295,18 +280,118 @@ describe("searchConversationEvents", () => {
       types: ["tool_result"],
     });
 
+    // Cut text says how much is left and gives the call that reads it.
     expect(oversized.events).toEqual([
-      expect.objectContaining({
-        data: expect.objectContaining({
-          type: "tool_result",
-          toolCallId: "tool-1",
-          toolName: "oversized",
-          payload_omitted: true,
-          payload_json_bytes: expect.any(Number),
-        }),
-      }),
+      {
+        seq: 3,
+        created_at: expect.any(String),
+        type: "tool_result",
+        tool_call_id: "tool-1",
+        tool_name: "oversized",
+        text: `${"x".repeat(2_000)}…[+18,000 chars: readConversationEvent({"seq":3,"offset":2000})]`,
+      },
     ]);
-    expect(oversized.events[0]!.data).not.toHaveProperty("json_preview");
+
+    // Agent history shows its text, not reasoning, signatures, usage, or
+    // runtime context.
+    await events.append(CURRENT_CONVERSATION_ID, [
+      {
+        createdAtMs: 5,
+        data: {
+          type: "user_message",
+          content: [
+            {
+              type: "text",
+              text: "<runtime-turn-context>skills</runtime-turn-context>",
+            },
+            {
+              type: "text",
+              text: "<current-instruction>Why did CI fail?</current-instruction>",
+            },
+          ],
+          timestamp: 5,
+          provenance: { authority: "instruction" },
+        },
+      },
+      {
+        createdAtMs: 6,
+        data: {
+          type: "assistant_message",
+          content: [
+            {
+              type: "thinking",
+              thinking: "Check the logs.",
+              thinkingSignature: "s".repeat(500),
+            },
+            { type: "text", text: `Reading the CI log. ${"z".repeat(2_000)}` },
+            {
+              type: "toolCall",
+              id: "call-2",
+              name: "bash",
+              arguments: { command: "cat ci.log", stdin: "y".repeat(300) },
+              thoughtSignature: "t".repeat(500),
+            },
+          ],
+          api: "anthropic-messages",
+          provider: "anthropic",
+          model: "claude-test",
+          usage: { input: 10, output: 5, totalTokens: 15 },
+          stopReason: "toolUse",
+          timestamp: 6,
+        },
+      },
+      {
+        createdAtMs: 7,
+        data: {
+          type: "tool_result",
+          toolCallId: "call-2",
+          toolName: "bash",
+          isError: true,
+          content: [{ type: "text", text: "No such file" }],
+          timestamp: 7,
+        },
+      },
+    ]);
+    const history = await executeTool({
+      conversation_id: CURRENT_CONVERSATION_ID,
+      after_seq: 3,
+    });
+    // Tool calls keep their id and shape. This text is not the text that
+    // readConversationEvent reads, so its call has no offset.
+    const readAgentMessage = 'readConversationEvent({"seq":5})';
+    expect(history.events).toEqual([
+      {
+        seq: 4,
+        created_at: expect.any(String),
+        type: "user_message",
+        text: "<current-instruction>Why did CI fail?</current-instruction>",
+      },
+      {
+        seq: 5,
+        created_at: expect.any(String),
+        type: "assistant_message",
+        text: `Reading the CI log. ${"z".repeat(1_980)}…[+20 chars: ${readAgentMessage}]`,
+        tool_calls: [
+          {
+            id: "call-2",
+            name: "bash",
+            arguments: {
+              command: "cat ci.log",
+              stdin: `${"y".repeat(200)}…[+100 chars: ${readAgentMessage}]`,
+            },
+          },
+        ],
+      },
+      {
+        seq: 6,
+        created_at: expect.any(String),
+        type: "tool_result",
+        tool_call_id: "call-2",
+        tool_name: "bash",
+        is_error: true,
+        text: "No such file",
+      },
+    ]);
   });
 
   it("finds history that compaction replaced by words and by meaning", async () => {
@@ -390,23 +475,26 @@ describe("searchConversationEvents", () => {
 
     // A file name matches inside a path, and the excerpt shows the line.
     const byPath = await executeTool({ query: "lease.ts" });
-    expect(byPath.events[0]).toMatchObject({
+    expect(byPath.events[0]).toEqual({
       seq: 2,
-      data: { type: "tool_result", payload_omitted: true },
+      created_at: expect.any(String),
+      type: "tool_result",
+      tool_call_id: "call-1",
+      tool_name: "bash",
       excerpt: expect.stringContaining(
         "lease token mismatch at packages/junior/src/chat/queue/lease.ts:42",
       ),
     });
     expect(byPath).not.toHaveProperty("has_older");
     await expect(executeTool({ query: "ci-7421.log" })).resolves.toMatchObject({
-      events: [{ seq: 1, data: { type: "assistant_message" } }],
+      events: [{ seq: 1, type: "assistant_message" }],
     });
     // A number inside a file name matches on its own.
     await expect(executeTool({ query: "7421" })).resolves.toMatchObject({
-      events: [{ seq: 1, data: { type: "assistant_message" } }],
+      events: [{ seq: 1, type: "assistant_message" }],
     });
     await expect(executeTool({ query: "7733" })).resolves.toMatchObject({
-      events: [{ seq: 1, data: { type: "assistant_message" } }],
+      events: [{ seq: 1, type: "assistant_message" }],
     });
     await expect(executeTool({ query: "4821" })).resolves.toMatchObject({
       events: [
@@ -585,152 +673,6 @@ describe("searchConversationEvents", () => {
     ).resolves.toBe(2);
   });
 
-  it("backfills the index of recently active Conversations from the heartbeat", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    const dayMs = 24 * 60 * 60 * 1_000;
-    const nowMs = 30 * dayMs;
-    await recordSlackConversation({
-      channelId: "C123",
-      conversationId: CURRENT_CONVERSATION_ID,
-      nowMs: nowMs - dayMs,
-      visibility: "public",
-    });
-    const staleConversationId = "slack:C123:1700000000.300000";
-    await recordSlackConversation({
-      channelId: "C123",
-      conversationId: staleConversationId,
-      nowMs: nowMs - 8 * dayMs,
-      visibility: "public",
-    });
-    // More events than one run embeds.
-    const busyConversationId = "slack:C123:1700000000.400000";
-    await recordSlackConversation({
-      channelId: "C123",
-      conversationId: busyConversationId,
-      nowMs: nowMs - 2 * dayMs,
-      visibility: "public",
-    });
-    await testApp().stores.events.append(
-      busyConversationId,
-      Array.from({ length: 300 }, (_, index) => ({
-        createdAtMs: index + 1,
-        data: {
-          type: "message" as const,
-          messageId: `m-build-${index}`,
-          role: "assistant" as const,
-          text: `Build step ${index} passed.`,
-        },
-      })),
-    );
-    // History from before the index: no Turn completed since, so the task
-    // never indexed it.
-    for (const conversationId of [
-      CURRENT_CONVERSATION_ID,
-      staleConversationId,
-    ]) {
-      await testApp().stores.events.append(conversationId, [
-        {
-          createdAtMs: 1,
-          data: {
-            type: "message",
-            messageId: "m-pr",
-            role: "assistant",
-            text: "Opened getsentry/junior#4821 with the fix.",
-          },
-        },
-        {
-          createdAtMs: 2,
-          data: {
-            type: "message",
-            messageId: "m-blank",
-            role: "assistant",
-            text: "\n\t\n",
-          },
-        },
-      ]);
-    }
-    const storedRows = async (conversationId: string) => {
-      const [lexemes, vectors] = await Promise.all([
-        appDb()
-          .select({ seq: juniorConversationEventLexemes.seq })
-          .from(juniorConversationEventLexemes)
-          .where(
-            eq(juniorConversationEventLexemes.conversationId, conversationId),
-          ),
-        appDb()
-          .select({ seq: juniorConversationEventEmbeddings.seq })
-          .from(juniorConversationEventEmbeddings)
-          .where(
-            eq(
-              juniorConversationEventEmbeddings.conversationId,
-              conversationId,
-            ),
-          ),
-      ]);
-      return { lexemes: lexemes.length, vectors: vectors.length };
-    };
-
-    // Without event embeddings, the backfill stores lexemes only.
-    await runEventSearchBackfill(testApp(), { nowMs });
-    await expect(storedRows(CURRENT_CONVERSATION_ID)).resolves.toEqual({
-      lexemes: 2,
-      vectors: 0,
-    });
-    await runEventSearchBackfill(testApp(), { embedder, nowMs });
-    await expect(storedRows(CURRENT_CONVERSATION_ID)).resolves.toEqual({
-      lexemes: 2,
-      vectors: 1,
-    });
-    // The run stopped at its vector limit. The next run starts 15 minutes
-    // later and continues.
-    await expect(storedRows(busyConversationId)).resolves.toEqual({
-      lexemes: 300,
-      vectors: 255,
-    });
-    const intervalMs = 15 * 60 * 1_000;
-    vi.setSystemTime(Date.now() + intervalMs - 1);
-    await runEventSearchBackfill(testApp(), { embedder, nowMs });
-    await expect(storedRows(busyConversationId)).resolves.toEqual({
-      lexemes: 300,
-      vectors: 255,
-    });
-    vi.setSystemTime(Date.now() + 1);
-    await runEventSearchBackfill(testApp(), { embedder, nowMs });
-    await expect(storedRows(busyConversationId)).resolves.toEqual({
-      lexemes: 300,
-      vectors: 300,
-    });
-    const byMeaning = await executeTool({ query: "pull request" }, context(), {
-      embedder,
-    });
-    expect(byMeaning.events[0]).toMatchObject({ seq: 0 });
-    // A Conversation without activity in the last week waits for its next
-    // Turn.
-    await expect(storedRows(staleConversationId)).resolves.toEqual({
-      lexemes: 0,
-      vectors: 0,
-    });
-    // Nothing is left, so a new pass stores nothing, calls no model, and
-    // completes.
-    await expect(
-      backfillEventSearchIndex(testApp(), {
-        db: appDb(),
-        deadlineMs: Date.now() + 10_000,
-        embedder: {
-          ...embedder,
-          async embedTexts() {
-            throw new Error("No event is left to embed");
-          },
-        },
-        nowMs,
-        pass: { after: null, conversations: 0, events: 0, skipped: 0 },
-      }),
-    ).resolves.toMatchObject({
-      outcome: "completed",
-      run: { conversations: 2, lexemes: 0, vectors: 0 },
-    });
-  });
-
   it("omits replacement history from unknown event versions", async () => {
     await recordSlackConversation({
       channelId: "C123",
@@ -758,8 +700,8 @@ describe("searchConversationEvents", () => {
 
     expect(page.events).toEqual([
       expect.objectContaining({
+        type: "unknown",
         data: {
-          type: "unknown",
           originalType: "handoff",
           payload: {
             modelId: "future/model",
@@ -841,9 +783,33 @@ describe("searchConversationEvents", () => {
           types: ["turn_started"],
         }),
       ).resolves.toMatchObject({
-        events: [{ data: { type: "turn_started" } }],
+        events: [{ type: "turn_started" }],
       });
     }
+    // The read-back call of another Conversation's event names it.
+    await testApp().stores.events.append(publicConversationId, [
+      {
+        createdAtMs: 2,
+        data: {
+          type: "message",
+          messageId: "m-long",
+          role: "assistant",
+          text: "w".repeat(2_001),
+        },
+      },
+    ]);
+    await expect(
+      executeTool({
+        conversation_id: publicConversationId,
+        types: ["message"],
+      }),
+    ).resolves.toMatchObject({
+      events: [
+        {
+          text: `${"w".repeat(2_000)}…[+1 chars: readConversationEvent(${JSON.stringify({ conversation_id: publicConversationId, seq: 1, offset: 2_000 })})]`,
+        },
+      ],
+    });
     // A web requester reads public Slack Conversations.
     await expect(
       executeTool(
@@ -851,7 +817,7 @@ describe("searchConversationEvents", () => {
         webContext(publicWebConversationId),
       ),
     ).resolves.toMatchObject({
-      events: [{ data: { type: "turn_started" } }],
+      events: [{ type: "turn_started" }],
     });
 
     const privateConversationId = "slack:D999:1700000000.300000";
@@ -894,7 +860,7 @@ describe("searchConversationEvents", () => {
         { ...context(), conversationId: privateNeighborId },
       ),
     ).resolves.toMatchObject({
-      events: [{ data: { type: "turn_started" } }],
+      events: [{ type: "turn_started" }],
     });
     // A missing Conversation gets the same error as a private one.
     const missingConversationId = "slack:C404:1700000000.400000";

@@ -8,7 +8,7 @@ import {
 } from "./slack-passive-route";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import { SlackEventPersistenceError } from "./slack-event-persistence-error";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import {
   normalizeIncomingSlackThreadId,
   withNormalizedThreadId,
@@ -29,6 +29,7 @@ import {
   isInboundMessageSaved,
 } from "@/chat/task-execution/store";
 import type { AppContext } from "@/app/context-types";
+import { compat__engineFor } from "@/chat/configuration/compat__turn-engine";
 import { writeConversationTitle } from "@/turn-steps/turn-end-tasks";
 
 /** The message with its thread id normalized, and that thread id. */
@@ -188,8 +189,10 @@ export async function persistSlackMessage(
   // On core, Junior decides after Slack's ack whether to answer a thread
   // message with no mention, as main's worker does.
   // A `!!` reply while a Turn runs steers instead, with main's receipt.
-  const coreSubscribed =
-    args.route === "subscribed" && app.config.turnEngine === "core";
+  const turnEngine = await compat__engineFor(app, conversationId, {
+    destination: inbound.destination,
+  });
+  const coreSubscribed = args.route === "subscribed" && turnEngine === "core";
   if (coreSubscribed && !(await interruptsRunningTurn(app, inbound))) {
     await holdSubscribedSlackMessage(app, inbound);
     return;
@@ -219,6 +222,7 @@ export async function persistSlackMessage(
     slackBotUserId: args.adapter.botUserId,
     ...(coreSubscribed ? { slackReceipt: true } : undefined),
     state: args.state,
+    turnEngine,
   }).catch(async (error: unknown) => {
     // A failed queue send can follow a successful append. Keep that receipt:
     // retries or heartbeat recovery can still process the saved input.

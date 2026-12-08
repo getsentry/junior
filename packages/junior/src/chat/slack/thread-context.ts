@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
-import { isHeldInputMessage } from "@/chat/conversations/held-input";
-import { loadThreadContextCursor } from "@/chat/conversations/thread-context";
+import { isHeldInputMessage } from "@/conversations/held-input";
+import { loadThreadContextCursor } from "@/conversations/thread-context";
 import { isEventConversationMessage } from "@/chat/events/actor";
 import { authorAttrs, renderThreadContext } from "@/chat/input-tags";
 import { setSpanAttributes } from "@/chat/logging";

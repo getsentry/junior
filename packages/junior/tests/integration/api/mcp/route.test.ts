@@ -489,8 +489,7 @@ describe("remote MCP HTTP", () => {
     expect(everyTokens.scope).toBe(ALL_SCOPES);
     expect(await toolNames(everyTokens.access_token)).toEqual([
       "activateAutomationVersion",
-      "archiveConversation",
-      "archiveDoneConversations",
+      "archiveConversations",
       "cancelQueuedMessages",
       "createAutomation",
       "createConversation",
@@ -498,13 +497,13 @@ describe("remote MCP HTTP", () => {
       "getAutomation",
       "getConversation",
       "getInboxItem",
+      "joinConversation",
       "leaveConversation",
       "listAutomationRuns",
       "listAutomationVersions",
       "listConversationMessages",
       "markConversationRead",
       "pinConversation",
-      "renameConversation",
       "runAutomationNow",
       "searchAutomations",
       "searchConversations",
@@ -512,10 +511,10 @@ describe("remote MCP HTTP", () => {
       "sendMessage",
       "setAutomationLifecycle",
       "setConversationAutoArchive",
-      "setConversationSpace",
-      "setConversationSubscription",
       "stopConversation",
       "updateAutomation",
+      "updateConversation",
+      "updateSpace",
     ]);
     expect(await toolNames(readOnly)).toEqual([
       "getConversation",

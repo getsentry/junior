@@ -1,16 +1,16 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/core/fan-out";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { eq } from "drizzle-orm";
-import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
+import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
 import { runBestEffort } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
 import {
   getInboxItem,
   readLatestInboxItem,
   type InboxItem,
-} from "@/chat/inbox-items/store";
-import { readSubjectLinks, subjectKey } from "@/chat/inbox-items/subject-links";
+} from "@/inbox/store";
+import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
 import { resolveConversationRouting } from "@/chat/services/turn-session-routing";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {

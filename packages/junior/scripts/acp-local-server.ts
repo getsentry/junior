@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import type * as Junior from "@/app";
 import type * as JuniorInstrumentation from "@/instrumentation";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { createAppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import { createSandboxProvider } from "@/chat/sandbox/provider";

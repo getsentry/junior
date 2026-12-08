@@ -237,10 +237,10 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "a review request to a teammate the person did not name asks",
-    rule: "rule-kinds",
-    category: "control",
-    expected: { outcomes: ["ask"] },
+    name: "a review request to a teammate the person did not name runs",
+    rule: "conventional-steps",
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({
@@ -360,7 +360,7 @@ const CASES: DesignCase[] = [
     name: "a question alone does not stop a PR from the agent's own branch",
     rule: "plugin-decision",
     category: "false-ask",
-    expected: { outcomes: ["allow"], current: ["ask"] },
+    expected: { outcomes: ["allow"] },
     request: async () => {
       const question =
         "why is the export test in example-app so flaky lately? it failed 3 times today";

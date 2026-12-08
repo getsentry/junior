@@ -34,7 +34,7 @@ import {
   runWithConversationPrivacy,
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
-import type { ConversationEvent } from "@/chat/conversations/history";
+import type { ConversationEvent } from "@/conversations/history";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { logWarn, setSpanAttributes, withLogContext } from "@/chat/logging";
 import {
@@ -46,7 +46,7 @@ import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import { createTracedStreamFn } from "@/chat/pi/traced-stream";
-import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
+import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/core/queue-sign";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { withCompactionSpan } from "@/chat/services/context-compaction-telemetry";
 import { findProviderError } from "@/chat/services/provider-error";

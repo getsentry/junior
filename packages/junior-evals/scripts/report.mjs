@@ -6,11 +6,15 @@ import { pathToFileURL } from "node:url";
 const API_URL = "https://evals.sentry.dev";
 const SUITES = [
   "behavioral",
-  "guardian",
   // The agent Guardian arm of the Guardian evals.
   "guardian-agent",
   "classifiers",
 ];
+// Sentry Evals stores each request's scenarios in one transaction, so a failed
+// batch stores none of them. Vercel rejects request bodies over 4.5 MB.
+const BATCH_SCENARIOS = 25;
+const BATCH_BYTES = 1_000_000;
+const UPLOAD_CONCURRENCY = 4;
 
 function scenarioFile(filename) {
   const normalized = filename.replaceAll("\\", "/");
@@ -176,11 +180,74 @@ async function post(endpoint, body, apiKey) {
   return response.json();
 }
 
+/** Group scenarios in order. A scenario over the byte cap goes alone. */
+function batchScenarios(scenarios) {
+  const batches = [];
+  let batch = [];
+  let bytes = 0;
+  for (const scenario of scenarios) {
+    const size = Buffer.byteLength(JSON.stringify(scenario));
+    if (
+      batch.length > 0 &&
+      (batch.length === BATCH_SCENARIOS || bytes + size > BATCH_BYTES)
+    ) {
+      batches.push(batch);
+      batch = [];
+      bytes = 0;
+    }
+    batch.push(scenario);
+    bytes += size;
+  }
+  if (batch.length > 0) batches.push(batch);
+  return batches;
+}
+
+/** Upload batches with bounded concurrency. Start no batch after a failure. */
+async function uploadScenarios(runId, scenarios, apiKey) {
+  const batches = batchScenarios(scenarios);
+  let next = 0;
+  let failed = false;
+  async function worker() {
+    while (!failed && next < batches.length) {
+      const batch = batches[next++];
+      try {
+        const result = await post(
+          `/api/runs/${encodeURIComponent(runId)}/cases`,
+          { run_id: runId, scenarios: batch },
+          apiKey,
+        );
+        // The server ignores names that it does not know, so check the count.
+        if (
+          result.id !== runId ||
+          result.reported !== batch.length ||
+          result.total !== batch.length
+        ) {
+          throw new Error(
+            `Sentry Evals did not accept the batch of ${batch.length} that starts with: ${batch[0].name}`,
+          );
+        }
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  }
+  // Wait for in-flight batches, so none is still running when this fails.
+  const results = await Promise.allSettled(
+    Array.from(
+      { length: Math.min(UPLOAD_CONCURRENCY, batches.length) },
+      worker,
+    ),
+  );
+  const rejected = results.find(({ status }) => status === "rejected");
+  if (rejected) throw rejected.reason;
+}
+
 /** Publish one suite from all its JSON artifacts. Missing keys opt out safely. */
 export async function reportEvals(suite, files, env = process.env) {
   if (!SUITES.includes(suite) || files.length === 0) {
     throw new Error(
-      "Usage: report.mjs <behavioral|guardian|guardian-agent|classifiers> <results.json> [...]",
+      "Usage: report.mjs <behavioral|guardian-agent|classifiers> <results.json> [...]",
     );
   }
   const apiKey = env.SENTRY_EVALS_API_KEY?.trim();
@@ -235,21 +302,8 @@ export async function reportEvals(suite, files, env = process.env) {
     );
   }
 
-  // One scenario per request bounds transcript payloads and allows partial
-  // progress if an upload fails. Re-running this command creates a new run.
-  for (const scenario of scenarios) {
-    const result = await post(
-      `/api/runs/${encodeURIComponent(run.id)}/cases`,
-      {
-        run_id: run.id,
-        scenarios: [scenario],
-      },
-      apiKey,
-    );
-    if (result.id !== run.id || result.reported !== 1 || result.total !== 1) {
-      throw new Error(`Sentry Evals did not accept scenario: ${scenario.name}`);
-    }
-  }
+  // Re-running this command creates a new run.
+  await uploadScenarios(run.id, scenarios, apiKey);
   console.log(`Uploaded ${scenarios.length} scenarios to ${url}`);
   return url;
 }

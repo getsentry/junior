@@ -318,7 +318,7 @@ export function useCancelConversationPendingMessages(conversationId: string) {
     }) =>
       del(
         cancelConversationPendingMessagesResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+        `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
         args,
       ),
     onMutate: async (args) => {
@@ -376,7 +376,7 @@ export function useSteerConversationPendingMessages(conversationId: string) {
     mutationFn: (args: { inboundMessageIds: string[] }) =>
       post(
         steerConversationPendingMessagesResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages/steer`,
+        `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages/steer`,
         args,
       ),
     onSuccess: async (result) => {

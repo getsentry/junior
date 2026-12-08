@@ -6,6 +6,7 @@
 // each message until the test delivers it. Postgres is real. Each harness has
 // its own Conversation, Actor and queue, so the ids keep tests apart in the
 // shared database.
+import { engineQueue } from "@/core/engine-context";
 import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { expect } from "vitest";
@@ -17,8 +18,8 @@ import {
   type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
-import type { Location } from "@/chat/conversations/location";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import type { Location } from "@/conversations/location";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { findInputTurn } from "@/core/turn/inbox";
@@ -27,7 +28,6 @@ import type { ToolDefinition } from "@/core/tool";
 import {
   MIN_STEP_BUDGET_MS,
   STEP_DEADLINE_BUFFER_MS,
-  type AdvanceTurnOptions,
 } from "@/core/turn/advance";
 import {
   juniorConversations,
@@ -42,9 +42,15 @@ import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
-import { LEASE_MS, staticTools, userText } from "./turn-engine";
+import {
+  LEASE_MS,
+  staticTools,
+  userText,
+  withStepClient,
+  type TestToolsBuilder,
+} from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
-import { automationTurnEndedConsumer } from "@/chat/automations/turn-ended";
+import { automationTurnEndedConsumer } from "@/automations/turn-ended";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
 import { deliveryRetryConsumer } from "@/delivery/deliver";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
@@ -63,6 +69,7 @@ import {
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
@@ -78,11 +85,16 @@ export const ONE_STEP_LEASE_MS =
   STEP_DEADLINE_BUFFER_MS + MIN_STEP_BUDGET_MS - 1_000;
 
 /** The host's step tools, as the app builds them, with the app's limits. */
-export function hostTurnTools(
-  appContext: AppContext,
-): AdvanceTurnOptions["tools"] {
+export function hostTurnTools(appContext: AppContext): TestToolsBuilder {
   const app = appContext;
-  return createTurnTools({ executor: appContext.sql, app }, app.config.bot);
+  return createTurnTools(
+    {
+      executor: appContext.sql,
+      app,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+    },
+    app.config.bot,
+  );
 }
 
 /** The Actor that sends a harness's inputs unless a test names another. */
@@ -254,7 +266,7 @@ export async function createTurnHarness(
     conversationId: givenConversationId,
     attachmentStorage,
   }: {
-    tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
+    tools?: ToolDefinition[] | TestToolsBuilder;
     leaseMs?: number;
     conversationId?: string;
     attachmentStorage?: AttachmentStorage;
@@ -333,7 +345,7 @@ export async function createTurnHarness(
   const recording = createRecordingDelivery();
   const engineCtx: HostEngineContext = {
     executor: fixture.sql,
-    queue,
+    queue: engineQueue(queue, TURN_WAKE_TOPIC),
     queueSecret: app.config.secrets.juniorSecret,
     state: app.state,
     log: engineLogger,
@@ -342,7 +354,7 @@ export async function createTurnHarness(
     leaseMs,
     recordTurnEnd: turnEndRecorder(app),
     reportTurnEnded: turnEndTelemetry(
-      { executor: fixture.sql },
+      { executor: fixture.sql, app },
       app.config.bot,
     ),
   };
@@ -350,19 +362,33 @@ export async function createTurnHarness(
     TURN_WAKE_TOPIC,
     await turnWakeConsumer(engineCtx, {
       app: app,
-      client: emulatedModelClient(app),
+      client: (wrapSend) => emulatedModelClient(app, wrapSend),
       bot: app.config.bot,
-      tools: typeof tools === "function" ? tools : staticTools(tools),
+      tools: withStepClient(
+        typeof tools === "function" ? tools : staticTools(tools),
+      ),
       attachmentStorage,
+      delivery: recording.delivery,
+      compat__mainWorkQueue: createVercelConversationWorkQueue(app),
     }),
   );
   queue.mount(
     TURN_ENDED_TOPIC,
-    turnEndedConsumer(engineCtx, recording.delivery, app),
+    turnEndedConsumer(
+      engineCtx,
+      recording.delivery,
+      app,
+      createVercelConversationWorkQueue(app),
+    ),
   );
   queue.mount(
     TURN_ENDED_TOPIC,
-    automationTurnEndedConsumer(app, engineCtx, recording.delivery),
+    automationTurnEndedConsumer(
+      app,
+      engineCtx,
+      recording.delivery,
+      createVercelConversationWorkQueue(app),
+    ),
     "automations",
   );
   queue.mount(
@@ -377,6 +403,7 @@ export async function createTurnHarness(
       engineCtx,
       recording.delivery,
       app.config.bot.userName,
+      createVercelConversationWorkQueue(app),
     ),
   );
 
@@ -395,8 +422,17 @@ export async function createTurnHarness(
   };
 
   async function append(input: HarnessInput): Promise<AppendedInput> {
+    const source =
+      input.source ??
+      (input.slackReceiptTs
+        ? { ...slackSource, messageTs: input.slackReceiptTs }
+        : slackSource);
     const payload: TurnInputPayload = {
       text: input.text,
+      // Slack ingress saves the text that main's pending messages show.
+      ...(source.kind === "slack"
+        ? { compat__slackText: input.text }
+        : undefined),
       actor: input.actor ?? ACTOR,
       ...(input.runtimeInput
         ? { runtimeInput: input.runtimeInput }
@@ -407,11 +443,6 @@ export async function createTurnHarness(
         : undefined),
     };
     const idempotencyKey = `slack-event:${randomUUID()}`;
-    const source =
-      input.source ??
-      (input.slackReceiptTs
-        ? { ...slackSource, messageTs: input.slackReceiptTs }
-        : slackSource);
     const actor = input.actorIdentityId ?? actorIdentityId;
     const destination =
       input.destination === undefined ? slackDestination : input.destination;

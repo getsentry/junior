@@ -21,12 +21,12 @@ import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import { upsertReplyNotice } from "@/chat/inbox-items/reply-notice";
-import { getInboxItem } from "@/chat/inbox-items/store";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { actOnInboxItem } from "@/inbox/actions";
+import { upsertReplyNotice } from "@/inbox/reply-notice";
+import { getInboxItem } from "@/inbox/store";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { ask } from "../fixtures/questions";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import {
   saveNotificationSchedule,
   savePushSubscription,
@@ -220,9 +220,9 @@ async function setDelivery(
   });
   app.route("/", createJuniorApi({ app: ctx }));
   const response = await app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/delivery`,
+    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
     {
-      body: JSON.stringify({ paused }),
+      body: JSON.stringify({ deliveryPaused: paused }),
       headers: { "content-type": "application/json" },
       method: "PATCH",
     },
@@ -231,7 +231,6 @@ async function setDelivery(
 }
 
 const ASK = {
-  assignees: ["ana@example.com"],
   questions: [
     {
       question: "Approve the **deploy** of `api`?",
@@ -310,22 +309,9 @@ describe("inbox item push", () => {
       id: added.item.id,
       questions: ask("Approve the deploy now?"),
     });
-    // Everyone items and notices show only in the Inbox.
-    const everyone = await execute(tools.add, {
-      ...ASK,
-      assignees: ["everyone"],
-    });
-    // Ana takes it, so she is its assignee now, but needs no push for it.
-    await actOnInboxItem(appContext, {
-      action: "take",
-      delivery: { queue, show: services(appContext).show },
-      id: everyone.item.id,
-      user: ana,
-    });
     expect(pushes).toHaveLength(1);
     // An ask of one question shows it once, as the title.
     const single = await execute(tools.add, {
-      assignees: ["ana@example.com"],
       questions: ask("Roll back the deploy?"),
     });
     expect(pushes[1]).toMatchObject({
@@ -336,7 +322,6 @@ describe("inbox item push", () => {
     // A question too long for the title shows only its cut title.
     const long = `Roll back the deploy? ${"It failed its canary checks. ".repeat(10)}`;
     const longAsk = await execute(tools.add, {
-      assignees: ["ana@example.com"],
       questions: ask(long.trim()),
     });
     expect(pushes[2]).toMatchObject({
@@ -640,26 +625,6 @@ describe("inbox item push", () => {
     expect(pushes).toHaveLength(1);
     expect(getCapturedSlackApiCalls("users.getPresence")).toHaveLength(2);
     expect(await webPushes(dismissed.item.id)).toEqual([]);
-
-    // She is unassigned while her push waits, so the wait ends with no
-    // push. Assigned again, she gets it at the next heartbeat.
-    await person(appContext, "bob@example.com");
-    const reassigned = await execute(tools.add, ASK);
-    await execute(tools.update, {
-      id: reassigned.item.id,
-      assignees: ["bob@example.com"],
-    });
-    await later(5 * 60_000);
-    expect(pushes).toHaveLength(1);
-    await execute(tools.update, {
-      id: reassigned.item.id,
-      assignees: ["ana@example.com"],
-    });
-    await later(60_000);
-    expect(pushes).toEqual([
-      expect.objectContaining({ tag: away.item.id }),
-      expect.objectContaining({ tag: reassigned.item.id }),
-    ]);
   });
   it("pushes an item that Slack shows at once when its Conversation detaches from or attaches to Slack", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });

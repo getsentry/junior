@@ -1,16 +1,16 @@
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import type { ObjectAnnotation, User } from "@sentry/junior-plugin-api";
-import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
+import { readAutomationTitlesByConversationId } from "@/automations/execution-stats";
 import {
   getDashboardConversationLink,
   parseDashboardConversationLink,
 } from "@/chat/dashboard-link";
-import { readConversationAccessFromSql } from "../conversations/access";
-import { readFirstHumanMessageTexts } from "../conversations/first-message";
-import { readConversationParticipants } from "../conversations/participants";
-import { conversationSummaryFromStoredConversation } from "../conversations/projection";
-import { readConversationRecordsFromSql } from "../conversations/record";
+import { readConversationAccessFromSql } from "@/conversations/access";
+import { readFirstHumanMessageTexts } from "@/conversations/first-message";
+import { readConversationParticipants } from "@/conversations/participants";
+import { conversationSummaryFromStoredConversation } from "@/conversations/summary";
+import { readConversationRecordsFromSql } from "@/conversations/record";
 import { conversationObjectCard } from "./cards";
 import type { PrefetchedObjectCard } from "./link-types";
 

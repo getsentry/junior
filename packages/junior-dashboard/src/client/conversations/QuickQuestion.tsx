@@ -50,6 +50,14 @@ type QuickQuestionSelection = {
   range: Range;
 };
 
+/** A question that shows before the server accepts it. */
+type QuickQuestionSend = {
+  failed?: boolean;
+  /** Retry reuses it, so the server saves the question once. */
+  idempotencyKey: string;
+  text: string;
+};
+
 type QuickQuestionThread = QuickQuestionSelection & {
   conversationId: string;
   /** Hidden fork that the first question starts. */
@@ -58,6 +66,7 @@ type QuickQuestionThread = QuickQuestionSelection & {
   /** Questions sent from this page, shown until the fork history has them. */
   asked: string[];
   askedAtMs?: number;
+  sending?: QuickQuestionSend;
 };
 
 /** Show or clear the selection highlight. Browsers without the API skip it. */
@@ -350,29 +359,47 @@ export function useQuickQuestionThread(conversationId: string) {
     [conversationId],
   );
 
+  // The question shows at once. A failed send stays in the thread for a
+  // retry, so it never passes as sent.
   const submit = useCallback(
     async (text: string, idempotencyKey: string) => {
       if (!thread) return;
-      const accepted = await mutateAsync({
-        forkId: thread.forkId,
-        idempotencyKey,
-        messageId: thread.messageId,
-        quote: thread.quote,
-        sourceConversationId: conversationId,
-        text,
-        threadKey: thread.id,
-      });
+      const send: QuickQuestionSend = { idempotencyKey, text };
       // A closed or replaced thread drops its late result.
-      setThread((current) =>
-        current?.id === thread.id
-          ? {
-              ...current,
-              asked: [...current.asked, text],
-              askedAtMs: Date.now(),
-              forkId: accepted.conversationId,
-            }
-          : current,
-      );
+      const update = (
+        next: (current: QuickQuestionThread) => QuickQuestionThread,
+      ) =>
+        setThread((current) =>
+          current?.id === thread.id ? next(current) : current,
+        );
+      update((current) => ({ ...current, sending: send }));
+      let accepted;
+      try {
+        accepted = await mutateAsync({
+          forkId: thread.forkId,
+          idempotencyKey,
+          messageId: thread.messageId,
+          quote: thread.quote,
+          sourceConversationId: conversationId,
+          text,
+          threadKey: thread.id,
+        });
+      } catch {
+        update((current) =>
+          current.sending === send
+            ? { ...current, sending: { ...send, failed: true } }
+            : current,
+        );
+        return;
+      }
+      // One update moves the question to `asked`, so it never shows twice.
+      update((current) => ({
+        ...current,
+        asked: [...current.asked, text],
+        askedAtMs: Date.now(),
+        forkId: accepted.conversationId,
+        sending: current.sending === send ? undefined : current.sending,
+      }));
     },
     [conversationId, mutateAsync, thread],
   );
@@ -420,10 +447,8 @@ export function QuickQuestionPanel(props: {
   const me = useDashboardCoreData().data?.me.user;
   const viewerName = me?.name?.trim() || me?.email || "You";
   const agentName = getDashboardAgentName();
-  // A starter prompt has no draft to hold, so the panel shows it while the
-  // ask is sent. It belongs to the thread that sent it.
-  const [sending, setSending] = useState<{ text: string; threadId: string }>();
-  const starter = sending?.threadId === thread.id ? sending.text : undefined;
+  const { sending } = thread;
+  const failed = sending?.failed ? sending : undefined;
   const fork = useQuery(
     conversationDetailQueryOptions(thread.forkId, {
       fastPollUntilMs: thread.askedAtMs && thread.askedAtMs + 10_000,
@@ -434,12 +459,10 @@ export function QuickQuestionPanel(props: {
     ...thread.asked.slice(
       saved.filter((message) => message.role === "user").length,
     ),
-    ...(starter ? [starter] : []),
+    ...(sending && !failed ? [sending.text] : []),
   ].map((text) => ({ role: "user" as const, text }));
   const messages = [...saved, ...unsaved];
-  // Think only once the question shows. A typed question stays in the
-  // composer until the ask is accepted. A failed Turn ends without an
-  // answer, and the person can then ask again.
+  // A failed Turn ends without an answer, and the person can then ask again.
   const thinking =
     unsaved.length > 0 ||
     (conversationTurnIsActive(fork) && messages.at(-1)?.role === "user");
@@ -491,27 +514,16 @@ export function QuickQuestionPanel(props: {
               {thread.quote.replace(/\n\s*\n/g, "\n")}
             </ClampedPreview>
           </blockquote>
-          {messages.length === 0 && !props.pending ? (
+          {messages.length === 0 && !failed && !props.pending ? (
             <div className="flex flex-wrap gap-2">
               {STARTER_PROMPTS.map((prompt) => (
                 <Button
                   variant="outline"
                   className="h-7 rounded-full px-2.5 text-xs"
                   key={prompt}
-                  // Each click is a new ask. The panel shows the error.
-                  onClick={() => {
-                    const send = { text: prompt, threadId: thread.id };
-                    setSending(send);
-                    // A late result must not clear a newer send.
-                    void props
-                      .onSubmit(prompt, crypto.randomUUID())
-                      .catch(() => {})
-                      .finally(() =>
-                        setSending((current) =>
-                          current === send ? undefined : current,
-                        ),
-                      );
-                  }}
+                  onClick={() =>
+                    void props.onSubmit(prompt, crypto.randomUUID())
+                  }
                 >
                   {prompt}
                 </Button>
@@ -538,6 +550,34 @@ export function QuickQuestionPanel(props: {
               </TranscriptMessageShell>
             ))
           )}
+          {failed ? (
+            <TranscriptMessageShell
+              actor={viewerName}
+              avatarUrl={me?.avatarUrl}
+              role="user"
+            >
+              <span className="text-sm font-semibold text-dashboard-text">
+                {viewerName}
+              </span>
+              <DisplayText chat text={failed.text} />
+              <div className="flex min-w-0 items-center gap-2" role="alert">
+                <p className="m-0 font-sans text-xs text-red-300/80">
+                  {(props.error instanceof DashboardApiError &&
+                    props.error.apiError) ||
+                    "Could not send."}
+                </p>
+                <Button
+                  className="text-xs font-medium text-dashboard-accent-text/90 underline-offset-2 focus-visible:outline-offset-1"
+                  onClick={() =>
+                    void props.onSubmit(failed.text, failed.idempotencyKey)
+                  }
+                  variant="link"
+                >
+                  Retry
+                </Button>
+              </div>
+            </TranscriptMessageShell>
+          ) : null}
           {thinking ? (
             <TranscriptMessageShell actor={agentName} role="assistant">
               <span className="text-sm font-semibold text-dashboard-accent-text">
@@ -556,20 +596,12 @@ export function QuickQuestionPanel(props: {
             conversation={quickQuestionConversation}
             disabled={busy}
             draftId={`quick-question:${props.conversationId}`}
-            error={
-              props.error
-                ? (props.error instanceof DashboardApiError &&
-                    props.error.apiError) ||
-                  "Could not ask. Try again."
-                : undefined
-            }
             key={thread.id}
             label="Quick question"
             onSubmit={props.onSubmit}
             placeholder={
               messages.length ? "Ask a follow-up…" : "Ask a quick question…"
             }
-            holdDraftUntilAccept
             submitLabel="Ask"
           />
           <p className="truncate pl-1 text-xs text-dashboard-text-muted">

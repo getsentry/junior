@@ -16,9 +16,9 @@ import { githubPlugin } from "@sentry/junior-github";
 import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import * as z from "zod";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import {
   type CheckedOutput,
@@ -126,6 +126,7 @@ async function buildAgentTools(): Promise<{
         // Search never runs a tool, so no tool touches the sandbox.
         workspace: {} as Parameters<typeof createTools>[2]["workspace"],
       },
+      { toolState: createToolState() },
     ),
     new SkillSandbox([], []),
     {

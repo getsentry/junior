@@ -14,12 +14,12 @@ import {
   resolveConversationPrivacy,
   runWithConversationPrivacy,
 } from "@/chat/conversation-privacy";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/conversations/structured-events";
 import { runBestEffort } from "@/chat/logging";
 import * as gateway from "@/chat/pi/client";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import * as transcription from "@/chat/pi/transcription";
-import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/chat/usage";
+import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/core/usage";
 
 // These operations store `costUsd` on their own event:
 // `guardian_action_reviewed` and `passive_reply_routed`.

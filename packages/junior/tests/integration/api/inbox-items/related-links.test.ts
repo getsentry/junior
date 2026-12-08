@@ -1,22 +1,19 @@
 import type { AppContext } from "@/app/context";
 import { user } from "../../../fixtures/slack-viewer";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { githubPlugin } from "@sentry/junior-github";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { defineJuniorPlugins } from "@/app";
-import { insertInboxItem } from "@/chat/inbox-items/store";
+import { insertInboxItem } from "@/inbox/store";
 import { recordCodeChange } from "@/chat/code/store";
 import { sql } from "drizzle-orm";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
-import type {
-  InboxItemNoticeRequest,
-  InboxItemRequest,
-} from "@/chat/inbox-items/request";
-import { ask as questions } from "../../../fixtures/questions";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
+import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
+import { actorAs, ask as questions } from "../../../fixtures/questions";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import {
   createConversationFixture,
@@ -87,20 +84,23 @@ async function update(conversationId: string, input: Record<string, unknown>) {
   return await (tool as any).execute((tool as any).prepareArguments(input), {});
 }
 
-// Ask `question` as the agent of `conversationId`, then link
+// Ask `askedBy` `question` as the agent of `conversationId`, then link
 // `conversation_ids`, as an agent does. Parse each input first, as the
 // agent runtime does.
 async function ask(
   conversationId: string,
   question: string,
-  input: { assignees: string[]; conversation_ids?: string[] },
+  input: { askedBy: string; conversation_ids?: string[] },
 ) {
-  const tool = createAskUserQuestionTool(context(conversationId), services());
+  const tool = createAskUserQuestionTool(
+    {
+      ...context(conversationId),
+      resolveActorIdentity: actorAs(testApp(), input.askedBy),
+    },
+    services(),
+  );
   const added = await (tool as any).execute(
-    (tool as any).prepareArguments({
-      assignees: input.assignees,
-      questions: questions(question),
-    }),
+    (tool as any).prepareArguments({ questions: questions(question) }),
     {},
   );
   if (input.conversation_ids) {
@@ -205,10 +205,10 @@ describe("inbox item related links", () => {
     // Conversation's work is related: a related link relates a question to
     // no other item.
     await ask(LATENCY_ID, "Checkout p95 rose after payments-v42", {
-      assignees: ["ana@example.com"],
+      askedBy: "ana@example.com",
     });
     const hold = await ask(ROLLBACK_ID, "Hold the payments-v42 deploy", {
-      assignees: ["ana@example.com"],
+      askedBy: "ana@example.com",
     });
     await legacyItem(testApp(), SMOKE_ID, ana, {
       kind: "action",
@@ -219,11 +219,11 @@ describe("inbox item related links", () => {
       title: "Run the payments-v42 smoke tests?",
     });
     await ask(OTHER_ID, "Roll out billing-v7?", {
-      assignees: ["ana@example.com"],
+      askedBy: "ana@example.com",
     });
     // An open item that Ana cannot see stays out of her related work.
     await ask(OTHER_TENANT_ID, "Release notes elsewhere", {
-      assignees: ["ben@example.com"],
+      askedBy: "ben@example.com",
     });
 
     // The page reads its items, then the related work of the whole page at
@@ -386,7 +386,7 @@ describe("inbox item related links", () => {
     // The related question is older than every question in the busy
     // Conversation.
     const rose = await ask(LATENCY_ID, "Checkout p95 rose after payments-v42", {
-      assignees: ["ana@example.com"],
+      askedBy: "ana@example.com",
     });
     const start = Date.now();
     for (let index = 1; index <= 210; index += 1) {
@@ -404,11 +404,11 @@ describe("inbox item related links", () => {
       });
     }
     const busy = await ask(ROLLOUT_ID, "Hold the busy release?", {
-      assignees: ["ana@example.com"],
+      askedBy: "ana@example.com",
       conversation_ids: [BUSY_ID],
     });
     const added = await ask(ROLLOUT_ID, "Approve the payments-v42 rollout?", {
-      assignees: ["ana@example.com"],
+      askedBy: "ana@example.com",
       conversation_ids: [LATENCY_ID],
     });
 

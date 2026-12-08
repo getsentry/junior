@@ -119,8 +119,11 @@ export const codeChangeSearchReportSchema = z
   .object({ changes: z.array(mentionableCodeChangeSchema) })
   .strict();
 
+/** The `:repositoryId` route param, which an operation input extends. */
+export const codeRepositoryIdFields = { repositoryId: z.string().uuid() };
+
 export const codeRepositoryParamsSchema = z
-  .object({ repositoryId: z.string().uuid() })
+  .object(codeRepositoryIdFields)
   .strict();
 
 /** Optional change state that limits the listed repository changes. */

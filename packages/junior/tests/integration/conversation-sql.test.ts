@@ -2,15 +2,15 @@ import { fileURLToPath } from "node:url";
 import { eq, getTableColumns, getTableName } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { describe, expect, it, vi } from "vitest";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import type { JuniorSqlMigrationExecutor } from "@/db/db";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import {
   juniorConversationEvents,
   juniorSqlSchema as schema,
 } from "@/db/schema";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { createSqlStore } from "@/conversations/sql/store";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { recordTurnSummary } from "@/chat/task-execution/turn-cursor";
 import {

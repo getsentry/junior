@@ -70,6 +70,12 @@ import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import {
+  compat__coreChildInbox,
+  compat__messageOnTargetEngine,
+  compat__spawnOnTargetEngine,
+} from "@/turn-steps/compat__agent-intake";
+import { appendCoreAgentInput } from "@/turn-steps/ingress";
+import {
   createVercelPluginTaskCallback,
   createVercelPluginTaskSender,
   type PluginTaskQueueMessage,
@@ -567,12 +573,33 @@ async function mountApp({
     app: context,
     attachmentStorage,
     backgroundCompactionQueue,
+    // Compat: a Run's agent inputs go to the intake of their target's
+    // engine.
     bindMessageAgent: (request) =>
-      bindMessageAgent(context, request, { queue: conversationWorkQueue }),
+      compat__messageOnTargetEngine(context, request.conversationId, {
+        core: bindMessageAgent(context, request, {
+          agentInbox: async (message, childActor) =>
+            await appendCoreAgentInput(context, message, {
+              childActor,
+              senderTurnId: request.turnId,
+            }),
+          queue: conversationWorkQueue,
+          turnInbox: compat__coreChildInbox(context),
+        }),
+        main: bindMessageAgent(context, request, {
+          queue: conversationWorkQueue,
+        }),
+      }),
     bindSpawnAgent: (request) =>
-      bindSpawnAgent(context, request, {
-        maxAgentDepth: config.bot.maxAgentDepth,
-        queue: conversationWorkQueue,
+      compat__spawnOnTargetEngine(context, request.conversationId, {
+        core: bindSpawnAgent(context, request, {
+          maxAgentDepth: config.bot.maxAgentDepth,
+          turnInbox: compat__coreChildInbox(context),
+        }),
+        main: bindSpawnAgent(context, request, {
+          maxAgentDepth: config.bot.maxAgentDepth,
+          queue: conversationWorkQueue,
+        }),
       }),
     conversationWorkQueue,
     tracePropagation,
@@ -619,7 +646,7 @@ async function mountApp({
           : undefined),
         conversations: createAcpConversations(context, {
           conversationStore: work.conversationStore,
-          coreTurns: chatConfig.turnEngine === "core" ? engineCtx : undefined,
+          coreTurns: engineCtx,
           sql: context.sql,
           eventStore: context.stores.events,
           queue: conversationWorkQueue,
@@ -798,7 +825,6 @@ async function mountApp({
   let pluginTaskPOST:
     | ReturnType<typeof createVercelPluginTaskCallback>
     | undefined;
-  const chatConfig = context.config;
   const engineCtx = createEngineContext(context, {
     backgroundCompaction: { app: context, queue: backgroundCompactionQueue },
   });
@@ -847,7 +873,9 @@ async function mountApp({
     context,
     engineCtx,
     attachmentStorage,
+    conversationWorkQueue,
     sendPluginTask,
+    sandboxTracePropagation: tracePropagation,
     delivery: createDeploymentDelivery(context, {
       getSlackAdapter: () => context.slackAdapter(),
     }),
@@ -862,7 +890,13 @@ async function mountApp({
       sendPluginTask,
       showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
-        await sweepTurns(engineCtx);
+        // As main's recovery (chat/task-execution/heartbeat.ts), the
+        // conversation work kill switch stops the Turn sweep.
+        if (context.config.conversationWorkEnabled) {
+          await sweepTurns(engineCtx);
+        } else {
+          logWarn("conversation.work.recovery.disabled");
+        }
         await sweepDeliveries(engineCtx);
       },
     });

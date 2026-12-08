@@ -1,12 +1,13 @@
+import { randomUUID } from "node:crypto";
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   recordAuthorizationCompleted,
   recordAuthorizationRequested,
-} from "@/chat/conversations/projection";
-import { resumeConversationTree } from "@/chat/conversations/stop-state";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/projection";
+import { resumeConversationTree } from "@/conversations/stop-state";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
   CONVERSATION_WORK_LEASE_TTL_MS,
@@ -24,7 +25,11 @@ import {
 } from "@/chat/task-execution/turn-cursor";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
-import { juniorConversations } from "@/db/schema";
+import {
+  juniorConversations,
+  juniorIdentities,
+  juniorTurnInbox,
+} from "@/db/schema";
 import { neverRunAgentRunner } from "../../../fixtures/agent-runner";
 import {
   SLACK_VIEWER,
@@ -300,22 +305,62 @@ describe("conversation status", () => {
     const completed = await root("1700000000.000200");
     const failed = await root("1700000000.000210");
     const running = await root("1700000000.000220");
+    const waiting = await root("1700000000.000230");
     await recordTurnStart(testApp(), completed, "stale-completed");
     await recordTurnCompletion(testApp(), completed, "stale-completed");
     await recordTurnStart(testApp(), failed, "stale-failed");
     await recordTurnFailure(testApp(), failed, "stale-failed");
     await recordTurnStart(testApp(), running, "stale-running");
+    await recordTurnStart(testApp(), waiting, "stale-waiting");
+    await recordTurnCompletion(testApp(), waiting, "stale-waiting");
+    // Core input that placement still holds, as while main runs.
+    await testApp().sql.db().insert(juniorIdentities).values({
+      id: "identity:status-waiting",
+      kind: "user",
+      provider: "slack",
+      providerSubjectId: "U-status-waiting",
+      providerTenantId: "T123",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await testApp()
+      .sql.db()
+      .insert(juniorTurnInbox)
+      .values({
+        id: randomUUID(),
+        conversationId: waiting,
+        actorIdentityId: "identity:status-waiting",
+        groupKey: "group:status-waiting",
+        source: {
+          kind: "slack",
+          teamId: "T123",
+          channelId: "C123",
+          visibility: "public",
+        },
+        destination: null,
+        payload: { text: "a message that waits" },
+        idempotencyKey: `slack-event:${waiting}`,
+        delivery: "defer",
+        sentAt: new Date(),
+      });
     // A status write that some path missed, such as a late lease check-in
     // before getsentry/junior#4782.
     await testApp()
       .sql.db()
       .update(juniorConversations)
       .set({ status: "working" })
-      .where(inArray(juniorConversations.conversationId, [completed, failed]));
+      .where(
+        inArray(juniorConversations.conversationId, [
+          completed,
+          failed,
+          waiting,
+        ]),
+      );
 
     await runTestHeartbeat(testApp(), fixture.queue, Date.now());
     await expect(fixture.status(completed)).resolves.toBe("idle");
     await expect(fixture.status(failed)).resolves.toBe("failed");
     await expect(fixture.status(running)).resolves.toBe("working");
+    await expect(fixture.status(waiting)).resolves.toBe("working");
   });
 });

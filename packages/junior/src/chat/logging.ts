@@ -40,7 +40,7 @@ import {
   withScope,
 } from "@/chat/sentry";
 import type { LogEventName } from "@/chat/log-event-name";
-import { extractGenAiUsageSummary } from "@/chat/usage";
+import { extractGenAiUsageSummary } from "@/core/usage";
 import { getDeploymentTelemetryAttributes } from "@/deployment";
 
 type Primitive = string | number | boolean;

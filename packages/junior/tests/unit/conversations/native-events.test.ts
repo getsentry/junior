@@ -4,11 +4,11 @@ import {
   authenticationLinkedEvent,
   authenticationUnlinkedEvent,
   renderJuniorNativeConversationEvent,
-} from "@/chat/conversations/structured-events";
+} from "@/conversations/structured-events";
 import {
   conversationEventSchema,
   type ConversationEventData,
-} from "@/chat/conversations/history";
+} from "@/conversations/history";
 
 describe("junior native authentication events", () => {
   it("renders linked and unlinked presentation safely", () => {

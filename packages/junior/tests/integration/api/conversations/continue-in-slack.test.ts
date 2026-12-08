@@ -6,11 +6,11 @@ import {
   continueConversationInSlackResponseSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import {
   getConversationWorkState,
   startConversationWork,

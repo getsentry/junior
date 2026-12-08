@@ -12,8 +12,8 @@ import {
   actionFromGuardian,
   guardianContext,
 } from "@/chat/guardian/call-facts";
-import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
-import { resolveWorkOwner } from "@/chat/conversations/work-owner";
+import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
+import { resolveWorkOwner } from "@/conversations/work-owner";
 import { isCoreRegistrationName } from "@/chat/plugins/core-registrations";
 import { replaceSlackMentions } from "@/chat/identities/slack-mention-text";
 import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers";
@@ -21,9 +21,9 @@ import { findLinkedHandle } from "@/chat/identities/user-lookup";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { resolveUserTimezone } from "@/chat/identities/timezone";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { annotateToolResult } from "@/chat/conversations/annotation-results";
-import { createPluginConversations } from "@/chat/conversations/plugin-search";
-import { recordToolReply } from "@/chat/conversations/tool-replies";
+import { annotateToolResult } from "@/conversations/annotation-results";
+import { createPluginConversations } from "@/conversations/plugin-search";
+import { recordToolReply } from "@/conversations/tool-replies";
 import { logWarn } from "@/chat/logging";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
 import {

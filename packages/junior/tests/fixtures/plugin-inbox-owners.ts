@@ -5,8 +5,8 @@ import type {
   PluginInboxSubjectOwner,
 } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
-import { createPluginInboxItems } from "@/chat/inbox-items/plugin";
-import { buildInboxItemHeads } from "@/chat/inbox-items/subject-heads";
+import { createPluginInboxItems } from "@/inbox/plugin";
+import { buildInboxItemHeads } from "@/inbox/subject-heads";
 
 /**
  * The owner table of test plugins' items. A real plugin maps a subject id

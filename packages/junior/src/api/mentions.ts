@@ -10,7 +10,7 @@ import { slackMentionedUserIds } from "@/chat/slack/mrkdwn";
 import { lookupSlackUserNames } from "@/chat/slack/user";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import type { ActorIdentity } from "./schema/conversation";
+import type { ActorIdentity } from "../conversations/schema/conversation";
 
 /**
  * Display text from one API object, such as one event or one Automation.

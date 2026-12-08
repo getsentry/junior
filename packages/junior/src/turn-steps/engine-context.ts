@@ -1,10 +1,11 @@
 import type { StateAdapter } from "chat";
 import type { AppContext } from "@/app/context-types";
 import { logException, logWarn } from "@/chat/logging";
-import type {
-  EngineContext,
-  EngineLogger,
-  RecordTurnEnd,
+import {
+  engineQueue,
+  type EngineContext,
+  type EngineLogger,
+  type RecordTurnEnd,
 } from "@/core/engine-context";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
@@ -16,6 +17,8 @@ import { recordAgentUpdate } from "./agent-update";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
 import { engineTracer } from "./tracer";
 import { turnEndTelemetry } from "./turn-end-telemetry";
+import { compat__engineLogRecords } from "./compat__engine-telemetry";
+import { compat__wakeTopic } from "./compat__wake-topic";
 
 /**
  * The engine context with the host's own state: main's state adapter, whose
@@ -29,7 +32,11 @@ export type HostEngineContext = EngineContext & {
 
 /** Writes core's log events with main's logger. */
 export const engineLogger: EngineLogger = {
-  warn: (event, attributes) => logWarn(event, attributes),
+  warn: (event, attributes) => {
+    for (const record of compat__engineLogRecords(event, attributes)) {
+      logWarn(record.event, record.attributes);
+    }
+  },
   exception: (error, event, attributes) => {
     logException(error, event, attributes);
   },
@@ -62,10 +69,16 @@ export function createEngineContext(
     };
   } = {},
 ): HostEngineContext {
-  const telemetry = turnEndTelemetry({ executor: app.sql }, app.config.bot);
+  const telemetry = turnEndTelemetry(
+    { executor: app.sql, app },
+    app.config.bot,
+  );
   return {
     executor: app.sql,
-    queue: app.queue,
+    queue: engineQueue(
+      app.queue,
+      compat__wakeTopic(app.config.queue.conversationWorkTopic),
+    ),
     state: app.state,
     log: engineLogger,
     tracer: engineTracer,
