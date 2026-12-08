@@ -29,7 +29,7 @@ afterEach(() => {
 describe("a stop of an attempt that took an Event", () => {
   // Intended difference: main's attempt still runs its Turn on the claimed
   // Event and saves no held message. Core drops the Event with the cancelled
-  // Turn (`stopCoreTurns` in chat/conversations/session-stop.ts).
+  // Turn (`stopConversationTree` in conversations/session-stop.ts).
   it("runs its Turn on the Event and saves no held message", async () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
     const { actor } = await createConversationFixture(testApp());

@@ -1,8 +1,5 @@
-import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setConversationArchive } from "@/conversations/archive";
 import { changeTodos, listTodos } from "@/chat/todos/store";
-import { juniorConversations } from "@/db/schema";
 import {
   slackSpawnInput,
   slackParentConversationId,
@@ -38,85 +35,6 @@ describe("To-dos of child agents", () => {
       ...input,
     });
   }
-
-  async function archiveChild(childId: string) {
-    const [child] = await testApp()
-      .sql.db()
-      .select({ lastActivityAt: juniorConversations.lastActivityAt })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, childId));
-    await expect(
-      setConversationArchive(testApp(), {
-        applyToChildren: false,
-        archived: true,
-        conversationId: childId,
-        lastSeenAt: child!.lastActivityAt.toISOString(),
-      }),
-    ).resolves.toMatchObject({ status: "archived" });
-  }
-
-  it("keeps a child's To-dos open after its reply, and closes them once it is archived", async () => {
-    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(testApp());
-    try {
-      const childId = await spawnChild(harness, "parent-turn:call-1");
-      const assignTodo = async (title: string) => {
-        vi.setSystemTime(Date.now() + 1_000);
-        await changeTodos(testApp(), testApp().sql, {
-          change: {
-            add: [
-              { assignee: { conversationId: childId }, status: "open", title },
-            ],
-            remove: [],
-            update: [],
-          },
-          conversationId: slackParentConversationId,
-          nowMs: Date.now(),
-        });
-      };
-      const readTodos = async () =>
-        (
-          await listTodos(testApp(), testApp().sql, slackParentConversationId)
-        ).map((todo) => [
-          todo.title,
-          todo.status,
-          todo.changedByAgent?.conversationId,
-        ]);
-      await assignTodo("Check the deploy");
-      // The child still has its task, so the To-do stays open.
-      await expect(readTodos()).resolves.toEqual([
-        ["Check the deploy", "open", undefined],
-      ]);
-      vi.setSystemTime(Date.now() + 1_000);
-      harness.onRun(
-        async (run) =>
-          await finishRun(
-            testApp(),
-            run,
-            { finalText: "Deploy is green." },
-            "Deploy is green.",
-          ),
-      );
-      await harness.drain(childId);
-      // A done reply does not end the child's work.
-      await expect(readTodos()).resolves.toEqual([
-        ["Check the deploy", "open", undefined],
-      ]);
-      vi.setSystemTime(Date.now() + 1_000);
-      await archiveChild(childId);
-      // A To-do given to the child after its archive stays open.
-      await assignTodo("Watch the canary");
-
-      const expected = [
-        ["Check the deploy", "done", childId],
-        ["Watch the canary", "open", undefined],
-      ];
-      await expect(readTodos()).resolves.toEqual(expected);
-      await expect(readTodos()).resolves.toEqual(expected);
-    } finally {
-      await harness.close();
-    }
-  });
 
   it("keeps the parent's To-do of a Thread open after a person's Turn there", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });

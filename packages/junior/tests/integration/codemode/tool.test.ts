@@ -10,8 +10,6 @@ import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { createResumeState } from "@/chat/agent/resume";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import { createToolActionReview } from "@/chat/guardian/gate";
-import { restoreToolActionRejections } from "@/chat/guardian/history";
-import type { PiMessage } from "@/core/model/pi-messages";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { turnBehavior } from "@/conversations/kind-behavior";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
@@ -109,7 +107,6 @@ describe("codemode tool", () => {
             actor: { platform: "local", userId: "local-user" },
             conversationId: CONVERSATION_ID,
             ...guardianAppDeps(testApp(), CONVERSATION_ID),
-            destination: DESTINATION,
             source: SOURCE,
             userIntent: () => "What time is it, and what am I watching?",
           },
@@ -211,25 +208,5 @@ describe("codemode tool", () => {
       Return value:
       {"hasTime":true}"
     `);
-
-    // History restores the rejection from the details of the stored result.
-    const history: PiMessage[] = [
-      {
-        role: "toolResult",
-        toolCallId: CODEMODE_CALL_ID,
-        toolName: CODEMODE_TOOL_NAME,
-        content: result.content,
-        details: result.details,
-        isError: false,
-        timestamp: 1,
-      } as PiMessage,
-    ];
-    expect(restoreToolActionRejections(history)).toEqual([
-      expect.objectContaining({
-        decision: "deny",
-        input: { channel: "#team", text: "done" },
-        tool: expect.objectContaining({ name: "post" }),
-      }),
-    ]);
   });
 });

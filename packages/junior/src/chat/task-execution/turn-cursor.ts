@@ -33,7 +33,7 @@ import {
 } from "@/conversations/projection";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import type { AgentTurnUsage } from "@/core/usage";
+import type { AgentTurnUsage } from "@/usage";
 import { getStateValues } from "@/chat/state/adapter";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
 import { resolveActorIdentityId } from "@/chat/identities/actor";

@@ -11,7 +11,7 @@ import type {
   StoredProviderAccount,
   UserTokenStore,
 } from "@/chat/credentials/user-token-store";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 
 interface HomeView {
   type: "home";

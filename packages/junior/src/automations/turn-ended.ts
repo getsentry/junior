@@ -11,7 +11,7 @@ import {
   markDispatchCompleted,
   markDispatchFailed,
 } from "@/chat/agent-dispatch/store";
-import type { QueueConsumer } from "@/core/queue-provider";
+import type { QueueConsumer } from "@/queue/contract";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import type { EngineContext } from "@/core/engine-context";

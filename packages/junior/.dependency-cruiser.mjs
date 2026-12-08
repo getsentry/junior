@@ -94,7 +94,7 @@ export default {
         "Inbox item code is provider-neutral. App setup injects Slack cards and mentions.",
       severity: "error",
       from: {
-        path: "^src/chat/(inbox-items/|tools/inbox-items\\.ts$)",
+        path: "^src/inbox/",
       },
       to: {
         path: "^src/chat/slack/",

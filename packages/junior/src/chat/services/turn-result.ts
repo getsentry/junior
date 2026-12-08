@@ -9,7 +9,7 @@ import {
 import type { PiMessage } from "@/core/model/pi-messages";
 import { createAssistantProviderError } from "@/chat/services/provider-error";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import type { AgentTurnUsage } from "@/core/usage";
+import type { AgentTurnUsage } from "@/usage";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import {
   extractAssistantText,

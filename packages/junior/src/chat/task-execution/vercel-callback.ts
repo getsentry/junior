@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { logWarn, withLogContext, withSpan } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
-import { type QueueMessageMetadata } from "@/core/queue-provider";
+import { type QueueMessageMetadata } from "@/queue/contract";
 import type { ConversationStore } from "@/conversations/store";
 import {
   conversationQueueMessageSchema,

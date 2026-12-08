@@ -1,4 +1,4 @@
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { listClearedInboxItemPushes } from "@/inbox/deliveries";
 import webPush, { WebPushError } from "web-push";
 import type { JuniorDatabase } from "@/db/db";

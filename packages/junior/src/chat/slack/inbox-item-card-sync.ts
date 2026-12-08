@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { eq } from "drizzle-orm";
 import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";

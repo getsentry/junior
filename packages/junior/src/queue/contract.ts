@@ -1,5 +1,5 @@
-// The queue contract that core sends to and consumes from. The host's queue
-// providers implement it.
+// The provider-neutral queue contract. Each queue provider implements it, and
+// the Turn engine and the other queues send and consume through it.
 
 /** Delivery facts that a queue provider passes with each message. */
 export interface QueueMessageMetadata {

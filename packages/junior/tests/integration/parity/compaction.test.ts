@@ -27,7 +27,9 @@ const LAST_ASK = "and with build 7422";
 const SUMMARY = "The person asked for the deploy checksum of build 7420.";
 const SUMMARY_ASK = "Write a summary of the conversation so far.";
 const ANSWER = "Build 7421 has the same checksum.";
-const LOG_LINE = "deploy log line\n\n";
+// No line breaks: the repeated filler stays one Markdown paragraph, which
+// replies parse fast.
+const LOG_LINE = "deploy-log-line|";
 const TODO_TITLE = "Rotate the deploy key";
 
 /** The compaction limits of a context window, as main derives them. */

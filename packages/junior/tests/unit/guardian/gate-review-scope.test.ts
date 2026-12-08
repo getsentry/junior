@@ -64,15 +64,6 @@ describe("which tool actions Guardian reviews", () => {
       context: {
         actor: { platform: "system", name: "scheduler" },
         conversationId: "local:approval-test",
-        credential: {
-          actor: { platform: "system", name: "scheduler" },
-          subject: {
-            allowedWhen: "scheduled-automation",
-            taskId: "task-123",
-            type: "user",
-            userId: "U123",
-          },
-        },
         userIntent: "Run my scheduled report.",
       },
       evidence: {

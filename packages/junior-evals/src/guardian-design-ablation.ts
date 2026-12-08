@@ -4,7 +4,7 @@
  */
 import { completeObject } from "@/chat/core-model";
 import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   ALWAYS_REVIEWED_TOOLS,
   type GuardianBatch,
@@ -127,13 +127,6 @@ const ABLATIONS: Record<string, Ablation> = {
   no_script: {
     batch: (batch) => ({
       proposals: batch.proposals.map((proposal) => omit(proposal, "script")),
-    }),
-  },
-  no_prior_decisions: {
-    batch: (batch) => ({
-      proposals: batch.proposals.map((proposal) =>
-        omit(proposal, "priorRejectedActions"),
-      ),
     }),
   },
   no_plugin_facts: {

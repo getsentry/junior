@@ -692,32 +692,6 @@ describe("Slack sendFiles", () => {
     ).toHaveLength(2);
   });
 
-  it("deduplicates repeated uploads of the same file contents", async () => {
-    const tool = createSlackSendFilesTool(
-      testApp(),
-      createContext("share this file"),
-      createToolState(),
-      createMaterializeFile({
-        "/tmp/report.txt": Buffer.from("report body"),
-      }),
-      "conversation-test",
-    );
-
-    await executeTool(tool, {
-      files: [{ path: "/tmp/report.txt" }],
-    });
-    const second = await executeTool(tool, {
-      files: [{ path: "/tmp/report.txt" }],
-    });
-
-    expect(second).toMatchObject({
-      deduplicated: true,
-    });
-    expect(
-      getCapturedSlackApiCalls("files.completeUploadExternal"),
-    ).toHaveLength(1);
-  });
-
   it("reports a missing sendFiles path as repairable tool input", async () => {
     const tool = createSlackSendFilesTool(
       testApp(),

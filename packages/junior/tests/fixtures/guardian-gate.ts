@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import type { AppContext } from "@/app/context";
 import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   createToolActionReview,
   reviewToolActions,
@@ -96,7 +96,6 @@ export function reviewContext(
           },
         },
       },
-      destination: LOCAL_DESTINATION,
       source: LOCAL_SOURCE,
       userIntent: () => "Run my scheduled report.",
       evidence: () => ({

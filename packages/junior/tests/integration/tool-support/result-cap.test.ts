@@ -54,7 +54,6 @@ const allowAll = () =>
       actor: { platform: "local", userId: "local-user" },
       conversationId: CONVERSATION_ID,
       ...guardianAppDeps(testApp(), CONVERSATION_ID),
-      destination: { platform: "local", conversationId: CONVERSATION_ID },
       source: createLocalSource(CONVERSATION_ID),
       userIntent: () => "Read the docs page.",
     },

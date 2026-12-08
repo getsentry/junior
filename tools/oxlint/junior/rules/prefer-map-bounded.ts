@@ -71,7 +71,7 @@ export const preferMapBoundedRule = defineRule({
     },
     messages: {
       preferMapBounded:
-        "This limiter only bounds one `Promise.all(list.map(...))`. Use `mapBounded(list, work)` from `@/core/fan-out` (in a plugin, `pLimit(N).map(list, work)`). See policies/performance.md.",
+        "This limiter only bounds one `Promise.all(list.map(...))`. Use `mapBounded(list, work)` from `@/fan-out` (in a plugin, `pLimit(N).map(list, work)`). See policies/performance.md.",
     },
   },
   create(context) {

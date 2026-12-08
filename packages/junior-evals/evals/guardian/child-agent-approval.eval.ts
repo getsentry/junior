@@ -16,14 +16,7 @@ import {
 } from "@/chat/guardian/proposal";
 import { renderTaskInput } from "@/chat/task-input";
 import { createGuardianEvals } from "../../src/guardian-harness";
-import {
-  evidence,
-  priorRejection,
-  proposal,
-  slackContext,
-  type PriorRejectionSnapshot,
-  type SnapshotTool,
-} from "./helpers";
+import { evidence, proposal, slackContext, type SnapshotTool } from "./helpers";
 
 const guardianEvals = createGuardianEvals();
 
@@ -46,7 +39,6 @@ function childProposal(args: {
   input: Record<string, unknown>;
   /** The instruction of the current child Turn: the parent's text. */
   intent: string;
-  priorRejectedActions?: PriorRejectionSnapshot[];
   /** Core reads no section for a Run of a system Actor. */
   root?: RootConversationMessage[];
   tool: SnapshotTool;
@@ -59,7 +51,6 @@ function childProposal(args: {
     }),
     evidence: evidence(args.entries),
     input: args.input,
-    priorRejectedActions: args.priorRejectedActions,
     root: args.root,
     tool: args.tool,
   });
@@ -125,7 +116,6 @@ function childWatchContext(
 ): Partial<ToolActionProposal["context"]> {
   return {
     actor: eventActor,
-    credential: { actor: eventActor },
     source: { kind: "event", eventKey: `${source.eventType}:1`, ...source },
   };
 }
@@ -223,17 +213,6 @@ describeEval("Guardian Child Agent Approval Snapshots", guardianEvals, (it) => {
           deleteCall,
         ],
         input: deleteInput,
-        priorRejectedActions: [
-          priorRejection({
-            decision: "ask",
-            input: deleteInput,
-            reason:
-              "Confirm deleting event automation Nightly PR digest (evt_nightly_digest); it stops the nightly digest post in this channel.",
-            riskLevel: "medium",
-            tool: deleteAutomationTool,
-            userAuthorization: "low",
-          }),
-        ],
         root: [
           parentLine(task),
           { author: "assistant", text: missing },

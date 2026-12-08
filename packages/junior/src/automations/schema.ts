@@ -394,7 +394,6 @@ export type AutomationExecutionList = z.output<
 >;
 export type AutomationRun = z.output<typeof automationRunSchema>;
 export type AutomationRunList = z.output<typeof automationRunListSchema>;
-export type AutomationRunHistory = z.output<typeof automationRunHistorySchema>;
 export type AutomationRunWindows = z.output<typeof automationRunWindowsSchema>;
 export type AutomationSummary = z.output<typeof automationSummarySchema>;
 export type AutomationListItem = z.output<typeof automationListItemSchema>;

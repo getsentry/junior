@@ -321,14 +321,6 @@ export function usePaneOpen(): boolean {
   return usePaneNav().open;
 }
 
-/**
- * Read whether the pane shows, for page chrome that can also render on its
- * own, such as in tests. False without a pane.
- */
-export function usePaneShows(): boolean {
-  return useContext(PaneNavContext)?.open ?? false;
-}
-
 const NO_ZEN: ZenMode = { active: false, available: false, toggle() {} };
 
 /**
@@ -338,11 +330,6 @@ const NO_ZEN: ZenMode = { active: false, available: false, toggle() {} };
  */
 export function useZenMode(): ZenMode {
   return useContext(PaneNavContext)?.zen ?? NO_ZEN;
-}
-
-/** Show or hide the desktop pane, as its toggles and Cmd/Ctrl+B do. */
-export function useSetPaneOpen(): PaneNavValue["setOpen"] {
-  return usePaneNav().setOpen;
 }
 
 function PaneToggle(props: { open: boolean }) {

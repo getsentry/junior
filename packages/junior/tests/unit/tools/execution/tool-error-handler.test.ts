@@ -18,11 +18,11 @@ import { useSentryCapture } from "../../../fixtures/sentry";
 const records = useLogRecords();
 const sentry = useSentryCapture();
 
-/** Run the handler inside a tool span and return that span's error type. */
-async function errorTypeInSpan(
+/** Run the handler inside a tool span and return that span's attributes. */
+async function toolSpanAttributes(
   error: Error,
   toolName: string,
-): Promise<unknown> {
+): Promise<Record<string, unknown> | undefined> {
   await withSpan("execute_tool", "gen_ai.execute_tool", {}, async () => {
     expect(() =>
       handleToolExecutionError(error, toolName, "call_1", true),
@@ -30,7 +30,15 @@ async function errorTypeInSpan(
   });
   return sentry.spans.find(
     (span) => span.attributes?.["sentry.op"] === "gen_ai.execute_tool",
-  )?.attributes?.["error.type"];
+  )?.attributes;
+}
+
+/** Run the handler inside a tool span and return that span's error type. */
+async function errorTypeInSpan(
+  error: Error,
+  toolName: string,
+): Promise<unknown> {
+  return (await toolSpanAttributes(error, toolName))?.["error.type"];
 }
 
 function warnings() {
@@ -66,6 +74,44 @@ describe("handleToolExecutionError", () => {
 
     expect(await errorTypeInSpan(error, "mcpTool")).toBe("tool_error");
     expect(sentry.events).toEqual([]);
+  });
+
+  it.each([
+    [
+      "a ToolInputError reason",
+      new ToolInputError("Workspace name already exists: relay", {
+        reason: "workspace_name_exists",
+      }),
+      "workspace_name_exists",
+    ],
+    [
+      "a PluginToolInputError reason",
+      new PluginToolInputError("Pull request description rejected.", {
+        reason: "pull_request_description_rejected",
+      }),
+      "pull_request_description_rejected",
+    ],
+    [
+      "the fallback for an input error with no reason",
+      new ToolInputError("Could not find edits[0] in file.ts"),
+      "unspecified",
+    ],
+    [
+      "the fallback for a reason that is not a code",
+      new ToolInputError("bad", { reason: "path /tmp/x exists" }),
+      "unspecified",
+    ],
+    [
+      "the fallback for a system error",
+      new Error("sandbox API failed"),
+      "unspecified",
+    ],
+  ])("records %s on the tool span", async (_kind, error, reason) => {
+    expect(
+      (await toolSpanAttributes(error, "createPullRequest"))?.[
+        "app.tool_error.reason"
+      ],
+    ).toBe(reason);
   });
 
   it("leaves Guardian errors to their owning boundary", async () => {

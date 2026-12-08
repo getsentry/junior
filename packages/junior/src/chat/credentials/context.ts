@@ -46,13 +46,6 @@ const timerWatchCredentialSubjectBindingSchema = z
   })
   .strict();
 
-const credentialSubjectBindingSchema = z.discriminatedUnion("type", [
-  slackDirectCredentialSubjectBindingSchema,
-  scheduledAutomationCredentialSubjectBindingSchema,
-  eventAutomationCredentialSubjectBindingSchema,
-  timerWatchCredentialSubjectBindingSchema,
-]);
-
 const credentialUserActorSchema = z
   .object({
     type: z.literal("user"),
@@ -126,9 +119,6 @@ export const credentialContextSchema = z.union([
     .strict(),
 ]);
 
-export type CredentialSubjectBinding = z.output<
-  typeof credentialSubjectBindingSchema
->;
 export type CredentialSystemActor = z.output<
   typeof credentialSystemActorSchema
 >;

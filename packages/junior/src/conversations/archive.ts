@@ -2,7 +2,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { stopConversation } from "@/conversations/stop";
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
   conversationAncestors,

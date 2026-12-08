@@ -23,6 +23,10 @@ export interface LogContext {
   turnId?: string | undefined;
   /** The Turn engine that runs the work: `main` or `core`. */
   turnEngine?: "main" | "core";
+  /** Kind of the Source that started the Turn, such as `slack` or `event`. */
+  turnSourceKind?: string | undefined;
+  /** Types of the Turn's Event inputs, sorted and comma-joined. */
+  eventType?: string | undefined;
   /** Who acted: `user` or `system`. */
   actorType?: string;
   actorId?: string;
@@ -78,6 +82,8 @@ export function logContextToAttributes(context: LogContext): LogAttributes {
     "app.run.id": context.runId,
     "app.turn.id": context.turnId,
     "app.turn.engine": context.turnEngine,
+    "app.turn.source_kind": context.turnSourceKind,
+    "app.event.event_type": context.eventType,
     "app.actor.type": context.actorType,
     "app.actor.id": context.actorId,
     "app.task.id": context.taskId,

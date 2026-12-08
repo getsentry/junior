@@ -48,7 +48,7 @@ import {
   type ComposerLookup,
 } from "./composerEditorText";
 import {
-  $enterInMarkdownList,
+  $enterInMarkdownBlock,
   $styleComposerDraft,
   placeCaretOutsideHiddenMarkers,
   syncComposerMarkers,
@@ -323,12 +323,12 @@ function ComposerBehavior(
         KEY_ENTER_COMMAND,
         (event) => {
           if (event?.isComposing) return false;
-          // Enter and Shift+Enter continue a list. Other modifiers keep
-          // their own meaning.
+          // Enter and Shift+Enter continue a list or leave a rule. Other
+          // modifiers keep their own meaning.
           if (
             callbacks.current.liveMarkdown &&
             !(event?.altKey || event?.ctrlKey || event?.metaKey) &&
-            $enterInMarkdownList()
+            $enterInMarkdownBlock()
           ) {
             event?.preventDefault();
             return true;

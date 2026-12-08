@@ -28,7 +28,7 @@ import { logWarn } from "@/chat/logging";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { createProviderError } from "@/chat/services/provider-error";
-import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/core/usage";
+import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/usage";
 import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
 
 /** Prompt name of the summary request on its `gen_ai.chat` span. */

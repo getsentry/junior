@@ -28,7 +28,7 @@ import {
   isContinuablePiBoundary,
   trimTrailingAssistantMessages,
 } from "@/chat/pi/transcript";
-import { addAgentTurnUsage, type AgentTurnUsage } from "@/core/usage";
+import { addAgentTurnUsage, type AgentTurnUsage } from "@/usage";
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { TurnSliceLimitExceededError } from "@/chat/services/turn-limit";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";

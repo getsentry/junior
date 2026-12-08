@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { signQueueMessage, verifyQueueMessage } from "@/core/queue-sign";
+import { signQueueMessage, verifyQueueMessage } from "@/queue/sign";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
