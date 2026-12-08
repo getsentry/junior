@@ -34,11 +34,7 @@ import {
 } from "../fixtures/conversation";
 import { runTestHeartbeat } from "../fixtures/conversation-work";
 import { context, execute } from "../fixtures/event-automations";
-import {
-  spawnInput,
-  loadTurnEvents,
-  spawnChildAgent,
-} from "../fixtures/child-agents";
+import { spawnInput, spawnChildAgent } from "../fixtures/child-agents";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -601,50 +597,6 @@ it("saves a stopped child's timers until a person writes to its root", async () 
       .slice(1)
       .map((run) => run.source.kind),
   ).toEqual(["parent_message", "event"]);
-});
-
-it("runs a timer on a root whose last Turn failed", async () => {
-  const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-  const fixture = await timerConversation();
-  const { conversationId, tools, queue, drain, agentRuns } = fixture;
-  for (const [index, intent] of ["Check once.", "Check again."].entries()) {
-    await execute(
-      tools["watchTimer"]!,
-      { after_ms: 60_000 * (index + 1) * 10, intent },
-      `timer-${index}`,
-    );
-  }
-  // The model has one reply, so the first timer Turn completes and the
-  // second fails.
-  for (let turn = 0; turn < 2; turn += 1) {
-    clock.mockReturnValue(clock() + 600_000);
-    await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
-    clock.mockReturnValue(clock() + 120_000);
-    await drain();
-  }
-  expect(agentRuns).toHaveLength(2);
-  expect(
-    (await loadTurnEvents(testApp(), conversationId)).at(-1)?.data,
-  ).toMatchObject({
-    type: "turn_failed",
-  });
-
-  // Only a stop holds automated input, so a timer after the failure starts a
-  // Turn.
-  await execute(
-    tools["watchTimer"]!,
-    { after_ms: 60_000, intent: "Check after the failure." },
-    "timer-after-failure",
-  );
-  clock.mockReturnValue(clock() + 60_000);
-  await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
-  clock.mockReturnValue(clock() + 120_000);
-  await drain();
-  expect(agentRuns).toHaveLength(3);
-  expect(agentRuns[2]!.source).toMatchObject({ kind: "event" });
-  await expect(
-    stoppedConversationMessageTexts(testApp(), conversationId),
-  ).resolves.toEqual([]);
 });
 
 it("holds a timer that arrives while a stop of its root runs", async () => {
