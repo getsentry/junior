@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
-import { createSlackActor, type SlackActor } from "@/chat/actor";
 import { parseAvatarUrl } from "@/chat/identities/avatar";
 import { getStateValues, setStateValues } from "@/chat/state/adapter";
 import { mapBounded } from "@/core/fan-out";
@@ -155,19 +154,6 @@ export async function lookupSlackUser(
     });
     return null;
   }
-}
-
-/** Resolve the canonical Slack actor from Slack profile data. */
-export async function lookupSlackActor(
-  app: Pick<AppContext, "config" | "slackUsers">,
-  teamId: string,
-  userId: string,
-): Promise<SlackActor> {
-  return createSlackActor(
-    teamId,
-    userId,
-    await lookupSlackUser(app, teamId, userId),
-  );
 }
 
 /** Names that the dashboard shows for a mentioned Slack user. */

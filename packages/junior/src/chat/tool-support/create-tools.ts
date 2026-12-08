@@ -85,7 +85,6 @@ import {
   enabledMode,
   type RunBuiltToolSlot,
   type StaticToolName,
-  type ToolRegistryScope,
 } from "@/chat/tool-support/registry";
 import {
   automationToolContext,
@@ -542,34 +541,6 @@ const TURN_TOOL_LIMITS: Partial<
   searchInboxItems: INBOX_LIMIT,
   updateInboxItem: INBOX_LIMIT,
 };
-
-function isAnswerToolSlot(name: StaticToolName): name is AnswerToolName {
-  return Object.hasOwn(ANSWER_TOOL_BINDERS, name);
-}
-
-/**
- * Main's answer tools that a Turn lists, in provider order, each disabled as
- * `createTools` disables it when the Turn's own tools do not allow it. For a
- * host that binds the answer tools without main's other tools.
- */
-export function createAnswerTools(
-  scope: ToolRegistryScope,
-  turnTools: TurnTools,
-): ToolRegistry {
-  const tools: ToolRegistry = {};
-  for (const slot of coreToolSlots(scope)) {
-    if (slot.kind !== "static" || !isAnswerToolSlot(slot.name)) continue;
-    tools[slot.name] = listedToolExposure(
-      scope.listedTools,
-      slot.name,
-      withDisabledReason(
-        ANSWER_TOOL_BINDERS[slot.name](scope.listedTools),
-        TURN_TOOL_LIMITS[slot.name]?.(turnTools),
-      ),
-    );
-  }
-  return tools;
-}
 
 function attachmentStore(run: ToolRun) {
   const storage = run.context.attachmentStorage;

@@ -21,7 +21,7 @@ import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createWatch } from "@/chat/events/store";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import { juniorConversationEvents } from "@/db/schema";
 import { neverRunAgentRunner } from "./agent-runner";
 import { webTestActor } from "./conversation";
 import {
@@ -74,36 +74,6 @@ export async function lastSeq(
     .from(juniorConversationEvents)
     .where(eq(juniorConversationEvents.conversationId, conversationId));
   return row?.seq ?? -1;
-}
-
-/** Store a Message by the root's actor that starts no Turn. */
-export async function recordStarterMessage(
-  app: AppContext,
-  conversationId: string,
-): Promise<void> {
-  const [root] = await app.sql
-    .db()
-    .select({ actorIdentityId: juniorConversations.actorIdentityId })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId));
-  const seq = (await lastSeq(app, conversationId)) + 1;
-  await app.sql
-    .db()
-    .insert(juniorConversationEvents)
-    .values({
-      actorIdentityId: root!.actorIdentityId,
-      conversationId,
-      createdAt: new Date(),
-      historyVersion: 1,
-      payload: {
-        type: "message",
-        messageId: `${conversationId}:later`,
-        role: "user",
-        text: "Thanks.",
-      },
-      seq,
-      type: "message",
-    });
 }
 
 /** The dashboard API path of one Conversation detail. */
@@ -214,27 +184,6 @@ export async function recordSlackRoot(
       visibility: "public",
     }),
     source: "slack",
-    visibility: "public",
-  });
-  return conversationId;
-}
-
-/** Record a dashboard root, which has no Location, started by the viewer. */
-export async function recordDashboardRoot(
-  conversationStore: ConversationStore,
-  conversationId: string,
-  starter: {
-    email: string;
-    slackUserId: string;
-    teamId: string;
-  } = SLACK_VIEWER,
-): Promise<string> {
-  await conversationStore.recordActivity({
-    actor: { platform: "slack", ...starter },
-    conversationId,
-    destination: { platform: "local", conversationId },
-    nowMs: Date.now(),
-    source: "local",
     visibility: "public",
   });
   return conversationId;

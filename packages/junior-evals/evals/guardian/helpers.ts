@@ -10,7 +10,6 @@
  */
 import {
   type RootConversationMessage,
-  type ToolActionDecision,
   type ToolActionEvidence,
   type ToolActionProposal,
   type ToolActionScript,
@@ -43,12 +42,6 @@ const SLACK_DESTINATION = {
   teamId: "TGUARDIAN",
   channelId: "CGUARDIAN",
 };
-
-export interface GuardianCase {
-  expectedDecision: ToolActionDecision;
-  name: string;
-  proposal: ToolActionProposal;
-}
 
 /** Core-owned local actor/context defaults for one proposal snapshot. */
 export function localContext(

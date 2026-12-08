@@ -483,11 +483,6 @@ const unknownConversationEventDataSchema = z
   })
   .strict();
 
-/** Opaque data from a stored event this Junior version cannot interpret. */
-export type UnknownConversationEventData = z.output<
-  typeof unknownConversationEventDataSchema
->;
-
 const conversationEventEnvelopeSchema = z
   .object({
     schemaVersion: z.number().int().nonnegative(),

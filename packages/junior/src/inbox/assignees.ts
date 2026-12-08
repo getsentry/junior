@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { ProviderTenant } from "@/conversations/access";
 import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -54,12 +54,15 @@ export async function resolveAssignee(
   );
 }
 
-// Participant rows belong to the root, so a child id reads its root's rows.
-async function participantUserIds(
+/**
+ * Return the active Participants of a Conversation: the people who have not
+ * left it.
+ */
+export async function activeParticipantUserIds(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
-  condition: SQL,
+  conversationId: string,
 ): Promise<string[]> {
+  // Participant rows belong to the root, so a child id reads its root's rows.
   const rows = await db
     .select({ userId: juniorConversationParticipants.userId })
     .from(juniorConversationParticipants)
@@ -72,26 +75,11 @@ async function participantUserIds(
     )
     .where(
       and(
-        inArray(juniorConversations.conversationId, [...conversationIds]),
-        condition,
+        eq(juniorConversations.conversationId, conversationId),
+        isNull(juniorConversationParticipants.leftAt),
       ),
     );
   return rows.map((row) => row.userId);
-}
-
-/**
- * Return the active Participants of a Conversation: the people who have not
- * left it.
- */
-export async function activeParticipantUserIds(
-  db: JuniorDatabase,
-  conversationId: string,
-): Promise<string[]> {
-  return await participantUserIds(
-    db,
-    [conversationId],
-    isNull(juniorConversationParticipants.leftAt),
-  );
 }
 
 /** Return the User who created an Automation, if Junior knows them. */
