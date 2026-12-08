@@ -28,8 +28,8 @@ final class Dictation {
     request.shouldReportPartialResults = true
     request.addsPunctuation = true
     request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+    let session = AVAudioSession.sharedInstance()
     do {
-      let session = AVAudioSession.sharedInstance()
       try session.setCategory(.record, mode: .measurement, options: .duckOthers)
       try session.setActive(true, options: .notifyOthersOnDeactivation)
       Self.feed(engine.inputNode, into: request)
@@ -37,13 +37,14 @@ final class Dictation {
       try engine.start()
     } catch {
       engine.inputNode.removeTap(onBus: 0)
+      try? session.setActive(false, options: .notifyOthersOnDeactivation)
       self.error = "Could not start the microphone."
       return
     }
     self.request = request
     listening = true
-    task = Self.recognize(request, with: recognizer) { [weak self] text, done in
-      Task { @MainActor [weak self] in self?.update(text, done: done) }
+    task = Self.recognize(request, with: recognizer) { [weak self] text, done, failed in
+      Task { @MainActor [weak self] in self?.update(text, done: done, failed: failed) }
     }
   }
 
@@ -64,8 +65,10 @@ final class Dictation {
     task = nil
   }
 
-  private func update(_ text: String?, done: Bool) {
-    if let text, listening { self.text = text }
+  private func update(_ text: String?, done: Bool, failed: Bool) {
+    guard listening else { return }
+    if let text { self.text = text }
+    if failed { error = "Could not hear that. Type the rest of your message." }
     if done { stop() }
   }
 
@@ -89,10 +92,10 @@ final class Dictation {
 
   private nonisolated static func recognize(
     _ request: SFSpeechAudioBufferRecognitionRequest, with recognizer: SFSpeechRecognizer,
-    onUpdate: @escaping @Sendable (String?, Bool) -> Void
+    onUpdate: @escaping @Sendable (String?, Bool, Bool) -> Void
   ) -> SFSpeechRecognitionTask {
     recognizer.recognitionTask(with: request) { result, error in
-      onUpdate(result?.bestTranscription.formattedString, error != nil || result?.isFinal == true)
+      onUpdate(result?.bestTranscription.formattedString, error != nil || result?.isFinal == true, error != nil)
     }
   }
 }

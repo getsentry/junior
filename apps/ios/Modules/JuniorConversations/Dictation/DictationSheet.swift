@@ -33,6 +33,7 @@ public struct DictationSheet: View {
           Icon("x", size: 16).foregroundStyle(Tokens.textMuted).frame(width: 36, height: 36)
         }
         .buttonStyle(PressableStyle(radius: 6))
+        .disabled(sending)
         .accessibilityLabel("Cancel")
       }
       .padding(.leading, 16)
@@ -59,6 +60,8 @@ public struct DictationSheet: View {
     }
     .background(Tokens.bgElevated)
     .presentationDetents([.medium, .large])
+    // A send in flight opens its Conversation, so it must not land after you leave.
+    .interactiveDismissDisabled(sending)
     .task { await dictation.start() }
     .onDisappear { dictation.cancel() }
     .onChange(of: dictation.text) { _, heard in text = heard }
