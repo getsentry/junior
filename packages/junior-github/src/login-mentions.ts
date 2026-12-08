@@ -13,7 +13,10 @@ const MENTION_PATTERN = new RegExp(
   "g",
 );
 
-/** Return the source ranges of plain text, outside code, HTML, and links. */
+/**
+ * Return the source ranges of plain text, outside code, HTML, links, and
+ * quotes. A quote holds a draft or someone else's words, so it pings nobody.
+ */
 function textSpans(text: string): Array<{ start: number; end: number }> {
   const spans: Array<{ start: number; end: number }> = [];
   const visit = (node: Nodes) => {
@@ -23,6 +26,7 @@ function textSpans(text: string): Array<{ start: number; end: number }> {
     if (node.type === "text") {
       spans.push({ start, end });
     } else if (
+      node.type !== "blockquote" &&
       node.type !== "link" &&
       node.type !== "linkReference" &&
       "children" in node
@@ -40,9 +44,9 @@ function textSpans(text: string): Array<{ start: number; end: number }> {
 }
 
 /**
- * Replace each `@login` outside Markdown code and links with the `mention`
- * of the known person who linked that GitHub login. Other logins stay as
- * written.
+ * Replace each `@login` outside Markdown code, links, and quotes with the
+ * `mention` of the known person who linked that GitHub login. Other logins
+ * stay as written.
  */
 export function mentionGitHubLogins(
   text: string,
