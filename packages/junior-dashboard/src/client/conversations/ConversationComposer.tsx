@@ -334,19 +334,21 @@ export const ConversationComposer = memo(function ConversationComposer(
     focusField();
   };
 
-  const fitsDraft = (text: string) =>
-    draftRef.current.text.length + text.length <= DRAFT_MAX_LENGTH;
+  // True when the text fits the draft in place of the selected text.
+  const fitsDraft = (text: string, selectedLength: number) =>
+    draftRef.current.text.length - selectedLength + text.length <=
+    DRAFT_MAX_LENGTH;
 
   // Pasted files go in as files, and so does text that is long or does
   // not fit the draft. When no file fits, text that fits stays text. True
   // when the paste went in as files.
-  const takePaste = (data: DataTransfer) => {
+  const takePaste = (data: DataTransfer, selectedLength: number) => {
     if (sendLocked) return false;
     foldedPasteRef.current = undefined;
     const pasted = Array.from(data.files);
     if (!pasted.length) {
       const text = data.getData("text/plain");
-      const fits = fitsDraft(text);
+      const fits = fitsDraft(text, selectedLength);
       if (fits && !isLongPaste(text)) return false;
       const file = pastedTextFile(text, filesRef.current);
       if (fits && !composerFilesFit([...filesRef.current, file])) {
@@ -361,14 +363,14 @@ export const ConversationComposer = memo(function ConversationComposer(
 
   // Backspace right after a text paste went in as a file takes the file
   // out and returns its text, to put at the caret, when it fits the draft.
-  const unfoldPaste = () => {
+  const unfoldPaste = (selectedLength: number) => {
     const folded = foldedPasteRef.current;
     foldedPasteRef.current = undefined;
     if (
       sendLocked ||
       !folded ||
       !filesRef.current.includes(folded.file) ||
-      !fitsDraft(folded.text)
+      !fitsDraft(folded.text, selectedLength)
     ) {
       return undefined;
     }
@@ -614,7 +616,7 @@ export const ConversationComposer = memo(function ConversationComposer(
       onKeyDown={(event) => {
         if (event.key === "Backspace" && !event.nativeEvent.isComposing) {
           const field = event.currentTarget;
-          const text = unfoldPaste();
+          const text = unfoldPaste(selectedLength(field));
           if (text === undefined) return;
           event.preventDefault();
           field.setRangeText(
@@ -638,7 +640,12 @@ export const ConversationComposer = memo(function ConversationComposer(
         }
       }}
       onPaste={(event) => {
-        if (props.compact || !takePaste(event.clipboardData)) return;
+        if (
+          props.compact ||
+          !takePaste(event.clipboardData, selectedLength(event.currentTarget))
+        ) {
+          return;
+        }
         event.preventDefault();
       }}
       placeholder={placeholder}
@@ -880,6 +887,10 @@ function emptyDraft(): ConversationDraft {
     lastSubmittedText: "",
     text: "",
   };
+}
+
+function selectedLength(textarea: HTMLTextAreaElement): number {
+  return textarea.selectionEnd - textarea.selectionStart;
 }
 
 /** Fit the stand-in to its text. CSS `max-height` sets the scroll limit. */

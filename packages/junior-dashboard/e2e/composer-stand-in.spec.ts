@@ -81,6 +81,12 @@ test("a file or long text pasted into the stand-in is attached", async ({
     page.getByRole("button", { name: "Remove pasted-text.txt" }),
   ).toBeHidden();
   await expect(composer).toHaveValue(lines);
+  // A paste over a selection fits when it replaces it, even in a full
+  // draft.
+  await composer.fill("a".repeat(32_000));
+  await composer.press("ControlOrMeta+A");
+  await pasteText(page, "short");
+  await expect(composer).toHaveValue("short");
 });
 
 test("an editor chunk that fails to load is loaded again", async ({
