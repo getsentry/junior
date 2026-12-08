@@ -143,6 +143,8 @@ platform :ios do
     upload_to_testflight(
       api_key: key,
       distribute_only: true,
+      # Without an ipa, pilot asks for the platform, which fails in CI.
+      app_platform: "ios",
       app_version: build.app_version,
       build_number: number,
       groups: [EXTERNAL_GROUP],

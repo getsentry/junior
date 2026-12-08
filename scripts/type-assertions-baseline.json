@@ -120,7 +120,7 @@
   "packages/junior/src/chat/plugins/validation.ts": 1,
   "packages/junior/src/chat/prompt.ts": 1,
   "packages/junior/src/chat/providers/slack/turn.ts": 1,
-  "packages/junior/src/core/queue-sign.ts": 1,
+  "packages/junior/src/queue/sign.ts": 1,
   "packages/junior/src/chat/repository-instructions.ts": 2,
   "packages/junior/src/chat/runtime/report-progress.ts": 3,
   "packages/junior/src/chat/runtime/thread-context.ts": 1,

@@ -3,10 +3,7 @@
 // attempts, so a wake sent twice or late runs no step twice. Each wake runs
 // in its own trace, which links to the span that published it.
 import * as z from "zod";
-import type {
-  QueueConsumer,
-  QueueMessageMetadata,
-} from "@/core/queue-provider";
+import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 

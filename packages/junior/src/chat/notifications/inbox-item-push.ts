@@ -6,7 +6,7 @@ import {
   getDashboardInboxItemLink,
 } from "@/chat/dashboard-link";
 import { updateTimerIndex, type TimerIndex } from "@/chat/events/timer-index";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   claimInboxItemPush,
   clearInboxItemDeliveries,

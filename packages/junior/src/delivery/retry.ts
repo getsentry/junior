@@ -5,10 +5,7 @@
 // once.
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
-import type {
-  QueueConsumer,
-  QueueMessageMetadata,
-} from "@/core/queue-provider";
+import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";

@@ -17,7 +17,7 @@ import type { Destination } from "@sentry/junior-plugin-api";
 import type { StoredSlackActor } from "@/chat/actor";
 import type { Location } from "@/conversations/location";
 import type { SessionSource } from "@/chat/source";
-import type { AgentTurnUsage } from "@/core/usage";
+import type { AgentTurnUsage } from "@/usage";
 import type { AgentConfig } from "@/conversations/agent-config";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { StoredConversationStatus } from "@/conversations/sql/stored-status";

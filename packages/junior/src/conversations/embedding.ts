@@ -28,7 +28,7 @@ import {
 } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEmbeddings, juniorConversations } from "@/db/schema";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { embedTexts, type ConversationModelCost } from "@/chat/core-model";
 import type { ConversationMetadata } from "@/conversations/metadata/store";
 import { GEN_AI_PROVIDER_NAME } from "@/chat/pi/client";

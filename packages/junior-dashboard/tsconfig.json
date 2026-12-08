@@ -50,7 +50,6 @@
     "e2e/composer-live-markdown.spec.ts",
     "e2e/conversation-participants.spec.ts",
     "e2e/conversation-rename.spec.ts",
-    "e2e/conversation-watches.spec.ts",
     "e2e/spaces.spec.ts",
     "e2e/highlighted-code.ts",
     "e2e/inbox/**/*.ts",

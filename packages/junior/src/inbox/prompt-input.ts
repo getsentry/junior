@@ -5,7 +5,7 @@
  * stored change record and the item, so the model never reads status prose.
  */
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/core/fan-out";
+import { mapBounded } from "@/fan-out";
 import { instructionForInputs } from "@/chat/agent/prompt";
 import type {
   AgentInstruction,
