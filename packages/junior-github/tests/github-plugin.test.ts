@@ -4134,11 +4134,7 @@ via **Pat Requester**.
 
       // Each sandbox call is a provider round trip on every sandbox acquire.
       expect(calls).toEqual(["run bash", "run bash"]);
-      const hookNames = [
-        "prepare-commit-msg",
-        "pre-push",
-        ...REPOSITORY_HOOK_NAMES,
-      ];
+      const hookNames = ["prepare-commit-msg", ...REPOSITORY_HOOK_NAMES];
       expect(readdirSync(hooksPath).sort()).toEqual(hookNames.sort());
       for (const name of hookNames) {
         expect(statSync(join(hooksPath, name)).mode & 0o777).toBe(0o755);
@@ -4167,56 +4163,6 @@ via **Pat Requester**.
           "credential.helper=\n" +
           "http.emptyauth=true\n",
       );
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("prints the GitHub URL of each pushed commit after the repository hook", async () => {
-    const { mkdirSync, rmSync, writeFileSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    const { spawnSync } = await import("node:child_process");
-
-    const { dir, sandbox } = await localSandbox();
-    try {
-      await githubPlugin().hooks?.sandboxPrepare?.({
-        db,
-        log: pluginLog,
-        plugin: { name: "github" },
-        sandbox,
-      } as SandboxPrepareHookContext);
-      const hookPath = join(gitHooksPath(dir), "pre-push");
-      const repo = join(dir, "repo");
-      mkdirSync(repo);
-      spawnSync("git", ["init", "-q"], { cwd: repo });
-      const sha = "a".repeat(40);
-      const zero = "0".repeat(40);
-      const push = (url: string) =>
-        spawnSync("sh", [hookPath, "origin", url], {
-          cwd: repo,
-          encoding: "utf8",
-          input: [
-            `refs/heads/feat ${sha} refs/heads/feat ${zero}`,
-            `(delete) ${zero} refs/heads/old ${sha}`,
-          ].join("\n"),
-        });
-
-      const pushed = push("https://github.com/getsentry/junior.git");
-      expect(pushed.status).toBe(0);
-      expect(pushed.stdout).toBe(
-        `GitHub commit URL for refs/heads/feat: https://github.com/getsentry/junior/commit/${sha}\n`,
-      );
-      expect(push("git@example.com:a/b.git").stdout).toBe("");
-
-      // A failing repository hook stops the push before any URL prints.
-      const repositoryHooks = join(repo, ".git", "hooks");
-      mkdirSync(repositoryHooks, { recursive: true });
-      writeFileSync(join(repositoryHooks, "pre-push"), "#!/bin/sh\nexit 1\n", {
-        mode: 0o755,
-      });
-      const blocked = push("https://github.com/getsentry/junior");
-      expect(blocked.status).toBe(1);
-      expect(blocked.stdout).toBe("");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

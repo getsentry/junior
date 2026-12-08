@@ -435,15 +435,6 @@ export function githubPlugin(
           mention({ provider: "github", handle: login }),
         );
       },
-      systemPrompt() {
-        // Code does not link GitHub references: guessing the repository of
-        // a bare `#123` linked the wrong one too often. Tools return URLs.
-        return [
-          {
-            text: "Link each GitHub issue, pull request, or commit that you name with the `url` that a tool result or event gave for it, labeled with its repository, such as [owner/repo#123](url), and not in code formatting. Do not build GitHub URLs yourself. Never write a bare #123, GH-123, or SHA.",
-          },
-        ];
-      },
       async inboxItemAction(ctx) {
         if (
           ctx.subject.kind !== GITHUB_INBOX_SUBJECTS.mergeConflict ||
