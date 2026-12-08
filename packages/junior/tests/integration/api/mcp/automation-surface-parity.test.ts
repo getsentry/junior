@@ -7,9 +7,9 @@
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import type { JuniorApp } from "@/app";
-import { AUTOMATIONS_TOOL_SOURCE } from "@/chat/automations/tool-source";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { AUTOMATIONS_TOOL_SOURCE } from "@/automations/tool-source";
+import { turnBehavior } from "@/conversations/kind-behavior";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
   connectMcpClient,
@@ -47,19 +47,24 @@ function agentAutomationTools({ context: app }: JuniorApp): string[] {
     channelId: "C123",
     visibility: "public",
   });
-  const tools = createTools([], {}, {
-    app,
-    conversationId: "slack:C123:1700000000.100000",
-    destination: { platform: "slack", teamId: "T123", channelId: "C123" },
-    egress: { fetch: async () => new Response("ok") },
-    source,
-    turnTools: turnBehavior({
-      kind: "thread",
-      hasParent: false,
-      personInput: true,
-    }).tools,
-    workspace: {} as ToolRuntimeContext["workspace"],
-  } as ToolRuntimeContext);
+  const tools = createTools(
+    [],
+    {},
+    {
+      app,
+      conversationId: "slack:C123:1700000000.100000",
+      destination: { platform: "slack", teamId: "T123", channelId: "C123" },
+      egress: { fetch: async () => new Response("ok") },
+      source,
+      turnTools: turnBehavior({
+        kind: "thread",
+        hasParent: false,
+        personInput: true,
+      }).tools,
+      workspace: {} as ToolRuntimeContext["workspace"],
+    } as ToolRuntimeContext,
+    { toolState: createToolState() },
+  );
   return Object.entries(tools)
     .filter(([, tool]) => tool.source?.id === AUTOMATIONS_TOOL_SOURCE.id)
     .map(([name]) => name);
