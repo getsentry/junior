@@ -10,6 +10,7 @@ import {
 } from "./scope.js";
 
 export const GITHUB_PULL_REQUEST_EVENTS = [
+  "pull_request.checks.completed",
   "pull_request.checks.failed",
   "pull_request.checks.passed",
   "pull_request.checks.recovered",
@@ -133,10 +134,10 @@ export function gitHubPullRequestSubscription(
  * A repository's AGENTS.md can also ask that drafts wait for a person. A
  * draft that waits asks only that person to review it on GitHub, and the
  * Inbox item follows from that request, so the thread gets no message.
- * It gets `pull_request.checks.passed`, once per head commit, because
- * `pull_request.checks.recovered` starts a Turn for each passing suite.
+ * It gets `pull_request.checks.completed`, not one Turn per passing suite,
+ * and not `checks.passed`, which misses required checks after a failure.
  */
-const DRAFT_CHECKS_PASSED_GUIDANCE =
+const DRAFT_CHECKS_COMPLETED_GUIDANCE =
   "If the pull request is still a draft, call github_getPullRequest and read its `checks`, `code_owners`, and `agents_md`. When `checks.required` is `passing` and no decision is open, in the pull request body or in an open inbox item that waits on the person who asked for it: mark it ready with github_updatePullRequest and draft false, when the person who asked for it said to mark it ready, or when `code_owners` is empty and `agents_md` does not ask for draft pull requests or say that a person marks them ready. Otherwise keep it a draft, because marking it ready would ask the code owners to review or break the AGENTS.md rule, and call github_updatePullRequest with request_review true, so GitHub asks the person who asked for it to review it. Their Inbox then asks them to review it and mark it ready, so stay silent in the thread. When it is `failing`, fix the failing checks like a failed check. When it is `pending` or `not_reported`, stay silent. `not_reported` means the required checks may not have reported on the latest commit yet, not that none are required.";
 
 /**
@@ -205,7 +206,7 @@ export function gitHubPullRequestCreateWatch(
         "pull_request.merged" as const,
         ...(pullRequest.draft
           ? [
-              "pull_request.checks.passed" as const,
+              "pull_request.checks.completed" as const,
               "pull_request.review.approved" as const,
             ]
           : []),
@@ -217,7 +218,7 @@ export function gitHubPullRequestCreateWatch(
       "pull_request.merged": MERGED_GUIDANCE,
       ...(pullRequest.draft
         ? {
-            "pull_request.checks.passed": DRAFT_CHECKS_PASSED_GUIDANCE,
+            "pull_request.checks.completed": DRAFT_CHECKS_COMPLETED_GUIDANCE,
             "pull_request.review.approved": DRAFT_APPROVED_GUIDANCE,
           }
         : undefined),
@@ -263,6 +264,7 @@ const GITHUB_PULL_REQUEST_COMMENT_EVENTS = [
 
 /** Pull request events that a check suite result starts. */
 const GITHUB_PULL_REQUEST_CHECK_EVENTS = [
+  "pull_request.checks.completed",
   "pull_request.checks.failed",
   "pull_request.checks.passed",
   "pull_request.checks.recovered",

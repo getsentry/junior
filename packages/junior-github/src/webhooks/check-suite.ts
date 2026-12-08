@@ -27,9 +27,10 @@ import {
   pullRequestTargets,
 } from "./event-targets.js";
 import {
-  loadPassedCheckSuiteCount,
+  type FinishedCheckSuites,
+  loadFinishedCheckSuites,
   PASSING_SUITE_CONCLUSIONS,
-} from "./check-suites-passed.js";
+} from "./commit-check-suites.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
 
 // Pull requests that one check suite delivery loads at once.
@@ -156,38 +157,44 @@ function isStalePullRequestSuite(
 
 /**
  * Same-repository PRs of a check suite, or the PR of a failed queue run. A
- * passing suite of an old commit goes to no PR: the PR waits on the checks
- * of its head commit. A failed one still goes to it.
+ * suite of an old commit, or of a queue run, gets only
+ * `pull_request.checks.failed` on the PR (`stale`): the PR waits on the
+ * checks of its head commit.
  */
 function checkSuiteTargetPullRequests(
   data: z.infer<typeof checkSuiteWebhookSchema>,
-): Array<{ headRef?: string | undefined; number: number }> {
+): Array<{ headRef?: string | undefined; number: number; stale: boolean }> {
   const suite = data.check_suite;
   const failed =
     checkSuiteEventType(suite.conclusion) === "pull_request.checks.failed";
   const attached = suite.pull_requests
-    .filter(
-      (pullRequest) =>
-        isCheckSuiteRepositoryPullRequest(pullRequest, data.repository.id) &&
-        (failed || !isStalePullRequestSuite(pullRequest, suite.head_sha)),
+    .filter((pullRequest) =>
+      isCheckSuiteRepositoryPullRequest(pullRequest, data.repository.id),
     )
     .map((pullRequest) => ({
       headRef: pullRequest.head?.ref,
       number: pullRequest.number,
-    }));
+      stale: isStalePullRequestSuite(pullRequest, suite.head_sha),
+    }))
+    .filter((pullRequest) => failed || !pullRequest.stale);
   if (attached.length > 0 || !failed) {
     return attached;
   }
   const queued = MERGE_QUEUE_BRANCH.exec(suite.head_branch ?? "")?.[1];
-  return queued ? [{ number: Number(queued) }] : [];
+  return queued ? [{ number: Number(queued), stale: true }] : [];
 }
 
 type CheckSuiteEventType =
+  | "pull_request.checks.completed"
   | "pull_request.checks.failed"
   | "pull_request.checks.passed"
   | "pull_request.checks.recovered";
 
+const CHECKS_COMPLETED = "pull_request.checks.completed";
 const CHECKS_PASSED = "pull_request.checks.passed";
+
+/** Events that describe every suite on the head commit, not one suite. */
+const COMMIT_CHECK_EVENTS = new Set<string>([CHECKS_COMPLETED, CHECKS_PASSED]);
 
 /** Map a completed check suite conclusion to the event type we publish. */
 function checkSuiteEventType(
@@ -203,18 +210,21 @@ function checkSuiteEventType(
 }
 
 /**
- * Event types that a completed suite may publish. Any passing suite can be
- * the last one on its commit, so each one is a `pull_request.checks.passed`
- * candidate. The webhook keeps that event only when every suite passed.
+ * Event types that a completed suite may publish. Any suite can be the last
+ * one on its commit, so each one is a `pull_request.checks.completed`
+ * candidate, and each passing one a `pull_request.checks.passed` candidate.
+ * The webhook keeps them only when every suite finished, or passed.
  */
 function checkSuiteEventTypes(
   conclusion: string | null | undefined,
 ): CheckSuiteEventType[] {
+  if (!conclusion) return [];
   const eventType = checkSuiteEventType(conclusion);
   const eventTypes: CheckSuiteEventType[] = eventType ? [eventType] : [];
-  if (PASSING_SUITE_CONCLUSIONS.has(conclusion ?? "")) {
+  if (PASSING_SUITE_CONCLUSIONS.has(conclusion)) {
     eventTypes.push(CHECKS_PASSED);
   }
+  eventTypes.push(CHECKS_COMPLETED);
   return eventTypes;
 }
 
@@ -256,11 +266,11 @@ export type GitHubCheckSuiteFacts = {
   /** Open or recent githubstatus.com incidents when the suite failed. */
   githubIncidents?: GitHubStatusIncident[];
   /**
-   * Set when this suite passed and every other check suite on its head
-   * commit passed too: the number of suites that count. Set only when
-   * something listens for `pull_request.checks.passed`.
+   * Set when every check suite on the head commit finished. Set only when
+   * something listens for `pull_request.checks.completed` or
+   * `pull_request.checks.passed`.
    */
-  passedCheckSuiteCount?: number;
+  finishedCheckSuites?: FinishedCheckSuites;
   /** Pull request values by number when a match filter needs them. */
   pullRequestFactsByNumber?: Record<number, GitHubCheckSuitePullRequestFacts>;
 };
@@ -336,8 +346,8 @@ export function buildCheckSuiteEvent(args: {
   checkSuiteId?: number | undefined;
   deliveryId: string;
   eventType: CheckSuiteEventType;
-  /** Passing suites on the head commit, for `checks.passed`. */
-  passedCheckSuiteCount?: number | undefined;
+  /** Suites on the head commit, for `checks.completed` and `checks.passed`. */
+  finishedCheckSuites?: FinishedCheckSuites | undefined;
   failingChecks?: GitHubFailingCheck[] | undefined;
   githubIncidents?: GitHubStatusIncident[] | undefined;
   headBranch?: string;
@@ -375,7 +385,9 @@ export function buildCheckSuiteEvent(args: {
       ? `${resource.label} checks failed${failingCount > 0 ? ` (${failingCount})` : ""}${shaSuffix}${branchSuffix}.${incidentSuffix}`
       : args.eventType === CHECKS_PASSED
         ? `${resource.label} all check suites passed${shaSuffix}${branchSuffix}.`
-        : `${resource.label} check suite recovered${shaSuffix}${branchSuffix}.`;
+        : args.eventType === CHECKS_COMPLETED
+          ? `${resource.label} all check suites finished${shaSuffix}${branchSuffix}: ${args.finishedCheckSuites?.passing ?? 0} of ${args.finishedCheckSuites?.count ?? 0} passed.`
+          : `${resource.label} check suite recovered${shaSuffix}${branchSuffix}.`;
 
   const data = checkSuiteEventDataSchema.parse(
     definedValues({
@@ -443,14 +455,19 @@ export function buildCheckSuiteEvent(args: {
   const untrustedText =
     untrustedSections.length > 0 ? untrustedSections.join("\n\n") : undefined;
 
+  const finished = args.finishedCheckSuites;
+  const suitesKey =
+    args.eventType === CHECKS_COMPLETED
+      ? `${finished?.count ?? 0}:${finished?.passing ?? 0}`
+      : `${finished?.count ?? 0}`;
   return {
-    // Each suite that finishes last can see every suite green, so name the
-    // head commit and its suite count, not the delivery. Core then delivers
-    // checks.passed once per set of suites. A suite that GitHub adds after an
-    // early green, such as a required one, makes a new set.
+    // Suites that finish together can each see every suite finished, so name
+    // the head commit and its suites, not the delivery. Core then delivers
+    // the event once per set of suites. A suite that GitHub adds late, such
+    // as a required one, makes a new set, and so does a rerun that passes.
     eventKey:
-      args.eventType === CHECKS_PASSED && args.headSha
-        ? `github:${CHECKS_PASSED}:${resource.identifier}:${args.headSha.toLowerCase()}:${args.passedCheckSuiteCount ?? 0}`
+      COMMIT_CHECK_EVENTS.has(args.eventType) && args.headSha
+        ? `github:${args.eventType}:${resource.identifier}:${args.headSha.toLowerCase()}:${suitesKey}`
         : gitHubEventKey(
             args.deliveryId,
             pullRequestNumber === undefined
@@ -525,9 +542,11 @@ export function normalizeCheckSuiteEvents(
   if (!parsed.success || parsed.data.action !== "completed") return [];
   const conclusion = parsed.data.check_suite.conclusion;
   const eventType = checkSuiteEventType(conclusion);
-  const eventTypes = checkSuiteEventTypes(conclusion).filter(
-    (type) =>
-      type !== CHECKS_PASSED || options?.passedCheckSuiteCount !== undefined,
+  const finished = options?.finishedCheckSuites;
+  const eventTypes = checkSuiteEventTypes(conclusion).filter((type) =>
+    type === CHECKS_PASSED
+      ? finished !== undefined && finished.passing === finished.count
+      : type !== CHECKS_COMPLETED || finished !== undefined,
   );
   if (eventTypes.length === 0 || typeof conclusion !== "string") return [];
   const suite = parsed.data.check_suite;
@@ -554,7 +573,7 @@ export function normalizeCheckSuiteEvents(
         ? options?.githubIncidents
         : undefined,
     headSha,
-    passedCheckSuiteCount: options?.passedCheckSuiteCount,
+    finishedCheckSuites: finished,
     latestCheckRunsCount:
       typeof suite.latest_check_runs_count === "number"
         ? suite.latest_check_runs_count
@@ -575,6 +594,9 @@ export function normalizeCheckSuiteEvents(
   }
   return eventTypes.flatMap((type) =>
     targetPullRequests.flatMap((pullRequest) => {
+      if (pullRequest.stale && type !== "pull_request.checks.failed") {
+        return [];
+      }
       const facts = options?.pullRequestFactsByNumber?.[pullRequest.number];
       const pullRequestHeadBranch =
         checkSuiteHeadBranch(pullRequest.headRef) ?? headBranch;
@@ -637,6 +659,12 @@ export function parseCheckSuitePublishTargets(body: unknown):
     gitHubRepositoryResource({ repo }).identifier,
   ]);
   for (const pullRequest of checkSuiteTargetPullRequests(parsed.data)) {
+    if (
+      pullRequest.stale &&
+      !eventTypes.includes("pull_request.checks.failed")
+    ) {
+      continue;
+    }
     identifiers.add(
       gitHubPullRequestResource({ number: pullRequest.number, repo })
         .identifier,
@@ -652,27 +680,27 @@ export function parseCheckSuitePublishTargets(body: unknown):
 }
 
 /**
- * True when a Watch or event automation may want `pull_request.checks.passed`
- * for this check suite, so the webhook reads the other suites on the commit
- * only then. A filter on a value that loads later counts as a match, so the
- * check never drops an Event that someone wants. `matchKeys` are the keys for
+ * True when a Watch or event automation may want a commit check event for
+ * this check suite, so the webhook reads the other suites on the commit only
+ * then. A filter on a value that loads later counts as a match, so the check
+ * never drops an Event that someone wants. `matchKeys` are the keys for
  * every event type that the suite may publish.
  */
-export async function wantsCheckSuitePassed(args: {
+export async function wantsCommitCheckSuites(args: {
   body: unknown;
   deliveryId: string;
   hasMatch: EventPublisher["hasMatch"];
   matchKeys: readonly string[];
 }): Promise<boolean> {
   const targets = parseCheckSuitePublishTargets(args.body);
-  if (!args.hasMatch || !targets?.eventTypes.includes(CHECKS_PASSED)) {
+  if (!args.hasMatch || !targets?.eventTypes.includes(CHECKS_COMPLETED)) {
     return false;
   }
   if (args.matchKeys.some((key) => LATE_MATCH_KEYS.has(key))) return true;
   return await args.hasMatch(
     normalizeCheckSuiteEvents(args.deliveryId, args.body, {
-      passedCheckSuiteCount: 1,
-    }).filter((event) => event.eventType === CHECKS_PASSED),
+      finishedCheckSuites: { count: 1, passing: 1 },
+    }).filter((event) => COMMIT_CHECK_EVENTS.has(event.eventType)),
   );
 }
 
@@ -685,6 +713,7 @@ export function parseCheckSuiteFactsTarget(
   },
 ):
   | {
+      checkSuiteConclusion: string;
       checkSuiteId: number;
       headSha: string;
       loadCheckSuites: boolean;
@@ -721,13 +750,12 @@ export function parseCheckSuiteFactsTarget(
   const loadPullRequestFacts = Boolean(
     options?.loadPullRequestFacts && pullRequestNumbers.length > 0,
   );
-  const loadCheckSuites = Boolean(
-    options?.loadCheckSuites && PASSING_SUITE_CONCLUSIONS.has(conclusion ?? ""),
-  );
+  const loadCheckSuites = Boolean(options?.loadCheckSuites);
   if (!loadFailingChecks && !loadPullRequestFacts && !loadCheckSuites) {
     return undefined;
   }
   return {
+    checkSuiteConclusion: conclusion ?? "",
     checkSuiteId,
     headSha,
     loadCheckSuites,
@@ -783,14 +811,14 @@ export function needsCheckSuitePullRequestFacts(
 }
 
 /**
- * Load failed check runs, whether every check suite on the commit passed,
+ * Load failed check runs, whether every check suite on the commit finished,
  * and optional pull request match fields.
  */
 export async function loadCheckSuiteFacts(args: {
   appIdEnv: string;
   body: unknown;
   installationIdEnv: string;
-  /** Read the other suites on the commit for `pull_request.checks.passed`. */
+  /** Read the other suites on the commit for the commit check events. */
   loadCheckSuites?: boolean;
   /** Open or recent githubstatus.com incidents, shared through a cache. */
   loadGitHubIncidents?(): Promise<GitHubStatusIncident[]>;
@@ -848,19 +876,18 @@ export async function loadCheckSuiteFacts(args: {
         repositories: [target.repoName],
         tokens: args.tokens,
       });
-      const passedCheckSuiteCount = await loadPassedCheckSuiteCount({
+      const finishedCheckSuites = await loadFinishedCheckSuites({
+        checkSuiteConclusion: target.checkSuiteConclusion,
         checkSuiteId: target.checkSuiteId,
         headSha: target.headSha,
         owner: target.owner,
         repoName: target.repoName,
         token: token.token,
       });
-      if (passedCheckSuiteCount !== undefined) {
-        facts.passedCheckSuiteCount = passedCheckSuiteCount;
-      }
+      if (finishedCheckSuites) facts.finishedCheckSuites = finishedCheckSuites;
     } catch (error) {
-      // The other events still publish. Without the suites, checks.passed
-      // does not.
+      // The other events still publish. Without the suites, the commit check
+      // events do not.
       logFailOpenFailure(
         args.log,
         "GitHub commit check suites load failed",
@@ -946,7 +973,7 @@ export async function loadCheckSuiteFacts(args: {
   }
 
   return facts.failingChecks ||
-    facts.passedCheckSuiteCount !== undefined ||
+    facts.finishedCheckSuites ||
     facts.pullRequestFactsByNumber
     ? facts
     : undefined;

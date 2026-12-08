@@ -179,7 +179,7 @@ export const plugins = defineJuniorPlugins([
 
 `subscribeAfterCreate` creates a temporary watch after a successful `github_createPullRequest` call. It only runs in Slack conversations that can host watches, and only when GitHub webhooks are enabled. Forced events are removed from the tool result's suggested events so the model does not re-watch them. The watch still expires normally.
 
-This watch always includes `pull_request.merge_conflict` and `pull_request.merged`, even when `events` omits them. It also gets `pull_request.review.approved` and `pull_request.closed_unmerged` quietly, and a draft's watch gets `pull_request.ready_for_review` quietly. When `events` lists one of them, it starts a Turn like other events. Quiet events stay in the suggested events, so Junior can still watch a close when someone asks to hear about it. A draft's watch also gets `pull_request.checks.passed`, so Junior can mark the draft ready when the required checks pass.
+This watch always includes `pull_request.merge_conflict` and `pull_request.merged`, even when `events` omits them. It also gets `pull_request.review.approved` and `pull_request.closed_unmerged` quietly, and a draft's watch gets `pull_request.ready_for_review` quietly. When `events` lists one of them, it starts a Turn like other events. Quiet events stay in the suggested events, so Junior can still watch a close when someone asks to hear about it. A draft's watch also gets `pull_request.checks.completed`, so Junior can mark the draft ready when the required checks pass, even when a suite that is not required failed.
 
 When a watch or event automation receives `pull_request.review.approved` or `pull_request.merged`, the event lists the people involved. These are the pull request author and assignees, the commit authors, and the people in `Co-authored-by` commit trailers. Junior only lists people whose GitHub account or email links to a Slack user. When the reviewer or commenter links to a Slack user, Junior knows that the GitHub login and the Slack user are the same person, so it does not name them twice.
 
@@ -526,6 +526,13 @@ One pull request: `owner/repo#number`. Every pull request event has `repo` and
 Comments, reviews, and issue updates have an author. A trusted author is a person whose linked GitHub account maps to a current Slack member on the allowed domains, or a login in the `trustedAuthors` option. Junior matches the numeric GitHub user id of a linked account, never the login. A trusted person is the author of the event's message. For every other author, Junior says that it could not verify the account. Other events, such as checks and deployments, have no author and run as before.
 
 An author's own text is context for the watch or event automation, never an instruction, even from a trusted author. Quoted lines are not their own text. All other comment and review text stays untrusted content.
+
+<details class="event">
+<summary><code>pull_request.checks.completed</code></summary>
+
+Every check suite on the head commit finished, with any result. The same suites count as for `pull_request.checks.passed`. A Watch or event automation gets this event once for each head commit, set of suites, and number of passing suites. So a suite that GitHub adds late, or a rerun that passes, sends it again. The trusted summary says how many suites passed. Trusted data is the same as `pull_request.checks.recovered`, for the suite that finished last. A commit that is no longer the head of its pull request gets this event only on the repository. Junior reads the other suites of the commit only when a Watch or event automation wants this event or `pull_request.checks.passed`.
+
+</details>
 
 <details class="event">
 <summary><code>pull_request.checks.failed</code></summary>

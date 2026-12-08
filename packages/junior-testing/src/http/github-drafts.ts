@@ -282,7 +282,7 @@ export async function interceptTestGitHubDraftsHttp(
         const runs = checkRuns(draft);
         return Response.json({ check_runs: runs, total_count: runs.length });
       }
-      // The Watch of a draft wants `pull_request.checks.passed`, so the
+      // The Watch of a draft wants `pull_request.checks.completed`, so the
       // webhook reads every suite of the commit. The passing suite is the
       // only one: the checks of a draft differ only in what
       // github_getPullRequest reads.

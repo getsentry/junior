@@ -72,7 +72,7 @@ function suiteCompleted(
   });
 }
 
-describe("pull_request.checks.passed on check suite webhooks", () => {
+describe("commit check events on check suite webhooks", () => {
   let fixture: GitHubFixture;
   let suites: Suite[];
   let suiteReads: number;
@@ -264,6 +264,8 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
       "pull_request.checks.recovered",
       "pull_request.checks.passed",
       "pull_request.checks.passed",
+      "pull_request.checks.completed",
+      "pull_request.checks.completed",
     ]);
     expect(passed()).toEqual([
       expect.objectContaining({
@@ -317,6 +319,8 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
     expect(publishedTypes()).toEqual([
       "pull_request.checks.passed",
       "pull_request.checks.passed",
+      "pull_request.checks.completed",
+      "pull_request.checks.completed",
     ]);
   });
 
@@ -413,10 +417,54 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
     ]);
   });
 
+  it("publishes checks.completed when the last suite finishes and another failed", async () => {
+    watch = { events: ["pull_request.checks.completed"] };
+    suites[2] = { ...suites[2], conclusion: "failure" };
+
+    await deliver("delivery-completed", 1);
+
+    expect(publishedTypes()).not.toContain("pull_request.checks.passed");
+    expect([...delivered.values()]).toEqual([
+      expect.objectContaining({
+        eventKey: `github:pull_request.checks.completed:getsentry/junior#946:${HEAD_SHA}:3:2`,
+        eventType: "pull_request.checks.completed",
+        trustedSummary: `GitHub PR getsentry/junior#946 all check suites finished for ${HEAD_SHA.slice(0, 12)} on feat/green: 2 of 3 passed.`,
+      }),
+    ]);
+
+    // The failed suite finishing last also completes the commit.
+    await deliver("delivery-completed-failed", 3, "failure");
+
+    expect(delivered.size).toBe(1);
+
+    // A rerun of the failed suite that passes makes a new set.
+    suites[2] = { ...suites[2], conclusion: "success" };
+    await deliver("delivery-rerun", 3, "success");
+
+    expect([...delivered.values()].map((event) => event.eventKey)).toEqual([
+      `github:pull_request.checks.completed:getsentry/junior#946:${HEAD_SHA}:3:2`,
+      `github:pull_request.checks.completed:getsentry/junior#946:${HEAD_SHA}:3:3`,
+    ]);
+  });
+
+  it("does not publish checks.completed while another suite runs", async () => {
+    watch = { events: ["pull_request.checks.completed"] };
+    suites[1] = { ...suites[1], conclusion: null, status: "in_progress" };
+
+    await deliver("delivery-running", 3, "failure");
+
+    expect(suiteReads).toBe(1);
+    expect(publishedTypes()).toEqual([
+      "pull_request.checks.failed",
+      "pull_request.checks.failed",
+    ]);
+  });
+
   it("sends a passing suite of an old commit only to the repository", async () => {
     const newerHead = "1234567890abcdef1234567890abcdef12345678";
     watch = {
       events: [
+        "pull_request.checks.completed",
         "pull_request.checks.failed",
         "pull_request.checks.passed",
         "pull_request.checks.recovered",
@@ -432,7 +480,8 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
       published.map((event) => [event.eventType, event.identifier]),
     ).toEqual([["pull_request.checks.recovered", "getsentry/junior"]]);
 
-    // A failed suite of an old commit still reaches the pull request.
+    // A failed suite of an old commit still reaches the pull request, but
+    // the old commit's checks.completed does not.
     await deliver("delivery-stale-fail", 1, "failure", newerHead);
 
     expect([...delivered.values()]).toEqual([

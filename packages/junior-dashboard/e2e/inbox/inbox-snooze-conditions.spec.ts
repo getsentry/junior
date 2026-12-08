@@ -197,6 +197,7 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     await expect(
       events.getByRole("group", { name: "Checks" }).getByRole("option"),
     ).toHaveText([
+      "finishes its checks",
       "fails its checks",
       "passes its checks",
       "passes its checks again",

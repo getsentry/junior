@@ -1,6 +1,6 @@
 /**
- * Read whether every check suite on one commit passed, for
- * `pull_request.checks.passed`.
+ * Read whether every check suite on one commit finished, for
+ * `pull_request.checks.completed` and `pull_request.checks.passed`.
  */
 import * as z from "zod";
 import { githubRequest } from "../credential-support.js";
@@ -11,6 +11,9 @@ export const PASSING_SUITE_CONCLUSIONS = new Set([
   "skipped",
   "success",
 ]);
+
+/** The suites that count on a commit whose suites all finished. */
+export type FinishedCheckSuites = { count: number; passing: number };
 
 /** The check suites of a commit: { total_count, check_suites }. */
 const checkSuitesListResponseSchema = z.object({
@@ -33,18 +36,20 @@ const checkSuitesListResponseSchema = z.object({
 const MAX_CHECK_SUITE_PAGES = 10;
 
 /**
- * When every check suite on one commit passed, the number of suites that
- * count; the webhook's suite passed. A queued suite with no check runs does
- * not count: GitHub makes one for each app that can write checks. A GitHub
- * Actions suite always counts, because it can be queued before it adds runs.
+ * When every check suite on one commit finished, the number of suites that
+ * count and how many of them passed. The webhook's suite finished with
+ * `checkSuiteConclusion`. A queued suite with no check runs does not count:
+ * GitHub makes one for each app that can write checks. A GitHub Actions
+ * suite always counts, because it can be queued before it adds runs.
  */
-export async function loadPassedCheckSuiteCount(args: {
+export async function loadFinishedCheckSuites(args: {
+  checkSuiteConclusion: string;
   checkSuiteId: number;
   headSha: string;
   owner: string;
   repoName: string;
   token: string;
-}): Promise<number | undefined> {
+}): Promise<FinishedCheckSuites | undefined> {
   const suites: z.infer<typeof checkSuitesListResponseSchema>["check_suites"] =
     [];
   let totalCount = 0;
@@ -64,19 +69,27 @@ export async function loadPassedCheckSuiteCount(args: {
     }
   }
   if (suites.length < totalCount) return undefined;
-  const counted = suites.filter(
-    (suite) =>
-      suite.id === args.checkSuiteId ||
+  const conclusions: string[] = [];
+  for (const suite of suites) {
+    if (suite.id === args.checkSuiteId) {
+      conclusions.push(args.checkSuiteConclusion);
+    } else if (suite.status === "completed") {
+      conclusions.push(suite.conclusion ?? "");
+    } else if (
       suite.status !== "queued" ||
       suite.latest_check_runs_count !== 0 ||
-      suite.app?.slug === "github-actions",
-  );
-  return counted.every(
-    (suite) =>
-      suite.id === args.checkSuiteId ||
-      (suite.status === "completed" &&
-        PASSING_SUITE_CONCLUSIONS.has(suite.conclusion ?? "")),
-  )
-    ? counted.length
-    : undefined;
+      suite.app?.slug === "github-actions"
+    ) {
+      return undefined;
+    }
+  }
+  if (!suites.some((suite) => suite.id === args.checkSuiteId)) {
+    conclusions.push(args.checkSuiteConclusion);
+  }
+  return {
+    count: conclusions.length,
+    passing: conclusions.filter((conclusion) =>
+      PASSING_SUITE_CONCLUSIONS.has(conclusion),
+    ).length,
+  };
 }
