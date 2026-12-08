@@ -326,54 +326,17 @@ jobs:
           # A shard always runs the same files, so it keeps its own durations.
           key: vitest-integration-results-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: vitest-integration-results-${{ matrix.shard }}-
-      # The blob report holds the results and coverage that the
-      # junior-coverage-merge job merges, so CI skips the lcov HTML report.
-      # Explicit reporters replace the defaults, so the list names them again.
-      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --shard="$SHARD" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT" --coverage --coverage.reporter=json --reporter=default --reporter=github-actions --reporter=blob
+      # The coverage upload reads only coverage-final.json, so CI skips the
+      # lcov HTML report.
+      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --shard="$SHARD" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT" --coverage --coverage.reporter=json
         env:
           SUITE: ${{ matrix.suite }}
           SHARD: ${{ matrix.shard }}
           MAX_WORKERS: ${{ matrix.max_workers }}
           TEST_TIMEOUT: ${{ matrix.test_timeout }}
-      - name: Save test report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: junior-blob-${{ matrix.suite }}-${{ strategy.job-index }}
-          path: packages/junior/.vitest-reports
-          include-hidden-files: true
-          retention-days: 7
-
-  # The coverage of a sharded suite is the union of its shards. Vitest merges
-  # the shard reports into one coverage file. This job runs pull request code,
-  # so it gets no write token.
-  junior-coverage-merge:
-    name: coverage / junior merge ${{ matrix.suite }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    needs: junior-tests
-    if: ${{ !cancelled() && needs.junior-tests.result != 'skipped' }}
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [unit, component, integration]
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-node-pnpm
-      - name: Download test reports
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: junior-blob-${{ matrix.suite }}-*
-          merge-multiple: true
-          path: packages/junior/.vitest-reports
-      # When a test failed, the merge fails and the suite reports no coverage.
-      # The dot reporter does not annotate the test jobs' failures again.
-      - run: pnpm --filter @sentry/junior exec vitest run --merge-reports --coverage --coverage.reporter=json --reporter=dot
       # The junior-coverage job reports it.
       - name: Save coverage
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: junior-coverage-${{ matrix.suite }}
@@ -385,8 +348,8 @@ jobs:
   junior-coverage:
     name: coverage / junior ${{ matrix.suite }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    needs: junior-coverage-merge
-    if: ${{ !cancelled() && needs.junior-coverage-merge.result != 'skipped' }}
+    needs: junior-tests
+    if: ${{ !cancelled() && needs.junior-tests.result != 'skipped' }}
     permissions:
       actions: read
       contents: read
