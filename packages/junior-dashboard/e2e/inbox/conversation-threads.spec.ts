@@ -207,7 +207,18 @@ test.describe("new UI", () => {
     await expect(threadRow).toHaveCount(0);
     await expect(nestedRow).toHaveCount(0);
     // A feed refetch during the archive still has both Threads. They stay
-    // hidden until the archive settles.
+    // hidden until the archive settles. Focus checks the versions, and the
+    // moved feed token refetches the feed.
+    await page.route("**/api/versions*", (route) =>
+      route.fulfill({
+        json: {
+          conversationDetails: {},
+          conversations: "moved",
+          inboxItems: "mock",
+          spend: "mock",
+        },
+      }),
+    );
     await page.clock.setFixedTime(NOW_MS + 60_000);
     const refetch = page.waitForResponse(
       (response) =>
