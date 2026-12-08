@@ -20,6 +20,18 @@ func betaCommit(notes: String) -> String? {
   return commit.count >= 7 && commit.allSatisfy(\.isHexDigit) ? String(commit) : nil
 }
 
+/// Where the notes of a build promoted to the external group start, and the
+/// name that "No iOS changes since" uses for it: the commit in the external
+/// build's notes, else the release tag of the external build's version, else
+/// `fallback`. Pass only a commit and a tag that git knows.
+func promotionStart(
+  externalCommit: String?, externalRelease: String?, fallback: @autoclosure () throws -> String
+) rethrows -> (start: String, since: String) {
+  if let externalCommit { return (externalCommit, "the last external build") }
+  let start = try externalRelease ?? fallback()
+  return (start, start)
+}
+
 /// The squash-merge subject of a commit that changes `apps/ios`, such as
 /// `feat(ios): Rename a conversation (#4044)`. Squash-merge subjects are PR
 /// titles, which Craft also reads. The scope does not matter.
