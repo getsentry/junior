@@ -153,11 +153,9 @@ export function receivedAgentMessage(
   };
 }
 
-/**
- * The API's record of a Conversation outside this tree that a loaded agent
- * message names: its current title and where it lives.
- */
-export function agentMessagePeer(
+// The API's record of a Conversation outside this tree that a loaded agent
+// message names, with its current title.
+function agentMessagePeer(
   conversation: Pick<ConversationTranscript, "events">,
   conversationId: string | undefined,
 ): AgentMessagePeer | undefined {

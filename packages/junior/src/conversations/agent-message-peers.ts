@@ -5,7 +5,6 @@ import { isAgentMessageEventType } from "@/chat/child-agents/result-event-type";
 import type { ConversationEvent } from "@/conversations/history";
 import { canAccessConversation, readConversationAccessFromSql } from "./access";
 import { readFirstHumanMessageTexts } from "./first-message";
-import { slackStatsLocationLabel } from "./location-labels";
 import { readIdentityActors } from "./participants";
 import { readConversationRecordsFromSql } from "./record";
 import type { AgentMessagePeer } from "./schema/conversation";
@@ -120,17 +119,7 @@ export async function readAgentMessagePeers(
         firstHumanMessageText: firstHumanMessageTexts.get(id),
         status: record.status,
       });
-      const location = slackStatsLocationLabel(summary);
-      return [
-        id,
-        {
-          conversationId: id,
-          title: summary.displayTitle,
-          ...(location && location !== summary.displayTitle
-            ? { location }
-            : undefined),
-        },
-      ];
+      return [id, { conversationId: id, title: summary.displayTitle }];
     }),
   );
   return new Map(

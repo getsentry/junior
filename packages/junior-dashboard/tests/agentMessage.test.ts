@@ -243,9 +243,7 @@ describe("agentMessageConversationTitle", () => {
   it("names another root by the title that the API read", () => {
     const peerEvent: ConversationReportEvent = {
       ...subagent({}),
-      agentMessagePeers: [
-        { conversationId: "root-9", location: "#ops", title: "Deploy check" },
-      ],
+      agentMessagePeers: [{ conversationId: "root-9", title: "Deploy check" }],
     };
     expect(
       agentMessageConversationTitle(

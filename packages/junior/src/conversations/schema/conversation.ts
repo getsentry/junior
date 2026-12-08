@@ -635,8 +635,6 @@ export const agentMessagePeerSchema = z
   .object({
     conversationId: z.string().min(1),
     title: z.string().min(1),
-    /** Where it lives, such as `#proj-junior`, unless the title says it. */
-    location: z.string().min(1).optional(),
     /**
      * The person whose Turn sent a received message. It names them. The
      * Turn that runs the message never acts as them.

@@ -1352,7 +1352,6 @@ function dashboardQaAgentMessages(
   const peer = {
     conversationId: DASHBOARD_QA_PEER_ID,
     title: "Guardian false positive on a direct ask",
-    location: "#proj-junior",
   };
   const peerMessage = mockReceivedAgentMessage({
     messageId: "qa-peer-message",

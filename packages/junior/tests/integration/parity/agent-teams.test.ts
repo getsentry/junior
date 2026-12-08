@@ -520,7 +520,6 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         {
           conversationId: sender,
           title: expect.any(String),
-          location: "Public Channel",
           actor: expect.objectContaining({
             email: "testuser@example.com",
             slackUserId: "U0TEST",
@@ -531,7 +530,6 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         {
           conversationId: other,
           title: expect.any(String),
-          location: "Public Channel",
         },
       ]);
     });
