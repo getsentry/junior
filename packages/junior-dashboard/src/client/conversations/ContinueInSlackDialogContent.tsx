@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { continueConversationInSlackResponseSchema } from "@sentry/junior/api/schema";
 import { useLocationDirectoryData } from "../api";
 import { Button, buttonVariants } from "../components/ui/button";
+import { StableLabel } from "../components/ui/stable-label";
 import {
   Dialog,
   DialogClose,
@@ -215,7 +216,9 @@ export function ContinueInSlackDialogContent(
                 type="submit"
                 disabled={!selected || move.isPending}
               >
-                {move.isPending ? "Moving…" : "Move to channel"}
+                <StableLabel labels={["Moving…", "Move to channel"]}>
+                  {move.isPending ? "Moving…" : "Move to channel"}
+                </StableLabel>
               </Button>
             </DialogFooter>
           </form>

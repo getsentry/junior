@@ -25,6 +25,7 @@ import {
   AlertDialogTitle,
 } from "../../../components/ui/alert-dialog";
 import { Button } from "../../../components/ui/button";
+import { StableLabel } from "../../../components/ui/stable-label";
 import { FormNotice } from "../../../components/FormNotice";
 import { InlineError } from "../../../components/InlineError";
 import { PageContentSkeleton } from "../../../components/PageContentSkeleton";
@@ -193,9 +194,11 @@ function AutomationVersionsView(props: {
                 disabled={activate.isPending}
                 onClick={() => setConfirmOpen(true)}
               >
-                {activate.isPending && activate.variables === selected.version
-                  ? "Saving…"
-                  : "Make active"}
+                <StableLabel labels={["Saving…", "Make active"]}>
+                  {activate.isPending && activate.variables === selected.version
+                    ? "Saving…"
+                    : "Make active"}
+                </StableLabel>
               </Button>
             ) : null}
           </header>

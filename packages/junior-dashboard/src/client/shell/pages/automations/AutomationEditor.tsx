@@ -9,6 +9,7 @@ import {
   type AutomationSummary,
 } from "@sentry/junior/api/schema";
 import { Button } from "../../../components/ui/button";
+import { StableLabel } from "../../../components/ui/stable-label";
 import { Input } from "../../../components/ui/input";
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field";
 import { FormNotice } from "../../../components/FormNotice";
@@ -215,7 +216,9 @@ export function AutomationEditor(props: {
                 disabled={review.isPending}
                 onClick={() => review.mutate()}
               >
-                {review.isPending ? "Loading…" : "Review latest version"}
+                <StableLabel labels={["Loading…", "Review latest version"]}>
+                  {review.isPending ? "Loading…" : "Review latest version"}
+                </StableLabel>
               </Button>
             ) : null}
             {review.error ? (
