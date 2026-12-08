@@ -54,7 +54,6 @@ import {
   parseRepo,
   repoPath,
 } from "../tool-support/github-api.js";
-import { findOverlappingPullRequests } from "../tool-support/overlapping-pull-requests.js";
 const GITHUB_PULL_REQUEST_CREATE_IDEMPOTENCY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const GITHUB_PULL_REQUEST_CREATE_LOCK_TTL_MS = 60_000;
 
@@ -139,7 +138,7 @@ const createPullRequestToolInputSchema = z
     force: z
       .boolean()
       .describe(
-        "Set true to open the pull request after an earlier call named open pull requests that overlap it and you confirmed this is different work.",
+        "Set true to open the pull request after an earlier call named related open pull requests and you confirmed this is different work.",
       )
       .optional(),
   })
@@ -707,27 +706,33 @@ async function gitHubPullRequestStructuredResult(
 }
 
 /**
- * Refuse to open a pull request that changes the same files as an open pull
- * request from another Conversation, so two Conversations on the same work
- * do not both open one.
+ * Refuse to open a pull request when a related Conversation already has an
+ * open one in the repository, so two Conversations that start on the same
+ * work at once do not both open one. Reads only Junior's code records.
  */
-async function assertNoOverlappingPullRequests(
+async function assertNoRelatedPullRequests(
   ctx: ToolRegistrationHookContext,
   input: CreateGitHubPullRequestInput,
   conversationId: string,
 ): Promise<void> {
+  const related =
+    (await ctx.conversations?.findRelated({
+      query: [input.title, input.body].filter(Boolean).join("\n"),
+    })) ?? [];
+  if (related.length === 0) return;
   const repo = parseRepo(input.repo);
-  const overlapping = await findOverlappingPullRequests(ctx, {
-    base: input.base,
-    conversationId,
-    head: input.head,
-    repo,
+  const open = await ctx.codeChanges.list({
+    conversationIds: related.map((match) => match.conversationId),
+    repository: { name: repo.ref },
+    state: "open",
   });
-  if (overlapping.length === 0) return;
-  const refs = overlapping.map((number) => `${repo.ref}#${number}`).join(", ");
+  const refs = open
+    .filter((change) => !change.conversationIds.includes(conversationId))
+    .map((change) => `${repo.ref}#${change.number}`);
+  if (refs.length === 0) return;
   throw new PluginToolInputError(
-    `Open pull requests from another conversation change the same files: ${refs}. Read them first. If one already does this work, do not open this pull request: link it in your reply. If this is different work, call again with force: true.`,
-    { reason: "overlapping_pull_request" },
+    `Related conversations already have open pull requests: ${refs.join(", ")}. Read them first. If one already does this work, do not open this pull request: link it in your reply. If this is different work, call again with force: true.`,
+    { reason: "related_pull_request" },
   );
 }
 
@@ -812,11 +817,7 @@ export function createGitHubPullRequestTool(
             );
           }
           if (!force) {
-            await assertNoOverlappingPullRequests(
-              ctx,
-              parsedInput,
-              conversationId,
-            );
+            await assertNoRelatedPullRequests(ctx, parsedInput, conversationId);
           }
           const identityId = requesterPerson(requester)?.identity?.id;
           const request = createGitHubPullRequestRequest(

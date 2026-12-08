@@ -1,25 +1,69 @@
 import type { AppContext } from "@/app/context-types";
-import type { PluginConversationToolContext } from "@sentry/junior-plugin-api";
+import type {
+  PluginConversationMatch,
+  PluginConversationToolContext,
+  PluginEmbedder,
+  PluginReranker,
+} from "@sentry/junior-plugin-api";
+import { rankRelatedWork } from "@/chat/related-conversations/rank";
+import { logWarn } from "@/chat/logging";
+import { ProviderError } from "@/chat/services/provider-error";
 import {
   searchConversations,
   type ConversationSearch,
+  type ConversationSearchResult,
 } from "@/conversations/search";
 import { pluginSubjectKind } from "@/inbox/subjects";
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
 
+function toMatch(match: ConversationSearchResult): PluginConversationMatch {
+  return {
+    conversationId: match.conversationId,
+    // Only a child agent has a different root.
+    ...(match.rootConversationId !== match.conversationId
+      ? { rootConversationId: match.rootConversationId }
+      : undefined),
+    status: match.status,
+    ...(match.summary ? { summary: match.summary } : undefined),
+    ...(match.title ? { title: match.title } : undefined),
+    updatedAt: new Date(match.updatedAtMs).toISOString(),
+  };
+}
+
 /**
  * Let a plugin tool find other Conversations by the subject of an object of
- * the plugin. The current Conversation is the requester, so the access rules
- * of `searchConversations` apply and its own tree is never a result.
+ * the plugin, or by the meaning of a text. The current Conversation is the
+ * requester, so the access rules of `searchConversations` apply and its own
+ * tree is never a result.
  */
 export function createPluginConversations(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
   plugin: string,
+  models: { embedder: PluginEmbedder; reranker: PluginReranker },
 ): PluginConversationToolContext {
   return {
+    async findRelated(input) {
+      try {
+        const { results } = await rankRelatedWork(app, {
+          ...models,
+          query: input.query,
+          requesterConversationId: conversationId,
+        });
+        return results.map(toMatch);
+      } catch (error) {
+        // A provider message can echo the query or other summaries, so log
+        // only its kind.
+        if (!(error instanceof ProviderError)) throw error;
+        logWarn("plugin.conversations.find_related.provider_failed", {
+          "app.plugin.name": plugin,
+          "error.type": error.kind,
+        });
+        return [];
+      }
+    },
     async search(input) {
       const limit = Math.min(input.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
       // A root is not listed for the Annotation of its child agent, so its
@@ -57,17 +101,7 @@ export function createPluginConversations(
         ...working,
         ...newest.filter((match) => !seen.has(match.conversationId)),
       ].slice(0, limit);
-      return matches.map((match) => ({
-        conversationId: match.conversationId,
-        // Only a child agent has a different root.
-        ...(match.rootConversationId !== match.conversationId
-          ? { rootConversationId: match.rootConversationId }
-          : undefined),
-        status: match.status,
-        ...(match.summary ? { summary: match.summary } : undefined),
-        ...(match.title ? { title: match.title } : undefined),
-        updatedAt: new Date(match.updatedAtMs).toISOString(),
-      }));
+      return matches.map(toMatch);
     },
   };
 }

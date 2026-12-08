@@ -845,6 +845,14 @@ export interface PluginConversationToolContext {
     /** The object's link, to also match a card saved without its subject. */
     url?: string;
   }): Promise<PluginConversationMatch[]>;
+  /**
+   * Find at most three open Conversations about the same work as `query`,
+   * by the meaning of their title and summary: the search that adds related
+   * Conversations to a person's first request. Core applies the access rules
+   * and leaves out the current tree. Best match first. Returns none when the
+   * search models fail.
+   */
+  findRelated(input: { query: string }): Promise<PluginConversationMatch[]>;
 }
 
 /**

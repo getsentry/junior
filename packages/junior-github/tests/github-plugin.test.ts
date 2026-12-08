@@ -2,6 +2,7 @@ import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { generateKeyPairSync } from "node:crypto";
 import {
   EgressAuthRequired,
+  type PluginConversationMatch,
   type PluginSandbox,
   type PluginStoredTokens,
   type SandboxPrepareHookContext,
@@ -412,6 +413,8 @@ function githubToolsContext(input?: {
     provider: string;
     request: Request;
   }) => Promise<Response>;
+  /** Core's related-work search. By default it finds nothing. */
+  findRelated?: (query: string) => PluginConversationMatch[];
   resolveActor?: ToolRegistrationHookContext["users"]["resolveActor"];
   findLinkedHandle?: ToolRegistrationHookContext["users"]["findLinkedHandle"];
   replaceSlackMentions?: ToolRegistrationHookContext["users"]["replaceSlackMentions"];
@@ -441,6 +444,14 @@ function githubToolsContext(input?: {
       return { kind: "person", actor, ...(await input?.resolveActor?.()) };
     },
     conversationId,
+    conversations: {
+      async findRelated({ query }: { query: string }) {
+        return input?.findRelated?.(query) ?? [];
+      },
+      async search() {
+        return [];
+      },
+    },
     destination: { platform: "local" as const, conversationId },
     source: input?.source ?? {
       kind: "local" as const,
@@ -1825,11 +1836,11 @@ Conversation: \`local:test:old-conversation\`
           JSON.stringify({
             base: {
               ref: "main",
-              repo: { full_name: "getsentry/code-records", id: 4242 },
+              repo: { full_name: "getsentry/junior", id: 4242 },
             },
             head: { ref: "feat/typed-pr" },
             created_at: "2026-02-01T10:00:00Z",
-            html_url: "https://github.com/getsentry/code-records/pull/7701",
+            html_url: "https://github.com/getsentry/junior/pull/7701",
             id: 77001,
             number: 7701,
             title: "Typed PR",
@@ -1846,7 +1857,7 @@ Conversation: \`local:test:old-conversation\`
 
     await bindPluginTool(tools?.["createPullRequest"], ctx as any)?.execute?.(
       {
-        repo: "getsentry/code-records",
+        repo: "getsentry/junior",
         title: "Typed PR",
         head: "feat/typed-pr",
         base: "main",
@@ -1859,15 +1870,16 @@ Conversation: \`local:test:old-conversation\`
     await expect(
       dbFixture.codeIndex.codeChanges.list({
         conversationIds: [conversationId],
-        repository: { name: "getsentry/code-records", numbers: [7701] },
+        repository: { name: "getsentry/junior", numbers: [7701] },
       }),
     ).resolves.toHaveLength(1);
   });
 
-  it("refuses a pull request that changes the files of another Conversation's open pull request", async () => {
-    const repo = "getsentry/overlap";
+  it("refuses a pull request when a related Conversation has an open pull request in the repository", async () => {
+    const repo = "getsentry/related-work";
+    const related = "slack:C123:related-conversation";
     await dbFixture.codeIndex.codeChanges.record({
-      conversationIds: ["slack:C123:other-conversation"],
+      conversationIds: [related],
       number: 9001,
       openedAt: new Date("2026-02-01T10:00:00Z"),
       providerId: "99001",
@@ -1875,26 +1887,26 @@ Conversation: \`local:test:old-conversation\`
       state: "open",
       updatedAt: new Date("2026-02-01T10:00:00Z"),
     });
+    const queries: string[] = [];
     const created: string[] = [];
     const ctx = githubToolsContext({
       actor: PULL_REQUEST_REQUESTER,
+      findRelated: (query) => {
+        queries.push(query);
+        return [
+          {
+            conversationId: related,
+            status: "idle",
+            title: "Fix the redirectToProject spec",
+            updatedAt: "2026-02-01T10:00:00.000Z",
+          },
+        ];
+      },
       egressFetch: async ({ request }) => {
-        const { pathname } = new URL(request.url);
-        if (pathname.includes("/compare/")) {
-          return Response.json({
-            files: [{ filename: "static/app/a.tsx" }],
-          });
-        }
-        if (pathname.endsWith("/pulls/9001/files")) {
-          return Response.json([
-            { filename: "static/app/a.tsx" },
-            { filename: "static/app/b.tsx" },
-          ]);
-        }
-        created.push(pathname);
+        created.push(new URL(request.url).pathname);
         return Response.json(
           {
-            html_url: "https://github.com/getsentry/overlap/pull/9002",
+            html_url: "https://github.com/getsentry/related-work/pull/9002",
             number: 9002,
           },
           { status: 201 },
@@ -1910,50 +1922,56 @@ Conversation: \`local:test:old-conversation\`
     const input = {
       repo,
       title: "Fix the spec",
+      body: "Updates the redirectToProject spec.",
       head: "fix/spec",
       base: "main",
     };
 
     await expect(
-      tool?.execute?.(input, { toolCallId: "call-create-overlapping" }),
+      tool?.execute?.(input, { toolCallId: "call-create-related" }),
     ).rejects.toThrow(
-      "Open pull requests from another conversation change the same files: getsentry/overlap#9001.",
+      "Related conversations already have open pull requests: getsentry/related-work#9001.",
     );
+    expect(queries).toEqual([
+      "Fix the spec\nUpdates the redirectToProject spec.",
+    ]);
     expect(created).toEqual([]);
 
     await tool?.execute?.(
       { ...input, force: true },
       { toolCallId: "call-create-forced" },
     );
-    expect(created).toEqual(["/repos/getsentry/overlap/pulls"]);
+    expect(created).toEqual(["/repos/getsentry/related-work/pulls"]);
   });
 
-  it("opens a pull request whose files no other Conversation's open pull request changes", async () => {
-    const repo = "getsentry/no-overlap";
+  it("opens a pull request when no related Conversation has an open pull request in the repository", async () => {
+    const repo = "getsentry/unrelated-work";
+    const related = "slack:C123:related-elsewhere";
+    // The related Conversation's open pull request is in another repository.
     await dbFixture.codeIndex.codeChanges.record({
-      conversationIds: ["slack:C123:other-conversation"],
+      conversationIds: [related],
       number: 9101,
       openedAt: new Date("2026-02-01T10:00:00Z"),
       providerId: "99101",
-      repository: { name: repo, providerId: "9910" },
+      repository: { name: "getsentry/elsewhere", providerId: "9910" },
       state: "open",
       updatedAt: new Date("2026-02-01T10:00:00Z"),
     });
     const created: string[] = [];
     const ctx = githubToolsContext({
       actor: PULL_REQUEST_REQUESTER,
+      findRelated: () => [
+        {
+          conversationId: related,
+          status: "working",
+          updatedAt: "2026-02-01T10:00:00.000Z",
+        },
+      ],
       egressFetch: async ({ request }) => {
-        const { pathname } = new URL(request.url);
-        if (pathname.includes("/compare/")) {
-          return Response.json({ files: [{ filename: "src/a.ts" }] });
-        }
-        if (pathname.endsWith("/pulls/9101/files")) {
-          return Response.json([{ filename: "src/b.ts" }]);
-        }
-        created.push(pathname);
+        created.push(new URL(request.url).pathname);
         return Response.json(
           {
-            html_url: "https://github.com/getsentry/no-overlap/pull/9102",
+            html_url: "https://github.com/getsentry/unrelated-work/pull/9102",
             number: 9102,
           },
           { status: 201 },
@@ -1968,10 +1986,10 @@ Conversation: \`local:test:old-conversation\`
       ctx as any,
     )?.execute?.(
       { repo, title: "Other work", head: "feat/other", base: "main" },
-      { toolCallId: "call-create-no-overlap" },
+      { toolCallId: "call-create-unrelated" },
     );
 
-    expect(created).toEqual(["/repos/getsentry/no-overlap/pulls"]);
+    expect(created).toEqual(["/repos/getsentry/unrelated-work/pulls"]);
   });
 
   it("subscribes configured events after creating a pull request", async () => {
