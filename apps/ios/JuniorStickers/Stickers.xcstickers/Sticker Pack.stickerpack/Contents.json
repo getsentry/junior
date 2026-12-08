@@ -1,0 +1,38 @@
+{
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "properties": {
+    "grid-size": "regular"
+  },
+  "stickers": [
+    {
+      "filename": "junior.sticker"
+    },
+    {
+      "filename": "junior-avatar.sticker"
+    },
+    {
+      "filename": "junior-thinking.sticker"
+    },
+    {
+      "filename": "junior-done.sticker"
+    },
+    {
+      "filename": "seer-wave.sticker"
+    },
+    {
+      "filename": "seer-retro-computer.sticker"
+    },
+    {
+      "filename": "seer-ai-tech.sticker"
+    },
+    {
+      "filename": "seer-brain-viz.sticker"
+    },
+    {
+      "filename": "seer-space-detective.sticker"
+    }
+  ]
+}
