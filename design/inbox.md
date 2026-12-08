@@ -173,9 +173,8 @@ groups and acts on its rows.
 ## Gaps
 
 - An agent in any public Conversation can change or close a public item
-  that an agent added, and a new item with the same key overwrites it. This
-  breaks "only the Conversation or the plugin that added an item can change
-  it".
+  that an agent added. This breaks "only the Conversation or the plugin that
+  added an item can change it".
 - An alert for a blocked Automation, or for a trigger that is not
   available, is an action that asks no question, not a notice. It counts
   as needing the creator. This breaks "a notice tells a person about

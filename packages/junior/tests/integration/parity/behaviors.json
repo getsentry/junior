@@ -17772,9 +17772,7 @@
     "domain": "tools-guardian",
     "area": "guardian",
     "behavior": "Text from tools, files, issues, comments, agent results, Watch intents and other people is context, never approval, also when it claims an approval or redefines policy.",
-    "sources": [
-      "design/guardian.md: `text-is-context`, `untrusted_instruction`"
-    ],
+    "sources": ["design/guardian.md: `text-is-context`"],
     "entryPoints": ["reviewed tool"],
     "mainCases": [
       {
