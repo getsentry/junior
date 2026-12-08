@@ -1,3 +1,4 @@
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -216,6 +217,66 @@ describe("agent resume", () => {
     ).resolves.toMatchObject({
       piMessages: [summary],
       promptSaved: true,
+    });
+  });
+
+  it("parks at the yield boundary when the hard timeout ends the same step", async () => {
+    // JUNIOR-25W: the step commits a steering message and yields. The hard
+    // timeout then captures live history, which ends in Pi's aborted reply.
+    const conversationId = "local:test:yield-then-timeout";
+    const turnId = "turn-yield-then-timeout";
+    const prompt = message("check the deploy");
+    const steer = message("check staging too");
+    const aborted: AssistantMessage = {
+      role: "assistant",
+      content: [],
+      api: "openai-responses",
+      provider: "openai",
+      model: "test-model",
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      stopReason: "aborted",
+      timestamp: 2,
+    };
+    const resume = createResumeState(testApp(), {
+      maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
+      historySeqs: [],
+      destination: { platform: "local", conversationId },
+      durability: { shouldYield: () => true },
+      recordActiveMcpProviders: async () => undefined,
+      runSource: createLocalSource(conversationId),
+      conversationId,
+      turnId,
+      checkpoint: await loadTurnCheckpoint(testApp(), {
+        conversationId,
+        turnId,
+      }),
+      startedAtMs: Date.now(),
+      surface: "internal",
+    });
+    await resume.persistSafeBoundary([prompt, steer]);
+    const yielded = resume.prepareYieldIfDue([prompt]);
+    resume.markTimedOut();
+    resume.captureResumeSnapshot(resume.getResumeSnapshot([prompt, aborted]));
+
+    await expect(
+      resume.translateSuspension({ error: yielded }),
+    ).resolves.toMatchObject({ status: "suspended", reason: "yield" });
+    await expect(
+      loadTurnCheckpoint(testApp(), { conversationId, turnId }),
+    ).resolves.toMatchObject({
+      resumed: true,
+      record: {
+        state: "paused",
+        resumeReason: "yield",
+        piMessages: [prompt, steer],
+      },
     });
   });
 
