@@ -604,6 +604,7 @@ export function createPluginCatalogRuntime(
         ...(oauth.tokenAuthMethod
           ? { tokenAuthMethod: oauth.tokenAuthMethod }
           : undefined),
+        ...(oauth.pkce ? { pkce: true } : undefined),
         ...(oauth.tokenExtraHeaders
           ? { tokenExtraHeaders: { ...oauth.tokenExtraHeaders } }
           : undefined),

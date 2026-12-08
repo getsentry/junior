@@ -354,6 +354,7 @@ async function writePackagedPluginWithOauthOverrides(
       "  authorize-params:",
       "    audience: workspace",
       "  token-auth-method: basic",
+      "  pkce: true",
       "  token-extra-headers:",
       "    Content-Type: application/json",
     ].join("\n"),
@@ -1016,6 +1017,7 @@ describe("plugin registry package discovery", () => {
       authorizeParams: {
         audience: "workspace",
       },
+      pkce: true,
       tokenAuthMethod: "basic",
       tokenExtraHeaders: {
         "Content-Type": "application/json",
