@@ -424,6 +424,7 @@ export const ConversationComposer = memo(function ConversationComposer(
   };
 
   const replaceMessage = (draft: ConversationDraft, caretAtEnd = false) => {
+    foldedPasteRef.current = undefined;
     draftRef.current = { ...draft, ...draftChips(draft.text) };
     writeField(draft.text, caretAtEnd);
     updateCanSend(draft.text);
