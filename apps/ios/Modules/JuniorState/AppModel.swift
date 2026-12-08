@@ -42,10 +42,11 @@ public final class AppModel {
   public let agentName = "Junior"
 
   private let store = KeychainCredentialStore()
+  private let reportError: ErrorReporter?
   private var ticking: Task<Void, Never>?
   private var lastInput = Date()
 
-  public init(launch: LaunchOptions = .current) {
+  public init(launch: LaunchOptions = .current, reportError: ErrorReporter? = nil) {
     let defaults = UserDefaults.standard
     let savedURL = LaunchEnvironment.rememberedServer.urlValue
     let server = JuniorServer(baseURL: launch.server ?? savedURL ?? JuniorServer.production.baseURL)
@@ -61,7 +62,8 @@ public final class AppModel {
       }
     #endif
     self.server = server
-    self.client = Self.client(for: server, store: store)
+    self.reportError = reportError
+    self.client = Self.client(for: server, store: store, reportError: reportError)
     self.signedIn = store.load()?.server == server
     self.theme = launch.theme ?? ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system
     self.fixedNow = launch.fixedNow
@@ -106,7 +108,7 @@ public final class AppModel {
   private func connect(_ server: JuniorServer, _ credentials: OAuthCredentials) async {
     LaunchEnvironment.rememberedServer.value = server.baseURL.absoluteString
     self.server = server
-    client = Self.client(for: server, store: store)
+    client = Self.client(for: server, store: store, reportError: reportError)
     await client.signIn(credentials)
     signedIn = true
     didWrite()
@@ -114,10 +116,12 @@ public final class AppModel {
   }
 
   /// The demo answers in process and starts from fresh mock data.
-  private static func client(for server: JuniorServer, store: CredentialStore) -> MCPClient {
+  private static func client(
+    for server: JuniorServer, store: CredentialStore, reportError: ErrorReporter?
+  ) -> MCPClient {
     server.isDemo
-      ? MCPClient(server: server, store: store, transport: DemoServer().transport)
-      : MCPClient(server: server, store: store)
+      ? MCPClient(server: server, store: store, transport: DemoServer().transport, reportError: reportError)
+      : MCPClient(server: server, store: store, reportError: reportError)
   }
 
   public func signOut() {

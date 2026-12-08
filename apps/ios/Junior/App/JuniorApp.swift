@@ -4,7 +4,7 @@ import UIKit
 
 @main
 struct JuniorApp: App {
-  @State private var app = AppModel()
+  @State private var app = AppModel(reportError: reportToSentry)
   /// Across all windows: active while any window is in front.
   @Environment(\.scenePhase) private var scenePhase
 

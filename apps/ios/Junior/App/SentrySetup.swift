@@ -26,3 +26,13 @@ func startSentry() {
     }
   }
 }
+
+/// Sends a failed Junior call to Sentry, one issue per error case and call.
+/// A no-op when `startSentry()` did not start the SDK.
+func reportToSentry(_ error: JuniorAPIError, call: String) {
+  _ = SentrySDK.capture(error: error) { scope in
+    scope.setTag(value: call, key: "junior.call")
+    scope.setFingerprint(["{{ default }}", call])
+    scope.setContext(value: ["description": String(describing: error)], key: "junior_api")
+  }
+}
