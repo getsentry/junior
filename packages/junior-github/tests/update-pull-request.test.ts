@@ -259,6 +259,7 @@ via @lcian, automation \`evt_1\` · Run ID \`run_1\`.
       message: expect.stringContaining(
         "- Remove check results, test plans, test coverage notes, and commands.",
       ),
+      reason: "pull_request_description_rejected",
     });
     expect(fetch).not.toHaveBeenCalled();
   });

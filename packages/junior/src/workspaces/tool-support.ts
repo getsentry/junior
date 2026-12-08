@@ -147,7 +147,9 @@ export async function workspaceWrite<T>(
     return await operation();
   } catch (error) {
     if (error instanceof WorkspaceValidationError) {
-      throw new ToolInputError(error.message);
+      throw new ToolInputError(error.message, {
+        ...(error.reason ? { reason: error.reason } : undefined),
+      });
     }
     throw error;
   }

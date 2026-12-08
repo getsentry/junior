@@ -504,6 +504,8 @@ The output schema describes the tool's successful value directly. Do not wrap
 it in generic `ok`, `status`, or `data` fields. Throw `PluginToolInputError` for
 model-repairable failures; Junior projects successful values and thrown errors
 onto the agent runtime's separate result channels.
+Pass `{ reason: "snake_case_code" }` to count a failure in telemetry. The code
+must hold no input or message text.
 
 Guardian reviews each call of a plugin tool before it runs. Only a tool
 with `readOnlyHint: true` and no `destructiveHint: true` runs without review.

@@ -34,6 +34,7 @@ import {
 export function toolErrorSpanAttributes(error: unknown) {
   return {
     "error.type": getToolErrorType(error),
+    "app.tool_error.reason": getToolErrorReason(error),
     ...getMcpProviderErrorAttributes(error),
     ...getOAuthProviderErrorAttributes(error),
     ...(error instanceof PluginCredentialFailureError
@@ -55,6 +56,18 @@ export function isExpectedToolFailure(error: unknown): boolean {
     error instanceof PluginToolDeniedError ||
     isToolInputError(error)
   );
+}
+
+const TOOL_ERROR_REASON = /^[a-z][a-z0-9_]{0,63}$/;
+
+// Read `reason` by shape, so an error from another copy of the plugin API
+// package keeps it. A value that is not a code is dropped, so no text leaks.
+function getToolErrorReason(error: unknown): string {
+  const reason =
+    isToolInputError(error) && (error as { reason?: unknown }).reason;
+  return typeof reason === "string" && TOOL_ERROR_REASON.test(reason)
+    ? reason
+    : "unspecified";
 }
 
 /** Classify tool errors into stable observability types. */
