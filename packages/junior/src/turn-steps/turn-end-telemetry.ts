@@ -8,6 +8,7 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { logContextToAttributes, type LogAttributes } from "@/chat/log-context";
 import { logException } from "@/chat/logging";
+import { turnTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
 import type { PiMessage } from "@/core/model/pi-messages";
 import * as Sentry from "@/chat/sentry";
 import type { EngineContext } from "@/core/engine-context";
@@ -20,7 +21,11 @@ import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";
 import { runMessageAttributes } from "./run-diagnostics";
-import { findRootConversationId, requesterLogContext } from "./step-telemetry";
+import {
+  findRootConversationId,
+  findTurnEventTypes,
+  requesterLogContext,
+} from "./step-telemetry";
 import {
   logDeadLetteredInputs,
   logMissingAnswer,
@@ -54,13 +59,15 @@ export function turnEndTelemetry(
       };
       await logDeadLetteredInputs(deps, report);
       const first = await firstInput(deps, report.turnId);
-      const [found, rootConversationId] = await Promise.all([
+      const [found, rootConversationId, eventTypes] = await Promise.all([
         findTurnRequester(deps, report),
         findRootConversationId(deps.executor, report.conversationId),
+        findTurnEventTypes(deps.executor, report.turnId),
       ]);
       const requester = logContextToAttributes({
         rootConversationId,
         ...requesterLogContext(found),
+        ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
       });
       const deliveryLagMs = first && inputDeliveryLagMs(first);
       const waitMs = first && inputWaitMs(first, startedAtMs);

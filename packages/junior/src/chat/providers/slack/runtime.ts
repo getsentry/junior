@@ -367,6 +367,7 @@ function buildLogContext(
     runId: args.runId,
     assistantUserName: deps.assistantUserName,
     modelId: deps.modelId,
+    turnSourceKind: "slack",
   };
 }
 
