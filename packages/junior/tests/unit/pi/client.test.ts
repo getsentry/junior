@@ -54,19 +54,21 @@ function generated(
   usage: {
     input: number;
     cacheRead: number;
+    cacheWrite?: number;
     output: number;
     reasoning: number;
   },
 ): Response {
+  const cacheWrite = usage.cacheWrite ?? 0;
   return HttpResponse.json({
     content: [{ type: "text", text }],
     finishReason: { unified: finishReason, raw: finishReason },
     usage: {
       inputTokens: {
         total: usage.input,
-        noCache: usage.input - usage.cacheRead,
+        noCache: usage.input - usage.cacheRead - cacheWrite,
         cacheRead: usage.cacheRead,
-        cacheWrite: 0,
+        cacheWrite,
       },
       outputTokens: {
         total: usage.output,
@@ -299,6 +301,7 @@ describe("completeText", () => {
       generated('{"ok":true}', "stop", {
         input: 10,
         cacheRead: 2,
+        cacheWrite: 1,
         output: 3,
         reasoning: 1,
       }),
@@ -313,10 +316,8 @@ describe("completeText", () => {
       system: "structured only",
     });
 
-    expect(result).toEqual({
-      costUsd: 0.00000315,
-      object: { ok: true },
-    });
+    expect(result.object).toEqual({ ok: true });
+    expect(result.costUsd).toBeCloseTo(0.000003, 12);
     expect(requests).toHaveLength(1);
     expect(requests[0]?.modelId).toBe("openai/gpt-4o-mini");
     expect(requests[0]?.body).toMatchObject({
@@ -326,9 +327,16 @@ describe("completeText", () => {
       ],
       responseFormat: { type: "json" },
     });
-    expect(spanAttributes()["gen_ai.response.finish_reasons"]).toEqual([
-      "stop",
-    ]);
+    expect(spanAttributes()).toEqual(
+      expect.objectContaining({
+        "gen_ai.response.finish_reasons": ["stop"],
+        "gen_ai.usage.input_tokens": 10,
+        "gen_ai.usage.cache_read.input_tokens": 2,
+        "gen_ai.usage.cache_creation.input_tokens": 1,
+        "gen_ai.usage.output_tokens": 3,
+        "gen_ai.usage.reasoning.output_tokens": 1,
+      }),
+    );
   });
 
   it("keeps a successful object when cost estimation fails", async () => {
