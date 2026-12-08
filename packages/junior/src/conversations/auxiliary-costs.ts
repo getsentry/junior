@@ -69,7 +69,7 @@ type OperationSums = z.infer<typeof operationSumsSchema>;
 // agent row then reuse the same entries.
 const auxiliaryCostCacheSchema = z.object({
   seq: z.number().int(),
-  originMs: z.number(),
+  purgedAtMs: z.number().nullable(),
   operations: z.array(operationSumsSchema),
 });
 type AuxiliaryCostCache = z.infer<typeof auxiliaryCostCacheSchema>;
@@ -165,11 +165,9 @@ async function readOperationsByConversation(
   db: JuniorDatabase,
   watermarks: readonly ConversationEventWatermark[],
 ): Promise<Map<string, OperationSums[]>> {
-  const latest = new Map<string, { seq: number; originMs: number }>();
-  for (const { conversationId, seq, originMs } of watermarks) {
-    if (seq !== null && originMs !== null) {
-      latest.set(conversationId, { seq, originMs });
-    }
+  const latest = new Map<string, { seq: number; purgedAtMs: number | null }>();
+  for (const { conversationId, seq, purgedAtMs } of watermarks) {
+    if (seq !== null) latest.set(conversationId, { seq, purgedAtMs });
   }
   const state = app.state;
   const watermarkEntries = [...latest];
@@ -182,11 +180,11 @@ async function readOperationsByConversation(
   );
   const entries = watermarkEntries.map(([conversationId, watermark], index) => {
     const cached = auxiliaryCostCacheSchema.safeParse(cachedValues[index]).data;
-    // A purged Conversation starts again at seq 0 with a new first event.
+    // A purged Conversation starts again at seq 0 with a new purge time.
     const base =
       cached &&
       cached.seq <= watermark.seq &&
-      cached.originMs === watermark.originMs
+      cached.purgedAtMs === watermark.purgedAtMs
         ? cached
         : undefined;
     return { base, conversationId, watermark };

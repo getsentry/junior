@@ -15,16 +15,17 @@ export interface ConversationEventWatermark {
   /** The last event seq, or null when the Conversation has no events. */
   seq: number | null;
   /**
-   * Creation time of the first event. A purged Conversation can get new
-   * events under the same id, with seq starting again at 0. This time tells
-   * them apart.
+   * When the transcript was last purged, or null. A purged Conversation can
+   * get new events under the same id, with seq starting again at 0. This
+   * time tells them apart. The purge stamps it in the transaction that
+   * deletes the events.
    */
-  originMs: number | null;
+  purgedAtMs: number | null;
 }
 
 /**
  * Read the event watermark of each selected Conversation and each of its
- * child agents at any depth. Two primary key lookups per Conversation.
+ * child agents at any depth. One primary key lookup per Conversation.
  */
 export async function readSubtreeEventWatermarks(
   db: JuniorDatabase,
@@ -39,13 +40,9 @@ export async function readSubtreeEventWatermarks(
         select max(watermark.seq) from junior_conversation_events watermark
         where watermark.conversation_id = ${conversation}
       )`,
-      originMs: sql<number | null>`(
-        select (extract(epoch from origin.created_at) * 1000)::double precision
-        from junior_conversation_events origin
-        where origin.conversation_id = ${conversation}
-        order by origin.seq
-        limit 1
-      )`,
+      purgedAtMs: sql<
+        number | null
+      >`(extract(epoch from ${juniorConversations.transcriptPurgedAt}) * 1000)::double precision`,
     })
     .from(juniorConversations)
     .innerJoin(

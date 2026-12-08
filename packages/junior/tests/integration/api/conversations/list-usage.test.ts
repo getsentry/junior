@@ -182,11 +182,16 @@ describe("conversation list API usage rollup", () => {
 
       // A purged root gets new events under the same id, with seq starting
       // again at 0. Its totals start again, even when its last seq is the
-      // cached one again.
+      // cached one again. A purge stamps its time as it deletes the events.
       await fixture.sql
         .db()
         .delete(juniorConversationEvents)
         .where(eq(juniorConversationEvents.conversationId, "slack:C1:root"));
+      await fixture.sql
+        .db()
+        .update(juniorConversations)
+        .set({ transcriptPurgedAt: new Date(7_000) })
+        .where(eq(juniorConversations.conversationId, "slack:C1:root"));
       await fixture.sql
         .db()
         .insert(juniorConversationEvents)

@@ -210,7 +210,7 @@ async function sumModelUsage(
 // root and its child agents then reuse the same entries.
 const modelUsageCacheSchema = z.object({
   seq: z.number().int(),
-  originMs: z.number(),
+  purgedAtMs: z.number().nullable(),
   models: z.record(z.string(), modelUsageSumsSchema),
 });
 type ModelUsageCache = z.infer<typeof modelUsageCacheSchema>;
@@ -259,8 +259,8 @@ function mergeModels(
 
 /**
  * Sum real assistant calls, not replays, by model for a Conversation and its
- * children. Each Conversation's cache watermark (last seq, `originMs`) limits a
- * read to later events. Counted rows never change: appends commit under the
+ * children. Each Conversation's cache watermark (last seq, purge time) limits
+ * a read to later events. Counted rows never change: appends commit under the
  * event lock, and a fork commits its copies with its note. A purge resets the
  * watermark. Racing reads each write a correct entry, so the last one wins.
  */
@@ -271,10 +271,8 @@ export async function readConversationModelUsageFromSql(
 ): Promise<Array<{ modelId: string; usage: AgentTurnUsage }>> {
   const watermarks = (
     await readSubtreeEventWatermarks(executor.db(), subtree)
-  ).flatMap(({ conversationId, seq, originMs }) =>
-    seq === null || originMs === null
-      ? []
-      : [{ conversationId, seq, originMs }],
+  ).flatMap(({ conversationId, seq, purgedAtMs }) =>
+    seq === null ? [] : [{ conversationId, seq, purgedAtMs }],
   );
   const state = app.state;
   // One batched read for the whole subtree, not one per Conversation.
@@ -287,7 +285,7 @@ export async function readConversationModelUsageFromSql(
     const base =
       cached &&
       cached.seq <= watermark.seq &&
-      cached.originMs === watermark.originMs
+      cached.purgedAtMs === watermark.purgedAtMs
         ? cached
         : undefined;
     return { base, watermark };
@@ -308,7 +306,7 @@ export async function readConversationModelUsageFromSql(
   const models: ModelUsageCache["models"] = {};
   const writes: Array<{ key: string; value: ModelUsageCache }> = [];
   for (const { base, watermark } of entries) {
-    const { conversationId, seq, originMs } = watermark;
+    const { conversationId, seq, purgedAtMs } = watermark;
     if (base && base.seq === seq) {
       mergeModels(models, base.models);
       continue;
@@ -322,7 +320,7 @@ export async function readConversationModelUsageFromSql(
     mergeModels(models, entryModels);
     writes.push({
       key: modelUsageCacheKey(conversationId),
-      value: { seq, originMs, models: entryModels },
+      value: { seq, purgedAtMs, models: entryModels },
     });
   }
   await setStateValues(state, writes, MODEL_USAGE_CACHE_TTL_MS);
