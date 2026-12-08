@@ -91,19 +91,19 @@ export const DRAFT_NEXT_STEPS = [
 ] as const;
 
 /**
- * Pick the next step of an open draft from its checks, reviews, and code
- * owners. A change request waits for its reviewer: the feedback flow asks
- * them to review again. Code owners hold the draft, because marking it ready
- * asks them to review. What the requester said and what AGENTS.md asks need
- * the agent to read them, so the agent can still change the step.
+ * Pick the next step of an open draft. A change request waits: the feedback
+ * flow asks its reviewer again. Code owners hold the draft, because marking
+ * it ready asks them. Incomplete checks wait: an unlisted one can fail. The
+ * agent still reads what the requester said and what AGENTS.md asks.
  */
 export function draftNextStep(input: {
   codeOwners: readonly string[];
+  incomplete: boolean;
   required: "passing" | "failing" | "pending" | "not_reported";
   reviewDecision: string | null;
 }): (typeof DRAFT_NEXT_STEPS)[number] {
   if (input.required === "failing") return "fix_checks";
-  if (input.required !== "passing") return "wait";
+  if (input.required !== "passing" || input.incomplete) return "wait";
   if (input.reviewDecision === "CHANGES_REQUESTED") return "wait";
   return input.codeOwners.length > 0 ? "request_review" : "mark_ready";
 }

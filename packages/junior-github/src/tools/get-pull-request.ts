@@ -102,7 +102,7 @@ const pullRequestSchema = z.object({
     .enum(DRAFT_NEXT_STEPS)
     .optional()
     .describe(
-      "Open draft only: the next step from checks, reviews, and code owners. request_review: marking it ready would ask code_owners. wait: required checks are pending or not reported, or a reviewer requested changes.",
+      "Open draft only: the next step from checks, reviews, and code owners. request_review: marking it ready would ask code_owners. wait: required checks are pending, not reported, or not all listed, or a reviewer requested changes.",
     ),
   head: z.string(),
   head_sha: commitShaSchema,
@@ -341,6 +341,7 @@ export const gitHubGetPullRequestTool = definePluginTool({
             code_owners: readiness.codeOwners,
             draft_next_step: draftNextStep({
               codeOwners: readiness.codeOwners,
+              incomplete: checks.incomplete === true,
               required: checks.required,
               reviewDecision: checks.review_decision,
             }),

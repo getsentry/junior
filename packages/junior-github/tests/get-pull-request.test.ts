@@ -328,19 +328,20 @@ describe("getPullRequest", () => {
   });
 
   it.each([
-    ["failing", null, ["@alice"], "fix_checks"],
-    ["pending", null, [], "wait"],
-    ["not_reported", null, [], "wait"],
-    ["passing", "CHANGES_REQUESTED", [], "wait"],
-    ["passing", null, ["@alice"], "request_review"],
-    ["passing", "APPROVED", [], "mark_ready"],
-    ["passing", null, [], "mark_ready"],
+    ["failing", false, null, ["@alice"], "fix_checks"],
+    ["pending", false, null, [], "wait"],
+    ["not_reported", false, null, [], "wait"],
+    ["passing", true, null, [], "wait"],
+    ["passing", false, "CHANGES_REQUESTED", [], "wait"],
+    ["passing", false, null, ["@alice"], "request_review"],
+    ["passing", false, "APPROVED", [], "mark_ready"],
+    ["passing", false, null, [], "mark_ready"],
   ] as const)(
-    "picks the next step of a draft with %s checks, review %s, and owners %j",
-    (required, reviewDecision, codeOwners, step) => {
-      expect(draftNextStep({ codeOwners, required, reviewDecision })).toBe(
-        step,
-      );
+    "picks the next step of a draft with %s checks, incomplete %s, review %s, and owners %j",
+    (required, incomplete, reviewDecision, codeOwners, step) => {
+      expect(
+        draftNextStep({ codeOwners, incomplete, required, reviewDecision }),
+      ).toBe(step);
     },
   );
 
