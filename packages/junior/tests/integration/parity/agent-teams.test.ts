@@ -503,7 +503,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       expect(messageTexts(note!).join()).toContain("OTHER-ROOT");
 
       // Each transcript names the other root. The target also names the
-      // person whose Turn sent the message, though it does not act as them.
+      // person that root acts for, though it does not act as them.
       const sender = fixture.conversationId(THREAD_TS);
       const peersOf = async (conversationId: string) =>
         conversationDetailReportSchema

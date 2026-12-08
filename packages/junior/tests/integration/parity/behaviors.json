@@ -3097,7 +3097,7 @@
     "id": "agent-teams:top-level-message-delivery",
     "domain": "agent-teams",
     "area": "top-level agents",
-    "behavior": "A top-level agent message reaches the target as <agent-message source=\"top_level_agent\"> that runs as the Event system Actor (sender's Actor and credentials never pass), counts as a brief, sends no result back, and is held while the target is stopped. Each transcript names the other root, and the target also names the person of the sender's Turn.",
+    "behavior": "A top-level agent message reaches the target as <agent-message source=\"top_level_agent\"> that runs as the Event system Actor (sender's Actor and credentials never pass), counts as a brief, sends no result back, and is held while the target is stopped. Each transcript names the other root, and the target also names the person the sender root acts for.",
     "sources": [
       "src/chat/child-agents/top-level-message.ts:enqueueTopLevelAgentMessage",
       "src/conversations/agent-message-peers.ts:readAgentMessagePeers",

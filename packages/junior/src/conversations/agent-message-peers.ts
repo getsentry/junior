@@ -5,7 +5,7 @@ import { isAgentMessageEventType } from "@/chat/child-agents/result-event-type";
 import type { ConversationEvent } from "@/conversations/history";
 import { canAccessConversation, readConversationAccessFromSql } from "./access";
 import { readFirstHumanMessageTexts } from "./first-message";
-import { readIdentityActors } from "./participants";
+import { readConversationParticipants } from "./participants";
 import { readConversationRecordsFromSql } from "./record";
 import type { AgentMessagePeer } from "./schema/conversation";
 import { conversationSummaryFromStoredConversation } from "./summary";
@@ -15,7 +15,6 @@ const MESSAGE_AGENT_TOOL_NAME = "messageAgent";
 const receivedMetaSchema = z.object({
   eventType: z.string().refine(isAgentMessageEventType),
   eventIdentifier: z.string().min(1),
-  eventSenderActorIdentityId: z.string().min(1).optional(),
 });
 
 const assistantContentSchema = z.object({
@@ -29,7 +28,7 @@ const messageAgentCallSchema = z.object({
   arguments: z.object({ to: z.string().min(1) }),
 });
 
-type PeerRef = { conversationId: string; senderActorIdentityId?: string };
+type PeerRef = { conversationId: string; received: boolean };
 
 // The other Conversations that one event's agent messages name: the sender
 // of a received message, or the `to` of each `messageAgent` call. A `to`
@@ -39,28 +38,22 @@ function eventPeerRefs(event: ConversationEvent): PeerRef[] {
   if (data.type === "message") {
     const meta = receivedMetaSchema.safeParse(data.meta).data;
     return meta
-      ? [
-          {
-            conversationId: meta.eventIdentifier,
-            ...(meta.eventSenderActorIdentityId
-              ? { senderActorIdentityId: meta.eventSenderActorIdentityId }
-              : undefined),
-          },
-        ]
+      ? [{ conversationId: meta.eventIdentifier, received: true }]
       : [];
   }
   const content = assistantContentSchema.safeParse(data).data?.content ?? [];
   return content.flatMap((part) => {
     const call = messageAgentCallSchema.safeParse(part).data;
-    return call ? [{ conversationId: call.arguments.to }] : [];
+    return call ? [{ conversationId: call.arguments.to, received: false }] : [];
   });
 }
 
 /**
  * Read, by event seq, the other root of each agent message on one page, and
- * the person whose Turn sent each received one. The agent tree names the
- * rest. Peers follow `policies/conversation-access.md`. Read it only for a
- * viewer who can see this Conversation's private content.
+ * for a received one the person that root acts for, as the Conversation list
+ * shows it. The agent tree names the rest. Peers follow
+ * `policies/conversation-access.md`. Read it only for a viewer who can see
+ * this Conversation's private content.
  */
 export async function readAgentMessagePeers(
   app: Pick<AppContext, "sql">,
@@ -82,14 +75,10 @@ export async function readAgentMessagePeers(
         .filter((id) => id !== conversationId),
     ),
   ];
-  const identityIds = [
-    ...new Set(refs.flatMap((ref) => ref.senderActorIdentityId ?? [])),
-  ];
   const db = app.sql.db();
-  const [access, records, actors] = await Promise.all([
+  const [access, records] = await Promise.all([
     readConversationAccessFromSql(db, [conversationId, ...ids]),
     readConversationRecordsFromSql(db, ids),
-    readIdentityActors(db, identityIds),
   ]);
   const self = access.get(conversationId);
   const peerRecords = [...records.values()].filter((record) => {
@@ -102,10 +91,15 @@ export async function readAgentMessagePeers(
     );
   });
   const conversations = peerRecords.map((record) => record.conversation);
-  const [automationTitles, firstHumanMessageTexts] = await Promise.all([
-    readAutomationTitlesByConversationId(app, conversations),
-    readFirstHumanMessageTexts(db, conversations),
-  ]);
+  const [automationTitles, firstHumanMessageTexts, participants] =
+    await Promise.all([
+      readAutomationTitlesByConversationId(app, conversations),
+      readFirstHumanMessageTexts(db, conversations),
+      readConversationParticipants(
+        db,
+        conversations.map((conversation) => conversation.conversationId),
+      ),
+    ]);
   const peers = new Map(
     peerRecords.map((record) => {
       const id = record.conversation.conversationId;
@@ -127,8 +121,9 @@ export async function readAgentMessagePeers(
       const eventPeers = eventRefs.flatMap((ref): AgentMessagePeer[] => {
         const peer = peers.get(ref.conversationId);
         if (!peer) return [];
-        const actor = ref.senderActorIdentityId
-          ? actors.get(ref.senderActorIdentityId)
+        // The root Actor is listed first.
+        const actor = ref.received
+          ? participants.get(ref.conversationId)?.[0]
           : undefined;
         return [actor ? { ...peer, actor } : peer];
       });

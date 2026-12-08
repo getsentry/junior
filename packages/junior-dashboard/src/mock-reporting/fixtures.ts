@@ -1290,7 +1290,7 @@ Run targeted tests before broad suites, and keep durable explanations beside the
       // Messages to and from child agents show as message rows: one that
       // started a Task again, its reply, a long one to a blocked Task, and
       // one that no agent got. Then a message from a Slack thread outside
-      // the tree, sent for a person, and the reply to it.
+      // the tree, which names the person it acts for, and the reply to it.
       ...dashboardQaAgentMessages(startedAt, 25),
     ],
   });
@@ -1347,7 +1347,7 @@ function dashboardQaAgentMessages(
         '"designer" is not "parent", a child agent of this conversation, or a top-level agent that you can message. Use listAgents to find an agent.',
     },
   });
-  // A top-level agent outside this tree messages it for a person. The API
+  // A top-level agent outside this tree messages it. The API
   // names that Conversation and the person, and the reply goes back.
   const peer = {
     conversationId: DASHBOARD_QA_PEER_ID,

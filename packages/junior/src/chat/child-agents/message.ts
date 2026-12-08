@@ -106,7 +106,6 @@ export function bindMessageAgent(
     if (!childConversationId) {
       const message = {
         messageKey: `${run.turnId}:${call.toolCallId}`,
-        senderActor: actor,
         senderConversationId: run.conversationId,
         text: input.text,
         to: input.to,

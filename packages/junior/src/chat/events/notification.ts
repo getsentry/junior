@@ -290,7 +290,6 @@ export function eventBatchMessageMeta(
   | "eventObjectType"
   | "eventStatus"
   | "eventType"
-  | "eventSenderActorIdentityId"
   | "eventWatchId"
   | "events"
   | "reviewItemChanges"
@@ -320,9 +319,6 @@ export function eventBatchMessageMeta(
       : undefined),
     ...(metadata.event.subscriptionId
       ? { eventWatchId: metadata.event.subscriptionId }
-      : undefined),
-    ...(metadata.event.senderActorIdentityId
-      ? { eventSenderActorIdentityId: metadata.event.senderActorIdentityId }
       : undefined),
     ...(metadata.event.trustedSummary
       ? { trustedSummary: metadata.event.trustedSummary }

@@ -636,8 +636,8 @@ export const agentMessagePeerSchema = z
     conversationId: z.string().min(1),
     title: z.string().min(1),
     /**
-     * The person whose Turn sent a received message. It names them. The
-     * Turn that runs the message never acts as them.
+     * For a received message, the person the sender root acts for. It names
+     * them. The Turn that runs the message never acts as them.
      */
     actor: actorIdentitySchema.optional(),
   })

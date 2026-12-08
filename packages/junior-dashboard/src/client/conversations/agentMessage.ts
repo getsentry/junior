@@ -28,7 +28,7 @@ export type AgentMessageDelivery =
 
 /** One message between two agents, as the transcript row shows it. */
 export type AgentMessage = {
-  /** The person whose Turn sent a received message from another tree. */
+  /** The person that another tree's root acts for, on a received message. */
   actor?: ActorIdentity | undefined;
   /** The other Conversation: the target of a sent message, or the sender. */
   conversationId?: string | undefined;
