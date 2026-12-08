@@ -1978,7 +1978,7 @@ Conversation: \`local:test:old-conversation\`
     expect(subscribe).toHaveBeenCalledWith(
       expect.objectContaining({
         events: expect.arrayContaining([
-          "pull_request.checks.recovered",
+          "pull_request.checks.passed",
           "pull_request.review.approved",
           "pull_request.ready_for_review",
         ]),
@@ -1988,7 +1988,7 @@ Conversation: \`local:test:old-conversation\`
         ],
         guidance: expect.objectContaining({
           "pull_request.merged": expect.stringContaining("continue it now"),
-          "pull_request.checks.recovered": expect.stringContaining(
+          "pull_request.checks.passed": expect.stringContaining(
             "mark it ready with github_updatePullRequest and draft false",
           ),
           "pull_request.review.approved": expect.stringContaining(
@@ -1996,6 +1996,11 @@ Conversation: \`local:test:old-conversation\`
           ),
         }),
       }),
+    );
+    // checks.passed wakes it once for each head commit. checks.recovered
+    // would wake it for each passing suite.
+    expect(subscribe.mock.calls[0]?.[0].events).not.toContain(
+      "pull_request.checks.recovered",
     );
   });
 

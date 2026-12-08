@@ -28,6 +28,7 @@ function suiteCompleted(
   deliveryId: string,
   suiteId: number,
   conclusion = "success",
+  pullRequestHeadSha = HEAD_SHA,
 ): Request {
   const body = JSON.stringify({
     action: "completed",
@@ -45,7 +46,7 @@ function suiteCompleted(
           head: {
             ref: "feat/green",
             repo: { id: 2001, name: "junior", url: "u" },
-            sha: HEAD_SHA,
+            sha: pullRequestHeadSha,
           },
           number: 946,
         },
@@ -112,6 +113,7 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
     deliveryId: string,
     suiteId: number,
     conclusion?: string,
+    pullRequestHeadSha?: string,
   ): Promise<void> {
     const [route] = githubPlugin().hooks!.routes!({
       httpCache: passThroughHttpCache,
@@ -147,7 +149,7 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
       },
     });
     const response = await route.handler(
-      suiteCompleted(deliveryId, suiteId, conclusion),
+      suiteCompleted(deliveryId, suiteId, conclusion, pullRequestHeadSha),
     );
     expect(response.status).toBe(202);
   }
@@ -239,6 +241,10 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
       http.get(
         "https://api.github.com/repos/getsentry/junior/pulls/946/commits",
         () => HttpResponse.json([]),
+      ),
+      http.get(
+        "https://api.github.com/repos/getsentry/junior/check-suites/:suiteId/check-runs",
+        () => HttpResponse.json({ check_runs: [] }),
       ),
     );
   });
@@ -389,5 +395,35 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
         (event) => event.eventType === "pull_request.checks.recovered",
       ),
     ).toHaveLength(2);
+  });
+
+  it("sends a passing suite of an old commit only to the repository", async () => {
+    const newerHead = "1234567890abcdef1234567890abcdef12345678";
+    watch = {
+      events: [
+        "pull_request.checks.failed",
+        "pull_request.checks.passed",
+        "pull_request.checks.recovered",
+      ],
+    };
+
+    await deliver("delivery-stale-pass", 1, "success", newerHead);
+
+    // No Watch on the pull request wants it, so the other suites stay unread.
+    expect(suiteReads).toBe(0);
+    expect(delivered.size).toBe(0);
+    expect(
+      published.map((event) => [event.eventType, event.identifier]),
+    ).toEqual([["pull_request.checks.recovered", "getsentry/junior"]]);
+
+    // A failed suite of an old commit still reaches the pull request.
+    await deliver("delivery-stale-fail", 1, "failure", newerHead);
+
+    expect([...delivered.values()]).toEqual([
+      expect.objectContaining({
+        eventType: "pull_request.checks.failed",
+        identifier: "getsentry/junior#946",
+      }),
+    ]);
   });
 });

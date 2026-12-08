@@ -133,11 +133,11 @@ export function gitHubPullRequestSubscription(
  * A repository's AGENTS.md can also ask that drafts wait for a person. A
  * draft that waits asks only that person to review it on GitHub, and the
  * Inbox item follows from that request, so the thread gets no message.
- * Each passing suite wakes the Watch, so a suite that leaves the required
- * checks unfinished must stay silent, or every suite posts.
+ * It gets `pull_request.checks.passed`, once per head commit, because
+ * `pull_request.checks.recovered` starts a Turn for each passing suite.
  */
-const DRAFT_CHECKS_RECOVERED_GUIDANCE =
-  "If the pull request is still a draft, call github_getPullRequest and read its `checks`, `code_owners`, and `agents_md`. When `checks.required` is `passing` and no decision is open, in the pull request body or in an open inbox item that waits on the person who asked for it: mark it ready with github_updatePullRequest and draft false, when the person who asked for it said to mark it ready, or when `code_owners` is empty and `agents_md` does not ask for draft pull requests or say that a person marks them ready. Otherwise keep it a draft, because marking it ready would ask the code owners to review or break the AGENTS.md rule, and call github_updatePullRequest with request_review true, so GitHub asks the person who asked for it to review it. Their Inbox then asks them to review it and mark it ready, so stay silent in the thread. When it is `failing`, fix the failing checks like a failed check. When it is `pending` or `not_reported`, stay silent: a later passing suite wakes you again. `not_reported` means the required checks may not have started on the latest commit yet, not that none are required.";
+const DRAFT_CHECKS_PASSED_GUIDANCE =
+  "If the pull request is still a draft, call github_getPullRequest and read its `checks`, `code_owners`, and `agents_md`. When `checks.required` is `passing` and no decision is open, in the pull request body or in an open inbox item that waits on the person who asked for it: mark it ready with github_updatePullRequest and draft false, when the person who asked for it said to mark it ready, or when `code_owners` is empty and `agents_md` does not ask for draft pull requests or say that a person marks them ready. Otherwise keep it a draft, because marking it ready would ask the code owners to review or break the AGENTS.md rule, and call github_updatePullRequest with request_review true, so GitHub asks the person who asked for it to review it. Their Inbox then asks them to review it and mark it ready, so stay silent in the thread. When it is `failing`, fix the failing checks like a failed check. When it is `pending` or `not_reported`, stay silent. `not_reported` means the required checks may not have reported on the latest commit yet, not that none are required.";
 
 /**
  * The requester's approval is the review that a held draft waits for. Marking
@@ -205,7 +205,7 @@ export function gitHubPullRequestCreateWatch(
         "pull_request.merged" as const,
         ...(pullRequest.draft
           ? [
-              "pull_request.checks.recovered" as const,
+              "pull_request.checks.passed" as const,
               "pull_request.review.approved" as const,
             ]
           : []),
@@ -217,7 +217,7 @@ export function gitHubPullRequestCreateWatch(
       "pull_request.merged": MERGED_GUIDANCE,
       ...(pullRequest.draft
         ? {
-            "pull_request.checks.recovered": DRAFT_CHECKS_RECOVERED_GUIDANCE,
+            "pull_request.checks.passed": DRAFT_CHECKS_PASSED_GUIDANCE,
             "pull_request.review.approved": DRAFT_APPROVED_GUIDANCE,
           }
         : undefined),

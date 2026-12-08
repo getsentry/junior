@@ -26,6 +26,10 @@ import {
   gitHubEventKey,
   pullRequestTargets,
 } from "./event-targets.js";
+import {
+  loadAllCheckSuitesPassed,
+  PASSING_SUITE_CONCLUSIONS,
+} from "./check-suites-passed.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
 
 // Pull requests that one check suite delivery loads at once.
@@ -110,23 +114,6 @@ const checkSuiteWebhookSchema = z.object({
   repository: repositorySchema,
 });
 
-/** List check suites for a commit: { total_count, check_suites: CheckSuite[] }. */
-const checkSuitesListResponseSchema = z.object({
-  check_suites: z.array(
-    z.object({
-      app: z
-        .object({ slug: z.string().nullable().optional() })
-        .nullable()
-        .optional(),
-      conclusion: z.string().nullable().optional(),
-      id: z.number(),
-      latest_check_runs_count: z.number().nullable().optional(),
-      status: z.string().nullable().optional(),
-    }),
-  ),
-  total_count: z.number(),
-});
-
 /** List check runs in a suite: { check_runs: CheckRun[] }. */
 const checkRunsListResponseSchema = z
   .object({
@@ -154,23 +141,41 @@ function isCheckSuiteRepositoryPullRequest(
  */
 const MERGE_QUEUE_BRANCH = /^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]{40}$/;
 
-/** Same-repository PRs of a check suite, or the PR of a failed queue run. */
+/**
+ * True when GitHub names a newer head commit for the pull request than the
+ * suite's commit. GitHub attaches a pull request by its head branch, so a
+ * suite that finishes after a push still lists the pull request.
+ */
+function isStalePullRequestSuite(
+  pullRequest: z.infer<typeof checkRunPullRequestSchema>,
+  suiteHeadSha: string | undefined,
+): boolean {
+  const headSha = pullRequest.head?.sha;
+  return Boolean(headSha && suiteHeadSha && headSha !== suiteHeadSha);
+}
+
+/**
+ * Same-repository PRs of a check suite, or the PR of a failed queue run. A
+ * passing suite of an old commit goes to no PR: the PR waits on the checks
+ * of its head commit. A failed one still goes to it.
+ */
 function checkSuiteTargetPullRequests(
   data: z.infer<typeof checkSuiteWebhookSchema>,
 ): Array<{ headRef?: string | undefined; number: number }> {
   const suite = data.check_suite;
+  const failed =
+    checkSuiteEventType(suite.conclusion) === "pull_request.checks.failed";
   const attached = suite.pull_requests
-    .filter((pullRequest) =>
-      isCheckSuiteRepositoryPullRequest(pullRequest, data.repository.id),
+    .filter(
+      (pullRequest) =>
+        isCheckSuiteRepositoryPullRequest(pullRequest, data.repository.id) &&
+        (failed || !isStalePullRequestSuite(pullRequest, suite.head_sha)),
     )
     .map((pullRequest) => ({
       headRef: pullRequest.head?.ref,
       number: pullRequest.number,
     }));
-  if (
-    attached.length > 0 ||
-    checkSuiteEventType(suite.conclusion) !== "pull_request.checks.failed"
-  ) {
+  if (attached.length > 0 || !failed) {
     return attached;
   }
   const queued = MERGE_QUEUE_BRANCH.exec(suite.head_branch ?? "")?.[1];
@@ -183,12 +188,6 @@ type CheckSuiteEventType =
   | "pull_request.checks.recovered";
 
 const CHECKS_PASSED = "pull_request.checks.passed";
-
-/** Suite conclusions that count as passing for `pull_request.checks.passed`. */
-const PASSING_SUITE_CONCLUSIONS = new Set(["neutral", "skipped", "success"]);
-
-/** Pages of 100 check suites to read for one commit before giving up. */
-const MAX_CHECK_SUITE_PAGES = 10;
 
 /** Map a completed check suite conclusion to the event type we publish. */
 function checkSuiteEventType(
@@ -776,52 +775,6 @@ export function needsCheckSuitePullRequestFacts(
     if (CHECK_SUITE_PULL_REQUEST_MATCH_KEYS.has(key)) return true;
   }
   return false;
-}
-
-/**
- * Read every check suite on one commit and return whether all of them passed.
- * The suite that sent the webhook already passed. GitHub makes a queued suite
- * for each app that can write checks, even when the app never adds a check
- * run, so a queued suite with no check runs does not count. GitHub Actions
- * makes a suite only for a workflow that runs, and its suite can be queued
- * before it adds runs, so its suites always count. With more suites than the
- * pages read, the answer is false.
- */
-async function loadAllCheckSuitesPassed(args: {
-  checkSuiteId: number;
-  headSha: string;
-  owner: string;
-  repoName: string;
-  token: string;
-}): Promise<boolean> {
-  const suites: z.infer<typeof checkSuitesListResponseSchema>["check_suites"] =
-    [];
-  let totalCount = 0;
-  for (let page = 1; page <= MAX_CHECK_SUITE_PAGES; page += 1) {
-    const response = checkSuitesListResponseSchema.parse(
-      // oxlint-disable-next-line no-await-in-loop -- Stop paging once every check suite is read.
-      await githubRequest(
-        "https://api.github.com",
-        `/repos/${encodeURIComponent(args.owner)}/${encodeURIComponent(args.repoName)}/commits/${args.headSha}/check-suites?per_page=100&page=${page}`,
-        { token: args.token },
-      ),
-    );
-    suites.push(...response.check_suites);
-    totalCount = response.total_count;
-    if (suites.length >= totalCount || response.check_suites.length === 0) {
-      break;
-    }
-  }
-  if (suites.length < totalCount) return false;
-  return suites.every(
-    (suite) =>
-      suite.id === args.checkSuiteId ||
-      (suite.status === "queued" &&
-        suite.latest_check_runs_count === 0 &&
-        suite.app?.slug !== "github-actions") ||
-      (suite.status === "completed" &&
-        PASSING_SUITE_CONCLUSIONS.has(suite.conclusion ?? "")),
-  );
 }
 
 /**

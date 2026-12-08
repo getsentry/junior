@@ -1321,7 +1321,18 @@ describe("GitHub webhook events", () => {
                   },
                 },
               },
-              checkSuitePullRequest(999001, "getsentry/sentry", 873328),
+              {
+                ...checkSuitePullRequest(999001, "getsentry/sentry", 873328),
+                // The suite checked the pull request's head commit.
+                head: {
+                  sha: "8105236768dd1da43379152ee11900be8983ae03",
+                  repo: {
+                    id: 873328,
+                    url: "https://api.github.com/repos/getsentry/sentry",
+                    name: "sentry",
+                  },
+                },
+              },
             ],
           },
         },
