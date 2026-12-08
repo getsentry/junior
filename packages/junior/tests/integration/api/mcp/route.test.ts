@@ -496,6 +496,7 @@ describe("remote MCP HTTP", () => {
       "deleteAutomation",
       "getAutomation",
       "getConversation",
+      "getCurrentUser",
       "getInboxItem",
       "joinConversation",
       "leaveConversation",
@@ -518,6 +519,7 @@ describe("remote MCP HTTP", () => {
     ]);
     expect(await toolNames(readOnly)).toEqual([
       "getConversation",
+      "getCurrentUser",
       "listConversationMessages",
       "searchConversations",
     ]);
