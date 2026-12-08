@@ -191,13 +191,16 @@ test.describe("new UI", () => {
         name: /Closed issue summary/,
       });
       await finishedRow.click({ button: "right" });
-      // The row menu shows the rows of the `⋯` menu, in the same order.
-      await expect(page.getByRole("menuitem")).toHaveText([
+      const menu = page.getByRole("menu");
+      await expect(menu).toBeVisible();
+      // The row menu shows the rows of the `⋯` menu, in the same order. It
+      // opens with them all, so no row moves under the pointer: read them
+      // once, without a retry that would pass on a later set.
+      expect(await menu.getByRole("menuitem").allTextContents()).toEqual([
         "Share",
         "Pin",
         "Rename",
         "Copy as Markdown",
-        "Join",
         "Open event log",
         "Archive",
       ]);

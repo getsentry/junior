@@ -164,7 +164,7 @@ function StackMenu(props: {
 }) {
   const actions = useInboxRowActions(props.conversation, { selected: false });
   return (
-    <ContextMenu onOpenChange={actions.onMenuOpenChange}>
+    <ContextMenu {...actions.menuRoot("context")}>
       <ContextMenuTrigger
         {...props.stack}
         {...browserMenuOnLinks}

@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
 
 import { ContextMenuContent } from "../components/ui/context-menu";
 import { conversationDisplayTitle } from "../format";
@@ -8,7 +7,6 @@ import type { Conversation } from "../types";
 import { ContinueInSlackDialog } from "./ContinueInSlackDialog";
 import { useConversationActionToasts } from "./conversationActionToasts";
 import { useArchiveConversation } from "./conversationArchive";
-import { prefetchConversationDetail } from "./conversationPrefetch";
 import { conversationPath, OPEN_EVENT_LOG_STATE } from "./conversationRoutes";
 import { ConversationRowMenu } from "./ConversationRowMenu";
 import type { PinnedRowMove } from "./PinnedConversationOrder";
@@ -17,12 +15,13 @@ import { useConversationDelivery } from "./useConversationDelivery";
 import { useJoinOrLeaveConversation } from "./useJoinOrLeaveConversation";
 import { usePinConversation } from "./usePinConversation";
 import { useRenameConversation } from "./useRenameConversation";
+import { useRowMenuOpen } from "./useRowMenuOpen";
 
 /**
  * The row actions of one Conversation in a list: pin, archive, rename,
  * Join and Leave, Slack updates, and the event log. `menu` is the context
  * menu content and `rows` its rows, for a `⋯` menu. The row renders them
- * inside each menu it has, calls `onMenuOpenChange` from each, and renders
+ * inside each menu it has, spreads a `menuRoot(key)` on each, and renders
  * `dialogs` once. Failures show as toasts. `onRowAction` runs before an
  * action that can move rows, so a held list shows the result at once.
  * `move` adds Move up and Move down, for a pin that the list can reorder.
@@ -69,7 +68,7 @@ export function useInboxRowActions(
   const [renaming, setRenaming] = useState(false);
   const [continueInSlackOpen, setContinueInSlackOpen] = useState(false);
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const menuRoot = useRowMenuOpen(conversation.id);
   const pinned = Boolean(conversation.pinnedAt);
   const archived = Boolean(conversation.archivedAt);
   const title = conversationDisplayTitle(conversation);
@@ -134,10 +133,7 @@ export function useInboxRowActions(
       </>
     ),
     menu: <ContextMenuContent>{rows}</ContextMenuContent>,
-    // The menu shows rows from the detail, so read it as a hover does.
-    onMenuOpenChange: (open: boolean) => {
-      if (open) void prefetchConversationDetail(queryClient, conversation.id);
-    },
+    menuRoot,
     pending: {
       archive: archive.isPending,
       pin: pin.isPending,
