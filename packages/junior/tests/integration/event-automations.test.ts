@@ -235,7 +235,7 @@ describe("event automations", () => {
     });
     expect(JSON.stringify(posted?.["blocks"])).not.toContain(cards[0]!.url);
     await commitAssistantMessage(configured, {
-      assistantName: configured.config.bot.userName,
+      assistantName: configured.config.bot.name,
       cards,
       conversation: coerceThreadConversationState({}),
       conversationId,

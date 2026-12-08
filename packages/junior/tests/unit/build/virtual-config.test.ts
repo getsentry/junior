@@ -4,8 +4,8 @@ import { renderVirtualConfig } from "@/build/virtual-config";
 describe("renderVirtualConfig", () => {
   it("exports runtime plugin modules for createApp", () => {
     const code = renderVirtualConfig({
-      botDisplayName: "Junior",
       botName: "junior",
+      botSlackName: "jr",
       pluginModule: {
         exportName: "plugins",
         specifier: "/repo/apps/example/plugins.ts",
@@ -27,13 +27,13 @@ describe("renderVirtualConfig", () => {
       'export const pluginRuntimeRegistrations = ["github"];',
     );
     expect(code).toContain('export const botName = "junior";');
-    expect(code).toContain('export const botDisplayName = "Junior";');
+    expect(code).toContain('export const botSlackName = "jr";');
   });
 
   it("supports default runtime plugin exports", () => {
     const code = renderVirtualConfig({
-      botDisplayName: "Junior",
       botName: "junior",
+      botSlackName: "jr",
       pluginModule: {
         exportName: "default",
         specifier: "@acme/junior-plugins",
@@ -47,8 +47,8 @@ describe("renderVirtualConfig", () => {
 
   it("imports the dashboard app factory when dashboard config is present", () => {
     const code = renderVirtualConfig({
-      botDisplayName: "Junior",
       botName: "junior",
+      botSlackName: "jr",
       dashboard: {
         basePath: "/ops",
       },
@@ -62,8 +62,8 @@ describe("renderVirtualConfig", () => {
 
   it("does not import the dashboard route factory when dashboard config is disabled", () => {
     const code = renderVirtualConfig({
-      botDisplayName: "Junior",
       botName: "junior",
+      botSlackName: "jr",
       dashboard: {
         disabled: true,
       },

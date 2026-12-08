@@ -50,16 +50,15 @@ export type JuniorNitroPluginSource =
 
 export interface JuniorNitroOptions {
   /**
-   * Name Junior uses for itself, such as its Slack bot username. Defaults to
-   * `JUNIOR_BOT_NAME` at build, then `junior`. The build puts it in the
-   * system prompt, and the runtime reads the same value.
+   * Name Junior goes by, such as in the dashboard, web pages, and its system
+   * prompt. Defaults to `JUNIOR_BOT_NAME` at build, then `junior`.
    */
   botName?: string;
   /**
-   * Name that web pages, such as the dashboard and OAuth pages, show for
-   * Junior. Defaults to `JUNIOR_BOT_DISPLAY_NAME` at build, then `botName`.
+   * Slack bot username, which people type to address Junior in Slack.
+   * Defaults to `JUNIOR_BOT_SLACK_NAME` at build, then `botName`.
    */
-  botDisplayName?: string;
+  botSlackName?: string;
   cwd?: string;
   /** Authenticated dashboard configuration injected for createApp(). */
   dashboard?: JuniorNitroDashboardOptions;
@@ -97,7 +96,7 @@ export function juniorNitro(options: JuniorNitroOptions = {}): {
   return {
     nitro: {
       setup(nitro: Nitro) {
-        const { botDisplayName, botName } = setupJuniorNitro(
+        const { botName, botSlackName } = setupJuniorNitro(
           nitro,
           options,
           process.env,
@@ -106,7 +105,7 @@ export function juniorNitro(options: JuniorNitroOptions = {}): {
           return undefined;
         }
         shareDevEnv(nitro, "JUNIOR_BOT_NAME", botName);
-        shareDevEnv(nitro, "JUNIOR_BOT_DISPLAY_NAME", botDisplayName);
+        shareDevEnv(nitro, "JUNIOR_BOT_SLACK_NAME", botSlackName);
         return startDevQueue(nitro);
       },
     },

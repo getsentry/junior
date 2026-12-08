@@ -137,7 +137,7 @@ export async function turnWakeConsumer(
     engineCtx,
     await buildTurnPromptLayouts(
       { executor: engineCtx.executor, app, attachmentStorage },
-      bot.userName,
+      bot,
     ),
   );
   const modelSettings = turnModelSettings({
@@ -301,7 +301,7 @@ export async function turnWakeConsumer(
         withStepContext: deliverAfterStep(
           app,
           engineCtx,
-          { delivery, botName: bot.userName, compat__mainWorkQueue },
+          { delivery, botName: bot.name, compat__mainWorkQueue },
           compat__touchDetailAfterStep(engineCtx, (turn, run) =>
             telemetry.withStepContext(turn, async () =>
               inSourceSlackWorkspace(

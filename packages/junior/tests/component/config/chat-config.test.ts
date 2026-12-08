@@ -760,7 +760,7 @@ describe("loadConfig", () => {
       }),
     ).toThrow(/^limits\.maxSlicesPerTurn must be a positive integer$/);
     expect(() =>
-      loadConfig({ env: BASE_ENV, options: { bot: { userName: " " } } }),
+      loadConfig({ env: BASE_ENV, options: { bot: { name: " " } } }),
     ).toThrow(/^botName must not be empty$/);
   });
 });

@@ -8373,14 +8373,14 @@
       {
         "kind": "unit-test",
         "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
-        "line": 314,
+        "line": 323,
         "name": "reads each Turn's system prompt from the build's table",
         "path": "engine-neutral"
       },
       {
         "kind": "unit-test",
         "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
-        "line": 344,
+        "line": 353,
         "name": "builds each Turn's system prompt from the registered plugins with no build",
         "path": "engine-neutral"
       }
@@ -10088,35 +10088,35 @@
       {
         "kind": "unit-test",
         "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
-        "line": 223,
+        "line": 232,
         "name": "fails the build when SOUL.md exists but can't be read",
         "path": "engine-neutral"
       },
       {
         "kind": "unit-test",
         "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
-        "line": 235,
+        "line": 244,
         "name": "fails the build when SOUL.md is empty",
         "path": "engine-neutral"
       },
       {
         "kind": "unit-test",
         "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
-        "line": 246,
+        "line": 255,
         "name": "builds the default personality when SOUL.md is missing",
         "path": "engine-neutral"
       },
       {
         "kind": "unit-test",
         "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
-        "line": 271,
+        "line": 280,
         "name": "fails the build when WORLD.md exists but can't be read",
         "path": "engine-neutral"
       },
       {
         "kind": "unit-test",
         "file": "packages/junior/tests/unit/build/nitro-system-prompts.test.ts",
-        "line": 286,
+        "line": 295,
         "name": "builds no World section when WORLD.md is %s",
         "path": "engine-neutral"
       }
@@ -10864,21 +10864,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2401,
+        "line": 2399,
         "name": "manages automations from dashboard Conversations",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1662,
+        "line": 1660,
         "name": "stores the canonical channel of a Slack channel reference",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1263,
+        "line": 1261,
         "name": "binds tasks to the raw conversation channel, not the assistant context channel",
         "path": "main-only"
       }
@@ -11030,21 +11030,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1435,
+        "line": 1433,
         "name": "stores system credential mode by default in channels",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1553,
+        "line": 1551,
         "name": "updates credential availability and allows only the creator to enable it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1487,
+        "line": 1485,
         "name": "keeps creator credentials to runs the creator authorized",
         "path": "main-only"
       },
@@ -11256,7 +11256,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1961,
+        "line": 1959,
         "name": "claims due runs idempotently",
         "path": "engine-neutral",
         "note": "Claim is a SQL write before any dispatch."
@@ -11335,14 +11335,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1308,
+        "line": 1306,
         "name": "keeps private tasks to their channel and their creator",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2000,
+        "line": 1998,
         "name": "searches the requester's tasks and the active conversation",
         "path": "main-only"
       },
@@ -11399,14 +11399,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1822,
+        "line": 1820,
         "name": "clears stale block reasons when resuming a task",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1943,
+        "line": 1941,
         "name": "removes deleted tasks from scheduler listings",
         "path": "main-only"
       },
@@ -11456,14 +11456,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2087,
+        "line": 2085,
         "name": "moves a creator-owned task to the current conversation",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2239,
+        "line": 2237,
         "name": "rejects unauthorized and cross-workspace moves, and moves during a run",
         "path": "main-only"
       },
@@ -11678,14 +11678,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1857,
+        "line": 1855,
         "name": "marks an active task due immediately without changing its scheduled next run",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1911,
+        "line": 1909,
         "name": "does not run-now a blocked task",
         "path": "main-only"
       }
@@ -11954,7 +11954,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 1720,
+        "line": 1718,
         "name": "uses the creator's Slack timezone and saves it on the user",
         "path": "main-only"
       },
@@ -12144,7 +12144,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/scheduled-automation-tools.test.ts",
-        "line": 2590,
+        "line": 2588,
         "name": "rejects automation writes from a Turn that no person started",
         "path": "main-only"
       }

@@ -692,7 +692,7 @@ export async function appendCoreInboundMessage(
   const engine = createEngineContext(app);
   const facts = await inputFacts(app, message, {
     ...deps,
-    botUserName: config.bot.userName,
+    botUserName: config.bot.slackUserName,
     engine,
   });
   const answer = await answerProviderDefaultConfig(app, message, facts);
@@ -758,7 +758,7 @@ export async function appendExclusiveCoreInboundMessage(
   const engine = createEngineContext(app);
   const facts = await inputFacts(app, message, {
     ...deps,
-    botUserName: app.config.bot.userName,
+    botUserName: app.config.bot.slackUserName,
     engine,
   });
   const input = await coreInput(app, message, facts);
@@ -798,7 +798,7 @@ export async function appendCoreInboundMessages(
     // oxlint-disable-next-line no-await-in-loop -- Read facts in arrival order.
     const facts = await inputFacts(app, message, {
       ...deps,
-      botUserName: app.config.bot.userName,
+      botUserName: app.config.bot.slackUserName,
       engine,
     });
     // oxlint-disable-next-line no-await-in-loop -- Build inputs in arrival order.

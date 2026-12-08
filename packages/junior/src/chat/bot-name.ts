@@ -1,7 +1,7 @@
 import { toOptionalTrimmed } from "@/chat/optional-string";
 
 function resolveName(
-  option: "botName" | "botDisplayName",
+  option: "botName" | "botSlackName",
   name: string | undefined,
   envValue: string | undefined,
   fallback: string,
@@ -17,7 +17,7 @@ function resolveName(
 }
 
 /**
- * Resolve the name Junior uses for itself: `name`, then `JUNIOR_BOT_NAME`,
+ * Resolve the name Junior goes by: `name`, then `JUNIOR_BOT_NAME`,
  * then `junior`. A build passes `juniorNitro({ botName })` as `name`.
  */
 export function resolveBotName(
@@ -28,19 +28,26 @@ export function resolveBotName(
 }
 
 /**
- * Resolve the name that web pages show for Junior: `name`, then
- * `JUNIOR_BOT_DISPLAY_NAME`, then `botName`. A build passes
- * `juniorNitro({ botDisplayName })` as `name`.
+ * Resolve Junior's Slack bot username: `name`, then `JUNIOR_BOT_SLACK_NAME`,
+ * then `botName`. A build passes `juniorNitro({ botSlackName })` as `name`.
  */
-export function resolveBotDisplayName(
+export function resolveBotSlackName(
   name: string | undefined,
   env: NodeJS.ProcessEnv,
   botName: string,
 ): string {
   return resolveName(
-    "botDisplayName",
+    "botSlackName",
     name,
-    env["JUNIOR_BOT_DISPLAY_NAME"],
+    env["JUNIOR_BOT_SLACK_NAME"],
     botName,
   );
+}
+
+/** The names that the system prompt gives the bot. */
+export interface BotNames {
+  /** The name the bot goes by. */
+  name: string;
+  /** The bot's Slack username. */
+  slackUserName: string;
 }

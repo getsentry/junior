@@ -9,10 +9,10 @@ import { isMissingVirtualModule } from "@/virtual-module";
 
 /** What a `juniorNitro()` build bundles for `createApp()`. */
 export interface JuniorBuild {
-  /** The bot name that the build put in the system prompts. */
+  /** The name that the bot goes by. */
   botName: string;
-  /** The name that web pages show for the bot. */
-  botDisplayName: string;
+  /** The bot's Slack username. */
+  botSlackName: string;
   createDashboardApp?: CreateDashboardApp | undefined;
   dashboard?: JuniorDashboardOptions | undefined;
   functionMaxDurationSeconds?: number | undefined;
@@ -43,7 +43,7 @@ export async function readBuild(): Promise<JuniorBuild | undefined> {
   const { personality, systemPrompts } = await import("#junior/system-prompts");
   return {
     botName: config.botName,
-    botDisplayName: config.botDisplayName,
+    botSlackName: config.botSlackName,
     createDashboardApp: config.createDashboardApp,
     dashboard: config.dashboard,
     functionMaxDurationSeconds: config.functionMaxDurationSeconds,

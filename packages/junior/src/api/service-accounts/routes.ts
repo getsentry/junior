@@ -62,7 +62,7 @@ export const SERVICE_ACCOUNTS_API_PATH = "/api/service-accounts";
 export function createServiceAccountRoutes(
   services: OperationServices,
 ): Hono<JuniorApiEnv> {
-  const botName = services.app.config.bot.displayName;
+  const botName = services.app.config.bot.name;
   const app = new Hono<JuniorApiEnv>();
 
   app.post(

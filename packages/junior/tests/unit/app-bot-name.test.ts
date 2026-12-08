@@ -14,14 +14,16 @@ describe("createApp bot name", () => {
       plugins: defineJuniorPlugins([]),
     });
 
-    expect(created.context.config.bot.userName).toBe("jr");
-    expect(created.context.config.bot.displayName).toBe("jr");
+    expect(created.context.config.bot).toMatchObject({
+      name: "jr",
+      slackUserName: "jr",
+    });
   });
 
-  it("shows the build's display name on web pages and keeps the bot name", async () => {
+  it("uses the build's Slack name for Slack and its bot name elsewhere", async () => {
     const build = await createTestBuild({
-      botDisplayName: "Junior",
-      botName: "jr",
+      botName: "Junior",
+      botSlackName: "jr",
     });
 
     const created = await createTestApp({
@@ -30,8 +32,8 @@ describe("createApp bot name", () => {
     });
 
     expect(created.context.config.bot).toMatchObject({
-      displayName: "Junior",
-      userName: "jr",
+      name: "Junior",
+      slackUserName: "jr",
     });
   });
 
@@ -42,7 +44,7 @@ describe("createApp bot name", () => {
 
     const created = await createTestApp({ plugins: defineJuniorPlugins([]) });
 
-    expect(created.context.config.bot.userName).toBe("junior-example");
+    expect(created.context.config.bot.name).toBe("junior-example");
   });
 
   it("rejects the removed botName option", async () => {

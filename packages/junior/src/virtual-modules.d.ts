@@ -15,7 +15,7 @@ declare module "#junior/config" {
   }
 
   export const botName: string;
-  export const botDisplayName: string;
+  export const botSlackName: string;
   export const createDashboardApp:
     | ((options: VirtualDashboardOptions) => {
         fetch(request: Request): Promise<Response> | Response;

@@ -402,7 +402,7 @@ export async function createTurnHarness(
       app,
       engineCtx,
       recording.delivery,
-      app.config.bot.userName,
+      app.config.bot.name,
       createVercelConversationWorkQueue(app),
     ),
   );

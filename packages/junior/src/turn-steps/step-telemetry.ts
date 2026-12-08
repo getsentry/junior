@@ -168,7 +168,7 @@ export function stepTelemetry(
   deps: Pick<EngineContext, "executor"> & {
     app: Pick<AppContext, "config" | "sql">;
   },
-  bot: Pick<BotConfig, "userName" | "modelId" | "reasoningLevel">,
+  bot: Pick<BotConfig, "name" | "modelId" | "reasoningLevel">,
 ): Required<
   Pick<
     AdvanceTurnOptions,
@@ -199,7 +199,7 @@ export function stepTelemetry(
       });
       return runWithConversationPrivacy(privacy, () =>
         withSpan(
-          `invoke_agent ${bot.userName}`,
+          `invoke_agent ${bot.name}`,
           "gen_ai.invoke_agent",
           {
             conversationId: turn.conversationId,
@@ -208,7 +208,7 @@ export function stepTelemetry(
             turnEngine: "core",
             ...requesterLogContext(found),
             ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
-            assistantUserName: bot.userName,
+            assistantUserName: bot.name,
             modelId: bot.modelId,
           },
           (set) =>

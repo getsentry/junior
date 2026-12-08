@@ -292,7 +292,7 @@ export async function executeAgentRun(
           : run.conversationId),
     ...actorLogContext(actor, run.credentialContext),
     runId: run.runId,
-    assistantUserName: app.config.bot.userName,
+    assistantUserName: app.config.bot.name,
   };
   return withLogContext(runLogContext, () =>
     runWithConversationPrivacy(conversationPrivacy, async () =>
@@ -844,7 +844,7 @@ async function executeAgentRunInPrivacyContext(
       userContentParts: promptUserContentParts,
     } = await assemblePrompt(app, {
       activeMcpCatalogs: wiring.activeMcpCatalogs,
-      botName: bot.userName,
+      bot,
       forkPromptLocation,
       promptMode: behavior.promptMode,
       sender: behavior.sender,
@@ -1415,7 +1415,7 @@ async function executeAgentRunInPrivacyContext(
       runResume.setBeforeMessageCount(currentAgentMessages().length);
 
       const authPauseOutcome = await withSpan(
-        `invoke_agent ${bot.userName}`,
+        `invoke_agent ${bot.name}`,
         "gen_ai.invoke_agent",
         spanContext,
         async (setInvokeAgentSpanAttributes) => {
@@ -1803,7 +1803,7 @@ async function executeAgentRunInPrivacyContext(
       shouldTrace,
       usage: turnUsage,
       reasoningLevel,
-      assistantUserName: bot.userName,
+      assistantUserName: bot.name,
       modelId: activeModelId,
       ...(behavior.gated
         ? {
@@ -1873,7 +1873,7 @@ async function executeAgentRunInPrivacyContext(
           shouldTrace,
           usage: turnUsage,
           reasoningLevel,
-          assistantUserName: bot.userName,
+          assistantUserName: bot.name,
           modelId: activeModelId,
         }),
       };

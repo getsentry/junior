@@ -319,8 +319,8 @@ function appConfigInput(
       visionModelId: options?.visionModelId,
       webSearchModelId: options?.webSearchModelId,
       refusalFallbackModelId: options?.refusalFallbackModelId,
-      userName: build?.botName,
-      displayName: build?.botDisplayName,
+      name: build?.botName,
+      slackUserName: build?.botSlackName,
     },
     configDefaults: options?.configDefaults,
     dashboard: dashboard && {
@@ -510,7 +510,7 @@ async function mountApp({
     dashboard && !dashboard.disabled
       ? resolveSignInAuthConfig(
           context,
-          config.bot.displayName,
+          config.bot.name,
           allowedDomains,
           dashboard,
         )
@@ -640,7 +640,7 @@ async function mountApp({
         ...(dashboard && !dashboard.disabled
           ? {
               browserAuth: {
-                agentName: config.bot.displayName,
+                agentName: config.bot.name,
                 baseURL: context.config.deployment.baseUrl,
               },
             }
@@ -666,7 +666,7 @@ async function mountApp({
   const mcpConsentRoute: AuthenticatedRoute = {
     handler: (request, user) =>
       handleMcpConsentPage({
-        agentName: config.bot.displayName,
+        agentName: config.bot.name,
         baseURL: context.config.deployment.baseUrl,
         request,
         state: context.state,
@@ -681,7 +681,7 @@ async function mountApp({
           {
             handler: (request, user) =>
               handleAcpAuthorizationPage({
-                agentName: config.bot.displayName,
+                agentName: config.bot.name,
                 request,
                 state: getAcpRuntime().state,
                 user,
@@ -782,7 +782,7 @@ async function mountApp({
       c.req.param("provider"),
       waitUntil,
       {
-        botName: context.config.bot.displayName,
+        botName: context.config.bot.name,
         conversationWorkQueue,
         engineCtx,
       },
@@ -800,7 +800,7 @@ async function mountApp({
       c.req.param("provider"),
       waitUntil,
       {
-        botName: context.config.bot.displayName,
+        botName: context.config.bot.name,
         catalog: context.catalog,
         conversationWorkQueue,
         engineCtx,

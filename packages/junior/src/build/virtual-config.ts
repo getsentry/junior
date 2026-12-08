@@ -37,8 +37,8 @@ function dashboardEnabled(
 
 /** Render the virtual config module consumed by createApp(). */
 export function renderVirtualConfig(options: {
-  botDisplayName: string;
   botName: string;
+  botSlackName: string;
   functionMaxDurationSeconds?: number | undefined;
   dashboard?: JuniorDashboardOptions | undefined;
   plugins?: PluginCatalogConfig | undefined;
@@ -54,7 +54,7 @@ export function renderVirtualConfig(options: {
         ]
       : ["export const pluginSet = undefined;"]),
     `export const botName = ${JSON.stringify(options.botName)};`,
-    `export const botDisplayName = ${JSON.stringify(options.botDisplayName)};`,
+    `export const botSlackName = ${JSON.stringify(options.botSlackName)};`,
     `export const plugins = ${JSON.stringify(options.plugins ?? { packages: [] })};`,
     `export const pluginRuntimeRegistrations = ${JSON.stringify(options.pluginRuntimeRegistrations ?? [])};`,
     `export const dashboard = ${JSON.stringify(options.dashboard)};`,
@@ -68,8 +68,8 @@ export function renderVirtualConfig(options: {
 export function injectVirtualConfig(
   nitro: Nitro,
   options: {
-    botDisplayName: string;
     botName: string;
+    botSlackName: string;
     functionMaxDurationSeconds?: number;
     loadPluginSet?: () => Promise<JuniorPluginSet | undefined>;
     pluginModule?: RuntimePluginModule;
@@ -86,8 +86,8 @@ export function injectVirtualConfig(
     const pluginSet = await options.loadPluginSet();
 
     return renderVirtualConfig({
-      botDisplayName: options.botDisplayName,
       botName: options.botName,
+      botSlackName: options.botSlackName,
       functionMaxDurationSeconds: options.functionMaxDurationSeconds,
       pluginModule: options.pluginModule,
       plugins: pluginCatalogConfigFromPluginSet(pluginSet),
