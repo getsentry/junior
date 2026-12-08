@@ -647,7 +647,7 @@ export function githubPlugin(
         const command = ctx.tool.input["command"];
         const commandRedirect =
           typeof command === "string"
-            ? githubCloneCommandRedirect(command) ||
+            ? (await githubCloneCommandRedirect(command, ctx)) ||
               gitHooksPathOverrideRedirect(command)
             : undefined;
         if (commandRedirect) {

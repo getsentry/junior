@@ -20,6 +20,7 @@ import {
 } from "@/chat/plugins/after-tool-hooks";
 import {
   basePluginContext,
+  createPluginWorkspaces,
   createSandboxCapability,
   withPluginHookSpan,
 } from "@/chat/plugins/hook-context";
@@ -362,6 +363,9 @@ export function createPluginHookRunner(
                     : undefined,
               },
               juniorRoot: SANDBOX_JUNIOR_ROOT,
+              workspaces: createPluginWorkspaces(app, app.sql.db(), () =>
+                input.toolRun?.sandbox().workspaceId(),
+              ),
               env: {
                 get(key) {
                   return env[key] ?? normalizeEnv(nextInput["env"])[key];

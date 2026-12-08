@@ -110,6 +110,10 @@ function beforeToolContext(
   actor: TestActor,
   actors?: TestActor[],
   resolveActor?: ToolRegistrationHookContext["users"]["resolveActor"],
+  workspaces: ToolRegistrationHookContext["workspaces"] = {
+    active: async () => undefined,
+    findByRepository: async () => [],
+  },
 ) {
   const env: Record<string, string> = {};
   let blocked: { kind: "deny" | "redirect"; message: string } | undefined;
@@ -146,6 +150,7 @@ function beforeToolContext(
       users: {
         resolveActor: resolveActor ?? (async () => undefined),
       },
+      workspaces,
       tool: {
         input: { command: "git commit -m test" },
         name: "bash",
@@ -4617,17 +4622,25 @@ via **Pat Requester**.
   it.each([
     [
       "git clone https://github.com/getsentry/junior.git",
-      "github_cloneRepository",
+      'arguments {"repo":"getsentry/junior"}',
     ],
     [
       "cd /tmp && git -C repos clone git@github.com:getsentry/junior.git",
-      "github_cloneRepository",
+      'arguments {"repo":"getsentry/junior"}',
     ],
     [
       "GIT_TERMINAL_PROMPT=0 gh repo clone getsentry/junior",
-      "github_cloneRepository",
+      'arguments {"repo":"getsentry/junior"}',
     ],
-    ["gh repo fork getsentry/junior --clone", "github_cloneRepository"],
+    [
+      "gh repo clone https://github.com/getsentry/junior repos/junior",
+      'arguments {"repo":"getsentry/junior"}',
+    ],
+    [
+      "gh repo fork getsentry/junior --clone",
+      'arguments {"repo":"getsentry/junior"}',
+    ],
+    ["gh repo clone junior", 'arguments {"repo":"owner/name"}'],
     ["git clone /vercel/sandbox/repos/junior /tmp/junior", undefined],
     ["git clone https://example.com/github.com/getsentry/junior", undefined],
     ["git fetch origin main", undefined],
@@ -4660,6 +4673,73 @@ via **Pat Requester**.
       ).toBe(Boolean(redirectMessage));
     },
   );
+
+  it.each([
+    [
+      "names switchWorkspace in the default Sandbox",
+      async () => undefined,
+      'Workspace "junior" includes getsentry/junior: call switchWorkspace with {"name":"junior"}.',
+    ],
+    [
+      "names github_cloneRepository inside another Workspace",
+      async () => ({ name: "sentry" }),
+      'Call executeTool with tool_name "github_cloneRepository" and arguments {"repo":"getsentry/junior"}.',
+    ],
+  ])(
+    "redirects a bash clone of a Workspace repository: %s",
+    async (_name, active, expected) => {
+      process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
+      process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
+      const lookups: unknown[] = [];
+      const before = beforeToolContext(
+        { fullName: "David Cramer", userId: "U039RR91S", userName: "dcramer" },
+        undefined,
+        undefined,
+        {
+          active,
+          findByRepository: async (input) => {
+            lookups.push(input);
+            return ["junior"];
+          },
+        },
+      );
+      before.ctx.tool.input.command =
+        "git clone --depth=1 https://github.com/getsentry/junior.git";
+
+      await githubPlugin().hooks?.beforeToolExecute?.(before.ctx as never);
+
+      expect(lookups).toEqual([
+        { provider: "github", repo: "getsentry/junior" },
+      ]);
+      expect(before.blocked).toEqual({
+        kind: "redirect",
+        message: expect.stringContaining(expected),
+      });
+    },
+  );
+
+  it("names github_cloneRepository when the Workspace lookup fails", async () => {
+    process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
+    process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
+    const before = beforeToolContext(
+      { fullName: "David Cramer", userId: "U039RR91S", userName: "dcramer" },
+      undefined,
+      undefined,
+      {
+        active: async () => undefined,
+        findByRepository: async () => {
+          throw new Error("database unavailable");
+        },
+      },
+    );
+    before.ctx.tool.input.command = "gh repo clone getsentry/junior";
+
+    await githubPlugin().hooks?.beforeToolExecute?.(before.ctx as never);
+
+    expect(before.blocked?.message).toContain(
+      'Call executeTool with tool_name "github_cloneRepository" and arguments {"repo":"getsentry/junior"}',
+    );
+  });
 
   it("prefers linked GitHub noreply emails for the current actor", async () => {
     process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";

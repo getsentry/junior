@@ -260,6 +260,8 @@ export interface BeforeToolExecuteHookContext extends PluginContext {
   users: {
     resolveActor(): Promise<{ identity: Identity; user?: User } | undefined>;
   };
+  /** Same Workspace reads as tool execution, such as to name a redirect. */
+  workspaces: PluginWorkspaceToolContext;
 }
 
 /**
