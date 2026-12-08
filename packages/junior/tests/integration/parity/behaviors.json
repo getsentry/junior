@@ -10575,7 +10575,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/workspaces.eval.ts",
-        "line": 8,
+        "line": 12,
         "name": "when someone creates a Workspace after the first turn, switch to it in a later turn",
         "path": "switchable"
       },
