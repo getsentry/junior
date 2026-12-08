@@ -50,14 +50,16 @@ struct IOSCommit: Equatable {
 }
 
 /// The "What to Test" notes: `releases` as the app's changelog shows them,
-/// in plain text, then `Commit <commit>`, so a promotion knows where this
-/// build stopped. `since` names where an empty list starts. Entries that do
-/// not fit TestFlight's limit become one "And N more." line.
-func testerNotes(releases: [ChangelogRelease], since: String, commit: String) -> String {
+/// in plain text. A beta's notes end with `Commit <commit>`, so a promotion
+/// knows where the build stopped; External Testers' notes have no commit.
+/// `since` names where an empty list starts. Entries that do not fit
+/// TestFlight's limit become one "And N more." line.
+func testerNotes(releases: [ChangelogRelease], since: String, commit: String?) -> String {
   let entries = releases.flatMap { release in
     release.groups.flatMap { group in group.entries.map { (release.version, group.title, plainText($0)) } }
   }
-  guard !entries.isEmpty else { return "No iOS changes since \(since).\n\nCommit \(commit)" }
+  let commitLine = commit.map { "\n\nCommit \($0)" } ?? ""
+  guard !entries.isEmpty else { return "No iOS changes since \(since)." + commitLine }
   func notes(keeping count: Int) -> String {
     var text = ""
     var version: String?
@@ -75,7 +77,7 @@ func testerNotes(releases: [ChangelogRelease], since: String, commit: String) ->
       text += "\n- \(entry)"
     }
     let more = entries.count - count
-    return text + (more > 0 ? "\n\nAnd \(more) more." : "") + "\n\nCommit \(commit)"
+    return text + (more > 0 ? "\n\nAnd \(more) more." : "") + commitLine
   }
   var count = entries.count
   while count > 0, notes(keeping: count).utf16.count > whatToTestLimit { count -= 1 }

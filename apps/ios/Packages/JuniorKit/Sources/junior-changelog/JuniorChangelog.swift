@@ -19,8 +19,9 @@ import Foundation
 /// what the app's What's New shows a tester who updates from
 /// `<external-version>`, the version of the group's newest other build. It
 /// reads the changelog that the build bundles, so the notes list the same
-/// versions, categories, and entries. Without an external version (the
-/// group has no other build), they list the Upcoming section only.
+/// versions, categories, and entries, without a `Commit` line. Without an
+/// external version (the group has no other build), they list the Upcoming
+/// section only. A build whose notes have no `Commit` line keeps its notes.
 @main
 struct JuniorChangelog {
   struct Result: Encodable {
@@ -61,15 +62,19 @@ struct JuniorChangelog {
   }
 
   static func promote(externalVersion: String, buildNotesPath: String, notesPath: String) throws {
-    guard let build = betaCommit(notes: try String(contentsOfFile: buildNotesPath, encoding: .utf8)) else {
-      fail("The build's notes do not end with a `Commit <sha>` line.")
+    let buildNotes = try String(contentsOfFile: buildNotesPath, encoding: .utf8)
+    guard let build = betaCommit(notes: buildNotes) else {
+      // Notes without a commit were written for External Testers already,
+      // by an earlier promotion that stopped after it set them, or by hand.
+      FileHandle.standardError.write(Data("The build's notes have no `Commit <sha>` line. Keeping them.\n".utf8))
+      return try buildNotes.write(toFile: notesPath, atomically: true, encoding: .utf8)
     }
     guard known(build) else { fail("git does not know the build's commit \(build). Fetch it first.") }
     let release = try releaseTag(at: build)
     let bundled = try bundledChangelog(git("show", "\(build):CHANGELOG.md"), release: release, at: build)
     let since = externalVersion.isEmpty ? release : externalVersion
     let releases = ChangelogParser.whatsNew(in: ChangelogParser.parse(from: bundled), since: since, upTo: release)
-    try testerNotes(releases: releases, since: since, commit: build)
+    try testerNotes(releases: releases, since: since, commit: nil)
       .write(toFile: notesPath, atomically: true, encoding: .utf8)
   }
 

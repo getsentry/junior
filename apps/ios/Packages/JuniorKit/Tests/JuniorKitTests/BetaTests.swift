@@ -53,7 +53,7 @@ import Testing
     let releases = ChangelogParser.parse(from: changelog(markdown, upcoming: [rename, fix]))
     let update = ChangelogParser.whatsNew(in: releases, since: "0.313.0", upTo: "0.314.0")
     #expect(
-      testerNotes(releases: update, since: "0.313.0", commit: "abc1234") == """
+      testerNotes(releases: update, since: "0.313.0", commit: nil) == """
         Upcoming
 
         New Features ✨
@@ -66,8 +66,6 @@ import Testing
 
         Bug Fixes 🐛
         - Keep the title (#4062)
-
-        Commit abc1234
         """)
     let empty = testerNotes(releases: [], since: "0.313.0", commit: "abc1234")
     #expect(empty == "No iOS changes since 0.313.0.\n\nCommit abc1234")

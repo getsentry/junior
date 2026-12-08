@@ -34,8 +34,10 @@ the notes in the run log. The workflow:
 2. Sets the build's "What to Test" to what the app's What's New shows a
    tester who updates from the other build: the `Upcoming` section, then
    each release after the other build's version, by category. It reads the
-   changelog that the build bundles, so the text matches the app. Without
-   an earlier external build, it lists the `Upcoming` section only.
+   changelog that the build bundles, so the text matches the app. The notes
+   have no `Commit` line. Without an earlier external build, it lists the
+   `Upcoming` section only. If the build's notes have no `Commit` line, for
+   example after a promotion that stopped after it set them, it keeps them.
 3. Gives the build to External Testers, which submits it for Beta App
    Review. The first build of each version gets a full review.
 
