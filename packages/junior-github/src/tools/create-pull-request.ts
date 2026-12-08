@@ -135,12 +135,6 @@ const createPullRequestToolInputSchema = z
       .min(1)
       .describe(ASSIGNEES_DESCRIPTION)
       .optional(),
-    force: z
-      .boolean()
-      .describe(
-        "Set true to open the pull request after an earlier call named related open pull requests and you confirmed this is different work.",
-      )
-      .optional(),
   })
   .strict();
 
@@ -185,7 +179,18 @@ interface GitHubPullRequestResult {
   url: string;
 }
 
+// Related Conversations can be about different work, so the result only
+// tells the agent. It does not block the pull request.
+const RELATED_WORK_NOTE =
+  "Related conversations have these open pull requests. Read them. If one does the same work, link it in your reply and ask the person which to keep.";
+
+interface RelatedWork {
+  note: string;
+  pull_requests: string[];
+}
+
 interface GitHubPullRequestToolResult extends GitHubPullRequestResult {
+  related_work?: RelatedWork;
   stack?: GitHubPullRequestStack;
   subscribable?: SubscribableResource;
   subscription?: WatchResult;
@@ -199,6 +204,9 @@ interface GitHubPullRequestStructuredResult
 const gitHubPullRequestDataSchema = z.object({
   number: z.number(),
   url: z.string(),
+  related_work: z
+    .object({ note: z.string(), pull_requests: z.array(z.string()) })
+    .optional(),
   stack: z
     .object({ number: z.number(), pull_requests: z.array(z.number()) })
     .optional(),
@@ -641,11 +649,12 @@ async function gitHubPullRequestStructuredResult(
 ): Promise<GitHubPullRequestStructuredResult> {
   // Subscribe first. Only prune suggested events after a successful forced
   // subscription so a failed side effect still leaves the created PR usable.
-  const base = gitHubPullRequestToolResult(
-    input,
-    result,
-    ctx.events.canSubscribe,
-  );
+  const relatedWork = await readRelatedWork(ctx, input);
+  const related = relatedWork ? { related_work: relatedWork } : undefined;
+  const base = {
+    ...gitHubPullRequestToolResult(input, result, ctx.events.canSubscribe),
+    ...related,
+  };
   const objectAnnotations: AnnotatedObject[] = [
     {
       action: "created",
@@ -677,12 +686,15 @@ async function gitHubPullRequestStructuredResult(
     });
     // Quiet Events stay suggested, so the agent can still watch a close
     // when a person asks to hear about it.
-    const data = gitHubPullRequestToolResult(
-      input,
-      result,
-      ctx.events.canSubscribe,
-      subscription.events,
-    );
+    const data = {
+      ...gitHubPullRequestToolResult(
+        input,
+        result,
+        ctx.events.canSubscribe,
+        subscription.events,
+      ),
+      ...related,
+    };
     return {
       objectAnnotations,
       target: "createPullRequest",
@@ -706,34 +718,34 @@ async function gitHubPullRequestStructuredResult(
 }
 
 /**
- * Refuse to open a pull request when a related Conversation already has an
- * open one in the repository, so two Conversations that start on the same
- * work at once do not both open one. Reads only Junior's code records.
+ * Open pull requests in the repository from Conversations that core finds
+ * related to this one, so the agent can tell the person about work that may
+ * overlap. Reads only Junior's code records.
  */
-async function assertNoRelatedPullRequests(
+async function readRelatedWork(
   ctx: ToolRegistrationHookContext,
   input: CreateGitHubPullRequestInput,
-  conversationId: string,
-): Promise<void> {
+): Promise<RelatedWork | undefined> {
   const related =
     (await ctx.conversations?.findRelated({
       query: [input.title, input.body].filter(Boolean).join("\n"),
     })) ?? [];
-  if (related.length === 0) return;
+  if (related.length === 0) return undefined;
   const repo = parseRepo(input.repo);
   const open = await ctx.codeChanges.list({
     conversationIds: related.map((match) => match.conversationId),
     repository: { name: repo.ref },
     state: "open",
   });
-  const refs = open
-    .filter((change) => !change.conversationIds.includes(conversationId))
+  const pullRequests = open
+    .filter(
+      (change) =>
+        !ctx.conversationId ||
+        !change.conversationIds.includes(ctx.conversationId),
+    )
     .map((change) => `${repo.ref}#${change.number}`);
-  if (refs.length === 0) return;
-  throw new PluginToolInputError(
-    `Related conversations already have open pull requests: ${refs.join(", ")}. Read them first. If one already does this work, do not open this pull request: link it in your reply. If this is different work, call again with force: true.`,
-    { reason: "related_pull_request" },
-  );
+  if (pullRequests.length === 0) return undefined;
+  return { note: RELATED_WORK_NOTE, pull_requests: pullRequests };
 }
 
 /** Own PR creation so provider writes use host egress and the footer stays deterministic. */
@@ -763,7 +775,7 @@ export function createGitHubPullRequestTool(
       // People fields skip the Slack mention rewrite that other text gets:
       // an unlinked person's mention would become a name and lose the Slack
       // user ID that the lookup needs.
-      const { assignees, force, reviewers, ...text } = input;
+      const { assignees, reviewers, ...text } = input;
       const [githubText, people] = await Promise.all([
         ctx.users.replaceSlackMentions(text, "github"),
         resolveNamedPeople(ctx, { assignees, reviewers }),
@@ -815,9 +827,6 @@ export function createGitHubPullRequestTool(
               ctx.decider,
               parsedInput.body ?? "",
             );
-          }
-          if (!force) {
-            await assertNoRelatedPullRequests(ctx, parsedInput, conversationId);
           }
           const identityId = requesterPerson(requester)?.identity?.id;
           const request = createGitHubPullRequestRequest(

@@ -1875,7 +1875,7 @@ Conversation: \`local:test:old-conversation\`
     ).resolves.toHaveLength(1);
   });
 
-  it("refuses a pull request when a related Conversation has an open pull request in the repository", async () => {
+  it("tells the agent about open pull requests of related Conversations in the repository", async () => {
     const repo = "getsentry/related-work";
     const related = "slack:C123:related-conversation";
     await dbFixture.codeIndex.codeChanges.record({
@@ -1927,24 +1927,21 @@ Conversation: \`local:test:old-conversation\`
       base: "main",
     };
 
-    await expect(
-      tool?.execute?.(input, { toolCallId: "call-create-related" }),
-    ).rejects.toThrow(
-      "Related conversations already have open pull requests: getsentry/related-work#9001.",
-    );
+    const result = await tool?.execute?.(input, {
+      toolCallId: "call-create-related",
+    });
+
+    // Related work can be different work, so the pull request still opens.
+    expect(created).toEqual(["/repos/getsentry/related-work/pulls"]);
     expect(queries).toEqual([
       "Fix the spec\nUpdates the redirectToProject spec.",
     ]);
-    expect(created).toEqual([]);
-
-    await tool?.execute?.(
-      { ...input, force: true },
-      { toolCallId: "call-create-forced" },
-    );
-    expect(created).toEqual(["/repos/getsentry/related-work/pulls"]);
+    expect(result).toMatchObject({
+      related_work: { pull_requests: ["getsentry/related-work#9001"] },
+    });
   });
 
-  it("opens a pull request when no related Conversation has an open pull request in the repository", async () => {
+  it("adds no related work when no related Conversation has an open pull request in the repository", async () => {
     const repo = "getsentry/unrelated-work";
     const related = "slack:C123:related-elsewhere";
     // The related Conversation's open pull request is in another repository.
@@ -1979,7 +1976,7 @@ Conversation: \`local:test:old-conversation\`
       },
     });
 
-    await bindPluginTool(
+    const result = await bindPluginTool(
       githubPlugin({
         pullRequestEvents: { subscribeAfterCreate: false },
       }).hooks?.tools?.()?.["createPullRequest"],
@@ -1990,6 +1987,7 @@ Conversation: \`local:test:old-conversation\`
     );
 
     expect(created).toEqual(["/repos/getsentry/unrelated-work/pulls"]);
+    expect(result).not.toHaveProperty("related_work");
   });
 
   it("subscribes configured events after creating a pull request", async () => {
