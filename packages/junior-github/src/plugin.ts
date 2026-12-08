@@ -437,10 +437,10 @@ export function githubPlugin(
       },
       systemPrompt() {
         // Code does not link GitHub references: guessing the repository of
-        // a bare `#123` linked the wrong one too often.
+        // a bare `#123` linked the wrong one too often. Tools return URLs.
         return [
           {
-            text: "Write each GitHub issue, pull request, or commit reference as a Markdown link to its GitHub URL, labeled with its repository, such as [owner/repo#123](https://github.com/owner/repo/pull/123) or [owner/repo@abc1234](https://github.com/owner/repo/commit/abc1234), and not in code formatting. Link only a URL that you saw in this conversation or built from a repository and number that you verified. Never write a bare #123, GH-123, or SHA.",
+            text: "Link each GitHub issue, pull request, or commit that you name with the `url` that a tool result or event gave for it, labeled with its repository, such as [owner/repo#123](url), and not in code formatting. Do not build GitHub URLs yourself. Never write a bare #123, GH-123, or SHA.",
           },
         ];
       },
