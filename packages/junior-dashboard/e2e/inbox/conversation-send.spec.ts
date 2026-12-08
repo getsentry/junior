@@ -15,6 +15,7 @@ import {
   withRequestedMailbox,
   waitForOutlineRead,
 } from "../harness";
+import { pasteText } from "../paste-text";
 import { screenshot } from "../screenshot";
 import { mockChartPng } from "../../src/mock-reporting/chart-png";
 import { mockConversationDetail } from "../mock-reports";
@@ -147,6 +148,19 @@ test.describe("new UI", () => {
       buffer: Buffer.from("notes"),
     });
     await expect(page.getByText("notes.txt")).toBeVisible();
+    // A long text paste goes in as a file, not as draft text.
+    await startComposer.click();
+    for (const name of ["pasted-text.txt", "pasted-text-2.txt"]) {
+      await pasteText(page, "pasted line\n".repeat(1_000));
+      await expect(
+        page.getByRole("button", { name: `Remove ${name}` }),
+      ).toBeVisible();
+    }
+    await expect(startComposer).toHaveText("");
+    await page.getByRole("button", { name: "Remove pasted-text.txt" }).click();
+    await page
+      .getByRole("button", { name: "Remove pasted-text-2.txt" })
+      .click();
     await startComposer.evaluate((element, data) => {
       const clipboardData = new DataTransfer();
       clipboardData.items.add(

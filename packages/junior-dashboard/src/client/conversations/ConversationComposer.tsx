@@ -2,6 +2,8 @@ import {
   COMPOSER_FILE_LIMIT,
   ComposerFiles,
   composerFilesFit,
+  PASTED_TEXT_FILE_CHARS,
+  pastedTextFile,
 } from "./ComposerFiles";
 import {
   memo,
@@ -328,6 +330,27 @@ export const ConversationComposer = memo(function ConversationComposer(
     focusField();
   };
 
+  // Pasted files go in as files, and so does text that is long or does
+  // not fit the draft. When no file fits, text that fits stays text. True
+  // when the paste went in as files.
+  const takePaste = (data: DataTransfer) => {
+    if (sendLocked) return false;
+    const pasted = Array.from(data.files);
+    if (!pasted.length) {
+      const text = data.getData("text/plain");
+      const fitsDraft =
+        draftRef.current.text.length + text.length <= DRAFT_MAX_LENGTH;
+      if (fitsDraft && text.length < PASTED_TEXT_FILE_CHARS) return false;
+      const file = pastedTextFile(text, filesRef.current);
+      if (fitsDraft && !composerFilesFit([...filesRef.current, file])) {
+        return false;
+      }
+      pasted.push(file);
+    }
+    addFiles(pasted);
+    return true;
+  };
+
   const focusField = () => {
     if (editorRef.current) editorRef.current.focus();
     else standInRef.current?.focus({ preventScroll: true });
@@ -573,10 +596,8 @@ export const ConversationComposer = memo(function ConversationComposer(
         }
       }}
       onPaste={(event) => {
-        const files = Array.from(event.clipboardData.files);
-        if (props.compact || !files.length) return;
+        if (props.compact || !takePaste(event.clipboardData)) return;
         event.preventDefault();
-        addFiles(files);
       }}
       placeholder={placeholder}
       ref={standInRef}
@@ -692,7 +713,7 @@ export const ConversationComposer = memo(function ConversationComposer(
                   );
                 }
               }}
-              onPasteFiles={props.compact ? undefined : addFiles}
+              onPaste={props.compact ? undefined : takePaste}
               placeholder={placeholder}
               placeholderClassName={textClass}
               readText={() => draftRef.current.text}

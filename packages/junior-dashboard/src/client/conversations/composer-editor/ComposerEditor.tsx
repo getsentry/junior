@@ -85,8 +85,11 @@ type ComposerEditorProps = {
   onFocus?: (() => void) | undefined;
   /** A person or reference that a menu put in. */
   onChip(insertion: Exclude<ComposerInsertion, { text: string }>): void;
-  /** Files from a paste. Without it, a paste of files adds nothing. */
-  onPasteFiles?: ((files: File[]) => void) | undefined;
+  /**
+   * Takes a paste before the editor. True when it took it, so the editor
+   * inserts nothing. Without it, a paste of files adds nothing.
+   */
+  onPaste?: ((data: DataTransfer) => boolean) | undefined;
   placeholder: string;
   /** Padding and type of the editor, which the placeholder also uses. */
   placeholderClassName: string;
@@ -345,14 +348,10 @@ function ComposerBehavior(
       editor.registerCommand(
         PASTE_COMMAND,
         (event) => {
-          const onPasteFiles = callbacks.current.onPasteFiles;
-          const files =
-            event instanceof ClipboardEvent
-              ? Array.from(event.clipboardData?.files ?? [])
-              : [];
-          if (!onPasteFiles || !files.length) return false;
+          const data =
+            event instanceof ClipboardEvent ? event.clipboardData : null;
+          if (!data || !callbacks.current.onPaste?.(data)) return false;
           event.preventDefault();
-          onPasteFiles(files);
           return true;
         },
         COMMAND_PRIORITY_HIGH,
