@@ -190,6 +190,7 @@ schemes:
         "-JuniorSignOut": false
         "-JuniorSignInWithoutSheet": false
         "-JuniorDisableAnimations": false
+        "-JuniorSkipOnboarding": false
   JuniorUITests:
     build:
       targets:
