@@ -210,3 +210,6 @@ schemes:
         - variable: JUNIOR_IOS_ORIENTATION
           value: landscape
           isEnabled: false
+        - variable: JUNIOR_IOS_HINGE
+          value: book
+          isEnabled: false

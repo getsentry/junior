@@ -11,6 +11,7 @@ final class ScreenshotUITests: XCTestCase {
       throw XCTSkip("Run through scripts/screenshots.sh")
     }
     let server = UITestEnvironment.server.value ?? "http://127.0.0.1:4317"
+    if let pose = UITestEnvironment.hinge.value { try setHinge(pose) }
     XCUIDevice.shared.orientation = UITestEnvironment.orientation.value == "landscape" ? .landscapeLeft : .portrait
     // A cold first launch shows the list still loading after the shot delay.
     let warmUp = launch(server: server, path: "/", theme: "dark")
@@ -37,6 +38,15 @@ final class ScreenshotUITests: XCTestCase {
     ]
     app.launch()
     return app
+  }
+
+  /// Opens the hinge of iPhone Duo to a pose. It turns the angle before the
+  /// orientation, because a new angle can move the app to the other display.
+  private func setHinge(_ pose: String) throws {
+    let angles: [String: CGFloat] = ["closed": 0, "book": .pi * 110 / 180, "open": .pi]
+    let angle = try XCTUnwrap(angles[pose], "No hinge pose \(pose)")
+    let hinge = try XCTUnwrap(XCUIDevice.shared.hinge, "The device has no hinge")
+    hinge.angle = angle
   }
 
   /// Redraw so the file is upright whatever orientation the capture has.
