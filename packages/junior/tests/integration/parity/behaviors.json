@@ -12378,7 +12378,7 @@
       "packages/junior/src/inbox/tools/update.ts:createUpdateInboxItemTool",
       "packages/junior/src/inbox/access.ts:canAgentChangeInboxItem",
       "design/inbox.md: \"Only the Conversation or the plugin that added an item can change it\"",
-      "design/inbox.md Gaps: \"An agent in any public Conversation can change, reassign, or close a public item that an agent added\""
+      "design/inbox.md Gaps: \"An agent in any public Conversation can change or close a public item that an agent added\""
     ],
     "entryPoints": ["updateInboxItem tool"],
     "mainCases": [
@@ -13775,8 +13775,7 @@
     "area": "spaces",
     "behavior": "An Inbox item or To-do item from a private Space's Conversation goes only to the Space's members, and a member who left loses it.",
     "sources": [
-      "design/spaces.md: \"A private Space is readable only by its members\"",
-      "design/inbox.md Gaps: \"An item from a private Conversation cannot go to Everyone yet.\""
+      "design/spaces.md: \"A private Space is readable only by its members\""
     ],
     "entryPoints": ["Inbox list"],
     "mainCases": [
