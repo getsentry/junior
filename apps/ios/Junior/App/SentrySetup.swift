@@ -1,5 +1,6 @@
 import Foundation
 import JuniorKit
+import JuniorState
 import Sentry
 
 /// Starts the Sentry SDK when the build has a DSN. Only TestFlight builds get
@@ -24,5 +25,36 @@ func startSentry() {
       if let commit = build.commit { scope.setTag(value: commit, key: "commit") }
       return scope
     }
+  }
+}
+
+/// Sends Reply ratings when Sentry runs (`startSentry`), else nil.
+var replyRatingSender: (@Sendable (ReplyRating) -> Void)? {
+  SentrySDK.isEnabled ? sendReplyRating : nil
+}
+
+/// Sends a Reply rating as Sentry user feedback, with the message and tags
+/// of the dashboard's `sendFeedback`. It holds no Reply text or person.
+private func sendReplyRating(_ rating: ReplyRating) {
+  let label = rating.value == .good ? "Good reply" : "Bad reply"
+  let tags = [
+    "app.reply.rating": rating.value.rawValue,
+    "gen_ai.conversation.id": rating.conversationId,
+    "messaging.message.id": rating.messageId,
+  ]
+  let feedback = SentryFeedback(
+    message: [label, rating.comment].compactMap { $0 }.joined(separator: ": "),
+    name: nil,
+    email: nil,
+    source: .custom
+  )
+  // The Swift SDK takes no tags or scope with a feedback, so the tags go on
+  // the scope only for this capture. Each of these calls runs synchronously.
+  SentrySDK.configureScope { scope in
+    for (key, value) in tags { scope.setTag(value: value, key: key) }
+  }
+  SentrySDK.capture(feedback: feedback)
+  SentrySDK.configureScope { scope in
+    for key in tags.keys { scope.removeTag(key: key) }
   }
 }

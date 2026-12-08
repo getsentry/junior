@@ -8,6 +8,8 @@ import SwiftUI
 /// assistant messages only, not tool calls.
 struct MessageRow: View {
   @Environment(AppModel.self) private var app
+  @Environment(\.sendReplyRating) private var sendReplyRating
+  let conversationId: String
   let message: MCPMessage
   /// Parsed body, when the caller keeps a cache; parsed here otherwise.
   var blocks: [MarkdownBlock]? = nil
@@ -27,7 +29,7 @@ struct MessageRow: View {
             TagChip(label: name, maxWidth: 220) { Icon("file-text", size: 12).foregroundStyle(Tokens.textMuted) }
           }
         }
-        if !message.text.isEmpty || messageLink != nil {
+        if !message.text.isEmpty || messageLink != nil || ratingSender != nil {
           actions
         }
       }
@@ -46,9 +48,17 @@ struct MessageRow: View {
       if let messageLink {
         CopyIconButton(icon: "link", label: "Copy link to message", text: messageLink)
       }
+      if let ratingSender {
+        ReplyRatingButtons(send: ratingSender, conversationId: conversationId, messageId: message.messageId)
+      }
     }
     .padding(.leading, -9)
     .padding(.vertical, -6)
+  }
+
+  /// Only Junior's Replies get thumbs.
+  private var ratingSender: (@Sendable (ReplyRating) -> Void)? {
+    message.isAssistant ? sendReplyRating : nil
   }
 
   /// The dashboard opens a transcript at the message of `?message=<id>`.
