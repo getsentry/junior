@@ -165,6 +165,7 @@ function inlineOauthSource(oauth: PluginManifest["oauth"]): unknown {
     "treat-empty-scope-as-unreported",
     oauth.treatEmptyScopeAsUnreported,
   );
+  setDefined(result, "pkce", oauth.pkce);
   return result;
 }
 

@@ -24,6 +24,8 @@ export interface PluginOAuthConfig {
   clientSecretEnv: string;
   authorizeEndpoint: string;
   tokenEndpoint: string;
+  /** Send a PKCE S256 challenge and verifier, for providers such as X. */
+  pkce?: boolean;
   scope?: string;
   /**
    * Set true when the provider returns an empty scope string even for authorized

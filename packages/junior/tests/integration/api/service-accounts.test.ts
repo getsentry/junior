@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
+import { createHash } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import {
@@ -13,6 +14,7 @@ import {
 } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { serviceAccountListSchema } from "@/api/schema";
+import { createHeartbeatContext } from "@/chat/agent-dispatch/context";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import {
@@ -65,6 +67,33 @@ async function createServiceAccountApp(): Promise<AppContext> {
           accounts: {
             userOAuth: false,
             serviceAccount: { operations: ["clips.upload"] },
+          },
+        },
+      }),
+      // Like X: the provider requires PKCE, and an app-only env token
+      // serves Sandbox reads.
+      defineJuniorPlugin({
+        manifest: {
+          name: "posts",
+          displayName: "Posts",
+          description: "Posts API",
+          credentials: {
+            type: "oauth-bearer",
+            domains: ["api.posts.test"],
+            authTokenEnv: "POSTS_APP_TOKEN",
+          },
+          oauth: {
+            clientIdEnv: "POSTS_CLIENT_ID",
+            clientSecretEnv: "POSTS_CLIENT_SECRET",
+            authorizeEndpoint: "https://posts.test/oauth/authorize",
+            tokenEndpoint: "https://posts.test/oauth/token",
+            scope: "write",
+            tokenAuthMethod: "basic",
+            pkce: true,
+          },
+          accounts: {
+            userOAuth: false,
+            serviceAccount: { operations: ["posts.create"] },
           },
         },
       }),
@@ -131,6 +160,9 @@ describe("service accounts API", () => {
       CLIPS_CLIENT_ID: "clips-client",
       CLIPS_CLIENT_SECRET: "clips-secret",
       JUNIOR_BASE_URL: BASE_URL,
+      POSTS_APP_TOKEN: "app-token",
+      POSTS_CLIENT_ID: "posts-client",
+      POSTS_CLIENT_SECRET: "posts-secret",
     });
     appContext = await createServiceAccountApp();
     for (const email of [ADMIN, OTHER_ADMIN, PERSON]) {
@@ -177,6 +209,7 @@ describe("service accounts API", () => {
         provider: "docs-mcp",
       },
       expect.objectContaining({ provider: "clips" }),
+      expect.objectContaining({ provider: "posts" }),
     ]);
 
     const authorization = await startSignIn(admin);
@@ -196,6 +229,7 @@ describe("service accounts API", () => {
         provider: "docs-mcp",
       }),
       expect.objectContaining({ connected: false, provider: "clips" }),
+      expect.objectContaining({ connected: false, provider: "posts" }),
     ]);
     // A sign-in is single use.
     expect((await finishSignIn(admin, authorization)).status).toBe(400);
@@ -208,6 +242,7 @@ describe("service accounts API", () => {
     expect(await listServiceAccounts(admin)).toEqual([
       expect.objectContaining({ connected: false, provider: "docs-mcp" }),
       expect.objectContaining({ connected: false, provider: "clips" }),
+      expect.objectContaining({ connected: false, provider: "posts" }),
     ]);
   });
 
@@ -356,4 +391,83 @@ describe("service accounts API", () => {
     expect(upstream).toEqual(["Bearer second-token", "Bearer second-token"]);
     expect(grants).toEqual(["authorization_code", "refresh_token"]);
   });
+
+  it("signs in with PKCE and keeps Sandbox requests on the env token", async () => {
+    const tokenBodies: URLSearchParams[] = [];
+    const postAuthorizations: Array<string | null> = [];
+    mswServer.use(
+      http.post("https://api.posts.test/posts", ({ request }) => {
+        postAuthorizations.push(request.headers.get("authorization"));
+        return HttpResponse.json({ id: "1" });
+      }),
+      http.post("https://posts.test/oauth/token", async ({ request }) => {
+        tokenBodies.push(new URLSearchParams(await request.text()));
+        return HttpResponse.json({
+          access_token: "account-token",
+          refresh_token: "account-refresh",
+          token_type: "bearer",
+          expires_in: 7200,
+          scope: "write",
+        });
+      }),
+    );
+    const broker = appContext.catalog.createBroker(appContext, "posts", {
+      userTokenStore: {
+        delete: unexpected,
+        get: unexpected,
+        set: unexpected,
+        withRefresh: unexpected,
+      },
+    });
+    const bearer = async (operation?: string) =>
+      (
+        await broker.issue({
+          context: { actor: { type: "user", userId: "U_PERSON" } },
+          ...(operation ? { operation } : undefined),
+          reason: "test",
+        })
+      ).headerTransforms?.[0]?.headers["Authorization"];
+
+    // Sandbox requests name no operation, so the env token serves them.
+    expect(await bearer()).toBe("Bearer app-token");
+
+    const admin = authenticatedApi(appContext, ADMIN);
+    const authorization = await startSignIn(admin, "posts");
+    const challenge = authorization.searchParams.get("code_challenge");
+    expect(authorization.searchParams.get("code_challenge_method")).toBe(
+      "S256",
+    );
+    expect(
+      (await finishSignIn(admin, authorization, "posts-code")).status,
+    ).toBe(200);
+    const verifier = tokenBodies[0]?.get("code_verifier") ?? "";
+    expect(createHash("sha256").update(verifier).digest("base64url")).toBe(
+      challenge,
+    );
+
+    expect(await bearer("posts.create")).toBe("Bearer account-token");
+    expect(await bearer()).toBe("Bearer app-token");
+
+    // A heartbeat calls the provider as the service account.
+    const heartbeat = createHeartbeatContext({
+      app: appContext,
+      conversationWorkQueue: unexpected as never,
+      dispatchForIdentity: unexpected,
+      events: { publish: unexpected },
+      nowMs: Date.now(),
+      plugin: "posts",
+      sendPluginTask: unexpected,
+    });
+    const response = await heartbeat.egress.fetch({
+      operation: "posts.create",
+      provider: "posts",
+      request: new Request("https://api.posts.test/posts", { method: "POST" }),
+    });
+    expect(response.status).toBe(200);
+    expect(postAuthorizations).toEqual(["Bearer account-token"]);
+  });
 });
+
+function unexpected(): never {
+  throw new Error("A service-account-only plugin read a person's token.");
+}

@@ -131,6 +131,7 @@ function memoryHeartbeatContext(args: {
     },
     conversationChanges: { apply: vi.fn() },
     db: memoryDb(args.fixture),
+    egress: { fetch: vi.fn() },
     embedder: args.embedder,
     events: { publish: vi.fn() },
     log: noopLogger,

@@ -26,6 +26,7 @@ import {
   buildOAuthTokenRequest,
   parseOAuthAccessTokenResponse,
 } from "./oauth-request";
+import { createPkcePair, setPkceChallenge } from "./pkce";
 
 const SERVICE_ACCOUNT_KEY_PREFIX = "junior:oauth_service_account";
 const SIGN_IN_KEY_PREFIX = "junior:oauth_service_account_sign_in";
@@ -159,6 +160,8 @@ const signInSchema = z.object({
   redirectUrl: z.string(),
   /** Email of the Admin who started the sign-in. Only they may finish it. */
   startedBy: z.string().optional().catch(undefined),
+  /** PKCE verifier, for providers with `oauth.pkce`. */
+  codeVerifier: z.string().optional(),
 });
 
 function signInKey(state: string): string {
@@ -201,12 +204,14 @@ export async function startOAuthServiceAccountSignIn(
   const oauth = requireServiceAccountOAuth(input.plugin);
   const clientId = requireEnv(app, oauth.clientIdEnv);
   const state = randomBytes(32).toString("hex");
+  const pkce = oauth.pkce ? createPkcePair() : undefined;
   await createEncryptedState(app, app.state).set(
     signInKey(state),
     {
       provider: input.plugin.manifest.name,
       redirectUrl: input.redirectUrl,
       ...(input.startedBy ? { startedBy: input.startedBy } : undefined),
+      ...(pkce ? { codeVerifier: pkce.verifier } : undefined),
     } satisfies z.input<typeof signInSchema>,
     SIGN_IN_TTL_MS,
   );
@@ -221,6 +226,7 @@ export async function startOAuthServiceAccountSignIn(
   for (const [key, value] of Object.entries(oauth.authorizeParams ?? {})) {
     authorizationUrl.searchParams.set(key, value);
   }
+  if (pkce) setPkceChallenge(authorizationUrl.searchParams, pkce.challenge);
   return { authorizationUrl };
 }
 
@@ -282,6 +288,9 @@ export async function finishOAuthServiceAccountSignIn(
       grant_type: "authorization_code",
       code,
       redirect_uri: pending.redirectUrl,
+      ...(pending.codeVerifier
+        ? { code_verifier: pending.codeVerifier }
+        : undefined),
     },
     tokenAuthMethod: oauth.tokenAuthMethod,
     tokenExtraHeaders: oauth.tokenExtraHeaders,
