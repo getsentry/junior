@@ -63,7 +63,7 @@ async function startTurn(
     turnId: args.turnId,
   });
   return await buildTurnThreadContext(testApp(), {
-    assistantName: testApp().config.bot.userName,
+    assistantName: testApp().config.bot.name,
     conversation,
     conversationId: CONVERSATION_ID,
     excludeMessageIds: [args.inputMessageId],
@@ -122,7 +122,7 @@ describe("Turn thread context", () => {
     // A retried Turn reads the cursor of the previous Turn, not its own.
     await expect(
       buildTurnThreadContext(testApp(), {
-        assistantName: testApp().config.bot.userName,
+        assistantName: testApp().config.bot.name,
         conversation,
         conversationId: CONVERSATION_ID,
         excludeMessageIds: ["m-second"],

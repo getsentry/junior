@@ -61,8 +61,8 @@ describe("Slack webhook auth boundary", () => {
       const state = createMemoryState();
       await state.connect();
       const threadTs = "1712345.0001";
-      const threadId = `slack:${channel}:${threadTs}`;
-      await state.subscribe(threadId);
+      const slackThreadId = `slack:${channel}:${threadTs}`;
+      await state.subscribe(slackThreadId);
       const queue = createConversationWorkQueueTestAdapter();
       const adapter = createSlackAdapterFixture();
       const envelope = slackEventsApiEnvelope({
@@ -97,10 +97,14 @@ describe("Slack webhook auth boundary", () => {
       expect(rejected.status).toBe(200);
       expect(queue.queuedMessages()).toEqual([]);
       expect(
-        await getConversationWorkState({ conversationId: threadId, state }),
+        await getConversationWorkState({
+          conversationId: slackThreadId,
+          state,
+        }),
       ).toBeUndefined();
       expect(
-        (await testApp().stores.events.loadMessageHistory(threadId)).events,
+        (await testApp().stores.events.loadMessageHistory(slackThreadId))
+          .events,
       ).toEqual([]);
       expect(slackApiOutbox.messages()).toEqual([]);
       expect(slackApiOutbox.reactions()).toEqual([]);
@@ -129,8 +133,8 @@ describe("Slack webhook auth boundary", () => {
     const adapter = createSlackAdapterFixture();
     const queue = createConversationWorkQueueTestAdapter();
     const threadTs = "1712345.0001";
-    const threadId = `slack:C123:${threadTs}`;
-    await state.subscribe(threadId);
+    const slackThreadId = `slack:C123:${threadTs}`;
+    await state.subscribe(slackThreadId);
     const services = {
       app: testApp(),
       getSlackAdapter: () => adapter,
@@ -171,7 +175,7 @@ describe("Slack webhook auth boundary", () => {
       expect(response.status).toBe(200);
       expect(queue.queuedMessages()).toHaveLength(accepted ? 1 : 0);
       const work = await getConversationWorkState({
-        conversationId: threadId,
+        conversationId: slackThreadId,
         state,
       });
       expect(work !== undefined).toBe(accepted);

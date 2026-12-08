@@ -119,7 +119,7 @@ export async function resolveToolDestination(
   const name = access.channelName ?? channelName;
   if (access.isMember !== true) {
     throw new ToolInputError(
-      `${app.config.bot.userName} is not in ${name ? `#${name}` : "that channel"}. Someone must add ${app.config.bot.userName} to the channel first.`,
+      `${app.config.bot.slackUserName} is not in ${name ? `#${name}` : "that channel"}. Someone must add ${app.config.bot.slackUserName} to the channel first.`,
     );
   }
   const destination: AutomationDestination = {

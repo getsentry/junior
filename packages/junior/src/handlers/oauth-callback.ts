@@ -64,7 +64,7 @@ import { resumeSignInTurn } from "@/turn-steps/auth-callback";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 interface OAuthCallbackOptions {
-  /** The bot's `userName`, which brands the callback page. */
+  /** The bot name, which brands the callback page. */
   botName: string;
   /** Plugin catalog that owns the provider's OAuth config. */
   catalog: AppContext["catalog"];

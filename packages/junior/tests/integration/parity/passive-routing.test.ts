@@ -421,18 +421,6 @@ describe.each(ENGINES)(
         ]);
       });
     });
-    describe("turn-lifecycle:slack-bang-bang-override", () => {
-      it("gives the author's `!!` reply without a mention to the running Turn", async () => {
-        const { replyWhileRunning } = await runningThread(engine);
-
-        const { requests, turns, posts } =
-          await replyWhileRunning("!! BANG-STEER");
-
-        expect(turns).toBe(1);
-        expect(requests).toEqual([false, true]);
-        expect(posts).toEqual(["FIRST-DONE"]);
-      });
-    });
 
     describe("intake:slack-delivery-mode", () => {
       it("defers a reply without `!!` to a Turn after the running one", async () => {

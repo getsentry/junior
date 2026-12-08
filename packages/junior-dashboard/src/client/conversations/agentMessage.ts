@@ -1,5 +1,9 @@
 import { readTag, unescapeTagText } from "@sentry/junior-plugin-api";
-import { isAgentMessageEventType } from "@sentry/junior/api/schema";
+import {
+  isAgentMessageEventType,
+  type ActorIdentity,
+  type AgentMessagePeer,
+} from "@sentry/junior/api/schema";
 import * as z from "zod";
 
 import type {
@@ -24,6 +28,8 @@ export type AgentMessageDelivery =
 
 /** One message between two agents, as the transcript row shows it. */
 export type AgentMessage = {
+  /** The person whose Turn sent a received message from another tree. */
+  actor?: ActorIdentity | undefined;
   /** The other Conversation: the target of a sent message, or the sender. */
   conversationId?: string | undefined;
   delivery?: AgentMessageDelivery | undefined;
@@ -99,7 +105,12 @@ export function sentAgentMessage(
 
 type ReceivedMessage = Pick<
   TranscriptViewMessage,
-  "eventIdentifier" | "eventType" | "fromParentAgent" | "parts" | "role"
+  | "agentMessagePeers"
+  | "eventIdentifier"
+  | "eventType"
+  | "fromParentAgent"
+  | "parts"
+  | "role"
 >;
 
 /** True for a message that another agent sent to this Conversation. */
@@ -131,11 +142,31 @@ export function receivedAgentMessage(
   if (!message.eventType || !isAgentMessageEventType(message.eventType)) {
     return undefined;
   }
+  const actor = message.agentMessagePeers?.find(
+    (peer) => peer.conversationId === message.eventIdentifier,
+  )?.actor;
   return {
+    ...(actor ? { actor } : undefined),
     conversationId: message.eventIdentifier,
     direction: "received",
     text: text === undefined ? undefined : agentMessageInputText(text),
   };
+}
+
+// The API's record of a Conversation outside this tree that a loaded agent
+// message names, with its current title.
+function agentMessagePeer(
+  conversation: Pick<ConversationTranscript, "events">,
+  conversationId: string | undefined,
+): AgentMessagePeer | undefined {
+  if (!conversationId) return undefined;
+  for (const event of conversation.events) {
+    const peer = event.agentMessagePeers?.find(
+      (candidate) => candidate.conversationId === conversationId,
+    );
+    if (peer) return peer;
+  }
+  return undefined;
 }
 
 /**
@@ -150,11 +181,10 @@ function agentMessageInputText(text: string): string {
 }
 
 /**
- * Name the other Conversation of a message from what this transcript
- * holds: the agent tree above it, then its child agents, by id or by the
- * agent name that `to` can use. The viewer can read each, so no title leaks.
- * A refused message reached none, so its `to` names it, unless it is a
- * Conversation id. Otherwise a neutral label does.
+ * Name the other Conversation of a message: the agent tree above it, the
+ * API's peer, or a child agent by id or by the name that `to` can use. The
+ * viewer can read each, so no title leaks. A refused message names its `to`
+ * unless it is a Conversation id. Otherwise a neutral label does.
  */
 export function agentMessageConversationTitle(
   conversation: Pick<ConversationTranscript, "agentTree" | "events">,
@@ -172,6 +202,11 @@ export function agentMessageConversationTitle(
       ? conversation.agentTree?.at(-2)
       : undefined;
   if (parent) return parent.label;
+  const peer = agentMessagePeer(
+    conversation,
+    message.conversationId ?? message.to,
+  );
+  if (peer) return peer.title;
   for (const event of conversation.events) {
     const data = event.data;
     if (data.type !== "subagent") continue;

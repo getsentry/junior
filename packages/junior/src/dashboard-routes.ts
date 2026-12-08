@@ -31,7 +31,7 @@ export interface JuniorDashboardOptions {
 }
 
 export interface JuniorDashboardRuntimeOptions extends JuniorDashboardOptions {
-  /** The configured bot name (`config.bot.userName`). */
+  /** The bot name that the dashboard shows (`config.bot.name`). */
   agentName: string;
   /** The app context that the dashboard's API routes read config from. */
   app: AppContext;
@@ -366,7 +366,7 @@ function dashboardRouteRegistrations(args: {
   const fetch = (request: Request) => {
     const dashboardOptions: JuniorDashboardRuntimeOptions = {
       ...args.dashboard,
-      agentName: args.app.config.bot.userName,
+      agentName: args.app.config.bot.name,
       allowedDomains: args.allowedDomains,
       app: args.app,
       authRequired: dashboardRequiresSignIn(args.app, args.dashboard),

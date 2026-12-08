@@ -10,6 +10,7 @@ describe("renderTaskInput", () => {
     expect(text).toMatchInlineSnapshot(`
       "<task>
       <instructions>Post a digest. Summarize the latest state.</instructions>
+      Your reply goes to this Conversation. Give a report that the instructions ask for in your reply, not as a comment in the provider.
       When an Event asks you a question, answer it where it was asked, with that provider's tool. Then reply with the answer and a link to it.
       When you reply, follow any reply format in the instructions.
       When the outcome needs nobody's attention, such as a routine fix that worked or feedback that you handled, end the Turn with \`noReply\` and put the outcome in its \`note\`. The note stays in the Conversation but notifies nobody. Do not use it when the instructions say to notify, mention, or report to a person, when the reply asks a question, when a person must decide or act, or when something failed.
@@ -20,7 +21,9 @@ describe("renderTaskInput", () => {
   it("names the skill to run and keeps optional context as instructions", () => {
     expect(
       renderTaskInput({ instructions: "  ", skill: "release-check" }),
-    ).toContain("<task>\nRun the $release-check skill.\nWhen an Event");
+    ).toContain(
+      "<task>\nRun the $release-check skill.\nYour reply goes to this Conversation.",
+    );
     expect(
       renderTaskInput({
         instructions: "Only check getsentry/junior.",
@@ -74,6 +77,7 @@ describe("renderTaskInput", () => {
       <instructions>Fix failed checks on this PR.</instructions>
       <summary>CI failed on workflow test.</summary>
       <verified-details>{"pull_request":691}</verified-details>
+      Your reply goes to this Conversation. Give a report that the instructions ask for in your reply, not as a comment in the provider.
       When an Event asks you a question, answer it where it was asked, with that provider's tool. Then reply with the answer and a link to it.
       When you reply, follow any reply format in the instructions.
       When the outcome needs nobody's attention, such as a routine fix that worked or feedback that you handled, end the Turn with \`noReply\` and put the outcome in its \`note\`. The note stays in the Conversation but notifies nobody. Do not use it when the instructions say to notify, mention, or report to a person, when the reply asks a question, when a person must decide or act, or when something failed.
@@ -116,6 +120,7 @@ describe("renderTaskInput", () => {
         '<task about="label">',
         "<instructions>Tell me when checks fail.</instructions>",
         "<summary>long</summary>",
+        "Your reply goes to this Conversation. Give a report that the instructions ask for in your reply, not as a comment in the provider.",
         "When an Event asks you a question, answer it where it was asked, with that provider's tool. Then reply with the answer and a link to it.",
         "When you reply, follow any reply format in the instructions.",
         "When the outcome needs nobody's attention, such as a routine fix that worked or feedback that you handled, end the Turn with `noReply` and put the outcome in its `note`. The note stays in the Conversation but notifies nobody. Do not use it when the instructions say to notify, mention, or report to a person, when the reply asks a question, when a person must decide or act, or when something failed.",
@@ -194,6 +199,7 @@ describe("renderTaskBatchInput", () => {
       <event index="4" type="deployment.failed">
       </event>
       </watch>
+      Your reply goes to this Conversation. Give a report that the instructions ask for in your reply, not as a comment in the provider.
       When an Event asks you a question, answer it where it was asked, with that provider's tool. Then reply with the answer and a link to it.
       When you reply, follow any reply format in the instructions.
       When the outcome needs nobody's attention, such as a routine fix that worked or feedback that you handled, end the Turn with \`noReply\` and put the outcome in its \`note\`. The note stays in the Conversation but notifies nobody. Do not use it when the instructions say to notify, mention, or report to a person, when the reply asks a question, when a person must decide or act, or when something failed.

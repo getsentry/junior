@@ -125,7 +125,7 @@ export function turnEndedConsumer(
             engineCtx,
             message.conversationId,
             delivery,
-            bot.userName,
+            bot.name,
             conversationWorkQueue,
           );
           await noticeAutomatedTurnLimit(app, engineCtx, message.turnId);
@@ -140,7 +140,7 @@ export function turnEndedConsumer(
         }
         // The next Turn starts after this try, so no reply may go out later.
         if (finalAttempt) {
-          await abandonPendingReplies(engineCtx, message, bot.userName);
+          await abandonPendingReplies(engineCtx, message, bot.name);
           // The notice waits for the replies, which the abandon settled.
           if (!noticed) {
             await noticeAutomatedTurnLimit(
@@ -156,7 +156,7 @@ export function turnEndedConsumer(
         await compat__writeTurnEnded(
           engineCtx,
           message,
-          bot.userName,
+          bot.name,
           finalAttempt ? "fail" : "retry",
         );
         await endOpenSignIns(engineCtx, message);

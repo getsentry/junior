@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { FORK_INSTRUCTIONS } from "@/chat/child-agents/fork-history";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
+import { conversationDetailReportSchema } from "@/api/schema";
 import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
 import {
   THREAD_TS,
@@ -500,6 +501,37 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         `<agent-message conversation_id="${fixture.conversationId(THREAD_TS)}" source="top_level_agent">`,
       );
       expect(messageTexts(note!).join()).toContain("OTHER-ROOT");
+
+      // Each transcript names the other root. The target also names the
+      // person whose Turn sent the message, though it does not act as them.
+      const sender = fixture.conversationId(THREAD_TS);
+      const peersOf = async (conversationId: string) =>
+        conversationDetailReportSchema
+          .parse(
+            await (
+              await fixture.dashboardRequest(
+                "testuser@example.com",
+                `/api/conversations/${encodeURIComponent(conversationId)}`,
+              )
+            ).json(),
+          )
+          .events.flatMap((event) => event.agentMessagePeers ?? []);
+      expect(await peersOf(other)).toEqual([
+        {
+          conversationId: sender,
+          title: expect.any(String),
+          actor: expect.objectContaining({
+            email: "testuser@example.com",
+            slackUserId: "U0TEST",
+          }),
+        },
+      ]);
+      expect(await peersOf(sender)).toEqual([
+        {
+          conversationId: other,
+          title: expect.any(String),
+        },
+      ]);
     });
   });
 

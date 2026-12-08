@@ -1,3 +1,4 @@
+import type { Usage } from "@earendil-works/pi-ai";
 import type { LanguageModelUsage, NoObjectGeneratedError } from "ai";
 import { extractGenAiUsageAttributes } from "@/chat/logging";
 
@@ -22,22 +23,47 @@ export function structuredOutputTokenLimit(
   return modelMaxTokens !== undefined ? Math.min(limit, modelMaxTokens) : limit;
 }
 
+type PiUsageCounts = Partial<
+  Pick<Usage, "input" | "output" | "cacheRead" | "cacheWrite" | "reasoning">
+>;
+
+/**
+ * AI SDK usage in Pi's usage fields, so a side call reports the same token
+ * attributes as the agent loop. AI SDK `inputTokens` includes cached tokens;
+ * Pi `input` does not. Counts that the provider did not report stay unset.
+ */
+export function languageModelPiUsage(
+  usage: LanguageModelUsage | undefined,
+): PiUsageCounts {
+  const cacheRead = usage?.inputTokenDetails?.cacheReadTokens;
+  const cacheWrite = usage?.inputTokenDetails?.cacheWriteTokens;
+  const input =
+    usage?.inputTokenDetails?.noCacheTokens ??
+    (usage?.inputTokens === undefined
+      ? undefined
+      : Math.max(0, usage.inputTokens - (cacheRead ?? 0) - (cacheWrite ?? 0)));
+  const counts: PiUsageCounts = {
+    input,
+    output: usage?.outputTokens,
+    cacheRead,
+    cacheWrite,
+    reasoning: usage?.outputTokenDetails?.reasoningTokens,
+  };
+  return Object.fromEntries(
+    Object.entries(counts).filter(([, value]) => value !== undefined),
+  );
+}
+
 /** Span attributes for the finish reason and usage of one object completion. */
 export function objectCompletionAttributes(
   finishReason: string | undefined,
   usage: LanguageModelUsage | undefined,
 ): Record<string, unknown> {
-  // `extractGenAiUsageAttributes` reads the Pi usage shape, which has no
-  // nested `outputTokenDetails`.
-  const reasoningTokens = usage?.outputTokenDetails?.reasoningTokens;
   return {
     ...(finishReason
       ? { "gen_ai.response.finish_reasons": [finishReason] }
       : undefined),
-    ...extractGenAiUsageAttributes(usage),
-    ...(reasoningTokens !== undefined
-      ? { "gen_ai.usage.reasoning.output_tokens": reasoningTokens }
-      : undefined),
+    ...extractGenAiUsageAttributes(languageModelPiUsage(usage)),
   };
 }
 

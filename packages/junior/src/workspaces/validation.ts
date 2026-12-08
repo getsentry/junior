@@ -17,9 +17,13 @@ export interface WorkspaceRecipeInput {
 
 /** Validation failure for one Workspace recipe write. */
 export class WorkspaceValidationError extends Error {
-  constructor(message: string) {
+  /** Stable code for tool error telemetry. */
+  readonly reason: string | undefined;
+
+  constructor(message: string, reason?: string) {
     super(message);
     this.name = "WorkspaceValidationError";
+    this.reason = reason;
   }
 }
 

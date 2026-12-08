@@ -77,14 +77,14 @@ export function readSlackRawMessageContext(
 
 /** Extract a channel ID and validated Slack timestamp from `slack:<channel>:<ts>`. */
 export function parseSlackThreadId(
-  threadId: string | undefined,
+  slackThreadId: string | undefined,
 ): { channelId: SlackChannelId; threadTs: SlackMessageTs } | undefined {
-  const normalizedThreadId = toTrimmedSlackString(threadId);
-  if (!normalizedThreadId) {
+  const normalizedSlackThreadId = toTrimmedSlackString(slackThreadId);
+  if (!normalizedSlackThreadId) {
     return undefined;
   }
 
-  const parts = normalizedThreadId.split(":");
+  const parts = normalizedSlackThreadId.split(":");
   if (parts.length !== 3 || parts[0] !== "slack") {
     return undefined;
   }

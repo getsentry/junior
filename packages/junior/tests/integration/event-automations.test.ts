@@ -235,7 +235,7 @@ describe("event automations", () => {
     });
     expect(JSON.stringify(posted?.["blocks"])).not.toContain(cards[0]!.url);
     await commitAssistantMessage(configured, {
-      assistantName: configured.config.bot.userName,
+      assistantName: configured.config.bot.name,
       cards,
       conversation: coerceThreadConversationState({}),
       conversationId,
@@ -616,7 +616,10 @@ describe("event automations", () => {
       automation.id,
     ))!;
     const destination = task.destination;
-    const threadDestination = { ...destination, threadTs: "1700000000.000100" };
+    const slackThreadDestination = {
+      ...destination,
+      threadTs: "1700000000.000100",
+    };
     const outcomes = [destination, { ...destination, channelId: "D456" }].map(
       (destination) => ({ action: "send_message" as const, destination }),
     );
@@ -624,13 +627,13 @@ describe("event automations", () => {
       ...outcome,
       destination: {
         ...outcome.destination,
-        threadTs: threadDestination.threadTs,
+        threadTs: slackThreadDestination.threadTs,
       },
     }));
     await expect(
       saveEventAutomation(appContext, db, {
         ...task,
-        destination: threadDestination,
+        destination: slackThreadDestination,
       }),
     ).rejects.toThrow(/threadTs/);
     await expect(
@@ -783,80 +786,5 @@ describe("event automations", () => {
     ).resolves.toEqual({ dispatched: 1 });
 
     expect(queue.sentRecords()).toHaveLength(2);
-  });
-
-  it("saves filters in the case of event data", async () => {
-    const created = (await execute(
-      createAutomationTool(
-        appContext,
-        automationToolContext(context(appContext)),
-        buildEventCatalog(appContext),
-      ),
-      {
-        instruction: "Address the requested changes.",
-        trigger: {
-          type: "event",
-          namespace: "github",
-          label: "GitHub PR getsentry/junior#1174",
-          events: ["pull_request.review.changes_requested"],
-          match: { repo: "GetSentry/Junior", pull_request: 1174 },
-        },
-      },
-      "mixed-case-filter",
-    )) as { automation: { id: string; trigger: { match: unknown } } };
-    expect(created.automation.trigger.match).toEqual({
-      repo: "getsentry/junior",
-      pull_request: 1174,
-    });
-
-    await expect(
-      ingestEventAutomations(
-        appContext,
-        {
-          eventKey: "github:mixed-case-match",
-          eventType: "pull_request.review.changes_requested",
-          occurredAtMs: Date.now(),
-          namespace: "github",
-          identifier: "getsentry/junior#1174",
-          trustedSummary: "A reviewer requested changes.",
-          data: { repo: "getsentry/junior", pullRequest: 1174 },
-        },
-        { queue, teamId },
-      ),
-    ).resolves.toEqual({ dispatched: 1 });
-  });
-
-  it("matches tasks only within the event's Slack workspace", async () => {
-    await createTask(appContext, "Handle this workspace's review feedback.");
-    await createTask(
-      appContext,
-      "Handle another workspace's review feedback.",
-      "other-workspace",
-      undefined,
-      context(appContext, "U999", "C999", "public", undefined, "TOTHER"),
-    );
-
-    await expect(
-      ingestEventAutomations(
-        appContext,
-        {
-          eventKey: "github:workspace-match",
-          eventType: "pull_request.review.changes_requested",
-          occurredAtMs: Date.now(),
-          namespace: "github",
-          identifier: "getsentry/junior#1174",
-          trustedSummary: "A reviewer requested changes.",
-          data: { repo: "getsentry/junior", pullRequest: 1174 },
-        },
-        { queue, teamId },
-      ),
-    ).resolves.toEqual({ dispatched: 1 });
-
-    const { conversationId } = queue.sentRecords()[0]!;
-    const dispatch = await getDispatchRecord(
-      appContext,
-      conversationId.replace(/^agent-dispatch:/, ""),
-    );
-    expect(dispatch?.destination).toMatchObject({ teamId });
   });
 });

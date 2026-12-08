@@ -72,7 +72,7 @@ export function mountCoreQueueRoutes(
     context,
     engineCtx,
     delivery,
-    chatConfig.bot.userName,
+    chatConfig.bot.name,
     args.conversationWorkQueue,
   );
   const assistantThreadTitles = assistantThreadTitleConsumer(
