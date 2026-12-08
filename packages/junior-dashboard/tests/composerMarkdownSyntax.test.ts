@@ -102,13 +102,23 @@ it("finds list, quote, and fenced code lines", () => {
 });
 
 it("marks a thematic break as a rule, but not a heading underline", () => {
-  const lines = parseMarkdownLines(["---", "", "text", "---", "> ***"]);
+  const lines = parseMarkdownLines([
+    "---",
+    "",
+    "text",
+    "---",
+    "> ***",
+    "",
+    "- ***",
+  ]);
   expect(lines.map((line) => line.kind)).toEqual([
     "rule",
     "text",
     "text",
     "text",
-    "quote",
+    "rule",
+    "text",
+    "bullet",
   ]);
   expect(lines[0]!.segments).toEqual([
     {

@@ -155,10 +155,13 @@ export function parseMarkdownLines(lines: string[]): MarkdownLine[] {
     },
     strong: spanMarkers,
     // `---`, `***`, or `___`. A `---` right under text is a heading
-    // underline, which the parser does not call a break.
+    // underline, which the parser does not call a break. A rule in a list
+    // item stays a list item.
     thematicBreak: (_, { start, firstLine }) => {
       mark(start, lineEnd(starts, text, firstLine), RULE_MARKER);
-      if (kinds[firstLine] === "text") kinds[firstLine] = "rule";
+      if (kinds[firstLine] === "text" || kinds[firstLine] === "quote") {
+        kinds[firstLine] = "rule";
+      }
     },
   };
 
