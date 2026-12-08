@@ -64,7 +64,9 @@ const TOOL_ERROR_REASON = /^[a-z][a-z0-9_]{0,63}$/;
 // package keeps it. A value that is not a code is dropped, so no text leaks.
 function getToolErrorReason(error: unknown): string {
   const reason =
-    isToolInputError(error) && (error as { reason?: unknown }).reason;
+    isToolInputError(error) && error instanceof Error && "reason" in error
+      ? error.reason
+      : undefined;
   return typeof reason === "string" && TOOL_ERROR_REASON.test(reason)
     ? reason
     : "unspecified";
