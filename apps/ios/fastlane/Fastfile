@@ -54,18 +54,16 @@ def prepare_beta
   end
 end
 
-# The notes for `build` in the external group: the `(ios)` commits since the
-# group's newest other build. Its version tells the tool where that build
-# stopped when its notes have no `Commit` line.
+# The notes for `build` in the external group: what the app's What's New
+# shows a tester who updates from the group's newest other build.
 def promotion_notes(app, build)
   group = app.get_beta_groups(filter: { name: EXTERNAL_GROUP }).first
   UI.user_error!("No TestFlight group named #{EXTERNAL_GROUP}") unless group
   external = testflight_builds(app, { betaGroups: group.id }, 2).find { |other| other.id != build.id }
   Dir.mktmpdir do |dir|
-    external_notes, build_notes, notes = %w[external build notes].map { |name| File.join(dir, "#{name}.txt") }
-    File.write(external_notes, notes_of(external))
+    build_notes, notes = %w[build notes].map { |name| File.join(dir, "#{name}.txt") }
     File.write(build_notes, notes_of(build))
-    sh(*CHANGELOG_TOOL, "promote", external_notes, external&.app_version.to_s, build_notes, notes)
+    sh(*CHANGELOG_TOOL, "promote", external&.app_version.to_s, build_notes, notes)
     File.read(notes)
   end
 end

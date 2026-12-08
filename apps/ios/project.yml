@@ -85,6 +85,8 @@ targets:
     templates: [Module]
     dependencies:
       - package: JuniorKit
+      - package: JuniorKit
+        product: ChangelogFormat
   # Shared views, the theme, and Markdown rendering.
   JuniorComponents:
     templates: [Module]

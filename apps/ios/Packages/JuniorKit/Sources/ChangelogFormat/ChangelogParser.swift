@@ -1,4 +1,3 @@
-import ChangelogFormat
 import Foundation
 
 // The section parser and the What's New rule are ported from armcknight/pippin
@@ -109,8 +108,16 @@ public enum ChangelogParser {
   ) -> [ChangelogRelease] {
     guard let lastSeenVersion, lastSeenVersion != currentVersion else { return [] }
     func release(_ version: String) -> String { String(version.prefix { $0 != "+" }) }
-    return releases.filter { $0.version == upcomingRelease }
-      + self.releases(since: release(lastSeenVersion), upTo: release(currentVersion), from: releases)
+    return whatsNew(in: releases, since: release(lastSeenVersion), upTo: release(currentVersion))
+  }
+
+  /// The Upcoming section and the releases in `(since, current]`. The notes
+  /// of a build that goes to External Testers list the same
+  /// (`junior-changelog promote`).
+  public static func whatsNew(
+    in releases: [ChangelogRelease], since: String, upTo current: String
+  ) -> [ChangelogRelease] {
+    releases.filter { $0.version == upcomingRelease } + self.releases(since: since, upTo: current, from: releases)
   }
 }
 
