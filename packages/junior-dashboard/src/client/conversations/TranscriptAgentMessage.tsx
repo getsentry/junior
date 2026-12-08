@@ -60,7 +60,7 @@ export function TranscriptAgentMessage(props: {
         <div className="flex min-h-6 min-w-0 items-center gap-1.5 font-sans text-xs text-dashboard-text-muted">
           {person ? (
             <>
-              <span className="min-w-0 truncate font-medium text-dashboard-text">
+              <span className="min-w-0 max-w-[40%] shrink-0 truncate font-medium text-dashboard-text">
                 <PersonReference person={person} />
               </span>
               <span className="shrink-0">via</span>
@@ -70,8 +70,13 @@ export function TranscriptAgentMessage(props: {
           )}
           {location ? (
             <>
-              <span className="shrink-0">{location}</span>
-              <span aria-hidden="true">›</span>
+              {/* Narrow screens keep the title: it names the thread. */}
+              <span className="hidden min-w-0 max-w-[30%] shrink-0 truncate sm:block">
+                {location}
+              </span>
+              <span aria-hidden="true" className="hidden shrink-0 sm:block">
+                ›
+              </span>
             </>
           ) : null}
           {message.conversationId ? (
