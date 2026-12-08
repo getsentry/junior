@@ -44,6 +44,15 @@ export function toExposedToolSummary(
   };
 }
 
+/**
+ * The Turn's operation key that records that a search returned the full
+ * input schema of `toolName`. `callMcpTool` reads it to report calls of a
+ * tool that the model saw only as a preview.
+ */
+export function mcpSchemaDisclosureKey(toolName: string): string {
+  return `searchMcpTools:input_schema:${toolName}`;
+}
+
 /** Group discovered MCP tools into provider catalogs for prompt disclosure. */
 export function toActiveMcpCatalogSummaries(
   toolDefs: ManagedMcpToolDescriptor[],

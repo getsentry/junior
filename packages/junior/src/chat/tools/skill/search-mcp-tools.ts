@@ -9,7 +9,11 @@ import {
   parameterText,
   summarizeModelVisibleDescription,
 } from "@/chat/tool-support/catalog-search";
-import { toExposedToolSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
+import {
+  mcpSchemaDisclosureKey,
+  toExposedToolSummary,
+} from "@/chat/tool-support/skill/mcp-tool-summary";
+import type { ToolState } from "@/chat/tool-support/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 const DEFAULT_MAX_RESULTS = 5;
@@ -267,7 +271,10 @@ function renderSearchMcpToolsDescription(providers: ProviderSummary[]): string {
  *
  * @runBuilt searchMcpTools
  */
-export function createSearchMcpToolsTool(mcpToolManager: SearchMcpToolManager) {
+export function createSearchMcpToolsTool(
+  mcpToolManager: SearchMcpToolManager,
+  state: Pick<ToolState, "setOperationResult">,
+) {
   return zodTool({
     annotations: {
       destructiveHint: false,
@@ -339,6 +346,16 @@ export function createSearchMcpToolsTool(mcpToolManager: SearchMcpToolManager) {
         0,
         maxResults,
       );
+      // A listing is not ranked, so it shows no full schema.
+      const schemaTool = query?.trim() ? matches[0] : undefined;
+      if (schemaTool) {
+        // Core builds tools for each step, so only the Turn's operation
+        // results reach the later callMcpTool step.
+        await state.setOperationResult(
+          mcpSchemaDisclosureKey(schemaTool.name),
+          true,
+        );
+      }
       const providers = provider
         ? unknownProviderSuggestions(
             mcpToolManager,
@@ -356,9 +373,8 @@ export function createSearchMcpToolsTool(mcpToolManager: SearchMcpToolManager) {
         returned_tools: matches.length,
         execution_tool: "callMcpTool" as const,
         available_providers: providers,
-        // A listing is not ranked, so it shows no full schema.
-        tools: matches.map((toolDef, index) =>
-          toExposedToolSummary(toolDef, Boolean(query?.trim()) && index === 0),
+        tools: matches.map((toolDef) =>
+          toExposedToolSummary(toolDef, toolDef === schemaTool),
         ),
       };
     },

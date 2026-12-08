@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
+import { createToolState } from "@/chat/tool-support/create-tools";
 
 describe("searchMcpTools", () => {
   function buildManager() {
@@ -59,7 +60,7 @@ describe("searchMcpTools", () => {
 
   it("returns the full input schema for the top match and previews for the rest", async () => {
     const manager = buildManager();
-    const searchMcpTools = createSearchMcpToolsTool(manager);
+    const searchMcpTools = createSearchMcpToolsTool(manager, createToolState());
 
     const result = (await searchMcpTools.execute!(
       { query: "issue title projects" },
@@ -117,7 +118,10 @@ describe("searchMcpTools", () => {
   });
 
   it("matches parameter names and descriptions, not schema keywords", async () => {
-    const searchMcpTools = createSearchMcpToolsTool(buildManager());
+    const searchMcpTools = createSearchMcpToolsTool(
+      buildManager(),
+      createToolState(),
+    );
 
     const byParameter = (await searchMcpTools.execute!(
       { query: "labels" },
@@ -136,7 +140,7 @@ describe("searchMcpTools", () => {
 
   it("lists active provider tools without a query as previews", async () => {
     const manager = buildManager();
-    const searchMcpTools = createSearchMcpToolsTool(manager);
+    const searchMcpTools = createSearchMcpToolsTool(manager, createToolState());
     // The description reads the catalog once; the search itself must not.
     manager.getAvailableProviderCatalog.mockClear();
 
@@ -172,7 +176,7 @@ describe("searchMcpTools", () => {
 
   it("returns configured provider matches without connecting when provider is omitted", async () => {
     const manager = buildManager();
-    const searchMcpTools = createSearchMcpToolsTool(manager);
+    const searchMcpTools = createSearchMcpToolsTool(manager, createToolState());
 
     const result = (await searchMcpTools.execute!(
       { query: "linear", max_results: 10 },
@@ -201,7 +205,7 @@ describe("searchMcpTools", () => {
     const manager = buildManager();
     manager.activateProvider.mockResolvedValue(false);
     manager.getActiveToolCatalog.mockReturnValue([]);
-    const searchMcpTools = createSearchMcpToolsTool(manager);
+    const searchMcpTools = createSearchMcpToolsTool(manager, createToolState());
 
     // A display name finds the provider whose name or description has it.
     await expect(
@@ -228,7 +232,10 @@ describe("searchMcpTools", () => {
   });
 
   it("requires an intent with a provider", () => {
-    const searchMcpTools = createSearchMcpToolsTool(buildManager());
+    const searchMcpTools = createSearchMcpToolsTool(
+      buildManager(),
+      createToolState(),
+    );
 
     expect(() =>
       searchMcpTools.prepareArguments({ provider: "demo", query: "issue" }),
@@ -245,7 +252,10 @@ describe("searchMcpTools", () => {
   });
 
   it("names every configured provider in its description", () => {
-    const searchMcpTools = createSearchMcpToolsTool(buildManager());
+    const searchMcpTools = createSearchMcpToolsTool(
+      buildManager(),
+      createToolState(),
+    );
 
     expect(searchMcpTools.description).toContain(
       "Configured providers:\n- demo: Demo provider\n- linear: Linear issues",
