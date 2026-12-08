@@ -118,7 +118,7 @@ type TopLevelAgentMessage = {
 
 // The stored Identity of the person the sender's Turn acted for. The system
 // Identity names nobody.
-async function senderActorIdentityId(
+async function readSenderIdentityId(
   app: Pick<AppContext, "sql">,
   actor: Actor,
 ): Promise<string | undefined> {
@@ -137,7 +137,7 @@ export async function topLevelAgentMessageInput(
 ): Promise<InboundMessage> {
   const [, senderIdentityId] = await Promise.all([
     requireTopLevelAgentAccess(app, args),
-    senderActorIdentityId(app, args.senderActor),
+    readSenderIdentityId(app, args.senderActor),
   ]);
   const nowMs = args.nowMs ?? Date.now();
   const inboundMessageId = `agent-message:${args.senderConversationId}:${args.messageKey}`;
@@ -150,9 +150,7 @@ export async function topLevelAgentMessageInput(
       identifier: args.senderConversationId,
       namespace: CORE_EVENT_NAMESPACE,
       trustedSummary: summary,
-      ...(senderIdentityId
-        ? { senderActorIdentityId: senderIdentityId }
-        : undefined),
+      ...(senderIdentityId ? { senderIdentityId } : undefined),
     },
   };
   return {

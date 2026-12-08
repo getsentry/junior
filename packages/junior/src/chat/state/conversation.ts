@@ -43,7 +43,7 @@ export interface ConversationMessageMeta {
   /** Watch that delivered the first Event. Omitted for other input. */
   eventWatchId?: string;
   /** The person whose Turn sent an agent message. It gives no authority. */
-  eventSenderActorIdentityId?: string;
+  senderIdentityId?: string;
   /**
    * The Watch Events when several arrived together. A Message that also
    * records Inbox item changes lists its own Event here even when it has

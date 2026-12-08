@@ -15,7 +15,7 @@ const MESSAGE_AGENT_TOOL_NAME = "messageAgent";
 const receivedMetaSchema = z.object({
   eventType: z.string().refine(isAgentMessageEventType),
   eventIdentifier: z.string().min(1),
-  eventSenderActorIdentityId: z.string().min(1).optional(),
+  senderIdentityId: z.string().min(1).optional(),
 });
 
 const assistantContentSchema = z.object({
@@ -29,7 +29,7 @@ const messageAgentCallSchema = z.object({
   arguments: z.object({ to: z.string().min(1) }),
 });
 
-type PeerRef = { conversationId: string; senderActorIdentityId?: string };
+type PeerRef = { conversationId: string; senderIdentityId?: string };
 
 // The other Conversations that one event's agent messages name: the sender
 // of a received message, or the `to` of each `messageAgent` call. A `to`
@@ -42,8 +42,8 @@ function eventPeerRefs(event: ConversationEvent): PeerRef[] {
       ? [
           {
             conversationId: meta.eventIdentifier,
-            ...(meta.eventSenderActorIdentityId
-              ? { senderActorIdentityId: meta.eventSenderActorIdentityId }
+            ...(meta.senderIdentityId
+              ? { senderIdentityId: meta.senderIdentityId }
               : undefined),
           },
         ]
@@ -83,7 +83,7 @@ export async function readAgentMessagePeers(
     ),
   ];
   const identityIds = [
-    ...new Set(refs.flatMap((ref) => ref.senderActorIdentityId ?? [])),
+    ...new Set(refs.flatMap((ref) => ref.senderIdentityId ?? [])),
   ];
   const db = app.sql.db();
   const [access, records, actors] = await Promise.all([
@@ -127,8 +127,8 @@ export async function readAgentMessagePeers(
       const eventPeers = eventRefs.flatMap((ref): AgentMessagePeer[] => {
         const peer = peers.get(ref.conversationId);
         if (!peer) return [];
-        const actor = ref.senderActorIdentityId
-          ? actors.get(ref.senderActorIdentityId)
+        const actor = ref.senderIdentityId
+          ? actors.get(ref.senderIdentityId)
           : undefined;
         return [actor ? { ...peer, actor } : peer];
       });

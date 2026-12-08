@@ -24,7 +24,7 @@ export type EventMailboxMetadata = {
      * Identity of the person whose Turn sent an agent message. It names
      * them for people. The Turn that runs the Event never acts as them.
      */
-    senderActorIdentityId?: string;
+    senderIdentityId?: string;
   };
   /** Signed timer creator subject. Verified before the Turn uses it. */
   credentialSubject?: CredentialSubject;
@@ -65,7 +65,7 @@ export function isEventMailboxMetadata(
     (fields["trustedSummary"] === undefined ||
       typeof fields["trustedSummary"] === "string") &&
     (fields["status"] === undefined || typeof fields["status"] === "string") &&
-    (fields["senderActorIdentityId"] === undefined ||
-      typeof fields["senderActorIdentityId"] === "string")
+    (fields["senderIdentityId"] === undefined ||
+      typeof fields["senderIdentityId"] === "string")
   );
 }
