@@ -37,6 +37,7 @@ import {
   hostTurnTools,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { sweepTurnsOf } from "../fixtures/turn-sweep";
 
 const testApp = useAppContext();
 
@@ -294,39 +295,52 @@ describe("an Automation run's dispatch Turn on core", () => {
     await expectEachRowSentOnce(run, id);
   });
 
-  it("sends the Turn-settled message again when its last try could not send it", async () => {
+  it("settles the dispatch once the sweep resends a Turn-ended message whose last try could not send the Turn-settled message", async () => {
     const run = await harness();
     const id = await startDispatch(run, [sendMessage(DIGEST_THREAD)]);
     await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
-    // The next try of the Turn-ended work is its last.
-    await testApp()
+    const [turn] = await testApp()
       .sql.db()
       .update(juniorTurns)
+      // The next try of the Turn-ended work is its last.
       .set({ endHandleAttempts: 100 })
-      .where(eq(juniorTurns.conversationId, id));
+      .where(eq(juniorTurns.conversationId, id))
+      .returning({ turnId: juniorTurns.id });
     const send = run.queue.send.bind(run.queue);
-    const failSettled = vi
+    const refuseSettled = vi
       .spyOn(run.queue, "send")
       .mockImplementation((topic, ...rest) =>
         topic === TURN_SETTLED_TOPIC
           ? Promise.reject(new Error("The queue is unreachable"))
           : send(topic, ...rest),
       );
-
     await run.queue.deliverNext(TURN_ENDED_TOPIC);
+    refuseSettled.mockRestore();
+    // Then the queue gives up on the Turn-ended message.
+    run.queue.drop(TURN_ENDED_TOPIC);
     await expect(runTurnEnd(id)).resolves.toEqual({
       handled: false,
       written: true,
     });
+    await expect(dispatchOf(id)).resolves.toMatchObject({ status: "pending" });
 
-    failSettled.mockRestore();
+    await testApp()
+      .sql.db()
+      .update(juniorTurns)
+      .set({ endPublishedAt: sql`now() - make_interval(mins => 10)` })
+      .where(eq(juniorTurns.id, turn!.turnId));
+    await expect(sweepTurnsOf(run, [turn!.turnId])).resolves.toMatchObject({
+      ends: [turn!.turnId],
+    });
     await run.runUntilIdle();
+
     await expect(runTurnEnd(id)).resolves.toEqual({
       handled: true,
       written: true,
     });
     await expect(dispatchOf(id)).resolves.toMatchObject({
       status: "completed",
+      resultMessageTs: "message-1",
     });
     expect(run.sends().map((sent) => sent.destination)).toEqual([
       DIGEST_THREAD,

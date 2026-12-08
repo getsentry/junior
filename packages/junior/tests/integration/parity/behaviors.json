@@ -19122,7 +19122,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 369,
+        "line": 303,
         "name": "takes over a running Turn whose worker died and whose redelivery was lost",
         "path": "core-only"
       }
@@ -19338,7 +19338,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 301,
+        "line": 235,
         "name": "runs an input whose intake wake failed, once it stayed unplaced",
         "path": "core-only"
       }
@@ -20625,7 +20625,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 369,
+        "line": 303,
         "name": "takes over a running Turn whose worker died and whose redelivery was lost",
         "path": "core-only"
       }
