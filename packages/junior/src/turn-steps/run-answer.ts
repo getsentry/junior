@@ -120,11 +120,7 @@ export async function recordRunAnswer(
   if (!row) {
     return;
   }
-  const destinations =
-    (await answerDestinations(engineCtx, turn.turnId)) ??
-    (source.kind === "event"
-      ? await locationDestinations(engineCtx, turn.conversationId)
-      : []);
+  const destinations = await runReplyDestinations(engineCtx, turn, source);
   await addOutboxRows(
     engineCtx,
     turn,
@@ -133,6 +129,20 @@ export async function recordRunAnswer(
       destination,
       destinationKey: key,
     })),
+  );
+}
+
+/** The places that a gated Turn's `reply` goes, in answer order. */
+export async function runReplyDestinations(
+  engineCtx: Pick<EngineContext, "executor">,
+  turn: { conversationId: string; turnId: string },
+  source: { kind: string },
+): Promise<AnswerDestination[]> {
+  return (
+    (await answerDestinations(engineCtx, turn.turnId)) ??
+    (source.kind === "event"
+      ? await locationDestinations(engineCtx, turn.conversationId)
+      : [])
   );
 }
 

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import type { TaskOutcome } from "@sentry/junior-plugin-api";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   getDispatchConversationId,
   getDispatchIdForConversation,
@@ -18,7 +18,10 @@ import { publishTurnSettled } from "@/turn-steps/turn-settled";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
-import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
+import {
+  compat__hasWrittenTurnEnd,
+  compat__writeTurnEnded,
+} from "@/delivery/compat__turn-ended";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import {
   agentDispatchTestDestination,
@@ -289,6 +292,68 @@ describe("an Automation run's dispatch Turn on core", () => {
       resultMessageTs: "message-2",
     });
     await expectEachRowSentOnce(run, id);
+  });
+
+  it("sends the Turn-settled message again when its last try could not send it", async () => {
+    const run = await harness();
+    const id = await startDispatch(run, [sendMessage(DIGEST_THREAD)]);
+    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+    // The next try of the Turn-ended work is its last.
+    await testApp()
+      .sql.db()
+      .update(juniorTurns)
+      .set({ endHandleAttempts: 100 })
+      .where(eq(juniorTurns.conversationId, id));
+    const send = run.queue.send.bind(run.queue);
+    const failSettled = vi
+      .spyOn(run.queue, "send")
+      .mockImplementation((topic, ...rest) =>
+        topic === TURN_SETTLED_TOPIC
+          ? Promise.reject(new Error("The queue is unreachable"))
+          : send(topic, ...rest),
+      );
+
+    await run.queue.deliverNext(TURN_ENDED_TOPIC);
+    await expect(runTurnEnd(id)).resolves.toEqual({
+      handled: false,
+      written: true,
+    });
+
+    failSettled.mockRestore();
+    await run.runUntilIdle();
+    await expect(runTurnEnd(id)).resolves.toEqual({
+      handled: true,
+      written: true,
+    });
+    await expect(dispatchOf(id)).resolves.toMatchObject({
+      status: "completed",
+    });
+    expect(run.sends().map((sent) => sent.destination)).toEqual([
+      DIGEST_THREAD,
+    ]);
+  });
+
+  it("fails the dispatch when the Turn-ended work never recorded its reply", async () => {
+    const run = await harness();
+    const id = await startDispatch(run, [sendMessage(DIGEST_THREAD)]);
+    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+    const [turn] = await testApp()
+      .sql.db()
+      .select({ turnId: juniorTurns.id })
+      .from(juniorTurns)
+      .where(eq(juniorTurns.conversationId, id));
+    const message = { conversationId: id, turnId: turn!.turnId };
+
+    // Stands in for a last try that failed before it added the reply's rows.
+    await compat__writeTurnEnded(run.engineCtx, message, "junior", "fail");
+    await publishTurnSettled(run.engineCtx, message);
+    await run.queue.deliverNext(TURN_SETTLED_TOPIC, "automations");
+
+    expect(run.sends()).toEqual([]);
+    await expect(dispatchOf(id)).resolves.toMatchObject({
+      status: "failed",
+      errorMessage: "Automation run's reply was not posted.",
+    });
   });
 
   it("posts no later outcome while another delivery holds the first outcome's stream", async () => {

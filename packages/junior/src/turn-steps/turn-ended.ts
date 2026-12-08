@@ -159,9 +159,6 @@ export function turnEndedConsumer(
           bot.userName,
           finalAttempt ? "fail" : "retry",
         );
-        // The replies are settled and the end is written, so the steps that
-        // read them run now. The steps below do not change what they read.
-        await publishTurnSettled(engineCtx, message);
         await endOpenSignIns(engineCtx, message);
         // Compat: main work that waited for this Turn runs after its replies.
         await compat__afterCoreTurnEnds(app, conversationWorkQueue, message);
@@ -169,7 +166,12 @@ export function turnEndedConsumer(
           throw failed.error;
         }
       }),
-      { maxAttempts: TURN_ENDED_MAX_ATTEMPTS },
+      {
+        maxAttempts: TURN_ENDED_MAX_ATTEMPTS,
+        // The replies are settled and main's end is written, so the steps
+        // that read them run now, also after a last try that failed.
+        beforeDone: (message) => publishTurnSettled(engineCtx, message),
+      },
     ),
   );
 }

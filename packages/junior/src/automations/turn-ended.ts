@@ -27,11 +27,16 @@ import {
   type SettledTurnReply,
   TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
-import { answerDestinations, findRunAnswerTurn } from "@/turn-steps/run-answer";
+import {
+  answerDestinations,
+  findRunAnswerTurn,
+  runReplyDestinations,
+} from "@/turn-steps/run-answer";
 import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 
 type TurnRef = { conversationId: string; turnId: string };
 type SettleApp = Pick<AppContext, "config" | "plugins" | "sql" | "state">;
+type RunAnswerTurn = NonNullable<Awaited<ReturnType<typeof findRunAnswerTurn>>>;
 
 /**
  * The queue consumer of the Turn-settled messages for Automation runs. It
@@ -44,10 +49,8 @@ export function automationTurnEndedConsumer(
 ): QueueConsumer {
   return retryWhileRepliesPending(
     readTurnSettledMessages(engineCtx, async (message) => {
-      const answersRun = Boolean(
-        await findRunAnswerTurn(engineCtx, message.turnId),
-      );
-      await settleDispatchTurn(app, engineCtx, message, answersRun);
+      const run = await findRunAnswerTurn(engineCtx, message.turnId);
+      await settleDispatchTurn(app, engineCtx, message, run);
     }),
   );
 }
@@ -76,7 +79,7 @@ async function settleDispatchTurn(
   app: SettleApp,
   engineCtx: Pick<EngineContext, "executor">,
   message: TurnRef,
-  answersRun: boolean,
+  run: RunAnswerTurn | undefined,
 ): Promise<void> {
   const dispatchId = await turnDispatchId(engineCtx, message);
   if (!dispatchId) {
@@ -109,7 +112,7 @@ async function settleDispatchTurn(
     turn.turnId,
     replies,
   );
-  if (!answersRun) {
+  if (!run) {
     await markDispatchCompleted(app, dispatchId, resultMessageTs);
     return;
   }
@@ -139,9 +142,32 @@ async function settleDispatchTurn(
   const refusedError = replies.find((reply) => reply.error)?.error;
   if (refusedError) {
     await markDispatchFailed(app, dispatchId, refusedError);
+  } else if (
+    "reply" in answer &&
+    (await replyNotRecorded(engineCtx, run, replies))
+  ) {
+    await markDispatchFailed(app, dispatchId, RUN_REPLY_NOT_RECORDED_ERROR);
   } else {
     await markDispatchCompleted(app, dispatchId, resultMessageTs);
   }
+}
+
+// The error of a run whose `reply` has a Destination but no outbox row: the
+// Turn-ended work's last try failed before it recorded the rows.
+const RUN_REPLY_NOT_RECORDED_ERROR = "Automation run's reply was not posted.";
+
+async function replyNotRecorded(
+  engineCtx: Pick<EngineContext, "executor">,
+  { turn, source }: RunAnswerTurn,
+  replies: readonly SettledTurnReply[],
+): Promise<boolean> {
+  const keys = (await runReplyDestinations(engineCtx, turn, source)).map(
+    (place) => place.key,
+  );
+  return (
+    keys.length > 0 &&
+    !replies.some((reply) => keys.includes(reply.destinationKey))
+  );
 }
 
 // Main's error of a failed run: the failed model reply's error, or else the
