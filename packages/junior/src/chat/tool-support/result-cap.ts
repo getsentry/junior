@@ -74,6 +74,19 @@ async function saveFullText(
 }
 
 /**
+ * The chars of text that the model reads in one tool result, as
+ * `app.tool_call.result.model_chars`. `gen_ai.tool.call.result.size_chars`
+ * measures `details` instead, which can hold more fields than the text.
+ */
+export function toolResultModelChars(content: ToolContent): number {
+  let chars = 0;
+  for (const part of content) {
+    if (part.type === "text") chars += part.text.length;
+  }
+  return chars;
+}
+
+/**
  * Cut the model-facing text of one tool result to `maxChars`. Keep half from
  * the start and half from the end, with the cut note between them, as Codex
  * does. The full text goes to a short Sandbox path that the note names.
