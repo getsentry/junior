@@ -6,6 +6,7 @@ import {
   type PluginLogger,
   type PluginDecider,
   type PluginEgress,
+  type PluginState,
   definePluginTool,
   PluginToolInputError,
   pluginToolOutputSchema,
@@ -30,6 +31,7 @@ import {
 } from "../graphql-documents.js";
 import { syncGitHubPullRequestRequesters } from "../pull-request-requesters/code-index.js";
 import { recordGitHubPullRequestRequester } from "../pull-request-requesters/store.js";
+import { setGitHubKeptDraft } from "../pull-request-requesters/kept-drafts.js";
 import { appendGitHubFooter } from "../conversation-footer.js";
 import { pullRequestCall } from "../tool-support/guardian-call.js";
 import {
@@ -73,6 +75,12 @@ const inputSchema = z
       .describe(
         "Set false to mark a draft pull request ready for review, or true to convert it back to a draft.",
       ),
+    keep_draft: z
+      .boolean()
+      .optional()
+      .describe(
+        "Set true when the person who asked for the pull request asks to keep it a draft: it then stays a draft until that person marks it ready, and only they are asked to review it. Set false when they no longer ask. Marking it ready also drops it.",
+      ),
     request_review: z
       .literal(true)
       .optional()
@@ -82,12 +90,13 @@ const inputSchema = z
   })
   .strict()
   .refine(
-    ({ title, body, base, state, draft, request_review }) =>
+    ({ title, body, base, state, draft, keep_draft, request_review }) =>
       title !== undefined ||
       body !== undefined ||
       base !== undefined ||
       state !== undefined ||
       draft !== undefined ||
+      keep_draft !== undefined ||
       request_review !== undefined,
     { message: "At least one pull request field must be provided." },
   );
@@ -275,6 +284,7 @@ export function createGitHubUpdatePullRequestTool(
         "base",
         "state",
         "draft",
+        "keep_draft",
         "request_review",
       ]),
     inputSchema,
@@ -293,6 +303,7 @@ export function createGitHubUpdatePullRequestTool(
         events: { canSubscribe: boolean };
         conversationLink?: { url: string };
         resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
+        state: PluginState;
       },
     ): Promise<Result> {
       const parsedInput = inputSchema.safeParse(input);
@@ -385,6 +396,19 @@ export function createGitHubUpdatePullRequestTool(
           nodeId: providerResult.node_id,
           repo: repo.ref,
         });
+      }
+      // Marking it ready ends the request to keep it a draft.
+      if (update.keep_draft !== undefined || update.draft === false) {
+        if (update.keep_draft && !providerResult.draft) {
+          throw new PluginToolInputError(
+            "keep_draft true needs a draft pull request. Set draft true too, or omit keep_draft.",
+          );
+        }
+        await setGitHubKeptDraft(
+          ctx.state,
+          { number: providerResult.number, repositoryFullName: repo.ref },
+          update.keep_draft === true && providerResult.draft,
+        );
       }
       // Like attribution, each person who asks Junior to change the pull
       // request becomes one of its requesters.

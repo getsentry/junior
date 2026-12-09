@@ -3,8 +3,9 @@
  * ready. `design/github.md` owns the rules. The check suite and review
  * webhooks run this in the next action sync.
  */
-import type { PluginLogger } from "@sentry/junior-plugin-api";
+import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
 import { readDraftReadiness } from "../draft-readiness.js";
+import { readGitHubKeptDraft } from "../pull-request-requesters/kept-drafts.js";
 import { readGitHubRequiredChecksPass } from "../pull-request-review-again.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
 import {
@@ -20,15 +21,16 @@ import type { GitHubPullRequestTarget } from "./pull-request-people.js";
 
 /**
  * Mark an open Junior draft ready, or ask only its requester to review it,
- * and return whether GitHub changed. The requester's approval marks it
- * ready. Otherwise it waits for passing required checks, no change request,
- * and no open ask of the requester, such as Junior's question. Code owners,
- * or any mention of drafts in AGENTS.md, hold it for the requester.
+ * and return whether GitHub changed. Approval marks it ready. Otherwise it
+ * waits for passing required checks, no change request, and no open ask of
+ * the requester. Code owners, a request to keep it, or a mention of drafts
+ * in AGENTS.md hold it for the requester.
  */
 export async function finishJuniorDraft(
   args: {
     env: GitHubInstallationEnv;
     log?: Pick<PluginLogger, "error" | "warn"> | undefined;
+    state: PluginState;
   },
   target: GitHubPullRequestTarget,
   state: GitHubPullRequestMergeState,
@@ -63,7 +65,9 @@ export async function finishJuniorDraft(
       { name, owner },
       { base: state.baseRefName, number: target.number },
     );
-    const held = /\bdrafts?\b/i.test(readiness.agentsMd ?? "");
+    const held =
+      (await readGitHubKeptDraft(args.state, target)) ||
+      /\bdrafts?\b/i.test(readiness.agentsMd ?? "");
     if (approved ? !held : !held && readiness.codeOwners.length === 0) {
       await markPullRequestReady(args.env, {
         id: readiness.id,

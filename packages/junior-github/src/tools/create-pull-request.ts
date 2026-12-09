@@ -41,6 +41,7 @@ import {
 } from "../tool-support/attribution.js";
 import type { GitHubDb } from "../db/database.js";
 import { saveGitHubDraftReviewers } from "../pull-request-requesters/draft-reviewers.js";
+import { setGitHubKeptDraft } from "../pull-request-requesters/kept-drafts.js";
 import { syncGitHubPullRequestRequesters } from "../pull-request-requesters/code-index.js";
 import { recordGitHubPullRequestOpener } from "../pull-request-requesters/store.js";
 import {
@@ -75,6 +76,8 @@ class GitHubPullRequestCreateRejectedError extends Error {
 const BODY_DESCRIPTION = `Pull request body. ${PULL_REQUEST_BODY_RULES}`;
 const REVIEWERS_DESCRIPTION =
   "People to ask for a review: GitHub logins, emails, Slack mentions, or names. A person maps to their linked GitHub login. Set it only when the person names a reviewer. Without it, the tool asks the requester. A draft is asked once ready.";
+const KEEP_DRAFT_DESCRIPTION =
+  "With draft true: true when the person who asked for the pull request asked to keep it a draft. It then stays a draft until that person marks it ready, and only they are asked to review it.";
 const ASSIGNEES_DESCRIPTION =
   "People to assign: GitHub logins, emails, Slack mentions, or names. A person maps to their linked GitHub login. Set this only when the person or instruction names who to assign. Without it, the tool assigns the requester's linked GitHub account.";
 
@@ -101,6 +104,9 @@ const createPullRequestInputSchema = Type.Object(
       Type.Boolean({
         description: "Whether to open the pull request as a draft.",
       }),
+    ),
+    keep_draft: Type.Optional(
+      Type.Boolean({ description: KEEP_DRAFT_DESCRIPTION }),
     ),
     reviewers: Type.Optional(
       Type.Array(Type.String(), {
@@ -130,6 +136,7 @@ const createPullRequestToolInputSchema = z
       .boolean()
       .describe("Whether to open the pull request as a draft.")
       .optional(),
+    keep_draft: z.boolean().describe(KEEP_DRAFT_DESCRIPTION).optional(),
     reviewers: z
       .array(z.string())
       .min(1)
@@ -216,8 +223,9 @@ const gitHubPullRequestOutputSchema = pluginToolOutputSchema.merge(
 function parseCreatePullRequestInput(
   input: unknown,
 ): CreateGitHubPullRequestInput {
+  let parsed: CreateGitHubPullRequestInput;
   try {
-    return Value.Parse(createPullRequestInputSchema, input);
+    parsed = Value.Parse(createPullRequestInputSchema, input);
   } catch (error) {
     throw new PluginToolInputError(
       "Invalid GitHub createPullRequest input. Check the arguments against the tool schema and call it again.",
@@ -226,6 +234,12 @@ function parseCreatePullRequestInput(
       },
     );
   }
+  if (parsed.keep_draft && !parsed.draft) {
+    throw new PluginToolInputError(
+      "keep_draft needs draft true. Set draft true, or omit keep_draft.",
+    );
+  }
+  return parsed;
 }
 
 function nonEmptyString(value: string | undefined, name: string): string {
@@ -550,21 +564,20 @@ function namedLogins(
 }
 
 /**
- * Save the reviewers named for a draft, so the ready_for_review webhook asks
- * them. With nothing saved, that webhook asks the requester.
+ * Save what the person asked for a draft: the reviewers that the
+ * ready_for_review webhook asks, and whether to keep it a draft. With no
+ * saved reviewers, that webhook asks the requester.
  */
-async function saveNamedDraftReviewers(
+async function saveDraftRequests(
   ctx: ToolRegistrationHookContext,
   input: CreateGitHubPullRequestInput,
   number: number,
 ): Promise<void> {
+  if (!input.draft) return;
+  const target = { number, repositoryFullName: parseRepo(input.repo).ref };
+  if (input.keep_draft) await setGitHubKeptDraft(ctx.state, target, true);
   const named = namedLogins(input.reviewers, "reviewer");
-  if (!input.draft || !named) return;
-  await saveGitHubDraftReviewers(
-    ctx.state,
-    { number, repositoryFullName: parseRepo(input.repo).ref },
-    named,
-  );
+  if (named) await saveGitHubDraftReviewers(ctx.state, target, named);
 }
 
 /**
@@ -582,7 +595,7 @@ async function requestPullRequestReviewers(
   const repo = parseRepo(input.repo);
   try {
     if (input.draft) {
-      await saveNamedDraftReviewers(ctx, input, result.number);
+      await saveDraftRequests(ctx, input, result.number);
       return;
     }
     const requesterLogin = linkedGitHubLogin(requesterPerson(requester)?.user);
@@ -762,8 +775,8 @@ export function createGitHubPullRequestTool(
               conversationId,
               identityId: requesterPerson(requester)?.identity?.id,
             });
-            // The same stop can drop the reviewers named for a draft.
-            await saveNamedDraftReviewers(ctx, completedInput, state.number);
+            // The same stop can drop what the person asked for a draft.
+            await saveDraftRequests(ctx, completedInput, state.number);
             const completedResult = {
               id: state.pullRequestId,
               number: state.number,

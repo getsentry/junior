@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setGitHubKeptDraft } from "../src/pull-request-requesters/kept-drafts";
 import { createGitHubFixture } from "./github-db";
+import { memoryState } from "./plugin-harness";
 import {
   checkSuiteCompleted,
   mockGitHub,
@@ -34,14 +36,24 @@ describe("Junior draft step", () => {
     };
   }
 
-  async function steps(github: GitHubState, webhook = checkSuiteCompleted()) {
+  async function steps(
+    github: GitHubState,
+    webhook = checkSuiteCompleted(),
+    kept = false,
+  ) {
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
     const requests: string[] = [];
+    const state = memoryState();
+    await setGitHubKeptDraft(
+      state,
+      { number: 946, repositoryFullName: "getsentry/junior" },
+      kept,
+    );
     mockGitHub(github, requests);
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
-      await route(fixture, calls).handler(webhook);
+      await route(fixture, calls, [], { close: 0 }, [], state).handler(webhook);
       return requests.filter(
         (request) => request === "mark ready" || request.startsWith("request"),
       );
@@ -128,6 +140,24 @@ describe("Junior draft step", () => {
     },
   ])("when $name, does $steps", async ({ github, steps: expected }) => {
     expect(await steps(draft(github))).toEqual(expected);
+  });
+
+  it("keeps a draft that the requester asked to keep for their review", async () => {
+    expect(await steps(draft(), checkSuiteCompleted(), true)).toEqual([
+      "request Requester",
+    ]);
+  });
+
+  it("keeps a draft that the requester asked to keep after they approve", async () => {
+    expect(
+      await steps(
+        draft({
+          reviews: [{ state: "APPROVED", user: { login: "Requester" } }],
+        }),
+        reviewSubmitted("approved", { login: "Requester" }),
+        true,
+      ),
+    ).toEqual([]);
   });
 
   it.each<{ github: Partial<GitHubState>; name: string; steps: string[] }>([
