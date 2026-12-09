@@ -131,6 +131,7 @@ export interface AgentPrompt {
 
 interface MessagesBody {
   model?: string;
+  max_tokens?: number;
   system?: string | Array<{ text?: string }>;
   messages?: AgentPrompt["messages"];
   tools?: AgentPrompt["tools"];
@@ -181,6 +182,33 @@ function emulatorBody(
     messages: (messages.messages ?? []).filter(
       (message) => message.role !== "system",
     ),
+  });
+}
+
+/**
+ * The emulator's Messages stream, with `tokens` read from the cache in its
+ * usage, as the provider reports a cached prefix. Unchanged without tokens.
+ */
+async function withCachedPrefix(
+  response: Response,
+  tokens: number | undefined,
+): Promise<Response> {
+  if (!tokens || !response.ok) return response;
+  const events = (await response.text()).split("\n").map((line) => {
+    if (!line.startsWith("data: ")) return line;
+    const event = JSON.parse(line.slice("data: ".length)) as {
+      type?: string;
+      message?: { usage?: Record<string, unknown> };
+    };
+    if (event.type !== "message_start" || !event.message?.usage) return line;
+    event.message.usage["cache_read_input_tokens"] = tokens;
+    return `data: ${JSON.stringify(event)}`;
+  });
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  return new Response(events.join("\n"), {
+    status: response.status,
+    headers,
   });
 }
 
@@ -290,6 +318,12 @@ export async function installGateway(
      * run goes on when `returns` resolves, if a hold sets it.
      */
     loseWorker?: (returns?: Promise<void>) => void;
+    /**
+     * The prefix tokens that each agent answer and warmup reports read from
+     * the cache. The emulator reports none, so without it no idle period
+     * has a prefix to warm.
+     */
+    cachedPrefixTokens?: number;
   } = {},
 ) {
   const emulator = await startGatewayEmulator();
@@ -318,6 +352,8 @@ export async function installGateway(
   // The AI Gateway session of each agent request, by `x-session-affinity`.
   const sessions: Array<string | null> = [];
   const unexpected: string[] = [];
+  // The cache warmup requests: one-token requests of the agent model.
+  const warmups: AgentPrompt[] = [];
   // The rules answer one agent request at a time, so a request sets them
   // and reaches the emulator before the next request does.
   let ruleLock = Promise.resolve();
@@ -464,6 +500,22 @@ export async function installGateway(
         return await forwardDefault(request, body);
       }
 
+      // A warmup sends the agent's prefix again for one output token. No
+      // script step answers it.
+      if (messages.max_tokens === 1) {
+        warmups.push(agentPrompt(messages));
+        const warmed = ruleLock.then(async () => {
+          await setModelRules([
+            { times: 1, reply: [{ type: "text", text: "." }] },
+          ]);
+          return await forward(request, emulatorBody(body, messages));
+        });
+        ruleLock = warmed.then(
+          () => undefined,
+          () => undefined,
+        );
+        return await withCachedPrefix(await warmed, options.cachedPrefixTokens);
+      }
       const prompt = agentPrompt(messages);
       prompts.push(prompt);
       sessions.push(request.headers.get("x-session-affinity"));
@@ -512,7 +564,7 @@ export async function installGateway(
         () => undefined,
         () => undefined,
       );
-      return await turn;
+      return await withCachedPrefix(await turn, options.cachedPrefixTokens);
     }),
   );
   return {
@@ -585,6 +637,8 @@ export async function installGateway(
     failLostRequests: () => {
       for (const fail of lostRequests.splice(0)) fail();
     },
+    /** What each cache warmup request sent, oldest first. */
+    warmupPrompts: (): readonly AgentPrompt[] => warmups,
     /** How many requests the agent model got. */
     agentRequests: () => prompts.length,
     /** What each agent model request sent, oldest first. */
