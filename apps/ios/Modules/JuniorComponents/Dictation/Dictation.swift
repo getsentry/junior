@@ -34,6 +34,8 @@ public final class Dictation {
   private(set) var revisions: [DictationRun] = []
   /// Why the last dictation stopped, for the person.
   var error: String?
+  /// The person tapped Send, so the composer sends the final text.
+  private var sendsWhenDone = false
 
   private var session: Task<Void, Never>?
   private var results: Task<Void, Never>?
@@ -44,6 +46,12 @@ public final class Dictation {
   public init() {}
 
   public var isActive: Bool { phase != .idle }
+
+  /// Whether the composer can send `text`, or, while dictation runs, the
+  /// words it heard.
+  public func canSend(_ text: String) -> Bool {
+    (isActive ? preview : text).contains { !$0.isWhitespace }
+  }
 
   /// What the person saw while they spoke.
   var preview: String { appendDictation(tentative, to: settled) }
@@ -69,6 +77,14 @@ public final class Dictation {
     }
   }
 
+  /// Stops recording if it still runs, and sends the final text when the
+  /// composer takes it.
+  public func finishAndSend() {
+    guard isActive, canSend("") else { return }
+    sendsWhenDone = true
+    finish()
+  }
+
   /// Drops the dictation and its text.
   func cancel() {
     session?.cancel()
@@ -78,11 +94,12 @@ public final class Dictation {
     reset()
   }
 
-  /// Ends the reveal. Returns the final text for the composer.
-  func take() -> String {
-    let text = revisions.map(\.text).joined()
+  /// Ends the reveal. Returns the final text for the composer, and whether
+  /// the composer sends it.
+  func take() -> (text: String, send: Bool) {
+    let taken = (text: revisions.map(\.text).joined(), send: sendsWhenDone)
     reset()
-    return text
+    return taken
   }
 
   private func listen() async {
@@ -178,6 +195,7 @@ public final class Dictation {
     tentative = ""
     level = 0
     revisions = []
+    sendsWhenDone = false
     session = nil
     results = nil
     microphone = nil

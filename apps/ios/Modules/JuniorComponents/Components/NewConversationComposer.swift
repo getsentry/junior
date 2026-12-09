@@ -22,7 +22,7 @@ public struct NewConversationComposer: View {
   @State private var dictation = Dictation()
 
   private var canSend: Bool {
-    !sending && !dictation.isActive && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !sending && dictation.canSend(text)
   }
 
   public var body: some View {
@@ -38,12 +38,15 @@ public struct NewConversationComposer: View {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
       ComposerSurface(focused: focused) {
         VStack(alignment: .leading, spacing: 0) {
-          ComposerField(text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation)
+          ComposerField(
+            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
+            sendDictation: { if canSend { send() } })
           HStack(spacing: 12) {
             VisibilityMenu(visibility: $visibility)
             Spacer()
             DictationButton(dictation: dictation)
-            SendButton(enabled: canSend, action: send)
+            // During dictation, Send stops it and sends the final text.
+            SendButton(enabled: canSend) { dictation.isActive ? dictation.finishAndSend() : send() }
           }
           .padding(.horizontal, 8)
           .padding(.vertical, 6)

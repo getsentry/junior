@@ -38,11 +38,11 @@ struct RevealRenderer: TextRenderer {
 
 /// The composer's text while dictation runs, with the dictation in `slot`.
 /// When the final text arrives, it reveals the words that changed and hands
-/// the text to `onRevealed`.
+/// the text, and whether to send it, to `onRevealed`.
 struct DictationPreview: View {
   let slot: DictationSlot
   let dictation: Dictation
-  let onRevealed: (String) -> Void
+  let onRevealed: (_ text: String, _ send: Bool) -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var progress = 0.0
 
@@ -62,14 +62,19 @@ struct DictationPreview: View {
     .frame(maxHeight: MessageTextView.lineHeight * MessageTextView.maxLines, alignment: .top)
     .onChange(of: dictation.phase, initial: true) { _, phase in
       guard phase == .revealing else { return }
-      guard !reduceMotion else { return onRevealed(dictation.take()) }
+      guard !reduceMotion else { return reveal() }
       withAnimation(.easeOut(duration: 0.5)) {
         progress = 1
       } completion: {
         // A cancel during the animation already dropped the text.
-        if dictation.phase == .revealing { onRevealed(dictation.take()) }
+        if dictation.phase == .revealing { reveal() }
       }
     }
+  }
+
+  private func reveal() {
+    let taken = dictation.take()
+    onRevealed(taken.text, taken.send)
   }
 
   private struct Segment {
