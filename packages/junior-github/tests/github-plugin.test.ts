@@ -2097,6 +2097,7 @@ Conversation: \`local:test:old-conversation\`
     // Code marks Junior's draft ready, so passing checks and the
     // requester's approval start no Turn. Later Turns learn quietly that
     // it became ready.
+    expect(subscribe).toHaveBeenCalledTimes(1);
     const watch = subscribe.mock.calls[0]?.[0];
     expect(watch).toMatchObject({
       quietEvents: [

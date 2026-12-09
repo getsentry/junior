@@ -669,12 +669,11 @@ async function gitHubPullRequestStructuredResult(
       ...(stack ? { stack } : undefined),
     };
   }
-  const watch = gitHubPullRequestCreateWatch(subscriptionConfig, {
-    draft: input.draft === true,
-  });
   try {
     const subscription = await ctx.events.subscribe({
-      ...watch,
+      ...gitHubPullRequestCreateWatch(subscriptionConfig, {
+        draft: input.draft === true,
+      }),
       resource: base.subscribable,
     });
     // Quiet Events stay suggested, so the agent can still watch a close
