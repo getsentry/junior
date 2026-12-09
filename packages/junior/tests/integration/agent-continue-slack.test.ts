@@ -113,7 +113,6 @@ describe("paused turn Slack integration", () => {
       SLACK_BOT_TOKEN: process.env["SLACK_BOT_TOKEN"] ?? "xoxb-test-token",
     });
 
-    vi.resetModules();
     app = await createFreshAppContext();
     threadStateModule = await import("@/chat/runtime/thread-state");
     pausedTurnModule = await import("@/chat/task-execution/paused-turn");

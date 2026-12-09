@@ -3541,7 +3541,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-continue-slack.test.ts",
-        "line": 621,
+        "line": 620,
         "name": "terminalizes startup failures before the visible failure path runs",
         "path": "main-only"
       },
@@ -4456,7 +4456,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-continue-slack.test.ts",
-        "line": 417,
+        "line": 416,
         "name": "restores explicit progress from the active turn",
         "path": "main-only"
       },
@@ -6725,21 +6725,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts",
-        "line": 360,
+        "line": 358,
         "name": "refuses a Slack file over the file limit before it downloads",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts",
-        "line": 311,
+        "line": 309,
         "name": "records a Slack file over the eager limit without downloading it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts",
-        "line": 260,
+        "line": 258,
         "name": "streams a large Slack file into storage and reuses it on a repeat",
         "path": "main-only"
       }
@@ -6767,7 +6767,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts",
-        "line": 110,
+        "line": 108,
         "name": "sends images natively and gives other files a loadAttachment pointer",
         "path": "main-only"
       },
@@ -10686,21 +10686,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/bot-image-hydration.test.ts",
-        "line": 75,
+        "line": 73,
         "name": "hydrates thread image backfill once across agent instances with shared state",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/bot-image-hydration.test.ts",
-        "line": 276,
+        "line": 274,
         "name": "does not hydrate thread images when AI_VISION_MODEL is explicitly empty",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/bot-image-hydration.test.ts",
-        "line": 506,
+        "line": 504,
         "name": "reuses the thread image summary instead of re-analyzing the same upload",
         "path": "main-only"
       },
