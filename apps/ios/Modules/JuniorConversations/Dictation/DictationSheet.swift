@@ -58,7 +58,13 @@ public struct DictationSheet: View {
         }
       }
       .padding(16)
-      Spacer(minLength: 0)
+      // The sheet listens before the field has focus, so no keyboard shows
+      // for ComposerField to swap for Junior. With focus, the swap shows it.
+      if dictation.isActive, !focused {
+        ListeningJunior(dictation: dictation)
+      } else {
+        Spacer(minLength: 0)
+      }
     }
     .background(Tokens.bgElevated)
     .presentationDetents([.medium, .large])
