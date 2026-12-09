@@ -13,7 +13,7 @@ public struct ComposerField: View {
   public let dictation: Dictation
   public var fillsHeight = false
   public var onSubmit: (() -> Void)?
-  @State private var selection = NSRange(location: 0, length: 0)
+  @State private var selection: NSRange
 
   public init(
     text: Binding<String>, placeholder: String, focused: Binding<Bool>, dictation: Dictation,
@@ -25,6 +25,8 @@ public struct ComposerField: View {
     self.dictation = dictation
     self.fillsHeight = fillsHeight
     self.onSubmit = onSubmit
+    // At the end of the draft, such as one the docked composer hands over.
+    self._selection = State(initialValue: NSRange(location: text.wrappedValue.utf16.count, length: 0))
   }
 
   public var body: some View {
