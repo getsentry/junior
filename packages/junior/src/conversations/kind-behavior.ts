@@ -541,6 +541,15 @@ export function showsWorkingWhenAccepted(source: string): boolean {
 }
 
 /**
+ * Return whether a Turn from this Source answers only in the Conversation,
+ * even when the Conversation has a Slack Location. The dashboard reads a web
+ * Turn's answer from the history, so the Turn posts nothing to Slack.
+ */
+export function answersInConversation(source: string): boolean {
+  return source === "web";
+}
+
+/**
  * Return whether a stop ends this Source's waiting input as a Turn that is
  * cancelled, as main's worker runs it (chat/task-execution/turn-cancel.ts).
  * Only a web message is checked.

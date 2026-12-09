@@ -75,6 +75,8 @@ export type TurnPlace = {
   destination: Destination;
   location: Location | undefined;
   locationConfiguration: LocationConfigurationService | undefined;
+  /** False when the Turn answers only in the Conversation history. */
+  delivers: boolean;
 };
 
 // Main reads a Slack channel's configuration only in the Turns that its Slack
@@ -97,10 +99,14 @@ export async function readTurnPlace(
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   source: Source,
 ): Promise<TurnPlace> {
-  const { destination, location } = await readTurnDestination(deps, turn);
+  const { destination, location, delivers } = await readTurnDestination(
+    deps,
+    turn,
+  );
   return {
     destination,
     location,
+    delivers,
     locationConfiguration:
       destination.platform === "slack" && CONFIGURED_SOURCES.has(source.kind)
         ? getLocationConfigurationService(deps.app, destination)
@@ -119,7 +125,7 @@ export async function buildTurnToolContext(
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   { inputs, requester, credentialContext, watch }: TurnRequester,
   sandbox: Pick<AgentSandbox, "workspace" | "sandboxRef" | "switchWorkspace">,
-  { destination, location, locationConfiguration }: TurnPlace,
+  { destination, location, locationConfiguration, delivers }: TurnPlace,
   supportsImageInput: () => boolean,
 ): Promise<{
   context: ToolRuntimeContext;
@@ -193,9 +199,13 @@ export async function buildTurnToolContext(
             requester.actorIdentityId,
           )
         : undefined,
-    turnTools: postsNothing(requester)
-      ? { ...behavior.tools, reply: false }
-      : behavior.tools,
+    turnTools: {
+      ...behavior.tools,
+      ...(postsNothing(requester) ? { reply: false } : undefined),
+      // A Turn that answers only in the Conversation keeps its files there
+      // too, even when the Conversation has a Slack Location.
+      ...(delivers ? undefined : { postsToLocation: false }),
+    },
     listedTools: promptModeTurnTools(behavior.promptMode),
     ...agentToolsFor(deps, turn, requester, credentialContext, behavior),
     // As on main, tools and plugins get a Slack Destination's channel, with

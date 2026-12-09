@@ -87,11 +87,19 @@ function turnDestination(
   return ownLocalDestination(conversationId);
 }
 
-/** Reads where the Turn acts, and its Conversation's Location. */
+/**
+ * Reads where the Turn acts, and its Conversation's Location. `delivers` is
+ * false when the Turn answers only in the Conversation history, such as a
+ * web message in a Slack Conversation.
+ */
 export async function readTurnDestination(
   { executor }: Pick<EngineContext, "executor">,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
-): Promise<{ destination: Destination; location: Location | undefined }> {
+): Promise<{
+  destination: Destination;
+  location: Location | undefined;
+  delivers: boolean;
+}> {
   const [destination, [conversation]] = await Promise.all([
     findTurnDestination({ executor }, turn.turnId),
     executor
@@ -106,6 +114,7 @@ export async function readTurnDestination(
   return {
     destination: turnDestination(turn.conversationId, destination, location),
     location,
+    delivers: destination !== null,
   };
 }
 
