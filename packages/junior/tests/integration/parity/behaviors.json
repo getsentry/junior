@@ -4956,7 +4956,7 @@
         "path": "core-only"
       }
     ],
-    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. One Destination: core sends a stream's rows in event order, one sender at a time under the stream's lock (src/delivery/deliver.ts), and a row behind one still retried waits (turn-sweep.test.ts). No parity case: main does not keep a failed reply to send later. It resumes the whole Turn, which answers a message that came meanwhile with a new reply, so a reply never waits behind a retried one on main. A rate-limited mid-Turn reply shows it: core posts it later and then the steered reply, and main posts only the steered reply. Several Destinations: the intended difference above.",
+    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. One Destination: core sends a stream's rows in event order, one sender at a time under the stream's lock (src/delivery/deliver.ts), and a row behind one still retried waits (turn-sweep.test.ts). No parity case: main does not keep a failed reply to send later. It resumes the whole Turn, which answers a message that came meanwhile with a new reply, so a reply never waits behind a retried one on main. A rate-limited mid-Turn reply shows it: core posts it later and then the steered reply, and main posts only the steered reply (decided on delivery:slack-reply-retryable-failure-retried). Several Destinations: the intended difference above.",
     "coreFlag": "intended-difference",
     "decision": "Pending sign-off by Thomas Jiang: on core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply to one Destination does not wait behind a retried reply to another. Keep core's?"
   },
@@ -5064,7 +5064,9 @@
         "path": "switchable"
       }
     ],
-    "note": "The parity case checks on both engines that a reply that Slack rate-limits on its first try posts once later. Main resumes the whole Turn (RetryableDeliveryError -> resume); core retries only the outbox row (delivery:failure-mid-turn-reply-rejected-ends-turn). Retry-After is checked on core only, in turn-delivery.test.ts."
+    "note": "The parity case checks on both engines that a reply that Slack rate-limits on its first try posts once later. Main resumes the whole Turn (RetryableDeliveryError -> resume); core retries only the outbox row (delivery:failure-mid-turn-reply-rejected-ends-turn). Retry-After is checked on core only, in turn-delivery.test.ts. Intended difference: when Slack refuses a mid-Turn reply on all three tries and the person sends a steering message meanwhile, core keeps the reply and posts it later, then the steered reply. Main resumes the whole Turn, which answers only the steering message, so the first reply is never posted.",
+    "coreFlag": "intended-difference",
+    "decision": "Decided 2026-12-09 (Thomas Jiang): \"let's leave it as is then, we'll deal with it if it ever occurs\""
   },
   {
     "id": "delivery:slack-reply-tables",
