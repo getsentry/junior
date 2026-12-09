@@ -38,6 +38,17 @@ const MAX_EMBEDDED_CHARS = 8_000;
 const BACKFILL_BATCH_SIZE = 32;
 const EMBEDDING_WRITE_CONCURRENCY = 4;
 
+/**
+ * Cut text to the embedding input limit. The limit counts UTF-16 code units,
+ * so a cut can land inside an emoji. The cut drops that half, because the
+ * provider rejects a text with a lone surrogate.
+ */
+export function embeddedText(text: string): string {
+  const cut = text.slice(0, MAX_EMBEDDED_CHARS);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
+
 /** Create the embedder of the `modelId` model that charges its cost to `cost`. */
 export function createConversationEmbedder(
   app: Pick<AppContext, "config" | "stores">,
@@ -58,7 +69,7 @@ export function createConversationEmbedder(
         inputType: input.inputType ?? "document",
         modelId: model,
         operation: args.operation,
-        texts: input.texts.map((text) => text.slice(0, MAX_EMBEDDED_CHARS)),
+        texts: input.texts.map(embeddedText),
       });
     },
   };
