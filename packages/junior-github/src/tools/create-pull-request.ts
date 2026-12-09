@@ -41,7 +41,7 @@ import {
 } from "../tool-support/attribution.js";
 import type { GitHubDb } from "../db/database.js";
 import { saveGitHubDraftReviewers } from "../pull-request-requesters/draft-reviewers.js";
-import { setGitHubKeptDraft } from "../pull-request-requesters/kept-drafts.js";
+import { setGitHubDraftChoice } from "../pull-request-requesters/draft-choices.js";
 import { syncGitHubPullRequestRequesters } from "../pull-request-requesters/code-index.js";
 import { recordGitHubPullRequestOpener } from "../pull-request-requesters/store.js";
 import {
@@ -76,8 +76,8 @@ class GitHubPullRequestCreateRejectedError extends Error {
 const BODY_DESCRIPTION = `Pull request body. ${PULL_REQUEST_BODY_RULES}`;
 const REVIEWERS_DESCRIPTION =
   "People to ask for a review: GitHub logins, emails, Slack mentions, or names. A person maps to their linked GitHub login. Set it only when the person names a reviewer. Without it, the tool asks the requester. A draft is asked once ready.";
-const KEEP_DRAFT_DESCRIPTION =
-  "With draft true: true when the person who asked for the pull request asked to keep it a draft. It then stays a draft until that person marks it ready, and only they are asked to review it.";
+const WHEN_CHECKS_PASS_DESCRIPTION =
+  "Draft only, when the requester chose it: what happens once required checks pass. mark_ready: mark it ready, even with code owners or an AGENTS.md hold. keep_draft: keep it a draft, even after they approve.";
 const ASSIGNEES_DESCRIPTION =
   "People to assign: GitHub logins, emails, Slack mentions, or names. A person maps to their linked GitHub login. Set this only when the person or instruction names who to assign. Without it, the tool assigns the requester's linked GitHub account.";
 
@@ -105,8 +105,10 @@ const createPullRequestInputSchema = Type.Object(
         description: "Whether to open the pull request as a draft.",
       }),
     ),
-    keep_draft: Type.Optional(
-      Type.Boolean({ description: KEEP_DRAFT_DESCRIPTION }),
+    when_checks_pass: Type.Optional(
+      Type.Union([Type.Literal("keep_draft"), Type.Literal("mark_ready")], {
+        description: WHEN_CHECKS_PASS_DESCRIPTION,
+      }),
     ),
     reviewers: Type.Optional(
       Type.Array(Type.String(), {
@@ -136,7 +138,10 @@ const createPullRequestToolInputSchema = z
       .boolean()
       .describe("Whether to open the pull request as a draft.")
       .optional(),
-    keep_draft: z.boolean().describe(KEEP_DRAFT_DESCRIPTION).optional(),
+    when_checks_pass: z
+      .enum(["keep_draft", "mark_ready"])
+      .describe(WHEN_CHECKS_PASS_DESCRIPTION)
+      .optional(),
     reviewers: z
       .array(z.string())
       .min(1)
@@ -234,9 +239,9 @@ function parseCreatePullRequestInput(
       },
     );
   }
-  if (parsed.keep_draft && !parsed.draft) {
+  if (parsed.when_checks_pass && !parsed.draft) {
     throw new PluginToolInputError(
-      "keep_draft needs draft true. Set draft true, or omit keep_draft.",
+      "when_checks_pass needs draft true. Set draft true, or omit when_checks_pass.",
     );
   }
   return parsed;
@@ -565,7 +570,7 @@ function namedLogins(
 
 /**
  * Save what the person asked for a draft: the reviewers that the
- * ready_for_review webhook asks, and whether to keep it a draft. With no
+ * ready_for_review webhook asks, and what happens once its checks pass. With no
  * saved reviewers, that webhook asks the requester.
  */
 async function saveDraftRequests(
@@ -575,7 +580,9 @@ async function saveDraftRequests(
 ): Promise<void> {
   if (!input.draft) return;
   const target = { number, repositoryFullName: parseRepo(input.repo).ref };
-  if (input.keep_draft) await setGitHubKeptDraft(ctx.state, target, true);
+  if (input.when_checks_pass) {
+    await setGitHubDraftChoice(ctx.state, target, input.when_checks_pass);
+  }
   const named = namedLogins(input.reviewers, "reviewer");
   if (named) await saveGitHubDraftReviewers(ctx.state, target, named);
 }

@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setGitHubKeptDraft } from "../src/pull-request-requesters/kept-drafts";
+import {
+  readGitHubDraftChoice,
+  setGitHubDraftChoice,
+  type GitHubDraftChoice,
+} from "../src/pull-request-requesters/draft-choices";
 import { createGitHubFixture } from "./github-db";
 import { memoryState } from "./plugin-harness";
 import {
   checkSuiteCompleted,
   mockGitHub,
+  pullRequestAction,
   reviewSubmitted,
   route,
   seedJuniorPullRequest,
@@ -12,6 +17,12 @@ import {
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+
+const target = { number: 946, repositoryFullName: "getsentry/junior" };
+const CODE_OWNED = {
+  codeOwners: "* @getsentry/owners",
+  files: ["src/index.ts"],
+};
 
 // Code moves Junior's own draft, so no Turn starts only to mark it ready.
 describe("Junior draft step", () => {
@@ -39,17 +50,13 @@ describe("Junior draft step", () => {
   async function steps(
     github: GitHubState,
     webhook = checkSuiteCompleted(),
-    kept = false,
+    choice?: GitHubDraftChoice,
+    state = memoryState(),
   ) {
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
     const requests: string[] = [];
-    const state = memoryState();
-    await setGitHubKeptDraft(
-      state,
-      { number: 946, repositoryFullName: "getsentry/junior" },
-      kept,
-    );
+    if (choice) await setGitHubDraftChoice(state, target, choice);
     mockGitHub(github, requests);
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
@@ -142,27 +149,86 @@ describe("Junior draft step", () => {
     expect(await steps(draft(github))).toEqual(expected);
   });
 
-  it("keeps a draft that the requester asked to keep for their review", async () => {
-    expect(await steps(draft(), checkSuiteCompleted(), true)).toEqual([
-      "request Requester",
-    ]);
+  it.each<{
+    choice: GitHubDraftChoice;
+    github: Partial<GitHubState>;
+    steps: string[];
+  }>([
+    // The ready pull request then asks the requester to review it.
+    {
+      choice: "mark_ready",
+      github: CODE_OWNED,
+      steps: ["mark ready", "request Requester"],
+    },
+    {
+      choice: "mark_ready",
+      github: { agentsMd: "A person marks drafts ready." },
+      steps: ["mark ready", "request Requester"],
+    },
+    { choice: "keep_draft", github: {}, steps: ["request Requester"] },
+    { choice: "leave", github: {}, steps: [] },
+  ])(
+    "when the requester chose $choice, does $steps",
+    async ({ choice, github, steps: expected }) => {
+      expect(await steps(draft(github), checkSuiteCompleted(), choice)).toEqual(
+        expected,
+      );
+    },
+  );
+
+  it.each<{ choice: GitHubDraftChoice; steps: string[] }>([
+    { choice: "keep_draft", steps: [] },
+    { choice: "leave", steps: [] },
+  ])(
+    "when the requester chose $choice and approves, does $steps",
+    async ({ choice, steps: expected }) => {
+      const approved = draft({
+        reviews: [{ state: "APPROVED", user: { login: "Requester" } }],
+      });
+      expect(
+        await steps(
+          approved,
+          reviewSubmitted("approved", { login: "Requester" }),
+          choice,
+        ),
+      ).toEqual(expected);
+    },
+  );
+
+  it("drops the choice once code marks the draft ready", async () => {
+    const state = memoryState();
+    await steps(draft(), checkSuiteCompleted(), "mark_ready", state);
+    expect(await readGitHubDraftChoice(state, target)).toBeUndefined();
   });
 
-  it("keeps a draft that the requester asked to keep after they approve", async () => {
-    expect(
-      await steps(
-        draft({
-          reviews: [{ state: "APPROVED", user: { login: "Requester" } }],
-        }),
-        reviewSubmitted("approved", { login: "Requester" }),
-        true,
-      ),
-    ).toEqual([]);
-  });
+  it.each([
+    {
+      name: "a person",
+      sender: { login: "Requester", type: "User" },
+      steps: [],
+    },
+    {
+      name: "Junior",
+      sender: { login: "sentry-junior[bot]", type: "Bot" },
+      steps: ["mark ready", "request Requester"],
+    },
+  ])(
+    "when $name converts it to a draft, does $steps",
+    async ({ sender, steps: expected }) => {
+      const webhook = pullRequestAction(
+        "converted_to_draft",
+        false,
+        undefined,
+        undefined,
+        sender,
+      );
+      expect(await steps(draft(), webhook)).toEqual(expected);
+    },
+  );
 
   it.each<{ github: Partial<GitHubState>; name: string; steps: string[] }>([
     {
-      github: { codeOwners: "* @getsentry/owners", files: ["src/index.ts"] },
+      github: CODE_OWNED,
       name: "marks a held draft ready",
       steps: ["mark ready"],
     },

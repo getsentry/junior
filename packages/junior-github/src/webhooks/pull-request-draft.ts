@@ -4,8 +4,12 @@
  * webhooks run this in the next action sync.
  */
 import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
+import * as z from "zod";
 import { readDraftReadiness } from "../draft-readiness.js";
-import { readGitHubKeptDraft } from "../pull-request-requesters/kept-drafts.js";
+import {
+  readGitHubDraftChoice,
+  setGitHubDraftChoice,
+} from "../pull-request-requesters/draft-choices.js";
 import { readGitHubRequiredChecksPass } from "../pull-request-review-again.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
 import {
@@ -23,8 +27,8 @@ import type { GitHubPullRequestTarget } from "./pull-request-people.js";
  * Mark an open Junior draft ready, or ask only its requester to review it,
  * and return whether GitHub changed. Approval marks it ready. Otherwise it
  * waits for passing required checks, no change request, and no open ask of
- * the requester. Code owners, a request to keep it, or a mention of drafts
- * in AGENTS.md hold it for the requester.
+ * the requester. The requester's choice, or else code owners or a mention of
+ * drafts in AGENTS.md, can hold it for the requester.
  */
 export async function finishJuniorDraft(
   args: {
@@ -45,6 +49,8 @@ export async function finishJuniorDraft(
     return false;
   }
   try {
+    const choice = await readGitHubDraftChoice(args.state, target);
+    if (choice === "leave") return false;
     const { owner, name } = splitRepository(target.repositoryFullName, "draft");
     const read = await loadReviewAgainReader(
       args.env,
@@ -65,14 +71,16 @@ export async function finishJuniorDraft(
       { name, owner },
       { base: state.baseRefName, number: target.number },
     );
-    const held =
-      (await readGitHubKeptDraft(args.state, target)) ||
-      /\bdrafts?\b/i.test(readiness.agentsMd ?? "");
-    if (approved ? !held : !held && readiness.codeOwners.length === 0) {
+    const ready = choice
+      ? choice === "mark_ready"
+      : !/\bdrafts?\b/i.test(readiness.agentsMd ?? "") &&
+        (approved || readiness.codeOwners.length === 0);
+    if (ready) {
       await markPullRequestReady(args.env, {
         id: readiness.id,
         repositoryFullName: target.repositoryFullName,
       });
+      await setGitHubDraftChoice(args.state, target, undefined);
       return true;
     }
     if (approved || !requester.login) return false;
@@ -88,4 +96,34 @@ export async function finishJuniorDraft(
     });
     return false;
   }
+}
+
+const convertedToDraftSchema = z.object({
+  action: z.literal("converted_to_draft"),
+  pull_request: z.object({ number: z.number().int().positive() }),
+  repository: z.object({ full_name: z.string().min(1) }),
+  sender: z.object({ type: z.string() }),
+});
+
+/**
+ * Leave a pull request that a person converted to a draft to people, so code
+ * does not mark it ready again. Junior's own conversion leaves the choice as
+ * it is.
+ */
+export async function keepDraftThatPersonConverted(args: {
+  body: unknown;
+  eventName: string;
+  state: PluginState;
+}): Promise<void> {
+  if (args.eventName !== "pull_request") return;
+  const parsed = convertedToDraftSchema.safeParse(args.body);
+  if (!parsed.success || parsed.data.sender.type === "Bot") return;
+  await setGitHubDraftChoice(
+    args.state,
+    {
+      number: parsed.data.pull_request.number,
+      repositoryFullName: parsed.data.repository.full_name,
+    },
+    "leave",
+  );
 }

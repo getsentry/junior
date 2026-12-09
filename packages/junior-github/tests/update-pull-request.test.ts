@@ -2,7 +2,7 @@ import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { githubGuardianContext } from "../src/guardian-context";
 import { createGitHubUpdatePullRequestTool } from "../src/tools/update-pull-request";
-import { readGitHubKeptDraft } from "../src/pull-request-requesters/kept-drafts";
+import { readGitHubDraftChoice } from "../src/pull-request-requesters/draft-choices";
 import { guardianContext, memoryState } from "./plugin-harness";
 
 const ATTRIBUTED_BODY = `Original body
@@ -552,7 +552,7 @@ via @lcian, automation \`evt_1\` · Run ID \`run_1\`.
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("saves the requester's request to keep a draft until it is marked ready", async () => {
+  it("saves the requester's choice for a draft until it is marked ready", async () => {
     const { fetch, state, tool } = toolContext();
     const target = { number: 691, repositoryFullName: "getsentry/junior" };
     const pull = (draft: boolean) =>
@@ -572,10 +572,14 @@ via @lcian, automation \`evt_1\` · Run ID \`run_1\`.
 
     fetch.mockResolvedValueOnce(pull(true));
     await tool.execute?.(
-      { repo: "getsentry/junior", pull_request: 691, keep_draft: true },
-      { toolCallId: "keep-draft" },
+      {
+        repo: "getsentry/junior",
+        pull_request: 691,
+        when_checks_pass: "mark_ready",
+      },
+      { toolCallId: "mark-ready-later" },
     );
-    expect(await readGitHubKeptDraft(state, target)).toBe(true);
+    expect(await readGitHubDraftChoice(state, target)).toBe("mark_ready");
 
     fetch.mockResolvedValueOnce(pull(true)).mockResolvedValueOnce(
       new Response(
@@ -588,16 +592,20 @@ via @lcian, automation \`evt_1\` · Run ID \`run_1\`.
       { repo: "getsentry/junior", pull_request: 691, draft: false },
       { toolCallId: "mark-ready" },
     );
-    expect(await readGitHubKeptDraft(state, target)).toBe(false);
+    expect(await readGitHubDraftChoice(state, target)).toBeUndefined();
 
     // A ready pull request has no draft to keep.
     fetch.mockResolvedValueOnce(pull(false));
     await expect(
       tool.execute?.(
-        { repo: "getsentry/junior", pull_request: 691, keep_draft: true },
+        {
+          repo: "getsentry/junior",
+          pull_request: 691,
+          when_checks_pass: "keep_draft",
+        },
         { toolCallId: "keep-ready" },
       ),
-    ).rejects.toThrow("keep_draft true needs a draft pull request");
+    ).rejects.toThrow("when_checks_pass needs a draft pull request");
   });
 
   it.each([

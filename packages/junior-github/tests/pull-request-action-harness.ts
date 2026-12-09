@@ -163,6 +163,7 @@ export function pullRequestAction(
   requestedReviewer?: string,
   /** The `changes` of an `edited` event. */
   changes?: Record<string, unknown>,
+  sender: { login: string; type: string } = { login: "someone", type: "User" },
 ) {
   return signedRequest(
     {
@@ -183,7 +184,7 @@ export function pullRequestAction(
         user: { login: "sentry-junior[bot]" },
       },
       repository,
-      sender: { login: "someone" },
+      sender,
     },
     "pull_request",
   );

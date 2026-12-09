@@ -31,7 +31,7 @@ import {
 } from "../graphql-documents.js";
 import { syncGitHubPullRequestRequesters } from "../pull-request-requesters/code-index.js";
 import { recordGitHubPullRequestRequester } from "../pull-request-requesters/store.js";
-import { setGitHubKeptDraft } from "../pull-request-requesters/kept-drafts.js";
+import { setGitHubDraftChoice } from "../pull-request-requesters/draft-choices.js";
 import { appendGitHubFooter } from "../conversation-footer.js";
 import { pullRequestCall } from "../tool-support/guardian-call.js";
 import {
@@ -75,11 +75,11 @@ const inputSchema = z
       .describe(
         "Set false to mark a draft pull request ready for review, or true to convert it back to a draft.",
       ),
-    keep_draft: z
-      .boolean()
+    when_checks_pass: z
+      .enum(["keep_draft", "mark_ready", "default"])
       .optional()
       .describe(
-        "Set true when the person who asked for the pull request asks to keep it a draft: it then stays a draft until that person marks it ready, and only they are asked to review it. Set false when they no longer ask. Marking it ready also drops it.",
+        "Draft only, when the requester chooses: what happens once required checks pass. mark_ready: mark it ready, even with code owners or an AGENTS.md hold. keep_draft: keep it a draft, even after they approve. default: drop the choice.",
       ),
     request_review: z
       .literal(true)
@@ -90,13 +90,13 @@ const inputSchema = z
   })
   .strict()
   .refine(
-    ({ title, body, base, state, draft, keep_draft, request_review }) =>
+    ({ title, body, base, state, draft, when_checks_pass, request_review }) =>
       title !== undefined ||
       body !== undefined ||
       base !== undefined ||
       state !== undefined ||
       draft !== undefined ||
-      keep_draft !== undefined ||
+      when_checks_pass !== undefined ||
       request_review !== undefined,
     { message: "At least one pull request field must be provided." },
   );
@@ -284,7 +284,7 @@ export function createGitHubUpdatePullRequestTool(
         "base",
         "state",
         "draft",
-        "keep_draft",
+        "when_checks_pass",
         "request_review",
       ]),
     inputSchema,
@@ -397,17 +397,18 @@ export function createGitHubUpdatePullRequestTool(
           repo: repo.ref,
         });
       }
-      // Marking it ready ends the request to keep it a draft.
-      if (update.keep_draft !== undefined || update.draft === false) {
-        if (update.keep_draft && !providerResult.draft) {
+      // Marking it ready drops the requester's choice for the draft.
+      if (update.when_checks_pass !== undefined || update.draft === false) {
+        const choice = update.when_checks_pass;
+        if (choice && choice !== "default" && !providerResult.draft) {
           throw new PluginToolInputError(
-            "keep_draft true needs a draft pull request. Set draft true too, or omit keep_draft.",
+            "when_checks_pass needs a draft pull request. Set draft true too, or omit when_checks_pass.",
           );
         }
-        await setGitHubKeptDraft(
+        await setGitHubDraftChoice(
           ctx.state,
           { number: providerResult.number, repositoryFullName: repo.ref },
-          update.keep_draft === true && providerResult.draft,
+          providerResult.draft && choice !== "default" ? choice : undefined,
         );
       }
       // Like attribution, each person who asks Junior to change the pull
