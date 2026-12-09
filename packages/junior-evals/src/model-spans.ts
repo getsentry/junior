@@ -22,6 +22,8 @@ const MODEL_OPS = new Set([
 ]);
 const CONVERSATION_ATTRIBUTE = "gen_ai.conversation.id";
 const dsn = process.env["SENTRY_DSN"]?.trim() || undefined;
+// `sentry local run` sets it. The SDK then also sends to that receiver.
+const sends = Boolean(dsn || process.env["SENTRY_SPOTLIGHT"]?.trim());
 
 const callsByConversation = new Map<string, SpanJSON[]>();
 
@@ -168,7 +170,7 @@ aroundEach(async (runTest) => {
 
 afterEach(async ({ task }) => {
   // Before Roach ends the session of the test and its proxy.
-  if (dsn) await Sentry.flush(10_000);
+  if (sends) await Sentry.flush(10_000);
   const conversationId = testConversationId;
   const calls = conversationId ? callsByConversation.get(conversationId) : [];
   const run = task.meta.harness?.run;
