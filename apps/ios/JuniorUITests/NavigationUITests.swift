@@ -116,6 +116,10 @@ final class NavigationUITests: XCTestCase {
     field.tap()
     field.typeText("Summarize this week's deploys")
     app.buttons["Send"].tap()
+    // Sending stays on the list; the new Conversation opens from its card.
+    let row = card(app, "Summarize this week's deploys")
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    row.tap()
     let reply = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'This is the demo'")).firstMatch
     XCTAssertTrue(reply.waitForExistence(timeout: 20))
 
