@@ -543,7 +543,7 @@ export function showsWorkingWhenAccepted(source: string): boolean {
 /**
  * Return whether a Turn from this Source answers only in the Conversation,
  * even when the Conversation has a Slack Location. The dashboard reads a web
- * Turn's answer from the history, so the Turn posts nothing to Slack.
+ * Turn's answer from the history, so its Slack write tools post nothing.
  */
 export function answersInConversation(source: string): boolean {
   return source === "web";

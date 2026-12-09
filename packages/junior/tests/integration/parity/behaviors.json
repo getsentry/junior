@@ -5103,7 +5103,8 @@
     "sources": [
       "packages/junior/src/chat/slack/tools/send-files.ts (answersInConversation)",
       "packages/junior/src/chat/agent/tools.ts bindTurnTools",
-      "packages/junior/src/turn-steps/tool-context.ts buildTurnToolContext"
+      "packages/junior/src/turn-steps/tool-context.ts buildTurnToolContext",
+      "packages/junior/src/conversations/kind-behavior.ts answersInConversation"
     ],
     "entryPoints": ["sendFiles tool", "web message"],
     "mainCases": [

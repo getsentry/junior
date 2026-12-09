@@ -16,6 +16,7 @@ import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { resolveConversationPrivacy } from "@/chat/conversation-privacy";
 import {
+  answersInConversation,
   promptModeTurnTools,
   type TurnBehavior,
 } from "@/conversations/kind-behavior";
@@ -75,8 +76,6 @@ export type TurnPlace = {
   destination: Destination;
   location: Location | undefined;
   locationConfiguration: LocationConfigurationService | undefined;
-  /** False when the Turn answers only in the Conversation history. */
-  delivers: boolean;
 };
 
 // Main reads a Slack channel's configuration only in the Turns that its Slack
@@ -99,14 +98,10 @@ export async function readTurnPlace(
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   source: Source,
 ): Promise<TurnPlace> {
-  const { destination, location, delivers } = await readTurnDestination(
-    deps,
-    turn,
-  );
+  const { destination, location } = await readTurnDestination(deps, turn);
   return {
     destination,
     location,
-    delivers,
     locationConfiguration:
       destination.platform === "slack" && CONFIGURED_SOURCES.has(source.kind)
         ? getLocationConfigurationService(deps.app, destination)
@@ -125,7 +120,7 @@ export async function buildTurnToolContext(
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   { inputs, requester, credentialContext, watch }: TurnRequester,
   sandbox: Pick<AgentSandbox, "workspace" | "sandboxRef" | "switchWorkspace">,
-  { destination, location, locationConfiguration, delivers }: TurnPlace,
+  { destination, location, locationConfiguration }: TurnPlace,
   supportsImageInput: () => boolean,
 ): Promise<{
   context: ToolRuntimeContext;
@@ -202,9 +197,9 @@ export async function buildTurnToolContext(
     turnTools: {
       ...behavior.tools,
       ...(postsNothing(requester) ? { reply: false } : undefined),
-      // A Turn that answers only in the Conversation keeps its files there
-      // too, even when the Conversation has a Slack Location.
-      ...(delivers ? undefined : { postsToLocation: false }),
+      ...(answersInConversation(requester.source.kind)
+        ? { postsToLocation: false }
+        : undefined),
     },
     listedTools: promptModeTurnTools(behavior.promptMode),
     ...agentToolsFor(deps, turn, requester, credentialContext, behavior),
