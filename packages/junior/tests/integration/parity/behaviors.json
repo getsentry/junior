@@ -8332,7 +8332,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 429,
+        "line": 435,
         "name": "writes no summary when a Turn replaces the History during the summary call",
         "path": "switchable"
       }
@@ -8377,9 +8377,16 @@
         "line": 433,
         "name": "keeps a ready summary for later Turns below the threshold",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/compaction.test.ts",
+        "line": 583,
+        "name": "prepares a summary with the request's prefix after a Turn that starts on a History replacement with nothing after it",
+        "path": "switchable"
       }
     ],
-    "note": "Core requests between model calls when compaction declines, and after the stored reply that ends a Turn, from the Turn-end report. The host saves each model request's prefix in the state adapter for that request."
+    "note": "Core requests between model calls when compaction declines, and after the stored reply that ends a Turn, from the Turn-end report. Core calls the host's beforeModelCall hook before every model request, also on a History that is only a replacement, so the host saves each request's prefix in the state adapter for the request after the Turn ends."
   },
   {
     "id": "model-prompt:blocking-compaction-at-turn-start",
@@ -8410,14 +8417,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 167,
+        "line": 173,
         "name": "summarizes with the new Turn's context, and keeps it with the earlier context in one message",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 183,
+        "line": 189,
         "name": "shows that it compacts the context",
         "path": "switchable"
       }
@@ -8639,7 +8646,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 167,
+        "line": 173,
         "name": "summarizes with the new Turn's context, and keeps it with the earlier context in one message",
         "path": "switchable"
       }
@@ -8738,8 +8745,23 @@
         "line": 748,
         "name": "compacts again only at the input limit when the last compaction stayed above the threshold",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-compaction.test.ts",
+        "line": 374,
+        "name": "does not compact a History that is only a replacement, even above the threshold",
+        "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-compaction.test.ts",
+        "line": 459,
+        "name": "compacts a fork's inherited History, and not the replacement on the next step",
+        "path": "core-only"
       }
-    ]
+    ],
+    "note": "Core calls the host's beforeModelCall hook before every model request. The host (src/turn-steps/compaction.ts) does not compact a History that holds nothing after its replacement, so a step after a replacement sends its request. A fork's inherited History has no replacement, so the host still compacts it."
   },
   {
     "id": "model-prompt:configuration-block",
@@ -8993,14 +9015,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 336,
+        "line": 342,
         "name": "tries once more after an empty reply in a compacted history",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 350,
+        "line": 356,
         "name": "tries only once",
         "path": "switchable"
       }

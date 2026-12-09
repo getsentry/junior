@@ -1,5 +1,11 @@
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it, vi } from "vitest";
+import { agentHistoryItemSchema } from "@/core/history/items";
+import {
+  decodeAgentHistoryPayload,
+  isAgentHistoryType,
+  type AgentHistoryType,
+} from "@/core/history/rows";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
   calculateContextCompactionTargetTokens,
@@ -572,6 +578,52 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
         outcome: "ready",
         costUsd: expect.any(Number),
       });
+    });
+
+    it("prepares a summary with the request's prefix after a Turn that starts on a History replacement with nothing after it", async () => {
+      const { fixture, mention } = await startConversation(
+        engine,
+        LIMITS.contextWindow,
+      );
+      fixture.model.reply(
+        { text: historyAt(between(LIMITS.backgroundMark, LIMITS.trigger)) },
+        ANSWER,
+        `<summary>${SUMMARY}</summary>`,
+      );
+      await mention(FIRST_ASK, THREAD_TS);
+      await fixture.drain();
+      // Between the Turns, a History replacement keeps the agent history as
+      // it is, and nothing comes after it.
+      const conversationId = fixture.conversationId(THREAD_TS);
+      const replacementHistory = (await fixture.events(conversationId))
+        .filter((event) => isAgentHistoryType(event.type))
+        .map((event) => ({
+          item: agentHistoryItemSchema.parse({
+            ...decodeAgentHistoryPayload(
+              event.type as AgentHistoryType,
+              event.payload,
+            ),
+            type: event.type,
+          }),
+        }));
+      await fixture.replaceHistory(conversationId, {
+        createdAtMs: Date.now(),
+        data: { type: "compaction", modelId: AGENT_MODEL, replacementHistory },
+      });
+      await mention(NEXT_ASK, "1712345.000200");
+      await fixture.drain();
+
+      expect((await backgroundFacts(fixture)).map((e) => e.type)).toEqual([
+        "compaction_requested",
+        "compaction_prepared",
+      ]);
+      expect((await backgroundFacts(fixture))[1]?.payload).toMatchObject({
+        outcome: "ready",
+      });
+      const [, turn, summary] = fixture.model.agentPrompts();
+      expect(isSummaryRequest(summary!)).toBe(true);
+      expect(summary!.system).toBe(turn!.system);
+      expect(summary!.tools).toEqual(turn!.tools);
     });
 
     it("requests nothing after a last reply below the background mark", async () => {
