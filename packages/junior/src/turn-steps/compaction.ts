@@ -13,6 +13,10 @@ import {
   ContextInputLimitExceededError,
   type ActiveContextCompactionArgs,
 } from "@/chat/services/context-compaction";
+import {
+  compactionReplacementSchema,
+  type CompactionReplacement,
+} from "@/chat/services/compaction-event";
 import type { CompactionPlan } from "@/chat/services/context-compaction-plan";
 import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
@@ -80,8 +84,18 @@ export function turnCompaction(
       request,
       { compacted: plan !== undefined },
     );
-    return plan && { replacement: plan.replacement };
+    return plan && checkedReplacement(plan);
   };
+}
+
+/**
+ * The hook's result for a compaction plan. Core stores the fields that it
+ * does not read as given, so the host checks its row before core writes it.
+ */
+export function checkedReplacement(plan: Pick<CompactionPlan, "replacement">): {
+  replacement: CompactionReplacement;
+} {
+  return { replacement: compactionReplacementSchema.parse(plan.replacement) };
 }
 
 // The History holds nothing after the replacement that starts its version:

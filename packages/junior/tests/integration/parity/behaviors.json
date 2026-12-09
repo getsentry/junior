@@ -8749,12 +8749,19 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-compaction.test.ts",
-        "line": 366,
+        "line": 373,
         "name": "does not compact a History that is only a replacement, even above the threshold",
+        "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-compaction.test.ts",
+        "line": 411,
+        "name": "compacts a fork's inherited History, and not the replacement on the next step",
         "path": "core-only"
       }
     ],
-    "note": "Core calls the host's beforeModelCall hook before every model request. The host (src/turn-steps/compaction.ts) does not compact a History that holds nothing after its replacement, so a step after a replacement sends its request."
+    "note": "Core calls the host's beforeModelCall hook before every model request. The host (src/turn-steps/compaction.ts) does not compact a History that holds nothing after its replacement, so a step after a replacement sends its request. A fork's inherited History has no replacement, so the host still compacts it."
   },
   {
     "id": "model-prompt:configuration-block",

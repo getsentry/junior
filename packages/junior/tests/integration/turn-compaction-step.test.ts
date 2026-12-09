@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { contextProvenance } from "@/conversations/provenance";
 import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import type { CompactionReplacement } from "@/chat/services/compaction-event";
+import {
+  insertHistoryReplacementRow,
+  readEventCursor,
+} from "@/conversation-events/store";
+import { withConversationEventLock } from "@/conversation-events/lock";
 import { historyItemFromPiMessage } from "@/core/history/items";
+import { encodeAgentHistoryPayload } from "@/core/history/rows";
 import type { ModelCallRequest } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import { createTurn, supersedeTurn, TURN_PRIORITY } from "@/core/turn/state";
@@ -329,6 +335,50 @@ describe("a compacted core step", () => {
     ]);
     expect(seen[1]?.history.map((entry) => entry.seq)).toEqual([row?.seq]);
     expect(await engine.readTurn()).toMatchObject({ state: "completed" });
+  });
+
+  it("reads a stored handoff replacement as the History", async () => {
+    // Model handoff is retired, so only a stored row can start a version.
+    const { executor } = engine.engineCtx;
+    await executor.transaction(() =>
+      withConversationEventLock(executor, CONVERSATION_ID, async () => {
+        const data = {
+          type: "handoff" as const,
+          modelProfile: "handoff",
+          modelId: "test-model",
+          replacementHistory: [
+            {
+              item: historyItemFromPiMessage(
+                {
+                  role: "user",
+                  content: [{ type: "text", text: "Handoff summary." }],
+                  timestamp: 0,
+                },
+                contextProvenance,
+              ),
+            },
+          ],
+        };
+        await insertHistoryReplacementRow(
+          executor,
+          CONVERSATION_ID,
+          await readEventCursor(executor, CONVERSATION_ID),
+          {
+            type: data.type,
+            ...encodeAgentHistoryPayload(data),
+            createdAtMs: 1,
+          },
+        );
+      }),
+    );
+    await engine.addTestInput("Summarize the deploy.");
+    const requests: Context[] = [];
+
+    await engine.wake(recordingStep(requests));
+
+    expect(requests.map((context) => context.messages)).toEqual([
+      [userText("Handoff summary."), userText("Summarize the deploy.")],
+    ]);
   });
 
   it("ends the Turn as failed, with no request, when the host throws TurnFailedError", async () => {
