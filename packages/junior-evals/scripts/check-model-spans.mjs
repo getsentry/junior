@@ -10,11 +10,14 @@ const MODEL_OPS = new Set([
 ]);
 const JUDGE_PROMPT_NAME = "junior-evals.judge";
 
-/** Count the model spans of each conversation in `sentry local` NDJSON. */
-export function modelSpansByConversation(ndjson) {
+/**
+ * Count the model spans of each conversation in `sentry local` output. The
+ * output can also hold the lines that the eval command prints.
+ */
+export function modelSpansByConversation(output) {
   const counts = new Map();
-  for (const line of ndjson.split("\n")) {
-    if (!line.trim()) continue;
+  for (const line of output.split("\n")) {
+    if (!line.startsWith('{"schema_version"')) continue;
     const observation = JSON.parse(line);
     const attributes = observation.attributes?.sdk ?? {};
     if (
