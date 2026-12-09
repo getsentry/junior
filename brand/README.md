@@ -19,15 +19,16 @@
 - Do not dither the palette when you compress. Dithering adds colored dots at
   small sizes.
 
-| Image                                                     | Crop           | Size    |
-| --------------------------------------------------------- | -------------- | ------- |
-| `packages/docs/public/junior-character.png`               | Full body      | 576x920 |
-| `packages/docs/public/junior-mark.png`                    | Avatar         | 192x192 |
-| `packages/docs/public/favicon.png`                        | Avatar         | 96x96   |
-| `packages/junior-dashboard/src/assets/junior-avatar.png`  | Avatar         | 512x512 |
-| `packages/junior-dashboard/src/assets/junior-favicon.png` | Avatar         | 96x96   |
-| `brand/junior-avatar-512-cream.png`                       | Profile avatar | 512x512 |
-| `brand/junior-avatar-512-dark.png`                        | Profile avatar | 512x512 |
+| Image                                                                              | Crop           | Size    |
+| ---------------------------------------------------------------------------------- | -------------- | ------- |
+| `packages/docs/public/junior-character.png`                                        | Full body      | 576x920 |
+| `packages/docs/public/junior-mark.png`                                             | Avatar         | 192x192 |
+| `packages/docs/public/favicon.png`                                                 | Avatar         | 96x96   |
+| `packages/junior-dashboard/src/assets/junior-avatar.png`                           | Avatar         | 512x512 |
+| `packages/junior-dashboard/src/assets/junior-favicon.png`                          | Avatar         | 96x96   |
+| `apps/ios/Junior/Resources/Assets.xcassets/JuniorCutout.imageset/JuniorCutout.png` | Avatar         | 512x512 |
+| `brand/junior-avatar-512-cream.png`                                                | Profile avatar | 512x512 |
+| `brand/junior-avatar-512-dark.png`                                                 | Profile avatar | 512x512 |
 
 ## Profile avatars
 

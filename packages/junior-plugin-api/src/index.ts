@@ -34,6 +34,7 @@ export * from "./events";
 export * from "./event-triggers";
 export * from "./tasks";
 export * from "./tools";
+export * from "./related-work";
 export * from "./operations";
 export * from "./credentials";
 export * from "./egress-policy";

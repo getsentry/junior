@@ -25,7 +25,9 @@ import type {
 } from "./schema/conversation";
 import type { ConversationReportStatus } from "./schema/status";
 import type { SpaceRef } from "@/spaces/conversations";
-import type { ConversationAccess } from "./access";
+import { canContinueInSlack } from "@/chat/slack/continue-in-slack";
+import { leaveEndsAccess, type ConversationAccess } from "./access";
+import { canPauseConversationDelivery } from "./delivery-pause";
 const PRIVATE_CONVERSATION_LABEL = "Private Conversation";
 
 type ConversationProjectionSource = Pick<
@@ -35,6 +37,7 @@ type ConversationProjectionSource = Pick<
   | "channelName"
   | "conversationId"
   | "createdAtMs"
+  | "deliveryPausedAtMs"
   | "kind"
   | "lastActivityAtMs"
   | "location"
@@ -325,6 +328,18 @@ export function conversationSummaryFromStoredConversation(args: {
     ...(channelNameRedacted ? { channelNameRedacted: true } : undefined),
     ...(args.locationId && !channelNameRedacted
       ? { locationId: args.locationId }
+      : undefined),
+    // What the Conversation menu offers, so a row's menu opens with all of
+    // its rows and none appears later.
+    ...(canContinueInSlack(conversation, args.access)
+      ? { canContinueInSlack: true as const }
+      : undefined),
+    ...(args.access?.rootConversationId === conversation.conversationId &&
+    leaveEndsAccess(args.access)
+      ? { leaveEndsAccess: true as const }
+      : undefined),
+    ...(args.access?.isParticipant && canPauseConversationDelivery(conversation)
+      ? { deliveryPaused: conversation.deliveryPausedAtMs !== undefined }
       : undefined),
   };
 }

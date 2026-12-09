@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
 import { useConversationActionToasts } from "../conversations/conversationActionToasts";
+import { usePrefetchConversation } from "../conversations/conversationPrefetch";
 import { conversationPath } from "../conversations/conversationRoutes";
 import {
   StatusIndicator,
@@ -49,9 +50,12 @@ function InFlightRow(props: {
     move: drag?.move,
     selected: props.selected,
   });
+  // A resting pointer reads the detail, so the row menu opens with it.
+  const prefetch = usePrefetchConversation(conversation.id);
   return (
     <ContextMenu onOpenChange={actions.onMenuOpenChange}>
       <ContextMenuTrigger
+        {...prefetch}
         {...browserMenuOnLinks}
         className={cn(
           "group relative list-none",

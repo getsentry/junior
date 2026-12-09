@@ -11,6 +11,7 @@ import type {
 import type { PluginCredentialSubject } from "./credentials";
 import type { PluginAnnotations } from "./annotations";
 import type { PluginCodeChanges } from "./code";
+import type { RelatedWorkConversation } from "./related-work";
 import {
   annotatedObjectSchema,
   type ObjectSubject,
@@ -118,8 +119,8 @@ export interface PluginEgress {
   }): Promise<Response>;
 }
 
-/** Public artifacts that a plugin tool publishes for the conversation. */
-export interface PluginArtifacts {
+/** Public images that a plugin tool publishes for the conversation. */
+export interface PluginPublicImages {
   /**
    * Publish image bytes at a public HTTPS URL that anyone with the URL can
    * open. With `expiresInMs`, the URL stops serving after that long. PNG,
@@ -845,6 +846,16 @@ export interface PluginConversationToolContext {
     /** The object's link, to also match a card saved without its subject. */
     url?: string;
   }): Promise<PluginConversationMatch[]>;
+  /**
+   * Find the related work for `query`, in the shape that a person's first
+   * request gets: at most three open Conversations, best match first. With
+   * `repository`, only their code changes there. Core applies the access
+   * rules and leaves out the current tree. None when search models fail.
+   */
+  findRelated(input: {
+    query: string;
+    repository?: string;
+  }): Promise<RelatedWorkConversation[]>;
 }
 
 /**
@@ -899,8 +910,8 @@ interface BaseToolRegistrationHookContext extends PluginContext {
   codeChanges: PluginCodeChanges;
   /** Host-owned dashboard link to this conversation, when the dashboard is enabled. */
   conversationLink?: { url: string };
-  /** Absent when the install has no artifact storage or public base URL. */
-  artifacts?: PluginArtifacts;
+  /** Absent when the install has no attachment storage or public base URL. */
+  publicImages?: PluginPublicImages;
   /** Decision model for narrow choices, such as checks on text a tool writes. */
   decider: PluginDecider;
   embedder: PluginEmbedder;

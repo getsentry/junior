@@ -7,6 +7,10 @@ import { recordAutomationExecution } from "@/automations/execution-stats";
 import { recordCodeChange } from "@/chat/code/store";
 import { runConversationEmbeddingBackfill } from "@/conversations/embedding-backfill";
 import { createPluginConversations } from "@/conversations/plugin-search";
+import {
+  createPluginEmbedder,
+  createPluginReranker,
+} from "@/chat/plugins/model";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
@@ -25,9 +29,18 @@ import {
 } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
+import { mockRetrievalModels } from "../fixtures/retrieval-models";
 import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
+
+function pluginRetrievalModels() {
+  return {
+    embedder: createPluginEmbedder(testApp().config, "github"),
+    requesterUserId: async () => undefined,
+    reranker: createPluginReranker(testApp().config, "github"),
+  };
+}
 
 const teamId = parseSlackTeamId("T123");
 if (!teamId) {
@@ -707,6 +720,7 @@ describe("listAgents query", () => {
       testApp(),
       ownChild,
       "github",
+      pluginRetrievalModels(),
     );
 
     const workingMatch = {
@@ -779,11 +793,123 @@ describe("listAgents query", () => {
       testApp(),
       requester,
       "github",
+      pluginRetrievalModels(),
     );
 
     await expect(
       conversations.search({ subject, url: url.toUpperCase() }),
     ).resolves.toEqual([expect.objectContaining({ conversationId: linked })]);
     await expect(conversations.search({ subject })).resolves.toEqual([]);
+  });
+
+  it("lets plugin tools find open Conversations about the same work by meaning", async () => {
+    // GitHub builds the links of code changes.
+    const { context: app } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const record = async (input: {
+      channelId: string;
+      summary: string;
+      title: string;
+    }) => {
+      const conversationId = `slack:${input.channelId}:1700000000.100000`;
+      await app.stores.conversations.recordActivity({
+        conversationId,
+        destination: {
+          platform: "slack",
+          teamId: "T123",
+          channelId: input.channelId,
+        },
+        nowMs: Date.now(),
+        source: "slack",
+        title: input.title,
+        visibility: "public",
+      });
+      await storeConversationMetadataFixture(app.sql.db(), {
+        conversationId,
+        summary: input.summary,
+        throughSeq: 1,
+      });
+      return conversationId;
+    };
+    const requester = await record({
+      channelId: "CREQUEST",
+      summary: "Fixing the redirectToProject spec on master.",
+      title: "Master is red",
+    });
+    const sameWork = await record({
+      channelId: "CJEST",
+      summary: "Opened a pull request that fixes the redirectToProject spec.",
+      title: "Jest failure in redirectToProject",
+    });
+    await record({
+      channelId: "CLUNCH",
+      summary: "The team lunch moved to Friday.",
+      title: "Team lunch",
+    });
+    // The fake model puts text about the spec on one axis, so the query
+    // matches by meaning, not by its words.
+    const embedder: PluginEmbedder = {
+      model: "current-embedding-model",
+      provider: "vercel-ai-gateway",
+      async embedTexts({ texts }) {
+        return {
+          dimensions: 2,
+          model: "current-embedding-model",
+          provider: "vercel-ai-gateway",
+          vectors: texts.map((text) =>
+            /redirectToProject/i.test(text) ? [1, 0] : [0, 1],
+          ),
+        };
+      },
+    };
+    await runConversationEmbeddingBackfill(app, embedder);
+    const rerankRequests = await mockRetrievalModels({
+      rerank: (_query, document) => (/pull request/.test(document) ? 0.9 : 0.1),
+    });
+
+    // Its open pull request, and one in another repository.
+    for (const [number, repository] of [
+      [134001, "getsentry/sentry"],
+      [9001, "getsentry/elsewhere"],
+    ] as const) {
+      await recordCodeChange(app.sql.db(), "github", {
+        conversationIds: [sameWork],
+        number,
+        openedAt: new Date(),
+        providerId: `${repository}#${number}`,
+        repository: { name: repository, providerId: repository },
+        state: "open",
+        title: "fix(tests): Update the redirectToProject spec",
+        updatedAt: new Date(),
+      });
+    }
+
+    const conversations = createPluginConversations(app, requester, "github", {
+      embedder,
+      requesterUserId: async () => undefined,
+      reranker: createPluginReranker(app.config, "github"),
+    });
+
+    // The requester's own tree is never a result.
+    await expect(
+      conversations.findRelated({
+        query: "fix(tests): Update the redirectToProject spec",
+        repository: "getsentry/sentry",
+      }),
+    ).resolves.toEqual([
+      expect.objectContaining({
+        code_changes: [
+          {
+            ref: "getsentry/sentry#134001",
+            title: "fix(tests): Update the redirectToProject spec",
+            url: "https://github.com/getsentry/sentry/pull/134001",
+          },
+        ],
+        conversation_id: sameWork,
+        title: "Jest failure in redirectToProject",
+      }),
+    ]);
+    expect(rerankRequests).toHaveLength(1);
   });
 });

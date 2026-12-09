@@ -1,15 +1,19 @@
 // A timer that a person set acts with their credentials when it fires, on
-// each engine. A timer that no person set has no credentials to act with.
+// each engine. A timer that no person set has no credentials to act with,
+// and neither has a child's Turn on input that is not its parent's message.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import type { AgentPrompt } from "../../fixtures/ai-gateway";
+import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
   type Engine,
 } from "../../fixtures/engine";
-import { mockGuardianModel } from "../../fixtures/guardian-model";
+import {
+  mockGuardianAllows,
+  mockGuardianModel,
+} from "../../fixtures/guardian-model";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
 import {
@@ -186,6 +190,62 @@ describe.each(ENGINES)(
         expect(prompts).toHaveLength(7);
         expect(lastResult(prompts[6])).toContain('"is_error":true');
         expect(lastResult(prompts[6])).not.toContain(BUDGET);
+      });
+    });
+
+    describe("agent-teams:ancestor-grant-not-inherited", () => {
+      it("gives a child's Turn on its own child's result no grant of the timer that started it", async () => {
+        const { fixture } = await budgetThread(engine);
+        mockGuardianAllows();
+        fixture.model.reply(
+          searchBudget,
+          searchBudget,
+          callBudget,
+          call("watchTimer", {
+            after_ms: 1_000,
+            intent: "Have a reader check the budget.",
+          }),
+          DONE,
+          // The timer's Turn starts a reader, and one Turn for its result.
+          call("startAgent", { task: "TASK-READER.", name: "reader" }),
+          "Started the reader.",
+          "Noted.",
+        );
+        fixture.model.replyIn("TASK-HELPER", "HELPER-DONE.");
+        fixture.model.replyIn(
+          "TASK-READER",
+          // Its task is its parent's message, which acts with the timer's
+          // grant.
+          searchBudget,
+          callBudget,
+          call("startAgent", { task: "TASK-HELPER.", name: "helper" }),
+          "Waiting on the helper.",
+          // The helper's result is not a parent message.
+          searchBudget,
+          callBudget,
+          "READER-DONE.",
+        );
+        await fixture.mention({ text: "read the budget", ts: THREAD_TS });
+        await fixture.drain();
+        await fixture.approve(
+          slackApiOutbox.authorizationLinks(TEST_USER_ID)[0]!,
+        );
+        await fixture.drain();
+
+        await fireTimers(fixture);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+
+        const reader = fixture.model
+          .agentPrompts()
+          .filter((prompt) =>
+            messageTexts(prompt).some((text) => text.includes("TASK-READER")),
+          );
+        expect(reader).toHaveLength(7);
+        expect(lastResult(reader[2])).toContain(BUDGET);
+        expect(lastResult(reader[5])).toContain('"is_error":true');
+        expect(lastResult(reader[6])).not.toContain(BUDGET);
+        expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
       });
     });
   },

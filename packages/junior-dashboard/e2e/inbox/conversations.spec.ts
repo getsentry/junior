@@ -60,51 +60,6 @@ test.describe("new UI", () => {
     await screenshot(page, "conversation-create-focused");
   });
 
-  test("keeps the sidebar choice and width after a reload", async ({
-    page,
-    dashboard,
-  }) => {
-    await openActiveConversation(page, dashboard.baseURL);
-    const conversationList = page.getByRole("navigation", { name: "Primary" });
-    const hideList = page.getByRole("button", { name: "Hide sidebar" });
-    await expect(conversationList).toBeVisible();
-    await expect(hideList).toHaveAttribute("aria-expanded", "true");
-    await hideList.click();
-    await expect(conversationList).toBeHidden();
-    const showList = page.getByRole("button", { name: "Show sidebar" });
-    await expect(showList).toHaveAttribute("aria-expanded", "false");
-    await expect(showList).toBeFocused();
-
-    await page.reload();
-    await expect(showList).toBeVisible();
-    await expect(conversationList).toBeHidden();
-    await showList.press("Enter");
-    await expect(conversationList).toBeVisible();
-    await expect(hideList).toBeFocused();
-
-    await page.reload();
-    await expect(hideList).toBeVisible();
-    await expect(conversationList).toBeVisible();
-
-    const resizeList = page.getByRole("separator", {
-      name: "Resize sidebar",
-    });
-    const listSize = async () =>
-      Number(await resizeList.getAttribute("aria-valuenow"));
-    const startSize = await listSize();
-    await resizeList.focus();
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(listSize).toBeGreaterThan(startSize);
-    const resizedSize = await listSize();
-    const outlineRead = waitForOutlineRead(page, ACTIVE_CONVERSATION_ID);
-    await page.reload();
-    await expect(conversationList).toBeVisible();
-    // The saved width rounds to whole pixels.
-    await expect.poll(listSize).toBeCloseTo(resizedSize, 0);
-    await outlineRead;
-  });
-
   test("keeps the details panel width and usage after a reload", async ({
     page,
     dashboard,

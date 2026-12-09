@@ -1,6 +1,7 @@
-// What follows an Automation run's Turn on the core Turn engine: its answer's
-// outbox rows, and its dispatch's outcome. It reads the Turn-ended messages
-// in its own consumer group, apart from the host's Turn-end steps.
+// What follows an Automation run's Turn on the core Turn engine: its
+// dispatch's outcome. The Turn-ended consumer sends a run's answer first
+// (turn-steps/turn-ended.ts), so this reads the Turn-settled messages in its
+// own consumer group, apart from the host's Turn-end steps.
 import type { AppContext } from "@/app/context-types";
 import {
   getDispatchIdForConversation,
@@ -12,65 +13,40 @@ import {
   markDispatchFailed,
 } from "@/chat/agent-dispatch/store";
 import type { QueueConsumer } from "@/queue/contract";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
-import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findInputTurn } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
-import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
-import { deliverConversation, type Delivery } from "@/delivery/deliver";
+import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import {
   retryWhileRepliesPending,
   settledTurnReplies,
   type SettledTurnReply,
+  TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
-import {
-  answerDestinations,
-  findRunAnswerTurn,
-  recordRunAnswer,
-} from "@/turn-steps/run-answer";
+import { answerDestinations, findRunAnswerTurn } from "@/turn-steps/run-answer";
+import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 
 type TurnRef = { conversationId: string; turnId: string };
-type SettleApp = Pick<
-  AppContext,
-  "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
->;
+type SettleApp = Pick<AppContext, "config" | "plugins" | "sql" | "state">;
 
 /**
- * The queue consumer of the Turn-ended messages for Automation runs. It adds
- * a run's answer to the outbox and sends it, then settles the Turn's
- * dispatch. It retries by throwing, so a redelivery repeats only what did
- * not happen yet. The app's bot authors the replies in main's events.
+ * The queue consumer of the Turn-settled messages for Automation runs. It
+ * settles the Turn's dispatch once its replies are sent. A settled dispatch
+ * keeps its outcome, so a redelivery changes nothing.
  */
 export function automationTurnEndedConsumer(
   app: SettleApp,
   engineCtx: HostEngineContext,
-  delivery: Delivery,
-  compat__mainWorkQueue: ConversationWorkQueue,
 ): QueueConsumer {
-  const botName = app.config.bot.name;
   return retryWhileRepliesPending(
-    readTurnEndedMessages(engineCtx, async (message) => {
+    readTurnSettledMessages(engineCtx, async (message) => {
       const answersRun = Boolean(
         await findRunAnswerTurn(engineCtx, message.turnId),
       );
-      if (answersRun) {
-        await recordRunAnswer(app, engineCtx, message);
-        await deliverConversation(
-          app,
-          engineCtx,
-          message.conversationId,
-          delivery,
-          botName,
-          compat__mainWorkQueue,
-        );
-        // Compat: main's end event comes after the run's answer.
-        await compat__writeTurnEnded(engineCtx, message, botName, "skip");
-      }
       await settleDispatchTurn(app, engineCtx, message, answersRun);
     }),
   );
@@ -121,6 +97,11 @@ async function settleDispatchTurn(
   }
   if (turn?.state !== "completed") {
     return;
+  }
+  // The Turn-settled message follows main's end, which follows the run's
+  // answer rows, so this retries only if the end is missing.
+  if (!(await compat__hasWrittenTurnEnd(engineCtx, turn))) {
+    throw new TurnRepliesPendingError(turn.turnId);
   }
   const replies = await settledTurnReplies(engineCtx, turn.turnId);
   const resultMessageTs = await findResultMessage(

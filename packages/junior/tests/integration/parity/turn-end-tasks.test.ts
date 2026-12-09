@@ -51,6 +51,9 @@ describe.each(ENGINES)(
         });
         const metadata = await fixture.conversationMetadata(conversationId);
         expect(metadata?.summary).toBeTruthy();
+        // Each step after the Turn runs once its input is written, so none
+        // is handed back to the queue to try again.
+        expect(fixture.coreQueueRetries()).toBe(0);
       });
     });
 

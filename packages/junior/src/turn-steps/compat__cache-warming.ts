@@ -1,7 +1,8 @@
 // Main's cache warming recorder (chat/agent/index.ts:1084) on core Turns.
 // Main makes one recorder per run slice, so core makes one per Turn per
-// wake. A tool wait or an answer tool that a later wake ends is a cost gap,
-// not a correctness gap: that wake's recorder does not see the earlier one.
+// wake. A later wake gets a tool wait through the stored wait. An answer
+// tool that a later wake ends is a cost gap: its recorder does not see the
+// earlier one.
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import type { AppContext } from "@/app/context-types";
 import {
@@ -123,6 +124,7 @@ async function startRecorder(
       // input, a person's Sources, always has a user Actor.
       userActor: source ? isPersonSource(source) : false,
       idleNeedsPendingWork: behavior.idleNeedsPendingWork,
+      engine: "core",
     },
     {
       platform: turnPromptPlatform(location, behavior.promptMode),

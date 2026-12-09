@@ -13,6 +13,7 @@
  * period (`tool-wait.ts`).
  */
 import type { AppContext } from "@/app/context-types";
+import type { TurnEngine } from "@/chat/configuration/compat__turn-engine";
 import { logWarn } from "@/chat/logging";
 import { metrics } from "@/chat/sentry";
 import { usdToMicroUsd } from "@/db/micro-usd";
@@ -186,7 +187,12 @@ export async function recordIdlePeriodSavings(
   app: Pick<AppContext, "sql">,
   modelId: string,
   savings: IdlePeriodSavings,
-  period: { warmed: boolean; outcome: IdlePeriodOutcome },
+  period: {
+    warmed: boolean;
+    outcome: IdlePeriodOutcome;
+    /** Engine of the Turn that started the period, when known. */
+    engine?: TurnEngine | undefined;
+  },
 ): Promise<void> {
   metrics.distribution(
     "cache_warming.idle_period.saved_usd",
@@ -195,6 +201,7 @@ export async function recordIdlePeriodSavings(
       attributes: {
         "app.cache_warming.idle_outcome": period.outcome,
         "gen_ai.request.model": modelId,
+        ...(period.engine ? { "app.turn.engine": period.engine } : undefined),
       },
     },
   );

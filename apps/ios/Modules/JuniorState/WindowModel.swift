@@ -21,6 +21,10 @@ public final class WindowModel {
   public var openRename = false
   /// The changelog sheet, which the drawer opens.
   public var changelogOpen = false
+  /// The sheet that starts a Conversation by voice.
+  public var dictating = false
+  /// The first-launch sheet that asks for the dictation permissions.
+  public var voiceOnboarding = false
 
   private let app: AppModel
 
@@ -84,7 +88,7 @@ public final class WindowModel {
   /// The demo has no dashboard, so its pages show a notice instead.
   private func show(_ url: URL?) {
     drawerOpen = false
-    if app.server.isDemo, url?.host() == app.server.baseURL.host() {
+    if app.server.isDemoPage(url) {
       demoWebNotice = true
     } else {
       webPage = url
@@ -98,5 +102,7 @@ public final class WindowModel {
     webPage = nil
     demoWebNotice = false
     changelogOpen = false
+    dictating = false
+    voiceOnboarding = false
   }
 }

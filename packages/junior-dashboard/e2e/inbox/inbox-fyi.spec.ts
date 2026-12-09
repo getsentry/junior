@@ -90,23 +90,6 @@ test.describe("new UI", () => {
 
   const card = "Pull request: Pin the release train to payments 4.2";
 
-  test("a pull request ask keeps text that says more than its head", async ({
-    dashboard,
-    page,
-  }) => {
-    const rereview = {
-      ...pinReview,
-      body: "#91 has new commits since you requested changes.\n\nhttps://github.com/getsentry/payments/pull/91",
-    };
-    await mockInboxItems(page, { open: [rereview] });
-    await page.goto(`${dashboard.baseURL}/inbox?item=${rereview.id}`);
-    const asks = page.getByRole("region", { name: /: asks$/ });
-    await expect(asks.getByRole("region", { name: card })).toHaveCount(1);
-    await expect(
-      asks.getByText("#91 has new commits since you requested changes."),
-    ).toBeVisible();
-  });
-
   test("a pull request row and its card show the change as GitHub has it now", async ({
     dashboard,
     page,

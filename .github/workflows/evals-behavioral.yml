@@ -9,6 +9,11 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, labeled]
+  # Product changes run evals only with a trigger label, so a daily run on
+  # main catches the regressions that pull requests skip.
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: evals-behavioral-${{ github.event.pull_request.number || github.ref }}
@@ -21,7 +26,7 @@ env:
 jobs:
   select:
     name: behavioral / select
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     outputs:
       should_run: ${{ steps.decision.outputs.should_run }}
     steps:
@@ -48,8 +53,6 @@ jobs:
               - 'packages/junior-evals/evals/skills/**'
               - '.github/workflows/evals-behavioral.yml'
               - '.github/actions/setup-node-pnpm/**'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
               - 'packages/junior-evals/src/**'
               - 'packages/junior-evals/fixtures/**'
               - 'packages/junior-evals/package.json'
@@ -62,21 +65,6 @@ jobs:
               - 'packages/junior-evals/tests/**'
               - 'packages/junior-evals/vitest.evals.config.ts'
               - 'packages/junior-evals/vitest.evals.behavioral.config.ts'
-              - 'packages/junior/src/chat/prompt.ts'
-              - 'packages/junior/src/chat/system-prompt-rules.ts'
-              - 'packages/junior/src/chat/discovery.ts'
-              - 'packages/junior/src/chat/services/context-compaction.ts'
-              - 'packages/junior/src/chat/tools/**'
-              - 'packages/junior/src/chat/tool-support/**'
-              - 'packages/junior/src/inbox/tools/**'
-              - 'packages/junior/src/inbox/tool-support.ts'
-              - 'packages/junior/src/inbox/user-input-request.ts'
-              - 'packages/junior/src/chat/sandbox/edit-file.ts'
-              - 'packages/junior/src/chat/sandbox/file-uploads.ts'
-              - 'packages/junior/src/chat/sandbox/file-utils.ts'
-              - 'packages/junior/src/chat/sandbox/generated-files.ts'
-              - 'packages/junior/src/chat/sandbox/image-files.ts'
-              - 'packages/junior/src/chat/identities/lookup-providers.ts'
 
       - id: decision
         env:
@@ -120,7 +108,7 @@ jobs:
     name: ${{ matrix.engine == 'core' && 'core / ' || '' }}behavioral / shard ${{ matrix.shard }}/${{ matrix.shards }}
     needs: select
     if: needs.select.outputs.should_run == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: read
@@ -200,7 +188,7 @@ jobs:
           CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
           CLOUDFLARE_TUNNEL_BASE_DOMAIN: ${{ vars.CLOUDFLARE_TUNNEL_BASE_DOMAIN }}
           CLOUDFLARE_TUNNEL_SLOT_PREFIX: ${{ vars.CLOUDFLARE_TUNNEL_SLOT_PREFIX }}
-          JUNIOR_EVAL_TUNNEL_OWNER: pr-${{ github.event.pull_request.number }}
+          JUNIOR_EVAL_TUNNEL_OWNER: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
         with:
           script: |
             const { acquireEvalTunnel } = await import(`${process.env.GITHUB_WORKSPACE}/packages/junior-evals/scripts/eval-tunnel.mjs`);
@@ -235,7 +223,7 @@ jobs:
           CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
           CLOUDFLARE_TUNNEL_BASE_DOMAIN: ${{ vars.CLOUDFLARE_TUNNEL_BASE_DOMAIN }}
           CLOUDFLARE_TUNNEL_SLOT_PREFIX: ${{ vars.CLOUDFLARE_TUNNEL_SLOT_PREFIX }}
-          JUNIOR_EVAL_TUNNEL_OWNER: pr-${{ github.event.pull_request.number }}
+          JUNIOR_EVAL_TUNNEL_OWNER: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
         with:
           script: |
             const { releaseEvalTunnel } = await import(`${process.env.GITHUB_WORKSPACE}/packages/junior-evals/scripts/eval-tunnel.mjs`);
@@ -272,7 +260,7 @@ jobs:
     name: behavioral / report
     needs: [select, behavioral]
     if: ${{ always() && !cancelled() && needs.select.outputs.should_run == 'true' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: read
