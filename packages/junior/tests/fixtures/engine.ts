@@ -50,6 +50,7 @@ import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
 import { createDashboardRequest } from "./engine-dashboard-api";
 import { createEngineHolds } from "./engine-holds";
+import { createLostReplies } from "./engine-lost-replies";
 import { createLostWorkers, type FixtureWorker } from "./engine-lost-workers";
 import { createSlackButtons } from "./engine-slack-buttons";
 import { createSlackHistory } from "./engine-slack-history";
@@ -105,6 +106,7 @@ export interface ConversationEvent {
 export async function createEngineFixture({
   allowedBotUserIds,
   allowedDomains,
+  cachedPrefixTokens,
   dashboardUrl,
   engine,
   experimental,
@@ -119,6 +121,12 @@ export async function createEngineFixture({
   allowedBotUserIds?: string[];
   /** Only Slack authors with a verified email on these domains get a Turn. */
   allowedDomains?: string[];
+  /**
+   * The prefix tokens that the model reports read from the cache, so idle
+   * periods warm. Core's queue server then runs on main too, and pushes the
+   * warmups that come due as `advanceTime` passes.
+   */
+  cachedPrefixTokens?: number;
   /**
    * Where the dashboard is served, so Junior builds dashboard links. Its
    * only routes are the authenticated ones, such as MCP consent, with the
@@ -178,6 +186,7 @@ export async function createEngineFixture({
       running.then(resolve, reject);
     });
   const model = await installGateway({
+    cachedPrefixTokens,
     loseWorker: (returns) => {
       const worker = workers.getStore();
       if (!worker) throw new Error("The lost request ran in no worker");
@@ -195,6 +204,8 @@ export async function createEngineFixture({
     void tracked.finally(() => background.delete(tracked));
   };
   let appWorkQueue: ConversationWorkQueue | undefined;
+  const runsCoreQueue =
+    engine === "core" || flippable === true || cachedPrefixTokens !== undefined;
   // Sandboxes are temp directories on this host, on both engines. Their
   // credentialed requests go through the app's sandbox egress.
   let egressApp: Parameters<typeof executeSandboxEgressRequest>[0] | undefined;
@@ -232,10 +243,9 @@ export async function createEngineFixture({
     experimental,
     // Core's Turn queue is a local queue server on this port.
     queue: {
-      apiUrl:
-        engine === "core" || flippable
-          ? `http://127.0.0.1:${await freeLocalPort()}`
-          : undefined,
+      apiUrl: runsCoreQueue
+        ? `http://127.0.0.1:${await freeLocalPort()}`
+        : undefined,
     },
     memory,
     limits,
@@ -265,22 +275,29 @@ export async function createEngineFixture({
   // deliveries, so inputs that arrive meanwhile wait together.
   let corePushGate: Promise<void> | undefined;
   const holds = createEngineHolds({ core: engine === "core" });
+  const lostReplies = createLostReplies({
+    core: engine === "core",
+    loseWorker: lostWorkers.loseWorker,
+  });
   const turnQueue = await startCoreTurnQueue(deployed.context, {
-    run: engine === "core" || flippable === true,
+    run: runsCoreQueue,
+    cacheWarmups: cachedPrefixTokens !== undefined,
     // A dead worker's push gets no retry: the sweep finds its Turn.
     // A push whose handler threw holds its message until the lease ends,
     // and the real queue then redelivers it, so the drain brings it back.
     fetch: (request) =>
       runAsWorker(new Response(null, { status: 200 }), async () => {
         await corePushGate;
-        return await holds.push(request, async () => {
-          const pushed = pushSchema.parse(await request.clone().json());
-          const response = await deployed.app.request(request);
-          if (response.status >= 500) {
-            await coreDelays?.pushFailed(pushed.data);
-          }
-          return response;
-        });
+        return await holds.push(request, () =>
+          lostReplies.push(request, async () => {
+            const pushed = pushSchema.parse(await request.clone().json());
+            const response = await deployed.app.request(request);
+            if (response.status >= 500) {
+              await coreDelays?.pushFailed(pushed.data);
+            }
+            return response;
+          }),
+        );
       }),
     track,
   });
@@ -518,6 +535,8 @@ export async function createEngineFixture({
     heartbeat,
     /** The worker that runs the caller, such as a plugin hook, dies here. */
     loseWorker: lostWorkers.loseWorker,
+    /** The send of the next reply of `text` is lost. */
+    loseNextReplySend: lostReplies.loseNextReplySend,
     /**
      * The deploy flips `JUNIOR_TURN_ENGINE`: new inputs go to the other
      * engine, and work that the old one has runs on, as queue sends stay on
@@ -527,6 +546,10 @@ export async function createEngineFixture({
       if (!turnQueue) throw new Error("flipEngine needs `flippable`");
       const config = deployed.context.config;
       config.turnEngine = config.turnEngine === "core" ? "main" : "core";
+    },
+    /** A deploy turns cache warming off. Warmups queued before reach it. */
+    turnOffCacheWarming: () => {
+      deployed.context.config.cacheWarmingEnabled = false;
     },
     /**
      * How many core wakes threw, so the real queue delivers them again only

@@ -36,6 +36,8 @@ const records = useLogRecords();
 const THREAD_TS = "1712345.000300";
 const MENTION_TS = "1712345.000400";
 const LATER_TS = "1712345.000500";
+// Past main's work lease, and past core's lease and the sweep's stall time.
+const WORKER_LEASE_GONE_SECONDS = 601;
 const CHANNEL_TS = "1712345.000600";
 
 describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
@@ -599,6 +601,24 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
           }),
         }),
       ]);
+    });
+  });
+
+  describe("delivery:reply-lost-end-message-swept", () => {
+    it("posts a reply whose send was lost once, after the heartbeat", async () => {
+      const fixture = await createEngineFixture({ engine });
+      // Main runs the Turn again from its last save.
+      fixture.model.reply("DEPLOY-DONE", "DEPLOY-DONE");
+      fixture.loseNextReplySend("DEPLOY-DONE");
+      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+      await fixture.drain();
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
+
+      await fixture.advanceTime(WORKER_LEASE_GONE_SECONDS);
+      await fixture.heartbeat();
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["DEPLOY-DONE"]);
     });
   });
 

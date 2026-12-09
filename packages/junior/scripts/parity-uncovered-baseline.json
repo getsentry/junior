@@ -1,13 +1,4 @@
 [
-  "agent-teams:ancestor-grant-not-inherited",
-  "agent-teams:wait-for-waiting-on",
-  "delivery:reply-lost-end-message-swept",
   "delivery:slack-reply-ordered-per-conversation",
-  "model-prompt:background-job-stale-history",
-  "model-prompt:cache-warming-kill-switch",
-  "model-prompt:compaction-on-idle",
-  "tools-guardian:plugin-oauth-pause-from-sandbox",
-  "tools-guardian:sandbox-preparing-message",
-  "tools-guardian:web-search",
   "turn-lifecycle:held-input-of-running-attempt"
 ]

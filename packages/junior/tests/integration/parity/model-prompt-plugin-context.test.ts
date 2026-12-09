@@ -6,7 +6,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { messageTexts } from "../../fixtures/ai-gateway";
+import { LOST_WORKER, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
@@ -154,6 +154,51 @@ describe.each(ENGINES)(
             version: 1,
             content: { memories: [{ id: "memory-1", content: "Use pnpm." }] },
           }),
+        ]);
+      });
+
+      it("reuses the saved context when a new worker resumes the Turn", async () => {
+        let calls = 0;
+        const notes = defineJuniorPlugin({
+          manifest: {
+            name: "notes",
+            displayName: "Notes",
+            description: "Notes",
+          },
+          hooks: {
+            userPrompt: () => {
+              calls += 1;
+              return [
+                recalled({
+                  memories: [
+                    { id: `memory-${calls}`, content: `Note ${calls}.` },
+                  ],
+                }),
+              ];
+            },
+          },
+        });
+        const fixture = await createEngineFixture({ engine, plugins: [notes] });
+        fixture.model.reply(LOST_WORKER, "Done.");
+
+        await fixture.mention({ text: "hi", ts: THREAD_TS });
+        await fixture.drain();
+        // Past both engines' worker leases, so the heartbeat resumes it.
+        await fixture.advanceTime(601);
+        await fixture.heartbeat();
+        await fixture.drain();
+
+        expect(fixture.slackPosts(THREAD_TS)).toEqual(["Done."]);
+        expect(calls).toBe(1);
+        for (const prompt of fixture.model.agentPrompts()) {
+          expect(messageTexts(prompt).join("\n")).toContain("Note 1.");
+        }
+        expect(fixture.model.agentRequests()).toBe(2);
+        const stored = (
+          await fixture.events(fixture.conversationId(THREAD_TS))
+        ).filter((event) => event.type === "turn_context");
+        expect(stored.map(({ payload }) => payload["content"])).toEqual([
+          { memories: [{ id: "memory-1", content: "Note 1." }] },
         ]);
       });
     });

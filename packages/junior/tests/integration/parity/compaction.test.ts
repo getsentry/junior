@@ -1,3 +1,4 @@
+import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it, vi } from "vitest";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
@@ -421,6 +422,54 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       expect(after).not.toContain(blob);
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
       expect(await compactions()).toHaveLength(1);
+    });
+  });
+
+  describe("model-prompt:background-job-stale-history", () => {
+    it("writes no summary when a Turn replaces the History during the summary call", async () => {
+      const { fixture, mention, compactions } = await startConversation(
+        engine,
+        LIMITS.contextWindow,
+      );
+      const late = heldReply(`<summary>Late summary.</summary>`);
+      const answer = heldReply(ANSWER);
+      fixture.model.reply(
+        { text: historyAt(between(LIMITS.backgroundMark, LIMITS.trigger)) },
+        // The second Turn's request is above the background mark, so a
+        // background summary follows it. Its reply puts the History above
+        // the input limit, where the next Turn cannot wait for that summary.
+        { text: historyAt(LIMITS.inputLimit + 1_000) },
+        late,
+        `<summary>${SUMMARY}</summary>`,
+        answer,
+      );
+      await mention(FIRST_ASK, THREAD_TS);
+      await fixture.drain();
+      await mention(NEXT_ASK, "1712345.000200");
+      await late.requested;
+      // The summary runs longer than a Turn waits for a running summary
+      // (RUNNING_SUMMARY_WAIT_MS in chat/services/context-compaction-swap.ts).
+      installTestClock().set(Date.now() + 46_000);
+
+      // So the third Turn replaces the History before its first request.
+      await mention(LAST_ASK, "1712345.000300");
+      await answer.requested;
+      expect(await compactions()).toHaveLength(1);
+      late.release();
+      answer.release();
+      await fixture.drain();
+
+      expect(
+        fixture.model.agentPrompts().filter(isSummaryRequest),
+      ).toHaveLength(2);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(events.map((event) => event.type)).toContain(
+        "compaction_requested",
+      );
+      expect(
+        events.filter((event) => event.type === "compaction_prepared"),
+      ).toEqual([]);
     });
   });
 
