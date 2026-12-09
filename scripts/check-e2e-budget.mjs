@@ -2,19 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 
 /**
- * Size budgets for the dashboard E2E suite. Every test pays a fresh browser
- * context and page load, and every screenshot pays a resize and a settle per
- * view, so the suite grows in time with these counts, not with assertions.
- * The baseline holds the per-file counts that were over budget when the
- * check was added. A count can only go down.
+ * Cost rules for dashboard E2E specs. Each rule bans a pattern whose fix is
+ * also cheaper. No cap on test size: a cap splits tests, and each split pays
+ * another page load. Baseline counts can only go down.
  */
 
 const E2E_ROOT = "packages/junior-dashboard/e2e/";
 const BASELINE_PATH = "scripts/e2e-budget-baseline.json";
-
-const MAX_TEST_LINES = 80;
-const MAX_NAVIGATIONS = 3;
-const MAX_SCREENSHOTS = 2;
 
 // oxfmt closes a call or block at the indent that opened it.
 const TEST = {
@@ -22,17 +16,12 @@ const TEST = {
   end: (indent) => `^${indent}\\}?\\);\\s*$`,
 };
 const LOOP = { start: /^(\s*)for \(/, end: (indent) => `^${indent}\\}\\s*$` };
-const NAVIGATION = /\.goto\(|\.reload\(|\bopenConversationInApp\(/g;
-const SCREENSHOT = /\bscreenshot\(/g;
 // A test that sets its own time limit, or waits a fixed time instead of for
 // a state.
 const FIXED_TIME =
   /\btest\.(?:setTimeout|slow)\(|\bsetTimeout\([^;]*?,\s*[1-9][\d_]*\s*\)/g;
 
 const RULES = {
-  "test-length": `a dashboard E2E test may have at most ${MAX_TEST_LINES} lines; move shared setup into a fixture or helper, and split a test that checks two journeys`,
-  navigations: `a dashboard E2E test may load a page at most ${MAX_NAVIGATIONS} times; each load renders the app again, so navigate in the app or split the test`,
-  screenshots: `a dashboard E2E test may call screenshot() at most ${MAX_SCREENSHOTS} times; each call shoots every view, so pass \`view\` or \`target\`, or shoot the state that matters`,
   "variant-loop":
     "dashboard E2E tests must not be declared in a loop; each copy loads the app again, so check the variants in one test, let screenshot() shoot each view, or move the logic to a unit test",
   "fixed-time":
@@ -64,10 +53,6 @@ export function countSpecViolations(contents) {
   const loops = blocks(lines, LOOP);
   const counts = Object.fromEntries(Object.keys(RULES).map((id) => [id, 0]));
   for (const test of blocks(lines, TEST)) {
-    const body = lines.slice(test.start, test.end + 1).join("\n");
-    if (test.end - test.start + 1 > MAX_TEST_LINES) counts["test-length"] += 1;
-    if (count(body, NAVIGATION) > MAX_NAVIGATIONS) counts.navigations += 1;
-    if (count(body, SCREENSHOT) > MAX_SCREENSHOTS) counts.screenshots += 1;
     const inLoop = loops.some(
       (loop) =>
         loop.indent < test.indent &&

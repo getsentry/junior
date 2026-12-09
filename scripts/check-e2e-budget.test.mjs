@@ -15,26 +15,6 @@ function spec(body) {
   );
 }
 
-test("counts tests over the line, navigation, and screenshot budgets", () => {
-  const long = spec(Array.from({ length: 80 }, () => "  await step();"));
-  const busy = spec([
-    "  await page.goto(url);",
-    "  await page.reload();",
-    "  await page.reload();",
-    "  await page.goto(other);",
-    '  await screenshot(page, "one");',
-    '  await screenshot(page, "two");',
-    '  await screenshot(page, "three");',
-  ]);
-  assert.deepEqual(countSpecViolations(`${long}${busy}`), {
-    "test-length": 1,
-    navigations: 1,
-    screenshots: 1,
-    "variant-loop": 0,
-    "fixed-time": 0,
-  });
-});
-
 test("counts tests declared in a loop, not loops inside a test", () => {
   const contents = [
     "for (const view of [desktop, mobile]) {",
