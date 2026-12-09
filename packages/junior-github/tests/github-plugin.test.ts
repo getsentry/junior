@@ -2095,35 +2095,55 @@ Conversation: \`local:test:old-conversation\`
       { toolCallId: "call-create-draft-pull-request-watch" },
     );
     // Junior marks its draft ready when the required checks pass, or when
-    // the requester approves a draft that it held. A person can mark it
-    // ready first, so later Turns learn that quietly.
-    expect(subscribe).toHaveBeenCalledWith(
+    // the requester approves a draft that it held. Those events match only
+    // while the pull request is a draft, so they stop waking it once it is
+    // ready. A person can mark it ready first, so later Turns learn that
+    // quietly.
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    expect(subscribe).toHaveBeenNthCalledWith(
+      1,
       expect.objectContaining({
-        events: expect.arrayContaining([
-          "pull_request.checks.completed",
-          "pull_request.review.approved",
-          "pull_request.ready_for_review",
-        ]),
         quietEvents: [
+          "pull_request.review.approved",
           "pull_request.closed_unmerged",
           "pull_request.ready_for_review",
         ],
-        guidance: expect.objectContaining({
+        guidance: {
           "pull_request.merged": expect.stringContaining("continue it now"),
+        },
+      }),
+    );
+    expect(subscribe.mock.calls[0]?.[0]).not.toHaveProperty("match");
+    expect(subscribe.mock.calls[0]?.[0].events).not.toContain(
+      "pull_request.checks.completed",
+    );
+    expect(subscribe).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        events: [
+          "pull_request.checks.completed",
+          "pull_request.review.approved",
+        ],
+        match: { isDraft: true },
+        guidance: {
           "pull_request.checks.completed": expect.stringContaining(
             "mark it ready with github_updatePullRequest and draft false",
           ),
           "pull_request.review.approved": expect.stringContaining(
             "Mark it ready with github_updatePullRequest and draft false",
           ),
+        },
+        resource: expect.objectContaining({
+          identifier: "getsentry/junior#660",
         }),
       }),
     );
+    expect(subscribe.mock.calls[1]?.[0]).not.toHaveProperty("quietEvents");
     // checks.completed wakes it once for each head commit and set of
     // suites. checks.recovered would wake it for each passing suite.
-    expect(subscribe.mock.calls[0]?.[0].events).not.toContain(
-      "pull_request.checks.recovered",
-    );
+    expect(
+      subscribe.mock.calls.flatMap((call) => call[0].events),
+    ).not.toContain("pull_request.checks.recovered");
   });
 
   it("subscribes the default maintenance Watch when the app configures none", async () => {

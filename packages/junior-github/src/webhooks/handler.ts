@@ -36,10 +36,10 @@ import {
 import { normalizeGitHubPullRequestActivity } from "./pull-request-activity.js";
 import {
   loadCheckSuiteFacts,
-  needsCheckSuitePullRequestFacts,
   parseCheckSuitePublishTargets,
   wantsCommitCheckSuites,
 } from "./check-suite.js";
+import { checkSuitePullRequestFactsNeed } from "./check-suite-pull-requests.js";
 import { normalizeGitHubEvents } from "./events.js";
 import {
   loadGitHubMergeConflictEvents,
@@ -397,8 +397,9 @@ export function createGitHubWebhookRoute(args: {
               ...(args.loadGitHubIncidents
                 ? { loadGitHubIncidents: args.loadGitHubIncidents }
                 : undefined),
-              loadPullRequestFacts:
-                needsCheckSuitePullRequestFacts(checkSuiteMatchKeys),
+              pullRequestFacts:
+                checkSuitePullRequestFactsNeed(checkSuiteMatchKeys),
+              cache: args.cache,
               log: args.log,
               privateKeyEnv: args.privateKeyEnv,
               responses: args.responses,

@@ -10,13 +10,13 @@ import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { onTestFinished } from "vitest";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
-import { createSlackSource } from "@sentry/junior-plugin-api";
+import { createSlackSource, type EventMatch } from "@sentry/junior-plugin-api";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { createSlackDestination } from "@/chat/destination";
 import { createEventAutomation } from "@/automations/events/store";
 import { createWatch } from "@/chat/events/store";
 import {
-  gitHubPullRequestCreateWatch,
+  gitHubPullRequestCreateWatches,
   gitHubPullRequestSubscription,
 } from "../../../junior-github/src/events/pull-request";
 import type { AutomationTask } from "@/automations/task";
@@ -380,6 +380,7 @@ export async function insertWatch(
     identifier: string;
     intent: string;
     label: string;
+    match?: EventMatch;
     namespace?: string;
     quietEvents?: string[];
     resourceType: string;
@@ -396,6 +397,7 @@ export async function insertWatch(
       identifier: args.identifier,
       intent: args.intent,
       label: args.label,
+      match: args.match,
       namespace: args.namespace ?? "github",
       quietEvents: args.quietEvents,
       resourceType: args.resourceType,
@@ -406,8 +408,8 @@ export async function insertWatch(
 }
 
 /**
- * Add the Watch that the GitHub plugin adds after Junior opens a pull
- * request, with the default intent. A draft also gets the draft guidance.
+ * Add the Watches that the GitHub plugin adds after Junior opens a pull
+ * request, with the default intent. A draft also gets its draft Watch.
  */
 export async function insertGitHubPullRequestWatch(
   app: AppContext,
@@ -416,18 +418,21 @@ export async function insertGitHubPullRequestWatch(
     draft: boolean;
     pullRequest: string;
   },
-): Promise<{ id: string }> {
-  const watch = gitHubPullRequestCreateWatch(
+): Promise<void> {
+  const { watch, draftWatch } = gitHubPullRequestCreateWatches(
     gitHubPullRequestSubscription(undefined)!,
     { draft: args.draft },
   );
-  return await insertWatch(app, {
-    conversation: args.conversation,
-    ...watch,
-    identifier: args.pullRequest,
-    label: `GitHub PR ${args.pullRequest}`,
-    resourceType: "pull_request",
-  });
+  const insert = async (created: typeof watch) =>
+    await insertWatch(app, {
+      conversation: args.conversation,
+      ...created,
+      identifier: args.pullRequest,
+      label: `GitHub PR ${args.pullRequest}`,
+      resourceType: "pull_request",
+    });
+  await insert(watch);
+  if (draftWatch) await insert(draftWatch);
 }
 
 /**
