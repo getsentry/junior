@@ -48,15 +48,15 @@ describe("artifact host sign-in", () => {
 
     const minted = await open.handler(new Request(openUrl), viewer);
     expect(minted.status).toBe(302);
-    const redeemUrl = new URL(minted.headers.get("location")!);
-    expect(redeemUrl.host).toBe(HOST);
+    const callbackUrl = new URL(minted.headers.get("location")!);
+    expect(callbackUrl.host).toBe(HOST);
 
-    const redeemed = await app.fetch(
-      new Request(redeemUrl, { headers: navigate }),
+    const signedInResponse = await app.fetch(
+      new Request(callbackUrl, { headers: navigate }),
     );
-    expect(redeemed.status).toBe(302);
-    expect(redeemed.headers.get("location")).toBe("/charts?tab=2");
-    const setCookie = redeemed.headers.get("set-cookie")!;
+    expect(signedInResponse.status).toBe(302);
+    expect(signedInResponse.headers.get("location")).toBe("/charts?tab=2");
+    const setCookie = signedInResponse.headers.get("set-cookie")!;
     expect(setCookie).toMatch(
       /^__Host-junior-artifact=[^;]+; Path=\/; Max-Age=43200; Secure; HttpOnly; SameSite=None; Partitioned$/,
     );
@@ -69,9 +69,9 @@ describe("artifact host sign-in", () => {
     expect(signedIn.status).toBe(404);
     expect(await signedIn.text()).not.toBe("dashboard");
 
-    // The code works once. A second redeem starts sign-in over.
+    // The code works once. A second callback starts sign-in over.
     const reused = await app.fetch(
-      new Request(redeemUrl, { headers: navigate }),
+      new Request(callbackUrl, { headers: navigate }),
     );
     expect(reused.headers.get("set-cookie")).toBeNull();
     expect(reused.headers.get("location")).toContain(ARTIFACT_OPEN_PATH);
@@ -86,16 +86,18 @@ describe("artifact host sign-in", () => {
       new Request(`${BASE_URL}${ARTIFACT_OPEN_PATH}?host=${other}&next=/`),
       viewer,
     );
-    // A code for one host does not redeem on another.
+    // A code for one host does not sign in on another.
     const wrongHost = new URL(minted.headers.get("location")!);
     wrongHost.host = HOST;
-    const crossRedeem = await app.fetch(new Request(wrongHost));
-    expect(crossRedeem.headers.get("set-cookie")).toBeNull();
+    const crossHost = await app.fetch(new Request(wrongHost));
+    expect(crossHost.headers.get("set-cookie")).toBeNull();
 
-    const redeemed = await app.fetch(
+    const signedInResponse = await app.fetch(
       new Request(minted.headers.get("location")!),
     );
-    const otherCookie = redeemed.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const otherCookie = signedInResponse.headers
+      .get("set-cookie")!
+      .split(";", 1)[0]!;
 
     const asset = await app.fetch(
       new Request(`https://${HOST}/_a/demo-x7k2/index.js`, {

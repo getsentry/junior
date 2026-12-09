@@ -2,7 +2,7 @@
  * Sign-in for artifact hosts. Each artifact serves at `<slug>.<domain>`,
  * which the dashboard session cookie never reaches. The dashboard's open
  * route hands a signed-in person a single-use code for one host, and the
- * host's redeem route trades it for a partitioned host-only session cookie.
+ * host's callback route trades it for a partitioned host-only session cookie.
  */
 import {
   createHash,
@@ -17,7 +17,7 @@ import type { AuthenticatedRoute } from "@/dashboard-routes";
 
 /** Dashboard route that sends a signed-in person to an artifact host. */
 export const ARTIFACT_OPEN_PATH = "/api/artifacts/open";
-const REDEEM_PATH = "/_sign-in/redeem";
+const CALLBACK_PATH = "/_sign-in/callback";
 const COOKIE_NAME = "__Host-junior-artifact";
 const CODE_TTL_MS = 60 * 1000;
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -119,7 +119,7 @@ function redirect(location: string, headers: Record<string, string> = {}) {
     headers: {
       "cache-control": "no-store",
       location,
-      // The redeem URL carries the code, so no page may leak it.
+      // The callback URL carries the code, so no page may leak it.
       "referrer-policy": "no-referrer",
       ...headers,
     },
@@ -154,7 +154,7 @@ export function createArtifactOpenRoute(
         { host, userId: user.id },
         CODE_TTL_MS,
       );
-      const target = new URL(REDEEM_PATH, `https://${host}`);
+      const target = new URL(CALLBACK_PATH, `https://${host}`);
       target.searchParams.set("code", code);
       target.searchParams.set("next", safeNext(url.searchParams.get("next")));
       return redirect(target.toString());
@@ -172,7 +172,7 @@ export async function handleArtifactHostRequest(
 ): Promise<Response> {
   const url = new URL(request.url);
   const host = url.host.toLowerCase();
-  if (url.pathname === REDEEM_PATH && request.method === "GET") {
+  if (url.pathname === CALLBACK_PATH && request.method === "GET") {
     const code = url.searchParams.get("code") ?? "";
     const next = safeNext(url.searchParams.get("next"));
     const stored = codeSchema.safeParse(await app.state.get(codeKey(code)));
@@ -184,7 +184,7 @@ export async function handleArtifactHostRequest(
         true,
         CODE_TTL_MS,
       ));
-    // A used or expired code starts over, so a reload of the redeem URL
+    // A used or expired code starts over, so a reload of the callback URL
     // still signs in.
     if (!claimed) return redirect(openUrl(app, host, next));
     const token = sessionToken(app, host, stored.data.userId);
