@@ -704,9 +704,8 @@ export const eventInputSchema = z
     identifier: z.string().min(1),
     occurredAtMs: z.number().finite(),
     /**
-     * The Event ends its resource, so every Watch on the resource completes
-     * after delivery, also a Watch that does not get this Event. Set it only
-     * on the Event for the exact resource. Never set it on copies for broader
+     * The Watch that gets this Event completes after delivery. Set it only on
+     * the Event for the exact resource. Never set it on copies for broader
      * resources, such as a repository, because those Watches must stay active.
      */
     terminal: z.boolean().optional(),
