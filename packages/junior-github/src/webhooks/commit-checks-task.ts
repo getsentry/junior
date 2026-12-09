@@ -11,9 +11,9 @@ import type {
 import * as z from "zod";
 import { issueInstallationToken } from "../credential-support.js";
 import { gitHubDbSchema } from "../db/database.js";
+import type { GitHubCheckSuitePullRequestFacts } from "./check-suite-pull-requests.js";
 import {
   checkSuiteWebhookSchema,
-  type GitHubCheckSuitePullRequestFacts,
   normalizeCommitCheckEvents,
 } from "./check-suite.js";
 import { loadFinishedCheckSuites } from "./commit-check-suites.js";

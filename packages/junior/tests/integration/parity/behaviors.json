@@ -190,7 +190,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/subagents.eval.ts",
-        "line": 181,
+        "line": 189,
         "name": "when a child agent uses its turn budget, its result starts a turn that succeeds",
         "path": "switchable"
       },
@@ -2818,7 +2818,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/subagents.eval.ts",
-        "line": 127,
+        "line": 135,
         "name": "when a child agent is no longer needed, stop it without a result turn",
         "path": "switchable"
       }
@@ -5738,28 +5738,28 @@
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 1951,
+        "line": 1957,
         "name": "does not mark pull request comments without an event consumer",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2058,
+        "line": 2064,
         "name": "does not mark a review without a body",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2097,
+        "line": 2103,
         "name": "ignores comments and reviews written by the Junior bot",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2157,
+        "line": 2163,
         "name": "publishes comment events when the reviewing reaction fails",
         "path": "engine-neutral"
       }
@@ -5780,14 +5780,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2196,
+        "line": 2202,
         "name": "rejects unsigned deliveries before touching storage",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2217,
+        "line": 2223,
         "name": "ignores signed deliveries from another installation",
         "path": "engine-neutral"
       }
@@ -6148,28 +6148,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 237,
+        "line": 246,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 289,
+        "line": 298,
         "name": "adds no note when another Watch starts a Turn for the same Event",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 308,
+        "line": 317,
         "name": "adds no note when a retried approval reaches a Watch that already started a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 329,
+        "line": 414,
         "name": "adds the note when the other Watch starts no Turn",
         "path": "main-only"
       },
@@ -8825,21 +8825,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 237,
+        "line": 246,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 289,
+        "line": 298,
         "name": "adds no note when another Watch starts a Turn for the same Event",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 329,
+        "line": 414,
         "name": "adds the note when the other Watch starts no Turn",
         "path": "main-only"
       }
@@ -10407,7 +10407,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 237,
+        "line": 246,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       }

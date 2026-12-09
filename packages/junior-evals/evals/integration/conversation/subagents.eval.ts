@@ -22,7 +22,7 @@ function recordToolRequests(names: string[]): CallOptions["onProgress"] {
 }
 
 // A child agent result starts a later Turn in the parent thread. These tests
-// check that the thread gets exactly one such Turn for each child agent.
+// check that the thread gets exactly one such Turn for each child result.
 describe("Child Agents", () => {
   test("when work goes to a child agent, post its result in a later turn", async ({
     agent,
@@ -118,10 +118,18 @@ describe("Child Agents", () => {
     );
     // Only the child agent has reportBlocked.
     expect(requestedTools).toContain("reportBlocked");
-    expect(conversation.turns).toHaveLength(2);
-    // The parent can end the result Turn with only an inbox item card, so
-    // `no_reply` is a success. `asking.eval.ts` owns how the parent asks.
-    expect(["no_reply", "succeeded"]).toContain(conversation.turns[1]?.status);
+    // The block reaches the parent in one result Turn. The parent can end it
+    // with only an inbox item card, so `no_reply` is a success.
+    // `asking.eval.ts` owns how the parent asks.
+    const [, blockTurn, ...laterTurns] = conversation.turns;
+    expect(["no_reply", "succeeded"]).toContain(blockTurn?.status);
+    // The parent can also send the person's own request back to the child
+    // agent, which needs no second confirmation (`handoff-check` in
+    // `design/guardian.md`). The child's next result is one more Turn.
+    const resent = blockTurn
+      ? completedToolCalls("messageAgent", blockTurn).length
+      : 0;
+    expect(laterTurns).toHaveLength(resent > 0 ? 1 : 0);
   });
 
   test("when a child agent is no longer needed, stop it without a result turn", async ({
