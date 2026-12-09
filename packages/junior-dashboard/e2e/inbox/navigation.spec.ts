@@ -312,6 +312,29 @@ test.describe("new UI", () => {
     await expect(newButton).toHaveAttribute("aria-keyshortcuts", "C");
     await newButton.hover();
     await expect(page.getByRole("tooltip")).toHaveText(/New conversation\s*C/);
+
+    // C asks for a new message, so a failed send's error does not come back.
+    await page.route("**/api/conversations", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        json: { error: "temporary failure" },
+        status: 500,
+      });
+    });
+    await page.getByRole("button", { name: "Send" }).click();
+    const failed = page.getByText("Message failed to send. Try again.");
+    await expect(failed).toBeVisible();
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("link", { name: /^Inbox,/ })
+      .click();
+    await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
+    await page.keyboard.press("c");
+    await expect(composer).toBeFocused();
+    await expect(failed).toBeHidden();
   });
 
   test("hides the pane and keeps the choice", async ({ page, dashboard }) => {

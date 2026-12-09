@@ -132,16 +132,21 @@ export function ConversationWorkspace(props: {
   // The session remembers that it showed, across remounts.
   const showComposer = useShowComposer();
   const typeRequested = composing && Boolean(readReplyFocus(location.state));
+  const resetCreate = createConversation.reset;
   useEffect(() => {
     if (!home || !composing) return;
     const first = showComposer();
     const returned =
       (!first || navigationType === NavigationType.Push) && !typeRequested;
-    if (typeRequested)
+    if (typeRequested) {
+      // A request to type starts a new message, so an old failed send's
+      // error goes, whichever control asked: "+", C, or the palette.
+      resetCreate();
       void navigate(`${location.pathname}${location.search}`, {
         replace: true,
         state: null,
       });
+    }
     if (returned && touchKeyboardMatches()) return;
     createComposer.current?.focus();
   }, [
@@ -151,6 +156,7 @@ export function ConversationWorkspace(props: {
     location.search,
     navigate,
     navigationType,
+    resetCreate,
     showComposer,
     typeRequested,
   ]);

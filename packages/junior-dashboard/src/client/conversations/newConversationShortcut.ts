@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 import { COMPOSER_PATH, FOCUS_REPLY_STATE } from "./conversationRoutes";
 
@@ -19,6 +19,8 @@ const OVERLAYS =
  */
 export function useNewConversationShortcut() {
   const navigate = useNavigate();
+  // The router's path, which leaves out the dashboard's base path.
+  const onComposer = useLocation().pathname === COMPOSER_PATH;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || event.isComposing) return;
@@ -28,13 +30,13 @@ export function useNewConversationShortcut() {
       if (isTextEntry(event.target) || document.querySelector(OVERLAYS)) return;
       event.preventDefault();
       void navigate(COMPOSER_PATH, {
-        replace: window.location.pathname === COMPOSER_PATH,
+        replace: onComposer,
         state: FOCUS_REPLY_STATE,
       });
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [navigate]);
+  }, [navigate, onComposer]);
 }
 
 function isTextEntry(target: EventTarget | null): boolean {
