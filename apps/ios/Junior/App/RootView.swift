@@ -34,9 +34,6 @@ struct RootView: View {
     }
     .background(Tokens.bg.ignoresSafeArea())
     .simultaneousGesture(TapGesture().onEnded { app.noteInput() })
-    .sheet(item: $window.webPage) { url in
-      SafariView(url: url).ignoresSafeArea()
-    }
     .sheet(isPresented: $window.changelogOpen) { ChangelogSheet { window.changelogOpen = false } }
     .sheet(isPresented: $window.dictating) { DictationSheet() }
     .sheet(isPresented: $window.voiceOnboarding, onDismiss: openDictationIfRequested) { VoiceOnboarding() }

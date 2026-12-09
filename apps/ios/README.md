@@ -23,7 +23,7 @@ never the dashboard's `/api/*` routes.
 Each screen calls MCP tools (`searchConversations`, `getConversation`,
 `sendMessage`, …); their result types mirror the tool schemas in
 `packages/junior/src/api/mcp`. What MCP lacks (answering an Inbox item,
-changing an Automation, the event log) opens the dashboard in the in-app
+changing an Automation, the event log) opens the dashboard in the default
 browser.
 
 ## Run it
