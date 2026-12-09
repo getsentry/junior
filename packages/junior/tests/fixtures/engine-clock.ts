@@ -69,7 +69,7 @@ export function holdCoreWakes(queueOrigin: string | undefined) {
 
 /**
  * Move back the times that core compares with Postgres' clock: inbox rows,
- * retry backoffs, waits, leases and reply retries.
+ * retry backoffs, waits, leases, Turn ends, and replies and their retries.
  */
 export async function moveCoreTimesBack(
   app: Pick<AppContext, "sql">,
@@ -84,8 +84,11 @@ export async function moveCoreTimesBack(
     notBefore: sql`${juniorTurns.notBefore} - ${back}`,
     waitUntil: sql`${juniorTurns.waitUntil} - ${back}`,
     leaseExpiresAt: sql`${juniorTurns.leaseExpiresAt} - ${back}`,
+    endedAt: sql`${juniorTurns.endedAt} - ${back}`,
   });
-  await db
-    .update(juniorTurnOutbox)
-    .set({ nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}` });
+  await db.update(juniorTurnOutbox).set({
+    createdAt: sql`${juniorTurnOutbox.createdAt} - ${back}`,
+    updatedAt: sql`${juniorTurnOutbox.updatedAt} - ${back}`,
+    nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}`,
+  });
 }

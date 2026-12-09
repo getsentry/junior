@@ -50,6 +50,7 @@ import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
 import { createDashboardRequest } from "./engine-dashboard-api";
 import { createEngineHolds } from "./engine-holds";
+import { createLostReplies } from "./engine-lost-replies";
 import { createLostWorkers, type FixtureWorker } from "./engine-lost-workers";
 import { createSlackButtons } from "./engine-slack-buttons";
 import { createSlackHistory } from "./engine-slack-history";
@@ -274,6 +275,10 @@ export async function createEngineFixture({
   // deliveries, so inputs that arrive meanwhile wait together.
   let corePushGate: Promise<void> | undefined;
   const holds = createEngineHolds({ core: engine === "core" });
+  const lostReplies = createLostReplies({
+    core: engine === "core",
+    loseWorker: lostWorkers.loseWorker,
+  });
   const turnQueue = await startCoreTurnQueue(deployed.context, {
     run: runsCoreQueue,
     cacheWarmups: cachedPrefixTokens !== undefined,
@@ -283,14 +288,16 @@ export async function createEngineFixture({
     fetch: (request) =>
       runAsWorker(new Response(null, { status: 200 }), async () => {
         await corePushGate;
-        return await holds.push(request, async () => {
-          const pushed = pushSchema.parse(await request.clone().json());
-          const response = await deployed.app.request(request);
-          if (response.status >= 500) {
-            await coreDelays?.pushFailed(pushed.data);
-          }
-          return response;
-        });
+        return await holds.push(request, () =>
+          lostReplies.push(request, async () => {
+            const pushed = pushSchema.parse(await request.clone().json());
+            const response = await deployed.app.request(request);
+            if (response.status >= 500) {
+              await coreDelays?.pushFailed(pushed.data);
+            }
+            return response;
+          }),
+        );
       }),
     track,
   });
@@ -528,6 +535,8 @@ export async function createEngineFixture({
     heartbeat,
     /** The worker that runs the caller, such as a plugin hook, dies here. */
     loseWorker: lostWorkers.loseWorker,
+    /** The send of the next reply of `text` is lost. */
+    loseNextReplySend: lostReplies.loseNextReplySend,
     /**
      * The deploy flips `JUNIOR_TURN_ENGINE`: new inputs go to the other
      * engine, and work that the old one has runs on, as queue sends stay on
