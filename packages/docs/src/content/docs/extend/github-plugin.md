@@ -627,7 +627,8 @@ request, such as a comment, a review, or a check result, and a watch or event
 automation wants this event, Junior checks its mergeability. A `pull_request`
 webhook includes mergeability, so Junior uses it when GitHub knows it. Review,
 comment, and check webhooks do not include it, so Junior reads the pull
-request. If GitHub reports a conflict, Junior publishes this event. Each head commit publishes once. GitHub
+request about 5 seconds later. Events for one pull request in those 5 seconds
+share one read. If GitHub reports a conflict, Junior publishes this event. Each head commit publishes once. GitHub
 calculates mergeability only when someone reads the pull request, so the first
 read can be unknown, and a later event reads it again. A push to the default
 branch of a repository with open pull requests that Junior opened also starts a

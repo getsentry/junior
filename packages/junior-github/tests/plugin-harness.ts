@@ -175,7 +175,7 @@ export function createPluginHarness(
     }>,
     /** Batches of annotation and Inbox item changes, in order. */
     batches: [] as ConversationChangeBatch[],
-    /** Objects that a heartbeat said changed, so open pages read them again. */
+    /** Objects that a heartbeat or task changed, so pages read them again. */
     changedObjects: [] as ObjectSubject[],
     closedNotices: [] as string[],
     heartbeatLogs: [] as Array<[level: string, message: string]>,
@@ -425,7 +425,9 @@ export function createPluginHarness(
           forConversation: unused,
           listObjects: async () => [],
           nameObject: unused,
-          objectChanged: unused,
+          async objectChanged(subject) {
+            recorded.changedObjects.push(subject);
+          },
           objectsMoved: async () => {},
         },
         cache,

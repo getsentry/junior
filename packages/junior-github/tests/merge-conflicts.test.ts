@@ -6,60 +6,35 @@ import { recordJuniorPullRequest } from "./code-index";
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
 import { mswServer } from "./msw";
 import {
+  cardNode,
+  commentRequest,
+  pullRequestRequest,
+  pullRequestResponse,
+} from "./merge-conflict-pull-request";
+import {
   createPluginHarness,
   signedRequest,
   type PluginHarness,
 } from "./plugin-harness";
 
-function pullRequestResponse(input: {
-  headSha: string;
-  mergeable: boolean | null;
-  mergeableState: string;
-}) {
-  return {
-    base: { ref: "main" },
-    draft: false,
-    head: { ref: "feat/idle", sha: input.headSha },
-    html_url: "https://github.com/getsentry/junior/pull/946",
-    mergeable: input.mergeable,
-    mergeable_state: input.mergeableState,
-    state: "open",
-  };
-}
-
-/** A signed conversation comment on pull request 946. */
-function commentRequest(deliveryId: string): Request {
-  return signedRequest({
-    deliveryId,
-    eventName: "issue_comment",
-    body: {
-      action: "created",
-      installation: { id: 456 },
-      repository: { full_name: "getsentry/junior" },
-      issue: {
-        number: 946,
-        pull_request: {
-          url: "https://api.github.com/repos/getsentry/junior/pulls/946",
-        },
-      },
-      comment: { body: "Any update?", id: 4001, user: { login: "jane" } },
-    },
-  });
-}
-
 describe("merge conflict check on webhook events", () => {
   let fixture: GitHubFixture;
   let h: PluginHarness;
   let pullRequestReads: number;
+  let restReads: number;
   let pullRequest: ReturnType<typeof pullRequestResponse>;
   let reactions: number;
-  /** Runs once, in the next read of the pull request. */
+  /** Runs once, in the next REST read of the pull request, as by Resume. */
   let duringPullRequestRead: (() => Promise<void>) | undefined;
 
+  // A webhook starts the merge state patch, and the queue runs it.
   const deliver = async (
     deliveryId: string,
     request: Request = commentRequest(deliveryId),
-  ) => await h.deliver(request);
+  ) => {
+    await h.deliver(request);
+    await h.runStartedTasks();
+  };
   const heartbeat = async (nowMs: number) => await h.heartbeat(nowMs);
 
   const conflicts = () =>
@@ -72,6 +47,7 @@ describe("merge conflict check on webhook events", () => {
     fixture = await createGitHubFixture();
     h = createPluginHarness(fixture);
     pullRequestReads = 0;
+    restReads = 0;
     reactions = 0;
     pullRequest = pullRequestResponse({
       headSha: "1111111111111111111111111111111111111111",
@@ -97,13 +73,29 @@ describe("merge conflict check on webhook events", () => {
       http.get(
         "https://api.github.com/repos/getsentry/junior/pulls/946",
         async () => {
-          pullRequestReads += 1;
+          restReads += 1;
           const hook = duringPullRequestRead;
           duringPullRequestRead = undefined;
           await hook?.();
           return HttpResponse.json(pullRequest);
         },
       ),
+      // The merge state patch reads the card, or the head facts of an entry.
+      http.post("https://api.github.com/graphql", async ({ request }) => {
+        const { operationName } = (await request.clone().json()) as {
+          operationName?: string;
+        };
+        if (
+          operationName !== "PullRequestCards" &&
+          operationName !== "PullRequestHeadFacts"
+        ) {
+          return undefined;
+        }
+        pullRequestReads += 1;
+        return HttpResponse.json({
+          data: { p0: { pullRequest: cardNode(pullRequest) } },
+        });
+      }),
       http.post(
         "https://api.github.com/repos/getsentry/junior/issues/comments/4001/reactions",
         () => {
@@ -157,14 +149,50 @@ describe("merge conflict check on webhook events", () => {
       headSha: "2222222222222222222222222222222222222222",
       mergeable: false,
       mergeableState: "dirty",
+      updatedAt: "2026-07-02T13:00:00.000Z",
     });
-    await deliver("delivery-2");
+    // The push names the new head before GitHub calculates its merge
+    // state, and its patch reads the conflict.
+    await deliver(
+      "delivery-2",
+      pullRequestRequest("delivery-2", "synchronize", {
+        ...pullRequest,
+        mergeable: null,
+        mergeable_state: "unknown",
+      }),
+    );
     expect(conflicts().map((event) => event.eventKey)).toEqual([
       expect.stringContaining(":1111111111111111111111111111111111111111"),
       expect.stringContaining(":1111111111111111111111111111111111111111"),
       expect.stringContaining(":2222222222222222222222222222222222222222"),
       expect.stringContaining(":2222222222222222222222222222222222222222"),
     ]);
+  });
+
+  it("checks a burst of events on one pull request with one patch, not in the webhooks", async () => {
+    await h.deliver(commentRequest("delivery-1"));
+    await h.deliver(commentRequest("delivery-2"));
+    expect(restReads).toBe(0);
+    expect(pullRequestReads).toBe(0);
+    expect(conflicts()).toEqual([]);
+    const patches = h.startedTasks.filter(
+      (task) => task.name === "patchPullRequest",
+    );
+    expect(patches).toEqual([
+      {
+        delaySeconds: 5,
+        key: expect.stringMatching(/^pulls:getsentry\/junior#946::\d+$/),
+        name: "patchPullRequest",
+        payload: { key: "pulls:getsentry/junior#946" },
+      },
+      expect.objectContaining({ key: patches[0]?.key }),
+    ]);
+
+    // The queue keeps one task per key.
+    h.startedTasks.splice(0, h.startedTasks.length, ...patches.slice(0, 1));
+    await h.runStartedTasks();
+    expect(pullRequestReads).toBe(1);
+    expect(conflicts()).toHaveLength(2);
   });
 
   it("publishes no conflict while GitHub calculates mergeability", async () => {
@@ -218,29 +246,15 @@ describe("merge conflict check on webhook events", () => {
   it("uses the mergeability in a pull request webhook without reading the pull request", async () => {
     await deliver(
       "delivery-1",
-      signedRequest({
-        deliveryId: "delivery-1",
-        eventName: "pull_request",
-        body: {
-          action: "ready_for_review",
-          installation: { id: 456 },
-          repository: { full_name: "getsentry/junior", id: 1 },
-          pull_request: {
-            ...pullRequestResponse({
-              headSha: "3333333333333333333333333333333333333333",
-              mergeable: false,
-              mergeableState: "dirty",
-            }),
-            created_at: "2026-07-01T12:00:00.000Z",
-            draft: false,
-            id: 9460,
-            merged: false,
-            number: 946,
-            updated_at: "2026-07-02T12:00:00.000Z",
-            user: { login: "jane" },
-          },
-        },
-      }),
+      pullRequestRequest(
+        "delivery-1",
+        "ready_for_review",
+        pullRequestResponse({
+          headSha: "3333333333333333333333333333333333333333",
+          mergeable: false,
+          mergeableState: "dirty",
+        }),
+      ),
     );
     expect(pullRequestReads).toBe(0);
     expect(conflicts().map((event) => event.eventKey)).toEqual([

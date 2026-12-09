@@ -89,9 +89,22 @@ type SearchOpenPullRequests = (input: {
 }) => Promise<unknown>;
 
 /** Return whether any open pull request still has an unknown answer. */
-/** Apply the conflict policy to one pull request and publish its events. */
-async function checkConflict(
-  args: CheckArgs,
+/**
+ * Apply the conflict policy to one conflicted pull request and publish its
+ * events, when a Watch or event automation wants them. The heartbeat and the
+ * pull request patch (`pull-request-patches.ts`) both read merge state.
+ */
+export async function checkGitHubConflict(
+  args: Pick<
+    CheckArgs,
+    | "codeChanges"
+    | "db"
+    | "events"
+    | "inboxItems"
+    | "loadHistory"
+    | "log"
+    | "now"
+  >,
   input: {
     conflict: GitHubMergeConflict;
     draft: boolean;
@@ -164,7 +177,7 @@ async function checkRepository(
         url: node.url,
       };
       // oxlint-disable-next-line no-await-in-loop -- The sweep checks one pull request at a time, under GitHub rate limits.
-      await checkConflict(args, {
+      await checkGitHubConflict(args, {
         conflict,
         draft: node.isDraft,
         ref,
