@@ -28,21 +28,6 @@ export function composerFilesFit(files: readonly File[]): boolean {
   );
 }
 
-/** True when pasted text is long enough to go in as a file. */
-export function isLongPaste(text: string): boolean {
-  return text.length >= 2_500 || text.split("\n").length >= 10;
-}
-
-/** Pasted text as a `.txt` file, with a name no attached file has. */
-export function pastedTextFile(text: string, files: readonly File[]): File {
-  const names = new Set(files.map((file) => file.name));
-  let name = "pasted-text.txt";
-  for (let count = 2; names.has(name); count++) {
-    name = `pasted-text-${count}.txt`;
-  }
-  return new File([text], name, { type: "text/plain" });
-}
-
 /** Read stored attachments back into composer files for an edit. */
 export async function readStoredComposerFiles(
   conversationId: string,
