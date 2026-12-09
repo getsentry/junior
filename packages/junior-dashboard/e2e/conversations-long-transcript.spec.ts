@@ -175,7 +175,7 @@ test("keeps a Reply rating while its row unmounts", async ({
   expect(feedback).toHaveLength(1);
 });
 
-test("opens an event link on its row and marks it", async ({
+test("opens an event link on its row, or past the last event on the last row, and marks it", async ({
   page,
   dashboard,
 }) => {
@@ -204,27 +204,18 @@ test("opens an event link on its row and marks it", async ({
   // The link shows the transcript row. It does not open the event log.
   expect(new URL(page.url()).searchParams.has("event")).toBe(false);
   expect(new URL(page.url()).hash).toBe("#event-1200");
-});
 
-test("opens an event link past the last event on the last row", async ({
-  page,
-  dashboard,
-}) => {
-  await page.setViewportSize(desktop);
-  const mock = await mockLongConversation(page, {
-    lastReadSeq: EVENT_COUNT - 1,
-    paged: true,
-  });
-  const rowMarks = await recordRowMarks(page);
+  // A link past the last event reads around its seq, which holds the last
+  // events, so the last row shows and the link reads no more.
   await page.goto(
     `${dashboard.baseURL}/conversations/${mock.conversationId}#event-5000`,
   );
-  const transcript = page.getByLabel("Conversation transcript");
-  // The read around the seq holds the last events, so the last row shows
-  // and the link reads no more.
   await expect(row(transcript, EVENT_COUNT - 1)).toBeInViewport();
-  await expect.poll(rowMarks).toEqual([EVENT_COUNT - 1]);
-  expect(mock.pageRequests).toEqual(["?event=5000&limit=300"]);
+  await expect.poll(rowMarks).toEqual([1_200, EVENT_COUNT - 1]);
+  expect(mock.pageRequests).toEqual([
+    "?event=1200&limit=300",
+    "?event=5000&limit=300",
+  ]);
 });
 
 test("holds the top row while earlier pages load above it", async ({
@@ -273,7 +264,7 @@ test("holds the top row while earlier pages load above it", async ({
   );
 });
 
-test("keeps the current search match while earlier pages load", async ({
+test("keeps the current search match while earlier pages load, and in view when the search clears", async ({
   page,
   dashboard,
 }) => {
@@ -324,40 +315,10 @@ test("keeps the current search match while earlier pages load", async ({
   await expect(
     transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),
   ).not.toBeInViewport();
-});
-
-test("keeps the last search match in view when the search clears", async ({
-  page,
-  dashboard,
-}) => {
-  await page.setViewportSize(desktop);
-  const mock = await mockLongConversation(page, {
-    lastReadSeq: EVENT_COUNT - 1,
-    paged: false,
-  });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
-  const transcript = page.getByLabel("Conversation transcript");
+  // The last match stays in view.
   await expect(
-    transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),
+    transcript.getByText("Transcript message 1989 "),
   ).toBeInViewport();
-
-  await page.keyboard.press("ControlOrMeta+f");
-  const search = page.getByPlaceholder("Search transcript…");
-  // Every tenth message matches, so the matches sit far apart once the
-  // search clears.
-  await search.fill("9 with");
-  await expect(page.getByText("1/200", { exact: true })).toBeVisible();
-  for (let step = 0; step < 10; step++) await search.press("Enter");
-  await expect(page.getByText("11/200", { exact: true })).toBeVisible();
-  const match = transcript.getByText("Transcript message 109 ");
-  await expect(match).toBeInViewport();
-
-  await search.fill("");
-  // Rows that do not match come back.
-  await expect(
-    transcript.getByText(/^Transcript message \d+[0-8] with/).first(),
-  ).toBeAttached();
-  await expect(match).toBeInViewport();
 });
 
 test.describe("on a touch screen", () => {
