@@ -1,0 +1,158 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createGitHubFixture } from "./github-db";
+import {
+  checkSuiteCompleted,
+  mockGitHub,
+  reviewSubmitted,
+  route,
+  seedJuniorPullRequest,
+  stubGitHubAppEnv,
+  type GitHubState,
+  type InboxItemCall,
+} from "./pull-request-action-harness";
+
+// Code moves Junior's own draft, so no Turn starts only to mark it ready.
+describe("Junior draft step", () => {
+  beforeEach(() => {
+    stubGitHubAppEnv();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function draft(github: Partial<GitHubState> = {}): GitHubState {
+    return {
+      draft: true,
+      mergeableStates: ["draft"],
+      merged: false,
+      requiredChecks: ["test"],
+      checks: [{ conclusion: "SUCCESS", name: "test", status: "COMPLETED" }],
+      reviews: [],
+      state: "open",
+      ...github,
+    };
+  }
+
+  async function steps(github: GitHubState, webhook = checkSuiteCompleted()) {
+    const fixture = await createGitHubFixture();
+    const calls: InboxItemCall[] = [];
+    const requests: string[] = [];
+    mockGitHub(github, requests);
+    try {
+      await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
+      await route(fixture, calls).handler(webhook);
+      return requests.filter(
+        (request) => request === "mark ready" || request.startsWith("request"),
+      );
+    } finally {
+      await fixture.close();
+    }
+  }
+
+  it("marks a draft ready once its required checks pass", async () => {
+    const github = draft({ checks: [] });
+    const fixture = await createGitHubFixture();
+    const calls: InboxItemCall[] = [];
+    const requests: string[] = [];
+    mockGitHub(github, requests);
+    try {
+      await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
+      const webhook = route(fixture, calls);
+      await webhook.handler(checkSuiteCompleted());
+      expect(requests).not.toContain("mark ready");
+
+      github.checks = [
+        { conclusion: "SUCCESS", name: "test", status: "COMPLETED" },
+      ];
+      await webhook.handler(checkSuiteCompleted());
+      expect(
+        requests.filter(
+          (request) =>
+            request === "mark ready" || request.startsWith("request"),
+        ),
+        // Once it is ready, nobody else is asked, so Junior asks the
+        // requester, as for any ready pull request.
+      ).toEqual(["mark ready", "request Requester"]);
+      expect(github.draft).toBe(false);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it.each<{ github: Partial<GitHubState>; name: string; steps: string[] }>([
+    {
+      github: {
+        codeOwners: "* @getsentry/owners",
+        files: ["src/index.ts"],
+      },
+      name: "marking it ready would ask code owners",
+      steps: ["request Requester"],
+    },
+    {
+      // The last matching rule wins, and a rule with no owners clears them.
+      github: {
+        codeOwners: ["* @getsentry/owners", "/docs/generated/"].join("\n"),
+        files: ["docs/generated/api.txt"],
+      },
+      name: "the last matching CODEOWNERS rule has no owners",
+      steps: ["mark ready", "request Requester"],
+    },
+    {
+      github: { agentsMd: "Open pull requests as drafts." },
+      name: "AGENTS.md mentions drafts",
+      steps: ["request Requester"],
+    },
+    {
+      // No files must not read as no code owners.
+      github: { codeOwners: "* @getsentry/owners", files: null },
+      name: "GitHub does not list the changed files",
+      steps: [],
+    },
+    {
+      github: { requestedReviewers: ["Requester"] },
+      name: "it already asks the requester",
+      steps: [],
+    },
+    {
+      github: { reviewDecision: "CHANGES_REQUESTED" },
+      name: "a reviewer requests changes",
+      steps: [],
+    },
+    {
+      github: {
+        checks: [{ conclusion: "FAILURE", name: "test", status: "COMPLETED" }],
+      },
+      name: "a required check failed",
+      steps: [],
+    },
+  ])("when $name, does $steps", async ({ github, steps: expected }) => {
+    expect(await steps(draft(github))).toEqual(expected);
+  });
+
+  it.each<{ github: Partial<GitHubState>; name: string; steps: string[] }>([
+    {
+      github: { codeOwners: "* @getsentry/owners", files: ["src/index.ts"] },
+      name: "marks a held draft ready",
+      steps: ["mark ready"],
+    },
+    {
+      github: { agentsMd: "A person marks drafts ready." },
+      name: "keeps a draft that AGENTS.md leaves to a person",
+      steps: [],
+    },
+  ])(
+    "when the requester approves, $name",
+    async ({ github, steps: expected }) => {
+      expect(
+        await steps(
+          draft({
+            ...github,
+            reviews: [{ state: "APPROVED", user: { login: "Requester" } }],
+          }),
+          reviewSubmitted("approved", { login: "Requester" }),
+        ),
+      ).toEqual(expected);
+    },
+  );
+});

@@ -270,6 +270,14 @@ export interface GitHubState {
   state: "closed" | "open";
   /** The pull request title. */
   title?: string;
+  /** The root AGENTS.md of the base branch. */
+  agentsMd?: string;
+  /** The `.github/CODEOWNERS` file of the base branch. */
+  codeOwners?: string;
+  /** The files that the pull request changes. GitHub lists none when null. */
+  files?: string[] | null;
+  /** GitHub's review decision, which a repository with no rule lacks. */
+  reviewDecision?: string;
 }
 
 // Each pull request read takes the next merge state, after any hold.
@@ -599,6 +607,7 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
                   nodes: lastRemovalOrForcePush(github),
                 },
                 mergeStateStatus: (mergeableState ?? "unknown").toUpperCase(),
+                reviewDecision: github.reviewDecision ?? null,
                 reviewRequests: {
                   nodes: [
                     ...(github.requestedReviewers ?? []).map((login) => ({
@@ -645,6 +654,33 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
               },
             },
           },
+        });
+      }
+      if (operationName === "PullRequestDraftReadiness") {
+        const files = github.files === undefined ? [] : github.files;
+        return HttpResponse.json({
+          data: {
+            repository: {
+              github: github.codeOwners ? { text: github.codeOwners } : null,
+              root: null,
+              docs: null,
+              agents: github.agentsMd ? { text: github.agentsMd } : null,
+              pullRequest: {
+                id: "PR_946",
+                files: files && {
+                  nodes: files.map((path) => ({ path })),
+                  pageInfo: { endCursor: null, hasNextPage: false },
+                },
+              },
+            },
+          },
+        });
+      }
+      if (operationName === "MarkPullRequestReadyForReview") {
+        requests.push("mark ready");
+        github.draft = false;
+        return HttpResponse.json({
+          data: { result: { pullRequest: { isDraft: false } } },
         });
       }
       if (operationName === "PullRequestReviewsBefore") {

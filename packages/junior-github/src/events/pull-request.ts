@@ -128,40 +128,6 @@ export function gitHubPullRequestSubscription(
 }
 
 /**
- * Junior finishes its own drafts, so the Watch of a draft gets its passing
- * checks: `checks.completed`, once per head commit, not `checks.passed`, which
- * misses required checks after a failure. `draft_next_step` picks the step
- * from checks, reviews, and code owners. The list holds only what needs the
- * agent to read text. The pull request body never holds a draft: a decision
- * that it lists asks nobody. A held draft asks only the requester on GitHub,
- * and the Inbox item follows from that request, so the thread gets no message.
- */
-const DRAFT_CHECKS_COMPLETED_GUIDANCE = [
-  "If the pull request is still a draft, call github_getPullRequest and follow its `draft_next_step`:",
-  "- `mark_ready`: mark it ready with github_updatePullRequest and draft false. Do the `request_review` step instead when the person who asked for it asked to keep it a draft, or when `agents_md` asks for draft pull requests or says that a person marks them ready.",
-  "- `request_review`: keep it a draft, and call github_updatePullRequest with request_review true, so GitHub asks only the person who asked for it to review it. When that person said to mark it ready, mark it ready instead.",
-  "- `fix_checks`: fix the failing required checks like a failed check.",
-  "- `wait`: do nothing. A later event wakes you.",
-  "If you asked the person who asked for it a question about this pull request and they have not answered, do nothing until they answer. The pull request body asks nobody, so a decision listed there does not hold the draft. Post nothing in the thread.",
-].join("\n");
-
-/**
- * The requester's approval is the review that a held draft waits for. Marking
- * it ready then asks the code owners after the requester has looked, so the
- * approval overrides `draft_next_step`. A draft that the requester asked to
- * keep, or that AGENTS.md leaves for a person to mark ready, stays a draft,
- * and its Inbox item asks the requester to mark it ready
- * (`webhooks/pull-request-action.ts`). Whether Junior held the draft, or the
- * requester asked to keep it, is in the Conversation, so the agent decides.
- */
-const DRAFT_APPROVED_GUIDANCE = [
-  "If the pull request is still a draft and `sender_login` in Verified details is `opener_username`, the person who asked for it approved it. Call github_getPullRequest, and ignore its `draft_next_step`, which does not count this approval:",
-  "- When this person asked to keep it a draft, or `agents_md` says that a person marks drafts ready, keep it a draft. This person marks it ready.",
-  "- Otherwise mark it ready with github_updatePullRequest and draft false, so GitHub asks its code owners now that this person has looked.",
-  "Post nothing in the thread.",
-].join("\n");
-
-/**
  * State changes that need no action but that a later Turn must know, so that
  * it does not call an approved pull request unreviewed, or a closed one
  * open. An app config that lists one of them keeps it as a normal Event that
@@ -181,9 +147,10 @@ const MERGED_GUIDANCE =
   "This pull request can be one step of a larger request in this Conversation. If that request has work left, such as a follow-up that you said you would do, continue it now without asking, and reply with the result.";
 
 /**
- * Build the Watch created after Junior creates a pull request. Only a draft
- * Watch gets passing checks, so a ready pull request is not woken by each
- * passing check suite.
+ * Build the Watch created after Junior creates a pull request. Code marks
+ * Junior's draft ready or asks its requester to review it
+ * (`webhooks/pull-request-draft.ts`), so passing checks and the requester's
+ * approval start no Turn.
  */
 export function gitHubPullRequestCreateWatch(
   config: GitHubPullRequestSubscriptionConfig,
@@ -195,14 +162,10 @@ export function gitHubPullRequestCreateWatch(
   quietEvents?: GitHubPullRequestEvent[];
 } {
   const quietEvents = [
-    // The requester's approval of a draft can mark it ready, so it starts a
-    // Turn.
-    ...QUIET_PULL_REQUEST_EVENTS.filter(
-      (eventType) =>
-        !pullRequest.draft || eventType !== "pull_request.review.approved",
-    ),
-    // A draft can leave draft state without Junior, such as when a person
-    // marks it ready. A ready pull request has no such change to learn.
+    ...QUIET_PULL_REQUEST_EVENTS,
+    // A draft leaves draft state without a Turn, such as when code or a
+    // person marks it ready. A ready pull request has no such change to
+    // learn.
     ...(pullRequest.draft ? ["pull_request.ready_for_review" as const] : []),
   ].filter((eventType) => !config.events.includes(eventType));
   return {
@@ -214,25 +177,11 @@ export function gitHubPullRequestCreateWatch(
         "pull_request.merge_conflict" as const,
         // The rest of the request may wait on the merge (MERGED_GUIDANCE).
         "pull_request.merged" as const,
-        ...(pullRequest.draft
-          ? [
-              "pull_request.checks.completed" as const,
-              "pull_request.review.approved" as const,
-            ]
-          : []),
         ...quietEvents,
       ]),
     ],
     ...(quietEvents.length > 0 ? { quietEvents } : undefined),
-    guidance: {
-      "pull_request.merged": MERGED_GUIDANCE,
-      ...(pullRequest.draft
-        ? {
-            "pull_request.checks.completed": DRAFT_CHECKS_COMPLETED_GUIDANCE,
-            "pull_request.review.approved": DRAFT_APPROVED_GUIDANCE,
-          }
-        : undefined),
-    },
+    guidance: { "pull_request.merged": MERGED_GUIDANCE },
     intent: config.intent,
   };
 }

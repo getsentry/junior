@@ -14,11 +14,10 @@
  * and gitignore also matches the files below. That error finds too many
  * owners, never too few, so Junior does not ping owners it did not expect.
  */
-import type { PluginEgress } from "@sentry/junior-plugin-api";
 import ignore from "ignore";
 import * as z from "zod";
 import { PULL_REQUEST_DRAFT_READINESS } from "./graphql-documents.js";
-import { githubApi } from "./tool-support/github-api.js";
+import type { GitHubRead } from "./pull-request-review-again.js";
 
 interface CodeOwnersRule {
   matches(path: string): boolean;
@@ -68,6 +67,7 @@ const responseSchema = z.object({
       docs: blobSchema,
       agents: blobSchema,
       pullRequest: z.object({
+        id: z.string(),
         files: z
           .object({
             nodes: z.array(z.object({ path: z.string() })),
@@ -82,41 +82,15 @@ const responseSchema = z.object({
   }),
 });
 
-/** The next steps of an open draft that code can pick. */
-export const DRAFT_NEXT_STEPS = [
-  "mark_ready",
-  "request_review",
-  "fix_checks",
-  "wait",
-] as const;
-
-/**
- * Pick the next step of an open draft. A change request waits: the feedback
- * flow asks its reviewer again. Code owners hold the draft, because marking
- * it ready asks them. Incomplete checks wait: an unlisted one can fail. The
- * agent still reads what the requester said and what AGENTS.md asks.
- */
-export function draftNextStep(input: {
-  codeOwners: readonly string[];
-  incomplete: boolean;
-  required: "passing" | "failing" | "pending" | "not_reported";
-  reviewDecision: string | null;
-}): (typeof DRAFT_NEXT_STEPS)[number] {
-  if (input.required === "failing") return "fix_checks";
-  if (input.required !== "passing" || input.incomplete) return "wait";
-  if (input.reviewDecision === "CHANGES_REQUESTED") return "wait";
-  return input.codeOwners.length > 0 ? "request_review" : "mark_ready";
-}
-
 /**
  * Read the code owners of the files that one draft changes and the root
- * AGENTS.md, both from its base branch.
+ * AGENTS.md, both from its base branch, and the draft's node id.
  */
 export async function readDraftReadiness(
-  egress: PluginEgress,
+  read: GitHubRead,
   repo: { name: string; owner: string },
   pullRequest: { base: string; number: number },
-): Promise<{ agentsMd?: string; codeOwners: string[] }> {
+): Promise<{ agentsMd?: string; codeOwners: string[]; id: string }> {
   const expressions = Object.fromEntries(
     Object.entries({ ...CODE_OWNERS_PATHS, agentsExpression: "AGENTS.md" }).map(
       ([key, path]) => [key, `${pullRequest.base}:${path}`],
@@ -125,12 +99,12 @@ export async function readDraftReadiness(
   const paths: string[] = [];
   let codeOwners: string | undefined;
   let agentsMd: string | undefined;
+  let id = "";
   let after: string | null = null;
   do {
     // oxlint-disable-next-line no-await-in-loop -- Each page needs the cursor from the page before.
-    const response = await githubApi(egress, {
+    const response = await read({
       operation: "github.pull.draft_readiness.get",
-      method: "POST",
       path: "/graphql",
       body: {
         ...PULL_REQUEST_DRAFT_READINESS,
@@ -143,12 +117,8 @@ export async function readDraftReadiness(
         },
       },
     });
-    if (!response.ok) {
-      throw new Error(
-        `GitHub pull request code owners lookup failed with HTTP ${response.status}`,
-      );
-    }
-    const repository = responseSchema.parse(response.body).data.repository;
+    const repository = responseSchema.parse(response).data.repository;
+    id = repository.pullRequest.id;
     codeOwners ??=
       repository.github?.text ??
       repository.root?.text ??
@@ -174,5 +144,6 @@ export async function readDraftReadiness(
     codeOwners: codeOwners
       ? codeOwnersOf(parseCodeOwners(codeOwners), paths)
       : [],
+    id,
   };
 }
