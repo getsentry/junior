@@ -18,13 +18,23 @@ function scrollGapPx(): number {
 }
 
 /**
- * How far below the viewport top a followed heading lands: under the sticky
- * chrome, plus a gap. The chrome's height changes with the header, page
- * links, and banner, so measure it.
+ * How much of the page top the sticky chrome covers. Its height changes with
+ * the header and page links, and a banner floats below it, so measure both.
  */
+function chromeCoverHeight(): number {
+  const chrome = document
+    .querySelector("[data-dashboard-chrome]")
+    ?.getBoundingClientRect();
+  if (!chrome) return 0;
+  const banner = document
+    .querySelector("[data-dashboard-chrome-banner]")
+    ?.getBoundingClientRect();
+  return Math.max(chrome.height, (banner?.bottom ?? 0) - chrome.top);
+}
+
+/** How far below the viewport top a followed heading lands. */
 function anchorScrollMargin(): number {
-  const chrome = document.querySelector("[data-dashboard-chrome]");
-  return (chrome?.getBoundingClientRect().height ?? 0) + scrollGapPx();
+  return chromeCoverHeight() + scrollGapPx();
 }
 
 /**
@@ -140,11 +150,7 @@ export function AnchorHeading(props: {
     // Where the heading sat after the last scroll, and the page height then.
     let settled = { height: 0, top: 0 };
     const scroll = () => {
-      // The sticky chrome covers the top of the page. Its height changes with
-      // the header, page links, and banner, so measure it.
-      const chrome = document.querySelector("[data-dashboard-chrome]");
-      const chromeHeight = chrome?.getBoundingClientRect().height ?? 0;
-      heading.style.scrollMarginTop = `calc(${chromeHeight}px + ${SCROLL_GAP})`;
+      heading.style.scrollMarginTop = `calc(${chromeCoverHeight()}px + ${SCROLL_GAP})`;
       heading.scrollIntoView();
       settled = {
         height: document.body.offsetHeight,

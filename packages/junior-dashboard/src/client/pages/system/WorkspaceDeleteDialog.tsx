@@ -21,6 +21,7 @@ import {
   workspaceQueryKey,
   workspacesQueryKey,
 } from "./workspaceQueries";
+import { StableLabel } from "../../components/ui/stable-label";
 
 /** Confirm Workspace deletion by name and keep a failed request open for retry. */
 export function WorkspaceDeleteDialog(props: {
@@ -95,7 +96,9 @@ export function WorkspaceDeleteDialog(props: {
             onClick={() => deletion.mutate()}
             variant="destructive"
           >
-            {deletion.isPending ? "Deleting…" : "Delete Workspace"}
+            <StableLabel labels={["Deleting…", "Delete Workspace"]}>
+              {deletion.isPending ? "Deleting…" : "Delete Workspace"}
+            </StableLabel>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

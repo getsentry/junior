@@ -208,7 +208,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CAS }}
-          key: ios-cas-device-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'CHANGELOG.md') }}
+          key: ios-cas-device-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'CHANGELOG.md') }}
           lookup-only: true
       - name: Restore the compilation cache
         if: steps.built.outputs.cache-hit != 'true' && github.event_name == 'pull_request'
@@ -313,7 +313,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CAS }}
-          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
+          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
           restore-keys: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-
       # Build, then boot. On these runners, work that runs while a new
       # simulator boots takes several times longer.
@@ -327,7 +327,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CAS }}
-          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
+          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
       - name: Boot a simulator
         run: |
           udid="$(apps/ios/scripts/sim.sh boot)"
@@ -402,7 +402,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CAS }}
-          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
+          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
           restore-keys: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-
       # Build, then boot. On these runners, work that runs while a new
       # simulator boots takes several times longer.

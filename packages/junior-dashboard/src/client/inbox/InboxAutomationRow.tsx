@@ -7,6 +7,7 @@ import { useAutomationData, useAutomationExecutionsData } from "../api";
 import { FormNotice } from "../components/FormNotice";
 import { useConversationDensity } from "../conversations/conversationDensity";
 import { Button } from "../components/ui/button";
+import { StableLabel } from "../components/ui/stable-label";
 import { conversationPath } from "../conversations/conversationRoutes";
 import { automationPath } from "../format";
 import { DashboardApiError } from "../http";
@@ -224,7 +225,9 @@ function AutomationAttentionDetails(props: {
             onClick={() => resume.mutate()}
             variant="outline"
           >
-            {resume.isPending ? "Resuming…" : "Resume"}
+            <StableLabel labels={["Resuming…", "Resume"]}>
+              {resume.isPending ? "Resuming…" : "Resume"}
+            </StableLabel>
           </Button>
         ) : null}
         {automation.lastConversationId ? (
