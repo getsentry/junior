@@ -174,6 +174,31 @@ describe("conversation files", () => {
     expect([...storage.objects.values()].map(String)).toEqual(["ok"]);
   });
 
+  it("moves a resumed Sandbox's artifacts directory to files", async () => {
+    const storage = createMemoryAttachmentStorage();
+    const first = await newSandbox();
+    const firstRun = newRun(storage);
+    await firstRun.restore(first.workspace);
+    await first.write("files/report.md", "# Report\n");
+    await firstRun.afterToolCall("bash", first.workspace);
+
+    // A Sandbox from before the rename keeps its files in artifacts/.
+    const resumed = await newSandbox();
+    await resumed.write("artifacts/report.md", "# Report\n");
+    await resumed.write("artifacts/draft.md", "draft");
+    await newRun(storage).restore(resumed.workspace);
+
+    expect(
+      (await fs.lstat(path.join(resumed.root, "artifacts"))).isSymbolicLink(),
+    ).toBe(true);
+    expect(
+      await fs.readFile(path.join(resumed.root, "files/draft.md"), "utf8"),
+    ).toBe("draft");
+    expect(
+      await fs.readFile(path.join(resumed.root, "artifacts/report.md"), "utf8"),
+    ).toBe("# Report\n");
+  });
+
   it("keeps the Sandbox usable and the saved files when a restore fails", async () => {
     const storage = createMemoryAttachmentStorage();
     const first = await newSandbox();

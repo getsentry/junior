@@ -111,13 +111,19 @@ async function runChecked(
 
 // Saved files lived in `artifacts/` before. History can still name those
 // paths, so a Sandbox with saved files gets a link to the new directory.
+// A resumed Sandbox from before the rename moves its directory over first.
 const LEGACY_FILES_DIR = "artifacts";
+const LINK_LEGACY_SCRIPT = [
+  "set -e",
+  `if [ -d ${LEGACY_FILES_DIR} ] && [ ! -L ${LEGACY_FILES_DIR} ] && [ ! -e ${FILES_DIR} ] && [ ! -L ${FILES_DIR} ]; then mv ${LEGACY_FILES_DIR} ${FILES_DIR}; fi`,
+  `[ -e ${LEGACY_FILES_DIR} ] || [ -L ${LEGACY_FILES_DIR} ] || ln -s ${FILES_DIR} ${LEGACY_FILES_DIR}`,
+].join("\n");
 
-/** Link the old directory name to the files directory, unless it exists. */
+/** Point the old directory name at the files directory. */
 async function linkLegacyFilesDir(workspace: SandboxWorkspace): Promise<void> {
   await runChecked(workspace, "link legacy files directory", "sh", [
     "-c",
-    `[ -e ${LEGACY_FILES_DIR} ] || [ -L ${LEGACY_FILES_DIR} ] || ln -s ${FILES_DIR} ${LEGACY_FILES_DIR}`,
+    LINK_LEGACY_SCRIPT,
   ]);
 }
 
