@@ -9,8 +9,10 @@ import {
   enqueueEventNotification,
 } from "@/chat/events/notification";
 import { receivesQuietEvents } from "@/chat/events/quiet-events";
+import { quietEventStartsTurn } from "@/chat/plugins/quiet-event-turn";
 import { resolveEventMentions } from "@/chat/events/people";
 import {
+  completeResourceWatches,
   deliverWatch,
   findMatchingWatches,
   isQuietEvent,
@@ -55,7 +57,10 @@ export async function ingestEvent(
     identifier: event.identifier,
     state: options.state,
   });
-  if (subscriptions.length === 0) return { enqueued: 0 };
+  if (subscriptions.length === 0) {
+    await endResourceWatches(app, event, nowMs, options.state);
+    return { enqueued: 0 };
+  }
   // Only matched Watches pay for the lookups.
   const author = await resolveEventAuthor(app, event);
   if (author.status === "untrusted") {
@@ -93,7 +98,7 @@ export async function ingestEvent(
   // delivery already gave the Turn this Event. A Watch that the
   // automated-turn limit pauses, or that fails, adds nothing.
   const turnConversations = new Set<string>();
-  const quietIn = await quietConversations(app, subscriptions, event.eventType);
+  const quietIn = await quietConversations(app, subscriptions, event);
   const isQuiet = (subscription: Watch) =>
     quietIn.has(subscription.conversationId) &&
     isQuietEvent(subscription, event.eventType);
@@ -152,27 +157,58 @@ export async function ingestEvent(
   if (errors.length > 0) {
     throw new AggregateError(errors, "Failed to deliver one or more watches");
   }
+  // After every delivery, so a retry still finds the Watches that failed.
+  await endResourceWatches(app, event, nowMs, options.state);
   return { enqueued };
 }
 
-/** Return the Conversations whose Watches may get this Event quietly. */
+/**
+ * Return the Conversations whose Watches may get this Event quietly: roots
+ * where no plugin needs a Turn for it.
+ */
 async function quietConversations(
-  app: Pick<AppContext, "sql">,
+  app: Parameters<typeof quietEventStartsTurn>[0],
   subscriptions: readonly Watch[],
-  eventType: string,
+  event: { eventType: string; terminal?: boolean | undefined },
 ): Promise<Set<string>> {
   const conversationIds = [
     ...new Set(
       subscriptions
-        .filter((subscription) => isQuietEvent(subscription, eventType))
+        .filter((subscription) => isQuietEvent(subscription, event.eventType))
         .map((subscription) => subscription.conversationId),
     ),
   ];
   const quiet = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Conversation with a Quiet Event, usually one.
-    conversationIds.map((conversationId) =>
-      receivesQuietEvents(app, conversationId),
+    conversationIds.map(
+      async (conversationId) =>
+        (await receivesQuietEvents(app, conversationId)) &&
+        !(await quietEventStartsTurn(app, {
+          conversationId,
+          eventType: event.eventType,
+          terminal: event.terminal === true,
+        })),
     ),
   );
   return new Set(conversationIds.filter((_, index) => quiet[index]));
+}
+
+/**
+ * A terminal Event ends its resource, so it ends every Watch on it, also
+ * the Watches that do not get this Event, such as a draft-only Watch on a
+ * merged pull request.
+ */
+async function endResourceWatches(
+  app: Parameters<typeof completeResourceWatches>[0],
+  event: { identifier: string; namespace: string; terminal?: boolean },
+  nowMs: number,
+  state: StateAdapter | undefined,
+): Promise<void> {
+  if (!event.terminal) return;
+  await completeResourceWatches(app, {
+    identifier: event.identifier,
+    namespace: event.namespace,
+    nowMs,
+    state,
+  });
 }

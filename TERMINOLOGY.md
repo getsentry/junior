@@ -144,6 +144,8 @@ Canonical words for Junior code and docs. One concept, one word.
 - **Quiet Event**: a Watch Event that the code that made the Watch marked
   quiet. Core saves it as a Conversation note and starts no Turn. On a child
   agent's Watch, it starts a Turn like other Events, so the parent hears.
+  It also starts a Turn when a plugin's `quietEventStartsTurn` hook asks,
+  such as for an Event that ends its resource while To-dos are open.
 - **Event author**: the account that wrote the content of an Event, such as
   a commenter. A plugin reports it as `EventAuthor` (facts only). An Event
   with no author is a system Event. The author never becomes the Turn Actor.

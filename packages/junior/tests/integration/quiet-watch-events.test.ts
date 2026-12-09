@@ -14,6 +14,7 @@ import { ingestEvent } from "@/chat/events/ingest";
 import { createWatch, listWatches } from "@/chat/events/store";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { createPluginWatches } from "@/chat/plugins/watches";
+import { changeTodos } from "@/chat/todos/store";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { createListWatchesTool } from "@/chat/tools/list-watches";
@@ -56,6 +57,7 @@ async function watchPullRequest(
   input: {
     events: string[];
     intent: string;
+    match?: Record<string, boolean>;
     quietEvents?: string[];
   },
 ) {
@@ -214,6 +216,21 @@ async function nextTurnContext(
   );
 }
 
+/** Save the test Conversation, as its first Slack message does. */
+async function recordConversation(app: AppContext): Promise<void> {
+  await app.stores.conversations.recordActivity({
+    conversationId: CONVERSATION_ID,
+    destination: {
+      channelId: "C123",
+      platform: "slack",
+      teamId: "T123",
+      threadTs: "1712345.0001",
+    },
+    nowMs: Date.now(),
+    source: "slack",
+  });
+}
+
 function conversationWakes() {
   return queue
     .sentRecords()
@@ -293,6 +310,71 @@ describe("Quiet Events from GitHub", () => {
     await expect(
       nextTurnContext(appContext, "turn-after-that"),
     ).resolves.not.toContain("was merged");
+  });
+
+  it("starts a Turn for a merge when the agent has open To-dos", async () => {
+    await watchJuniorPullRequest(appContext);
+    await recordConversation(appContext);
+    // The agent queued the follow-up for after the merge.
+    await changeTodos(appContext, appContext.sql, {
+      conversationId: CONVERSATION_ID,
+      nowMs: Date.now(),
+      change: {
+        add: [
+          {
+            title: "Open the follow-up PR after #691 merges",
+            status: "open",
+            assignee: { conversationId: CONVERSATION_ID },
+          },
+        ],
+        update: [],
+        remove: [],
+      },
+    });
+
+    // An approval does not end the pull request, so it stays quiet.
+    await approve();
+    expect(conversationWakes()).toEqual([]);
+    await merge();
+
+    expect(conversationWakes()).toEqual([
+      expect.objectContaining({
+        idempotencyKey: expect.stringContaining(
+          "github:getsentry/junior#691:pull_request.merged",
+        ),
+      }),
+    ]);
+    await expect(
+      nextTurnContext(appContext, "turn-for-merge"),
+    ).resolves.not.toContain(`${LABEL}, pull_request.merged:`);
+  });
+
+  it("ends every Watch on the pull request when it merges", async () => {
+    await watchJuniorPullRequest(appContext);
+    // Draft-only events never match a merge, so before, this Watch stayed
+    // until it expired.
+    await watchPullRequest(appContext, {
+      events: ["pull_request.checks.completed"],
+      intent: "Mark the draft ready when its checks pass.",
+      match: { isDraft: true },
+    });
+    const otherPullRequest = await createWatch(appContext, {
+      conversationId: CONVERSATION_ID,
+      events: ["pull_request.checks.failed"],
+      expiresAtMs: Date.now() + 60_000,
+      identifier: "getsentry/junior#692",
+      intent: "Fix failed checks.",
+      label: "GitHub PR getsentry/junior#692",
+      namespace: "github",
+      resourceType: "pull_request",
+    });
+
+    await merge();
+
+    expect(conversationWakes()).toEqual([]);
+    await expect(
+      listWatches(appContext, { conversationId: CONVERSATION_ID }),
+    ).resolves.toEqual([expect.objectContaining({ id: otherPullRequest.id })]);
   });
 
   it("adds no note when another Watch starts a Turn for the same Event", async () => {
@@ -419,17 +501,7 @@ describe("Quiet Events from GitHub", () => {
     });
     // A stopped Conversation holds the Event of the Watch that would start a
     // Turn.
-    await appContext.stores.conversations.recordActivity({
-      conversationId: CONVERSATION_ID,
-      destination: {
-        channelId: "C123",
-        platform: "slack",
-        teamId: "T123",
-        threadTs: "1712345.0001",
-      },
-      nowMs: Date.now(),
-      source: "slack",
-    });
+    await recordConversation(appContext);
     await stopConversationTree(appContext, [CONVERSATION_ID], {
       stoppedAtMs: Date.now(),
     });

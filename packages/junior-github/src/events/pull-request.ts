@@ -155,10 +155,12 @@ const DRAFT_APPROVED_GUIDANCE =
  * State changes that need no action but that a later Turn must know, so that
  * it does not call an approved pull request unreviewed, or a closed one
  * open. An app config that lists one of them keeps it as a normal Event that
- * starts a Turn.
+ * starts a Turn. Core still starts a Turn for a merge in a child agent, and
+ * where open To-dos may wait on it.
  */
 const QUIET_PULL_REQUEST_EVENTS = [
   "pull_request.review.approved",
+  "pull_request.merged",
   "pull_request.closed_unmerged",
 ] as const satisfies readonly GitHubPullRequestEvent[];
 

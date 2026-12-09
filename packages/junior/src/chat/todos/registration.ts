@@ -11,7 +11,7 @@ import {
   renderTodosReview,
   renderTodosSnapshot,
 } from "./prompt";
-import { deleteTodos, listTodos, todosDb } from "./store";
+import { deleteTodos, hasOpenSelfTodo, listTodos, todosDb } from "./store";
 import { TODOS_REGISTRATION_NAME } from "./types";
 import { createUpdateTodosTool } from "./tools/update";
 
@@ -44,7 +44,8 @@ function promptMessages(text: string | null): PromptMessage[] | undefined {
  * Core registration of durable To-dos: work that outlives a Turn. It
  * reaches the agent only through plugin hooks: its tool, the To-do changes
  * in each Turn context, the snapshot in each compaction summary, the
- * parent's To-dos in a child's team listing, and purge.
+ * parent's To-dos in a child's team listing, purge, and the Turn that a
+ * terminal Quiet Event starts while To-dos are open.
  */
 export function todosRegistration(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
@@ -85,6 +86,14 @@ export function todosRegistration(
         await deleteTodos(todosDb(ctx.db), ctx.conversationIds);
       },
       parentAgentField: () => parentTodosField(app),
+      // An Event that ends its resource, such as a merge, can be what queued
+      // work waits for, so it wakes a Conversation that has such work.
+      async quietEventStartsTurn(ctx) {
+        return (
+          ctx.terminal &&
+          (await hasOpenSelfTodo(todosDb(ctx.db), ctx.conversationId))
+        );
+      },
     },
   };
 }

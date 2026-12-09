@@ -2044,7 +2044,8 @@ Conversation: \`local:test:old-conversation\`
     );
     // Merge conflicts always reach the Watch, so Junior keeps its pull
     // request ready to merge. An approval and a close arrive as Quiet
-    // Events, so later Turns know them. A merge starts a Turn.
+    // Events, so later Turns know them. The app config lists the merge, so
+    // it starts a Turn.
     expect(subscribe).toHaveBeenCalledWith({
       events: [
         "pull_request.checks.failed",
@@ -2105,6 +2106,7 @@ Conversation: \`local:test:old-conversation\`
       expect.objectContaining({
         quietEvents: [
           "pull_request.review.approved",
+          "pull_request.merged",
           "pull_request.closed_unmerged",
           "pull_request.ready_for_review",
         ],
@@ -2170,8 +2172,9 @@ Conversation: \`local:test:old-conversation\`
       },
       { toolCallId: "call-create-pull-request-default-watch" },
     );
-    // An approval and a close, which GitHub already announces, do not wake
-    // the Watch. A merge does, so the rest of the request can go on.
+    // An approval, a merge, and a close, which GitHub already announces, do
+    // not wake a root's Watch. Core still wakes it for a merge when queued
+    // work may wait on it.
     expect(subscribe).toHaveBeenCalledWith(
       expect.objectContaining({
         events: [
@@ -2187,6 +2190,7 @@ Conversation: \`local:test:old-conversation\`
         ],
         quietEvents: [
           "pull_request.review.approved",
+          "pull_request.merged",
           "pull_request.closed_unmerged",
         ],
         guidance: {

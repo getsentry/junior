@@ -3370,7 +3370,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 394,
+        "line": 397,
         "name": "when a watched PR merges after an Automation run, post with reply",
         "path": "switchable"
       }
@@ -6148,28 +6148,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 246,
+        "line": 263,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 298,
+        "line": 380,
         "name": "adds no note when another Watch starts a Turn for the same Event",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 317,
+        "line": 399,
         "name": "adds no note when a retried approval reaches a Watch that already started a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 414,
+        "line": 496,
         "name": "adds the note when the other Watch starts no Turn",
         "path": "main-only"
       },
@@ -8825,21 +8825,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 246,
+        "line": 263,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 298,
+        "line": 380,
         "name": "adds no note when another Watch starts a Turn for the same Event",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 414,
+        "line": 496,
         "name": "adds the note when the other Watch starts no Turn",
         "path": "main-only"
       }
@@ -10407,7 +10407,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 246,
+        "line": 263,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       }
@@ -20073,7 +20073,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 423,
+        "line": 426,
         "name": "when directly mentioned during a watch delivery, answer the mention in its own turn",
         "path": "switchable"
       },
