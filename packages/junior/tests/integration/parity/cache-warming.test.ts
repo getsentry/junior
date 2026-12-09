@@ -12,7 +12,12 @@ import { WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import { KEY_PREFIX } from "@/chat/cache-warming/request";
 import { segmentGapsKey } from "@/chat/cache-warming/warmup";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
-import { AGENT_MODEL, heldReply } from "../../fixtures/ai-gateway";
+import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
+import {
+  AGENT_MODEL,
+  heldReply,
+  messageTexts,
+} from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
@@ -40,12 +45,12 @@ async function cacheState(fixture: Fixture) {
   }>(`${KEY_PREFIX}:conversation:${fixture.conversationId(THREAD_TS)}`);
 }
 
-// 20 earlier waits on `key` that ended 7 minutes in, so a warmup at the
-// first slot is worth it.
-async function seedReturns(fixture: Fixture, key: string) {
+// 20 earlier waits on `key` that ended after `gapMs`. After 7 minutes, a
+// warmup at the first slot is worth it.
+async function seedReturns(fixture: Fixture, key: string, gapMs = 420_000) {
   await fixture.state.connect();
   for (let index = 0; index < 20; index++) {
-    await fixture.state.appendToList(key, 420_000, {
+    await fixture.state.appendToList(key, gapMs, {
       maxLength: 100,
       ttlMs: 3_600_000,
     });
@@ -190,6 +195,70 @@ describe.each(ENGINES)("cache warming on %s", { timeout: 60_000 }, (engine) => {
           messages: request!.messages,
         }),
       ]);
+    });
+  });
+
+  describe("model-prompt:compaction-on-idle", () => {
+    const CONTEXT_WINDOW = 100_000;
+    const SUMMARY = "The person checked the deploy.";
+    const NEXT_ASK = "and the logs";
+
+    /**
+     * A Turn whose cached prefix is above the background mark, so a
+     * background summary of it is ready when its idle period starts. Earlier
+     * idle periods of its segment ended 50 minutes in, so warming until then
+     * costs more than a write of the compacted prefix.
+     */
+    async function idleAboveMark() {
+      vi.stubEnv("AI_MODEL_CONTEXT_WINDOW_TOKENS", String(CONTEXT_WINDOW));
+      const fixture = await createEngineFixture({
+        engine,
+        cachedPrefixTokens:
+          getAgentBackgroundCompactionMarkTokens(AGENT_MODEL, CONTEXT_WINDOW) +
+          1_000,
+      });
+      await seedReturns(fixture, segmentGapsKey("user:1:none"), 3_000_000);
+      fixture.model.reply("Deploy is green.", `<summary>${SUMMARY}</summary>`);
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+      const compactions = async () =>
+        (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
+          (event) => event.type === "compaction",
+        );
+      return { fixture, compactions };
+    }
+
+    it("swaps the ready summary in at a warmup slot instead of warming", async () => {
+      const { fixture, compactions } = await idleAboveMark();
+
+      await fixture.advanceTime(WARMUP_DUE_SECONDS);
+      await fixture.drain();
+
+      expect(await compactions()).toHaveLength(1);
+      expect(fixture.model.warmupPrompts()).toEqual([]);
+      // The next Turn reads the summary. Its request is above the mark too,
+      // so a background summary can follow it.
+      fixture.model.reply("Logs are clean.", `<summary>${SUMMARY}</summary>`);
+      await fixture.mention({
+        text: NEXT_ASK,
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      const next = fixture.model
+        .agentPrompts()
+        .find((prompt) => messageTexts(prompt).at(-1)?.includes(NEXT_ASK));
+      expect(messageTexts(next!).join("\n")).toContain(SUMMARY);
+    });
+
+    it("keeps the History while JUNIOR_IDLE_COMPACTION_ENABLED is false", async () => {
+      vi.stubEnv("JUNIOR_IDLE_COMPACTION_ENABLED", "false");
+      const { fixture, compactions } = await idleAboveMark();
+
+      await fixture.advanceTime(WARMUP_DUE_SECONDS);
+      await fixture.drain();
+
+      expect(await compactions()).toEqual([]);
     });
   });
 });
