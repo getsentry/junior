@@ -17,7 +17,7 @@ import type { AuthenticatedRoute } from "@/dashboard-routes";
 
 /** Dashboard route that sends a signed-in person to an artifact host. */
 export const ARTIFACT_OPEN_PATH = "/api/artifacts/open";
-const REDEEM_PATH = "/_gate/redeem";
+const REDEEM_PATH = "/_sign-in/redeem";
 const COOKIE_NAME = "__Host-junior-artifact";
 const CODE_TTL_MS = 60 * 1000;
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -32,7 +32,7 @@ const sessionSchema = z.strictObject({
   userId: z.string(),
 });
 
-type GateApp = Pick<AppContext, "config" | "state">;
+type SignInApp = Pick<AppContext, "config" | "state">;
 
 /**
  * Return the artifact slug that a request host names, or nothing when the
@@ -55,7 +55,7 @@ function codeKey(code: string): string {
   return `junior:artifacts:v1:code:${hash}`;
 }
 
-function sign(app: GateApp, payload: string): string {
+function sign(app: SignInApp, payload: string): string {
   const secret = app.config.secrets.juniorSecret;
   if (!secret) {
     throw new Error("Cannot sign artifact sessions without JUNIOR_SECRET");
@@ -65,7 +65,7 @@ function sign(app: GateApp, payload: string): string {
     .digest("base64url");
 }
 
-function sessionToken(app: GateApp, host: string, userId: string): string {
+function sessionToken(app: SignInApp, host: string, userId: string): string {
   const payload = Buffer.from(
     JSON.stringify({ exp: Date.now() + SESSION_TTL_MS, host, userId }),
   ).toString("base64url");
@@ -74,7 +74,7 @@ function sessionToken(app: GateApp, host: string, userId: string): string {
 
 /** Return the person whose session cookie the request sends for this host. */
 export function readArtifactSession(
-  app: GateApp,
+  app: SignInApp,
   request: Request,
   host: string,
 ): { userId: string } | undefined {
@@ -127,7 +127,7 @@ function redirect(location: string, headers: Record<string, string> = {}) {
 }
 
 /** Where an artifact host sends a browser that has no valid session. */
-function openUrl(app: GateApp, host: string, next: string): string {
+function openUrl(app: SignInApp, host: string, next: string): string {
   const url = new URL(ARTIFACT_OPEN_PATH, app.config.deployment.baseUrl);
   url.searchParams.set("host", host);
   url.searchParams.set("next", next);
@@ -136,7 +136,7 @@ function openUrl(app: GateApp, host: string, next: string): string {
 
 /** The dashboard route that mints a code and redirects to the artifact host. */
 export function createArtifactOpenRoute(
-  app: GateApp,
+  app: SignInApp,
   domain: string,
 ): AuthenticatedRoute {
   return {
@@ -164,10 +164,10 @@ export function createArtifactOpenRoute(
 
 /**
  * Answer one request to an artifact host. It never reaches the dashboard or
- * the API: only the gate routes and, with a valid session, the artifact.
+ * the API: only the sign-in routes and, with a valid session, the artifact.
  */
 export async function handleArtifactHostRequest(
-  app: GateApp,
+  app: SignInApp,
   request: Request,
 ): Promise<Response> {
   const url = new URL(request.url);

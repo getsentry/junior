@@ -111,7 +111,7 @@ import {
   artifactHostSlug,
   createArtifactOpenRoute,
   handleArtifactHostRequest,
-} from "@/artifacts/gate";
+} from "@/artifacts/sign-in";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
 import type { WaitUntilFn } from "@/handlers/types";

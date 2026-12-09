@@ -136,7 +136,7 @@ export async function uploadArtifactFiles(args: {
     );
   }
   // Two paths with the same bytes share one object. Its content type does
-  // not matter: the gate serves each path with the type from the manifest.
+  // not matter: each path serves with the type from the manifest.
   await mapBounded(bodies, async ([sha256, body]) => {
     await storage.put({
       body: bufferBody(body),

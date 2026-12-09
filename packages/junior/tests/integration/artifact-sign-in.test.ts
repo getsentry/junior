@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ARTIFACT_OPEN_PATH, createArtifactOpenRoute } from "@/artifacts/gate";
+import {
+  ARTIFACT_OPEN_PATH,
+  createArtifactOpenRoute,
+} from "@/artifacts/sign-in";
 import { createTestApp } from "../fixtures/test-app";
 import { createTestBuild } from "../fixtures/test-build";
 import { signedInViewer } from "../fixtures/user";
@@ -9,7 +12,7 @@ const DOMAIN = "artifacts.test";
 const HOST = `demo-x7k2.${DOMAIN}`;
 const navigate = { "sec-fetch-mode": "navigate" };
 
-async function createGateApp() {
+async function createArtifactApp() {
   vi.stubEnv("JUNIOR_BASE_URL", BASE_URL);
   vi.stubEnv("JUNIOR_ARTIFACTS_DOMAIN", DOMAIN);
   return await createTestApp({
@@ -28,7 +31,7 @@ describe("artifact host sign-in", () => {
   });
 
   it("signs a dashboard user in to one artifact host with a single-use code", async () => {
-    const { app, context } = await createGateApp();
+    const { app, context } = await createArtifactApp();
     const open = createArtifactOpenRoute(context, DOMAIN);
     const viewer = await signedInViewer(context, "ada@example.com");
 
@@ -75,7 +78,7 @@ describe("artifact host sign-in", () => {
   });
 
   it("refuses a session from another artifact host and asset requests without one", async () => {
-    const { app, context } = await createGateApp();
+    const { app, context } = await createArtifactApp();
     const open = createArtifactOpenRoute(context, DOMAIN);
     const viewer = await signedInViewer(context, "ada@example.com");
     const other = `other-a1b2.${DOMAIN}`;
