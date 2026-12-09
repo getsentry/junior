@@ -318,9 +318,9 @@ test("quotes selected reply text in the message box", async ({
     name: "Continue this conversation",
   });
 
-  // One word is a double-click or a lookup, not a quote.
+  // One word is enough: people ask what a term means.
   await selectReplyText(page, { word: true });
-  await expect(respond).toBeHidden();
+  await expect(respond).toBeVisible();
 
   await composer.fill("Thanks.");
   const first = await selectReplyText(page);
