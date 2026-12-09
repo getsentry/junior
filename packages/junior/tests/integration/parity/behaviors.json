@@ -6111,7 +6111,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 403,
+        "line": 414,
         "name": "adds the note when the other Watch starts no Turn",
         "path": "main-only"
       },
@@ -8718,7 +8718,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 403,
+        "line": 414,
         "name": "adds the note when the other Watch starts no Turn",
         "path": "main-only"
       }

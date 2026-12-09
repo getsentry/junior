@@ -374,6 +374,17 @@ describe("Quiet Events from GitHub", () => {
     ).resolves.toContain(
       `${QUIET_NOTE_RULE} ${LABEL}, pull_request.review.approved:`,
     );
+
+    // Back in draft, the same Watch matches again. The Event joins the
+    // pending wake, so no second wake is sent.
+    await approve({ deliveryId: "delivery-redraft-approval", draft: true });
+    const work = await getConversationWorkState({
+      state: appContext.state,
+      conversationId: CONVERSATION_ID,
+    });
+    expect(work?.execution.inboundMessageIds).toContain(
+      `event:${draftWatch.id}:github:delivery-redraft-approval:pull_request.review.approved`,
+    );
   });
 
   it("rejects a plugin Watch whose match is not set on its events", async () => {
