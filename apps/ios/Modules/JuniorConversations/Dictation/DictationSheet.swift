@@ -14,8 +14,13 @@ public struct DictationSheet: View {
   @State private var sending = false
   @State private var error: String?
   @State private var idempotencyKey = UUID()
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init() {}
+
+  /// The sheet listens before the field has focus, so no keyboard shows for
+  /// ComposerField to swap for Junior. With focus, the swap shows it.
+  private var showsJunior: Bool { dictation.isActive && !focused }
 
   private var canSend: Bool {
     !sending && !dictation.isActive && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -41,6 +46,9 @@ public struct DictationSheet: View {
       .padding(.vertical, 10)
       .hairline(.bottom, Tokens.borderSubtle)
 
+      // Without Junior, the composer sits at the bottom, so the keyboard
+      // lifts it to just above itself.
+      if !showsJunior { Spacer(minLength: 0) }
       VStack(alignment: .leading, spacing: 6) {
         if let error { InlineError(text: error).padding(.horizontal, 4) }
         ComposerSurface(focused: focused) {
@@ -58,8 +66,9 @@ public struct DictationSheet: View {
         }
       }
       .padding(16)
-      Spacer(minLength: 0)
+      if showsJunior { ListeningJunior(dictation: dictation) }
     }
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showsJunior)
     .background(Tokens.bgElevated)
     .presentationDetents([.medium, .large])
     // A send in flight opens its Conversation, so it must not land after you leave.
