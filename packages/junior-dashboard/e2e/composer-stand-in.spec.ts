@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 
+import { pasteText } from "./paste-text";
 import { expect, test } from "./test";
 
 const CONVERSATION_ID = "slack:CQA123:1770000000.000100";
@@ -47,12 +48,12 @@ test("the stand-in grows with its text", async ({ page, dashboard }) => {
   await expect.poll(scrolls).toBe(false);
 });
 
-test("a file pasted into the stand-in is attached", async ({
+test("a file or long text pasted into the stand-in is attached", async ({
   page,
   dashboard,
 }) => {
   await page.route(EDITOR_CHUNK, () => {});
-  await openStandIn(page, dashboard.baseURL);
+  const composer = await openStandIn(page, dashboard.baseURL);
   await page.evaluate(() => {
     const data = new DataTransfer();
     data.items.add(new File(["hello"], "notes.txt", { type: "text/plain" }));
@@ -67,6 +68,25 @@ test("a file pasted into the stand-in is attached", async ({
   await expect(
     page.getByRole("button", { name: "Remove notes.txt" }),
   ).toBeVisible();
+  // Ten lines are long enough. Backspace right after puts them back as
+  // text.
+  const lines = "pasted line\n".repeat(10);
+  await pasteText(page, lines);
+  await expect(
+    page.getByRole("button", { name: "Remove pasted-text.txt" }),
+  ).toBeVisible();
+  await expect(composer).toHaveValue("");
+  await composer.press("Backspace");
+  await expect(
+    page.getByRole("button", { name: "Remove pasted-text.txt" }),
+  ).toBeHidden();
+  await expect(composer).toHaveValue(lines);
+  // A paste over a selection fits when it replaces it, even in a full
+  // draft.
+  await composer.fill("a".repeat(32_000));
+  await composer.press("ControlOrMeta+A");
+  await pasteText(page, "short");
+  await expect(composer).toHaveValue("short");
 });
 
 test("an editor chunk whose error names no URL is loaded again", async ({

@@ -3,6 +3,7 @@ import {
   ComposerFiles,
   composerFilesFit,
 } from "./ComposerFiles";
+import { selectedTextLength, useComposerPaste } from "./composerPaste";
 import {
   memo,
   useEffect,
@@ -329,6 +330,18 @@ export const ConversationComposer = memo(function ConversationComposer(
     focusField();
   };
 
+  const { closeUnfold, takePaste, unfoldPaste } = useComposerPaste({
+    addFiles,
+    draftLength: () => draftRef.current.text.length,
+    files: () => filesRef.current,
+    locked: sendLocked,
+    maxLength: DRAFT_MAX_LENGTH,
+    removeFile: (removed) => {
+      replaceFiles(filesRef.current.filter((file) => file !== removed));
+      setFileError(undefined);
+    },
+  });
+
   const focusField = () => {
     if (editorRef.current) editorRef.current.focus();
     else standInRef.current?.focus({ preventScroll: true });
@@ -367,12 +380,14 @@ export const ConversationComposer = memo(function ConversationComposer(
   const setMessage = (text: string) => {
     const current = draftRef.current;
     if (current.text === text) return;
+    closeUnfold();
     draftRef.current = { ...current, ...draftChips(text), text };
     updateCanSend(text);
     scheduleDraftStorage();
   };
 
   const replaceMessage = (draft: ConversationDraft, caretAtEnd = false) => {
+    closeUnfold();
     draftRef.current = { ...draft, ...draftChips(draft.text) };
     writeField(draft.text, caretAtEnd);
     updateCanSend(draft.text);
@@ -563,6 +578,21 @@ export const ConversationComposer = memo(function ConversationComposer(
       }}
       onFocus={props.onFocus}
       onKeyDown={(event) => {
+        if (event.key === "Backspace" && !event.nativeEvent.isComposing) {
+          const field = event.currentTarget;
+          const text = unfoldPaste(selectedTextLength(field));
+          if (text === undefined) return;
+          event.preventDefault();
+          field.setRangeText(
+            text,
+            field.selectionStart,
+            field.selectionEnd,
+            "end",
+          );
+          fitToText(field);
+          setMessage(field.value);
+          return;
+        }
         if (
           enterSends &&
           event.key === "Enter" &&
@@ -574,10 +604,16 @@ export const ConversationComposer = memo(function ConversationComposer(
         }
       }}
       onPaste={(event) => {
-        const files = Array.from(event.clipboardData.files);
-        if (props.compact || !files.length) return;
+        if (
+          props.compact ||
+          !takePaste(
+            event.clipboardData,
+            selectedTextLength(event.currentTarget),
+          )
+        ) {
+          return;
+        }
         event.preventDefault();
-        addFiles(files);
       }}
       placeholder={placeholder}
       ref={standInRef}
@@ -693,7 +729,8 @@ export const ConversationComposer = memo(function ConversationComposer(
                   );
                 }
               }}
-              onPasteFiles={props.compact ? undefined : addFiles}
+              onPaste={props.compact ? undefined : takePaste}
+              onUnfoldPaste={unfoldPaste}
               placeholder={placeholder}
               placeholderClassName={textClass}
               readText={() => draftRef.current.text}
