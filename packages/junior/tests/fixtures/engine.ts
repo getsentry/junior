@@ -7,7 +7,7 @@ import * as z from "zod";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { onTestFinished, vi } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
@@ -18,8 +18,6 @@ import { attachmentUploadSchema } from "@/conversations/schema/attachment-upload
 import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
 import { spaceSchema } from "@/spaces/schema/space";
 import type { RuntimeLimits } from "@/chat/config";
-import type { CompactionReplacement } from "@/chat/services/compaction-event";
-import { readConversationMetadata } from "@/conversations/metadata/store";
 import {
   createTimerWatch,
   createWatch,
@@ -28,18 +26,14 @@ import {
 import { resolveAppPaths } from "@/chat/discovery";
 import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
-import {
-  juniorConversationEvents,
-  juniorConversations,
-  juniorTurnInbox,
-} from "@/db/schema";
+import { juniorConversations } from "@/db/schema";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
 import { watchCoreQueueDelays } from "./core-queue-delays";
-import { readUnindexedEventTypes } from "./event-search";
+import { engineStores } from "./engine-stores";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
@@ -963,46 +957,8 @@ export async function createEngineFixture({
       const channelId = channel === "dm" ? TEST_DM_CHANNEL_ID : TEST_CHANNEL_ID;
       return `slack:${channelId}:${slackTs(threadTs)}`;
     },
-    /** A Conversation's core Turn inputs, oldest first. */
-    turnInputs: async (conversationId: string) =>
-      await deployed.context.sql
-        .db()
-        .select({
-          actorIdentityId: juniorTurnInbox.actorIdentityId,
-          groupKey: juniorTurnInbox.groupKey,
-          payload: juniorTurnInbox.payload,
-          turnId: juniorTurnInbox.turnId,
-        })
-        .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.conversationId, conversationId))
-        .orderBy(asc(juniorTurnInbox.createdAt)),
     /** A dashboard API request from the web viewer, who sends web messages. */
     webRequest,
-    /** A Conversation's stored title and summary. */
-    conversationMetadata: async (conversationId: string) =>
-      await readConversationMetadata(deployed.context.sql.db(), conversationId),
-    /** The stored events of a Conversation, oldest first. */
-    events: async (conversationId: string): Promise<ConversationEvent[]> =>
-      await deployed.context.sql
-        .db()
-        .select({
-          type: juniorConversationEvents.type,
-          payload: juniorConversationEvents.payload,
-        })
-        .from(juniorConversationEvents)
-        .where(eq(juniorConversationEvents.conversationId, conversationId))
-        .orderBy(asc(juniorConversationEvents.seq)),
-    /** Types of a Conversation's searchable events that have no lexemes. */
-    unindexedEvents: (conversationId: string) =>
-      readUnindexedEventTypes(deployed.context.sql.db(), conversationId),
-    /** Replaces an idle Conversation's History, as idle compaction does. */
-    replaceHistory: (
-      conversationId: string,
-      replacement: CompactionReplacement,
-    ) =>
-      deployed.context.stores.events.replaceHistory(
-        conversationId,
-        replacement,
-      ),
+    ...engineStores(deployed.context),
   };
 }
