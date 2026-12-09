@@ -106,7 +106,7 @@ Set the core runtime variables in Vercel:
 Junior stores files sent with `sendFiles` as private conversation attachments in
 Vercel Blob. The same store also backs `publishImage`, which writes
 conversation-owned public images and serves them from
-`/public/artifacts/<id>.<ext>`. File delivery and public image publishing fail
+`/public/files/<id>.<ext>`. File delivery and public image publishing fail
 if the project has no Blob store credentials.
 
 1. Open the Vercel project and select **Storage**.

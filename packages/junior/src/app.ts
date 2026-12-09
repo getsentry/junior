@@ -107,6 +107,7 @@ import {
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
+import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
 import type { WaitUntilFn } from "@/handlers/types";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
@@ -765,14 +766,15 @@ async function mountApp({
 
   app.get("/", () => healthGET());
   app.get("/health", () => healthGET());
-  // Published image URLs are already shared, so the path keeps its old name.
-  app.get("/public/artifacts/:filename", (c) =>
-    publicImageGET({
-      db: context.sql,
-      filename: c.req.param("filename"),
-      storage: attachmentStorage,
-    }),
-  );
+  for (const prefix of PUBLIC_IMAGE_PATHS) {
+    app.get(`${prefix}:filename`, (c) =>
+      publicImageGET({
+        db: context.sql,
+        filename: c.req.param("filename"),
+        storage: attachmentStorage,
+      }),
+    );
+  }
 
   // MCP callback must be registered before the generic OAuth callback
   // because Hono matches routes top-down and `:provider` would swallow `mcp/`.

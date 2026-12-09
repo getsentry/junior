@@ -116,16 +116,21 @@ export function githubImageKind(
     return "attachment";
   }
   const baseUrl = process.env["JUNIOR_BASE_URL"]?.trim().replace(/\/+$/, "");
-  if (!baseUrl || !URL.canParse(`${baseUrl}/public/artifacts/`)) {
-    return undefined;
-  }
-  const prefix = new URL(`${baseUrl}/public/artifacts/`);
-  return (url.protocol === "https:" || url.protocol === "http:") &&
-    url.origin === prefix.origin &&
-    url.pathname.length > prefix.pathname.length &&
-    url.pathname.startsWith(prefix.pathname)
-    ? "public_image"
-    : undefined;
+  if (!baseUrl || !URL.canParse(baseUrl)) return undefined;
+  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+  // Junior serves public images at both paths; the second is from before
+  // its rename.
+  const isPublicImage = ["/public/files/", "/public/artifacts/"].some(
+    (path) => {
+      const prefix = new URL(`${baseUrl}${path}`);
+      return (
+        url.origin === prefix.origin &&
+        url.pathname.length > prefix.pathname.length &&
+        url.pathname.startsWith(prefix.pathname)
+      );
+    },
+  );
+  return isPublicImage ? "public_image" : undefined;
 }
 
 function previewImageUrl(value: string): string | undefined {

@@ -39,6 +39,15 @@ function parsePublicImageFilename(filename: string): {
   };
 }
 
+/**
+ * Where public images serve. URLs shared before the rename use the second
+ * path, so it keeps serving.
+ */
+export const PUBLIC_IMAGE_PATHS = [
+  "/public/files/",
+  "/public/artifacts/",
+] as const;
+
 /** Parse a public image URL or filename into a content-addressed filename. */
 export function publicImageFilenameFromRef(ref: string): string | null {
   const trimmed = ref.trim();
@@ -48,10 +57,13 @@ export function publicImageFilenameFromRef(ref: string): string | null {
   }
   try {
     const url = new URL(trimmed);
-    const marker = "/public/artifacts/";
-    const index = url.pathname.lastIndexOf(marker);
-    if (index === -1) return null;
-    const filename = url.pathname.slice(index + marker.length);
+    const marker = PUBLIC_IMAGE_PATHS.find((prefix) =>
+      url.pathname.includes(prefix),
+    );
+    if (!marker) return null;
+    const filename = url.pathname.slice(
+      url.pathname.lastIndexOf(marker) + marker.length,
+    );
     const parsed = parsePublicImageFilename(filename);
     return parsed ? `${parsed.id}.${parsed.ext}` : null;
   } catch {
@@ -195,7 +207,7 @@ export async function publishImage(args: {
     bytes: args.body.byteLength,
     contentType,
     expiresAt: args.expiresAt ?? null,
-    url: `${baseUrl}/public/artifacts/${row.id}.${row.ext}`,
+    url: `${baseUrl}${PUBLIC_IMAGE_PATHS[0]}${row.id}.${row.ext}`,
   };
 }
 

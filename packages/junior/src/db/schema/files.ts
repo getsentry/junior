@@ -16,7 +16,7 @@ type FileVisibility = "conversation" | "internal" | "public";
 export const juniorFiles = pgTable(
   "junior_files",
   {
-    /** Row identity. A public row serves at `/public/artifacts/<id>.<ext>`. */
+    /** Row identity. A public row serves at `/public/files/<id>.<ext>`. */
     id: text("id").primaryKey(),
     conversationId: text("conversation_id").notNull(),
     sha256: text("sha256").notNull(),

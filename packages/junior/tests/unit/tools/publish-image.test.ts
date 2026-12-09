@@ -95,7 +95,7 @@ describe("publishImage tool", () => {
       public: true,
     });
     expect(result?.url).toMatch(
-      /^https:\/\/junior\.example\.com\/public\/artifacts\/[0-9a-f-]{36}\.png$/,
+      /^https:\/\/junior\.example\.com\/public\/files\/[0-9a-f-]{36}\.png$/,
     );
     const filename = result!.url.split("/").at(-1)!;
     expect(imageStorage.objects.has(`artifacts/${filename}`)).toBe(true);

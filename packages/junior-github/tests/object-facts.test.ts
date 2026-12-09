@@ -26,7 +26,8 @@ describe("GitHub card facts", () => {
   it("shows the public and GitHub attachment images as previews", () => {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
     const publicImage =
-      "https://junior.example.com/public/artifacts/0123456789abcdef.png";
+      "https://junior.example.com/public/files/0123456789abcdef.png";
+    // Shared before the rename.
     const after =
       "https://junior.example.com/public/artifacts/fedcba9876543210.png";
     const attachment =

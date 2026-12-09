@@ -49,7 +49,7 @@ describe("public image route", () => {
     });
     const filename = filenameFromUrl(published.url);
     expect(published.url).toMatch(
-      /^https:\/\/junior\.example\.com\/public\/artifacts\/[0-9a-f-]{36}\.png$/,
+      /^https:\/\/junior\.example\.com\/public\/files\/[0-9a-f-]{36}\.png$/,
     );
 
     const response = await publicImageGET({
@@ -77,6 +77,30 @@ describe("public image route", () => {
       storageKey: `artifacts/${filename}`,
       visibility: "public",
     });
+  });
+
+  it("unpublishes by a URL shared before the rename", async () => {
+    const sql = await setup();
+    const published = await publishImage({
+      body: PNG_BYTES,
+      conversationId: OWNER_CONVERSATION_ID,
+      db: sql.sql,
+      publicBaseUrl: "https://junior.example.com",
+      storage: createMemoryAttachmentStorage(),
+    });
+    const filename = filenameFromUrl(published.url);
+    await unpublishImage({
+      conversationId: OWNER_CONVERSATION_ID,
+      db: sql.sql,
+      ref: `https://junior.example.com/public/artifacts/${filename}`,
+    });
+
+    const [row] = await sql.sql
+      .db()
+      .select({ deleteRequestedAt: juniorFiles.deleteRequestedAt })
+      .from(juniorFiles)
+      .where(eq(juniorFiles.conversationId, OWNER_CONVERSATION_ID));
+    expect(row?.deleteRequestedAt).not.toBeNull();
   });
 
   it("returns no-store 404 after unpublish and restores on republish", async () => {
