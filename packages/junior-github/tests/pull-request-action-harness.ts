@@ -8,7 +8,9 @@ import type {
   PluginConversationInboxItems,
   PluginReviewNotice,
   PluginRoute,
+  PluginStartedTaskContext,
   PluginState,
+  PluginTaskStarter,
 } from "@sentry/junior-plugin-api";
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { http, HttpResponse } from "msw";
@@ -849,12 +851,9 @@ export function route(
       };
     },
   };
-  const [webhook] = githubPlugin().hooks!.routes!({
-    agent: { dispatchForIdentity: unused },
+  const deps = {
     annotations,
     codeChanges: fixture.codeIndex.codeChanges,
-    // Core owns the HTTP cache. These reads go to GitHub as they are.
-    httpCache: passThroughHttpCache,
     conversationChanges: conversationChangesThrough({
       inboxItems,
     }),
@@ -883,12 +882,11 @@ export function route(
     },
     inboxItems,
     state,
-    tasks: { start: unused },
     // The requester linked the GitHub account `Requester`, and each
     // reviewer in `linkedReviewers` linked theirs.
     users: {
       ...requesterUsers,
-      findLinkedIdentityIds: async (logins) =>
+      findLinkedIdentityIds: async (logins: readonly string[]) =>
         new Map(
           logins.flatMap((login) => {
             const identityId = linkedReviewers[login.toLowerCase()];
@@ -898,6 +896,31 @@ export function route(
           }),
         ),
     },
+  } satisfies Omit<
+    PluginStartedTaskContext,
+    "lastDelivery" | "name" | "payload" | "tasks"
+  >;
+  // A started task runs at once, as if its delay ended, so a webhook test
+  // sees the sync of a check suite when its webhook returns.
+  const tasks: PluginTaskStarter = {
+    async start(input) {
+      const task = githubPlugin().tasks?.[input.name];
+      if (!task?.payload) throw new Error(`No started task ${input.name}`);
+      await task.run({
+        ...deps,
+        lastDelivery: false,
+        name: input.name,
+        payload: task.payload.parse(input.payload),
+        tasks,
+      });
+    },
+  };
+  const [webhook] = githubPlugin().hooks!.routes!({
+    ...deps,
+    agent: { dispatchForIdentity: unused },
+    // Core owns the HTTP cache. These reads go to GitHub as they are.
+    httpCache: passThroughHttpCache,
+    tasks,
   });
   if (!webhook) throw new Error("The GitHub plugin has no webhook route");
   return webhook;
