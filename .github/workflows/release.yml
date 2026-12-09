@@ -32,7 +32,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     name: Release a new version
     steps:
       - name: Get auth token

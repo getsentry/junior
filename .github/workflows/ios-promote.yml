@@ -30,7 +30,7 @@ jobs:
     name: Promote to External Testers
     # The image has Swift for junior-changelog, which needs only Foundation
     # (apps/ios/TestFlight.md).
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
       run:

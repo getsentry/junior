@@ -18,7 +18,7 @@ concurrency:
 jobs:
   risk:
     name: Score PR risk
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     if: github.event.pull_request.draft == false
 
     steps:

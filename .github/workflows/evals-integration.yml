@@ -17,7 +17,7 @@ concurrency:
 jobs:
   select:
     name: integration / select
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     outputs:
       should_run: ${{ steps.decision.outputs.should_run }}
     steps:
@@ -110,7 +110,7 @@ jobs:
     name: ${{ matrix.engine == 'core' && 'core / ' || '' }}integration / shard ${{ matrix.shard }}/${{ matrix.shards }}
     needs: select
     if: needs.select.outputs.should_run == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.engine == 'core' && 60 || 30 }}
     strategy:
       fail-fast: false

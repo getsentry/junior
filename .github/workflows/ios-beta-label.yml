@@ -17,7 +17,7 @@ jobs:
     name: dispatch / ios beta
     # Only branches in this repo: their authors can already run the beta.
     if: github.event.label.name == 'trigger-ios-beta' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     permissions:
       actions: write
       contents: read
