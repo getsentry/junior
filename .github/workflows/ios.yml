@@ -103,7 +103,7 @@ jobs:
   targets:
     name: target graph
     if: ${{ github.workflow != 'iOS' || (github.event_name != 'workflow_dispatch' && !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -260,7 +260,7 @@ jobs:
   mock-server:
     name: mock server
     if: ${{ !inputs.skip_ui && !inputs.modules_only && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       # The run's ref, not `inputs.commit`: this job saves the pnpm cache for
@@ -285,7 +285,7 @@ jobs:
   changelog-linux:
     name: changelog tool on Linux
     if: ${{ !inputs.modules_only }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
