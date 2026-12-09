@@ -7,18 +7,20 @@ import { createPluginHarness } from "./plugin-harness";
 import {
   SUBJECT,
   PULL_URL,
-  checkSuiteCompleted,
   mockGitHub,
-  pullRequestAction,
   requesterUsers,
-  reviewRequested,
-  reviewSubmitted,
   route,
   seedJuniorPullRequest,
   stubGitHubAppEnv,
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+import {
+  checkSuiteCompleted,
+  pullRequestAction,
+  reviewRequested,
+  reviewSubmitted,
+} from "./pull-request-webhooks";
 
 describe("next action item", () => {
   beforeEach(() => {
@@ -650,7 +652,7 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const webhook = route(fixture, []);
-      await webhook.handler(checkSuiteCompleted());
+      await webhook.handler(reviewSubmitted("commented"));
       await webhook.handler(reviewSubmitted("approved"));
       expect(requests).toEqual(["pull", "pull"]);
       expect(minted).toBe(1);
@@ -688,7 +690,7 @@ describe("next action item", () => {
     );
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
-      await route(fixture, calls, errors).handler(checkSuiteCompleted());
+      await route(fixture, calls, errors).handler(reviewSubmitted("approved"));
       expect(errors).toEqual([
         "GitHub pull request action failed: GitHubGraphqlError",
       ]);
@@ -771,6 +773,73 @@ describe("next action item", () => {
         },
       ]);
     } finally {
+      await fixture.close();
+    }
+  });
+
+  it("syncs a burst of check suites on one pull request once, 5 s after the first", async () => {
+    const fixture = await createGitHubFixture();
+    const requests: string[] = [];
+    const github: GitHubState = {
+      draft: false,
+      mergeableStates: ["clean"],
+      merged: false,
+      reviews: [],
+      state: "open",
+    };
+    mockGitHub(github, requests);
+    vi.useFakeTimers({ now: Date.parse("2026-07-02T12:00:00.000Z") });
+    try {
+      await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
+      const h = createPluginHarness(fixture, requesterUsers);
+      // No Watch wants the suites, so only the next-action sync reads GitHub.
+      h.watches.comments = false;
+      h.watches.conflicts = false;
+
+      await h.deliver(checkSuiteCompleted());
+      vi.setSystemTime(Date.parse("2026-07-02T12:00:04.000Z"));
+      await h.deliver(checkSuiteCompleted("failure"));
+      expect(requests).toEqual([]);
+      const syncs = h.startedTasks.filter(
+        (task) => task.name === GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,
+      );
+      expect(syncs).toEqual([
+        {
+          delaySeconds: 5,
+          key: expect.stringMatching(
+            /^pull-request-action-sync:getsentry\/junior#946:checks:\d+$/,
+          ),
+          name: GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,
+          payload: {
+            number: 946,
+            repositoryFullName: "getsentry/junior",
+            restarts: 0,
+          },
+        },
+        expect.objectContaining({ key: syncs[0]?.key }),
+      ]);
+
+      // The queue keeps one task per key.
+      h.startedTasks.splice(0, h.startedTasks.length, ...syncs.slice(0, 1));
+      await h.runStartedTasks();
+      expect(requests).toEqual(["pull", "permission Requester"]);
+      expect(h.notices).toEqual([
+        {
+          conversationId: "slack:C123:1712345.0001",
+          notice: expect.objectContaining({ subject: SUBJECT }),
+        },
+      ]);
+
+      // A suite after the window has its own task.
+      vi.setSystemTime(Date.parse("2026-07-02T12:00:05.000Z"));
+      await h.deliver(checkSuiteCompleted());
+      const later = h.startedTasks.filter(
+        (task) => task.name === GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,
+      );
+      expect(later).toHaveLength(1);
+      expect(later[0]?.key).not.toBe(syncs[0]?.key);
+    } finally {
+      vi.useRealTimers();
       await fixture.close();
     }
   });

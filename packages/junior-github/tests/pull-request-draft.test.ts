@@ -7,16 +7,18 @@ import {
 import { createGitHubFixture } from "./github-db";
 import { memoryState } from "./plugin-harness";
 import {
-  checkSuiteCompleted,
   mockGitHub,
-  pullRequestAction,
-  reviewSubmitted,
   route,
   seedJuniorPullRequest,
   stubGitHubAppEnv,
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+import {
+  checkSuiteCompleted,
+  pullRequestAction,
+  reviewSubmitted,
+} from "./pull-request-webhooks";
 
 const target = { number: 946, repositoryFullName: "getsentry/junior" };
 const CODE_OWNED = {
