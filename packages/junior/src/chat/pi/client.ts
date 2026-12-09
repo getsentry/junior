@@ -176,6 +176,10 @@ export async function completeText(params: {
     "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
     "gen_ai.request.model": params.modelId,
     "gen_ai.prompt.name": params.promptName,
+    // A named side call, such as a Guardian review, is not the Conversation's
+    // agent. Without its own name, Sentry gives it the name of the agent span
+    // above it.
+    "gen_ai.agent.name": params.promptName,
     "server.address": GEN_AI_SERVER_ADDRESS,
     "gen_ai.conversation.compacted":
       hasCompactedConversationContext(params.messages) || undefined,
@@ -404,6 +408,7 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
         "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
         "gen_ai.request.model": params.modelId,
         "gen_ai.prompt.name": params.promptName,
+        "gen_ai.agent.name": params.promptName,
         "server.address": GEN_AI_SERVER_ADDRESS,
         "gen_ai.provider.auth_mode": credential.mode,
         "gen_ai.request.reasoning.level": params.thinkingLevel,
@@ -485,6 +490,7 @@ export async function completeDecision<
         "gen_ai.operation.name": GEN_AI_OPERATION_DECIDE,
         "gen_ai.request.model": params.modelId,
         "gen_ai.prompt.name": params.promptName,
+        "gen_ai.agent.name": params.promptName,
         "server.address": GEN_AI_SERVER_ADDRESS,
         "gen_ai.provider.auth_mode": credential.mode,
         "app.conversation.privacy": privacy,
@@ -772,6 +778,7 @@ export async function searchWeb(params: {
       "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
       "gen_ai.request.model": params.modelId,
       "gen_ai.prompt.name": params.promptName,
+      "gen_ai.agent.name": params.promptName,
       "server.address": GEN_AI_SERVER_ADDRESS,
       "gen_ai.provider.auth_mode": credential.mode,
     },

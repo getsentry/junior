@@ -513,6 +513,7 @@ async function prepareSummary(
       snapshot.conversationPrivacy,
       async () => {
         const summaryStreamFn = createTracedStreamFn({
+          agentName: app.config.bot.name,
           conversationPrivacy: snapshot.conversationPrivacy,
           promptName: CONTEXT_COMPACTION_PROMPT_NAME,
           base: streamFn ?? modelStreamFor(app),

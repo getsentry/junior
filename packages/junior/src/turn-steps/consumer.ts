@@ -94,7 +94,7 @@ export function createGatewayModelClient(
   // limits fails no request, and warmups resend the fitted context.
   const fitImages = createContextImageFitter();
   return modelClient({
-    spans: gatewayModelSpans,
+    spans: gatewayModelSpans(app.config.bot.name),
     apiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
     resolveModel: resolveGatewayModel,
     send: async (model, context, options) =>
