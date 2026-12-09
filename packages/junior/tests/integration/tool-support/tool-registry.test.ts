@@ -187,7 +187,7 @@ async function sentTurn(
       app,
       promptPlatform(run, behavior.promptMode),
       behavior.promptMode,
-      app.config.bot.userName,
+      app.config.bot,
     ),
     tools,
   };

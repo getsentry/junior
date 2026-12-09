@@ -10,6 +10,20 @@ type SentryLog = Parameters<
   NonNullable<Sentry.NodeOptions["beforeSendLog"]>
 >[0];
 
+const AI_INTEGRATIONS = new Set(["PiAi", "VercelAI"]);
+
+/**
+ * The AI integrations from Junior's production Sentry options, with Junior's
+ * span hooks and recording rules. Test and eval clients turn off the default
+ * integrations, so they add these to record model calls as spans.
+ */
+export function aiIntegrations() {
+  const integrations = createSentryOptions({}).integrations;
+  return typeof integrations === "function"
+    ? integrations([]).filter(({ name }) => AI_INTEGRATIONS.has(name))
+    : [];
+}
+
 /** What the Sentry client sent during the current test, oldest first. */
 export interface SentryCapture {
   client: () => Sentry.NodeClient;
@@ -40,9 +54,11 @@ export function useSentryCapture(): SentryCapture {
       ...createSentryOptions({}),
       dsn: "https://public@example.com/1",
       tracesSampleRate: 1,
-      // Default integrations patch Node and fetch for the whole worker.
+      // Default integrations patch Node and fetch for the whole worker. The
+      // AI integrations only read the tracing channels that Sentry's
+      // `--import` hook in `vitest.config.ts` injects.
       defaultIntegrations: false,
-      integrations: [],
+      integrations: aiIntegrations(),
       beforeSend: (event) => {
         capture.events.push(scrubPrivateSentryEvent(event));
         return null;

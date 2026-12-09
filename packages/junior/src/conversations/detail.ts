@@ -24,7 +24,6 @@ import {
 } from "./summary";
 import {
   canInviteToConversation,
-  leaveEndsAccess,
   createConversationAccessReader,
   type ConversationAccess,
 } from "./access";
@@ -46,8 +45,6 @@ import { readConversationSourceTask } from "@/automations/read";
 import { readAutomationTitlesByConversationId } from "@/automations/execution-stats";
 import { readConversationAuthors } from "./participants";
 import { readConversationTreeStates } from "./tree-state";
-import { canContinueInSlack } from "@/chat/slack/continue-in-slack";
-import { canPauseConversationDelivery } from "@/conversations/delivery-pause";
 
 /** Project stored metadata and a bounded event page into a signed history cursor. */
 function projectConversationDetail(
@@ -409,20 +406,8 @@ async function readConversationDetailFromSql(
       : access?.visibility === "public")
       ? { joined: report.isParticipant && state.joined === true }
       : undefined),
-    ...(canContinueInSlack(record.conversation, access)
-      ? { canContinueInSlack: true as const }
-      : undefined),
     ...(canInviteToConversation(access)
       ? { canInvite: true as const }
-      : undefined),
-    ...(isRoot && leaveEndsAccess(access)
-      ? { leaveEndsAccess: true as const }
-      : undefined),
-    ...(report.isParticipant &&
-    canPauseConversationDelivery(record.conversation)
-      ? {
-          deliveryPaused: record.conversation.deliveryPausedAtMs !== undefined,
-        }
       : undefined),
   };
 }

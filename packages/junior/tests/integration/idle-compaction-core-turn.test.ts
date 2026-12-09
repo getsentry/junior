@@ -129,6 +129,7 @@ async function endIdleTurn(conversationId: string) {
         hasParent: false,
         personInput: true,
       }).idleNeedsPendingWork,
+      engine: "core",
     },
     { platform: "local", mode: "conversation" },
   );

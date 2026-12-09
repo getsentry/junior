@@ -61,8 +61,8 @@ function createMcpServer(
     { name: "junior", version: JUNIOR_VERSION },
     {
       instructions: scopes.includes("conversations:write")
-        ? writeInstructions(context.app.config.bot.userName)
-        : readInstructions(context.app.config.bot.userName),
+        ? writeInstructions(context.app.config.bot.name)
+        : readInstructions(context.app.config.bot.name),
     },
   );
   for (const scope of scopes) {

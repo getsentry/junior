@@ -1339,7 +1339,18 @@ describe("GitHub webhook events", () => {
                   },
                 },
               },
-              checkSuitePullRequest(999001, "getsentry/sentry", 873328),
+              {
+                ...checkSuitePullRequest(999001, "getsentry/sentry", 873328),
+                // The suite checked the pull request's head commit.
+                head: {
+                  sha: "8105236768dd1da43379152ee11900be8983ae03",
+                  repo: {
+                    id: 873328,
+                    url: "https://api.github.com/repos/getsentry/sentry",
+                    name: "sentry",
+                  },
+                },
+              },
             ],
           },
         },
@@ -1440,6 +1451,7 @@ describe("GitHub webhook events", () => {
         },
       }),
     ).toEqual({
+      checkSuiteConclusion: "failure",
       checkSuiteId: 89021857045,
       headSha: "8105236768dd1da43379152ee11900be8983ae03",
       loadCheckSuites: false,
@@ -1472,6 +1484,7 @@ describe("GitHub webhook events", () => {
         { loadPullRequestFacts: true },
       ),
     ).toEqual({
+      checkSuiteConclusion: "success",
       checkSuiteId: 7,
       headSha: "abcdef1234567890",
       loadCheckSuites: false,
@@ -1498,6 +1511,7 @@ describe("GitHub webhook events", () => {
       eventTypes: [
         "pull_request.checks.recovered",
         "pull_request.checks.passed",
+        "pull_request.checks.completed",
       ],
       identifiers: ["getsentry/junior", "getsentry/junior#10"],
     });

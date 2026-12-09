@@ -601,7 +601,7 @@ async function handleSlackEvent(args: {
                 adapter,
                 allowedBotUserIds:
                   args.services.app.config.trust.allowedBotUserIds,
-                botUserName: args.services.app.config.bot.userName,
+                botUserName: args.services.app.config.bot.slackUserName,
                 event,
                 installation,
                 message,
@@ -699,7 +699,7 @@ export async function handleSlackWebhook(args: {
     return await handleSlackForm(args.services.app, {
       adapter,
       body,
-      botName: args.services.app.config.bot.userName,
+      botName: args.services.app.config.bot.name,
       getUserTokenStore: () => getUserTokenStore(args.services),
       // Only a person can click or submit a Slack form.
       isAuthorAllowed: (userId, installation) =>

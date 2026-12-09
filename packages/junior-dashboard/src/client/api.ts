@@ -174,7 +174,9 @@ export function useConversationsData(search = "") {
     getNextPageParam: (page) => page.nextCursor,
     select: joinConversationFeedPages,
     placeholderData: keepPreviousData,
-    // The versions poll refreshes the feed when it changes.
+    // The versions poll refreshes the feed when it changes, and it checks
+    // again when the tab gets focus.
+    refetchOnWindowFocus: false,
     retry: false,
   });
 }

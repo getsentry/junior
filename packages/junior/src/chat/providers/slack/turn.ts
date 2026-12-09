@@ -357,7 +357,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         userId: message.author.userId,
         destinationName: channelId,
         runId,
-        assistantUserName: bot.userName,
+        assistantUserName: bot.name,
         modelId: bot.modelId,
       },
       async () => {
@@ -376,7 +376,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           stripLeadingSteeringOverride(content.topLevelText),
           {
             botUserId: deps.getSlackAdapter().botUserId,
-            botUserName: bot.userName,
+            botUserName: bot.name,
             stripLeadingSlackMentionToken:
               options.explicitMention || Boolean(message.isMention),
           },
@@ -669,7 +669,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             text: normalizeConversationText(configReply.text),
             createdAtMs: Date.now(),
             author: {
-              userName: bot.userName,
+              userName: bot.name,
               isBot: true,
             },
             meta: {
@@ -918,7 +918,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           acceptedReply = { slackTs };
           options.onTurnDeliveryAccepted?.(slackTs);
           const recordedMessageId = recordDeliveredAssistantMessage({
-            assistantName: bot.userName,
+            assistantName: bot.name,
             cards,
             conversation: preparedState.conversation,
             sessionId: turnId,
@@ -1063,7 +1063,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           const promptConversationContext = await buildTurnThreadContext(
             deps.app,
             {
-              assistantName: bot.userName,
+              assistantName: bot.name,
               conversation: preparedState.conversation,
               conversationId,
               // Queued mentions steer in as history. Queued untagged Messages

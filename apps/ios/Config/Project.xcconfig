@@ -2,7 +2,7 @@
 // set the rest; a setting here replaces its preset.
 #include "../Signing.xcconfig"
 
-IPHONEOS_DEPLOYMENT_TARGET = 18.0
+IPHONEOS_DEPLOYMENT_TARGET = 26.0
 SWIFT_VERSION = 6.0
 SWIFT_STRICT_CONCURRENCY = complete
 

@@ -19,9 +19,10 @@ public struct NewConversationComposer: View {
   @State private var error: String?
   @State private var idempotencyKey = UUID()
   @State private var focused = false
+  @State private var dictation = Dictation()
 
   private var canSend: Bool {
-    !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !sending && !dictation.isActive && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   public var body: some View {
@@ -37,10 +38,11 @@ public struct NewConversationComposer: View {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
       ComposerSurface(focused: focused) {
         VStack(alignment: .leading, spacing: 0) {
-          ComposerField(text: $text, placeholder: "Message \(app.agentName)…", focused: $focused)
+          ComposerField(text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation)
           HStack(spacing: 12) {
             VisibilityMenu(visibility: $visibility)
             Spacer()
+            DictationButton(dictation: dictation)
             SendButton(enabled: canSend, action: send)
           }
           .padding(.horizontal, 8)
@@ -57,16 +59,11 @@ public struct NewConversationComposer: View {
     Task {
       defer { sending = false }
       do {
-        let accepted = try await app.call(
-          "createConversation",
-          [
-            "message": .string(String(message.prefix(32_000))), "visibility": .string(visibility.rawValue),
-            "idempotencyKey": .string(idempotencyKey.uuidString),
-          ], as: AcceptedMessage.self)
+        let accepted = try await app.startConversation(
+          message, visibility: visibility, idempotencyKey: idempotencyKey)
         text = ""
         idempotencyKey = UUID()
         focused = false
-        app.didWrite()
         window.path = [.conversation(accepted.conversationId)]
       } catch {
         self.error = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."

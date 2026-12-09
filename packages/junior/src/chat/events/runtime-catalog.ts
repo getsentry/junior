@@ -25,7 +25,7 @@ export function buildEventCatalog(
   const agent = agentEvents();
   const catalog: Record<string, EventCatalog[string]> = {
     [CORE_EVENT_NAMESPACE]: eventCatalogEntry({
-      displayName: app.config.bot.userName,
+      displayName: app.config.bot.name,
       resourceTypes: [
         ...snapshot.resourceTypes,
         ...agent.resourceTypes,

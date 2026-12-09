@@ -207,7 +207,18 @@ test.describe("new UI", () => {
     await expect(threadRow).toHaveCount(0);
     await expect(nestedRow).toHaveCount(0);
     // A feed refetch during the archive still has both Threads. They stay
-    // hidden until the archive settles.
+    // hidden until the archive settles. Focus checks the versions, and the
+    // moved feed token refetches the feed.
+    await page.route("**/api/versions*", (route) =>
+      route.fulfill({
+        json: {
+          conversationDetails: {},
+          conversations: "moved",
+          inboxItems: "mock",
+          spend: "mock",
+        },
+      }),
+    );
     await page.clock.setFixedTime(NOW_MS + 60_000);
     const refetch = page.waitForResponse(
       (response) =>
@@ -342,17 +353,6 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/inbox?view=conversations`,
     );
     await archive.release();
-  });
-
-  test("hides the composer on a Task page", async ({ page, dashboard }) => {
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(TASK_ID)}`,
-    );
-    await expect(
-      page.getByRole("heading", { name: "Review the dashboard plan" }),
-    ).toBeVisible();
-    // Only the parent agent gives a Task its input.
-    await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
   });
 
   test("links Threads and shows Tasks as chips in the parent transcript", async ({
@@ -567,7 +567,7 @@ test.describe("new UI", () => {
     );
   });
 
-  test("shows the breadcrumb and status of a Task", async ({
+  test("shows the breadcrumb and status of a Task, and no composer", async ({
     page,
     dashboard,
   }) => {
@@ -582,6 +582,8 @@ test.describe("new UI", () => {
     // A done Task shows no status.
     const header = page.locator("header").filter({ has: breadcrumb });
     await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
+    // Only the parent agent gives a Task its input.
+    await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
     await screenshot(page, "conversation-task-page");
   });
 });

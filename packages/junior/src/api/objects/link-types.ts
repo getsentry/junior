@@ -84,8 +84,7 @@ export interface ObjectLinkType {
   /**
    * Load the objects of many URLs in one call, before each is resolved.
    * Returns what each URL's read must know, by `href`. A link type with
-   * `cacheCards` is prefetched only in a page read, for its URLs with no
-   * kept card.
+   * `cacheCards` is prefetched only for its URLs with no kept card.
    */
   prefetch?(
     app: ObjectLinkApp,

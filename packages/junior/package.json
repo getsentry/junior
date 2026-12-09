@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior",
-  "version": "0.333.0",
+  "version": "0.334.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -19,6 +19,10 @@
     ".": {
       "types": "./dist/app.d.ts",
       "default": "./dist/app.js"
+    },
+    "./import": {
+      "types": "./dist/import.d.ts",
+      "default": "./dist/import.js"
     },
     "./instrumentation": {
       "types": "./dist/instrumentation.d.ts",

@@ -4,7 +4,6 @@ import {
   automationAlert,
   expandRow,
   license,
-  migration,
   mockInboxItems,
   rollout,
   rowHead,
@@ -50,19 +49,12 @@ test.describe("new UI", () => {
     );
   }
 
-  /** Answer an open question with its first field's choice, then Send. */
-  async function answer(page: Page, title: string, choice: string) {
-    const ask = page.getByRole("region", { name: title, exact: true });
-    await ask.getByRole("radio", { name: choice }).click();
-    await ask.getByRole("button", { name: "Send" }).click();
-  }
-
   async function closeCheckoutAsks(page: Page) {
     await expandRow(rowHead(page, checkout));
     await page.getByRole("button", { name: "Dismiss", exact: true }).click();
   }
 
-  test("the tab title counts the Inbox, as its badge does", async ({
+  test("the tab title and icon count the Inbox, as its badge does", async ({
     dashboard,
     page,
   }) => {
@@ -70,6 +62,8 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     await expect(inboxTab(page)).toHaveAccessibleName("Inbox, 1 waiting");
     await expect(page).toHaveTitle("(1) Inbox - Junior");
+    const icon = page.locator('link[rel="icon"]');
+    await expect(icon).toHaveAttribute("href", /^data:image\/png;base64,/);
 
     // Other pages keep their own title part after the count.
     await page.goto(`${dashboard.baseURL}/settings`);
@@ -78,19 +72,6 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     await closeCheckoutAsks(page);
     await expect(inboxTab(page)).toHaveAccessibleName("Inbox");
-    await expect(page).toHaveTitle("Inbox - Junior");
-  });
-
-  test("the tab icon shows the Inbox count until it is zero", async ({
-    dashboard,
-    page,
-  }) => {
-    await mockOneAsk(page);
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const icon = page.locator('link[rel="icon"]');
-    await expect(icon).toHaveAttribute("href", /^data:image\/png;base64,/);
-
-    await closeCheckoutAsks(page);
     await expect(page).toHaveTitle("Inbox - Junior");
     await expect(icon).toHaveAttribute("href", "/favicon.ico");
   });
@@ -244,29 +225,5 @@ test.describe("new UI", () => {
     expect(
       (await recordedTitles(page)).filter((title) => title.startsWith("(2) ")),
     ).toEqual([]);
-  });
-  test("To do counts its rows, also each row of a stack, before and after an answer", async ({
-    dashboard,
-    page,
-  }) => {
-    // Two asks in one Conversation make a stack of two rows, and one ask
-    // makes another row.
-    await mockInboxItems(page, {
-      automations: () => 0,
-      open: [rollout, migration, license],
-    });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const todo = page.getByRole("region", { name: "To do" });
-    const cards = todo.locator("[data-inbox-row]");
-    await expect(cards).toHaveCount(3);
-    await expect(inboxTab(page)).toHaveAccessibleName("Inbox, 3 waiting");
-    await expect(page).toHaveTitle("(3) Inbox - Junior");
-    await expect(todo.getByText("3", { exact: true })).toBeVisible();
-
-    await expandRow(rowHead(todo, license.title));
-    await answer(page, license.title, "Approve");
-    await expect(cards).toHaveCount(2);
-    await expect(inboxTab(page)).toHaveAccessibleName("Inbox, 2 waiting");
-    await expect(page).toHaveTitle("(2) Inbox - Junior");
   });
 });

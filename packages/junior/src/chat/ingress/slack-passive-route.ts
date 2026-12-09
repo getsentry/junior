@@ -249,7 +249,7 @@ async function routeHeldMessages(
       const decision = await decideBatch(app, policy, {
         batch,
         conversationContext: buildConversationContext(conversation, {
-          assistantName: app.config.bot.userName,
+          assistantName: app.config.bot.name,
           excludeMessageIds: batch.map((entry) => entry.message.id),
         }).text,
         conversationId,
@@ -304,7 +304,7 @@ function heldMessage(
     stripLeadingSteeringOverride(content.topLevelText),
     {
       botUserId: app.slackAdapter().botUserId,
-      botUserName: app.config.bot.userName,
+      botUserName: app.config.bot.slackUserName,
       stripLeadingSlackMentionToken: Boolean(message.isMention),
     },
   );

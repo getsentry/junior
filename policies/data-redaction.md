@@ -14,7 +14,7 @@ conversation may keep. Code: `packages/junior/src/conversations/`.
 - Public Conversations may use approved public excerpts in diagnostics.
 - Conversations in private channels, DMs, local conversations, and unknown
   destinations are private. Missing visibility never widens access.
-- Child conversations, events, artifacts, and plugin records inherit the
+- Child conversations, events, files, and plugin records inherit the
   visibility and actor edges of their owning conversation.
 - When one Conversation may read another follows
   `./conversation-access.md`.

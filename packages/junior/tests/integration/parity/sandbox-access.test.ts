@@ -1,20 +1,26 @@
 // What the Sandbox gives out on each engine: a Preview URL that Guardian
-// reviews and that the requester may send a personal token to, and auth env
-// vars that hold only a placeholder.
+// reviews and that the requester may send a personal token to, auth env
+// vars that hold only a placeholder, and a connect prompt when the person
+// has no connection.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-token-placeholder";
 import { previewOriginBelongsTo } from "@/personal-tokens/preview-origins";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
+import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
 import {
   DENIED_REASON,
   mockGuardianModel,
 } from "../../fixtures/guardian-model";
+import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import {
   TEST_BOT_USER_ID,
   TEST_CHANNEL_ID,
+  TEST_USER_ID,
 } from "../../fixtures/slack/factories/ids";
+import { mswServer } from "../../msw/server";
 
 const THREAD_TS = "1712345.000100";
 const NEXT_TS = "1712345.000200";
@@ -52,6 +58,25 @@ const demoPlugin = defineJuniorPlugin({
     },
   },
 });
+
+// The eval OAuth provider, whose API is on a reserved domain that MSW
+// answers. Its sandbox commands reach the API through the Sandbox's egress.
+const ISSUES_HOST = "issues.eval-oauth.test";
+const issuesPlugin = defineJuniorPlugin({
+  ...evalOAuthPlugin,
+  manifest: {
+    ...evalOAuthPlugin.manifest,
+    credentials: {
+      type: "oauth-bearer",
+      domains: [ISSUES_HOST],
+      authTokenEnv: "EVAL_OAUTH_ACCESS_TOKEN",
+    },
+  },
+});
+const listIssues = () =>
+  call("bash", {
+    command: `curl -sS --fail-with-body -H "Authorization: Bearer $EVAL_OAUTH_ACCESS_TOKEN" http://${ISSUES_HOST}/api/issues`,
+  });
 
 function call(name: string, args: Record<string, unknown>): AgentStep {
   return { text: "", toolCalls: [{ name, arguments: args }] };
@@ -193,6 +218,51 @@ describe.each(ENGINES)(
         expect(JSON.stringify(fixture.model.agentPrompts())).not.toContain(
           DEMO_SECRET,
         );
+      });
+    });
+
+    describe("tools-guardian:plugin-oauth-pause-from-sandbox", () => {
+      it("parks a sandbox command that has no connection, sends the connect link, and resumes after sign-in", async () => {
+        vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [issuesPlugin],
+        });
+        const sent: string[] = [];
+        mswServer.use(
+          http.get(`https://${ISSUES_HOST}/api/issues`, ({ request }) => {
+            sent.push(request.headers.get("authorization") ?? "");
+            return HttpResponse.json([{ title: "Fix login" }]);
+          }),
+        );
+        fixture.model.reply(listIssues(), listIssues(), "Fix login is open.");
+
+        await fixture.mention({ text: "List my issues.", ts: THREAD_TS });
+        await fixture.drain();
+
+        // The command's request did not reach the provider, and the Turn
+        // waits for the sign-in.
+        expect(sent).toEqual([]);
+        expect(fixture.model.agentPrompts()).toHaveLength(1);
+        expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          expect.stringContaining(
+            "I need access to your Eval OAuth account to continue.",
+          ),
+        ]);
+
+        await fixture.approve(
+          slackApiOutbox.authorizationLinks(TEST_USER_ID)[0]!,
+        );
+        await fixture.drain();
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).not.toContain(HOST_MANAGED_CREDENTIAL_PLACEHOLDER);
+        expect(toolResults(fixture.model.agentPrompts()).at(-1)).toMatchObject({
+          exit_code: 0,
+          stdout: expect.stringContaining("Fix login"),
+        });
+        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("Fix login is open.");
       });
     });
   },

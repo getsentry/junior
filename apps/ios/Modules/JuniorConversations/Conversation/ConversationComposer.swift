@@ -2,17 +2,20 @@ import JuniorComponents
 import JuniorState
 import SwiftUI
 
-/// The Conversation composer: field, Stop while a Turn runs, Send. While a
-/// Turn runs, Send queues the message; "Send now" joins the running Turn.
+/// The Conversation composer: field, Stop while a Turn runs, dictation,
+/// Send. While a Turn runs, Send queues the message; "Send now" joins the
+/// running Turn.
 struct ConversationComposer: View {
   @Environment(AppModel.self) private var app
   let model: ConversationModel
   @State private var text = ""
   @State private var focused = false
+  @State private var dictation = Dictation()
 
   private var canSend: Bool {
     // Not before the page loads: the send's refresh needs the cursor.
-    model.state != nil && !model.sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    model.state != nil && !model.sending && !dictation.isActive
+      && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   private var working: Bool { model.conversation?.turnActive == true }
@@ -26,7 +29,9 @@ struct ConversationComposer: View {
     } content: {
       ComposerSurface(focused: focused) {
         HStack(alignment: .bottom, spacing: 0) {
-          ComposerField(text: $text, placeholder: "Message \(app.agentName)…", focused: $focused) {
+          ComposerField(
+            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation
+          ) {
             if canSend { send(interrupt: false) }
           }
           HStack(spacing: 12) {
@@ -50,6 +55,7 @@ struct ConversationComposer: View {
               .disabled(model.stopping)
               .accessibilityLabel(model.stopping ? "Stopping" : "Stop")
             }
+            DictationButton(dictation: dictation)
             SendButton(enabled: canSend) { send(interrupt: false) }
               .contextMenu {
                 if working, canSend {

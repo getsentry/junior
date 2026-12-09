@@ -1,12 +1,11 @@
 // The version-range cases are ported from armcknight/pippin
 // (Tests/PippinCore/ChangelogParserTests.swift), https://github.com/armcknight/pippin,
 // under the MIT License. Copyright (c) 2016 Andrew McKnight. The full license
-// text is in Sources/JuniorKit/Changelog/ChangelogParser.swift.
+// text is in Sources/ChangelogFormat/ChangelogParser.swift.
 
-import ChangelogFormat
 import Testing
 
-@testable import JuniorKit
+@testable import ChangelogFormat
 
 private let pull = "https://github.com/getsentry/junior/pull"
 

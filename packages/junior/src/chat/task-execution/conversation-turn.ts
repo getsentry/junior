@@ -583,7 +583,7 @@ export function createConversationTurnWorker(
             });
           }
           await commitAssistantMessage(app, {
-            assistantName: app.config.bot.userName,
+            assistantName: app.config.bot.name,
             cards,
             ...(agentMessage ? { agentMessage } : undefined),
             conversation,
@@ -669,7 +669,7 @@ export function createConversationTurnWorker(
                 context:
                   conversationLocation?.provider === "slack"
                     ? await buildTurnThreadContext(app, {
-                        assistantName: app.config.bot.userName,
+                        assistantName: app.config.bot.name,
                         conversation,
                         conversationId: context.conversationId,
                         excludeMessageIds: inputMessageIds,

@@ -7,8 +7,8 @@ import {
 import type { AppContext } from "@/app/context-types";
 
 export interface SubscribedReplyPolicyDeps {
-  /** The bot name to classify mentions of, and the model that decides. */
-  bot: Pick<BotConfig, "decisionModelId" | "userName">;
+  /** The Slack username to classify mentions of, and the model that decides. */
+  bot: Pick<BotConfig, "decisionModelId" | "slackUserName">;
   completeDecision: Parameters<
     typeof decideSubscribedSlackThreadReply
   >[1]["completeDecision"];
@@ -31,7 +31,7 @@ export function createSubscribedReplyPolicy(
 ): SubscribedReplyPolicy {
   return async (args) => {
     const decision = await decideSubscribedSlackThreadReply(app, {
-      botUserName: deps.bot.userName,
+      botUserName: deps.bot.slackUserName,
       modelId: deps.bot.decisionModelId,
       input: args,
       completeDecision: deps.completeDecision,

@@ -107,7 +107,8 @@ import {
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
-import { publicArtifactGET } from "@/handlers/artifacts";
+import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
+import { publicImageGET } from "@/handlers/public-images";
 import type { WaitUntilFn } from "@/handlers/types";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
@@ -319,7 +320,8 @@ function appConfigInput(
       visionModelId: options?.visionModelId,
       webSearchModelId: options?.webSearchModelId,
       refusalFallbackModelId: options?.refusalFallbackModelId,
-      userName: build?.botName,
+      name: build?.botName,
+      slackUserName: build?.botSlackName,
     },
     configDefaults: options?.configDefaults,
     dashboard: dashboard && {
@@ -509,7 +511,7 @@ async function mountApp({
     dashboard && !dashboard.disabled
       ? resolveSignInAuthConfig(
           context,
-          config.bot.userName,
+          config.bot.name,
           allowedDomains,
           dashboard,
         )
@@ -639,7 +641,7 @@ async function mountApp({
         ...(dashboard && !dashboard.disabled
           ? {
               browserAuth: {
-                agentName: config.bot.userName,
+                agentName: config.bot.name,
                 baseURL: context.config.deployment.baseUrl,
               },
             }
@@ -665,7 +667,7 @@ async function mountApp({
   const mcpConsentRoute: AuthenticatedRoute = {
     handler: (request, user) =>
       handleMcpConsentPage({
-        agentName: config.bot.userName,
+        agentName: config.bot.name,
         baseURL: context.config.deployment.baseUrl,
         request,
         state: context.state,
@@ -680,7 +682,7 @@ async function mountApp({
           {
             handler: (request, user) =>
               handleAcpAuthorizationPage({
-                agentName: config.bot.userName,
+                agentName: config.bot.name,
                 request,
                 state: getAcpRuntime().state,
                 user,
@@ -764,13 +766,15 @@ async function mountApp({
 
   app.get("/", () => healthGET());
   app.get("/health", () => healthGET());
-  app.get("/public/artifacts/:filename", (c) =>
-    publicArtifactGET({
-      db: context.sql,
-      filename: c.req.param("filename"),
-      storage: attachmentStorage,
-    }),
-  );
+  for (const prefix of PUBLIC_IMAGE_PATHS) {
+    app.get(`${prefix}:filename`, (c) =>
+      publicImageGET({
+        db: context.sql,
+        filename: c.req.param("filename"),
+        storage: attachmentStorage,
+      }),
+    );
+  }
 
   // MCP callback must be registered before the generic OAuth callback
   // because Hono matches routes top-down and `:provider` would swallow `mcp/`.
@@ -781,7 +785,7 @@ async function mountApp({
       c.req.param("provider"),
       waitUntil,
       {
-        botName: context.config.bot.userName,
+        botName: context.config.bot.name,
         conversationWorkQueue,
         engineCtx,
       },
@@ -799,7 +803,7 @@ async function mountApp({
       c.req.param("provider"),
       waitUntil,
       {
-        botName: context.config.bot.userName,
+        botName: context.config.bot.name,
         catalog: context.catalog,
         conversationWorkQueue,
         engineCtx,

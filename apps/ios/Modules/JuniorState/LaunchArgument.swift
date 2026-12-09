@@ -14,6 +14,9 @@ public enum LaunchArgument: String, CaseIterable, Sendable {
   /// Test builds: turn off animations, so UI tests act on UI that has
   /// stopped moving. The UI tests pass it unless a test removes it.
   case disableAnimations = "JuniorDisableAnimations"
+  /// Do not open the first-launch onboarding (`VoiceOnboarding`). The UI
+  /// tests pass it unless a test removes it.
+  case skipOnboarding = "JuniorSkipOnboarding"
 
   /// The flag to put in `launchArguments`.
   public var flag: String { "-\(rawValue)" }

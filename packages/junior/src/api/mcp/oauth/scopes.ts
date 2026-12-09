@@ -25,7 +25,7 @@ export type McpScope = (typeof MCP_SCOPES)[number];
 /** What each scope lets the client do, as the consent page says it. */
 export const MCP_SCOPE_DESCRIPTIONS: Record<McpScope, string> = {
   "conversations:read":
-    "List and read the conversations that you started or take part in",
+    "List and read the conversations that you started or take part in, and read your own name and email",
   "conversations:manage":
     "Archive, pin, rename, and mark your conversations read, stop a running Turn, cancel queued messages, and rename your Spaces or change their instructions",
   "conversations:write":

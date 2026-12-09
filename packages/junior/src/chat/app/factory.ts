@@ -88,7 +88,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
     AssistantLifecycleEvent
   >({
     app: options.app,
-    assistantUserName: bot.userName,
+    assistantUserName: bot.name,
     cancelWatches: (input) => cancelWatches(options.app, input),
     getBotUserId: () => options.getSlackAdapter().botUserId,
     modelId: bot.modelId,
@@ -186,7 +186,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       sourceChannelId,
     }) => {
       await initializeAssistantThreadImpl({
-        assistantName: bot.userName,
+        assistantName: bot.name,
         channelId,
         threadTs,
         sourceChannelId,

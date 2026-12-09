@@ -218,7 +218,7 @@ function getResumeLogContext(args: ResumeSlackTurnArgs): LogContext {
     messageConversationId: args.conversationId,
     ...actorLogContext(args.run?.actor, args.run?.credentialContext),
     destinationName: args.channelId,
-    assistantUserName: args.app.config.bot.userName,
+    assistantUserName: args.app.config.bot.name,
     modelId: args.app.config.bot.modelId,
   };
 }
@@ -582,7 +582,7 @@ async function resumeSlackTurnInContext(
       const messageTs = slackMessageTs.at(-1);
       acceptedReply = { slackTs: messageTs };
       const recordedMessageId = recordDeliveredAssistantMessage({
-        assistantName: args.app.config.bot.userName,
+        assistantName: args.app.config.bot.name,
         cards,
         conversation: deliveryState.conversation,
         sessionId: deliveryState.sessionId,

@@ -2,8 +2,8 @@
  * `junior chat --engine core -p`: one message through the core Turn engine.
  *
  * The CLI is the Source. It runs a local Vercel Queues server that pushes
- * each wake and Turn-ended message to their consumers in this process,
- * and reads the reply from the stored history when the Turn ends.
+ * each wake, Turn-ended and Turn-settled message to their consumers in this
+ * process, and reads the reply from the stored history when the Turn ends.
  * The Turn has no Destination, so the history is the only place that has
  * the reply.
  */
@@ -31,6 +31,7 @@ import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
@@ -50,6 +51,7 @@ const TURN_POLL_INTERVAL_MS = 250;
 // without a network call.
 const TURN_WAKE_CALLBACK_URL = `http://cli.localhost/${TURN_WAKE_TOPIC}`;
 const TURN_ENDED_CALLBACK_URL = `http://cli.localhost/${TURN_ENDED_TOPIC}`;
+const TURN_SETTLED_CALLBACK_URL = `http://cli.localhost/${TURN_SETTLED_TOPIC}`;
 
 // The CLI's Turn has no Destination, so Delivery has no reply to send.
 const NO_DELIVERY: Delivery = {
@@ -159,20 +161,21 @@ export async function runCoreEnginePrompt(
     }),
   );
   // The server stops its pushes when it closes, so the CLI waits until the
-  // Turn-ended consumers have handled the end, such as its end event. The
-  // work after the Turn reads that event, so it runs after them.
+  // work after the Turn ran. The Turn-ended consumer writes the end event,
+  // then sends the Turn-settled message that the work after the Turn reads.
   let endHandled = false;
-  const turnEnds = turnEndedConsumer(
-    engineCtx,
-    NO_DELIVERY,
-    app,
-    createVercelConversationWorkQueue(app),
+  const turnEndedCallback = engineCtx.queue.createCallback(
+    turnEndedConsumer(
+      engineCtx,
+      NO_DELIVERY,
+      app,
+      createVercelConversationWorkQueue(app),
+    ),
   );
   const turnEndTasks = turnEndTasksConsumer(app, engineCtx);
-  const turnEndedCallback = engineCtx.queue.createCallback({
+  const turnSettledCallback = engineCtx.queue.createCallback({
     ...turnEndTasks,
     handler: async (payload, metadata) => {
-      await turnEnds.handler(payload, metadata);
       await turnEndTasks.handler(payload, metadata);
       endHandled = true;
     },
@@ -189,13 +192,20 @@ export async function runCoreEnginePrompt(
         topic: TURN_ENDED_TOPIC,
         url: TURN_ENDED_CALLBACK_URL,
       },
+      {
+        consumerGroup: "local",
+        topic: TURN_SETTLED_TOPIC,
+        url: TURN_SETTLED_CALLBACK_URL,
+      },
     ],
     fetch: async (request) =>
       request.url === TURN_WAKE_CALLBACK_URL
         ? turnWakeCallback(request)
         : request.url === TURN_ENDED_CALLBACK_URL
           ? turnEndedCallback(request)
-          : new Response(null, { status: 404 }),
+          : request.url === TURN_SETTLED_CALLBACK_URL
+            ? turnSettledCallback(request)
+            : new Response(null, { status: 404 }),
     port,
   });
   try {

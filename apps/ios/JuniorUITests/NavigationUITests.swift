@@ -21,8 +21,9 @@ final class NavigationUITests: XCTestCase {
     _ = try await URLSession.shared.data(for: request)
   }
 
-  private func launch(open path: String = "/", auth: Auth = .token) -> XCUIApplication {
+  private func launch(open path: String = "/", auth: Auth = .token, onboarding: Bool = false) -> XCUIApplication {
     let app = XCUIApplication.junior()
+    if onboarding { app.launchArguments.removeAll { $0 == LaunchArgument.skipOnboarding.flag } }
     app.launchEnvironment = [
       LaunchEnvironment.server.rawValue: server, LaunchEnvironment.fixedNow.rawValue: "2026-08-07T12:00:00Z",
       LaunchEnvironment.open.rawValue: path, LaunchEnvironment.theme.rawValue: "dark",
@@ -64,6 +65,21 @@ final class NavigationUITests: XCTestCase {
     XCTAssertTrue(signOut.waitForExistence(timeout: 10))
     signOut.tap()
     XCTAssertTrue(app.buttons["sign-in"].waitForExistence(timeout: 10))
+  }
+
+  /// A new install opens the dictation onboarding once. Not now closes it,
+  /// and the next launch does not open it again.
+  func testVoiceOnboardingOpensOnce() {
+    var app = launch(onboarding: true)
+    let skip = app.buttons["voice-onboarding-skip"]
+    XCTAssertTrue(skip.waitForExistence(timeout: 10))
+    skip.tap()
+    XCTAssertTrue(skip.waitForNonExistence(timeout: 10))
+    app.terminate()
+
+    app = launch(onboarding: true)
+    XCTAssertTrue(card(app, "Investigate checkout latency").waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["voice-onboarding-skip"].exists)
   }
 
   /// Sign in suggests Sentry's Junior until the app has signed in to another

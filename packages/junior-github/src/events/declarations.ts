@@ -19,6 +19,7 @@ const GITHUB_EVENT_PHRASES: Record<string, string> = {
   "issue.opened": "is opened",
   "issue.reopened": "is reopened",
   "issue.updated": "is edited",
+  "pull_request.checks.completed": "finishes its checks",
   "pull_request.checks.failed": "fails its checks",
   "pull_request.checks.passed": "passes its checks",
   "pull_request.checks.recovered": "passes its checks again",
