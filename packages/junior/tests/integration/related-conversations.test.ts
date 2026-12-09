@@ -1,5 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
+import { githubPlugin } from "@sentry/junior-github";
+import { recordCodeChange } from "@/chat/code/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants, juniorIdentities } from "@/db/schema";
 import { createAgent } from "../fixtures/agent";
@@ -8,7 +10,8 @@ import { storeConversationMetadataFixture } from "../fixtures/conversation-metad
 import { mockRetrievalModels } from "../fixtures/retrieval-models";
 import { useAppContext } from "../fixtures/app-context";
 
-const testApp = useAppContext();
+// GitHub builds the links of code changes.
+const testApp = useAppContext({ plugins: [githubPlugin()] });
 
 const INBOX_CONVERSATION_ID = "slack:CINBOX:1700000000.300000";
 const LINKS_THREAD_ID = "agent:links-thread";
@@ -87,6 +90,17 @@ describe("related conversations", () => {
           userId: user.id,
         })),
       );
+    // The root opened a pull request for the Thread's work.
+    await recordCodeChange(testApp().sql.db(), "github", {
+      conversationIds: [INBOX_CONVERSATION_ID],
+      number: 5401,
+      openedAt: new Date(),
+      providerId: "5401",
+      repository: { name: "getsentry/junior", providerId: "1" },
+      state: "open",
+      title: "feat(dashboard): Open external links in new tabs",
+      updatedAt: new Date(),
+    });
     await mockRetrievalModels({
       rerank: (_query, document) => (/new tabs/i.test(document) ? 0.9 : 0.1),
     });
@@ -99,6 +113,13 @@ describe("related conversations", () => {
     expect(input).toContain(`root_conversation_id: ${INBOX_CONVERSATION_ID}`);
     expect(input).toContain("root_title: New Inbox");
     expect(input).toContain("participants: you, Bob Example");
+    expect(input).toContain("ref: getsentry/junior#5401");
+    expect(input).toContain(
+      "title: feat(dashboard): Open external links in new tabs",
+    );
+    expect(input).toContain(
+      "url: https://github.com/getsentry/junior/pull/5401",
+    );
     expect(input).not.toContain(`- conversation_id: ${INBOX_CONVERSATION_ID}`);
   });
 });

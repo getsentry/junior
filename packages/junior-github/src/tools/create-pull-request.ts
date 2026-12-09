@@ -19,6 +19,11 @@ import {
 import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { createPullRequestCall } from "../tool-support/guardian-call.js";
+import {
+  readRelatedWork,
+  relatedWorkSchema,
+  type RelatedWork,
+} from "../tool-support/related-work.js";
 import * as z from "zod";
 import { appendGitHubFooter } from "../conversation-footer.js";
 import {
@@ -180,6 +185,7 @@ interface GitHubPullRequestResult {
 }
 
 interface GitHubPullRequestToolResult extends GitHubPullRequestResult {
+  related_work?: RelatedWork;
   stack?: GitHubPullRequestStack;
   subscribable?: SubscribableResource;
   subscription?: WatchResult;
@@ -193,6 +199,7 @@ interface GitHubPullRequestStructuredResult
 const gitHubPullRequestDataSchema = z.object({
   number: z.number(),
   url: z.string(),
+  related_work: relatedWorkSchema.optional(),
   stack: z
     .object({ number: z.number(), pull_requests: z.array(z.number()) })
     .optional(),
@@ -635,11 +642,12 @@ async function gitHubPullRequestStructuredResult(
 ): Promise<GitHubPullRequestStructuredResult> {
   // Subscribe first. Only prune suggested events after a successful forced
   // subscription so a failed side effect still leaves the created PR usable.
-  const base = gitHubPullRequestToolResult(
-    input,
-    result,
-    ctx.events.canSubscribe,
-  );
+  const relatedWork = await readRelatedWork(ctx, input);
+  const related = relatedWork ? { related_work: relatedWork } : undefined;
+  const base = {
+    ...gitHubPullRequestToolResult(input, result, ctx.events.canSubscribe),
+    ...related,
+  };
   const objectAnnotations: AnnotatedObject[] = [
     {
       action: "created",
@@ -671,12 +679,15 @@ async function gitHubPullRequestStructuredResult(
     });
     // Quiet Events stay suggested, so the agent can still watch a close
     // when a person asks to hear about it.
-    const data = gitHubPullRequestToolResult(
-      input,
-      result,
-      ctx.events.canSubscribe,
-      subscription.events,
-    );
+    const data = {
+      ...gitHubPullRequestToolResult(
+        input,
+        result,
+        ctx.events.canSubscribe,
+        subscription.events,
+      ),
+      ...related,
+    };
     return {
       objectAnnotations,
       target: "createPullRequest",

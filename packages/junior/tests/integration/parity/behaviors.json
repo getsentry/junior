@@ -791,21 +791,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/list-agents-search.test.ts",
-        "line": 45,
+        "line": 58,
         "name": "finds Conversations that it may read, its team first, then its person's, and says how much of a summary it cut",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/list-agents-search.test.ts",
-        "line": 168,
+        "line": 181,
         "name": "returns bounded summary details with a dashboard link, else a best-effort Slack link",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/list-agents-search.test.ts",
-        "line": 514,
+        "line": 527,
         "name": "finds a linked resource by its reference or link, also after its repository is renamed",
         "path": "main-only"
       },
@@ -10496,7 +10496,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/related-conversations.test.ts",
-        "line": 51,
+        "line": 54,
         "name": "shows a Thread with its root, by title before its first summary",
         "path": "main-only"
       },
