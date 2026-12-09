@@ -190,7 +190,7 @@ test("a new Lead opens as an empty Conversation", async ({
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true });
 
-  test("a phone shows the Lead, and its Space's details in a sheet", async ({
+  test("a phone shows the Lead, its Space's menu, and its details in a sheet", async ({
     page,
     dashboard,
   }) => {
@@ -202,7 +202,9 @@ test.describe("on a touch screen", () => {
     await expect(
       page.getByRole("heading", { name: "Billing migration" }),
     ).toBeVisible();
+    // The phone header holds the Space's menu.
     await page.getByRole("button", { name: "Conversation menu" }).click();
+    await expect(conversationMenuRow(page, "Leave")).toBeVisible();
     await conversationMenuRow(page, "Conversation details").click();
     const sheet = page.getByRole("dialog", { name: "Conversation details" });
     await expect(
@@ -219,5 +221,11 @@ test.describe("on a touch screen", () => {
         .getByRole("dialog", { name: "Agents" })
         .getByRole("link", { name: /Plan the billing migration/ }),
     ).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to the Inbox entries" }).click();
+    await expect(page).toHaveURL(/\/inbox$/);
   });
 });
