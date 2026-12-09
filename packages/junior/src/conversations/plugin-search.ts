@@ -5,8 +5,7 @@ import type {
   PluginEmbedder,
   PluginReranker,
 } from "@sentry/junior-plugin-api";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { rankRelatedWork } from "@/chat/related-conversations/rank";
+import { findRelatedWork } from "@/chat/related-conversations/work";
 import { logWarn } from "@/chat/logging";
 import { ProviderError } from "@/chat/services/provider-error";
 import {
@@ -19,11 +18,7 @@ import { pluginSubjectKind } from "@/inbox/subjects";
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
 
-function toMatch(
-  app: Pick<AppContext, "config">,
-  match: ConversationSearchResult,
-): PluginConversationMatch {
-  const url = getDashboardConversationLink(app, match.conversationId);
+function toMatch(match: ConversationSearchResult): PluginConversationMatch {
   return {
     conversationId: match.conversationId,
     // Only a child agent has a different root.
@@ -34,7 +29,6 @@ function toMatch(
     ...(match.summary ? { summary: match.summary } : undefined),
     ...(match.title ? { title: match.title } : undefined),
     updatedAt: new Date(match.updatedAtMs).toISOString(),
-    ...(url ? { url } : undefined),
   };
 }
 
@@ -45,20 +39,25 @@ function toMatch(
  * tree is never a result.
  */
 export function createPluginConversations(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   plugin: string,
-  models: { embedder: PluginEmbedder; reranker: PluginReranker },
+  related: {
+    embedder: PluginEmbedder;
+    requesterUserId: () => Promise<string | undefined>;
+    reranker: PluginReranker;
+  },
 ): PluginConversationToolContext {
   return {
     async findRelated(input) {
       try {
-        const { results } = await rankRelatedWork(app, {
-          ...models,
+        const { conversations } = await findRelatedWork(app, {
+          ...related,
           query: input.query,
+          ...(input.repository ? { repository: input.repository } : undefined),
           requesterConversationId: conversationId,
         });
-        return results.map((match) => toMatch(app, match));
+        return conversations;
       } catch (error) {
         // A provider message can echo the query or other summaries, so log
         // only its kind.
@@ -107,7 +106,7 @@ export function createPluginConversations(
         ...working,
         ...newest.filter((match) => !seen.has(match.conversationId)),
       ].slice(0, limit);
-      return matches.map((match) => toMatch(app, match));
+      return matches.map(toMatch);
     },
   };
 }

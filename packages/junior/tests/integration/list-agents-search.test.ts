@@ -37,6 +37,7 @@ const testApp = useAppContext();
 function pluginRetrievalModels() {
   return {
     embedder: createPluginEmbedder(testApp().config, "github"),
+    requesterUserId: async () => undefined,
     reranker: createPluginReranker(testApp().config, "github"),
   };
 }
@@ -802,13 +803,17 @@ describe("listAgents query", () => {
   });
 
   it("lets plugin tools find open Conversations about the same work by meaning", async () => {
+    // GitHub builds the links of code changes.
+    const { context: app } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
     const record = async (input: {
       channelId: string;
       summary: string;
       title: string;
     }) => {
       const conversationId = `slack:${input.channelId}:1700000000.100000`;
-      await testApp().stores.conversations.recordActivity({
+      await app.stores.conversations.recordActivity({
         conversationId,
         destination: {
           platform: "slack",
@@ -820,7 +825,7 @@ describe("listAgents query", () => {
         title: input.title,
         visibility: "public",
       });
-      await storeConversationMetadataFixture(testApp().sql.db(), {
+      await storeConversationMetadataFixture(app.sql.db(), {
         conversationId,
         summary: input.summary,
         throughSeq: 1,
@@ -858,29 +863,50 @@ describe("listAgents query", () => {
         };
       },
     };
-    await runConversationEmbeddingBackfill(testApp(), embedder);
+    await runConversationEmbeddingBackfill(app, embedder);
     const rerankRequests = await mockRetrievalModels({
       rerank: (_query, document) => (/pull request/.test(document) ? 0.9 : 0.1),
     });
 
-    const conversations = createPluginConversations(
-      testApp(),
-      requester,
-      "github",
-      {
-        embedder,
-        reranker: createPluginReranker(testApp().config, "github"),
-      },
-    );
+    // Its open pull request, and one in another repository.
+    for (const [number, repository] of [
+      [134001, "getsentry/sentry"],
+      [9001, "getsentry/elsewhere"],
+    ] as const) {
+      await recordCodeChange(app.sql.db(), "github", {
+        conversationIds: [sameWork],
+        number,
+        openedAt: new Date(),
+        providerId: `${repository}#${number}`,
+        repository: { name: repository, providerId: repository },
+        state: "open",
+        title: "fix(tests): Update the redirectToProject spec",
+        updatedAt: new Date(),
+      });
+    }
+
+    const conversations = createPluginConversations(app, requester, "github", {
+      embedder,
+      requesterUserId: async () => undefined,
+      reranker: createPluginReranker(app.config, "github"),
+    });
 
     // The requester's own tree is never a result.
     await expect(
       conversations.findRelated({
         query: "fix(tests): Update the redirectToProject spec",
+        repository: "getsentry/sentry",
       }),
     ).resolves.toEqual([
       expect.objectContaining({
-        conversationId: sameWork,
+        code_changes: [
+          {
+            ref: "getsentry/sentry#134001",
+            title: "fix(tests): Update the redirectToProject spec",
+            url: "https://github.com/getsentry/sentry/pull/134001",
+          },
+        ],
+        conversation_id: sameWork,
         title: "Jest failure in redirectToProject",
       }),
     ]);

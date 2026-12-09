@@ -19,10 +19,10 @@ import {
 } from "../inbox-subjects.js";
 import { checkContextState } from "../pull-request-review-again.js";
 import { githubApi, parseRepo, repoPath } from "../tool-support/github-api.js";
-import { truncateSummary } from "../tool-support/related-work.js";
 
 const commitShaSchema = z.string().regex(/^[0-9a-f]{40}$/i);
 const RELATED_CONVERSATIONS_MAX = 10;
+const SUMMARY_MAX_LENGTH = 300;
 const inputSchema = z
   .object({
     repo: z.string().describe('Repository in "owner/name" format.'),
@@ -214,6 +214,10 @@ async function readPullRequestChecks(
   };
 }
 
+function truncate(text: string, maxLength: number): string {
+  return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
+}
+
 /**
  * Other Conversations that touched one pull request: working ones first,
  * then newest activity.
@@ -237,7 +241,7 @@ async function readRelatedConversations(
     status: match.status,
     ...(match.title ? { title: match.title } : undefined),
     ...(match.summary
-      ? { summary: truncateSummary(match.summary) }
+      ? { summary: truncate(match.summary, SUMMARY_MAX_LENGTH) }
       : undefined),
     updated_at: match.updatedAt,
   }));

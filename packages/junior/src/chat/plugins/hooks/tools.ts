@@ -206,6 +206,7 @@ export function getPluginTools(
           reranker: createPluginReranker(context.app.config, pluginName, {
             onCost,
           }),
+          requesterUserId: async () => (await resolveActor())?.user?.id,
         },
       ),
       locationId: context.locationId,

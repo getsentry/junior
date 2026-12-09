@@ -1,10 +1,11 @@
 /**
  * Find the open Conversations that may cover the same work as a person's
  * first request in a root Conversation, so the agent can point the person to
- * work that someone already does. See `rankRelatedWork`.
+ * work that someone already does. See `findRelatedWork`.
  */
 import type { AppContext } from "@/app/context-types";
 import type {
+  RelatedWorkConversation,
   UserPromptContext,
   UserPromptContribution,
 } from "@sentry/junior-plugin-api";
@@ -13,19 +14,9 @@ import {
   isTopLevel,
   turnBehavior,
 } from "@/conversations/kind-behavior";
-import type { ConversationSearchResult } from "@/conversations/search";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { mapBounded } from "@/fan-out";
 import { ProviderError } from "@/chat/services/provider-error";
-import {
-  listRelatedParticipants,
-  type RelatedParticipants,
-} from "./participants";
-import {
-  relatedConversationsContext,
-  type RelatedConversation,
-} from "./prompt-context";
-import { rankRelatedWork } from "./rank";
+import { relatedConversationsContext } from "./prompt-context";
+import { findRelatedWork } from "./work";
 
 // Only the first request of a Conversation gets related work. Later Turns
 // already know what they work on.
@@ -52,80 +43,28 @@ async function isFirstRequest(
   return events.length === 0;
 }
 
-// A child agent's work shows up in its root, where people follow it, so a
-// related child names its root.
-async function toRelatedConversation(
-  app: Pick<AppContext, "config" | "stores">,
-  result: ConversationSearchResult,
-  participants: RelatedParticipants | undefined,
-): Promise<RelatedConversation> {
-  const url = getDashboardConversationLink(app, result.conversationId);
-  const root =
-    result.rootConversationId === result.conversationId
-      ? undefined
-      : await app.stores.conversations.get({
-          conversationId: result.rootConversationId,
-        });
-  const rootUrl =
-    root && getDashboardConversationLink(app, root.conversationId);
-  return {
-    conversationId: result.conversationId,
-    ...(url ? { url } : undefined),
-    ...(root
-      ? {
-          root: {
-            conversationId: root.conversationId,
-            ...(root.title ? { title: root.title } : undefined),
-            ...(rootUrl ? { url: rootUrl } : undefined),
-          },
-        }
-      : undefined),
-    ...(participants ? { participants } : undefined),
-    status: result.status,
-    ...(result.summary ? { summary: result.summary } : undefined),
-    ...(result.title ? { title: result.title } : undefined),
-    updatedAtMs: result.updatedAtMs,
-  };
-}
-
 async function rankRelatedConversations(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   ctx: UserPromptContext,
   conversationId: string,
   query: string,
-): Promise<RelatedConversation[]> {
-  const ranking = await rankRelatedWork(app, {
+): Promise<RelatedWorkConversation[]> {
+  const { conversations, ranking } = await findRelatedWork(app, {
     embedder: ctx.embedder,
     query,
     requesterConversationId: conversationId,
+    requesterUserId: async () => (await ctx.users.resolveActor())?.user?.id,
     reranker: ctx.reranker,
   });
   ctx.setSpanAttributes({
     "app.related-conversations.candidate.count": ranking.candidateCount,
   });
   if (ranking.maxScore === undefined) return [];
-  const top = ranking.results;
-  const participants =
-    top.length === 0
-      ? new Map<string, RelatedParticipants>()
-      : await listRelatedParticipants(app.sql.db(), {
-          requesterUserId: (await ctx.users.resolveActor())?.user?.id,
-          rootConversationIds: [
-            ...new Set(top.map((result) => result.rootConversationId)),
-          ],
-        });
-  const related = await mapBounded(top, (result) =>
-    toRelatedConversation(
-      app,
-      result,
-      participants.get(result.rootConversationId),
-    ),
-  );
   ctx.setSpanAttributes({
-    "app.related-conversations.injected.count": related.length,
+    "app.related-conversations.injected.count": conversations.length,
     "app.related-conversations.score.max": ranking.maxScore,
   });
-  return related;
+  return conversations;
 }
 
 /**
@@ -142,7 +81,7 @@ export async function findRelatedConversations(
   // an Event or a child agent result, gets no related work.
   if (!query || !ctx.conversationId) return undefined;
   if (!(await isFirstRequest(app, ctx, ctx.conversationId))) return undefined;
-  let related: RelatedConversation[];
+  let related: RelatedWorkConversation[];
   try {
     related = await rankRelatedConversations(
       app,

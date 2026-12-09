@@ -2,7 +2,7 @@ import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { generateKeyPairSync } from "node:crypto";
 import {
   EgressAuthRequired,
-  type PluginConversationMatch,
+  type RelatedWorkConversation,
   type PluginSandbox,
   type PluginStoredTokens,
   type SandboxPrepareHookContext,
@@ -414,7 +414,10 @@ function githubToolsContext(input?: {
     request: Request;
   }) => Promise<Response>;
   /** Core's related-work search. By default it finds nothing. */
-  findRelated?: (query: string) => PluginConversationMatch[];
+  findRelated?: (search: {
+    query: string;
+    repository?: string;
+  }) => RelatedWorkConversation[];
   resolveActor?: ToolRegistrationHookContext["users"]["resolveActor"];
   findLinkedHandle?: ToolRegistrationHookContext["users"]["findLinkedHandle"];
   replaceSlackMentions?: ToolRegistrationHookContext["users"]["replaceSlackMentions"];
@@ -445,8 +448,8 @@ function githubToolsContext(input?: {
     },
     conversationId,
     conversations: {
-      async findRelated({ query }: { query: string }) {
-        return input?.findRelated?.(query) ?? [];
+      async findRelated(search: { query: string; repository?: string }) {
+        return input?.findRelated?.(search) ?? [];
       },
       async search() {
         return [];
@@ -1875,36 +1878,28 @@ Conversation: \`local:test:old-conversation\`
     ).resolves.toHaveLength(1);
   });
 
-  it("tells the agent about open pull requests of related Conversations in the repository", async () => {
-    const repo = "getsentry/related-work";
-    const related = "slack:C123:related-conversation";
-    await dbFixture.codeIndex.codeChanges.record({
-      conversationIds: [related],
-      number: 9001,
-      openedAt: new Date("2026-02-01T10:00:00Z"),
-      providerId: "99001",
-      repository: { name: repo, providerId: "9900" },
-      state: "open",
-      title: "fix(tests): Update the redirectToProject spec",
-      updatedAt: new Date("2026-02-01T10:00:00Z"),
-    });
-    const queries: string[] = [];
+  it("tells the agent about related work in the repository of the pull request", async () => {
+    const related: RelatedWorkConversation = {
+      code_changes: [
+        {
+          ref: "getsentry/related-work#9001",
+          title: "fix(tests): Update the redirectToProject spec",
+          url: "https://github.com/getsentry/related-work/pull/9001",
+        },
+      ],
+      conversation_id: "agent:related-thread",
+      participants: "Bob Example",
+      status: "working",
+      title: "Fix the redirectToProject spec",
+      updated_at: "2026-02-01T10:00:00.000Z",
+    };
+    const searches: { query: string; repository?: string }[] = [];
     const created: string[] = [];
     const ctx = githubToolsContext({
       actor: PULL_REQUEST_REQUESTER,
-      findRelated: (query) => {
-        queries.push(query);
-        // A Thread under the root that opened the pull request.
-        return [
-          {
-            conversationId: "agent:related-thread",
-            rootConversationId: related,
-            status: "idle",
-            title: "Fix the redirectToProject spec",
-            updatedAt: "2026-02-01T10:00:00.000Z",
-            url: "https://junior.example/conversations/agent%3Arelated-thread",
-          },
-        ];
+      findRelated: (search) => {
+        searches.push(search);
+        return [related];
       },
       egressFetch: async ({ request }) => {
         created.push(new URL(request.url).pathname);
@@ -1917,84 +1912,6 @@ Conversation: \`local:test:old-conversation\`
         );
       },
     });
-    const tool = bindPluginTool(
-      githubPlugin({
-        pullRequestEvents: { subscribeAfterCreate: false },
-      }).hooks?.tools?.()?.["createPullRequest"],
-      ctx as any,
-    );
-    const input = {
-      repo,
-      title: "Fix the spec",
-      body: "Updates the redirectToProject spec.",
-      head: "fix/spec",
-      base: "main",
-    };
-
-    const result = await tool?.execute?.(input, {
-      toolCallId: "call-create-related",
-    });
-
-    // Related work can be different work, so the pull request still opens.
-    expect(created).toEqual(["/repos/getsentry/related-work/pulls"]);
-    expect(queries).toEqual([
-      "Fix the spec\nUpdates the redirectToProject spec.",
-    ]);
-    expect(result).toMatchObject({
-      related_work: {
-        conversations: [
-          {
-            conversation_id: "agent:related-thread",
-            root_conversation_id: related,
-            title: "Fix the redirectToProject spec",
-            url: "https://junior.example/conversations/agent%3Arelated-thread",
-            pull_requests: [
-              {
-                ref: "getsentry/related-work#9001",
-                title: "fix(tests): Update the redirectToProject spec",
-                url: "https://github.com/getsentry/related-work/pull/9001",
-              },
-            ],
-          },
-        ],
-      },
-    });
-  });
-
-  it("lists a related Conversation without its pull requests in other repositories", async () => {
-    const repo = "getsentry/unrelated-work";
-    const related = "slack:C123:related-elsewhere";
-    // The related Conversation's open pull request is in another repository.
-    await dbFixture.codeIndex.codeChanges.record({
-      conversationIds: [related],
-      number: 9101,
-      openedAt: new Date("2026-02-01T10:00:00Z"),
-      providerId: "99101",
-      repository: { name: "getsentry/elsewhere", providerId: "9910" },
-      state: "open",
-      updatedAt: new Date("2026-02-01T10:00:00Z"),
-    });
-    const created: string[] = [];
-    const ctx = githubToolsContext({
-      actor: PULL_REQUEST_REQUESTER,
-      findRelated: () => [
-        {
-          conversationId: related,
-          status: "working",
-          updatedAt: "2026-02-01T10:00:00.000Z",
-        },
-      ],
-      egressFetch: async ({ request }) => {
-        created.push(new URL(request.url).pathname);
-        return Response.json(
-          {
-            html_url: "https://github.com/getsentry/unrelated-work/pull/9102",
-            number: 9102,
-          },
-          { status: 201 },
-        );
-      },
-    });
 
     const result = await bindPluginTool(
       githubPlugin({
@@ -2002,15 +1919,26 @@ Conversation: \`local:test:old-conversation\`
       }).hooks?.tools?.()?.["createPullRequest"],
       ctx as any,
     )?.execute?.(
-      { repo, title: "Other work", head: "feat/other", base: "main" },
-      { toolCallId: "call-create-unrelated" },
+      {
+        repo: "getsentry/related-work",
+        title: "Fix the spec",
+        body: "Updates the redirectToProject spec.",
+        head: "fix/spec",
+        base: "main",
+      },
+      { toolCallId: "call-create-related" },
     );
 
-    expect(created).toEqual(["/repos/getsentry/unrelated-work/pulls"]);
-    expect(result).toMatchObject({
-      related_work: {
-        conversations: [{ conversation_id: related, pull_requests: [] }],
+    // Related work can be different work, so the pull request still opens.
+    expect(created).toEqual(["/repos/getsentry/related-work/pulls"]);
+    expect(searches).toEqual([
+      {
+        query: "Fix the spec\nUpdates the redirectToProject spec.",
+        repository: "getsentry/related-work",
       },
+    ]);
+    expect(result).toMatchObject({
+      related_work: { conversations: [related] },
     });
   });
 

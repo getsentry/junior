@@ -11,6 +11,7 @@ import type {
 import type { PluginCredentialSubject } from "./credentials";
 import type { PluginAnnotations } from "./annotations";
 import type { PluginCodeChanges } from "./code";
+import type { RelatedWorkConversation } from "./related-work";
 import {
   annotatedObjectSchema,
   type ObjectSubject,
@@ -828,8 +829,6 @@ export interface PluginConversationMatch {
   title?: string;
   /** ISO time of the latest activity. */
   updatedAt: string;
-  /** Dashboard link, when the dashboard is configured. */
-  url?: string;
 }
 
 export interface PluginConversationToolContext {
@@ -848,13 +847,15 @@ export interface PluginConversationToolContext {
     url?: string;
   }): Promise<PluginConversationMatch[]>;
   /**
-   * Find at most three open Conversations about the same work as `query`,
-   * by the meaning of their title and summary: the search that adds related
-   * Conversations to a person's first request. Core applies the access rules
-   * and leaves out the current tree. Best match first. Returns none when the
-   * search models fail.
+   * Find the related work for `query`, in the shape that a person's first
+   * request gets: at most three open Conversations, best match first. With
+   * `repository`, only their code changes there. Core applies the access
+   * rules and leaves out the current tree. None when search models fail.
    */
-  findRelated(input: { query: string }): Promise<PluginConversationMatch[]>;
+  findRelated(input: {
+    query: string;
+    repository?: string;
+  }): Promise<RelatedWorkConversation[]>;
 }
 
 /**
