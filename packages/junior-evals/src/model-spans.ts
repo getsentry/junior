@@ -13,7 +13,13 @@ import { JUDGE_PROMPT_NAME } from "./fixture/judge";
 
 type SpanJSON = ReturnType<typeof Sentry.spanToJSON>;
 
-const MODEL_OPS = new Set(["gen_ai.chat", "gen_ai.decide"]);
+// AI SDK calls that are not decisions record a `gen_ai.generate_content` span
+// for each model request.
+const MODEL_OPS = new Set([
+  "gen_ai.chat",
+  "gen_ai.decide",
+  "gen_ai.generate_content",
+]);
 const CONVERSATION_ATTRIBUTE = "gen_ai.conversation.id";
 const dsn = process.env["SENTRY_DSN"]?.trim() || undefined;
 
@@ -27,6 +33,14 @@ function opOf(span: SpanJSON): string | undefined {
 function number(span: SpanJSON, key: string): number {
   const value = span.attributes?.[key];
   return typeof value === "number" ? value : 0;
+}
+
+// AI SDK spans have the AI Gateway cost in USD under the SDK's key.
+function costUsd(span: SpanJSON): number {
+  const value = span.attributes?.["app.cost.total_usd"];
+  return typeof value === "number"
+    ? value
+    : number(span, "gen_ai.cost.total_tokens");
 }
 
 /** Sum the model calls of one test in the vitest-evals usage shape. */
@@ -51,7 +65,7 @@ function usageOf(calls: SpanJSON[]) {
     reasoningTokens: sum("gen_ai.usage.reasoning.output_tokens"),
     totalTokens: inputTokens + outputTokens,
     metadata: {
-      costUsd: sum("app.cost.total_usd"),
+      costUsd: calls.reduce((total, span) => total + costUsd(span), 0),
       cachedInputTokens: sum("gen_ai.usage.cache_read.input_tokens"),
       cacheCreationTokens: sum("gen_ai.usage.cache_creation.input_tokens"),
       llmCalls: calls.length,

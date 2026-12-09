@@ -234,7 +234,7 @@ describe("completeText", () => {
     });
     expect(spanAttributes()).toEqual(
       expect.objectContaining({
-        "gen_ai.response.finish_reasons": ["stop"],
+        "gen_ai.response.finish_reasons": JSON.stringify(["stop"]),
         "gen_ai.usage.input_tokens": 10,
         "gen_ai.usage.cache_read.input_tokens": 2,
         "gen_ai.usage.cache_creation.input_tokens": 1,
@@ -345,11 +345,37 @@ describe("completeText", () => {
     expect(requests[0]?.body["maxOutputTokens"]).toBe(8_500);
     expect(spanAttributes()).toEqual(
       expect.objectContaining({
-        "gen_ai.response.finish_reasons": ["length"],
+        "gen_ai.response.finish_reasons": JSON.stringify(["length"]),
         "gen_ai.usage.output_tokens": 8_500,
         "gen_ai.usage.reasoning.output_tokens": 8_495,
       }),
     );
+  });
+
+  it("reports a spent budget when the model writes no text", async () => {
+    // Reasoning used the whole budget, so the SDK has no text to parse.
+    answerGateway("language-model", () =>
+      generated("", "length", {
+        input: 100,
+        cacheRead: 0,
+        output: 8_500,
+        reasoning: 8_500,
+      }),
+    );
+
+    const { completeObject } = await import("@/chat/pi/client");
+
+    await expect(
+      completeObject({
+        gatewayApiKey,
+        modelId: "openai/gpt-6-luna",
+        schema: z.object({ ok: z.boolean() }),
+        prompt: "return json",
+      }),
+    ).rejects.toMatchObject({
+      kind: "invalid_response",
+      cause: { name: "StructuredOutputLengthError" },
+    });
   });
 
   it.each([
@@ -510,7 +536,8 @@ describe("completeText", () => {
     });
 
     expect(result).toEqual({ costUsd: 0.0000074, scores: [0.2, 0.9] });
-    expect(spanAttributes()["app.cost.total_usd"]).toBe(0.0000074);
+    // The SDK records the billed cost under this key, though it is in USD.
+    expect(spanAttributes()["gen_ai.cost.total_tokens"]).toBe(0.0000074);
   });
 
   it("records decision content only in public Conversations", async () => {

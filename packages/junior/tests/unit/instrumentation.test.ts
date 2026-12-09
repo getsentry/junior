@@ -57,7 +57,7 @@ describe("createSentryOptions", () => {
           ])
         : []
       ).map((integration) => integration.name),
-    ).toEqual(["Http", "Redis", "NodeFetch", "PiAi"]);
+    ).toEqual(["Http", "Redis", "NodeFetch", "PiAi", "VercelAI"]);
     const span: {
       attributes: Record<string, unknown>;
       end_timestamp: number;

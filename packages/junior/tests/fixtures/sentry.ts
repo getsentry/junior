@@ -10,7 +10,7 @@ type SentryLog = Parameters<
   NonNullable<Sentry.NodeOptions["beforeSendLog"]>
 >[0];
 
-const AI_INTEGRATIONS = new Set(["PiAi"]);
+const AI_INTEGRATIONS = new Set(["PiAi", "VercelAI"]);
 
 /**
  * The AI integrations from Junior's production Sentry options, with Junior's
