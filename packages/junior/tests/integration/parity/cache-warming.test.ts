@@ -1,12 +1,18 @@
 // Cache warming: the end of a person's Turn starts an idle period, which the
 // next Turn's first request ends, and the kill switch stops it, on both
 // engines.
+import {
+  defineJuniorPlugin,
+  definePluginTool,
+} from "@sentry/junior-plugin-api";
+import { installTestClock } from "@sentry/junior-testing/clock";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as z from "zod";
 import { WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import { KEY_PREFIX } from "@/chat/cache-warming/request";
 import { segmentGapsKey } from "@/chat/cache-warming/warmup";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
-import { AGENT_MODEL } from "../../fixtures/ai-gateway";
+import { AGENT_MODEL, heldReply } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
@@ -21,6 +27,9 @@ const NEXT_TS = "1712345.001000";
 const WARMUP_DUE_SECONDS =
   (providerCacheTtlMs(AGENT_MODEL)! - WARMUP_MARGIN_MS) / 1000;
 
+// The tool waits that earlier runs recorded (chat/cache-warming/tool-wait.ts).
+const TOOL_WAIT_GAPS_KEY = `${KEY_PREFIX}:gaps:tool_wait`;
+
 // The cache state that main's recorder keeps for the Conversation
 // (chat/cache-warming/warmup.ts:recordModelCall).
 async function cacheState(fixture: Fixture) {
@@ -31,22 +40,28 @@ async function cacheState(fixture: Fixture) {
   }>(`${KEY_PREFIX}:conversation:${fixture.conversationId(THREAD_TS)}`);
 }
 
+// 20 earlier waits on `key` that ended 7 minutes in, so a warmup at the
+// first slot is worth it.
+async function seedReturns(fixture: Fixture, key: string) {
+  await fixture.state.connect();
+  for (let index = 0; index < 20; index++) {
+    await fixture.state.appendToList(key, 420_000, {
+      maxLength: 100,
+      ttlMs: 3_600_000,
+    });
+  }
+}
+
 /**
- * A Turn whose prefix is large enough to warm, after 20 idle periods of its
- * segment that a person ended 7 minutes in, so its first warmup is worth it.
+ * A Turn whose prefix is large enough to warm, after earlier idle periods
+ * of its segment that a person ended.
  */
 async function warmableTurn(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
     cachedPrefixTokens: 60_000,
   });
-  await fixture.state.connect();
-  for (let index = 0; index < 20; index++) {
-    await fixture.state.appendToList(segmentGapsKey("user:1:none"), 420_000, {
-      maxLength: 100,
-      ttlMs: 3_600_000,
-    });
-  }
+  await seedReturns(fixture, segmentGapsKey("user:1:none"));
   fixture.model.reply("Deploy is green.");
   await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
   await fixture.drain();
@@ -120,6 +135,61 @@ describe.each(ENGINES)("cache warming on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
 
       expect(fixture.model.warmupPrompts()).toEqual([]);
+    });
+  });
+
+  describe("model-prompt:tool-wait-warming", () => {
+    it("warms the prefix of a request whose tool still runs when its cache would expire", async () => {
+      let fixture!: Fixture;
+      let toolRan = false;
+      const deploys = defineJuniorPlugin({
+        manifest: { name: "deploys", displayName: "Deploys", description: "D" },
+        hooks: {
+          tools: () => ({
+            wait: definePluginTool({
+              exposure: "direct",
+              annotations: { readOnlyHint: true, openWorldHint: false },
+              description: "Wait for the deploy to finish.",
+              inputSchema: z.object({}),
+              outputSchema: z.object({ finished: z.boolean() }),
+              // The deploy finishes only after the warmup.
+              execute: async () => {
+                toolRan = true;
+                await fixture.model.warmedUp();
+                return { finished: true };
+              },
+            }),
+          }),
+        },
+      });
+      fixture = await createEngineFixture({
+        engine,
+        cachedPrefixTokens: 60_000,
+        plugins: [deploys],
+      });
+      await seedReturns(fixture, TOOL_WAIT_GAPS_KEY);
+      const waitCall = heldReply({
+        text: "",
+        toolCalls: [{ name: "deploys_wait", arguments: {} }],
+      });
+      fixture.model.reply(waitCall, "The deploy finished.");
+
+      await fixture.mention({ text: "wait for the deploy", ts: THREAD_TS });
+      await waitCall.requested;
+      // The request ends when its warmup is due.
+      installTestClock().set(Date.now() + WARMUP_DUE_SECONDS * 1000);
+      waitCall.release();
+      await fixture.drain();
+
+      expect(toolRan).toBe(true);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
+      const [request] = fixture.model.agentPrompts();
+      expect(fixture.model.warmupPrompts()).toEqual([
+        expect.objectContaining({
+          system: request!.system,
+          messages: request!.messages,
+        }),
+      ]);
     });
   });
 });

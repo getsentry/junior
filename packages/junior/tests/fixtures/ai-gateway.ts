@@ -352,8 +352,10 @@ export async function installGateway(
   // The AI Gateway session of each agent request, by `x-session-affinity`.
   const sessions: Array<string | null> = [];
   const unexpected: string[] = [];
-  // The cache warmup requests: one-token requests of the agent model.
+  // The cache warmup requests: one-token requests of the agent model, and
+  // the waits for the first one.
   const warmups: AgentPrompt[] = [];
+  const warmupWaits: Array<() => void> = [];
   // The rules answer one agent request at a time, so a request sets them
   // and reaches the emulator before the next request does.
   let ruleLock = Promise.resolve();
@@ -504,6 +506,7 @@ export async function installGateway(
       // script step answers it.
       if (messages.max_tokens === 1) {
         warmups.push(agentPrompt(messages));
+        for (const resolve of warmupWaits.splice(0)) resolve();
         const warmed = ruleLock.then(async () => {
           await setModelRules([
             { times: 1, reply: [{ type: "text", text: "." }] },
@@ -639,6 +642,12 @@ export async function installGateway(
     },
     /** What each cache warmup request sent, oldest first. */
     warmupPrompts: (): readonly AgentPrompt[] => warmups,
+    /** Resolves once a cache warmup request came. */
+    warmedUp: () =>
+      new Promise<void>((resolve) => {
+        if (warmups.length > 0) resolve();
+        else warmupWaits.push(resolve);
+      }),
     /** How many requests the agent model got. */
     agentRequests: () => prompts.length,
     /** What each agent model request sent, oldest first. */
