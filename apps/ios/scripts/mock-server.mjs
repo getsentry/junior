@@ -14,7 +14,7 @@ const port = Number(process.env["PORT"] ?? 4317);
 // The built dashboard: run `pnpm --filter "@sentry/junior-dashboard..." build`
 // first. The paths are literal so that `bundle-mock-server.mjs` can follow
 // them.
-const { createDashboardApp, resetMockDashboardState } =
+const { createDashboardApp } =
   await import("../../../packages/junior-dashboard/dist/app.js");
 // The real API routes that the mocks do not replace read the app context, so
 // build one with the Junior package that the built dashboard imports.
@@ -78,7 +78,6 @@ const CODE_VERIFIER_PATTERN = /^[A-Za-z0-9._~-]{43,128}$/;
 const STATE_MAX_LENGTH = 1_000;
 const TOKEN_HEADERS = { "cache-control": "no-store", pragma: "no-cache" };
 
-// OAuth state outlives `/__reset`, so a signed-in app stays signed in.
 const codes = new Map();
 const grants = new Map();
 const accessTokens = new Map();
@@ -740,14 +739,6 @@ function routeMcp(request) {
 }
 
 createServer((req, res) => {
-  // UI tests call this before each journey so earlier writes do not leak.
-  if (req.method === "POST" && req.url === "/__reset") {
-    resetMockDashboardState();
-    mcpTools.reset();
-    res.statusCode = 204;
-    res.end();
-    return;
-  }
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) {
     if (Array.isArray(value)) {
