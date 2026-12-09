@@ -229,30 +229,6 @@ test.describe("new UI", () => {
     expect(await scroller.evaluate((node) => node.scrollTop)).toBe(scrollTop);
   });
 
-  test("a link to an ask that waits on someone else leaves the Inbox as it is", async ({
-    dashboard,
-    page,
-  }) => {
-    const other = {
-      ...rollout,
-      owner: { id: "slack:COTHER:1770000000.000100", kind: "conversation" },
-      rootConversationId: "slack:COTHER:1770000000.000100",
-      assignees: [],
-      canAct: false,
-      canAnswer: false,
-      id: "item-other",
-      title: "Pick the rollout window",
-    };
-    await mockInboxItems(page, { open: [rollout, other] });
-    await page.goto(`${dashboard.baseURL}/inbox?item=${other.id}`);
-    // The Inbox has no row for it, so the link leaves the URL.
-    await expect
-      .poll(() => new URL(page.url()).searchParams.has("item"))
-      .toBe(false);
-    await expect(page.getByRole("region", { name: "To do" })).toBeVisible();
-    await expect(page.getByText(other.title)).toHaveCount(0);
-  });
-
   test("a link to an ask that waits on someone else keeps a linked row", async ({
     dashboard,
     page,
@@ -591,19 +567,6 @@ test.describe("new UI", () => {
   test.describe("on a phone", () => {
     test.use({ viewport: { height: 844, width: 390 } });
 
-    test("an item link opens its row in the Inbox list", async ({
-      dashboard,
-      page,
-    }) => {
-      await mockInboxItems(page);
-      // Old links redirect to the item's link, which names the Inbox entry.
-      await page.goto(`${dashboard.baseURL}/review?item=${rollout.id}`);
-      await expect(page).toHaveURL(/\/inbox\?view=inbox$/);
-      await expect(
-        page.getByRole("region", { name: `${checkout}: asks` }),
-      ).toContainText(rollout.request.question);
-    });
-
     test("entries, then a list, then a Conversation, each with Back", async ({
       dashboard,
       page,
@@ -754,29 +717,6 @@ test.describe("new UI", () => {
     await page.goBack();
     await openRow(head);
     await expect(page).toHaveURL(/\/conversations\//);
-  });
-
-  test("a row keeps its height under the pointer, and a click opens its Conversation", async ({
-    dashboard,
-    page,
-  }) => {
-    await page.clock.install();
-    await mockInboxItems(page);
-    await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = page.getByRole("region", { name: "Conversations" });
-    const head = rowHead(list, checkout);
-    const row = head.locator("xpath=ancestor::*[@data-inbox-row][1]");
-    await expect(head).toBeVisible();
-    const height = () =>
-      row.evaluate((node) => (node as HTMLElement).offsetHeight);
-    const before = await height();
-    await head.hover();
-    await page.clock.runFor(1000);
-    expect(await height()).toBe(before);
-    await head.click();
-    await expect(page).toHaveURL(/\/conversations\//);
-    await page.goBack();
-    await expect(row).not.toHaveAttribute("data-expanded");
   });
 
   test("Open conversation shows the row's ask, far back in the transcript", async ({

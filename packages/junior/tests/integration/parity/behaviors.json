@@ -5096,6 +5096,29 @@
     "note": "The parity test in tests/integration/parity/file-tools.test.ts checks on both engines that sendFiles in a detached Conversation's Turn stores the file (attachment_refs), uploads nothing to Slack, and posts nothing to the thread. The refusal when nothing is stored has no parity case: the fixture always has attachment storage. Parity case: parity/file-tools.test.ts:198, with shared asserts on both engines."
   },
   {
+    "id": "delivery:web-turn-send-files",
+    "domain": "delivery",
+    "area": "slack-reply",
+    "behavior": "A web Turn in a Conversation with a Slack Location answers only in the Conversation, so sendFiles keeps its files there and posts nothing to the Slack thread.",
+    "sources": [
+      "packages/junior/src/chat/slack/tools/send-files.ts (answersInConversation)",
+      "packages/junior/src/chat/agent/tools.ts bindTurnTools",
+      "packages/junior/src/turn-steps/tool-context.ts buildTurnToolContext",
+      "packages/junior/src/conversations/kind-behavior.ts answersInConversation"
+    ],
+    "entryPoints": ["sendFiles tool", "web message"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/file-tools.test.ts",
+        "line": 232,
+        "name": "keeps a web Turn's files in its Slack Conversation and posts nothing",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: parity/file-tools.test.ts:231, with shared asserts on both engines."
+  },
+  {
     "id": "delivery:slack-thread-claim-on-new-thread",
     "domain": "delivery",
     "area": "slack-reply",
@@ -17979,14 +18002,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/file-tools.test.ts",
-        "line": 243,
+        "line": 273,
         "name": "attaches a sandbox file to a web Conversation, without Slack or publishing",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/file-tools.test.ts",
-        "line": 284,
+        "line": 314,
         "name": "reports no delivery when storage fails, and sends the same file on a retry",
         "path": "switchable"
       }

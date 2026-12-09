@@ -228,6 +228,36 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("delivery:web-turn-send-files", () => {
+    it("keeps a web Turn's files in its Slack Conversation and posts nothing", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply("Hi.");
+      await fixture.mention({ text: "Hello.", ts: THREAD_TS });
+      await fixture.drain();
+      const conversationId = fixture.conversationId(THREAD_TS);
+      await fixture.webJoin(conversationId);
+
+      fixture.model.reply(
+        WRITE_DOT,
+        call("sendFiles", { files: [{ path: DOT }] }),
+        "Done.",
+      );
+      await fixture.webMessage({ text: "Send me the dot.", conversationId });
+      await fixture.drain();
+
+      const [result] = toolResults(fixture.model.agentPrompts().slice(1));
+      expect(JSON.parse(String(result?.content))).toEqual({
+        attachment_refs: [{ id: expect.any(String), filename: "dot.png" }],
+      });
+      expect(
+        getCapturedSlackApiCalls().filter((captured) =>
+          captured.method.startsWith("files."),
+        ),
+      ).toEqual([]);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["Hi."]);
+    });
+  });
+
   describe("tools-guardian:web-send-files", () => {
     /** Each file that the web Conversation stored as delivered. */
     async function delivered(
