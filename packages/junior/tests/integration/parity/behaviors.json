@@ -8581,21 +8581,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/idle-compaction-core-turn.test.ts",
-        "line": 219,
+        "line": 220,
         "name": "swaps the summary in when no core Turn is open",
         "path": "core-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/idle-compaction-core-turn.test.ts",
-        "line": 249,
+        "line": 250,
         "name": "keeps the History and warms while a core Turn runs",
         "path": "core-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/idle-compaction-core-turn.test.ts",
-        "line": 286,
+        "line": 287,
         "name": "keeps the History and warms while a core Turn waits",
         "path": "core-only"
       }
@@ -9113,7 +9113,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
-        "line": 24,
+        "line": 87,
         "name": "starts an idle period at each Turn's end, from its last request",
         "path": "switchable"
       }
@@ -10239,9 +10239,23 @@
       "packages/docs/src/content/docs/reference/config-and-env.md:390-396"
     ],
     "entryPoints": ["long sandbox command"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Remaining gap. What would prove it: an AI emulator that reports cached tokens, with a tool wait longer than the cache TTL. Unit only (tests/unit/chat/cache-warming-tool-wait.test.ts). Core wraps main's recorder per Turn per wake, so a tool wait that a later wake ends, and an answer tool that a later wake runs, are not warmed or recorded. These are cost gaps, not correctness gaps."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
+        "line": 140,
+        "name": "records the wait of a tool that runs past the cache TTL",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
+        "line": 149,
+        "name": "records the wait once when the next request runs in a later wake",
+        "path": "switchable"
+      }
+    ],
+    "note": "Core wraps main's recorder per Turn per wake (src/turn-steps/compat__cache-warming.ts). The parity cases prove that a long tool's wait is recorded once, also when core's next request runs in a later wake: the first wake stores the wait, and the next wake's first request takes it. The emulator reports no cached tokens, so no case sends a warmup; warmup decisions are unit-tested (tests/unit/chat/cache-warming-tool-wait.test.ts)."
   },
   {
     "id": "model-prompt:turn-context-block",

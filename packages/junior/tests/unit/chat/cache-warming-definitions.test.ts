@@ -127,7 +127,7 @@ async function endTurn(
   const recorder = createCacheWarmingRecorder(
     app,
     id,
-    { userActor, idleNeedsPendingWork: false },
+    { userActor, idleNeedsPendingWork: false, engine: "main" },
     {
       ...definitionsKey,
       mode,

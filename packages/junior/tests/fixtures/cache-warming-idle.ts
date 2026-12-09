@@ -78,6 +78,7 @@ export function turnOf(
       hasParent: kind === "task",
       personInput: userActor,
     }).idleNeedsPendingWork,
+    engine: "main" as const,
   };
 }
 
