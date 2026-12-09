@@ -17,6 +17,9 @@ struct MessageTextView: UIViewRepresentable {
   var keyboardReplacement: AnyView?
   let placeholder: String
   let onSubmit: (() -> Void)?
+  /// Fill the proposed height, as the expanded composer does, instead of
+  /// growing with the text up to `maxLines`.
+  var fillsHeight = false
 
   /// 16pt Inter with the dashboard's `leading-relaxed` (1.625) line height.
   /// Computed so it follows Dynamic Type.
@@ -101,7 +104,12 @@ struct MessageTextView: UIViewRepresentable {
     guard let width = proposal.width, width.isFinite else { return nil }
     let fitting = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
     let lineHeight = Self.lineHeight
-    let height = min(max(fitting, lineHeight), lineHeight * Self.maxLines)
+    let height =
+      if fillsHeight, let proposed = proposal.height, proposed.isFinite {
+        max(proposed, lineHeight)
+      } else {
+        min(max(fitting, lineHeight), lineHeight * Self.maxLines)
+      }
     view.isScrollEnabled = fitting > height
     return CGSize(width: width, height: height)
   }

@@ -2,21 +2,26 @@ import JuniorComponents
 import JuniorState
 import SwiftUI
 
-/// The Conversation composer: field, Stop while a Turn runs, dictation,
-/// Send. While a Turn runs, Send queues the message; "Send now" joins the
-/// running Turn.
+/// The Conversation composer: field, Stop while a Turn runs, and a column
+/// of expand, dictation, and Send. While a Turn runs, Send queues the
+/// message; "Send now" joins the running Turn.
 struct ConversationComposer: View {
   @Environment(AppModel.self) private var app
   let model: ConversationModel
   @State private var text = ""
   @State private var focused = false
   @State private var dictation = Dictation()
+  @State private var expanded = false
 
-  private var canSend: Bool {
+  /// The draft can send, apart from dictation.
+  private var ready: Bool {
     // Not before the page loads: the send's refresh needs the cursor.
-    model.state != nil && !model.sending && !dictation.isActive
-      && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    model.state != nil && !model.sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
+
+  private var canSend: Bool { ready && !dictation.isActive }
+
+  private var placeholder: String { "Message \(app.agentName)…" }
 
   private var working: Bool { model.conversation?.turnActive == true }
 
@@ -28,13 +33,11 @@ struct ConversationComposer: View {
       QueuedStack(messages: model.queued) { Task { await model.cancelQueued(app) } }
     } content: {
       ComposerSurface(focused: focused) {
-        HStack(alignment: .bottom, spacing: 0) {
-          ComposerField(
-            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation
-          ) {
+        HStack(alignment: .top, spacing: 0) {
+          ComposerField(text: $text, placeholder: placeholder, focused: $focused, dictation: dictation) {
             if canSend { send(interrupt: false) }
           }
-          HStack(spacing: 12) {
+          HStack(alignment: .bottom, spacing: 12) {
             if working {
               Button {
                 Task { await model.stop(app) }
@@ -55,18 +58,25 @@ struct ConversationComposer: View {
               .disabled(model.stopping)
               .accessibilityLabel(model.stopping ? "Stopping" : "Stop")
             }
-            DictationButton(dictation: dictation)
-            SendButton(enabled: canSend) { send(interrupt: false) }
-              .contextMenu {
-                if working, canSend {
-                  Button("Send now", systemImage: "bolt") { send(interrupt: true) }
+            VStack(spacing: 8) {
+              ExpandButton(expanded: false) { expanded = true }
+                .disabled(dictation.isActive)
+              DictationButton(dictation: dictation)
+              SendButton(enabled: canSend) { send(interrupt: false) }
+                .contextMenu {
+                  if working, canSend {
+                    Button("Send now", systemImage: "bolt") { send(interrupt: true) }
+                  }
                 }
-              }
-              .accessibilityAction(named: "Send now") { if working, canSend { send(interrupt: true) } }
+                .accessibilityAction(named: "Send now") { if working, canSend { send(interrupt: true) } }
+            }
           }
           .padding(8)
         }
       }
+    }
+    .fullScreenCover(isPresented: $expanded) {
+      ExpandedComposer(text: $text, placeholder: placeholder, ready: ready) { send(interrupt: false) }
     }
   }
 

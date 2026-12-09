@@ -20,10 +20,12 @@ public struct NewConversationComposer: View {
   @State private var idempotencyKey = UUID()
   @State private var focused = false
   @State private var dictation = Dictation()
+  @State private var expanded = false
 
-  private var canSend: Bool {
-    !sending && !dictation.isActive && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-  }
+  /// The draft can send, apart from dictation.
+  private var ready: Bool { !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  private var canSend: Bool { ready && !dictation.isActive }
+  private var placeholder: String { "Message \(app.agentName)…" }
 
   public var body: some View {
     if docked {
@@ -37,18 +39,25 @@ public struct NewConversationComposer: View {
     VStack(alignment: .leading, spacing: 6) {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
       ComposerSurface(focused: focused) {
-        VStack(alignment: .leading, spacing: 0) {
-          ComposerField(text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation)
-          HStack(spacing: 12) {
-            VisibilityMenu(visibility: $visibility)
-            Spacer()
+        HStack(alignment: .top, spacing: 0) {
+          // The bottom padding keeps the text clear of the visibility menu.
+          ComposerField(text: $text, placeholder: placeholder, focused: $focused, dictation: dictation)
+            .padding(.bottom, 44)
+          VStack(spacing: 8) {
+            ExpandButton(expanded: false) { expanded = true }
+              .disabled(dictation.isActive)
             DictationButton(dictation: dictation)
             SendButton(enabled: canSend, action: send)
           }
-          .padding(.horizontal, 8)
-          .padding(.vertical, 6)
+          .padding(8)
+        }
+        .overlay(alignment: .bottomLeading) {
+          VisibilityMenu(visibility: $visibility).padding(8)
         }
       }
+    }
+    .fullScreenCover(isPresented: $expanded) {
+      ExpandedComposer(text: $text, placeholder: placeholder, ready: ready, onSend: send)
     }
   }
 

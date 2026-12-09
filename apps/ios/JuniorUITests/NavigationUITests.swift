@@ -182,6 +182,22 @@ final class NavigationUITests: XCTestCase {
     XCTAssertTrue(message(app, containing: "Check the EU region too").waitForExistence(timeout: 10))
   }
 
+  /// The expanded composer keeps the draft and sends it.
+  func testExpandedComposerSends() {
+    let app = launch()
+    let field = openComposer(app)
+    field.typeText("Check the EU region too")
+    let expands = app.buttons.matching(identifier: "composer-expand")
+    expands.element(boundBy: expands.count - 1).tap()
+    let collapse = app.buttons["composer-collapse"]
+    XCTAssertTrue(collapse.waitForExistence(timeout: 10))
+    // The expanded composer's Send, over the docked ones.
+    let sends = app.buttons.matching(identifier: "composer-send")
+    sends.element(boundBy: sends.count - 1).tap()
+    XCTAssertTrue(message(app, containing: "Check the EU region too").waitForExistence(timeout: 10))
+    XCTAssertFalse(collapse.exists)
+  }
+
   /// The software keyboard's Return key adds a line; only the send button sends.
   func testKeyboardReturnAddsLine() {
     let app = launch()

@@ -42,6 +42,8 @@ struct RevealRenderer: TextRenderer {
 struct DictationPreview: View {
   let slot: DictationSlot
   let dictation: Dictation
+  /// Grow to the height it gets, not only to the field's line limit.
+  var fillsHeight = false
   let onRevealed: (String) -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var progress = 0.0
@@ -59,7 +61,8 @@ struct DictationPreview: View {
         .defaultScrollAnchor(.bottom)
         .scrollIndicators(.hidden)
     }
-    .frame(maxHeight: MessageTextView.lineHeight * MessageTextView.maxLines, alignment: .top)
+    .frame(
+      maxHeight: fillsHeight ? .infinity : MessageTextView.lineHeight * MessageTextView.maxLines, alignment: .top)
     .onChange(of: dictation.phase, initial: true) { _, phase in
       guard phase == .revealing else { return }
       guard !reduceMotion else { return onRevealed(dictation.take()) }
