@@ -28,7 +28,7 @@ table documents its attributes and how to read them. Paths are under
 | `app.dispatch.id`                   | agent dispatch               | task and dispatch logs      |
 | `app.inbox_item.id`                | Inbox item                  | Inbox, delivery logs  |
 | `app.turn.id` / `app.turn.step_seq` | core Turn / one of its steps | core step spans and logs    |
-| `app.turn.engine`                   | Turn engine, `main` or `core` | `queue.process` and `chat.turn` spans, turn logs, intake spans |
+| `app.turn.engine`                   | Turn engine, `main` or `core` | `queue.process` and `chat.turn` spans, turn logs, intake spans, `cache_warming.warmup` spans and the `cache_warming.idle_period.saved_usd` metric (the Turn that went idle or waited) |
 | `app.turn.engine_source`            | layer that set an input's engine: `space`, `channel`, `default` or `env` | intake spans |
 | `app.turn.source_kind`              | Source kind that started a Turn, such as `slack`, `web`, `event`, `parent_message` or `scheduled_automation` | `chat.turn`, `gen_ai.invoke_agent`, and the `gen_ai.*` spans in the Turn |
 | `app.event.event_type`              | on a Turn's spans: the types of its Events, sorted and comma-joined, such as `agent.update` or `timer.fired` | same spans as `app.turn.source_kind` |

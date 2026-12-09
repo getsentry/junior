@@ -6,7 +6,6 @@
   "model-prompt:background-job-stale-history",
   "model-prompt:cache-warming-kill-switch",
   "model-prompt:compaction-on-idle",
-  "model-prompt:tool-wait-warming",
   "tools-guardian:plugin-oauth-pause-from-sandbox",
   "tools-guardian:sandbox-preparing-message",
   "tools-guardian:web-search",

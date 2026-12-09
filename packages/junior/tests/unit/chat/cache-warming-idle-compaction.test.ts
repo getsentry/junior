@@ -149,6 +149,7 @@ async function endTurn(conversationId: string, requestContext = context) {
         hasParent: false,
         personInput: true,
       }).idleNeedsPendingWork,
+      engine: "main",
     },
     definitionsKey,
   );
