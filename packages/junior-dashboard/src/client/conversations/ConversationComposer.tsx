@@ -19,7 +19,7 @@ import { flushSync } from "react-dom";
 import { Paperclip, Send, Square } from "lucide-react";
 
 import { Button } from "../components/ui/button";
-import { StableLabel } from "../components/ui/stable-label";
+import { Spinner } from "../components/ui/spinner";
 import { BareTextarea } from "../components/ui/textarea";
 import {
   Tooltip,
@@ -755,12 +755,12 @@ export const ConversationComposer = memo(function ConversationComposer(
                 disabled={props.stopPending || !online}
                 onClick={() => void stopTurn()}
               >
-                <Square aria-hidden="true" fill="currentColor" size={12} />
-                <span className="hidden md:inline">
-                  <StableLabel align="start" labels={["Stopping…", "Stop"]}>
-                    {props.stopPending ? "Stopping…" : "Stop"}
-                  </StableLabel>
-                </span>
+                {props.stopPending ? (
+                  <Spinner aria-hidden="true" className="size-3" />
+                ) : (
+                  <Square aria-hidden="true" fill="currentColor" size={12} />
+                )}
+                <span className="hidden md:inline">Stop</span>
               </Button>
             ) : null}
             <Button
@@ -773,16 +773,13 @@ export const ConversationComposer = memo(function ConversationComposer(
               variant="default"
               type="submit"
             >
-              <Send aria-hidden="true" size={14} />
+              {sendLocked ? (
+                <Spinner aria-hidden="true" className="size-3.5" />
+              ) : (
+                <Send aria-hidden="true" size={14} />
+              )}
               {props.compact ? null : (
-                <span className="hidden md:inline">
-                  <StableLabel
-                    align="start"
-                    labels={["Sending…", props.submitLabel]}
-                  >
-                    {sendLocked ? "Sending…" : props.submitLabel}
-                  </StableLabel>
-                </span>
+                <span className="hidden md:inline">{props.submitLabel}</span>
               )}
             </Button>
           </div>
