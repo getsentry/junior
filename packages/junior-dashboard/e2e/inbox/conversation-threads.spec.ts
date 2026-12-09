@@ -355,17 +355,6 @@ test.describe("new UI", () => {
     await archive.release();
   });
 
-  test("hides the composer on a Task page", async ({ page, dashboard }) => {
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(TASK_ID)}`,
-    );
-    await expect(
-      page.getByRole("heading", { name: "Review the dashboard plan" }),
-    ).toBeVisible();
-    // Only the parent agent gives a Task its input.
-    await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
-  });
-
   test("links Threads and shows Tasks as chips in the parent transcript", async ({
     page,
     dashboard,
@@ -578,7 +567,7 @@ test.describe("new UI", () => {
     );
   });
 
-  test("shows the breadcrumb and status of a Task", async ({
+  test("shows the breadcrumb and status of a Task, and no composer", async ({
     page,
     dashboard,
   }) => {
@@ -593,6 +582,8 @@ test.describe("new UI", () => {
     // A done Task shows no status.
     const header = page.locator("header").filter({ has: breadcrumb });
     await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
+    // Only the parent agent gives a Task its input.
+    await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
     await screenshot(page, "conversation-task-page");
   });
 });

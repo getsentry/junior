@@ -14,7 +14,7 @@ never the dashboard's `/api/*` routes.
 | `Junior`                | The app target: the app and its windows, the drawer and split layout, and the Changelog.                       |
 | `Modules/`              | Static libraries the app links. `JuniorState` has the app and window state; `JuniorComponents` has shared views and `Theme/`, which mirrors the dashboard tokens; `JuniorInbox`, `JuniorConversations`, `JuniorAutomations`, and `JuniorSettings` each hold one area. `Modules/README.md` tells how CI builds each one once and links the app to it. |
 | `JuniorStickers`        | The Messages sticker pack that the app embeds. It has no code.                                                 |
-| `JuniorUITests`         | UI journeys against the mock MCP server.                                                                       |
+| `JuniorUITests`         | Screenshots of the main screens against the mock MCP server.                                                   |
 | `project.yml`           | The XcodeGen project. `Junior.xcodeproj` is generated and not committed.                                       |
 | `Config/`               | Build settings, one xcconfig for the project and one for each target. `Signing.xcconfig` has the signing settings. |
 | `fastlane/`             | The TestFlight betas and the External Testers promotion. `TestFlight.md` tells how they and their notes work. |
@@ -43,7 +43,7 @@ browser.
    cd apps/ios/Packages/JuniorKit && swift test
    ```
 
-3. Run the UI tests and take screenshots as `JuniorUITests/README.md` shows.
+3. Take screenshots as `JuniorUITests/README.md` shows.
 
 In `apps/ios`, `make init` installs the tools and `make xcode` makes and opens the Xcode project.
 
@@ -82,8 +82,8 @@ environment variable that the app reads, such as `JUNIOR_SERVER` and
 `-JuniorSignOut`; a flag is on when it is passed. The Junior scheme lists each
 one, turned off. In debug builds, Settings › Debug menu changes the ones that
 work while the app runs, and saves them. A setting passed at launch wins over a
-saved value. The UI tests read `UITestEnvironment`, which the JuniorUITests
-scheme lists.
+saved value. The screenshots read `UITestEnvironment`, which the
+JuniorUITests scheme lists.
 
 ## Sign-in
 

@@ -6,7 +6,7 @@
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import type { FileUpload } from "chat";
 import * as z from "zod";
-import { createArtifactSync } from "@/chat/artifacts/sync";
+import { createFileSync } from "@/chat/files/sync";
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import {
   createAgentSandbox,
@@ -366,8 +366,8 @@ async function turnTools(
     },
     prepareWorkspace: (workspace, recipe, signal) =>
       pluginHookRunner.prepareWorkspace(workspace, recipe.repos, signal),
-    artifacts: deps.attachmentStorage
-      ? createArtifactSync({
+    files: deps.attachmentStorage
+      ? createFileSync({
           conversationId: turn.conversationId,
           db: deps.app.sql,
           storage: deps.attachmentStorage,

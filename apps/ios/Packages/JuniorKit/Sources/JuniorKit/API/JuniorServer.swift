@@ -17,6 +17,13 @@ public struct JuniorServer: Equatable, Sendable, Codable {
 
   public var isDemo: Bool { self == .demo }
 
+  /// The server that Sign in suggests: this one, or Sentry's Junior after
+  /// the demo, which has no sign-in.
+  public var signInSuggestion: JuniorServer { isDemo ? .production : self }
+
+  /// Whether `url` is a page of the demo's dashboard, which does not exist.
+  public func isDemoPage(_ url: URL?) -> Bool { isDemo && url?.host() == baseURL.host() }
+
   /// The MCP endpoint, which is also the OAuth resource indicator.
   public var mcpURL: URL { URL(string: "/api/mcp", relativeTo: baseURL)!.absoluteURL }
 

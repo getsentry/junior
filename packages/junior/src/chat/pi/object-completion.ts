@@ -1,6 +1,5 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import type { LanguageModelUsage, NoObjectGeneratedError } from "ai";
-import { extractGenAiUsageAttributes } from "@/chat/logging";
 
 /**
  * Output tokens added on top of the object size that a caller asks for.
@@ -28,9 +27,9 @@ type PiUsageCounts = Partial<
 >;
 
 /**
- * AI SDK usage in Pi's usage fields, so a side call reports the same token
- * attributes as the agent loop. AI SDK `inputTokens` includes cached tokens;
- * Pi `input` does not. Counts that the provider did not report stay unset.
+ * AI SDK usage in Pi's usage fields, for the cost estimate of a side call.
+ * AI SDK `inputTokens` includes cached tokens; Pi `input` does not. Counts
+ * that the provider did not report stay unset.
  */
 export function languageModelPiUsage(
   usage: LanguageModelUsage | undefined,
@@ -54,17 +53,11 @@ export function languageModelPiUsage(
   );
 }
 
-/** Span attributes for the finish reason and usage of one object completion. */
-export function objectCompletionAttributes(
-  finishReason: string | undefined,
-  usage: LanguageModelUsage | undefined,
-): Record<string, unknown> {
-  return {
-    ...(finishReason
-      ? { "gen_ai.response.finish_reasons": [finishReason] }
-      : undefined),
-    ...extractGenAiUsageAttributes(languageModelPiUsage(usage)),
-  };
+/** Error for a structured output that spent its output token budget. */
+export function structuredOutputLengthError(): Error {
+  const error = new Error("Structured output hit the output token limit");
+  error.name = "StructuredOutputLengthError";
+  return error;
 }
 
 /**
@@ -77,12 +70,10 @@ export function structuredOutputErrorCause(
   error: NoObjectGeneratedError,
 ): Error {
   const spentBudget = error.finishReason === "length";
-  const cause = new Error(
-    spentBudget
-      ? "Structured output hit the output token limit"
-      : error.message,
-  );
-  cause.name = spentBudget ? "StructuredOutputLengthError" : error.name;
+  const cause = spentBudget
+    ? structuredOutputLengthError()
+    : new Error(error.message);
+  if (!spentBudget) cause.name = error.name;
   cause.stack = error.stack;
   return cause;
 }

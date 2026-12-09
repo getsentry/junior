@@ -513,7 +513,7 @@ describe("Slack tool registration", () => {
     expect(tools).toHaveProperty("searchConversationEvents");
   });
 
-  it("registers image generation only when artifact persistence is available", () => {
+  it("registers image generation only when file storage is available", () => {
     expect(
       createTools([], {}, ctx(testApp()), { toolState: createToolState() }),
     ).not.toHaveProperty("imageGenerate");

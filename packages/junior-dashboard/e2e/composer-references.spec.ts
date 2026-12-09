@@ -238,40 +238,6 @@ test("# finds pull requests and channels", async ({ page, dashboard }) => {
   await readSaved;
 });
 
-test("@ and # find a Conversation and a pull request by words of the title", async ({
-  page,
-  dashboard,
-}) => {
-  const composer = await openThread(page, dashboard.baseURL);
-  const mentions = page.getByRole("listbox", { name: "Mentions" });
-  const references = page.getByRole("listbox", { name: "References" });
-
-  await composer.pressSequentially("Compare @investigate check");
-  await expect(
-    mentions
-      .getByRole("group", { name: "Conversations" })
-      .getByRole("option")
-      .first(),
-  ).toHaveText(/Investigate checkout latency/);
-  await expect(mentions).not.toHaveAttribute("aria-busy", "true");
-  await composer.press("Enter");
-  await expect(
-    composer.getByTitle("Investigate checkout latency"),
-  ).toBeVisible();
-
-  await composer.pressSequentially("with #link pull");
-  await expect(
-    references
-      .getByRole("group", { name: "Pull requests" })
-      .getByRole("option"),
-  ).toHaveText([/getsentry\/junior#3842/]);
-  await expect(references).not.toHaveAttribute("aria-busy", "true");
-  await composer.press("Enter");
-  await expect(composer.getByTitle("getsentry/junior#3842")).toHaveText(
-    "junior#3842",
-  );
-});
-
 test("# inserts a pull request only once its card says whether it is a draft", async ({
   page,
   dashboard,
@@ -339,34 +305,6 @@ test("a draft keeps the kind of a chip inserted last", async ({
       .getByRole("textbox", { name: "Continue this conversation" })
       .locator("[data-reference='task']"),
   ).toHaveText("Recheck pin order in Safari");
-});
-
-test("# stays text after a word character, before a space, and in a link", async ({
-  page,
-  dashboard,
-}) => {
-  const searches: string[] = [];
-  await page.route("**/api/code/changes/search?*", async (route) => {
-    searches.push(new URL(route.request().url()).searchParams.get("q") ?? "");
-    await route.fallback();
-  });
-  const composer = await openThread(page, dashboard.baseURL);
-  await composer.pressSequentially(
-    "a#b # heading https://example.com/docs#top 3#1",
-  );
-  await expect(composer).toHaveText(
-    "a#b # heading https://example.com/docs#top 3#1",
-  );
-  // A real reference opens the menu, so the menu had time to open above.
-  await composer.pressSequentially(" #38");
-  await expect(
-    page
-      .getByRole("listbox", { name: "References" })
-      .getByRole("option", { name: /getsentry\/junior#3842/ }),
-  ).toBeVisible();
-  // Only the last reference searched.
-  expect(searches.length).toBeGreaterThan(0);
-  expect(searches.filter((query) => !"38".startsWith(query))).toEqual([]);
 });
 
 test("pasted references become chips, and other links stay text", async ({

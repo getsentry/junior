@@ -7,6 +7,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { watchDestination, watchDestinationKey } from "@/delivery/destination";
 import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import {
@@ -629,6 +630,50 @@ describe("Turn delivery", () => {
       "Three.",
       instructionText("And how many failed?"),
     ]);
+  });
+
+  it("records a failed Turn's notice in its end commit, so a reply's retry sends it before main's end", async () => {
+    const { engineCtx, conversationId, destination, queue } = harness;
+    // The first reply waits for a retry, then the Turn fails.
+    harness.failNextSend(new DeliveryRetryableError("Slack is unavailable"));
+    await setModelReplies([reply("Three."), modelRejected()]);
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    duringNextModelRequest(() =>
+      harness.send({ text: "And how many failed?" }),
+    );
+    await queue.runUntilIdle(TURN_WAKE_TOPIC);
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+    });
+    // The commit that ended the Turn added the notice's row.
+    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+      expect.objectContaining({ turnId, state: "pending", attempts: 1 }),
+      expect.objectContaining({ turnId, state: "pending", attempts: 0 }),
+    ]);
+
+    // The reply's retry comes before the Turn-ended message.
+    await harness.advanceTime(AFTER_EVERY_BACKOFF_SECONDS);
+    await queue.runUntilIdle(DELIVERY_RETRY_TOPIC);
+
+    expect(harness.sends()).toEqual([
+      { text: "Three.", destination },
+      { text: "Three.", destination },
+      {
+        text: expect.stringContaining("Reference:"),
+        destination,
+      },
+    ]);
+    // Compat: main's end comes after the sent notice.
+    const ends = (await compatReplyEvents(harness)).flatMap((data) =>
+      data.type === "message_handled" || data.type === "turn_failed"
+        ? [data.type === "turn_failed" ? "ended" : data.messageId]
+        : [],
+    );
+    expect(ends.slice(-2)).toEqual([`${turnId}:assistant:failure`, "ended"]);
+    // Only the Turn-ended work sends the Turn-settled message.
+    expect(queue.pending(TURN_SETTLED_TOPIC)).toEqual([]);
+    await harness.runUntilIdle();
+    expect(harness.sends()).toHaveLength(3);
   });
 
   it("keeps the wake of a step whose mid-Turn send throws, and sends the reply from the retry message", async () => {

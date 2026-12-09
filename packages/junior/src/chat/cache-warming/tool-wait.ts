@@ -9,6 +9,10 @@ import type { AppContext } from "@/app/context-types";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import * as z from "zod";
+import {
+  compat__turnEngineSchema,
+  type TurnEngine,
+} from "@/chat/configuration/compat__turn-engine";
 import { logInfo, logWarn, setSpanStatus, withSpan } from "@/chat/logging";
 import {
   decideWarmup,
@@ -56,6 +60,8 @@ const storedWaitSchema = z
     warmed: z.boolean(),
     /** Unset in waits stored before it was. */
     warmups: z.number().int().nonnegative().optional(),
+    /** Unset in waits stored before it was. */
+    engine: compat__turnEngineSchema.optional(),
   })
   .strict();
 
@@ -109,6 +115,7 @@ export function createToolWaitWarmer(
     "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
   >,
   conversationId: string,
+  engine: TurnEngine,
 ): ToolWaitWarmer {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let waiting: Waiting | undefined;
@@ -151,7 +158,7 @@ export function createToolWaitWarmer(
     return withSpan(
       "cache_warming.warmup",
       "cache_warming.warmup",
-      { conversationId, modelId: request.model.id },
+      { conversationId, modelId: request.model.id, turnEngine: engine },
       async (setSpanAttributes) => {
         const setOutcome = (
           outcome: string,
@@ -299,6 +306,7 @@ export function createToolWaitWarmer(
     await recordIdlePeriodSavings(app, previous.modelId, savings, {
       warmed: previous.warmed,
       outcome: idlePeriodOutcome(gap, savings, previous.warmups ?? 0),
+      engine: previous.engine,
     });
   };
 
@@ -308,6 +316,7 @@ export function createToolWaitWarmer(
     prefixTokens: open.prefixTokens,
     warmed: open.warmed,
     warmups: open.warmups,
+    engine,
   });
 
   return {

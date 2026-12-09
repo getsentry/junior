@@ -12,6 +12,7 @@ import { watchCreatorFor } from "@/chat/events/watch-creator";
 import type { AppContext } from "@/app/context-types";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
+  answersInConversation,
   promptModeTurnTools,
   type AgentTools,
   type TurnBehavior,
@@ -62,7 +63,7 @@ import { renderScriptTools } from "@/chat/codemode/script-tools";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { getWorkspace } from "@/workspaces/store";
 import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
-import { createArtifactSync } from "@/chat/artifacts/sync";
+import { createFileSync } from "@/chat/files/sync";
 import type { RepositoryInstructions } from "@/chat/repository-instructions";
 import { turnRequestText, type PromptHookContext } from "@/chat/agent/prompt";
 import { createMcpAuthOrchestration } from "@/chat/services/mcp-auth-orchestration";
@@ -169,8 +170,8 @@ export async function createRunSandbox(
     conversationId: args.run.conversationId,
     credentialEgress: args.run.credentialContext,
     credentialAuditSource: credentialAuditSource(args.run.source),
-    artifacts: attachmentStorage
-      ? createArtifactSync({
+    files: attachmentStorage
+      ? createFileSync({
           conversationId: args.run.conversationId,
           db: args.app.sql,
           storage: attachmentStorage,
@@ -840,10 +841,13 @@ export function bindTurnTools(
   // cannot call it.
   const listedTools = promptModeTurnTools(behavior.promptMode);
   return {
-    turnTools:
-      run.dispatch?.outcomes?.length === 0
-        ? { ...behavior.tools, reply: false }
-        : behavior.tools,
+    turnTools: {
+      ...behavior.tools,
+      ...(run.dispatch?.outcomes?.length === 0 ? { reply: false } : undefined),
+      ...(answersInConversation(run.source.kind)
+        ? { postsToLocation: false }
+        : undefined),
+    },
     listedTools,
     ...bindAgentTools(run, listedTools.agents, maxAgentDepth),
   };

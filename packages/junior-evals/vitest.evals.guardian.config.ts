@@ -62,6 +62,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Sentry's runtime hook injects the pi-ai tracing channels, which the
+    // spans that `model-spans.ts` reads come from.
+    execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
     fileParallelism: false,
     // AI Gateway access goes through Roach (`roach.json`). Postgres holds the
     // state that cases name.
