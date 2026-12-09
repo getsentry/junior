@@ -2,7 +2,8 @@ name: iOS
 
 # Tests and builds apps/ios. A manual run on a branch saves iPhone, iPad, and
 # iPhone Duo screenshots of its main screens instead, for before and after
-# shots of a pull request. They take too long to run on every change.
+# shots of a pull request or for App Store Connect. They take too long to run
+# on every change. Set `commit` to take them of the commit of a build.
 on:
   push:
     branches: [main]
@@ -35,6 +36,11 @@ on:
       - "apps/ios/**"
       - ".github/workflows/ios.yml"
   workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA of the commit to take screenshots of. Defaults to the head of the chosen branch.
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -257,6 +263,9 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 15
     steps:
+      # The run's ref, not `inputs.commit`: this job saves the pnpm cache for
+      # that ref, so it runs only code from it. An app build of an older
+      # commit talks to the current server in production too.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -371,9 +380,12 @@ jobs:
         device: [ipad, iphone-duo]
         orientation: [portrait, landscape]
         include:
-          # The default iPhone of `sim.sh`, in portrait only.
+          # In portrait only. App Store Connect scales screenshots of this
+          # display size, iPhone with Dynamic Island (large display), to
+          # every other iPhone size.
           - device: iphone
             orientation: portrait
+            simulator: iPhone 17 Pro Max
           # With regular width, lists and the open item show side by side.
           - device: ipad
             simulator: iPad Pro 13-inch (M4)
@@ -387,6 +399,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # Empty unless a manual run sets it. Empty checks out the run's ref.
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - name: Install the CI tools
         run: brew bundle --file=apps/ios/Brewfile.ci
