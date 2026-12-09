@@ -1,74 +1,99 @@
 import type { AppContext } from "@/app/context-types";
-import { sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, max, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ConversationEvent } from "@/conversations/history";
-import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { appendHistoryBase } from "@/core/history/base";
-import { HISTORY_BASE_TYPE, type HistoryBase } from "@/core/history/items";
-import { isAgentHistoryType } from "@/core/history/rows";
+import {
+  AGENT_HISTORY_ITEM_TYPES,
+  HISTORY_BASE_TYPE,
+  HISTORY_REPLACEMENT_TYPES,
+  isHistoryReplacement,
+  piMessageFromHistoryItem,
+  type HistoryBase,
+} from "@/core/history/items";
+import { agentHistoryFromRow } from "@/core/history/rows";
 import { juniorConversationEvents } from "@/db/schema";
 
 /** Instructions that a fork child reads with its first task. */
 export const FORK_INSTRUCTIONS =
   "You are a fork of your parent agent. The messages before your first parent task are copied from the parent's conversation so you have its context. They are not your job: your job is the parent task below. Sandbox files, approvals, and credentials of the parent were not copied, and your sandbox is separate. Verify files in your own sandbox before you use them.";
 
+const FORK_END_TYPES = [
+  ...AGENT_HISTORY_ITEM_TYPES,
+  ...HISTORY_REPLACEMENT_TYPES,
+  HISTORY_BASE_TYPE,
+];
+
+type EventRow = typeof juniorConversationEvents.$inferSelect;
+
+function toolCallIds(row: EventRow): string[] {
+  if (row.type !== "assistant_message") return [];
+  const data = agentHistoryFromRow(row);
+  if (isHistoryReplacement(data)) return [];
+  const message = piMessageFromHistoryItem(data);
+  return message.role === "assistant"
+    ? message.content.flatMap((part) =>
+        part.type === "toolCall" ? [part.id] : [],
+      )
+    : [];
+}
+
 /**
- * Find where a fork child's inherited history ends: the last row of the
- * parent's current History version before the spawn call, after which every
- * tool call has its result. A model request with an unanswered tool call
- * fails, and the parent can commit in the middle of a tool round.
+ * The fork point of a spawn: the parent's last agent history row before
+ * the assistant message with the call. Core stores that message before its
+ * tool batch runs, and main stores a step only after it.
  */
-function forkHistoryBase(
+async function forkHistoryBase(
+  app: Pick<AppContext, "sql">,
   parentConversationId: string,
-  events: readonly ConversationEvent[],
   parentToolCallId: string,
-): HistoryBase | undefined {
-  // Only a row that the parent stores can end it. Agent history below the
-  // parent's own History base row is its source's.
-  const ownFromSeq = Math.max(
-    -1,
-    ...events.flatMap((event) =>
-      event.data.type === HISTORY_BASE_TYPE ? [event.seq] : [],
+): Promise<HistoryBase> {
+  const e = juniorConversationEvents;
+  const db = app.sql.db();
+  const inCurrentVersion = and(
+    eq(e.conversationId, parentConversationId),
+    eq(
+      e.historyVersion,
+      db
+        .select({ historyVersion: max(e.historyVersion) })
+        .from(e)
+        .where(eq(e.conversationId, parentConversationId)),
     ),
   );
-  const pending = new Set<string>();
-  let end: ConversationEvent | undefined;
-  for (const event of events) {
-    const { messages } = projectConversationEvents([event]);
-    const startsFork = messages.some(
-      (message) =>
-        message.role === "assistant" &&
-        message.content.some(
-          (part) => part.type === "toolCall" && part.id === parentToolCallId,
-        ),
+  const [lastCall] = await db
+    .select()
+    .from(e)
+    .where(and(inCurrentVersion, eq(e.type, "assistant_message")))
+    .orderBy(desc(e.seq))
+    .limit(1);
+  const callSeq =
+    lastCall && toolCallIds(lastCall).includes(parentToolCallId)
+      ? lastCall.seq
+      : undefined;
+  const [end] = await db
+    .select()
+    .from(e)
+    .where(
+      and(
+        inCurrentVersion,
+        inArray(e.type, FORK_END_TYPES),
+        callSeq === undefined ? undefined : lt(e.seq, callSeq),
+      ),
+    )
+    .orderBy(desc(e.seq))
+    .limit(1);
+  // A model request with an unanswered tool call fails.
+  if (!end || toolCallIds(end).length > 0) {
+    throw new Error(
+      `Parent ${parentConversationId} has no complete history before tool call ${parentToolCallId}`,
     );
-    if (startsFork) break;
-    for (const message of messages) {
-      if (message.role === "assistant") {
-        for (const part of message.content) {
-          if (part.type === "toolCall") pending.add(part.id);
-        }
-      } else if (message.role === "toolResult") {
-        pending.delete(message.toolCallId);
-      }
-    }
-    if (
-      pending.size === 0 &&
-      event.seq >= ownFromSeq &&
-      (isAgentHistoryType(event.data.type) ||
-        event.data.type === HISTORY_BASE_TYPE)
-    ) {
-      end = event;
-    }
   }
-  return end
-    ? {
-        sourceConversationId: parentConversationId,
-        historyVersion: end.historyVersion,
-        throughSeq: end.seq,
-      }
-    : undefined;
+  return {
+    sourceConversationId: parentConversationId,
+    historyVersion: end.historyVersion,
+    throughSeq: end.seq,
+  };
 }
 
 /**
@@ -78,23 +103,18 @@ function forkHistoryBase(
  * child has no events yet.
  */
 export async function commitForkHistory(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql">,
   args: {
     childConversationId: string;
     parentConversationId: string;
     parentToolCallId: string;
   },
 ): Promise<void> {
-  const base = forkHistoryBase(
+  const base = await forkHistoryBase(
+    app,
     args.parentConversationId,
-    await app.stores.events.loadCurrentHistory(args.parentConversationId),
     args.parentToolCallId,
   );
-  if (!base) {
-    throw new Error(
-      `Parent ${args.parentConversationId} has no complete history to fork`,
-    );
-  }
   await withConversationEventLock(app.sql, args.childConversationId, () =>
     appendHistoryBase(app.sql, args.childConversationId, base, Date.now()),
   );
