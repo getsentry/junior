@@ -52,7 +52,7 @@ import {
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
 import { resolveSlackChannelFacts } from "@/chat/slack/channel-facts";
-import { stripLeadingBotMention } from "@/chat/runtime/thread-context";
+import { stripLeadingBotMention } from "@/chat/runtime/slack-message";
 import { saveSlackActorAvatar } from "@/chat/slack/avatar";
 import { readSlackRawMessageContext } from "@/chat/slack/context";
 import { conversationVisibilityFromSlackChannelType } from "@/chat/slack/conversation-context";
@@ -207,7 +207,7 @@ async function slackFacts(
         visibility,
       })) ?? "private",
   });
-  const threadDestination = {
+  const slackThreadDestination = {
     ...destination,
     ...(threadTs ? { threadTs } : undefined),
   };
@@ -217,8 +217,8 @@ async function slackFacts(
     actor,
     actorIdentityId: message.input.authorIdentityId,
     ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
-    destination: threadDestination,
-    destinationKey: exactDestinationKey(threadDestination),
+    destination: slackThreadDestination,
+    destinationKey: exactDestinationKey(slackThreadDestination),
     slackChannel: {
       ...(channelFacts.name ? { name: channelFacts.name } : undefined),
       ...(visibility ? { visibility } : undefined),
@@ -692,7 +692,7 @@ export async function appendCoreInboundMessage(
   const engine = createEngineContext(app);
   const facts = await inputFacts(app, message, {
     ...deps,
-    botUserName: config.bot.userName,
+    botUserName: config.bot.slackUserName,
     engine,
   });
   const answer = await answerProviderDefaultConfig(app, message, facts);
@@ -758,7 +758,7 @@ export async function appendExclusiveCoreInboundMessage(
   const engine = createEngineContext(app);
   const facts = await inputFacts(app, message, {
     ...deps,
-    botUserName: app.config.bot.userName,
+    botUserName: app.config.bot.slackUserName,
     engine,
   });
   const input = await coreInput(app, message, facts);
@@ -798,7 +798,7 @@ export async function appendCoreInboundMessages(
     // oxlint-disable-next-line no-await-in-loop -- Read facts in arrival order.
     const facts = await inputFacts(app, message, {
       ...deps,
-      botUserName: app.config.bot.userName,
+      botUserName: app.config.bot.slackUserName,
       engine,
     });
     // oxlint-disable-next-line no-await-in-loop -- Build inputs in arrival order.

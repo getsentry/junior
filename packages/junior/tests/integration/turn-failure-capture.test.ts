@@ -73,7 +73,7 @@ function stepContext(conversationId: string, turnId: string) {
     "app.turn.id": turnId,
     "user.id": ACTOR.userId,
     "app.actor.type": "user",
-    "gen_ai.agent.name": testApp().config.bot.userName,
+    "gen_ai.agent.name": testApp().config.bot.name,
   };
 }
 
@@ -109,7 +109,7 @@ describe("the failure reports of a core Turn's steps", () => {
         user: expect.objectContaining({ id: ACTOR.userId }),
         tags: expect.objectContaining({
           "app.actor.type": "user",
-          "gen_ai.agent.name": testApp().config.bot.userName,
+          "gen_ai.agent.name": testApp().config.bot.name,
         }),
       }),
     ]);
@@ -199,7 +199,7 @@ describe("the failure reports of a core Turn's steps", () => {
     ).toEqual([0, 1, 2]);
     for (const agent of agents) {
       expect(agent).toMatchObject({
-        name: `invoke_agent ${bot.userName}`,
+        name: `invoke_agent ${bot.name}`,
         attributes: expect.objectContaining({
           ...stepContext(harness.conversationId, turnId),
           "gen_ai.operation.name": "invoke_agent",

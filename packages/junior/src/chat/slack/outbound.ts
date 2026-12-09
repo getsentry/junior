@@ -444,7 +444,7 @@ export async function uploadFilesToConversation(
 }
 
 /** Upload files into a Slack thread via the shared outbound file boundary. */
-export async function uploadFilesToThread(
+export async function uploadFilesToSlackThread(
   app: Pick<AppContext, "config">,
   input: {
     channelId: string;

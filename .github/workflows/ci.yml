@@ -28,7 +28,7 @@ concurrency:
 jobs:
   changes:
     name: changes / detect
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     outputs:
@@ -151,7 +151,7 @@ jobs:
 
   release-check:
     name: check / release config
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.release == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -163,7 +163,7 @@ jobs:
 
   skills-check:
     name: check / skills
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -175,7 +175,7 @@ jobs:
 
   lint:
     name: lint / workspace
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     # Lint covers every file in the repo, so no path filter can skip it.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -193,7 +193,7 @@ jobs:
 
   format:
     name: check / format
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -203,7 +203,7 @@ jobs:
 
   typecheck:
     name: check / types
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || github.event_name == 'merge_group' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.evals == 'true' || needs.changes.outputs.example == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -217,7 +217,7 @@ jobs:
 
   eval-report-tests:
     name: test / eval reporting
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.evals == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -232,7 +232,7 @@ jobs:
 
   junior-tests:
     name: test / junior ${{ matrix.suite }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
     permissions:
@@ -320,7 +320,7 @@ jobs:
 
   eval-harness-tests:
     name: test / eval harness
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.evals == 'true' || needs.changes.outputs.full == 'true'
     timeout-minutes: 10
@@ -350,7 +350,7 @@ jobs:
 
   workspace-snapshot-lifecycle:
     name: test / Workspace snapshot lifecycle
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     timeout-minutes: 15
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
@@ -395,7 +395,7 @@ jobs:
 
   plugin-tests:
     name: test / plugins
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
     env:
@@ -426,7 +426,7 @@ jobs:
 
   dashboard-tests:
     name: test / dashboard
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.full == 'true'
     permissions:
@@ -463,7 +463,7 @@ jobs:
 
   dashboard-e2e:
     name: test / dashboard e2e (${{ matrix.shard }}/${{ strategy.job-total }})
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     permissions:
       contents: read
@@ -538,7 +538,7 @@ jobs:
   # on the screenshots of every e2e job.
   dashboard-screenshots:
     name: test / dashboard screenshots
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: dashboard-e2e
     permissions:
       actions: read
@@ -618,7 +618,7 @@ jobs:
       needs.dashboard-screenshots.outputs.frameshift-mode == 'report' &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: write
@@ -630,7 +630,7 @@ jobs:
 
   build-packages:
     name: build / packages
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.release == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -644,7 +644,7 @@ jobs:
 
   build-example:
     name: build / example
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.example == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -662,7 +662,7 @@ jobs:
 
   docs-check:
     name: check / docs
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -674,7 +674,7 @@ jobs:
 
   pack-release-artifacts:
     name: pack / release artifacts
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs:
       - changes
       - release-check
@@ -711,7 +711,7 @@ jobs:
 
   workflow-lint:
     name: lint / workflows
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.workflows == 'true' || needs.changes.outputs.full == 'true'
     permissions:
@@ -739,7 +739,7 @@ jobs:
 
   required:
     name: ci / required
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs:
       - changes
       - release-check

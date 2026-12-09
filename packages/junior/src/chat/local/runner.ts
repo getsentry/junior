@@ -284,7 +284,7 @@ async function runLocalAgentTurnInContext(
     });
     assistantMessageDelivered = true;
     const recordedMessageId = recordDeliveredAssistantMessage({
-      assistantName: deps.app.config.bot.userName,
+      assistantName: deps.app.config.bot.name,
       cards,
       conversation,
       sessionId: turnId,

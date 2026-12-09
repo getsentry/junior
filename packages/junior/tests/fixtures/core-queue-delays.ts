@@ -29,6 +29,9 @@ export function watchCoreQueueDelays(
   // The app sets a lease's end with PATCH and acks its message with DELETE.
   // Each retry's lease, with when it would end.
   const retryLeases = new Map<string, number>();
+  // Each lease whose message a consumer handed back, by a retry directive or
+  // a failed push, rather than acknowledged.
+  const retriedLeases = new Set<string>();
   const note = ({ request }: { request: Request }) => {
     if (!request.url.startsWith(turnQueue.url.origin)) return;
     if (options.ignore?.(request)) return;
@@ -39,6 +42,7 @@ export function watchCoreQueueDelays(
       !request.headers.has(RETRY_NOW)
     ) {
       retryLeases.set(lease, Date.now());
+      retriedLeases.add(lease);
       void request
         .clone()
         .json()
@@ -50,7 +54,10 @@ export function watchCoreQueueDelays(
           );
         });
     }
-    if (lease && request.method === "DELETE") retryLeases.delete(lease);
+    if (lease && request.method === "DELETE") {
+      retryLeases.delete(lease);
+      retriedLeases.delete(lease);
+    }
     if (lease) return;
     if (
       request.headers
@@ -117,6 +124,7 @@ export function watchCoreQueueDelays(
       );
       if (lease) {
         retryLeases.set(lease, 0);
+        retriedLeases.add(lease);
         failedPushes += 1;
       }
     },
@@ -125,6 +133,11 @@ export function watchCoreQueueDelays(
      * again only after its visibility timeout.
      */
     failedPushes: () => failedPushes,
+    /**
+     * How many deliveries a consumer handed back to the queue, by a retry
+     * directive or a failed push, instead of acknowledging them.
+     */
+    retries: () => retriedLeases.size,
     /**
      * Whether a message waits for its retry's lease to end, and no delayed
      * send is due before then.

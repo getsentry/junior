@@ -15,6 +15,7 @@ import { queueCallbackRoutes } from "@/build/queue-routes";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import {
   JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
@@ -77,17 +78,17 @@ export async function startCoreTurnQueue(
       },
       {
         consumerGroup: "automations",
-        topic: TURN_ENDED_TOPIC,
+        topic: TURN_SETTLED_TOPIC,
         url: new URL(JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE, APP_URL).href,
       },
       {
         consumerGroup: "slack",
-        topic: TURN_ENDED_TOPIC,
+        topic: TURN_SETTLED_TOPIC,
         url: new URL(JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, APP_URL).href,
       },
       {
         consumerGroup: "end-tasks",
-        topic: TURN_ENDED_TOPIC,
+        topic: TURN_SETTLED_TOPIC,
         url: new URL(JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE, APP_URL).href,
       },
       {

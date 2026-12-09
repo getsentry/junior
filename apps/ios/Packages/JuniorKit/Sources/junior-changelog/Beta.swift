@@ -20,30 +20,16 @@ func betaCommit(notes: String) -> String? {
   return commit.count >= 7 && commit.allSatisfy(\.isHexDigit) ? String(commit) : nil
 }
 
-/// Where the notes of a build promoted to the external group start, and the
-/// name that "No iOS changes since" uses for it: the commit in the external
-/// build's notes, else the release tag of the external build's version, else
-/// `fallback`. Pass only a commit and a tag that git knows.
-func promotionStart(
-  externalCommit: String?, externalRelease: String?, fallback: @autoclosure () throws -> String
-) rethrows -> (start: String, since: String) {
-  if let externalCommit { return (externalCommit, "the last external build") }
-  let start = try externalRelease ?? fallback()
-  return (start, start)
-}
-
 /// The squash-merge subject of a commit that changes `apps/ios`, such as
 /// `feat(ios): Rename a conversation (#4044)`. Squash-merge subjects are PR
 /// titles, which Craft also reads. The scope does not matter.
 struct IOSCommit: Equatable {
-  let subject: String
   /// Craft's changelog category, such as `New Features ✨`.
   let category: String
   /// The subject after `type(scope): `, or all of it without that prefix.
   let title: String
 
   init(subject: String) {
-    self.subject = subject
     let pattern = #/^(?<type>\w+)(\([^)]*\))?(?<breaking>!?): (?<title>.+)$/#
     guard let match = subject.wholeMatch(of: pattern) else {
       title = subject
@@ -63,20 +49,52 @@ struct IOSCommit: Equatable {
   }
 }
 
-/// The "What to Test" notes: one subject a line, as `git log` orders them,
-/// then `Commit <commit>`, so a promotion knows where this build stopped.
-/// `since` names where the list starts. Subjects that do not fit
+/// The "What to Test" notes: `releases` as the app's changelog shows them,
+/// in plain text. A beta's notes end with `Commit <commit>`, so a promotion
+/// knows where the build stopped; External Testers' notes have no commit.
+/// `since` names where an empty list starts. Entries that do not fit
 /// TestFlight's limit become one "And N more." line.
-func betaNotes(commits: [IOSCommit], since: String, commit: String) -> String {
-  let lines = commits.isEmpty ? ["No iOS changes since \(since)."] : commits.map(\.subject)
-  func notes(keeping count: Int) -> String {
-    let more = lines.count - count
-    return (lines.prefix(count) + (more > 0 ? ["And \(more) more."] : [])).joined(separator: "\n")
-      + "\n\nCommit \(commit)"
+func testerNotes(releases: [ChangelogRelease], since: String, commit: String?) -> String {
+  let entries = releases.flatMap { release in
+    release.groups.flatMap { group in group.entries.map { (release.version, plainText(group.title), plainText($0)) } }
   }
-  var count = lines.count
+  let commitLine = commit.map { "\n\nCommit \($0)" } ?? ""
+  guard !entries.isEmpty else { return "No iOS changes since \(since)." + commitLine }
+  func notes(keeping count: Int) -> String {
+    var text = ""
+    var version: String?
+    var title: String?
+    for (entryVersion, entryTitle, entry) in entries.prefix(count) {
+      if entryVersion != version {
+        text += (text.isEmpty ? "" : "\n\n") + entryVersion
+        version = entryVersion
+        title = nil
+      }
+      if entryTitle != title {
+        text += "\n\n\(entryTitle)"
+        title = entryTitle
+      }
+      text += "\n- \(entry)"
+    }
+    let more = entries.count - count
+    return text + (more > 0 ? "\n\nAnd \(more) more." : "") + commitLine
+  }
+  var count = entries.count
   while count > 0, notes(keeping: count).utf16.count > whatToTestLimit { count -= 1 }
   return notes(keeping: count)
+}
+
+/// Changelog text without Markdown links or emoji: `Rename (#4044)` for
+/// `Rename ([#4044](…))`, and `Bug Fixes` for `Bug Fixes 🐛`. TestFlight
+/// shows plain text and rejects "What to Test" notes with emoji.
+private func plainText(_ text: String) -> String {
+  var scalars = String.UnicodeScalarView()
+  for scalar in text.replacing(#/\[([^\]]+)\]\([^)]*\)/#, with: { String($0.1) }).unicodeScalars {
+    let properties = scalar.properties
+    let emoji = properties.isEmojiPresentation || (properties.isEmoji && scalar.value > 0x238C)
+    if !emoji && scalar != "\u{FE0F}" && scalar != "\u{200D}" { scalars.append(scalar) }
+  }
+  return String(scalars).trimmingCharacters(in: .whitespaces)
 }
 
 /// `markdown` with an `## Upcoming` section on top in Craft's format, so the

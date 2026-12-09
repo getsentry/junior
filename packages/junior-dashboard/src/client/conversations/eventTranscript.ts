@@ -45,6 +45,9 @@ function eventMessage(
     sourceSeq: event.seq,
     timestamp: eventTimestamp(event),
     ...(event.mentions ? { mentions: event.mentions } : undefined),
+    ...(event.agentMessagePeers
+      ? { agentMessagePeers: event.agentMessagePeers }
+      : undefined),
   };
 }
 

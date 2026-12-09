@@ -16,7 +16,11 @@ import {
   requesterEmail,
   type GoogleToolContext,
 } from "../google-api";
-import { googleAttendeeSchema, parseEventId } from "../calendar/events";
+import {
+  accountChooserLink,
+  googleAttendeeSchema,
+  parseEventId,
+} from "../calendar/events";
 
 // Google Meet names the Docs it saves like
 // "Weekly triage - 2026/10/12 14:01 CEST - Transcript". The title only labels
@@ -76,6 +80,7 @@ const outputSchema = pluginToolOutputSchema.extend({
       "ok: records follow. no_record: the event has no transcript or Gemini notes yet, or you cannot open them; see message.",
     ),
   title: z.string().optional(),
+  url: z.string().optional().describe("The calendar event."),
   truncated: z
     .boolean()
     .describe(
@@ -105,6 +110,7 @@ const eventSchema = z.object({
     date: z.string().optional(),
     dateTime: z.string().optional(),
   }),
+  htmlLink: z.string().optional(),
   summary: z.string().optional(),
 });
 
@@ -310,6 +316,9 @@ export const readMeetingTranscriptTool = definePluginTool({
       records: [],
       truncated: false,
       ...(event.summary ? { title: event.summary } : undefined),
+      ...(event.htmlLink
+        ? { url: accountChooserLink(event.htmlLink, ctx.accountEmail) }
+        : undefined),
     };
     const fileIds = [
       ...new Set(

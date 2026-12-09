@@ -221,6 +221,10 @@ export function readMockSearchedLeads(): ConversationFeedItem[] {
             displayTitle: space.name,
             space: { id: space.id, name: space.name },
             visibility: space.visibility,
+            // Match the API: Leave ends a member's access to a private Space.
+            ...(space.visibility === "private"
+              ? { leaveEndsAccess: true as const }
+              : undefined),
           },
         ]
       : [];

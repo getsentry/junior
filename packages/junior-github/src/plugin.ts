@@ -121,7 +121,7 @@ import {
   prepareSandboxGit,
   setGitHooksPathEnv,
 } from "./git-config.js";
-import { linkifyGitHubReferences } from "./reply-markdown.js";
+import { mentionGitHubLogins } from "./login-mentions.js";
 import { loadGitHubConversationTitleContext } from "./conversation-title-context.js";
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
@@ -430,22 +430,10 @@ export function githubPlugin(
           ),
         };
       },
-      formatMarkdown({ config, mention, platform, provider, text }) {
-        return linkifyGitHubReferences(text, {
-          // The dashboard shows a bare GitHub link as a card.
-          bareUrls: platform === "web",
-          config,
-          githubText: provider === "github",
-          mention: (login) => mention({ provider: "github", handle: login }),
-        });
-      },
-      systemPrompt() {
-        // formatMarkdown links bare `#123` only when a reply names one repository.
-        return [
-          {
-            text: "Write each GitHub issue, pull request, or commit reference with its repository, such as owner/repo#123 or owner/repo@abc1234, and not in code formatting. A bare #123, GH-123, or SHA is ambiguous when a conversation spans several repositories.",
-          },
-        ];
+      formatMarkdown({ mention, text }) {
+        return mentionGitHubLogins(text, (login) =>
+          mention({ provider: "github", handle: login }),
+        );
       },
       async inboxItemAction(ctx) {
         if (

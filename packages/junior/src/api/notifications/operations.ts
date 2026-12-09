@@ -146,7 +146,7 @@ export const sendTestNotificationOperation = defineOperation({
       payload: {
         body: "Notifications work on this device.",
         tag: "junior-test",
-        title: app.config.bot.userName,
+        title: app.config.bot.name,
         url: getDashboardSettingsLink(app) ?? "/",
       },
       userId: viewer.id,

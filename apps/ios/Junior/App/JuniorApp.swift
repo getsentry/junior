@@ -1,14 +1,20 @@
+import AppIntents
 import JuniorState
 import SwiftUI
 import UIKit
 
 @main
 struct JuniorApp: App {
-  @State private var app = AppModel()
+  @State private var app: AppModel
   /// Across all windows: active while any window is in front.
   @Environment(\.scenePhase) private var scenePhase
 
   init() {
+    let app = AppModel(reportError: reportToSentry)
+    _app = State(initialValue: app)
+    // App Intents share this sign-in and its MCP client, so two clients never
+    // spend the same single-use refresh token.
+    AppDependencyManager.shared.add(dependency: app)
     startSentry()
     #if TESTING
       if Self.animationsOff { UIView.setAnimationsEnabled(false) }
@@ -25,6 +31,7 @@ struct JuniorApp: App {
     WindowGroup {
       RootView(app: app)
         .environment(app)
+        .environment(\.sendReplyRating, replyRatingSender)
         .preferredColorScheme(app.theme.colorScheme)
         #if TESTING
           .transaction { transaction in

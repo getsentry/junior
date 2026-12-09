@@ -153,7 +153,7 @@ export function createAskUserQuestionTool(
       await publishWaiting(context.app, services, context.conversationId, item);
       return {
         awaits_answer: true as const,
-        item: itemResult(item),
+        item: itemResult(context.app, item),
         next_step: ASKED_NEXT_STEP,
       };
     },

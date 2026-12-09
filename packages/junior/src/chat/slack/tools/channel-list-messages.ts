@@ -61,12 +61,12 @@ function normalizeRangeTimestamp(
   }
 
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  const threadId = parseSlackThreadId(trimmed);
-  const threadTimestamp = threadId
-    ? parseSlackTimestampParam(field, threadId.threadTs)
+  const slackThreadId = parseSlackThreadId(trimmed);
+  const threadTimestamp = slackThreadId
+    ? parseSlackTimestampParam(field, slackThreadId.threadTs)
     : undefined;
-  if (threadId && threadTimestamp?.ok && threadTimestamp.value) {
-    if (threadId.channelId === targetChannelId) {
+  if (slackThreadId && threadTimestamp?.ok && threadTimestamp.value) {
+    if (slackThreadId.channelId === targetChannelId) {
       return threadTimestamp;
     }
   }

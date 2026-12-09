@@ -6,6 +6,7 @@ import { expectRequestBudget } from "../request-budget";
 import { expect, test } from "../test";
 import { screenshot } from "../screenshot";
 import { mockConversationDetail } from "../mock-reports";
+import { NOW_MS } from "../../src/mock-reporting/fixtures";
 
 test.describe("new UI", () => {
   const ACTIVE_CONVERSATION_ID = "slack:CQA123:1770003600.000200";
@@ -218,7 +219,7 @@ test.describe("new UI", () => {
     await screenshot(page, "conversation-detail");
   });
 
-  test("reuses the fresh conversation feed after window focus", async ({
+  test("reuses the conversation feed after window focus", async ({
     page,
     dashboard,
   }) => {
@@ -256,7 +257,9 @@ test.describe("new UI", () => {
     );
     expect(requests).toBe(1);
 
-    // Fresh feeds must not refetch on focus. Fail if another list fetch starts.
+    // The versions poll checks the feed's token on focus, so even a stale
+    // feed does not read again by itself. Fail if another list fetch starts.
+    await page.clock.setFixedTime(NOW_MS + 31_000);
     const extraFeedFetch = page
       .waitForRequest(
         (request) => {

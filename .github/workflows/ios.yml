@@ -2,7 +2,8 @@ name: iOS
 
 # Tests and builds apps/ios. A manual run on a branch saves iPhone, iPad, and
 # iPhone Duo screenshots of its main screens instead, for before and after
-# shots of a pull request. They take too long to run on every change.
+# shots of a pull request or for App Store Connect. They take too long to run
+# on every change. Set `commit` to take them of the commit of a build.
 on:
   push:
     branches: [main]
@@ -35,6 +36,11 @@ on:
       - "apps/ios/**"
       - ".github/workflows/ios.yml"
   workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA of the commit to take screenshots of. Defaults to the head of the chosen branch.
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -97,7 +103,7 @@ jobs:
   targets:
     name: target graph
     if: ${{ github.workflow != 'iOS' || (github.event_name != 'workflow_dispatch' && !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -208,7 +214,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CAS }}
-          key: ios-cas-device-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'CHANGELOG.md') }}
+          key: ios-cas-device-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'CHANGELOG.md') }}
           lookup-only: true
       - name: Restore the compilation cache
         if: steps.built.outputs.cache-hit != 'true' && github.event_name == 'pull_request'
@@ -254,9 +260,12 @@ jobs:
   mock-server:
     name: mock server
     if: ${{ !inputs.skip_ui && !inputs.modules_only && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      # The run's ref, not `inputs.commit`: this job saves the pnpm cache for
+      # that ref, so it runs only code from it. An app build of an older
+      # commit talks to the current server in production too.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -276,7 +285,7 @@ jobs:
   changelog-linux:
     name: changelog tool on Linux
     if: ${{ !inputs.modules_only }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -313,7 +322,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CAS }}
-          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
+          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
           restore-keys: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-
       # Build, then boot. On these runners, work that runs while a new
       # simulator boots takes several times longer.
@@ -327,7 +336,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CAS }}
-          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
+          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
       - name: Boot a simulator
         run: |
           udid="$(apps/ios/scripts/sim.sh boot)"
@@ -371,9 +380,12 @@ jobs:
         device: [ipad, iphone-duo]
         orientation: [portrait, landscape]
         include:
-          # The default iPhone of `sim.sh`, in portrait only.
+          # In portrait only. App Store Connect scales screenshots of this
+          # display size, iPhone with Dynamic Island (large display), to
+          # every other iPhone size.
           - device: iphone
             orientation: portrait
+            simulator: iPhone 17 Pro Max
           # With regular width, lists and the open item show side by side.
           - device: ipad
             simulator: iPad Pro 13-inch (M4)
@@ -387,6 +399,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # Empty unless a manual run sets it. Empty checks out the run's ref.
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - name: Install the CI tools
         run: brew bundle --file=apps/ios/Brewfile.ci
@@ -402,7 +416,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CAS }}
-          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
+          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
           restore-keys: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-
       # Build, then boot. On these runners, work that runs while a new
       # simulator boots takes several times longer.
@@ -421,6 +435,10 @@ jobs:
         run: apps/ios/scripts/sim.sh ui-test NavigationUITests/testHomeOpensConversation NavigationUITests/testRenameConversation
       - name: Take screenshots
         run: apps/ios/scripts/screenshots.sh "$RUNNER_TEMP/ios-device-screenshots" "$ORIENTATION"
+      # Junior's App Store Connect screenshot upload checks that the shots
+      # show the commit of the build that it submits.
+      - name: Record the commit
+        run: git rev-parse HEAD > "$RUNNER_TEMP/ios-device-screenshots/COMMIT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ios-${{ matrix.device }}-${{ matrix.orientation }}-screenshots

@@ -85,6 +85,8 @@ targets:
     templates: [Module]
     dependencies:
       - package: JuniorKit
+      - package: JuniorKit
+        product: ChangelogFormat
   # Shared views, the theme, and Markdown rendering.
   JuniorComponents:
     templates: [Module]
@@ -134,10 +136,21 @@ targets:
       - target: JuniorConversations
       - target: JuniorAutomations
       - target: JuniorSettings
+      - target: JuniorStickers
     configFiles:
       Debug: Config/Junior.xcconfig
       Test: Config/Junior.xcconfig
       Release: Config/Junior.xcconfig
+  # The Messages sticker pack, with Junior and Seer art. It has no code.
+  JuniorStickers:
+    type: app-extension.messages-sticker-pack
+    platform: iOS
+    sources:
+      - path: JuniorStickers
+    configFiles:
+      Debug: Config/JuniorStickers.xcconfig
+      Test: Config/JuniorStickers.xcconfig
+      Release: Config/JuniorStickers.xcconfig
   JuniorUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -181,10 +194,14 @@ schemes:
         - variable: JUNIOR_ACCESS_TOKEN
           value: mock-access-token
           isEnabled: false
+        - variable: SENTRY_DSN
+          value: ""
+          isEnabled: false
       commandLineArguments:
         "-JuniorSignOut": false
         "-JuniorSignInWithoutSheet": false
         "-JuniorDisableAnimations": false
+        "-JuniorSkipOnboarding": false
   JuniorUITests:
     build:
       targets:

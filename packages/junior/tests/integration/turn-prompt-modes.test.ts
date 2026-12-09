@@ -64,7 +64,7 @@ async function setKind(kind: ConversationKind | null) {
 async function layouts() {
   return await buildTurnPromptLayouts(
     { executor: harness.engineCtx.executor, app: testApp() },
-    testApp().config.bot.userName,
+    testApp().config.bot,
   );
 }
 

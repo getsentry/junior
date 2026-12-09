@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { devQueueConsumers } from "@/build/dev-queue";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import {
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
@@ -13,7 +14,9 @@ describe("the dev server's queue consumers", () => {
     const consumers = devQueueConsumers("http://localhost:3000", {});
 
     expect(
-      consumers.filter((consumer) => consumer.topic === TURN_ENDED_TOPIC),
+      consumers.filter((consumer) =>
+        [TURN_ENDED_TOPIC, TURN_SETTLED_TOPIC].includes(consumer.topic),
+      ),
     ).toEqual([
       {
         consumerGroup: "api_internal_turn_ended",
@@ -22,17 +25,17 @@ describe("the dev server's queue consumers", () => {
       },
       {
         consumerGroup: "api_internal_automations_turn-ended",
-        topic: TURN_ENDED_TOPIC,
+        topic: TURN_SETTLED_TOPIC,
         url: `http://localhost:3000${JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE}`,
       },
       {
         consumerGroup: "api_internal_slack_turn-ended",
-        topic: TURN_ENDED_TOPIC,
+        topic: TURN_SETTLED_TOPIC,
         url: `http://localhost:3000${JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE}`,
       },
       {
         consumerGroup: "api_internal_turn_end-tasks",
-        topic: TURN_ENDED_TOPIC,
+        topic: TURN_SETTLED_TOPIC,
         url: `http://localhost:3000${JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE}`,
       },
     ]);

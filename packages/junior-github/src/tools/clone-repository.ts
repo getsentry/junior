@@ -39,6 +39,7 @@ const inputSchema = z
 const cloneSchema = z.object({
   path: z.string(),
   repo: z.string(),
+  url: z.string(),
   note: z.string().optional(),
 });
 type Clone = z.output<typeof cloneSchema>;
@@ -276,6 +277,7 @@ export const gitHubCloneRepositoryTool = definePluginTool({
     return {
       target: "cloneRepository",
       repo: repoId,
+      url: `https://github.com/${repo.owner}/${repo.name}`,
       path,
       ...(note ? { note } : undefined),
     };

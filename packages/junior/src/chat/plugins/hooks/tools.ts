@@ -34,6 +34,7 @@ import {
 import {
   createPluginDecider,
   createPluginEmbedder,
+  createPluginReranker,
   createPluginModel,
 } from "@/chat/plugins/model";
 import { createPluginState } from "@/chat/plugins/state";
@@ -178,6 +179,9 @@ export function getPluginTools(
       source: "tool",
       ...(context.turnId ? { turnId: context.turnId } : undefined),
     });
+    const embedder = createPluginEmbedder(context.app.config, pluginName, {
+      onCost,
+    });
     const common = {
       ...basePluginContext(context.app, plugin),
       annotations,
@@ -197,6 +201,13 @@ export function getPluginTools(
         context.app,
         context.conversationId,
         pluginName,
+        {
+          embedder,
+          reranker: createPluginReranker(context.app.config, pluginName, {
+            onCost,
+          }),
+          requesterUserId: async () => (await resolveActor())?.user?.id,
+        },
       ),
       locationId: context.locationId,
       ...(slackContext ? { slack: slackContext } : undefined),
@@ -204,9 +215,7 @@ export function getPluginTools(
       decider: createPluginDecider(context.app.config, pluginName, {
         onCost,
       }),
-      embedder: createPluginEmbedder(context.app.config, pluginName, {
-        onCost,
-      }),
+      embedder,
       egress: context.egress,
       ...(mcp ? { mcp } : undefined),
       model: createPluginModel(context.app.config, pluginName, plugin.model, {

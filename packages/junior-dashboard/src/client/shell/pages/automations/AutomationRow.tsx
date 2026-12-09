@@ -14,6 +14,7 @@ import { ActorAvatar } from "../../../components/ActorAvatar";
 import { FormNotice } from "../../../components/FormNotice";
 import { statusDotToneClass } from "../../../components/StatusDot";
 import { Button } from "../../../components/ui/button";
+import { StableLabel } from "../../../components/ui/stable-label";
 import { conversationPath } from "../../../conversations/conversationRoutes";
 import { DashboardApiError } from "../../../http";
 import { eventTriggerText } from "@sentry/junior-plugin-api";
@@ -334,11 +335,13 @@ function AutomationRowDetail(props: {
             onClick={() => lifecycle.mutate()}
             variant="outline"
           >
-            {lifecycle.isPending
-              ? "Updating…"
-              : paused || blocked
-                ? "Resume"
-                : "Pause"}
+            <StableLabel labels={["Updating…", "Resume", "Pause"]}>
+              {lifecycle.isPending
+                ? "Updating…"
+                : paused || blocked
+                  ? "Resume"
+                  : "Pause"}
+            </StableLabel>
           </Button>
         )}
         {automation.lastConversationId ? (

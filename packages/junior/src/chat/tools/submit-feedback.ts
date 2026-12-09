@@ -59,7 +59,7 @@ export function createSubmitFeedbackTool(
     execute: async (input) => {
       const feedbackId = Sentry.captureFeedback({
         message: input.message,
-        name: `${context.app.config.bot.userName} agent`,
+        name: `${context.app.config.bot.name} agent`,
         source: "junior_agent",
         tags: {
           "gen_ai.conversation.id": context.conversationId,

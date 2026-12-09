@@ -85,7 +85,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     ),
   );
   const openApiDocument = buildOpenApiDocument(operations, {
-    title: `${options.app.config.bot.userName} API`,
+    title: `${options.app.config.bot.name} API`,
     version: JUNIOR_VERSION,
   });
   app.get("/api/openapi.json", (context) => context.json(openApiDocument));

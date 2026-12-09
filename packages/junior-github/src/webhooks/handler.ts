@@ -38,7 +38,7 @@ import {
   loadCheckSuiteFacts,
   needsCheckSuitePullRequestFacts,
   parseCheckSuitePublishTargets,
-  wantsCheckSuitePassed,
+  wantsCommitCheckSuites,
 } from "./check-suite.js";
 import { normalizeGitHubEvents } from "./events.js";
 import {
@@ -389,7 +389,7 @@ export function createGitHubWebhookRoute(args: {
               appIdEnv: args.appIdEnv,
               body,
               installationIdEnv: args.installationIdEnv,
-              loadCheckSuites: await wantsCheckSuitePassed({
+              loadCheckSuites: await wantsCommitCheckSuites({
                 body,
                 deliveryId,
                 hasMatch: args.events.hasMatch,

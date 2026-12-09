@@ -792,7 +792,7 @@ export function createMockMcpTools({ app, origin }) {
       scope: "inbox_items:read",
       title: "Search inbox items",
       description:
-        "Search the open inbox items that you can see, newest change first. An inbox item is a question or notice that waits for a person.",
+        "Search the inbox items that you can see. An inbox item is a question or notice that waits for a person. Open items come by default.",
       annotations: READ_ONLY,
       input: {
         q: {
@@ -812,12 +812,13 @@ export function createMockMcpTools({ app, origin }) {
         limit: {
           type: "integer",
           min: 1,
-          max: 50,
-          default: 20,
-          description: "Maximum number of items.",
+          max: 100,
+          default: 50,
+          description: "Open items per page, up to 100.",
         },
+        cursor: cursorParam("`nextCursor` from the page before."),
       },
-      async run({ conversationId: id, limit, q }) {
+      async run({ conversationId: id, cursor, limit, q }) {
         const query = new URLSearchParams();
         if (id) query.set("conversationId", id);
         const list = await apiJson("GET", `/inbox-items?${query}`);
@@ -834,10 +835,12 @@ export function createMockMcpTools({ app, origin }) {
                 `${item.title}\n${item.body}`.toLowerCase().includes(words)),
           )
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        return {
-          items: items.slice(0, limit).map(mcpInboxItem),
-          truncated: items.length > limit,
-        };
+        // The cursor is the offset of the next page.
+        const offset = Math.max(Number(cursor ?? 0) || 0, 0);
+        const end = offset + limit;
+        const page = { items: items.slice(offset, end).map(mcpInboxItem) };
+        if (end < items.length) page.nextCursor = String(end);
+        return page;
       },
     },
     {

@@ -32,7 +32,7 @@ export async function runMcpOauthCallbackRoute(
     args.provider,
     testWaitUntil,
     {
-      botName: app.config.bot.userName,
+      botName: app.config.bot.name,
       conversationWorkQueue: work.queue,
       ...(args.conversationWorkQueue
         ? { conversationWorkQueue: args.conversationWorkQueue }

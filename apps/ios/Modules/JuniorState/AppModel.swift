@@ -20,11 +20,16 @@ public final class AppModel {
   }
 
   public var serverVersion: String?
+  /// Nil until the shell loads, or when the server has no `getCurrentUser`.
+  public private(set) var currentUser: CurrentUser?
   public var inboxCount = 0
   public var shellError: JuniorAPIError?
 
   /// The app is in front; refreshes stop otherwise.
   public var isActive = true
+  /// The Ask Junior App Intent asks for a Conversation by voice. The first
+  /// window that sees it clears it and shows the dictation sheet.
+  public var dictationRequested = false
   /// Badges the drawer's Changelog after an install or update, until the person opens it.
   public var changelogBadge = false
 
@@ -42,10 +47,11 @@ public final class AppModel {
   public let agentName = "Junior"
 
   private let store = KeychainCredentialStore()
+  private let reportError: ErrorReporter?
   private var ticking: Task<Void, Never>?
   private var lastInput = Date()
 
-  public init(launch: LaunchOptions = .current) {
+  public init(launch: LaunchOptions = .current, reportError: ErrorReporter? = nil) {
     let defaults = UserDefaults.standard
     let savedURL = LaunchEnvironment.rememberedServer.urlValue
     let server = JuniorServer(baseURL: launch.server ?? savedURL ?? JuniorServer.production.baseURL)
@@ -61,7 +67,8 @@ public final class AppModel {
       }
     #endif
     self.server = server
-    self.client = Self.client(for: server, store: store)
+    self.reportError = reportError
+    self.client = Self.client(for: server, store: store, reportError: reportError)
     self.signedIn = store.load()?.server == server
     self.theme = launch.theme ?? ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system
     self.fixedNow = launch.fixedNow
@@ -106,7 +113,7 @@ public final class AppModel {
   private func connect(_ server: JuniorServer, _ credentials: OAuthCredentials) async {
     LaunchEnvironment.rememberedServer.value = server.baseURL.absoluteString
     self.server = server
-    client = Self.client(for: server, store: store)
+    client = Self.client(for: server, store: store, reportError: reportError)
     await client.signIn(credentials)
     signedIn = true
     didWrite()
@@ -114,10 +121,12 @@ public final class AppModel {
   }
 
   /// The demo answers in process and starts from fresh mock data.
-  private static func client(for server: JuniorServer, store: CredentialStore) -> MCPClient {
+  private static func client(
+    for server: JuniorServer, store: CredentialStore, reportError: ErrorReporter?
+  ) -> MCPClient {
     server.isDemo
-      ? MCPClient(server: server, store: store, transport: DemoServer().transport)
-      : MCPClient(server: server, store: store)
+      ? MCPClient(server: server, store: store, transport: DemoServer().transport, reportError: reportError)
+      : MCPClient(server: server, store: store, reportError: reportError)
   }
 
   public func signOut() {
@@ -126,6 +135,7 @@ public final class AppModel {
     signedIn = false
     inboxCount = 0
     serverVersion = nil
+    currentUser = nil
   }
 
   public func refreshShell() async {
@@ -138,12 +148,13 @@ public final class AppModel {
     } catch let error as JuniorAPIError {
       shellError = error
     } catch {}
+    currentUser = try? await call("getCurrentUser", as: CurrentUser.self)
     await refreshInboxCount()
   }
 
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
   func refreshInboxCount() async {
-    if let list = try? await call("searchInboxItems", ["limit": 50], as: InboxItemList.self) {
+    if let list = try? await call("searchInboxItems", ["limit": 50, "sort": "waiting"], as: InboxItemList.self) {
       inboxCount = list.items.filter(\.needsViewer).count
     }
   }
