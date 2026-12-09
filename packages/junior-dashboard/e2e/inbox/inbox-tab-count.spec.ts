@@ -54,7 +54,7 @@ test.describe("new UI", () => {
     await page.getByRole("button", { name: "Dismiss", exact: true }).click();
   }
 
-  test("the tab title counts the Inbox, as its badge does", async ({
+  test("the tab title and icon count the Inbox, as its badge does", async ({
     dashboard,
     page,
   }) => {
@@ -62,6 +62,8 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     await expect(inboxTab(page)).toHaveAccessibleName("Inbox, 1 waiting");
     await expect(page).toHaveTitle("(1) Inbox - Junior");
+    const icon = page.locator('link[rel="icon"]');
+    await expect(icon).toHaveAttribute("href", /^data:image\/png;base64,/);
 
     // Other pages keep their own title part after the count.
     await page.goto(`${dashboard.baseURL}/settings`);
@@ -70,19 +72,6 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     await closeCheckoutAsks(page);
     await expect(inboxTab(page)).toHaveAccessibleName("Inbox");
-    await expect(page).toHaveTitle("Inbox - Junior");
-  });
-
-  test("the tab icon shows the Inbox count until it is zero", async ({
-    dashboard,
-    page,
-  }) => {
-    await mockOneAsk(page);
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const icon = page.locator('link[rel="icon"]');
-    await expect(icon).toHaveAttribute("href", /^data:image\/png;base64,/);
-
-    await closeCheckoutAsks(page);
     await expect(page).toHaveTitle("Inbox - Junior");
     await expect(icon).toHaveAttribute("href", "/favicon.ico");
   });

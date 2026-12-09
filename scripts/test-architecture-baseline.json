@@ -183,7 +183,7 @@
     "packages/junior-dashboard/e2e/conversation-attachments.spec.ts": 2,
     "packages/junior-dashboard/e2e/conversations-long-transcript.spec.ts": 2,
     "packages/junior-dashboard/e2e/conversations-outline.spec.ts": 16,
-    "packages/junior-dashboard/e2e/conversations-quick-question.spec.ts": 8,
+    "packages/junior-dashboard/e2e/conversations-quick-question.spec.ts": 7,
     "packages/junior-dashboard/e2e/inbox/automations-list.spec.ts": 1,
     "packages/junior-dashboard/e2e/inbox/automations.spec.ts": 7,
     "packages/junior-dashboard/e2e/inbox/command-palette.spec.ts": 2,
