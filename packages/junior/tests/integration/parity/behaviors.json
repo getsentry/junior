@@ -2205,14 +2205,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/child-agents.test.ts",
-        "line": 66,
+        "line": 84,
         "name": "returns child agent state from each child's Conversation",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/child-agents.test.ts",
-        "line": 214,
+        "line": 232,
         "name": "returns the agent tree of a nested child Conversation",
         "path": "main-only"
       }
