@@ -11,6 +11,7 @@ A user asks Junior to run a command in its Sandbox that calls a provider API, su
 - `browser-none` A browser request never gets a credential, also when it sends the placeholder.
 - `tools-send-none` A plugin that says its tools send no credential, such as GitHub for git, gets one on a request that sends none. A git command works with no token in the Sandbox.
 - `policy-any-credential` The plugin's egress policy applies to every request to its domains, also to one that brings its own credential.
+- `before-egress` Every plugin's `beforeEgress` hook sees each credentialed request, with its grant access and body. A request that a hook denies does not go out and gets a 403.
 - `unknown-write-denied` A Sentry write that the plugin does not know is denied before Junior adds the Actor's credential. A request with its own token is not limited.
 - `sentry-no-uploads` Creating a Sentry release or uploading sourcemaps or debug files with the Actor's account is denied.
 - `sentry-no-delete` Deleting a Sentry organization, project, or user is denied, whatever the credential.

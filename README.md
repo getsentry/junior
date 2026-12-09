@@ -32,6 +32,7 @@ Start here:
 | `@sentry/junior-excalidraw`    | Excalidraw+ diagrams, charts, boards, and slides through Excalidraw+'s MCP   |
 | `@sentry/junior-figma`         | Read-only Figma frame, layout, and style lookups for design work             |
 | `@sentry/junior-tts`           | Gemini narration through Vercel AI Gateway with a reusable voice preset      |
+| `@sentry/junior-exposure-scan` | Blocks writes that send confidential data from tool results outside the company |
 | `@sentry/junior-github`        | GitHub plugin package for issue workflows                                    |
 | `@sentry/junior-google`        | Google Workspace plugin package for calendar, Docs, Sheets, Slides as Junior |
 | `@sentry/junior-hex`           | Hex plugin package for data warehouse query workflows                        |

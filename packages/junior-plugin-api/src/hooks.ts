@@ -1,11 +1,13 @@
 import type * as z from "zod";
 import type { PluginContext } from "./context";
+import type { PluginState } from "./state";
 import type { AnnotatedObject } from "./object-annotations";
 import type {
   ConversationSidebarHookContext,
   ConversationSidebarResult,
 } from "./annotations";
 import type {
+  BeforeEgressHookContext,
   EgressHookContext,
   EgressResponseHookContext,
   IssueCredentialHookContext,
@@ -128,6 +130,8 @@ export type PurgeConversationsHookContext = Pick<
   "db" | "log" | "plugin"
 > & {
   conversationIds: string[];
+  /** This plugin's state. Deletes here are not part of the transaction. */
+  state: PluginState;
 };
 
 /** The child agent that lists its team, and its parent. */
@@ -276,6 +280,11 @@ export interface PluginHooks {
     ctx: IssueCredentialHookContext,
   ): Promise<PluginCredentialResult> | PluginCredentialResult;
   onEgressResponse?(ctx: EgressResponseHookContext): Promise<void> | void;
+  /**
+   * Check one credentialed request of any provider before it goes out, such
+   * as a scan of what a write sends. Throw `EgressPolicyDenied` to block it.
+   */
+  beforeEgress?(ctx: BeforeEgressHookContext): Promise<void> | void;
   operationalReport?(
     ctx: OperationalReportHookContext,
   ):

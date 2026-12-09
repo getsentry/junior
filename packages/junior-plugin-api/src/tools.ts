@@ -282,6 +282,7 @@ export interface BeforeToolExecuteHookContext extends PluginContext {
  * to every tool call.
  */
 export interface AfterToolExecuteHookContext extends PluginContext {
+  conversationId: string;
   decision: PluginToolResultDecision;
   /** Decision model for one narrow choice, such as a classifier for a diff. */
   decider: PluginDecider;
@@ -295,6 +296,7 @@ export interface AfterToolExecuteHookContext extends PluginContext {
   /** The Run's sandbox. A call acquires it when no tool has used it yet. */
   sandbox: PluginSandbox;
   signal?: AbortSignal;
+  state: PluginState;
   /** Tool input after `beforeToolExecute` changes, without hook env. */
   tool: {
     input: Record<string, unknown>;

@@ -73,6 +73,7 @@ This repo uses Craft for manual lockstep npm releases of:
 - `@sentry/junior-excalidraw`
 - `@sentry/junior-figma`
 - `@sentry/junior-tts`
+- `@sentry/junior-exposure-scan`
 - `@sentry/junior-github`
 - `@sentry/junior-google`
 - `@sentry/junior-hex`

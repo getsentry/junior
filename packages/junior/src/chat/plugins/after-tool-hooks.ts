@@ -15,6 +15,7 @@ import {
   type PluginModelIds,
 } from "@/chat/plugins/model";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
+import { createPluginState } from "@/chat/plugins/state";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { isToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -175,6 +176,7 @@ export async function runAfterToolExecuteHooks(
         async () =>
           await plugin.hooks!.afterToolExecute!({
             ...basePluginContext(app, plugin),
+            conversationId: args.turn.conversationId,
             decider: createPluginDecider(modelConfig, pluginName, {
               onCost,
               signal,
@@ -194,6 +196,7 @@ export async function runAfterToolExecuteHooks(
             result: { text: args.tool.resultText },
             sandbox,
             ...(signal ? { signal } : undefined),
+            state: createPluginState(app, pluginName),
             tool: { input: args.tool.input, name: args.tool.name },
             ...(workspace ? { workspace } : undefined),
           }),

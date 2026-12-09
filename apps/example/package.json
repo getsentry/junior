@@ -17,6 +17,7 @@
     "@sentry/junior-amplitude": "workspace:*",
     "@sentry/junior-dashboard": "workspace:*",
     "@sentry/junior-datadog": "workspace:*",
+    "@sentry/junior-exposure-scan": "workspace:*",
     "@sentry/junior-github": "workspace:*",
     "@sentry/junior-google": "workspace:*",
     "@sentry/junior-hex": "workspace:*",

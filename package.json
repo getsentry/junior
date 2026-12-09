@@ -45,7 +45,7 @@
     "docs:dev": "pnpm --filter @sentry/junior-docs dev",
     "docs:build": "pnpm --filter @sentry/junior-docs build",
     "docs:check": "pnpm --filter @sentry/junior-docs check",
-    "package:lint": "node scripts/package-lint.mjs packages/junior packages/junior-plugin-api packages/junior-dashboard packages/junior-github packages/junior-google packages/junior-agent-browser packages/junior-amplitude packages/junior-cloudflare packages/junior-datadog packages/junior-excalidraw packages/junior-figma packages/junior-tts packages/junior-hex packages/junior-injection-scan packages/junior-linear packages/junior-maintenance packages/junior-notion packages/junior-octolens packages/junior-pagerduty packages/junior-restream packages/junior-sentry packages/junior-vercel packages/junior-vimeo packages/junior-xdotcom",
+    "package:lint": "node scripts/package-lint.mjs packages/junior packages/junior-plugin-api packages/junior-dashboard packages/junior-github packages/junior-google packages/junior-agent-browser packages/junior-amplitude packages/junior-cloudflare packages/junior-datadog packages/junior-excalidraw packages/junior-exposure-scan packages/junior-figma packages/junior-tts packages/junior-hex packages/junior-injection-scan packages/junior-linear packages/junior-maintenance packages/junior-notion packages/junior-octolens packages/junior-pagerduty packages/junior-restream packages/junior-sentry packages/junior-vercel packages/junior-vimeo packages/junior-xdotcom",
     "package-types:check": "node scripts/check.mjs package-types",
     "prompt-tokens": "node scripts/prompt-tokens.mjs",
     "release:check": "node scripts/check.mjs release-config",

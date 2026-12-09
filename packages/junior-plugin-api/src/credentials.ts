@@ -1,5 +1,6 @@
 import * as z from "zod";
-import type { PluginContext } from "./context";
+import type { PluginContext, PluginDecider } from "./context";
+import type { PluginState } from "./state";
 import type { PluginEgress } from "./tools";
 import { nonBlankStringSchema, pluginCredentialSubjectSchema } from "./schemas";
 
@@ -278,6 +279,34 @@ export interface PluginEgressRequest {
 
 export interface EgressHookContext extends PluginContext {
   request: PluginEgressRequest;
+}
+
+/**
+ * One credentialed request after its grant is chosen and before it goes out.
+ * Every plugin's `beforeEgress` hook sees every request, not only requests to
+ * its own domains. Throw `EgressPolicyDenied` to block it: the caller gets a
+ * 403 with the message.
+ */
+export interface BeforeEgressHookContext extends PluginContext {
+  /** Decision model for one narrow choice, such as a check of the body. */
+  decider: PluginDecider;
+  /** The access of the chosen grant. */
+  grant: Pick<PluginGrant, "access" | "name">;
+  /** The plugin that owns the request's domain. */
+  provider: string;
+  request: {
+    /**
+     * The start of the body as UTF-8 text, up to the size the host reads.
+     * Unset for a request with no body and for a Git push, whose body is a
+     * packfile.
+     */
+    bodyText?: string;
+    /** The Conversation of the request, from its signed credential context. */
+    conversationId?: string;
+    method: string;
+    url: string;
+  };
+  state: PluginState;
 }
 
 export interface PluginEgressResponse {

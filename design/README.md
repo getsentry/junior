@@ -46,6 +46,8 @@ Do not list behaviors. The verification map in
   history, and the prompt cache of an idle Conversation.
 - [Conversation status](./conversation-status.md): what each
   Conversation's work needs, and the roll-up of a tree.
+- [Exposure scan](./exposure-scan.md): a check that blocks a write that
+  sends confidential data to people who should not read it.
 - [GitHub](./github.md): code, pull requests, and issues in GitHub repos.
 - [Google Workspace](./google.md): Calendar, Docs, Sheets, and Slides
   through Junior's own Google account.

@@ -1,4 +1,5 @@
 import { defineJuniorPlugins } from "@sentry/junior";
+import { exposureScanPlugin } from "@sentry/junior-exposure-scan";
 import { githubPlugin } from "@sentry/junior-github";
 import { googlePlugin } from "@sentry/junior-google";
 import { hexPlugin } from "@sentry/junior-hex";
@@ -20,6 +21,7 @@ export const plugins = defineJuniorPlugins([
     botNameEnv: "GITHUB_APP_BOT_NAME",
     botEmailEnv: "GITHUB_APP_BOT_EMAIL",
   }),
+  exposureScanPlugin(),
   googlePlugin(),
   hexPlugin(),
   injectionScanPlugin(),

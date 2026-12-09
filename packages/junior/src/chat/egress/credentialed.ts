@@ -6,6 +6,7 @@ import {
 import { isGitReceivePack, readGitPush } from "@/chat/egress/git-push";
 import { isGraphqlPost, readGraphqlRequest } from "@/chat/egress/graphql";
 import { logAudit, logException, logWarn } from "@/chat/logging";
+import { runBeforeEgressHooks } from "@/chat/plugins/before-egress-hooks";
 import { onPluginEgressResponse } from "@/chat/plugins/credential-hooks";
 import { requestHeaders, responseHeaders } from "@/chat/egress/headers";
 import {
@@ -326,6 +327,13 @@ function grantSelectionBodyText(
   return new TextDecoder().decode(body);
 }
 
+// `beforeEgress` hooks read the start of a larger body.
+function egressHookBodyText(body: ArrayBuffer): string {
+  return new TextDecoder().decode(
+    body.slice(0, GRANT_SELECTION_BODY_TEXT_LIMIT_BYTES),
+  );
+}
+
 function leaseLogAttributes(input: {
   egressId: string;
   lease: SandboxEgressCredentialLease;
@@ -542,6 +550,18 @@ export async function executeCredentialedEgressRequest(
       ...(input.withoutCredential ? { withoutCredential: true } : undefined),
       provider,
       method: request.method,
+      upstreamUrl,
+    });
+    await runBeforeEgressHooks(app, {
+      ...(body !== undefined && !isGitReceivePack(request.method, upstreamUrl)
+        ? { bodyText: egressHookBodyText(body) }
+        : undefined),
+      ...(credentialContext.conversationId
+        ? { conversationId: credentialContext.conversationId }
+        : undefined),
+      grant: grantSelection.grant,
+      method: request.method,
+      provider,
       upstreamUrl,
     });
   } catch (error) {

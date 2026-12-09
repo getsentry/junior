@@ -19,6 +19,7 @@ const files = [
   "packages/junior-excalidraw/package.json",
   "packages/junior-figma/package.json",
   "packages/junior-tts/package.json",
+  "packages/junior-exposure-scan/package.json",
   "packages/junior-github/package.json",
   "packages/junior-google/package.json",
   "packages/junior-hex/package.json",

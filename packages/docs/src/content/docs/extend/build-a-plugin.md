@@ -392,6 +392,7 @@ Use the smallest surface that matches the deterministic boundary your plugin nee
 | `sandboxPrepare(ctx)`    | Prepare files or runtime state inside a sandbox before agent tools run.                                                                                                                      |
 | `beforeToolExecute(ctx)` | Deny, redirect, or rewrite object-shaped tool input and set non-secret env values before a tool runs.                                                                                        |
 | `afterToolExecute(ctx)`  | Check a finished tool call, such as the files it changed. Add guidance to its result or reject the result.                                                                                   |
+| `beforeEgress(ctx)`      | Check each credentialed request of any provider before it goes out, such as a scan of what a write sends. Throw `EgressPolicyDenied` to block it. |
 | `beforeMcpTool(ctx)`     | Change the arguments of one hosted MCP call of the plugin's provider just before it runs, such as to add a requester footer. It runs after action review, so add only text that plugin code writes. |
 | `afterMcpTool(ctx)`      | Run junior-owned side effects after a successful hosted MCP tool call. Prefer this for conversation annotations instead of inventing a parallel tool contract. Junior saves no annotation for a tool with `readOnlyHint: true`. |
 | `tools()`                | Return the plugin's tool definitions. They take no Turn context. Tool names must be plugin-local camelCase names.                                                                            |
@@ -426,7 +427,8 @@ check does not cover. `ctx.result.text` is the text of the tool result,
 before Junior cuts what the model reads. `ctx.sandbox` runs commands in the
 Run's sandbox, and `ctx.workspace` gives the active Workspace name and its repositories with their
 checkout paths. To run a check in some Workspaces only, return early when
-`ctx.workspace?.name` is not one of them. Use `ctx.decider.decide(...)` for a fast classifier choice, or
+`ctx.workspace?.name` is not one of them. `ctx.conversationId` and
+`ctx.state` let a check keep facts about the Conversation for later hooks. Use `ctx.decider.decide(...)` for a fast classifier choice, or
 `ctx.model.completeObject(...)` for a judgment that needs reasoning.
 
 - `ctx.decision.nudge(message)`: add guidance after the tool result. The agent
@@ -435,6 +437,14 @@ checkout paths. To run a check in some Workspaces only, return early when
   shows under that call in the `codemode` result.
 - `ctx.decision.deny(reason)`: replace the result with a policy refusal. The
   tool already ran, so undo its effects first when they must not stay.
+
+`beforeEgress` runs for every plugin on each request that passes through
+credentialed egress: plugin tool HTTP and Sandbox traffic to a domain that a
+plugin owns. `ctx.grant.access` says whether the request got a read or a write
+credential. `ctx.request.bodyText` is the start of the body as text.
+`ctx.request.conversationId` names the Conversation, and `ctx.state` reads what
+your other hooks stored for it. When the hook throws `EgressPolicyDenied`, the
+request does not go out, and the caller gets a 403 with the message.
 
 A hook that throws is logged, and the tool result stays unchanged.
 
