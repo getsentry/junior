@@ -335,6 +335,26 @@ test.describe("new UI", () => {
     await page.keyboard.press("c");
     await expect(composer).toBeFocused();
     await expect(failed).toBeHidden();
+
+    // Settings turns single-key shortcuts off: C does nothing, and the
+    // tooltip stops naming it.
+    await page.goto(`${dashboard.baseURL}/settings`);
+    const singleKeys = page.getByRole("checkbox", {
+      name: "Single-key shortcuts",
+    });
+    await expect(singleKeys).toBeChecked();
+    await singleKeys.click();
+    await expect(singleKeys).not.toBeChecked();
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("link", { name: /^Inbox,/ })
+      .click();
+    await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
+    await page.keyboard.press("c");
+    await expect(newButton).not.toHaveAttribute("aria-keyshortcuts");
+    await newButton.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("New conversation");
+    await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
   });
 
   test("hides the pane and keeps the choice", async ({ page, dashboard }) => {

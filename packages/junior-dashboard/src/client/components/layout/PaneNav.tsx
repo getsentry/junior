@@ -29,7 +29,7 @@ import {
   FOCUS_REPLY_STATE,
   COMPOSER_PATH,
 } from "../../conversations/conversationRoutes";
-import { NEW_CONVERSATION_SHORTCUT } from "../../conversations/newConversationShortcut";
+import { useNewConversationShortcutText } from "../../conversations/newConversationShortcut";
 import { paneRowLinkState } from "../../inbox/conversationOrigin";
 import { useInboxConversationOrigin } from "../../inbox/inboxListState";
 import { cn } from "../../styles";
@@ -413,7 +413,6 @@ function runNewAction(
 /** New where a page names nothing else, such as the Inbox and areas. */
 const NEW_CONVERSATION_ACTION: PaneNewAction = {
   label: "New conversation",
-  shortcut: NEW_CONVERSATION_SHORTCUT,
   to: COMPOSER_PATH,
 };
 
@@ -635,6 +634,7 @@ export function ListPane(props: {
 }) {
   const pane = usePaneNav();
   const scroll = usePaneScrollMemory(props.scrollList);
+  const newConversationShortcut = useNewConversationShortcutText();
   return (
     <div
       className={cn(
@@ -643,7 +643,14 @@ export function ListPane(props: {
         props.className,
       )}
     >
-      <PaneNavHeader newAction={props.newAction ?? NEW_CONVERSATION_ACTION} />
+      <PaneNavHeader
+        newAction={
+          props.newAction ?? {
+            ...NEW_CONVERSATION_ACTION,
+            shortcut: newConversationShortcut,
+          }
+        }
+      />
       <div
         className={cn(
           "relative min-h-0 flex-1",

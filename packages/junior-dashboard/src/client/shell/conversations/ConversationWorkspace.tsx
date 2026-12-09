@@ -63,7 +63,7 @@ import {
   returnPathLabel,
 } from "../../components/layout/paneRows";
 import { HomeSummary } from "./HomeSummary";
-import { NEW_CONVERSATION_SHORTCUT } from "../../conversations/newConversationShortcut";
+import { useNewConversationShortcutText } from "../../conversations/newConversationShortcut";
 
 /**
  * The Inbox: its entries in the pane, and in the main area the list of the
@@ -99,6 +99,7 @@ export function ConversationWorkspace(props: {
   if (!home && pendingCreate) setPendingCreate(undefined);
   const queryClient = useQueryClient();
   const createComposer = useRef<ConversationComposerHandle>(null);
+  const newConversationShortcut = useNewConversationShortcutText();
   const openCreate = () => {
     createConversation.reset();
     if (!composing) void navigate(COMPOSER_PATH, { state: FOCUS_REPLY_STATE });
@@ -308,7 +309,7 @@ export function ConversationWorkspace(props: {
           newAction={{
             label: "New conversation",
             onClick: openCreate,
-            shortcut: NEW_CONVERSATION_SHORTCUT,
+            shortcut: newConversationShortcut,
           }}
           scrollList="destinations"
         >
