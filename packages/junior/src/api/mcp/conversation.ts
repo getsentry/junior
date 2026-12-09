@@ -5,13 +5,14 @@ import {
   conversationSurfaceSchema,
   isEventMessage,
   type ActorIdentity,
+  type ConversationDetailReport,
   type ConversationReportEvent,
   type ConversationSummaryReport,
 } from "@/conversations/schema/conversation";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { logException } from "@/chat/logging";
-import type { User } from "@sentry/junior-plugin-api";
+import { objectTypeSchema, type User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { readConversationPendingMessages } from "@/conversations/pending-messages";
 import { conversationPendingMessageDeliverySchema } from "@/conversations/schema/pending-messages";
@@ -88,6 +89,61 @@ export function mcpConversation(
     pinnedAt: summary.pinnedAt ?? undefined,
     url: getDashboardConversationLink(app, summary.conversationId),
   };
+}
+
+/** The outside work that one Conversation links to, such as pull requests. */
+export const mcpLinkedWorkSchema = z
+  .array(
+    z
+      .object({
+        objectType: objectTypeSchema,
+        label: z
+          .string()
+          .describe("Short reference, such as `getsentry/junior#35`."),
+        title: z.string().optional(),
+        status: z
+          .string()
+          .optional()
+          .describe("Provider state, such as `open` or `merged`."),
+        url: z.string(),
+      })
+      .strict(),
+  )
+  .describe(
+    "Outside work that the conversation created or changed, newest first.",
+  );
+
+/**
+ * Map the Annotations of a Conversation detail to its linked work. An
+ * Annotation without a link is left out. A link saved without an object type
+ * takes the type of its sidebar Annotation, as the dashboard does.
+ */
+export function mcpLinkedWork(
+  detail: Pick<ConversationDetailReport, "annotations" | "sidebarAnnotations">,
+): z.output<typeof mcpLinkedWorkSchema> {
+  return (detail.annotations ?? []).flatMap((annotation) => {
+    if (!annotation.url) return [];
+    const objectType =
+      annotation.objectType ??
+      detail.sidebarAnnotations?.find(
+        (candidate) => candidate.key === annotation.key,
+      )?.objectType ??
+      "item";
+    const title =
+      annotation.kind === "object" && annotation.title !== annotation.label
+        ? annotation.title
+        : undefined;
+    const status = annotation.kind === "object" ? annotation.status : undefined;
+    return [
+      {
+        objectType,
+        label: annotation.label,
+        ...(title ? { title } : undefined),
+        ...(status ? { status } : undefined),
+        url: annotation.url,
+      },
+    ];
+  });
 }
 
 /** Conversation id param shared by the conversation tools. */

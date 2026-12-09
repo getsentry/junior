@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { McpMessage } from "@/api/mcp/conversation";
+import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { setConversationStatus } from "@/conversations/sql/stored-status";
 import { juniorConversations } from "@/db/schema";
 import { storeConversationMetadataFixture } from "../../../../fixtures/conversation-metadata";
@@ -55,6 +56,53 @@ describe("getConversation MCP tool", () => {
       }),
       pendingMessages: [],
       cursor: expect.any(String),
+    });
+  });
+
+  it("returns the linked work that has a link", async () => {
+    await seedMcpConversation(testApp(), {
+      conversationId: CONVERSATION_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Viewer incident",
+    });
+    const annotations = createPluginAnnotations({
+      conversationId: CONVERSATION_ID,
+      db: testApp().sql.db(),
+      plugin: "github",
+    });
+    await annotations.upsert({
+      kind: "object",
+      objectType: "code_change",
+      key: "getsentry/junior#35",
+      title: "Roll back the relay deploy",
+      url: "https://github.com/getsentry/junior/pull/35",
+    });
+    await annotations.upsert({
+      kind: "resource_link",
+      key: "getsentry/junior#36",
+      url: "https://github.com/getsentry/junior/issues/36",
+    });
+    const call = await connectMcpTools();
+
+    const result = await call("getConversation", {
+      conversationId: CONVERSATION_ID,
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      linkedWork: expect.arrayContaining([
+        {
+          objectType: "code_change",
+          label: expect.any(String),
+          title: "Roll back the relay deploy",
+          url: "https://github.com/getsentry/junior/pull/35",
+        },
+        {
+          // No plugin reads the link, so it has no type or title.
+          objectType: "item",
+          label: "github.com",
+          url: "https://github.com/getsentry/junior/issues/36",
+        },
+      ]),
     });
   });
 
