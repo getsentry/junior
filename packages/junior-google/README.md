@@ -9,7 +9,7 @@ not use the Google credentials of the people it helps.
 ## Setup
 
 1. In the Google Cloud project of the dashboard OAuth client, enable the
-   Calendar, Docs, Drive, Sheets, and Slides APIs.
+   Calendar, Docs, Drive, Google Picker, Sheets, and Slides APIs.
 2. Use an **Internal** consent screen. Add the scopes
    `calendar.events.freebusy`, `calendar.events.readonly`,
    `calendar.events.owned`, `documents`, `drive.file`, `drive.readonly`, and
