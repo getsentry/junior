@@ -164,8 +164,15 @@ describe("the ask of a Junior pull request", () => {
       expect(await askStatus(configured)).toBe("done");
       // Cards read the pull request live, so the merge writes no Annotation.
       expect(await annotations()).toEqual(before);
-      // The merge starts a Turn, so the rest of the request can go on.
-      expect(queue.takeMessageFor(slackParentConversationId)).toBeDefined();
+      // No To-do waits on the merge, so it starts no Turn.
+      expect(
+        queue
+          .sentRecords()
+          .filter(
+            ({ conversationId }) =>
+              conversationId === slackParentConversationId,
+          ),
+      ).toEqual([]);
     } finally {
       await fixture.close();
     }
