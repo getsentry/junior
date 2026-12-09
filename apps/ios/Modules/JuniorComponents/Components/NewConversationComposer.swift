@@ -40,11 +40,13 @@ public struct NewConversationComposer: View {
       ComposerSurface(focused: focused) {
         HStack(alignment: .top, spacing: 0) {
           // The bottom padding keeps the text clear of the visibility menu.
-          ComposerField(text: $text, placeholder: placeholder, focused: $focused, dictation: dictation)
-            .padding(.bottom, 44)
+          ComposerField(
+            text: $text, placeholder: placeholder, focused: $focused, dictation: dictation,
+            showsDictation: !expanded
+          )
+          .padding(.bottom, 44)
           VStack(spacing: 8) {
             ExpandButton(expanded: false) { expanded = true }
-              .disabled(dictation.isActive)
             DictationButton(dictation: dictation)
             SendButton(enabled: canSend, action: send)
           }
@@ -56,7 +58,7 @@ public struct NewConversationComposer: View {
       }
     }
     .fullScreenCover(isPresented: $expanded) {
-      ExpandedComposer(text: $text, placeholder: placeholder, ready: ready, onSend: send)
+      ExpandedComposer(text: $text, placeholder: placeholder, dictation: dictation, ready: ready, onSend: send)
     }
   }
 

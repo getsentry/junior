@@ -1,22 +1,24 @@
 import SwiftUI
 
 /// The composer over the whole screen above the keyboard, for long
-/// messages. It edits the docked composer's draft. `ready` is whether the
-/// docked composer could send it; Send calls `onSend` and closes.
+/// messages. It edits the docked composer's draft and takes over its
+/// `dictation`, also one that is running. `ready` is whether the docked
+/// composer could send it; Send calls `onSend` and closes.
 public struct ExpandedComposer: View {
   @Binding var text: String
   let placeholder: String
   let ready: Bool
   let onSend: () -> Void
   @Environment(\.dismiss) private var dismiss
+  let dictation: Dictation
   @State private var focused = true
-  // Its own: the docked field shows a preview of the same dictation and
-  // would insert its text a second time.
-  @State private var dictation = Dictation()
 
-  public init(text: Binding<String>, placeholder: String, ready: Bool, onSend: @escaping () -> Void) {
+  public init(
+    text: Binding<String>, placeholder: String, dictation: Dictation, ready: Bool, onSend: @escaping () -> Void
+  ) {
     self._text = text
     self.placeholder = placeholder
+    self.dictation = dictation
     self.ready = ready
     self.onSend = onSend
   }
@@ -33,6 +35,7 @@ public struct ExpandedComposer: View {
         }
         // At the bottom, where the docked composer's buttons are.
         VStack(spacing: 8) {
+          // Closing cancels a running dictation, so it waits for the end.
           ExpandButton(expanded: true) { dismiss() }
             .disabled(dictation.isActive)
           DictationButton(dictation: dictation)

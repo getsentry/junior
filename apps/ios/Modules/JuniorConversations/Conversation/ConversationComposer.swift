@@ -34,7 +34,10 @@ struct ConversationComposer: View {
     } content: {
       ComposerSurface(focused: focused) {
         HStack(alignment: .top, spacing: 0) {
-          ComposerField(text: $text, placeholder: placeholder, focused: $focused, dictation: dictation) {
+          ComposerField(
+            text: $text, placeholder: placeholder, focused: $focused, dictation: dictation,
+            showsDictation: !expanded
+          ) {
             if canSend { send(interrupt: false) }
           }
           HStack(alignment: .bottom, spacing: 12) {
@@ -60,7 +63,6 @@ struct ConversationComposer: View {
             }
             VStack(spacing: 8) {
               ExpandButton(expanded: false) { expanded = true }
-                .disabled(dictation.isActive)
               DictationButton(dictation: dictation)
               SendButton(enabled: canSend) { send(interrupt: false) }
                 .contextMenu {
@@ -76,7 +78,9 @@ struct ConversationComposer: View {
       }
     }
     .fullScreenCover(isPresented: $expanded) {
-      ExpandedComposer(text: $text, placeholder: placeholder, ready: ready) { send(interrupt: false) }
+      ExpandedComposer(text: $text, placeholder: placeholder, dictation: dictation, ready: ready) {
+        send(interrupt: false)
+      }
     }
   }
 
