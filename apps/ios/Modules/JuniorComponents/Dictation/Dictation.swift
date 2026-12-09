@@ -106,6 +106,8 @@ public final class Dictation {
       let microphone = Microphone()
       self.analyzer = analyzer
       self.microphone = microphone
+      try await microphone.activate()
+      try Task.checkCancellation()
       let inputs = try microphone.start(in: format) { [weak self] level in
         Task { @MainActor [weak self] in self?.level = level }
       }

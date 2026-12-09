@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The composer's microphone. Hold it to dictate and let go to finish, or
 /// drag away before you let go to cancel. A tap starts hands-free
@@ -12,6 +13,7 @@ public struct DictationButton: View {
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var pressedAt: Date?
+  @State private var pressedFrom: CGPoint = .zero
   @State private var startedByPress = false
   @State private var dragsAway = false
 
@@ -41,7 +43,7 @@ public struct DictationButton: View {
       }
       .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(listening ? Color.clear : Tokens.borderEmphasis))
       .hitArea()
-      .gesture(press)
+      .gesture(Press { phase, location in press(phase, at: location) })
       .onChange(of: dictation.isActive) { _, active in
         if !active { (pressedAt, dragsAway) = (nil, false) }
       }
@@ -79,29 +81,48 @@ public struct DictationButton: View {
     }
   }
 
-  private var press: some Gesture {
-    DragGesture(minimumDistance: 0)
-      .onChanged { value in
-        if pressedAt == nil {
-          pressedAt = .now
-          startedByPress = dictation.phase == .idle
-          if startedByPress { dictation.start() }
-        }
-        let distance = hypot(value.translation.width, value.translation.height)
-        dragsAway = startedByPress && distance > Self.cancelDistance
+  // A SwiftUI `DragGesture` can end while the finger is still down, without
+  // calling `onEnded`, so the release never arrives. UIKit reports it.
+  private func press(_ phase: UIGestureRecognizer.State, at location: CGPoint) {
+    switch phase {
+    case .began:
+      pressedAt = .now
+      pressedFrom = location
+      startedByPress = dictation.phase == .idle
+      if startedByPress { dictation.start() }
+    case .changed:
+      let distance = hypot(location.x - pressedFrom.x, location.y - pressedFrom.y)
+      dragsAway = startedByPress && distance > Self.cancelDistance
+    case .ended, .cancelled:
+      let start = pressedAt
+      pressedAt = nil
+      guard let start else { return }
+      if !startedByPress {
+        dictation.finish()
+      } else if dragsAway {
+        dictation.cancel()
+      } else if Date.now.timeIntervalSince(start) >= Self.tapDuration {
+        dictation.finish()
       }
-      .onEnded { _ in
-        let start = pressedAt
-        pressedAt = nil
-        guard let start else { return }
-        if !startedByPress {
-          dictation.finish()
-        } else if dragsAway {
-          dictation.cancel()
-        } else if Date.now.timeIntervalSince(start) >= Self.tapDuration {
-          dictation.finish()
-        }
-        dragsAway = false
-      }
+      dragsAway = false
+    default:
+      break
+    }
+  }
+}
+
+/// A touch from down to up, reported in the view's own coordinates.
+private struct Press: UIGestureRecognizerRepresentable {
+  let action: (UIGestureRecognizer.State, CGPoint) -> Void
+
+  func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+    let recognizer = UILongPressGestureRecognizer()
+    recognizer.minimumPressDuration = 0
+    recognizer.allowableMovement = .greatestFiniteMagnitude
+    return recognizer
+  }
+
+  func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+    action(recognizer.state, context.converter.localLocation)
   }
 }

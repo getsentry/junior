@@ -12,6 +12,9 @@ struct MessageTextView: UIViewRepresentable {
   /// The cursor or selection, in UTF-16 units.
   @Binding var selection: NSRange
   @Binding var focused: Bool
+  /// Shown in place of the software keyboard, at its height, while the view
+  /// has focus. While set, edits and cursor moves do nothing.
+  var keyboardReplacement: AnyView?
   let placeholder: String
   let onSubmit: (() -> Void)?
 
@@ -76,6 +79,7 @@ struct MessageTextView: UIViewRepresentable {
     }
     // A selection from before the text changed, such as after a send, can
     // fall outside it.
+    context.coordinator.replaceKeyboard(in: view, with: keyboardReplacement)
     if view.selectedRange != selection, NSMaxRange(selection) <= view.textStorage.length {
       view.selectedRange = selection
     }
@@ -108,15 +112,60 @@ struct MessageTextView: UIViewRepresentable {
   final class Coordinator: NSObject, UITextViewDelegate {
     var parent: MessageTextView
     var updating = false
+    private var replacement: UIHostingController<AnyView>?
+    private var keyboardHeight: CGFloat = 0
 
-    init(_ parent: MessageTextView) { self.parent = parent }
+    var editable: Bool { parent.keyboardReplacement == nil }
+
+    init(_ parent: MessageTextView) {
+      self.parent = parent
+      super.init()
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(keyboardWillShow), name: UIResponder.keyboardWillShowNotification, object: nil)
+    }
+
+    @objc private func keyboardWillShow(_ notification: Notification) {
+      guard replacement == nil,
+        let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+      else { return }
+      keyboardHeight = frame.height
+    }
+
+    /// Swaps the keyboard for `content`, or back to the keyboard when nil.
+    /// Only a shown keyboard is swapped, so the layout does not move.
+    func replaceKeyboard(in view: UITextView, with content: AnyView?) {
+      if let content {
+        if let replacement { return replacement.rootView = content }
+        guard view.isFirstResponder, keyboardHeight > 0 else { return }
+        let host = UIHostingController(rootView: content)
+        host.view.backgroundColor = .clear
+        let input = UIInputView(
+          frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: keyboardHeight), inputViewStyle: .keyboard)
+        host.view.frame = input.bounds
+        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        input.addSubview(host.view)
+        replacement = host
+        view.inputView = input
+        view.reloadInputViews()
+      } else if replacement != nil {
+        replacement = nil
+        view.inputView = nil
+        view.reloadInputViews()
+      }
+    }
 
     func textViewDidChange(_ textView: UITextView) {
       if parent.text != textView.text { parent.text = textView.text }
     }
 
+    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+      editable
+    }
+
     func textViewDidChangeSelection(_ textView: UITextView) {
-      if !updating, parent.selection != textView.selectedRange { parent.selection = textView.selectedRange }
+      // While not editable, the binding keeps the dictation's insertion point.
+      guard !updating, editable, parent.selection != textView.selectedRange else { return }
+      parent.selection = textView.selectedRange
     }
 
     func textViewDidBeginEditing(_ textView: UITextView) {

@@ -7,18 +7,36 @@ import Speech
 final class Microphone: @unchecked Sendable {
   enum Failure: Error { case noInput, noConverter }
 
+  /// Activating or deactivating the audio session blocks until the route
+  /// changes, so it runs here and not on the main thread. One serial queue
+  /// keeps a stop before the next start.
+  private static let session = DispatchQueue(label: "Microphone.session")
+
   private let engine = AVAudioEngine()
   private var converter: AVAudioConverter?
   private var inputs: AsyncStream<AnalyzerInput>.Continuation?
 
-  /// Starts the audio session and the engine. `level` gets the loudness
-  /// of each buffer, from 0 to 1, on the audio thread.
+  /// Starts the audio session for recording. Call it before `start`.
+  func activate() async throws {
+    try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+      Self.session.async {
+        do {
+          let session = AVAudioSession.sharedInstance()
+          try session.setCategory(.record, mode: .default)
+          try session.setActive(true, options: .notifyOthersOnDeactivation)
+          done.resume()
+        } catch {
+          done.resume(throwing: error)
+        }
+      }
+    }
+  }
+
+  /// Starts the engine. `level` gets the loudness of each buffer, from 0 to
+  /// 1, on the audio thread.
   func start(
     in format: AVAudioFormat, level: @escaping @Sendable (Float) -> Void
   ) throws -> AsyncStream<AnalyzerInput> {
-    let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.record, mode: .default)
-    try session.setActive(true, options: .notifyOthersOnDeactivation)
     let input = engine.inputNode
     let inputFormat = input.outputFormat(forBus: 0)
     guard inputFormat.channelCount > 0, inputFormat.sampleRate > 0 else { throw Failure.noInput }
@@ -43,7 +61,9 @@ final class Microphone: @unchecked Sendable {
     engine.stop()
     inputs?.finish()
     inputs = nil
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    Self.session.async {
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
   }
 
   private func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
