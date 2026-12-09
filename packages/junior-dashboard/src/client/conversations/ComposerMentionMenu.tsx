@@ -53,8 +53,7 @@ const MEMORY_SOURCES = ["memories"] as const;
 /**
  * Suggest what the reader can mention while they type `@name`: people,
  * their Conversations, this Conversation's Tasks and files, and memories,
- * under one heading each. A bare `@` opens it like a bare `$`, with this
- * Conversation's people, recent Conversations, Tasks, and files. A person
+ * under one heading each. A bare `@` opens it, like a bare `$`. A person
  * sends as `<@U…>`, a Conversation, Task, or memory as a labeled link, and
  * a file as its name.
  */
