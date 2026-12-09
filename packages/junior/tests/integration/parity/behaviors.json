@@ -8749,14 +8749,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-compaction.test.ts",
-        "line": 373,
+        "line": 374,
         "name": "does not compact a History that is only a replacement, even above the threshold",
         "path": "core-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-compaction.test.ts",
-        "line": 411,
+        "line": 459,
         "name": "compacts a fork's inherited History, and not the replacement on the next step",
         "path": "core-only"
       }

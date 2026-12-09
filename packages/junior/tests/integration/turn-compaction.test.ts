@@ -24,6 +24,7 @@ import {
 import { appendHistoryBase } from "@/core/history/base";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { loadAgentHistory } from "@/core/history/read";
+import type { ModelClient } from "@/core/model/client";
 import type { StepTools, ToolDefinition } from "@/core/tool";
 import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import { TurnFailedError } from "@/core/turn/failure";
@@ -406,6 +407,53 @@ describe("core Turn compaction", () => {
     expect(requests.map((request) => request.messages.length)).toEqual([3]);
     expect(await compactionEvents()).toHaveLength(1);
     expect((await engine.readTurn()).state).toBe("completed");
+  });
+
+  it("rejects a compaction row that breaks the stored schema before core writes it", async () => {
+    const earlier = await commitEarlierTurns();
+    await engine.addTestInput(ASK);
+    const requests: Context[] = [];
+    const step = stepWith(testApp(), [
+      summaryReply("Earlier work on the checksum."),
+      text("Done."),
+    ]);
+    // Each cost is finite, but their sum is not, so the row's costUsd is
+    // Infinity, which the stored schema rejects.
+    const client: ModelClient = {
+      complete: async (request, signal) => {
+        requests.push(request.context);
+        const reply = await step.client.complete(request, signal);
+        reply.message.usage.cost = {
+          input: 1e296,
+          output: 1e296,
+          cacheRead: 0,
+          cacheWrite: 0,
+          total: Number.NaN,
+        };
+        return reply;
+      },
+    };
+
+    await engine.wake({
+      ...step,
+      client,
+      beforeModelCall: turnCompaction({
+        app: testApp(),
+        client,
+        bot: {
+          contextWindowTokens: windowAt(0.92, [
+            ...earlier,
+            user(ASK, Date.now()),
+          ]),
+        },
+      }),
+    });
+
+    // The summary request ran, and the Turn's request never did.
+    expect(requests).toHaveLength(1);
+    expect(isSummaryRequest(requests[0]!)).toBe(true);
+    expect(await compactionEvents()).toEqual([]);
+    expect((await engine.readTurn()).state).not.toBe("completed");
   });
 
   it("compacts a fork's inherited History, and not the replacement on the next step", async () => {
