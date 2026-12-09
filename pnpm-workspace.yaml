@@ -7,10 +7,10 @@ dedupePeerDependents: false
 catalog:
   "@earendil-works/pi-agent-core": 1.5.2
   "@earendil-works/pi-ai": 1.5.2
-  "@sentry/browser": 11.24.0
-  "@sentry/nitro": 11.24.0
-  "@sentry/node": 11.24.0
-  "@sentry/server-utils": 11.24.0
+  "@sentry/browser": 11.25.0
+  "@sentry/nitro": 11.25.0
+  "@sentry/node": 11.25.0
+  "@sentry/server-utils": 11.25.0
   "@sentry/starlight-theme": ^0.9.1
   # Markdown parsing, shared by the plugin API helpers and the plugins.
   "@types/mdast": ^4.0.4
@@ -58,18 +58,18 @@ minimumReleaseAgeExclude:
   - "@vitest-evals/core@0.16.1"
   - "@vitest-evals/report-ui@0.16.1"
   - "vitest-evals@0.16.1"
-  - "@sentry/browser@11.24.0"
-  - "@sentry/browser-utils@11.24.0"
-  - "@sentry/bundler-plugins@11.24.0"
-  - "@sentry/core@11.24.0"
-  - "@sentry/feedback@11.24.0"
-  - "@sentry/nitro@11.24.0"
-  - "@sentry/node@11.24.0"
-  - "@sentry/opentelemetry@11.24.0"
-  - "@sentry/replay@11.24.0"
-  - "@sentry/replay-canvas@11.24.0"
-  - "@sentry/server-runtime-injection@11.24.0"
-  - "@sentry/server-utils@11.24.0"
+  - "@sentry/browser@11.25.0"
+  - "@sentry/browser-utils@11.25.0"
+  - "@sentry/bundler-plugins@11.25.0"
+  - "@sentry/core@11.25.0"
+  - "@sentry/feedback@11.25.0"
+  - "@sentry/nitro@11.25.0"
+  - "@sentry/node@11.25.0"
+  - "@sentry/opentelemetry@11.25.0"
+  - "@sentry/replay@11.25.0"
+  - "@sentry/replay-canvas@11.25.0"
+  - "@sentry/server-runtime-injection@11.25.0"
+  - "@sentry/server-utils@11.25.0"
   # Sentry publishes @sentry/api and @sentry/http, so a new release is trusted.
   - "@sentry/api@3.2.0"
   - "@sentry/http@1.0.0"
