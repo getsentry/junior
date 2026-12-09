@@ -229,7 +229,7 @@ test.describe("new UI", () => {
     expect(await scroller.evaluate((node) => node.scrollTop)).toBe(scrollTop);
   });
 
-  test("a link to an ask that waits on someone else keeps a linked row", async ({
+  test("a link to an ask or a sibling that waits on someone else keeps a linked row", async ({
     dashboard,
     page,
   }) => {
@@ -243,10 +243,24 @@ test.describe("new UI", () => {
       id: "item-other",
       title: "Pick the rollout window",
     };
-    // Both linked items are past the first page, and later pages never
+    // The linked items are past the first page, and later pages never
     // load, so the linked row shows only while the link keeps its item.
     const kept = { ...rollout, createdAt: "2026-08-06T09:00:00.000Z" };
-    await mockInboxItems(page, { open: [audit, kept, other], pageSize: 1 });
+    // The kept item alone puts its Conversation in To do, so a sibling in
+    // the same Conversation that waits on someone else has no row either.
+    const sibling = {
+      ...kept,
+      assignees: [],
+      canAct: false,
+      canAnswer: false,
+      createdAt: "2026-08-05T09:00:00.000Z",
+      id: "item-sibling",
+      title: "Confirm the rollout owner",
+    };
+    await mockInboxItems(page, {
+      open: [audit, kept, other, sibling],
+      pageSize: 1,
+    });
     await page.route("**/api/inbox-items?**", (route) =>
       new URL(route.request().url()).searchParams.has("cursor")
         ? route.abort()
@@ -271,38 +285,6 @@ test.describe("new UI", () => {
       .toBe(false);
     await expect(row).toHaveCount(1);
     await expect(page.getByText(other.title)).toHaveCount(0);
-  });
-
-  test("a link to a sibling that waits on someone else keeps a linked row", async ({
-    dashboard,
-    page,
-  }) => {
-    // The kept item alone puts its Conversation in To do, so a sibling in
-    // the same Conversation that waits on someone else has no row either.
-    const kept = { ...rollout, createdAt: "2026-08-06T09:00:00.000Z" };
-    const sibling = {
-      ...kept,
-      assignees: [],
-      canAct: false,
-      canAnswer: false,
-      createdAt: "2026-08-05T09:00:00.000Z",
-      id: "item-sibling",
-      title: "Pick the rollout window",
-    };
-    await mockInboxItems(page, { open: [audit, kept, sibling], pageSize: 1 });
-    await page.route("**/api/inbox-items?**", (route) =>
-      new URL(route.request().url()).searchParams.has("cursor")
-        ? route.abort()
-        : route.fallback(),
-    );
-    await page.goto(`${dashboard.baseURL}/inbox?item=${kept.id}`);
-    const row = page.locator(`li[data-inbox-row="todo:${kept.id}"]`);
-    await expect(row).toHaveAttribute("data-expanded", "true");
-    await expect
-      .poll(() => new URL(page.url()).searchParams.has("item"))
-      .toBe(false);
-    await page.keyboard.press("Escape");
-    await expect(row).not.toHaveAttribute("data-expanded", "true");
 
     await page.evaluate((url) => {
       history.pushState(null, "", url);
