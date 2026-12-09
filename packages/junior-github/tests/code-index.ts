@@ -35,6 +35,8 @@ export function memoryCodeIndex() {
     const change = codeChangeInputSchema.parse(input);
     const stored = changes.get(change.providerId);
     if (stored && stored.updatedAt > change.updatedAt) return;
+    // A record without a title keeps the stored one.
+    const title = change.title ?? stored?.title;
     const next: StoredChange = {
       closedAt: change.closedAt,
       conversationIds: stored?.conversationIds ?? [],
@@ -46,6 +48,7 @@ export function memoryCodeIndex() {
         providerId: change.repository.providerId,
       },
       state: change.state,
+      ...(title ? { title } : undefined),
       updatedAt: change.updatedAt,
     };
     link(next, change.conversationIds);

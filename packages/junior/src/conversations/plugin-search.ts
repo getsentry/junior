@@ -5,6 +5,7 @@ import type {
   PluginEmbedder,
   PluginReranker,
 } from "@sentry/junior-plugin-api";
+import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { rankRelatedWork } from "@/chat/related-conversations/rank";
 import { logWarn } from "@/chat/logging";
 import { ProviderError } from "@/chat/services/provider-error";
@@ -18,7 +19,11 @@ import { pluginSubjectKind } from "@/inbox/subjects";
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
 
-function toMatch(match: ConversationSearchResult): PluginConversationMatch {
+function toMatch(
+  app: Pick<AppContext, "config">,
+  match: ConversationSearchResult,
+): PluginConversationMatch {
+  const url = getDashboardConversationLink(app, match.conversationId);
   return {
     conversationId: match.conversationId,
     // Only a child agent has a different root.
@@ -29,6 +34,7 @@ function toMatch(match: ConversationSearchResult): PluginConversationMatch {
     ...(match.summary ? { summary: match.summary } : undefined),
     ...(match.title ? { title: match.title } : undefined),
     updatedAt: new Date(match.updatedAtMs).toISOString(),
+    ...(url ? { url } : undefined),
   };
 }
 
@@ -52,7 +58,7 @@ export function createPluginConversations(
           query: input.query,
           requesterConversationId: conversationId,
         });
-        return results.map(toMatch);
+        return results.map((match) => toMatch(app, match));
       } catch (error) {
         // A provider message can echo the query or other summaries, so log
         // only its kind.
@@ -101,7 +107,7 @@ export function createPluginConversations(
         ...working,
         ...newest.filter((match) => !seen.has(match.conversationId)),
       ].slice(0, limit);
-      return matches.map(toMatch);
+      return matches.map((match) => toMatch(app, match));
     },
   };
 }

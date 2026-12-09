@@ -19,6 +19,11 @@ import {
 import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { createPullRequestCall } from "../tool-support/guardian-call.js";
+import {
+  readRelatedWork,
+  relatedWorkSchema,
+  type RelatedWork,
+} from "../tool-support/related-work.js";
 import * as z from "zod";
 import { appendGitHubFooter } from "../conversation-footer.js";
 import {
@@ -179,16 +184,6 @@ interface GitHubPullRequestResult {
   url: string;
 }
 
-// Related Conversations can be about different work, so the result only
-// tells the agent. It does not block the pull request.
-const RELATED_WORK_NOTE =
-  "Related conversations have these open pull requests. Read them. If one is related to or conflicts with this pull request, take an appropriate action, such as confirming with its authors, and link it in your reply.";
-
-interface RelatedWork {
-  note: string;
-  pull_requests: string[];
-}
-
 interface GitHubPullRequestToolResult extends GitHubPullRequestResult {
   related_work?: RelatedWork;
   stack?: GitHubPullRequestStack;
@@ -204,9 +199,7 @@ interface GitHubPullRequestStructuredResult
 const gitHubPullRequestDataSchema = z.object({
   number: z.number(),
   url: z.string(),
-  related_work: z
-    .object({ note: z.string(), pull_requests: z.array(z.string()) })
-    .optional(),
+  related_work: relatedWorkSchema.optional(),
   stack: z
     .object({ number: z.number(), pull_requests: z.array(z.number()) })
     .optional(),
@@ -714,54 +707,6 @@ async function gitHubPullRequestStructuredResult(
       ...base,
       ...(stack ? { stack } : undefined),
     };
-  }
-}
-
-/**
- * Open pull requests in the repository from Conversations that core finds
- * related to this one, so the agent can tell the person about work that may
- * overlap. Reads only Junior's code records.
- */
-async function readRelatedWork(
-  ctx: ToolRegistrationHookContext,
-  input: CreateGitHubPullRequestInput,
-): Promise<RelatedWork | undefined> {
-  // The pull request already exists here, so a failed lookup must not lose
-  // its result or its Watch. The notice is only advice.
-  try {
-    const related =
-      (await ctx.conversations?.findRelated({
-        query: [input.title, input.body].filter(Boolean).join("\n"),
-      })) ?? [];
-    if (related.length === 0) return undefined;
-    const repo = parseRepo(input.repo);
-    // A pull request is linked only to the Conversation that opened it. A
-    // child agent's work can be its root's pull request.
-    const conversationIds = related.flatMap((match) =>
-      match.rootConversationId
-        ? [match.conversationId, match.rootConversationId]
-        : [match.conversationId],
-    );
-    const open = await ctx.codeChanges.list({
-      conversationIds: [...new Set(conversationIds)],
-      repository: { name: repo.ref },
-      state: "open",
-    });
-    const pullRequests = open
-      .filter(
-        (change) =>
-          !ctx.conversationId ||
-          !change.conversationIds.includes(ctx.conversationId),
-      )
-      .map((change) => `${repo.ref}#${change.number}`);
-    if (pullRequests.length === 0) return undefined;
-    return { note: RELATED_WORK_NOTE, pull_requests: pullRequests };
-  } catch (error) {
-    ctx.log.warn("github.pull_request.related_work.failed", {
-      error: error instanceof Error ? error.message : String(error),
-      repo: input.repo,
-    });
-    return undefined;
   }
 }
 

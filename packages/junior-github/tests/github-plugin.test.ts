@@ -1885,6 +1885,7 @@ Conversation: \`local:test:old-conversation\`
       providerId: "99001",
       repository: { name: repo, providerId: "9900" },
       state: "open",
+      title: "fix(tests): Update the redirectToProject spec",
       updatedAt: new Date("2026-02-01T10:00:00Z"),
     });
     const queries: string[] = [];
@@ -1901,6 +1902,7 @@ Conversation: \`local:test:old-conversation\`
             status: "idle",
             title: "Fix the redirectToProject spec",
             updatedAt: "2026-02-01T10:00:00.000Z",
+            url: "https://junior.example/conversations/agent%3Arelated-thread",
           },
         ];
       },
@@ -1939,11 +1941,27 @@ Conversation: \`local:test:old-conversation\`
       "Fix the spec\nUpdates the redirectToProject spec.",
     ]);
     expect(result).toMatchObject({
-      related_work: { pull_requests: ["getsentry/related-work#9001"] },
+      related_work: {
+        conversations: [
+          {
+            conversation_id: "agent:related-thread",
+            root_conversation_id: related,
+            title: "Fix the redirectToProject spec",
+            url: "https://junior.example/conversations/agent%3Arelated-thread",
+            pull_requests: [
+              {
+                ref: "getsentry/related-work#9001",
+                title: "fix(tests): Update the redirectToProject spec",
+                url: "https://github.com/getsentry/related-work/pull/9001",
+              },
+            ],
+          },
+        ],
+      },
     });
   });
 
-  it("adds no related work when no related Conversation has an open pull request in the repository", async () => {
+  it("lists a related Conversation without its pull requests in other repositories", async () => {
     const repo = "getsentry/unrelated-work";
     const related = "slack:C123:related-elsewhere";
     // The related Conversation's open pull request is in another repository.
@@ -1989,7 +2007,11 @@ Conversation: \`local:test:old-conversation\`
     );
 
     expect(created).toEqual(["/repos/getsentry/unrelated-work/pulls"]);
-    expect(result).not.toHaveProperty("related_work");
+    expect(result).toMatchObject({
+      related_work: {
+        conversations: [{ conversation_id: related, pull_requests: [] }],
+      },
+    });
   });
 
   it("returns the created pull request when the related work lookup fails", async () => {

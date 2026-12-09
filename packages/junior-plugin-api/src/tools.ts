@@ -828,6 +828,8 @@ export interface PluginConversationMatch {
   title?: string;
   /** ISO time of the latest activity. */
   updatedAt: string;
+  /** Dashboard link, when the dashboard is configured. */
+  url?: string;
 }
 
 export interface PluginConversationToolContext {
