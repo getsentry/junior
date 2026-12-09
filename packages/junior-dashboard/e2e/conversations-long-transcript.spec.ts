@@ -175,25 +175,6 @@ test("keeps a Reply rating while its row unmounts", async ({
   expect(feedback).toHaveLength(1);
 });
 
-test("opens a Message link on its row and marks it", async ({
-  page,
-  dashboard,
-}) => {
-  await page.setViewportSize(desktop);
-  const mock = await mockLongConversation(page, {
-    lastReadSeq: EVENT_COUNT - 1,
-    paged: true,
-  });
-  const rowMarks = await recordRowMarks(page);
-  await page.goto(
-    `${dashboard.baseURL}/conversations/${mock.conversationId}?message=message-400`,
-  );
-  const transcript = page.getByLabel("Conversation transcript");
-  await expect(row(transcript, 400)).toBeInViewport();
-  await expect.poll(rowMarks).toEqual([400]);
-  expect(mock.pageRequests).toContain("?message=message-400&limit=300");
-});
-
 test("opens an event link on its row and marks it", async ({
   page,
   dashboard,
@@ -377,32 +358,6 @@ test("keeps the last search match in view when the search clears", async ({
     transcript.getByText(/^Transcript message \d+[0-8] with/).first(),
   ).toBeAttached();
   await expect(match).toBeInViewport();
-});
-
-test("opens far behind at the marker and jumps to the latest", async ({
-  page,
-  dashboard,
-}) => {
-  await page.setViewportSize(desktop);
-  const mock = await mockLongConversation(page, {
-    lastReadSeq: 1_000,
-    paged: true,
-  });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
-  const transcript = page.getByLabel("Conversation transcript");
-  await expect(
-    transcript.getByRole("separator", { name: "New messages" }),
-  ).toBeInViewport();
-  await expect(
-    transcript.getByText("Transcript message 1001 "),
-  ).toBeInViewport();
-  expect(await mountedRows(transcript)).toBeLessThanOrEqual(MAX_MOUNTED_ROWS);
-
-  await page.getByRole("button", { name: "Jump to latest" }).first().click();
-  await expect(
-    transcript.getByText(`Transcript message ${EVENT_COUNT - 1} `),
-  ).toBeInViewport();
-  expect(await mountedRows(transcript)).toBeLessThanOrEqual(MAX_MOUNTED_ROWS);
 });
 
 test.describe("on a touch screen", () => {

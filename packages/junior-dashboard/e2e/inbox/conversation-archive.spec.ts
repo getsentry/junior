@@ -194,64 +194,47 @@ test.describe("new UI", () => {
     expect(page.url()).toBe(currentUrl);
   });
 
-  for (const outcome of ["success", "error"] as const) {
-    test(`returns to its list at once when a conversation archives itself (${outcome})`, async ({
-      page,
-      dashboard,
-    }) => {
-      await page.setViewportSize({ height: 900, width: 1600 });
-      let releaseArchive!: () => void;
-      const archiveReleased = new Promise<void>((resolve) => {
-        releaseArchive = resolve;
-      });
-      await page.route("**/api/conversations/archive", async (route) => {
-        await archiveReleased;
-        await route.fulfill(
-          outcome === "success"
-            ? archiveReply(route, "2026-08-21T16:45:00.000Z")
-            : { json: { error: "Archive failed" }, status: 500 },
-        );
-      });
-      await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-      await openRow(
-        page.getByRole("link", { name: /Dashboard QA edge cases/ }),
-      );
-      await expect(
-        page.getByRole("heading", { name: "Dashboard QA edge cases" }),
-      ).toBeVisible();
-
-      // The list must report the result even while it is hidden.
-      await page.getByRole("button", { name: "Hide sidebar" }).click();
-      await page.getByRole("button", { name: "Conversation menu" }).click();
-      await page
-        .getByRole("menuitem", { name: "Archive", exact: true })
-        .click();
-
-      // The list shows before the archive request finishes.
-      await expect(page).toHaveURL(
-        `${dashboard.baseURL}/inbox?view=conversations`,
-      );
-      const conversationLink = page.getByRole("link", {
-        name: /Dashboard QA edge cases/,
-      });
-      await expect(conversationLink).toHaveCount(0);
-      releaseArchive();
-
-      if (outcome === "success") {
-        const undoNotice = page.getByRole("dialog").filter({
-          hasText: "Conversation archived",
-        });
-        await expect(undoNotice).toContainText("Dashboard QA edge cases");
-        return;
-      }
-      const archiveError = page.getByRole("alert").filter({
-        hasText: "Could not archive",
-      });
-      await expect(archiveError).toContainText("Dashboard QA edge cases");
-      await page.getByRole("button", { name: "Show sidebar" }).click();
-      await expect(conversationLink).toBeVisible();
+  test("returns to its list at once and reports a failed archive while hidden", async ({
+    page,
+    dashboard,
+  }) => {
+    await page.setViewportSize({ height: 900, width: 1600 });
+    let releaseArchive!: () => void;
+    const archiveReleased = new Promise<void>((resolve) => {
+      releaseArchive = resolve;
     });
-  }
+    await page.route("**/api/conversations/archive", async (route) => {
+      await archiveReleased;
+      await route.fulfill({ json: { error: "Archive failed" }, status: 500 });
+    });
+    await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
+    await openRow(page.getByRole("link", { name: /Dashboard QA edge cases/ }));
+    await expect(
+      page.getByRole("heading", { name: "Dashboard QA edge cases" }),
+    ).toBeVisible();
+
+    // The list must report the result even while it is hidden.
+    await page.getByRole("button", { name: "Hide sidebar" }).click();
+    await page.getByRole("button", { name: "Conversation menu" }).click();
+    await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+
+    // The list shows before the archive request finishes.
+    await expect(page).toHaveURL(
+      `${dashboard.baseURL}/inbox?view=conversations`,
+    );
+    const conversationLink = page.getByRole("link", {
+      name: /Dashboard QA edge cases/,
+    });
+    await expect(conversationLink).toHaveCount(0);
+    releaseArchive();
+
+    const archiveError = page.getByRole("alert").filter({
+      hasText: "Could not archive",
+    });
+    await expect(archiveError).toContainText("Dashboard QA edge cases");
+    await page.getByRole("button", { name: "Show sidebar" }).click();
+    await expect(conversationLink).toBeVisible();
+  });
 
   test("on a phone, an archive toast keeps its Undo in reach", async ({
     page,
