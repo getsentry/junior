@@ -377,7 +377,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [ipad, iphone-duo]
+        device: [ipad]
         orientation: [portrait, landscape]
         include:
           # In portrait only. App Store Connect scales screenshots of this
@@ -389,12 +389,25 @@ jobs:
           # With regular width, lists and the open item show side by side.
           - device: ipad
             simulator: iPad Pro 13-inch (M4)
-          # Two displays and a fold. Shots show the outer display, where the
-          # app opens.
-          - device: iphone-duo
+          # Two displays and a fold, in each pose (`JUNIOR_IOS_HINGE`). Closed,
+          # the app shows on the outer display.
+          - device: iphone-duo-closed
             simulator: iPhone Duo
+            hinge: closed
+            orientation: portrait
+          # Partly open like a book, the list and the open item show on the
+          # two sides of the fold.
+          - device: iphone-duo-book
+            simulator: iPhone Duo
+            hinge: book
+            orientation: portrait
+          - device: iphone-duo-open
+            simulator: iPhone Duo
+            hinge: open
+            orientation: landscape
     env:
       JUNIOR_IOS_DEVICE: ${{ matrix.simulator }}
+      JUNIOR_IOS_HINGE: ${{ matrix.hinge }}
       ORIENTATION: ${{ matrix.orientation }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -431,7 +444,7 @@ jobs:
       # On the outer display, where the app opens, the system Back is the way
       # back, and the header's menu sits under the empty navigation bar.
       - name: Run the navigation UI tests
-        if: matrix.device == 'iphone-duo' && matrix.orientation == 'portrait'
+        if: matrix.device == 'iphone-duo-closed'
         run: apps/ios/scripts/sim.sh ui-test NavigationUITests/testHomeOpensConversation NavigationUITests/testRenameConversation
       - name: Take screenshots
         run: apps/ios/scripts/screenshots.sh "$RUNNER_TEMP/ios-device-screenshots" "$ORIENTATION"
