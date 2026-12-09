@@ -79,7 +79,7 @@ const inputSchema = z
       .enum(["keep_draft", "mark_ready", "default"])
       .optional()
       .describe(
-        "Draft only, when the requester chooses: what happens once required checks pass. mark_ready: mark it ready, even with code owners or an AGENTS.md hold. keep_draft: keep it a draft, even after they approve. default: drop the choice.",
+        "Draft only, when the requester chooses: what happens once required checks pass. mark_ready: mark it ready, even when CODEOWNERS or AGENTS.md would hold it. keep_draft: keep it a draft, even after they approve. default: drop the choice.",
       ),
     request_review: z
       .literal(true)
