@@ -49,7 +49,7 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createSlackDirectCredentialSubject } from "@/chat/credentials/subject";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import { createPluginArtifacts } from "@/chat/plugins/artifacts";
+import { createPluginPublicImages } from "@/chat/plugins/public-images";
 import { pluginMcpContext } from "./context";
 import { getRegistrations } from "./registry";
 
@@ -126,7 +126,7 @@ export function getPluginTools(
   sandbox: PluginSandbox = createSandboxCapability(context.workspace),
 ): Record<string, AnyToolDefinition> {
   const tools: Record<string, AnyToolDefinition> = {};
-  const artifacts = createPluginArtifacts(
+  const publicImages = createPluginPublicImages(
     context.app,
     context.attachmentStorage,
     context.conversationId,
@@ -192,7 +192,7 @@ export function getPluginTools(
           conversationId: context.conversationId,
           resolveActor,
         }),
-      ...(artifacts ? { artifacts } : undefined),
+      ...(publicImages ? { publicImages } : undefined),
       ...(dashboardConversationUrl
         ? { conversationLink: { url: dashboardConversationUrl } }
         : undefined),
