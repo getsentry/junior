@@ -156,9 +156,7 @@ describe.each(ENGINES)(
           }),
         ]);
       });
-    });
 
-    describe("model-prompt:turn-contexts-recorded-and-replayed", () => {
       it("reuses the saved context when a new worker resumes the Turn", async () => {
         let calls = 0;
         const notes = defineJuniorPlugin({

@@ -13,9 +13,16 @@
         "line": 649,
         "name": "refuses an ancestor's timer grant on input that is not a parent message",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/timer-credentials.test.ts",
+        "line": 197,
+        "name": "gives a child's Turn on its own child's result no grant of the timer that started it",
+        "path": "switchable"
       }
     ],
-    "note": "Core maps credentials from the Turn requester's Actor and the delegated subject that every input carries (src/turn-steps/requester.ts:findTurnRequester). As on main, a parent message acts with the credentials of the parent's Turn. Any other input, such as the child's own timer, uses its own subject, which is checked against the Turn's own Conversation (delegatedSubject), so it likely never takes an ancestor's grant (inferred). No parity case yet. What would prove it: a root with a creator-granted timer after a person signs in to eval-auth, then timer → child → grandchild, where the child's result Turn gets \"Authorization is required\". That needs the timer-grant fixture of intake:timer-creator-credentials extended to a child chain."
+    "note": "The parity case runs a root timer that a signed-in person set, which starts a child, which starts a grandchild. On both engines the child's Turn on its parent's message reads the provider with the timer's grant, and the child's Turn on the grandchild's result gets an error and no grant. Core maps credentials from the Turn requester (src/turn-steps/requester.ts:findTurnRequester): a parent message acts with the parent Turn's credentials, and any other input uses its own subject, checked against the Turn's own Conversation."
   },
   {
     "id": "agent-teams:archive-closes-child-todos",
@@ -3053,8 +3060,17 @@
       "src/chat/child-agents/result.ts:renderResultInput comment \"Fan-out: one Turn per result would post partial findings\""
     ],
     "entryPoints": ["parent Turn"],
-    "mainCases": [],
-    "note": "Needs eval: no eval checks that the parent waits for waiting_on siblings. Core renders waiting_on in each delivered child result (src/delivery/conversation.ts:44-62). The wait is the model's choice. No parity case yet."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/agent-team-results.test.ts",
+        "line": 325,
+        "name": "names a sibling that has not reported, and not one that has",
+        "path": "switchable"
+      }
+    ],
+    "note": "Engine-neutral: the wait is the model's choice, so this is answer quality, not engine behavior. The parity case of agent-teams:result-waiting-on checks on both engines that each delivered child result names the siblings that have not reported (core: src/delivery/conversation.ts). No eval checks that the parent waits for them yet.",
+    "engineNeutral": true
   },
   {
     "id": "agent-teams:wait-not-poll",
@@ -3377,7 +3393,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 417,
+        "line": 419,
         "name": "posts a reply once when the write after its post fails",
         "path": "switchable"
       },
@@ -3461,14 +3477,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 439,
+        "line": 441,
         "name": "posts and stores no failure notice for a timer Event whose run throws on each try",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 470,
+        "line": 472,
         "name": "stores no failure notice for a web message whose run throws on each try",
         "path": "switchable"
       }
@@ -3496,7 +3512,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 495,
+        "line": 497,
         "name": "names the provider in the failure notice of a model reply with no text",
         "path": "switchable"
       }
@@ -3552,7 +3568,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 577,
+        "line": 579,
         "name": "posts no failure reply when the channel is read-only",
         "path": "switchable"
       }
@@ -4274,9 +4290,16 @@
         "line": 822,
         "name": "resumes from the last save when the worker stops checking in",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/delivery.test.ts",
+        "line": 608,
+        "name": "posts a reply whose send was lost once, after the heartbeat",
+        "path": "switchable"
       }
     ],
-    "note": "Core's sweep sends a lost reply again (src/delivery/sweep.ts:sweepDeliveries). No parity case yet. What would prove it: a lost-worker fixture that rolls back the dead run's transaction. Today a lost worker keeps its transaction open, so core's delivery stream advisory lock stays held and the drain hangs."
+    "note": "The parity case loses the send of a Turn's reply on each engine's own path (fixtures/engine-lost-replies.ts): core's queue loses the Turn-ended message that would send it, and main's worker dies as it posts it. After the leases end, the heartbeat posts the reply once on both engines: core's sweep sends the stream's retry message (src/delivery/sweep.ts:sweepDeliveries), and main resumes the Turn from its last save."
   },
   {
     "id": "delivery:reply-one-per-message",
@@ -4440,14 +4463,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 332,
+        "line": 334,
         "name": "shows a status while a mention's Turn works and clears it after the reply",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 350,
+        "line": 352,
         "name": "clears the status after the failure reply",
         "path": "switchable"
       },
@@ -4682,7 +4705,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 163,
+        "line": 165,
         "name": "replies to a top-level DM in the DM, with no status and no thread title",
         "path": "switchable"
       }
@@ -4924,8 +4947,18 @@
       "packages/junior/src/chat/task-execution/worker.ts (Conversation lease)"
     ],
     "entryPoints": ["any reply"],
-    "mainCases": [],
-    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. On core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply waits only behind a retried reply to the same Destination. A Conversation with one Destination is unchanged. No parity case yet. What would prove it: a fixture that runs a second core delivery, such as a sweep, while the first send is held. Main merges a second message into the running Turn, and the fixture queue never runs two core deliveries at once, so a case without it passes even with the stream lock removed."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-sweep.test.ts",
+        "line": 517,
+        "name": "leaves replies that wait behind a reply still retried, and sends one message per stream",
+        "path": "core-only"
+      }
+    ],
+    "note": "Main gets ordering from the single Conversation lease; no main test asserts it as delivery behavior. One Destination: core sends a stream's rows in event order, one sender at a time under the stream's lock (src/delivery/deliver.ts), and a row behind one still retried waits (turn-sweep.test.ts). No parity case: main does not keep a failed reply to send later. It resumes the whole Turn, which answers a message that came meanwhile with a new reply, so a reply never waits behind a retried one on main. A rate-limited mid-Turn reply shows it: core posts it later and then the steered reply, and main posts only the steered reply. Several Destinations: the intended difference above.",
+    "coreFlag": "intended-difference",
+    "decision": "Pending sign-off by Thomas Jiang: on core each Destination of a Conversation is its own stream (getsentry/junior#4932), so a reply to one Destination does not wait behind a retried reply to another. Keep core's?"
   },
   {
     "id": "delivery:slack-reply-outbound-normalization",
@@ -4987,7 +5020,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 606,
+        "line": 626,
         "name": "gives up a reply that Slack keeps rate-limiting, and posts the next reply",
         "path": "switchable"
       }
@@ -5026,7 +5059,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 94,
+        "line": 96,
         "name": "posts a reply after Slack rate-limits its first try",
         "path": "switchable"
       }
@@ -6210,8 +6243,8 @@
         "path": "switchable"
       }
     ],
-    "note": "The parity test in tests/integration/parity/intake.test.ts checks on both engines that a mention from a bot user in allowedBotUserIds starts a Turn and gets a reply, and that another bot's mention is dropped. That such a Turn cannot wait for an authorization is checked by the switchable eval only. Parity case: parity/intake.test.ts:473, with shared asserts on both engines.",
-    "decision": "Decided 2026-11-28 (Thomas Jiang): match main. A mention from a bot in slack.allowedBotUserIds starts a Turn (getsentry/junior#2279); every other app post follows design/slack.md. Cutover blocker: on core the post gets no author Identity, because bindSlackAuthorIdentity skips isBot authors, so turn-steps/ingress.ts throws and Slack retries the 503. Fix it in Slack ingress (chat/ingress/slack-webhook.ts), which owns the allowlist; core and turn-steps/ingress.ts stay Slack-neutral."
+    "note": "The parity test in tests/integration/parity/intake.test.ts checks on both engines that a mention from a bot user in allowedBotUserIds starts a Turn and gets a reply, and that another bot's mention is dropped. That such a Turn cannot wait for an authorization is checked by the switchable eval only. Parity case: parity/intake.test.ts:473, with shared asserts on both engines. On core the bot's post gets its author Identity in Slack ingress (getsentry/junior#4808).",
+    "decision": "Decided 2026-11-28 (Thomas Jiang): match main. A mention from a bot in slack.allowedBotUserIds starts a Turn (getsentry/junior#2279); every other app post follows design/slack.md."
   },
   {
     "id": "intake:slack-allowed-domains",
@@ -7011,8 +7044,7 @@
         "path": "switchable"
       }
     ],
-    "decision": "Parked 2026-11-30 (Lead): passive routing is off in prod, so core does not build the classifier yet. Core joins the Slack thread of its Slack inputs (getsentry/junior#4824), so with passive-routing on, every reply with no mention in that thread would start a core Turn. Cutover check: passive-routing stays off, or this row is covered first.",
-    "note": "The parity tests, with passive-routing on, check on both engines that the decision model's stay_quiet, reply, and unsubscribe answers skip, answer, or leave a thread message with no mention, also for messages held during a Turn. Core decides them after the ack in src/chat/ingress/slack-passive-route.ts (getsentry/junior#5156). A skipped held message names its author with their Slack profile in later thread contexts, as main's worker binds it (src/chat/task-execution/slack-work.ts bindSlackActorIdentities); the case that decides messages held during a Turn checks it. The acknowledgment skip is not tested."
+    "note": "The parity tests, with passive-routing on, check on both engines that the decision model's stay_quiet, reply, and unsubscribe answers skip, answer, or leave a thread message with no mention, also for messages held during a Turn. Core decides them after the ack in src/chat/ingress/slack-passive-route.ts (getsentry/junior#5156). A skipped held message names its author with their Slack profile in later thread contexts, as main's worker binds it (src/chat/task-execution/slack-work.ts bindSlackActorIdentities); the case that decides messages held during a Turn checks it. The acknowledgment skip is not tested. Core decides passive replies since getsentry/junior#5156, which ended the 2026-11-30 park."
   },
   {
     "id": "intake:slack-reaction-events-ignored",
@@ -7426,21 +7458,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/timer-credentials.test.ts",
-        "line": 83,
+        "line": 87,
         "name": "reads the provider with the creator's grant when their timer fires",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/timer-credentials.test.ts",
-        "line": 115,
+        "line": 119,
         "name": "has no grant to read the provider with in a timer that no person set",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/timer-credentials.test.ts",
-        "line": 149,
+        "line": 153,
         "name": "uses no grant for a batch where one timer has none",
         "path": "switchable"
       }
@@ -8294,10 +8326,16 @@
         "line": 514,
         "name": "summarizes the replacement history when it keeps older messages",
         "path": "main-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/compaction.test.ts",
+        "line": 429,
+        "name": "writes no summary when a Turn replaces the History during the summary call",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Remaining gap. What would prove it: a fixture that lets time pass without waiting for held background work, so the history can be replaced while a held summary runs. The job is queue work shared by both engines, but only main Turns request it."
+    "note": "The job is queue work that both engines request (src/turn-steps/background-compaction.ts uses the shared requestBackgroundCompaction). The parity case holds a background summary, lets the next Turn replace the History with a blocking compaction, and checks on both engines that the job then writes no compaction_prepared event. A stale version before the job runs, and a replacement that keeps older messages, are checked on main only (background-compaction-events.test.ts), in the shared job."
   },
   {
     "id": "model-prompt:background-summary-request",
@@ -8370,14 +8408,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 166,
+        "line": 167,
         "name": "summarizes with the new Turn's context, and keeps it with the earlier context in one message",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 182,
+        "line": 183,
         "name": "shows that it compacts the context",
         "path": "switchable"
       }
@@ -8444,8 +8482,30 @@
       "packages/docs/src/content/docs/reference/config-and-env.md:25, 402-404"
     ],
     "entryPoints": ["env config"],
-    "mainCases": [],
-    "note": "Proving case: flag off; Turn ends; no snapshot stored and a queued warmup is dropped."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
+        "line": 110,
+        "name": "warms the idle period's prefix while warming is on",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
+        "line": 123,
+        "name": "stores nothing and sends no warmup while warming is off",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
+        "line": 135,
+        "name": "drops a warmup that was queued before warming was turned off",
+        "path": "switchable"
+      }
+    ],
+    "note": "The parity cases check on both engines that with JUNIOR_CACHE_WARMING_ENABLED=false a Turn's end stores no request and sends no warmup, that a warmup queued while warming was on is dropped after it is turned off (src/chat/cache-warming/queue.ts), and, as a control, that warming happens while it is on."
   },
   {
     "id": "model-prompt:capability-sections-delta",
@@ -8577,7 +8637,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 166,
+        "line": 167,
         "name": "summarizes with the new Turn's context, and keeps it with the earlier context in one message",
         "path": "switchable"
       }
@@ -8621,9 +8681,23 @@
         "line": 286,
         "name": "keeps the History and warms while a core Turn waits",
         "path": "core-only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
+        "line": 231,
+        "name": "swaps the ready summary in at a warmup slot instead of warming",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
+        "line": 254,
+        "name": "keeps the History while JUNIOR_IDLE_COMPACTION_ENABLED is false",
+        "path": "switchable"
       }
     ],
-    "note": "Core runs main's idle compaction: tests/integration/idle-compaction-core-turn.test.ts swaps the summary in when no core Turn is open, and keeps the History and warms while a core Turn is queued, runs, or waits (compat__withIdleConversation sees open core Turns). Core Turns start idle periods (model-prompt:idle-cache-warming). No parity case reaches a compaction slot, because the emulator reports no cached tokens. The cost choice is shared code, unit-tested only."
+    "note": "The parity cases check on both engines that at a warmup slot of a prefix above the background mark with a ready summary, where earlier idle periods ran long, Junior swaps the summary in, sends no warmup, and the next Turn reads the summary; and that with JUNIOR_IDLE_COMPACTION_ENABLED=false the History stays. The fixture reports a cached prefix (cachedPrefixTokens). No swap while a Turn holds or waits for the Conversation is checked per engine: main in background-compaction-swap.test.ts, core in idle-compaction-core-turn.test.ts (compat__withIdleConversation sees open core Turns). The warm-or-stop cost choice is shared code, unit-tested only."
   },
   {
     "id": "model-prompt:compaction-skip-rules",
@@ -8917,14 +8991,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 335,
+        "line": 336,
         "name": "tries once more after an empty reply in a compacted history",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/compaction.test.ts",
-        "line": 349,
+        "line": 350,
         "name": "tries only once",
         "path": "switchable"
       }
@@ -9136,7 +9210,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
-        "line": 24,
+        "line": 82,
         "name": "starts an idle period at each Turn's end, from its last request",
         "path": "switchable"
       }
@@ -9459,7 +9533,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/model-prompt-plugin-context.test.ts",
-        "line": 162,
+        "line": 207,
         "name": "gives the hooks the Slack channel, with no thread",
         "path": "switchable"
       }
@@ -10262,9 +10336,23 @@
       "packages/docs/src/content/docs/reference/config-and-env.md:390-396"
     ],
     "entryPoints": ["long sandbox command"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Remaining gap. What would prove it: an AI emulator that reports cached tokens, with a tool wait longer than the cache TTL. Unit only (tests/unit/chat/cache-warming-tool-wait.test.ts). Core wraps main's recorder per Turn per wake, so a tool wait that a later wake ends, and an answer tool that a later wake runs, are not warmed or recorded. These are cost gaps, not correctness gaps."
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
+        "line": 147,
+        "name": "warms the prefix of a request whose tool still runs when its cache would expire",
+        "path": "switchable"
+      },
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/chat/cache-warming-tool-wait.test.ts",
+        "line": 142,
+        "name": "warms while recorded tool waits say the tool returns soon",
+        "path": "engine-neutral"
+      }
+    ],
+    "note": "The parity case checks on both engines that a tool that runs past its request's cache TTL gets a warmup of that request's prefix. The AI Gateway fixture reports a cached prefix (cachedPrefixTokens) and answers warmups. Core records each wake's requests with main's recorder (src/chat/cache-warming/compat__cache-warming.ts) and hands an open tool wait to the next wake (src/chat/cache-warming/tool-wait.ts). Residual: an answer tool whose reply came in an earlier wake has no request to record at the run's end (lastCall in src/chat/cache-warming/recorder.ts), so its prefix is not recorded for the idle period. Main loses the same at slice boundaries. This is a cost gap, not a correctness gap."
   },
   {
     "id": "model-prompt:turn-context-block",
@@ -10319,10 +10407,16 @@
         "line": 123,
         "name": "stores the structured context that a prompt used with the Turn",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/model-prompt-plugin-context.test.ts",
+        "line": 160,
+        "name": "reuses the saved context when a new worker resumes the Turn",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Parity case: parity/model-prompt-plugin-context.test.ts:123 proves the recorded half on both engines: main stores turn_context events with the Turn input (src/chat/task-execution/turn-cursor.ts:1011), core with the Turn context (src/turn-steps/turn-context.ts:368). The replay after a failed input acknowledgement has no parity case: no fixture fails main's input commit (TurnInputCommitLostError), and core has no such acknowledgement."
+    "note": "Parity cases: parity/model-prompt-plugin-context.test.ts. On both engines the Turn stores the turn_context events of the context its prompt used (main: src/chat/task-execution/turn-cursor.ts:1011; core: src/turn-steps/turn-context.ts:368). When the worker dies in the first model request and a new worker resumes the Turn, the resumed request reuses that context and the prompt hook does not run again. Core saves the prompt and its turn_context events in one transaction (src/core/turn/save-prompt.ts), so it has no input acknowledgement to lose. The replay after main's lost input commit (TurnInputCommitLostError) stays main-only."
   },
   {
     "id": "model-prompt:turn-input-sender-fact",
@@ -14123,10 +14217,23 @@
         "line": 50,
         "name": "auto-selects an available skill when contextually relevant",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/skills.test.ts",
+        "line": 153,
+        "name": "lists each model-invocable skill with its description",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/skills.test.ts",
+        "line": 282,
+        "name": "returns the skill's name, description, sandbox paths and instructions",
+        "path": "switchable"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared Guardian. core gives the model main's <available-skills> section and loadSkill (src/turn-steps/capability-sections.ts, src/turn-steps/tools.ts). Model choice needs an eval.",
+    "note": "Proven by its switchable eval, which runs on both engines. The parity cases check that both engines give the model the same <available-skills> section and loadSkill result (core: src/turn-steps/capability-sections.ts, src/turn-steps/tools.ts). The choice to load a skill is the model's, so only the eval proves it.",
     "proof": "eval"
   },
   {
@@ -14800,14 +14907,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/sandbox-access.test.ts",
-        "line": 81,
+        "line": 106,
         "name": "gives a reviewed Preview URL, records it for the requester, and refuses a denied one",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/sandbox-access.test.ts",
-        "line": 128,
+        "line": 153,
         "name": "records a Preview for the person whose later Turn reopens its Sandbox",
         "path": "switchable"
       }
@@ -15138,7 +15245,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/sandbox-access.test.ts",
-        "line": 171,
+        "line": 196,
         "name": "gives a sandbox command the placeholder in a provider's auth env var, never the real token",
         "path": "switchable"
       }
@@ -16462,9 +16569,16 @@
         "name": "returns auth-required via canonical egress credential error when broker has no user token",
         "path": "engine-neutral",
         "note": "proxy side only"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/sandbox-access.test.ts",
+        "line": 225,
+        "name": "parks a sandbox command that has no connection, sends the connect link, and resumes after sign-in",
+        "path": "switchable"
       }
     ],
-    "note": "A sandbox call's auth_required signal stops the call (src/turn-steps/tools.ts:376-379; src/turn-steps/auth-signal.ts:29), and the auth gate sends the person's link and parks the Turn (src/turn-steps/auth-gate.ts:147-205). No parity case yet. What would prove it: a sandbox fixture that routes command HTTP through the app's egress proxy route. The local sandbox provider ignores the network policy and has no egress proxy, so a bash command cannot trigger auth_required."
+    "note": "The parity case runs a curl in the local Sandbox, whose proxy sends credentialed domains through the app's egress. With no connection, on both engines the command's request does not reach the provider, the Turn sends the connect link and waits, and after sign-in it runs the command again with the person's token. Core stops the call at the auth_required signal (src/turn-steps/tools.ts; src/turn-steps/auth-signal.ts), and the auth gate sends the link and parks the Turn (src/turn-steps/auth-gate.ts)."
   },
   {
     "id": "tools-guardian:plugin-tools-namespaced-deferred",
@@ -17077,10 +17191,11 @@
         "file": "packages/junior/tests/component/agent/sandbox.test.ts",
         "line": 77,
         "name": "returns the preparing message to plugin bash callers",
-        "path": "main-only"
+        "path": "engine-neutral"
       }
     ],
-    "note": "No parity case yet. What would prove it: a sandbox provider fixture that builds Workspace snapshots and can hold a build step. The local sandbox provider builds none (createWorkspaceSnapshotBuilder throws), so no Turn can hold a Workspace whose snapshot is building."
+    "note": "Engine-neutral: both engines give plugin tools createPluginToolSandbox(createAgentSandbox(...)) (main: src/chat/agent/tools.ts; core: src/turn-steps/tools.ts), and the component test checks that wrapper. No parity case: the local sandbox provider builds no Workspace snapshots (createWorkspaceSnapshotBuilder throws), so no Turn can hold a Workspace whose snapshot is building.",
+    "engineNeutral": true
   },
   {
     "id": "tools-guardian:sandbox-shared-across-engines",
@@ -17957,9 +18072,25 @@
       "packages/junior/src/chat/tools/web/search.ts:createWebSearchTool"
     ],
     "entryPoints": ["webSearch"],
-    "mainCases": [],
-    "coreFlag": "likely-core-gap",
-    "note": "Remaining gap. What would prove it: an AI emulator that runs the provider's web search tool and reports its cost. Core wraps main's createWebSearchTool, billed to the Conversation and Turn (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query' (wiring only). No parity fixture reaches a search result: the gateway emulator (emulate 0.15.0) refuses the parallelSearch provider tool with 'Unsupported tool type \"provider\"', sends no provider-run tool results, and reports cost \"0\", and test-architecture forbids faking the gateway. Proving it needs that emulator feature or a deterministic eval with a search override."
+    "mainCases": [
+      {
+        "kind": "unit-test",
+        "file": "packages/junior/tests/unit/web/web-search.test.ts",
+        "line": 93,
+        "name": "uses AI Gateway parallel search, maps tool results, and records the cost",
+        "path": "engine-neutral"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/advance-turn-tools.test.ts",
+        "line": 108,
+        "name": "runs the host's web tools, which refuse a non-public URL and an empty query",
+        "path": "core-only",
+        "note": "wiring only"
+      }
+    ],
+    "note": "Engine-neutral: both engines build webSearch with the shared createTools binder (src/chat/tool-support/create-tools.ts STATIC_TOOL_BINDERS.webSearch), which bills the cost to the run's {conversationId, turnId} (modelCost in createTools). Core calls createTools for each step (src/turn-steps/tools.ts). The unit test checks the search, its result mapping, and the cost record. No parity fixture reaches a search result: the gateway emulator (emulate 0.15.0) refuses the parallelSearch provider tool with 'Unsupported tool type \"provider\"'.",
+    "engineNeutral": true
   },
   {
     "id": "tools-guardian:web-send-files",
@@ -21159,7 +21290,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 332,
+        "line": 334,
         "name": "shows a status while a mention's Turn works and clears it after the reply",
         "path": "switchable"
       }
