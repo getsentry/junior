@@ -79,7 +79,7 @@ const MENTION_USE =
 
 const STATUS_USE: Record<AgentUpdateStatus, string> = {
   blocked:
-    "It is missing something. If you can give it, send it to the child agent. If only a person can, such as an approval, ask them and name the exact action, or change the question that you already asked for this block. After they answer, pass the answer to the child agent with that action and tell it to try again. If nobody here can give it, tell people what is missing.",
+    "It is missing something. If you can give it, send it to the child agent. If only a person can, such as an approval, ask them and name the exact action, or change the question that you already asked for this block. Their earlier messages do not give that approval, also when they asked for the work, so do not tell the child agent that it has approval. After they answer, pass the answer to the child agent with that action and tell it to try again. If nobody here can give it, tell people what is missing.",
   done: "Continue the work with its result, and do not repeat what it did.",
   failed:
     "If you still need this work, ask the same child agent to try again, or tell people what is blocked.",
