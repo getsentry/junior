@@ -97,7 +97,7 @@ const GITHUB_ATTACHMENT_PATH = /^\/user-attachments\/assets\/[0-9a-f-]{36}$/i;
 /**
  * Return where a description image is stored, or nothing when Junior does
  * not serve it. The dashboard loads each one through the Junior image route:
- * - `artifact`: Junior's own public artifacts, under `JUNIOR_BASE_URL`.
+ * - `public_image`: Junior's own public images, under `JUNIOR_BASE_URL`.
  * - `attachment`: `github.com/user-attachments/assets/<id>` images. They
  *   need the GitHub App credential on private repositories, and GitHub
  *   redirects them to a short-lived signed URL. Junior never saves the
@@ -106,7 +106,7 @@ const GITHUB_ATTACHMENT_PATH = /^\/user-attachments\/assets\/[0-9a-f-]{36}$/i;
  */
 export function githubImageKind(
   url: URL,
-): "artifact" | "attachment" | undefined {
+): "attachment" | "public_image" | undefined {
   if (url.username || url.password || url.href.length > 512) return undefined;
   if (
     url.origin === "https://github.com" &&
@@ -124,7 +124,7 @@ export function githubImageKind(
     url.origin === prefix.origin &&
     url.pathname.length > prefix.pathname.length &&
     url.pathname.startsWith(prefix.pathname)
-    ? "artifact"
+    ? "public_image"
     : undefined;
 }
 

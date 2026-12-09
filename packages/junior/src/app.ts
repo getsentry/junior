@@ -107,7 +107,7 @@ import {
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
-import { publicArtifactGET } from "@/handlers/artifacts";
+import { publicImageGET } from "@/handlers/public-images";
 import type { WaitUntilFn } from "@/handlers/types";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
@@ -765,8 +765,9 @@ async function mountApp({
 
   app.get("/", () => healthGET());
   app.get("/health", () => healthGET());
+  // Published image URLs are already shared, so the path keeps its old name.
   app.get("/public/artifacts/:filename", (c) =>
-    publicArtifactGET({
+    publicImageGET({
       db: context.sql,
       filename: c.req.param("filename"),
       storage: attachmentStorage,

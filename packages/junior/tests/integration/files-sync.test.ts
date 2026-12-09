@@ -5,18 +5,18 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import { createArtifactSync } from "@/chat/artifacts/sync";
-import { juniorArtifacts } from "@/db/schema";
+import { createFileSync } from "@/chat/files/sync";
+import { juniorFiles } from "@/db/schema";
 import { localWorkspace } from "../fixtures/local-workspace";
 import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../fixtures/sql";
 
-const CONVERSATION_ID = "slack:C-artifacts:1";
+const CONVERSATION_ID = "slack:C-files:1";
 const MIB = 1024 * 1024;
 
-describe("conversation artifacts", () => {
+describe("conversation files", () => {
   let fixture: LocalJuniorSqlFixture;
   const roots: string[] = [];
 
@@ -35,7 +35,7 @@ describe("conversation artifacts", () => {
 
   /** A new, empty Sandbox. */
   async function newSandbox() {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "junior-artifacts-"));
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "junior-files-"));
     roots.push(root);
     const write = async (file: string, content: string | Buffer) => {
       await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
@@ -46,7 +46,7 @@ describe("conversation artifacts", () => {
 
   /** The run-scoped sync that Junior creates for each Run. */
   function newRun(storage: ReturnType<typeof createMemoryAttachmentStorage>) {
-    return createArtifactSync({
+    return createFileSync({
       conversationId: CONVERSATION_ID,
       db: fixture.sql,
       storage,
@@ -57,13 +57,13 @@ describe("conversation artifacts", () => {
     return await fixture.sql
       .db()
       .select({
-        deleteRequestedAt: juniorArtifacts.deleteRequestedAt,
-        path: juniorArtifacts.path,
-        visibility: juniorArtifacts.visibility,
+        deleteRequestedAt: juniorFiles.deleteRequestedAt,
+        path: juniorFiles.path,
+        visibility: juniorFiles.visibility,
       })
-      .from(juniorArtifacts)
-      .where(eq(juniorArtifacts.conversationId, CONVERSATION_ID))
-      .orderBy(juniorArtifacts.path);
+      .from(juniorFiles)
+      .where(eq(juniorFiles.conversationId, CONVERSATION_ID))
+      .orderBy(juniorFiles.path);
   }
 
   it("restores saved files in a new Sandbox and forgets deleted ones", async () => {
@@ -71,18 +71,18 @@ describe("conversation artifacts", () => {
     const first = await newSandbox();
     const firstRun = newRun(storage);
     await firstRun.restore(first.workspace);
-    // No artifacts directory yet: nothing is listed or created.
+    // No files directory yet: nothing is listed or created.
     expect(await firstRun.afterToolCall("bash", first.workspace)).toBe(
       undefined,
     );
-    await expect(fs.stat(path.join(first.root, "artifacts"))).rejects.toThrow(
+    await expect(fs.stat(path.join(first.root, "files"))).rejects.toThrow(
       "ENOENT",
     );
 
-    await first.write("artifacts/report.md", "# Report\n");
-    await first.write("artifacts/data/rows.json", "[1,2,3]");
-    await first.write("artifacts/copy.md", "# Report\n");
-    await first.write("notes.txt", "outside the artifacts directory");
+    await first.write("files/report.md", "# Report\n");
+    await first.write("files/data/rows.json", "[1,2,3]");
+    await first.write("files/copy.md", "# Report\n");
+    await first.write("notes.txt", "outside the files directory");
     // Read-only tools do not save.
     await firstRun.afterToolCall("readFile", first.workspace);
     expect(await rows()).toEqual([]);
@@ -115,20 +115,21 @@ describe("conversation artifacts", () => {
     const secondRun = newRun(storage);
     await secondRun.restore(second.workspace);
     expect(
-      await fs.readFile(path.join(second.root, "artifacts/report.md"), "utf8"),
+      await fs.readFile(path.join(second.root, "files/report.md"), "utf8"),
     ).toBe("# Report\n");
     expect(
-      await fs.readFile(
-        path.join(second.root, "artifacts/data/rows.json"),
-        "utf8",
-      ),
+      await fs.readFile(path.join(second.root, "files/data/rows.json"), "utf8"),
     ).toBe("[1,2,3]");
+    // Paths from before the rename still reach the saved files.
+    expect(
+      await fs.readFile(path.join(second.root, "artifacts/report.md"), "utf8"),
+    ).toBe("# Report\n");
     await expect(fs.stat(path.join(second.root, "notes.txt"))).rejects.toThrow(
       "ENOENT",
     );
 
-    await fs.rm(path.join(second.root, "artifacts/copy.md"));
-    await second.write("artifacts/report.md", "# Report v2\n");
+    await fs.rm(path.join(second.root, "files/copy.md"));
+    await second.write("files/report.md", "# Report v2\n");
     await secondRun.afterToolCall("writeFile", second.workspace);
     expect(
       (await rows()).map((row) => [row.path, row.deleteRequestedAt !== null]),
@@ -142,13 +143,13 @@ describe("conversation artifacts", () => {
     await newRun(storage).restore(third.workspace);
     expect(
       (
-        await fs.readdir(path.join(third.root, "artifacts"), {
+        await fs.readdir(path.join(third.root, "files"), {
           recursive: true,
         })
       ).sort(),
     ).toEqual(["data", "data/rows.json", "report.md"]);
     expect(
-      await fs.readFile(path.join(third.root, "artifacts/report.md"), "utf8"),
+      await fs.readFile(path.join(third.root, "files/report.md"), "utf8"),
     ).toBe("# Report v2\n");
   });
 
@@ -158,16 +159,16 @@ describe("conversation artifacts", () => {
     const run = newRun(storage);
     await run.restore(sandbox.workspace);
     await sandbox.write("secret.txt", "outside");
-    await sandbox.write("artifacts/small.txt", "ok");
-    await sandbox.write("artifacts/big.bin", Buffer.alloc(11 * MIB));
+    await sandbox.write("files/small.txt", "ok");
+    await sandbox.write("files/big.bin", Buffer.alloc(11 * MIB));
     await fs.symlink(
       path.join(sandbox.root, "secret.txt"),
-      path.join(sandbox.root, "artifacts/link.txt"),
+      path.join(sandbox.root, "files/link.txt"),
     );
 
     const note = await run.afterToolCall("bash", sandbox.workspace);
 
-    expect(note).toContain("artifacts/big.bin (larger than 10 MB)");
+    expect(note).toContain("files/big.bin (larger than 10 MB)");
     expect(note).not.toContain("link.txt");
     expect((await rows()).map((row) => row.path)).toEqual(["small.txt"]);
     expect([...storage.objects.values()].map(String)).toEqual(["ok"]);
@@ -178,11 +179,11 @@ describe("conversation artifacts", () => {
     const first = await newSandbox();
     const firstRun = newRun(storage);
     await firstRun.restore(first.workspace);
-    await first.write("artifacts/report.md", "# Report\n");
+    await first.write("files/report.md", "# Report\n");
     await firstRun.afterToolCall("bash", first.workspace);
 
     const second = await newSandbox();
-    const secondRun = createArtifactSync({
+    const secondRun = createFileSync({
       conversationId: CONVERSATION_ID,
       db: fixture.sql,
       // Injected fault: attachment storage is unavailable for reads.
@@ -213,8 +214,8 @@ describe("conversation artifacts", () => {
     const first = await newSandbox();
     const run = newRun(storage);
     await run.restore(first.workspace);
-    const file = path.join(first.root, "artifacts/report.md");
-    await first.write("artifacts/report.md", "draft one");
+    const file = path.join(first.root, "files/report.md");
+    await first.write("files/report.md", "draft one");
     await run.afterToolCall("bash", first.workspace);
     const reference = path.join(first.root, "reference");
     execFileSync("touch", ["-r", file, reference]);
@@ -227,7 +228,7 @@ describe("conversation artifacts", () => {
     const second = await newSandbox();
     await newRun(storage).restore(second.workspace);
     expect(
-      await fs.readFile(path.join(second.root, "artifacts/report.md"), "utf8"),
+      await fs.readFile(path.join(second.root, "files/report.md"), "utf8"),
     ).toBe("draft two");
   });
 
@@ -249,12 +250,12 @@ describe("conversation artifacts", () => {
     const run = newRun(storage);
     await run.restore(growingWorkspace);
     for (const name of ["a", "b", "c", "d", "e", "f"]) {
-      await sandbox.write(`artifacts/${name}.bin`, "x");
+      await sandbox.write(`files/${name}.bin`, "x");
     }
 
     const note = await run.afterToolCall("bash", growingWorkspace);
 
-    expect(note).toContain("artifacts/f.bin (over the 50 MB total limit)");
+    expect(note).toContain("files/f.bin (over the 50 MB total limit)");
     expect((await rows()).map((row) => row.path)).toEqual([
       "a.bin",
       "b.bin",

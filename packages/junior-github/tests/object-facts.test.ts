@@ -23,9 +23,9 @@ describe("GitHub card facts", () => {
     vi.unstubAllEnvs();
   });
 
-  it("shows the artifact and GitHub attachment images as previews", () => {
+  it("shows the public and GitHub attachment images as previews", () => {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
-    const artifact =
+    const publicImage =
       "https://junior.example.com/public/artifacts/0123456789abcdef.png";
     const after =
       "https://junior.example.com/public/artifacts/fedcba9876543210.png";
@@ -42,9 +42,9 @@ describe("GitHub card facts", () => {
       "```",
       // A `src=` inside another attribute value is not the image.
       `| Before | After |\n| --- | --- |\n| ![Before][before] | <img alt=" src=https://junior.example.com/public/artifacts/alt.png" src="${after}"> |`,
-      `![Again](${artifact})`,
+      `![Again](${publicImage})`,
       "",
-      `[before]: ${artifact}`,
+      `[before]: ${publicImage}`,
     ].join("\n");
 
     expect(
@@ -65,7 +65,7 @@ describe("GitHub card facts", () => {
       changedFiles: 8,
       additions: 120,
       deletions: 30,
-      previewImageUrls: [attachment, artifact, after],
+      previewImageUrls: [attachment, publicImage, after],
     });
     for (const other of [
       "![Private](https://github.com/user-attachments/assets/1)",
