@@ -22,6 +22,7 @@ import type { Location } from "@/conversations/location";
 import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { findInputTurn } from "@/core/turn/inbox";
 import { appendInput, placeInputs } from "@/core/turn/schedule";
 import type { ToolDefinition } from "@/core/tool";
@@ -211,8 +212,8 @@ export type TurnHarness = {
   /** Delivers the next due wake. Throws when none is due. */
   runWake: () => Promise<void>;
   /**
-   * Delivers due wakes, Turn-ended and delivery retry messages until none
-   * is left.
+   * Delivers due wakes, Turn-ended, Turn-settled and delivery retry
+   * messages until none is left.
    */
   runUntilIdle: () => Promise<void>;
   /**
@@ -382,17 +383,12 @@ export async function createTurnHarness(
     ),
   );
   queue.mount(
-    TURN_ENDED_TOPIC,
-    automationTurnEndedConsumer(
-      app,
-      engineCtx,
-      recording.delivery,
-      createVercelConversationWorkQueue(app),
-    ),
+    TURN_SETTLED_TOPIC,
+    automationTurnEndedConsumer(app, engineCtx),
     "automations",
   );
   queue.mount(
-    TURN_ENDED_TOPIC,
+    TURN_SETTLED_TOPIC,
     slackReceiptTurnEndedConsumer(app, engineCtx),
     "slack",
   );
@@ -526,8 +522,9 @@ export async function createTurnHarness(
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const wakes = await queue.runUntilIdle(TURN_WAKE_TOPIC);
       const ends = await queue.runUntilIdle(TURN_ENDED_TOPIC);
+      const settled = await queue.runUntilIdle(TURN_SETTLED_TOPIC);
       const retries = await queue.runUntilIdle(DELIVERY_RETRY_TOPIC);
-      if (wakes + ends + retries === 0) {
+      if (wakes + ends + settled + retries === 0) {
         return;
       }
     }

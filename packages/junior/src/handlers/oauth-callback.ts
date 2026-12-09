@@ -602,14 +602,22 @@ export async function GET(
   const { botName } = options;
   const continuesOnWeb =
     resumesWebTurn || (resumesCoreTurn && stored.source?.kind === "web");
-  const statusMessage =
+  const nextStep =
     stored.destination?.platform === "local" && !resumesWebTurn
       ? `Your request is continuing in the local ${botName} client.`
       : continuesOnWeb
         ? `Your request is continuing in ${botName}.`
         : resumesAgentTurn || resumesCoreTurn
           ? "Your request is being processed in Slack."
-          : `Your ${providerLabel} account is connected.`;
+          : undefined;
+  const accountMessage = account?.label
+    ? `Connected as ${account.label}.`
+    : nextStep
+      ? undefined
+      : `Your ${providerLabel} account is connected.`;
+  const statusMessage = [accountMessage, nextStep]
+    .filter((part) => part !== undefined)
+    .join(" ");
   const footerMessage =
     stored.destination?.platform === "local" || continuesOnWeb || webActor
       ? `You can close this tab and return to ${botName}.`

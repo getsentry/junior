@@ -14,8 +14,13 @@ public struct DictationSheet: View {
   @State private var sending = false
   @State private var error: String?
   @State private var idempotencyKey = UUID()
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init() {}
+
+  /// The sheet listens before the field has focus, so no keyboard shows for
+  /// ComposerField to swap for Junior. With focus, the swap shows it.
+  private var showsJunior: Bool { dictation.isActive && !focused }
 
   private var canSend: Bool {
     !sending && !dictation.isActive && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -41,6 +46,9 @@ public struct DictationSheet: View {
       .padding(.vertical, 10)
       .hairline(.bottom, Tokens.borderSubtle)
 
+      // Without Junior, the composer sits at the bottom, so the keyboard
+      // lifts it to just above itself.
+      if !showsJunior { Spacer(minLength: 0) }
       VStack(alignment: .leading, spacing: 6) {
         if let error { InlineError(text: error).padding(.horizontal, 4) }
         ComposerSurface(focused: focused) {
@@ -58,11 +66,12 @@ public struct DictationSheet: View {
         }
       }
       .padding(16)
-      Spacer(minLength: 0)
+      if showsJunior { ListeningJunior(dictation: dictation) }
     }
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showsJunior)
     .background(Tokens.bgElevated)
     .presentationDetents([.medium, .large])
-    // A send in flight opens its Conversation, so it must not land after you leave.
+    // A send in flight moves the window to the list, so it must not land after you leave.
     .interactiveDismissDisabled(sending)
     // ComposerField cancels the dictation when the sheet closes.
     .onAppear { dictation.start() }
@@ -75,11 +84,11 @@ public struct DictationSheet: View {
     Task {
       defer { sending = false }
       do {
-        let accepted = try await app.startConversation(
+        _ = try await app.startConversation(
           message, visibility: .private, idempotencyKey: idempotencyKey)
         window.dictating = false
-        window.place = .conversations
-        window.path = [.conversation(accepted.conversationId)]
+        // The list, as the home composer does: the Turn is not streamed.
+        window.go(.conversations)
       } catch {
         self.error = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."
       }

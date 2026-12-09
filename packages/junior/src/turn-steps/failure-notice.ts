@@ -5,7 +5,6 @@ import { destinationSchema } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
-import { logException } from "@/chat/logging";
 import {
   createProviderError,
   isProviderErrorKind,
@@ -63,8 +62,9 @@ export async function getsFailureNotice(
 
 /**
  * Writes the failure notice of a failed Turn that ran, and its outbox row
- * when the Turn has a Destination. A rerun writes neither again. Call it
- * before the Turn's replies are delivered, so the notice goes out last.
+ * when the Turn has a Destination. Call it in the commit that ends the Turn,
+ * after its replies, so the notice goes out last. Its Reference is the
+ * failure's event id that core stored, so a retried commit reports nothing.
  */
 export async function recordFailureNotice(
   app: Pick<AppContext, "config">,
@@ -76,13 +76,7 @@ export async function recordFailureNotice(
   if (!turn || !(await getsFailureNotice(engineCtx, turn))) {
     return;
   }
-  const eventId =
-    turn.failureEventId ??
-    logException(
-      new Error(`Core Turn failed with ${turn.failureCode ?? "no code"}`),
-      "agent.turn.execution.failed",
-      { "gen_ai.conversation.id": turn.conversationId },
-    );
+  const eventId = turn.failureEventId;
   if (!eventId) {
     return;
   }
@@ -91,26 +85,23 @@ export async function recordFailureNotice(
   );
   const text = failureNoticeText(app, turn, eventId, failedReply?.text);
   const { executor } = engineCtx;
-  await executor.transaction(async () => {
-    const place = await findTurnPlace({ executor }, turn.turnId);
-    const eventSeq = await compat__writeFailureNotice(
-      { executor, state: engineCtx.state },
-      {
-        botName: bot.name,
-        conversationId: turn.conversationId,
-        turnId: turn.turnId,
-        text,
-        createdAtMs: (turn.endedAt ?? new Date()).getTime(),
-        slack:
-          destinationSchema.safeParse(place?.destination).data?.platform ===
-          "slack",
-      },
-    );
-    if (!place) {
-      return;
-    }
+  const place = await findTurnPlace({ executor }, turn.turnId);
+  const eventSeq = await compat__writeFailureNotice(
+    { executor, state: engineCtx.state },
+    {
+      botName: bot.name,
+      conversationId: turn.conversationId,
+      turnId: turn.turnId,
+      text,
+      createdAtMs: (turn.endedAt ?? new Date()).getTime(),
+      slack:
+        destinationSchema.safeParse(place?.destination).data?.platform ===
+        "slack",
+    },
+  );
+  if (place) {
     await addOutboxRows({ executor }, turn, [{ eventSeq, ...place }]);
-  });
+  }
 }
 
 // Main's text for each stored failure. A model failure names its provider,

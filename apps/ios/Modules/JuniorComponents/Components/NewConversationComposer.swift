@@ -7,7 +7,6 @@ import SwiftUI
 /// bottom of the screen, under the list.
 public struct NewConversationComposer: View {
   @Environment(AppModel.self) private var app
-  @Environment(WindowModel.self) private var window
   public var docked = true
 
   public init(docked: Bool = true) {
@@ -68,12 +67,13 @@ public struct NewConversationComposer: View {
     Task {
       defer { sending = false }
       do {
-        let accepted = try await app.startConversation(
+        // Stay on the list: the app does not stream the Turn, so the new
+        // Conversation would open on an empty transcript.
+        _ = try await app.startConversation(
           message, visibility: visibility, idempotencyKey: idempotencyKey)
         text = ""
         idempotencyKey = UUID()
         focused = false
-        window.path = [.conversation(accepted.conversationId)]
       } catch {
         self.error = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."
       }

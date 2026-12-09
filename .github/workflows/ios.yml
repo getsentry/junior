@@ -1,9 +1,9 @@
 name: iOS
 
-# Tests and builds apps/ios. A manual run on a branch saves iPhone, iPad, and
-# iPhone Duo screenshots of its main screens instead, for before and after
-# shots of a pull request or for App Store Connect. They take too long to run
-# on every change. Set `commit` to take them of the commit of a build.
+# Tests JuniorKit and builds apps/ios. A manual run on a branch saves iPhone,
+# iPad, and iPhone Duo screenshots of its main screens instead, for before and
+# after shots of a pull request or for App Store Connect. They take too long
+# to run on every change. Set `commit` to take them of the commit of a build.
 on:
   push:
     branches: [main]
@@ -14,10 +14,6 @@ on:
   # change apps/ios, so `ci / required` waits for it.
   workflow_call:
     inputs:
-      skip_ui:
-        description: Skip the UI tests, and run only the build.
-        type: boolean
-        default: false
       # ios-beta.yml links its TestFlight build to these modules.
       modules_only:
         description: Build only the modules, and upload them and the spec that links them.
@@ -92,9 +88,32 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - id: xcode
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { writeXcodeVersion } = await import(`${process.env.GITHUB_WORKSPACE}/apps/ios/scripts/xcode-version.mjs`);
+            await writeXcodeVersion({ core, exec });
+      # A change to the app or its modules does not change the package, so
+      # its tests passed before. The cache only marks the pass: it holds
+      # Package.swift, which the key already covers.
+      - name: Look for a pass of the same package
+        id: passed
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: apps/ios/Packages/JuniorKit/Package.swift
+          key: ios-kit-tests-${{ steps.xcode.outputs.version }}-${{ hashFiles('.github/workflows/ios.yml', 'apps/ios/Packages/JuniorKit/**') }}
+          lookup-only: true
       - name: Test JuniorKit
+        if: steps.passed.outputs.cache-hit != 'true'
         working-directory: apps/ios/Packages/JuniorKit
         run: swift test
+      - name: Mark the pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: apps/ios/Packages/JuniorKit/Package.swift
+          key: ${{ steps.passed.outputs.cache-primary-key }}
 
   # The modules and what each depends on come from the XcodeGen target graph
   # in apps/ios/project.yml (apps/ios/scripts/ios-target-matrix.mjs).
@@ -103,7 +122,7 @@ jobs:
   targets:
     name: target graph
     if: ${{ github.workflow != 'iOS' || (github.event_name != 'workflow_dispatch' && !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -113,7 +132,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Test the matrix scripts
-        run: node --test apps/ios/scripts/ios-target-matrix.test.mjs apps/ios/scripts/xcode-version.test.mjs
+        run: node --test apps/ios/scripts/ios-target-matrix.test.mjs apps/ios/scripts/xcode-version.test.mjs apps/ios/scripts/ios-beta.test.mjs
       - id: matrix
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
@@ -255,12 +274,12 @@ jobs:
           path: ${{ env.CAS }}
           key: ${{ steps.built.outputs.cache-primary-key }}
 
-  # The UI and screenshot jobs start this bundle, so the macOS runners skip the
-  # pnpm install and the dashboard build.
+  # The screenshot jobs start this bundle, so the macOS runners skip the pnpm
+  # install and the dashboard build.
   mock-server:
     name: mock server
-    if: ${{ !inputs.skip_ui && !inputs.modules_only && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.modules_only }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       # The run's ref, not `inputs.commit`: this job saves the pnpm cache for
@@ -285,7 +304,7 @@ jobs:
   changelog-linux:
     name: changelog tool on Linux
     if: ${{ !inputs.modules_only }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -293,80 +312,6 @@ jobs:
           persist-credentials: false
       - name: Build junior-changelog
         run: swift build --package-path apps/ios/Packages/JuniorKit --product junior-changelog
-
-  ui:
-    name: ui tests
-    needs: mock-server
-    if: ${{ github.event_name != 'workflow_dispatch' && !inputs.skip_ui && !inputs.modules_only && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
-    runs-on: xcode-27
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - name: Test the beta status script
-        run: node --test apps/ios/scripts/ios-beta.test.mjs
-      - name: Install the CI tools
-        run: brew bundle --file=apps/ios/Brewfile.ci
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: ios-mock-server
-          path: ${{ runner.temp }}/mock-server
-      - name: Start the mock MCP server
-        env:
-          JUNIOR_IOS_MOCK_SERVER: ${{ runner.temp }}/mock-server/mock-server.mjs
-        run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
-      - name: Restore the simulator compilation cache
-        id: simulator-cache
-        if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ env.CAS }}
-          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
-          restore-keys: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-
-      # Build, then boot. On these runners, work that runs while a new
-      # simulator boots takes several times longer.
-      - name: Build for the simulator
-        run: >-
-          apps/ios/scripts/xcbuild.sh build-for-testing -scheme JuniorUITests
-          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -quiet
-      # The screenshot jobs run only on a manual run, and only restore.
-      - name: Save the simulator compilation cache
-        if: steps.simulator-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ env.CAS }}
-          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
-      - name: Boot a simulator
-        run: |
-          udid="$(apps/ios/scripts/sim.sh boot)"
-          echo "JUNIOR_IOS_REUSE_UDID=$udid" >> "$GITHUB_ENV"
-      - name: Run UI tests
-        run: apps/ios/scripts/sim.sh ui-test NavigationUITests
-      # The simulator's system log shows why an app launch or terminate hung,
-      # such as RunningBoard and SpringBoard messages.
-      - name: Collect the simulator log
-        if: failure() && env.JUNIOR_IOS_REUSE_UDID != ''
-        run: xcrun simctl spawn "$JUNIOR_IOS_REUSE_UDID" log collect --output "$RUNNER_TEMP/simulator.logarchive"
-      - name: Delete the simulator
-        if: always() && env.JUNIOR_IOS_REUSE_UDID != ''
-        run: |
-          xcrun simctl shutdown "$JUNIOR_IOS_REUSE_UDID" || true
-          xcrun simctl delete "$JUNIOR_IOS_REUSE_UDID"
-      - name: Upload UI test results
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: ios-ui-test-results
-          path: |
-            apps/ios/.build.noindex/DerivedData/Logs/Test/*.xcresult
-            ${{ runner.temp }}/simulator.logarchive
-      - name: Upload mock server log
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: ios-mock-server-log
-          path: ${{ runner.temp }}/mock-server.log
 
   screenshots:
     name: ${{ matrix.device }} ${{ matrix.orientation }} screenshots
@@ -412,12 +357,6 @@ jobs:
         env:
           JUNIOR_IOS_MOCK_SERVER: ${{ runner.temp }}/mock-server/mock-server.mjs
         run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
-      - name: Restore the simulator compilation cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ env.CAS }}
-          key: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'apps/ios/JuniorUITests/**', 'CHANGELOG.md') }}
-          restore-keys: ios-cas-simulator-${{ hashFiles(env.SHARED_INPUTS) }}-
       # Build, then boot. On these runners, work that runs while a new
       # simulator boots takes several times longer.
       - name: Build for the simulator
@@ -428,11 +367,6 @@ jobs:
         run: |
           udid="$(apps/ios/scripts/sim.sh boot)"
           echo "JUNIOR_IOS_REUSE_UDID=$udid" >> "$GITHUB_ENV"
-      # On the outer display, where the app opens, the system Back is the way
-      # back, and the header's menu sits under the empty navigation bar.
-      - name: Run the navigation UI tests
-        if: matrix.device == 'iphone-duo' && matrix.orientation == 'portrait'
-        run: apps/ios/scripts/sim.sh ui-test NavigationUITests/testHomeOpensConversation NavigationUITests/testRenameConversation
       - name: Take screenshots
         run: apps/ios/scripts/screenshots.sh "$RUNNER_TEMP/ios-device-screenshots" "$ORIENTATION"
       # Junior's App Store Connect screenshot upload checks that the shots

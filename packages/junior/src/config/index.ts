@@ -68,7 +68,7 @@ import { readWebPushEnv, webPushSchema } from "@/config/web-push";
 
 const configObjectSchema = z.strictObject({
   aiGateway: aiGatewaySchema,
-  /** Object storage for attachments and public artifacts. */
+  /** Object storage for attachments, saved files, and public images. */
   attachmentStorage: attachmentStorageSchema.default({
     provider: "vercel-blob",
   }),
@@ -128,7 +128,7 @@ type DeepPartial<T> = T extends readonly unknown[]
 export type JuniorConfig = z.output<typeof configSchema>;
 /** Config values a host passes in code. Unset values come from env, then defaults. */
 export type ConfigInput = DeepPartial<z.input<typeof configSchema>>;
-/** Object storage for attachments and public artifacts. */
+/** Object storage for attachments, saved files, and public images. */
 export type AttachmentStorageConfig = JuniorConfig["attachmentStorage"];
 /** Settings for an S3-compatible object store. */
 export type S3StorageConfig = Extract<

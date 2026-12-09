@@ -13,6 +13,7 @@ import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { logInfo, logWarn, withSpan } from "@/chat/logging";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
+import type { TurnEngine } from "@/chat/configuration/compat__turn-engine";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { metrics } from "@/chat/sentry";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
@@ -139,6 +140,8 @@ interface WarmState {
 
 interface IdlePeriod {
   generation: string;
+  /** Engine of the Turn that started it. Unset in periods stored before. */
+  engine?: TurnEngine;
   /** Start of the request that ended the turn. */
   sinceMs: number;
   /** Only periods that could be warmed record gaps. */
@@ -302,6 +305,7 @@ async function startIdlePeriod(
   const idle: IdlePeriod = {
     generation: randomUUID(),
     sinceMs: request.startedAtMs,
+    engine: turn.engine,
   };
   // Every idle start publishes, also one that Junior cannot warm, so a new
   // deployment stops old idle periods soon.
@@ -431,6 +435,7 @@ async function recordSavings(
       warmed:
         idle.warm !== undefined && idle.warm.snapshotSkipReason === undefined,
       outcome: idlePeriodOutcome(gap, savings, warmups),
+      engine: idle.engine,
     },
   );
 }
@@ -566,6 +571,8 @@ export interface CacheWarmingTurn {
   userActor: boolean;
   /** From `turnBehavior`. */
   idleNeedsPendingWork: boolean;
+  /** Labels its warmups and savings, to compare the engines. */
+  engine: TurnEngine;
 }
 
 /**
@@ -638,7 +645,7 @@ export async function runCacheWarmup(
   await withSpan(
     "cache_warming.warmup",
     "cache_warming.warmup",
-    { conversationId, modelId: warm.modelId },
+    { conversationId, modelId: warm.modelId, turnEngine: idle.engine },
     async (setSpanAttributes) => {
       const setOutcome = (
         outcome: string,

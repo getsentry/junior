@@ -36,10 +36,10 @@ import {
 import { normalizeGitHubPullRequestActivity } from "./pull-request-activity.js";
 import {
   loadCheckSuiteFacts,
-  needsCheckSuitePullRequestFacts,
   parseCheckSuitePublishTargets,
   wantsCommitCheckSuites,
 } from "./check-suite.js";
+import { checkSuitePullRequestFactsNeed } from "./check-suite-pull-requests.js";
 import { normalizeGitHubEvents } from "./events.js";
 import {
   loadGitHubMergeConflictEvents,
@@ -49,6 +49,7 @@ import { scheduleGitHubPushConflictCheck } from "../merge-conflict-checks/webhoo
 import { moveGitHubRepositoryAnnotations } from "./repository-move.js";
 import {
   pullRequestActionTargets,
+  startCheckSuitePullRequestActionSyncs,
   syncGitHubPullRequestActions,
 } from "./pull-request-action.js";
 import { requestGitHubReviewersWhenReady } from "./pull-request-ready-reviewers.js";
@@ -398,8 +399,9 @@ export function createGitHubWebhookRoute(args: {
               ...(args.loadGitHubIncidents
                 ? { loadGitHubIncidents: args.loadGitHubIncidents }
                 : undefined),
-              loadPullRequestFacts:
-                needsCheckSuitePullRequestFacts(checkSuiteMatchKeys),
+              pullRequestFacts:
+                checkSuitePullRequestFactsNeed(checkSuiteMatchKeys),
+              cache: args.cache,
               log: args.log,
               privateKeyEnv: args.privateKeyEnv,
               responses: args.responses,
@@ -521,23 +523,32 @@ export function createGitHubWebhookRoute(args: {
         log: args.log,
         state: args.state,
       });
-      await syncGitHubPullRequestActions({
-        botEmail,
-        cache: args.cache,
-        codeChanges: args.codeChanges,
-        db: args.db,
-        deliveryId,
-        env,
-        findLinkedIdentityIds: args.findLinkedIdentityIds,
-        loadGitHubLogin: args.loadGitHubLogin,
-        log: args.log,
-        inboxItems: args.inboxItems,
-        objectChanged: async (subject) =>
-          await args.annotations.objectChanged(subject),
-        state: args.state,
-        targets: pullRequestActionTargets(eventName, body),
-        tasks: args.tasks,
-      });
+      if (eventName === "check_suite") {
+        await startCheckSuitePullRequestActionSyncs({
+          body,
+          db: args.db,
+          nowMs: Date.now(),
+          tasks: args.tasks,
+        });
+      } else {
+        await syncGitHubPullRequestActions({
+          botEmail,
+          cache: args.cache,
+          codeChanges: args.codeChanges,
+          db: args.db,
+          deliveryId,
+          env,
+          findLinkedIdentityIds: args.findLinkedIdentityIds,
+          loadGitHubLogin: args.loadGitHubLogin,
+          log: args.log,
+          inboxItems: args.inboxItems,
+          objectChanged: async (subject) =>
+            await args.annotations.objectChanged(subject),
+          state: args.state,
+          targets: pullRequestActionTargets(eventName, body),
+          tasks: args.tasks,
+        });
+      }
       if (
         !pullRequestOutcome &&
         !issueItemEvent &&

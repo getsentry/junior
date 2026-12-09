@@ -74,6 +74,9 @@ const resolve = {
 
 const projectTest = {
   environment: "node",
+  // Sentry's runtime hook injects the pi-ai tracing channels, which the
+  // spans that `model-spans.ts` reads come from.
+  execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
   provide: { liveAiGateway: true },
   sequence: { setupFiles: "list", hooks: "stack" },
   setupFiles: [

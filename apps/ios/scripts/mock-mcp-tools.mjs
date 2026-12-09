@@ -54,7 +54,7 @@ class ToolError extends Error {}
 /**
  * Build the mock MCP tools over the mock dashboard `app`. Tool state that
  * the dashboard mock does not keep (stopped Conversations and dropped
- * pending messages) lives here and `reset` clears it.
+ * pending messages) lives here.
  */
 export function createMockMcpTools({ app, origin }) {
   // Conversations that `stopConversation` stopped, until a person sends one.
@@ -965,10 +965,5 @@ export function createMockMcpTools({ app, origin }) {
     },
   ];
 
-  function reset() {
-    stopped.clear();
-    droppedPending.clear();
-  }
-
-  return { reset, tools };
+  return { tools };
 }

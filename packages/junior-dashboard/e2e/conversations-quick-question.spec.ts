@@ -238,10 +238,17 @@ test("asks a quick question about selected reply text", async ({
   await screenshot(page, "conversation-quick-question-answered");
 });
 
-test("closes a quick question and shows details again", async ({
+test("a quick question finds this workspace's people, and closing it shows details again", async ({
   page,
   dashboard,
 }) => {
+  const searches: (string | null)[] = [];
+  await page.route("**/api/people/search?*", async (route) => {
+    searches.push(
+      new URL(route.request().url()).searchParams.get("conversationId"),
+    );
+    await route.fallback();
+  });
   await page.goto(
     `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
   );
@@ -262,35 +269,8 @@ test("closes a quick question and shows details again", async ({
   });
   await expect(panel).toBeVisible();
   await expect(details).toBeHidden();
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeHidden();
-  await expect(details).toBeVisible();
-});
 
-test("finds people of this Conversation's workspace in a quick question", async ({
-  page,
-  dashboard,
-}) => {
-  const searches: (string | null)[] = [];
-  await page.route("**/api/people/search?*", async (route) => {
-    searches.push(
-      new URL(route.request().url()).searchParams.get("conversationId"),
-    );
-    await route.fallback();
-  });
-  await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-  );
-  await expect(
-    page.locator("[data-quick-question-message-id]").first(),
-  ).toBeVisible();
-  await selectReplyText(page);
-  await page
-    .getByRole("button", { name: "Quick question", exact: true })
-    .click();
-  const composer = page
-    .getByRole("complementary", { name: "Quick question", exact: true })
-    .getByRole("textbox", { name: "Quick question" });
+  const composer = panel.getByRole("textbox", { name: "Quick question" });
   await composer.pressSequentially(" @c");
   await expect(
     page
@@ -301,6 +281,13 @@ test("finds people of this Conversation's workspace in a quick question", async 
   ).toBeVisible();
   expect(searches.length).toBeGreaterThan(0);
   expect(new Set(searches)).toEqual(new Set([conversationId]));
+
+  // The first Escape closes the mention menu, the next the quick question.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox", { name: "Mentions" })).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(details).toBeVisible();
 });
 
 test("quotes selected reply text in the message box", async ({
@@ -318,9 +305,9 @@ test("quotes selected reply text in the message box", async ({
     name: "Continue this conversation",
   });
 
-  // One word is a double-click or a lookup, not a quote.
+  // One word is enough: people ask what a term means.
   await selectReplyText(page, { word: true });
-  await expect(respond).toBeHidden();
+  await expect(respond).toBeVisible();
 
   await composer.fill("Thanks.");
   const first = await selectReplyText(page);

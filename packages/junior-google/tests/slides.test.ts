@@ -2,7 +2,7 @@
 import { bindPluginTools } from "@sentry/junior-testing/plugin-tool";
 import {
   PluginToolInputError,
-  type PluginArtifacts,
+  type PluginPublicImages,
 } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { googlePlugin } from "../src/index";
@@ -20,7 +20,7 @@ function slidesTools(
   readableIds: readonly string[] = [DECK_ID],
   /** Sandbox files by path. Any other path reads as the PNG stub. */
   files: Record<string, Uint8Array | null> = {},
-  artifacts?: PluginArtifacts,
+  publicImages?: PluginPublicImages,
 ) {
   const fetch = vi.fn();
   for (const response of responses) fetch.mockResolvedValueOnce(response);
@@ -33,7 +33,7 @@ function slidesTools(
     path in files ? (files[path] ?? null) : PNG,
   );
   const tools = bindPluginTools(googlePlugin().hooks!.tools!(), {
-    ...(artifacts ? { artifacts } : undefined),
+    ...(publicImages ? { publicImages } : undefined),
     egress: { fetch: withReadCheck(fetch, readableIds) },
     sandbox: { readFile, root: SANDBOX_ROOT, run, writeFile: vi.fn() },
     users: {
@@ -375,13 +375,13 @@ describe("Google Slides tools", () => {
       requests,
       revision_id: "rev-1",
     });
-    /** Artifacts that record each published and unpublished image. */
-    const fakeArtifacts = (
+    /** Public images that record each published and unpublished image. */
+    const fakePublicImages = (
       options: { failAfter?: number; failUnpublish?: boolean } = {},
     ) => {
       const published: Array<{ body: Uint8Array; expiresInMs?: number }> = [];
       const unpublished: string[] = [];
-      const artifacts: PluginArtifacts = {
+      const publicImages: PluginPublicImages = {
         async publishImage(image) {
           if (published.length === options.failAfter) {
             throw new PluginToolInputError("image is empty");
@@ -397,11 +397,11 @@ describe("Google Slides tools", () => {
           unpublished.push(url);
         },
       };
-      return { artifacts, published, unpublished };
+      return { publicImages, published, unpublished };
     };
 
-    it("inserts a sandbox image from a public artifact that expires within 5 minutes", async () => {
-      const store = fakeArtifacts();
+    it("inserts a sandbox image from a public image that expires within 5 minutes", async () => {
+      const store = fakePublicImages();
       const { call, calls } = slidesTools(
         [
           deckFile(),
@@ -415,7 +415,7 @@ describe("Google Slides tools", () => {
         0,
         [DECK_ID],
         { [GRID]: GRID_PNG },
-        store.artifacts,
+        store.publicImages,
       );
       const logo = {
         replaceImage: {
@@ -436,7 +436,7 @@ describe("Google Slides tools", () => {
         "google.slides.presentation.batchUpdate",
         "google.slides.presentation.get",
       ]);
-      // One artifact for the path that two requests use.
+      // One public image for the path that two requests use.
       expect(store.published).toEqual([
         { body: GRID_PNG, expiresInMs: 5 * 60 * 1000 },
       ]);
@@ -453,7 +453,7 @@ describe("Google Slides tools", () => {
       expect(store.unpublished).toEqual([url]);
     });
 
-    it("refuses a bad image or an install without artifacts before publishing anything or editing", async () => {
+    it("refuses a bad image or an install without public images before publishing anything or editing", async () => {
       // Any absolute sandbox path works, such as the scratch directory.
       const PHOTO = "/tmp/jr/photo.jpg";
       const refused: Array<
@@ -475,18 +475,18 @@ describe("Google Slides tools", () => {
         [
           { [GRID]: GRID_PNG },
           GRID,
-          "cannot publish artifacts, so you cannot insert a sandbox image",
+          "cannot publish public images, so you cannot insert a sandbox image",
           false,
         ],
       ];
-      for (const [files, path, message, hasArtifacts] of refused) {
-        const store = fakeArtifacts();
+      for (const [files, path, message, hasPublicImages] of refused) {
+        const store = fakePublicImages();
         const tools = slidesTools(
           [deckFile(), editor()],
           0,
           [DECK_ID],
           files,
-          hasArtifacts ? store.artifacts : undefined,
+          hasPublicImages ? store.publicImages : undefined,
         );
         await expect(
           tools.call(
@@ -502,14 +502,14 @@ describe("Google Slides tools", () => {
       }
 
       // A good image is not published when another image in the edit is bad.
-      const store = fakeArtifacts();
+      const store = fakePublicImages();
       await expect(
         slidesTools(
           [deckFile(), editor()],
           0,
           [DECK_ID],
           { [GRID]: GRID_PNG, [PHOTO]: new Uint8Array([1, 2, 3]) },
-          store.artifacts,
+          store.publicImages,
         ).call(
           "updateGoogleSlides",
           input([
@@ -520,16 +520,16 @@ describe("Google Slides tools", () => {
       ).rejects.toThrow(`${PHOTO} is not a PNG, JPEG, or GIF.`);
       expect(store.published).toEqual([]);
 
-      // The artifact store's own refusal, such as its size limit, reaches
+      // The public image store's own refusal, such as its size limit, reaches
       // the model before any edit, and an image already published stops
       // serving.
-      const failing = fakeArtifacts({ failAfter: 1 });
+      const failing = fakePublicImages({ failAfter: 1 });
       const tools = slidesTools(
         [deckFile(), editor()],
         0,
         [DECK_ID],
         { [GRID]: GRID_PNG, [PHOTO]: GRID_PNG },
-        failing.artifacts,
+        failing.publicImages,
       );
       await expect(
         tools.call(
@@ -550,7 +550,7 @@ describe("Google Slides tools", () => {
     });
 
     it("unpublishes when the edit fails, and applies the edit when an unpublish fails, because the URL expires anyway", async () => {
-      const refused = fakeArtifacts();
+      const refused = fakePublicImages();
       await expect(
         slidesTools(
           [
@@ -569,7 +569,7 @@ describe("Google Slides tools", () => {
           0,
           [DECK_ID],
           { [GRID]: GRID_PNG },
-          refused.artifacts,
+          refused.publicImages,
         ).call("updateGoogleSlides", input([createGrid])),
       ).rejects.toThrow("Access to the provided image was forbidden.");
       expect(refused.unpublished).toHaveLength(1);
@@ -588,7 +588,7 @@ describe("Google Slides tools", () => {
           0,
           [DECK_ID],
           { [GRID]: GRID_PNG },
-          fakeArtifacts({ failUnpublish: true }).artifacts,
+          fakePublicImages({ failUnpublish: true }).publicImages,
         ).call("updateGoogleSlides", input([createGrid])),
       ).resolves.toMatchObject({ revision_id: "rev-2" });
     });
@@ -743,7 +743,7 @@ describe("Google Slides tools", () => {
       /^revisionId,pageSize,layouts\(objectId,.*\),slides\(objectId,/,
     );
 
-    // The sourceUrl of a sandbox image is its artifact URL, which serves
+    // The sourceUrl of a sandbox image is its public image URL, which serves
     // until it expires, so no read returns any image's sourceUrl.
     const image = {
       contentUrl: "https://lh7-us.googleusercontent.com/image",
