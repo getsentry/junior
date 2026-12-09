@@ -62,7 +62,7 @@ public struct DictationSheet: View {
     }
     .background(Tokens.bgElevated)
     .presentationDetents([.medium, .large])
-    // A send in flight opens its Conversation, so it must not land after you leave.
+    // A send in flight moves the window to the list, so it must not land after you leave.
     .interactiveDismissDisabled(sending)
     // ComposerField cancels the dictation when the sheet closes.
     .onAppear { dictation.start() }
@@ -75,11 +75,11 @@ public struct DictationSheet: View {
     Task {
       defer { sending = false }
       do {
-        let accepted = try await app.startConversation(
+        _ = try await app.startConversation(
           message, visibility: .private, idempotencyKey: idempotencyKey)
         window.dictating = false
-        window.place = .conversations
-        window.path = [.conversation(accepted.conversationId)]
+        // The list, as the home composer does: the Turn is not streamed.
+        window.go(.conversations)
       } catch {
         self.error = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."
       }
