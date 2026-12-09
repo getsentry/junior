@@ -262,7 +262,7 @@ export async function turnWakeConsumer(
         maxModelAttempts: MAX_MODEL_ATTEMPTS,
         // Main's run gives each execution slice this time.
         timeLimitMs: bot.turnTimeoutMs,
-        compactHistory: turnCompaction({
+        beforeModelCall: turnCompaction({
           app,
           client: defaultClient,
           bot,

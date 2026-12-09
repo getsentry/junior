@@ -57,7 +57,7 @@ import {
 } from "../fixtures/turn-engine";
 
 // A core Turn compacts with main's policy, summary request and replacement,
-// through the host's `compactHistory` hook. Each test sizes the context
+// through the host's `beforeModelCall` hook. Each test sizes the context
 // window from its own history, so the estimate lands where the test needs
 // it: between the compaction threshold (90%) and the input limit (95%), or
 // past the limit.
@@ -153,7 +153,7 @@ function compactingStep(
   return {
     ...step,
     client,
-    compactHistory: turnCompaction({
+    beforeModelCall: turnCompaction({
       app: testApp(),
       client,
       bot: { contextWindowTokens },
@@ -362,6 +362,44 @@ describe("core Turn compaction", () => {
     ]);
     expect((await engine.readTurn()).state).toBe("completed");
   });
+
+  it("does not compact a History that is only a replacement, even above the threshold", async () => {
+    // A replacement can keep a long reply, so it alone can be above the
+    // threshold.
+    const kept = [
+      user(FIRST_ASK, Date.now()),
+      { ...text(LONG_TEXT), timestamp: Date.now() } as PiMessage,
+    ];
+    await testApp().stores.events.replaceHistory(CONVERSATION_ID, {
+      createdAtMs: Date.now(),
+      data: {
+        type: "compaction",
+        modelId: MODEL.id,
+        replacementHistory: kept.map((message) => ({
+          item: historyItemFromPiMessage(
+            message,
+            message.role === "user"
+              ? instructionProvenanceFor(ACTOR)
+              : contextProvenance,
+          ),
+        })),
+      },
+    });
+    await engine.addTestInput(ASK);
+    const requests: Context[] = [];
+
+    await engine.wake(
+      compactingStep(
+        windowAt(0.92, [...kept, user(ASK, Date.now())]),
+        [text("Done.")],
+        requests,
+      ),
+    );
+
+    expect(requests.map((request) => request.messages.length)).toEqual([3]);
+    expect(await compactionEvents()).toHaveLength(1);
+    expect((await engine.readTurn()).state).toBe("completed");
+  });
 });
 
 describe("core Turn background summary request", () => {
@@ -425,7 +463,7 @@ describe("core Turn background summary request", () => {
     const withQueue = (saves: boolean): Step => ({
       ...base,
       client,
-      compactHistory: turnCompaction({
+      beforeModelCall: turnCompaction({
         app: testApp(),
         client,
         bot: { contextWindowTokens },

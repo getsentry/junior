@@ -18,6 +18,7 @@ import { attachmentUploadSchema } from "@/conversations/schema/attachment-upload
 import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
 import { spaceSchema } from "@/spaces/schema/space";
 import type { RuntimeLimits } from "@/chat/config";
+import type { CompactionReplacement } from "@/chat/services/compaction-event";
 import { readConversationMetadata } from "@/conversations/metadata/store";
 import {
   createTimerWatch,
@@ -982,5 +983,14 @@ export async function createEngineFixture({
     /** Types of a Conversation's searchable events that have no lexemes. */
     unindexedEvents: (conversationId: string) =>
       readUnindexedEventTypes(deployed.context.sql.db(), conversationId),
+    /** Replaces an idle Conversation's History, as idle compaction does. */
+    replaceHistory: (
+      conversationId: string,
+      replacement: CompactionReplacement,
+    ) =>
+      deployed.context.stores.events.replaceHistory(
+        conversationId,
+        replacement,
+      ),
   };
 }
