@@ -14199,7 +14199,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 889,
+        "line": 900,
         "name": "rethrows disabled authorization errors",
         "path": "main-only"
       }
@@ -14328,7 +14328,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 150,
+        "line": 152,
         "name": "passes Pi abort signals to sandbox execution",
         "path": "main-only"
       },
@@ -14370,7 +14370,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 795,
+        "line": 797,
         "name": "marks sandbox bash as sequential",
         "path": "main-only"
       }
@@ -14425,7 +14425,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 484,
+        "line": 486,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       }
@@ -15129,7 +15129,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 549,
+        "line": 551,
         "name": "reviews each attempt and interrupts after three consecutive rejections",
         "path": "main-only"
       }
@@ -15324,7 +15324,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 58,
+        "line": 60,
         "name": "emits assistant status when reportProgress runs through executeTool",
         "path": "main-only"
       }
@@ -15383,14 +15383,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 364,
+        "line": 366,
         "name": "reviews validated actions immediately before execution",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 484,
+        "line": 486,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       },
@@ -16596,7 +16596,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 815,
+        "line": 817,
         "name": "rethrows plugin auth pauses",
         "path": "main-only"
       },
@@ -16673,14 +16673,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 254,
+        "line": 256,
         "name": "reports a failure after the run aborts as an attempt with unknown outcome",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 294,
+        "line": 296,
         "name": "reports a preempted tool that ignores the abort as an attempt with unknown outcome",
         "path": "main-only"
       },
@@ -16890,7 +16890,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 58,
+        "line": 60,
         "name": "emits assistant status when reportProgress runs through executeTool",
         "path": "main-only"
       },
@@ -16999,7 +16999,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 408,
+        "line": 410,
         "name": "reviews an active MCP tool before execution",
         "path": "main-only"
       }
@@ -17023,7 +17023,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 651,
+        "line": 653,
         "name": "escalates unavailable Guardian review to the run boundary",
         "path": "main-only"
       },
@@ -17080,7 +17080,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 761,
+        "line": 763,
         "name": "serializes tools whose actions may require review",
         "path": "main-only"
       },
@@ -17736,7 +17736,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 334,
+        "line": 336,
         "name": "reports tool call parameters to the caller",
         "path": "main-only"
       }
@@ -17817,7 +17817,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 693,
+        "line": 695,
         "name": "reports thrown tool errors to observers",
         "path": "main-only"
       }

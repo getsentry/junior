@@ -41,9 +41,11 @@ export interface PluginDecision {
   deny(reason: string): void;
   /**
    * Block the call because a different path is correct, such as another
-   * tool. The message tells the agent what to do instead.
+   * tool. The message tells the agent what to do instead. `reason` is a
+   * stable snake_case code for telemetry, such as `github_clone_in_bash`. It
+   * must hold no input or message text.
    */
-  redirect(message: string): void;
+  redirect(message: string, options?: { reason?: string }): void;
   replaceInput(input: Record<string, unknown>): void;
 }
 

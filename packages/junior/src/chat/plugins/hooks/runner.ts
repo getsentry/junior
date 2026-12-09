@@ -378,8 +378,10 @@ export function createPluginHookRunner(
                 deny(reason) {
                   blocked = new PluginToolDeniedError(reason);
                 },
-                redirect(message) {
-                  blocked = new ToolInputError(message);
+                redirect(message, options) {
+                  blocked = new ToolInputError(message, {
+                    reason: options?.reason ?? "plugin_redirect",
+                  });
                 },
                 replaceInput(input) {
                   replacement = input;

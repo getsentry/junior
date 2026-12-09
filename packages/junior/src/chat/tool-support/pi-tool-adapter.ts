@@ -36,7 +36,10 @@ import {
 } from "@/chat/tool-support/catalog-tool-call";
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
-import { handleToolExecutionError } from "@/chat/tool-support/tool-error-handler";
+import {
+  handleToolExecutionError,
+  toolErrorSpanAttributes,
+} from "@/chat/tool-support/tool-error-handler";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   toolExecutionInput,
@@ -522,6 +525,7 @@ export function createToolPipeline(
             error instanceof AuthorizationPauseError ||
             error instanceof AuthorizationFlowDisabledError
           ) {
+            setSpanAttributes(toolErrorSpanAttributes(error));
             throw error;
           }
           if (error instanceof ToolActionRejectedError) {
