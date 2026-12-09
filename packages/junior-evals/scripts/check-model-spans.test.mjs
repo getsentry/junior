@@ -6,7 +6,11 @@ import {
 } from "./check-model-spans.mjs";
 
 function span(attributes, type = "span") {
-  return JSON.stringify({ type, attributes: { sdk: attributes } });
+  return JSON.stringify({
+    schema_version: 1,
+    type,
+    attributes: { sdk: attributes },
+  });
 }
 
 function results(...cases) {
@@ -23,7 +27,7 @@ function results(...cases) {
   };
 }
 
-test("counts model spans by conversation, without judge calls", () => {
+test("counts model spans by conversation, without judge calls or eval output", () => {
   const ndjson = [
     span({ "sentry.op": "gen_ai.decide", "gen_ai.conversation.id": "a" }),
     span({ "sentry.op": "gen_ai.chat", "gen_ai.conversation.id": "a" }),
@@ -35,6 +39,7 @@ test("counts model spans by conversation, without judge calls", () => {
     span({ "sentry.op": "gen_ai.execute_tool", "gen_ai.conversation.id": "a" }),
     span({ "sentry.op": "gen_ai.generate_content" }),
     span({ "sentry.op": "gen_ai.chat" }, "client_report"),
+    "[evals] Preparing Postgres template",
     "",
   ].join("\n");
 
