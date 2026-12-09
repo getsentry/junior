@@ -569,7 +569,8 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // One load serves each step. Each step moves the pointer off first.
+    // One load serves each step. Each step closes its hover card at the end:
+    // a closing card covers the next link, so the next hover lands late.
     await page.setViewportSize(desktop);
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
@@ -622,6 +623,8 @@ test.describe("new UI", () => {
         lightTheme: true,
         view: "desktop",
       });
+      await page.mouse.move(0, 0);
+      await expect(folderCard).toBeHidden();
     });
     await test.step("a Slack message link resolves to a link, a row, and a hover card", async () => {
       await page.mouse.move(0, 0);
@@ -648,6 +651,8 @@ test.describe("new UI", () => {
         lightTheme: true,
         view: "desktop",
       });
+      await page.mouse.move(0, 0);
+      await expect(card).toHaveCount(1);
     });
     await test.step("a public web page link resolves to a link, a card, and a hover card", async () => {
       await page.mouse.move(0, 0);
@@ -701,6 +706,8 @@ test.describe("new UI", () => {
         lightTheme: true,
         view: "desktop",
       });
+      await page.mouse.move(0, 0);
+      await expect(card).toBeHidden();
     });
     await test.step("Google Doc and Calendar links resolve to links and hover cards", async () => {
       await page.mouse.move(0, 0);

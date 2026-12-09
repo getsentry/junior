@@ -1,7 +1,9 @@
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 import { describe, expect, it } from "vitest";
 
-import { inboxItemKind } from "../src/client/inbox/inboxModel";
+import { askTypeOf } from "../src/client/inbox/inboxFilters";
+import { inboxItemKind, textRepeatsHead } from "../src/client/inbox/inboxModel";
+
 function pullRequestAsk(
   subject: Partial<InboxItemPayload["subject"]>,
 ): InboxItemPayload {
@@ -35,5 +37,37 @@ describe("inboxItemKind", () => {
     ).toBe("Review requested");
     // With no stored ask, the item does not group by a title it parses.
     expect(inboxItemKind(pullRequestAsk({}))).not.toBe("Review requested");
+  });
+});
+
+describe("textRepeatsHead", () => {
+  const review = pullRequestAsk({ ask: "Review requested" });
+
+  it("hides text that only names the state and number", () => {
+    expect(textRepeatsHead(review, "GitHub asks you to review #91.")).toBe(
+      true,
+    );
+  });
+
+  it("keeps text that says more than the head", () => {
+    expect(
+      textRepeatsHead(
+        review,
+        "#91 has new commits since you requested changes.",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("askTypeOf", () => {
+  it("puts a plugin's pull request ask under PRs", () => {
+    expect(askTypeOf(pullRequestAsk({}))).toBe("prs");
+  });
+
+  it("keeps a notice that only cites a pull request out of PRs", () => {
+    // An agent's notice links the pull request, but no plugin owns it.
+    expect(
+      askTypeOf({ ...pullRequestAsk({ kind: "question" }), kind: "notice" }),
+    ).toBe("other");
   });
 });

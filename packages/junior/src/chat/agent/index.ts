@@ -1095,6 +1095,7 @@ async function executeAgentRunInPrivacyContext(
       {
         userActor: isUserActor(actor) && personInput,
         idleNeedsPendingWork: behavior.idleNeedsPendingWork,
+        engine: "main",
       },
       { platform: promptPlatform, mode: behavior.promptMode },
     );

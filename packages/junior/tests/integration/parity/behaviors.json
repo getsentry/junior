@@ -8488,21 +8488,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
-        "line": 110,
+        "line": 163,
         "name": "warms the idle period's prefix while warming is on",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
-        "line": 123,
+        "line": 176,
         "name": "stores nothing and sends no warmup while warming is off",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
-        "line": 135,
+        "line": 188,
         "name": "drops a warmup that was queued before warming was turned off",
         "path": "switchable"
       }
@@ -8666,35 +8666,35 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/idle-compaction-core-turn.test.ts",
-        "line": 219,
+        "line": 220,
         "name": "swaps the summary in when no core Turn is open",
         "path": "core-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/idle-compaction-core-turn.test.ts",
-        "line": 249,
+        "line": 250,
         "name": "keeps the History and warms while a core Turn runs",
         "path": "core-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/idle-compaction-core-turn.test.ts",
-        "line": 286,
+        "line": 287,
         "name": "keeps the History and warms while a core Turn waits",
         "path": "core-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
-        "line": 231,
+        "line": 329,
         "name": "swaps the ready summary in at a warmup slot instead of warming",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
-        "line": 254,
+        "line": 352,
         "name": "keeps the History while JUNIOR_IDLE_COMPACTION_ENABLED is false",
         "path": "switchable"
       }
@@ -9212,12 +9212,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
-        "line": 82,
+        "line": 135,
         "name": "starts an idle period at each Turn's end, from its last request",
         "path": "switchable"
       }
     ],
-    "note": "Core wraps main's recorder per Turn per wake (src/turn-steps/compat__cache-warming.ts). The parity case proves the idle period that a Turn's end starts. The emulator reports no cached tokens, so no case sends a warmup; warmup decisions are unit-tested (tests/unit/chat/cache-warming-*.test.ts)."
+    "note": "Core wraps main's recorder per Turn per wake (src/turn-steps/compat__cache-warming.ts). The parity case proves the idle period that a Turn's end starts. The model-prompt:cache-warming-kill-switch cases send its warmup on both engines, with a cached prefix from the AI Gateway fixture; the warm-or-stop decisions are unit-tested (tests/unit/chat/cache-warming-*.test.ts)."
   },
   {
     "id": "model-prompt:image-context-fit",
@@ -10342,7 +10342,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
-        "line": 147,
+        "line": 225,
+        "name": "records the wait of a tool that runs past the cache TTL",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
+        "line": 234,
+        "name": "records the wait once when the next request runs in a later wake",
+        "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/cache-warming.test.ts",
+        "line": 245,
         "name": "warms the prefix of a request whose tool still runs when its cache would expire",
         "path": "switchable"
       },
@@ -10354,7 +10368,7 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "The parity case checks on both engines that a tool that runs past its request's cache TTL gets a warmup of that request's prefix. The AI Gateway fixture reports a cached prefix (cachedPrefixTokens) and answers warmups. Core records each wake's requests with main's recorder (src/chat/cache-warming/compat__cache-warming.ts) and hands an open tool wait to the next wake (src/chat/cache-warming/tool-wait.ts). Residual: an answer tool whose reply came in an earlier wake has no request to record at the run's end (lastCall in src/chat/cache-warming/recorder.ts), so its prefix is not recorded for the idle period. Main loses the same at slice boundaries. This is a cost gap, not a correctness gap."
+    "note": "Core wraps main's recorder per Turn per wake (src/turn-steps/compat__cache-warming.ts). The parity cases prove on both engines that a long tool's wait is recorded once, also when core's next request runs in a later wake: the first wake stores the wait, and the next wake's first request takes it. They also prove that a tool that runs past its request's cache TTL gets a warmup of that request's prefix; the AI Gateway fixture reports a cached prefix (cachedPrefixTokens) and answers warmups. Residual: an answer tool whose reply came in an earlier wake has no request to record at the run's end (lastCall in src/chat/cache-warming/recorder.ts), so its prefix is not recorded for the idle period. Main loses the same at slice boundaries. This is a cost gap, not a correctness gap."
   },
   {
     "id": "model-prompt:turn-context-block",
