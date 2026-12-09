@@ -11,6 +11,7 @@ import { getConversationStoppedAtMs } from "@/conversations/stop-state";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { createArchiveAgentTool } from "@/chat/tools/runtime/archive-agent";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
+import { createToolState } from "@/chat/tool-support/create-tools";
 import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
 import {
   abortableAgentRunner,
@@ -162,6 +163,7 @@ describe("Thread spawn and archive", () => {
           cost: { owner: "none" },
           modelId: testApp().config.bot.fastModelId,
         },
+        createToolState(),
       );
       const thread = await tool.execute!(
         tool.prepareArguments({

@@ -1,5 +1,8 @@
 import * as z from "zod";
+import { turnStartedChildAgent } from "@/chat/child-agents/turn-start-record";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import type { ToolState } from "@/chat/tool-support/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 
 export const noReplyToolDefinition = zodToolDefinition({
@@ -29,10 +32,25 @@ export const noReplyToolDefinition = zodToolDefinition({
   }),
 });
 
-/** Create the tool that ends a Turn with no reply. */
-export function createNoReplyTool() {
+/**
+ * Create the tool that ends a Turn with no reply. A person's Turn that
+ * started a child agent cannot end quietly: the person would see no sign
+ * that work goes on until the child's result arrives.
+ */
+export function createNoReplyTool(turn: {
+  personInput: boolean;
+  state: ToolState;
+}) {
   return zodTool({
     ...noReplyToolDefinition,
-    execute: async (input) => (input.note ? { note: input.note } : {}),
+    execute: async (input) => {
+      if (turn.personInput && turnStartedChildAgent(turn.state)) {
+        throw new ToolInputError(
+          "This Turn answers a person and started a child agent, so it cannot end without a reply. Reply in one or two sentences: say what runs now and that the result comes later.",
+          { reason: "person_turn_started_child_agent" },
+        );
+      }
+      return input.note ? { note: input.note } : {};
+    },
   });
 }

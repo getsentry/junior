@@ -24,6 +24,7 @@ import {
 } from "@/conversations/stop-state";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
+import { createToolState } from "@/chat/tool-support/create-tools";
 import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
 import { ConversationTurnLifecycleService } from "@/conversations/turn-lifecycle";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
@@ -693,6 +694,7 @@ describe("spawn and messageAgent", () => {
           cost: { owner: "none" },
           modelId: testApp().config.bot.fastModelId,
         },
+        createToolState(),
       );
       await expect(
         tool.execute!(tool.prepareArguments({ task: "Check the deploy." }), {

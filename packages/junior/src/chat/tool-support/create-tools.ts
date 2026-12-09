@@ -75,7 +75,10 @@ import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
 import { createSetConversationSpaceRootTool } from "@/chat/tools/set-conversation-space-root";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
-import type { TurnBehavior } from "@/conversations/kind-behavior";
+import {
+  isPersonInput,
+  type TurnBehavior,
+} from "@/conversations/kind-behavior";
 import type {
   AnyToolDefinition,
   ToolRegistry,
@@ -242,10 +245,7 @@ function isPublic(run: ToolRun): boolean {
 
 // The answer tools read only the listed Turn tools, so a host that builds
 // no run can bind them too.
-type AnswerToolName =
-  | typeof REPLY_TOOL_NAME
-  | typeof REPORT_BLOCKED_TOOL_NAME
-  | typeof NO_REPLY_TOOL_NAME;
+type AnswerToolName = typeof REPLY_TOOL_NAME | typeof REPORT_BLOCKED_TOOL_NAME;
 
 const ANSWER_TOOL_BINDERS: Record<
   AnswerToolName,
@@ -254,7 +254,6 @@ const ANSWER_TOOL_BINDERS: Record<
   [REPLY_TOOL_NAME]: () => createReplyTool(),
   [REPORT_BLOCKED_TOOL_NAME]: (listedTools) =>
     createReportBlockedTool(enabledMode(listedTools.reportBlocked)),
-  [NO_REPLY_TOOL_NAME]: () => createNoReplyTool(),
 };
 
 // One binder for each static tool in the registry. The registry decides
@@ -384,10 +383,15 @@ const STATIC_TOOL_BINDERS = {
   readConversationEvent: (run) => createReadConversationEventTool(run.context),
   startAgent: (run) =>
     run.context.spawnAgent
-      ? createStartAgentTool(run.context.app, run.context.spawnAgent, {
-          cost: run.modelCost,
-          modelId: run.context.app.config.bot.fastModelId,
-        })
+      ? createStartAgentTool(
+          run.context.app,
+          run.context.spawnAgent,
+          {
+            cost: run.modelCost,
+            modelId: run.context.app.config.bot.fastModelId,
+          },
+          run.state,
+        )
       : undefined,
   stopAgent: (run) =>
     run.context.spawnAgent
@@ -424,7 +428,10 @@ const STATIC_TOOL_BINDERS = {
   [REPORT_BLOCKED_TOOL_NAME]: (run) =>
     ANSWER_TOOL_BINDERS[REPORT_BLOCKED_TOOL_NAME](run.listedTools),
   [NO_REPLY_TOOL_NAME]: (run) =>
-    ANSWER_TOOL_BINDERS[NO_REPLY_TOOL_NAME](run.listedTools),
+    createNoReplyTool({
+      personInput: isPersonInput(run.context.source.kind),
+      state: run.state,
+    }),
   slackCanvasRead: (run) => createSlackCanvasReadTool(run.context.app),
   slackCanvasEdit: (run) =>
     createSlackCanvasEditTool(run.context.app, run.state),
