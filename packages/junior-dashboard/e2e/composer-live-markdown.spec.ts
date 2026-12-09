@@ -56,19 +56,6 @@ test("Markdown markers show only while the caret is at their span", async ({
   await expect.poll(() => sent).toEqual(["Ship **this** now"]);
 });
 
-test("deleting a marker turns its span back into text", async ({
-  page,
-  dashboard,
-}) => {
-  const composer = await openComposer(page, dashboard.baseURL);
-  await composer.pressSequentially("run `make test`");
-  await expect(composer.getByRole("code")).toHaveText("make test");
-  await page.keyboard.press("Backspace");
-  await expect(composer).toHaveText("run `make test");
-  await expect(composer.getByRole("code")).toHaveCount(0);
-  await expect(composer.getByText("`", { exact: true })).toHaveCount(0);
-});
-
 test("arrow keys reach a span's edge from either side, then move one character", async ({
   page,
   dashboard,

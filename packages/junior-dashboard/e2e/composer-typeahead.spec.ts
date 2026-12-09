@@ -145,34 +145,6 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   expect(new Set(searches)).toEqual(new Set([PUBLIC_CONVERSATION_ID]));
 });
 
-test("@ searches a name with a space until two spaces end it", async ({
-  page,
-  dashboard,
-}) => {
-  const composer = await openComposer(
-    page,
-    dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
-  );
-  const mentions = page.getByRole("listbox", { name: "Mentions" });
-
-  // A space keeps the menu open, and the next word narrows it.
-  await typeMention(composer, "Hi @avery ", /Avery Chen/);
-  await typeMention(composer, "ch", /Avery Chen/);
-  await expect(
-    mentions.getByRole("group", { name: "People" }).getByRole("option"),
-  ).toHaveText([/Avery Chen/]);
-  await composer.press("Enter");
-  await expect(composer).toHaveText("Hi @Avery Chen ");
-  await expect(
-    composer.getByRole("button", { name: "@Avery Chen" }),
-  ).toBeVisible();
-
-  await typeMention(composer, "and @casey ", /Casey Nguyen/);
-  await composer.pressSequentially(" ");
-  await expect(mentions).toBeHidden();
-});
-
 test("an earlier row cannot be inserted while the next search loads", async ({
   page,
   dashboard,

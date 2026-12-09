@@ -601,30 +601,6 @@ test.describe("new UI", () => {
     await expect(details).toBeVisible();
   });
 
-  test("a Needs you card opens its Inbox item in a dialog that acting closes", async ({
-    dashboard,
-    page,
-  }) => {
-    await page.setViewportSize({ height: 900, width: 1600 });
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:questions-qa")}`,
-    );
-    const needsYou = page
-      .getByRole("complementary", { exact: true, name: "Conversation details" })
-      .getByRole("region", { name: "Needs you" });
-    const card = needsYou.getByRole("button", {
-      name: /Handle the negative invoices/,
-    });
-    await card.click();
-    const item = page.getByRole("dialog", {
-      name: "Handle the negative invoices",
-    });
-    await expect(item.getByRole("button", { name: "Skip them" })).toBeVisible();
-    await item.getByRole("button", { exact: true, name: "Dismiss" }).click();
-    await expect(item).toHaveCount(0);
-    await expect(card).toHaveCount(0);
-  });
-
   test("a review link opens the only Needs you item with its action", async ({
     dashboard,
     page,

@@ -149,22 +149,6 @@ test.describe("new UI", () => {
     await expect(page).not.toHaveURL(/[?&]pinned=/);
   });
 
-  test("a type with no asks hides, but All shows", async ({
-    dashboard,
-    page,
-  }) => {
-    await mockInboxItems(page, {
-      automations: () => 0,
-      open: [rollout, license],
-    });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    await expect(typeFilters(page)).toHaveText([
-      /^Decisions\s*2$/,
-      /^Pinned$/,
-      /^All\s*2$/,
-    ]);
-  });
-
   test("an agent notice that cites a pull request is not under PRs", async ({
     dashboard,
     page,

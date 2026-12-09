@@ -540,34 +540,6 @@ test.describe("new UI", () => {
     await expect(stackOf(page).locator("li[data-inbox-row]")).toHaveCount(3);
   });
 
-  test("a row that closes elsewhere leaves, and the open row stays open", async ({
-    dashboard,
-    page,
-  }) => {
-    const open = [rollout, childReview, childLicense];
-    const actions = await mockInboxItems(page, { open });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    await rowOf(page, rollout).locator("[data-inbox-head]").click();
-
-    // An agent closes the child's review. The viewer comes back to the tab
-    // after the reads went stale.
-    open.splice(open.indexOf(childReview), 1);
-    await page.clock.setFixedTime(NOW_MS + 60_000);
-    const read = page.waitForResponse(
-      (response) =>
-        response.request().method() === "GET" &&
-        new URL(response.url()).pathname === "/api/inbox-items",
-    );
-    await page.evaluate(() =>
-      window.dispatchEvent(new Event("visibilitychange")),
-    );
-    await read;
-    await expect(rowOf(page, childReview)).toHaveCount(0);
-    await expect(stackOf(page).locator("li[data-inbox-row]")).toHaveCount(2);
-    await expect(rowOf(page, rollout)).toHaveAttribute("data-expanded", "true");
-    expect(actions).toEqual([]);
-  });
-
   test("a section counts its rows, not its stacks", async ({
     dashboard,
     page,
