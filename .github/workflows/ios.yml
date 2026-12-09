@@ -435,6 +435,10 @@ jobs:
         run: apps/ios/scripts/sim.sh ui-test NavigationUITests/testHomeOpensConversation NavigationUITests/testRenameConversation
       - name: Take screenshots
         run: apps/ios/scripts/screenshots.sh "$RUNNER_TEMP/ios-device-screenshots" "$ORIENTATION"
+      # Junior's App Store Connect screenshot upload checks that the shots
+      # show the commit of the build that it submits.
+      - name: Record the commit
+        run: git rev-parse HEAD > "$RUNNER_TEMP/ios-device-screenshots/COMMIT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ios-${{ matrix.device }}-${{ matrix.orientation }}-screenshots
