@@ -50,6 +50,10 @@ import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
 import { createDashboardRequest } from "./engine-dashboard-api";
 import { createEngineHolds } from "./engine-holds";
+import {
+  createBackgroundTasks,
+  describePendingWork,
+} from "./engine-pending-work";
 import { createLostReplies } from "./engine-lost-replies";
 import { createLostWorkers, type FixtureWorker } from "./engine-lost-workers";
 import { createSlackButtons } from "./engine-slack-buttons";
@@ -176,8 +180,11 @@ export async function createEngineFixture({
       const running: Promise<T> = workers.run(
         {
           lose: (returns) => {
-            if (returns) void returns.then(() => track(running));
-            else deadRuns.push(running);
+            if (returns) {
+              void returns.then(() => track(running, "stalled worker run"));
+            } else {
+              deadRuns.push(running);
+            }
             resolve(done);
           },
         },
@@ -194,15 +201,8 @@ export async function createEngineFixture({
     },
   });
   const workQueue = createInProcessWorkQueue();
-  const background = new Set<Promise<unknown>>();
-  const errors: unknown[] = [];
-  const track = (task: Promise<unknown>) => {
-    const tracked = task.catch((error: unknown) => {
-      errors.push(error);
-    });
-    background.add(tracked);
-    void tracked.finally(() => background.delete(tracked));
-  };
+  const backgroundTasks = createBackgroundTasks();
+  const { errors, tasks: background, track } = backgroundTasks;
   let appWorkQueue: ConversationWorkQueue | undefined;
   const runsCoreQueue =
     engine === "core" || flippable === true || cachedPrefixTokens !== undefined;
@@ -261,14 +261,17 @@ export async function createEngineFixture({
       const firstSend = createPluginTaskDedupe();
       return {
         send: async (message, options) => {
-          if (firstSend(message, options)) track(consume(message));
+          if (firstSend(message, options)) {
+            track(consume(message), `task ${message.plugin}/${message.name}`);
+          }
         },
       };
     },
     backgroundCompactionQueue: (consume) => ({
-      send: async (message) => track(consume(message)),
+      send: async (message) => track(consume(message), "compaction"),
     }),
-    waitUntil: (task) => track(typeof task === "function" ? task() : task),
+    waitUntil: (task) =>
+      track(typeof task === "function" ? task() : task, "waitUntil"),
   });
   egressApp = deployed.context;
   // While set, core's queue holds its pushes, as main's queue holds its
@@ -299,7 +302,8 @@ export async function createEngineFixture({
           }),
         );
       }),
-    track,
+    track: (push, request) =>
+      track(push, `core push ${new URL(request.url).pathname}`),
   });
   const coreWakes = holdCoreWakes(turnQueue?.url.origin);
   // Core's queue server holds other delayed wakes, such as a retry's, unseen.
@@ -322,7 +326,7 @@ export async function createEngineFixture({
     // SDK's lease extension of its core push stops with it.
     model.failLostRequests();
     lostWorkers.failWaits();
-    for (const run of deadRuns.splice(0)) track(run);
+    for (const run of deadRuns.splice(0)) track(run, "dead worker run");
     workQueue.close();
     await settle();
     // Closing waits for running pushes, and their work may still post.
@@ -431,7 +435,14 @@ export async function createEngineFixture({
         ) + IDLE_TIMEOUT_MS;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
-        throw new Error(`Not idle within ${IDLE_TIMEOUT_MS / 1000} seconds`);
+        const pending = describePendingWork({
+          background: backgroundTasks,
+          coreDelays,
+          workQueue,
+        });
+        throw new Error(
+          `Not idle within ${IDLE_TIMEOUT_MS / 1000} seconds. Pending: ${pending}`,
+        );
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
       // Check again when any work ends, since a delayed wake can start early
@@ -485,7 +496,8 @@ export async function createEngineFixture({
   const dashboardRequest = createDashboardRequest({
     app: deployed.context,
     conversationWorkQueue: appWorkQueue,
-    waitUntil: (task) => track(typeof task === "function" ? task() : task),
+    waitUntil: (task) =>
+      track(typeof task === "function" ? task() : task, "waitUntil"),
   });
   const webRequest = async (
     path: string,

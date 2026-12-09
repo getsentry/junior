@@ -43,8 +43,8 @@ export async function startCoreTurnQueue(
     run: boolean;
     /** Sends a push to the current app. */
     fetch: (request: Request) => Promise<Response>;
-    /** Counts a push as work that a call waits for. */
-    track: (task: Promise<unknown>) => void;
+    /** Counts a push of `request` as work that a call waits for. */
+    track: (task: Promise<unknown>, request: Request) => void;
     /** Pushes cache warmups too, on either engine. */
     cacheWarmups?: boolean;
   },
@@ -123,7 +123,7 @@ export async function startCoreTurnQueue(
     ],
     fetch: (request) => {
       const response = args.fetch(request);
-      args.track(response);
+      args.track(response, request);
       return response;
     },
     port,
