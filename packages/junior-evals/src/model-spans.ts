@@ -14,6 +14,7 @@ const MODEL_OPS = new Set([
 ]);
 const CONVERSATION_ATTRIBUTE = "gen_ai.conversation.id";
 const dsn = process.env["SENTRY_DSN"]?.trim() || undefined;
+const sends = Boolean(dsn || process.env["SENTRY_SPOTLIGHT"]?.trim());
 
 const callsByThread = new Map<string, SpanJSON[]>();
 
@@ -143,7 +144,7 @@ aroundEach(async (runTest) => {
 });
 
 afterEach(async ({ task }) => {
-  if (dsn) await Sentry.flush(10_000);
+  if (sends) await Sentry.flush(10_000);
   const threadId = testThreadId;
   const calls = threadId ? callsByThread.get(threadId) : [];
   const run = task.meta.harness?.run;

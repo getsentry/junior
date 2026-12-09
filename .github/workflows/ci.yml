@@ -246,7 +246,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version: "24.22.1"
-      - run: node --test packages/junior-evals/scripts/report.test.mjs packages/junior-evals/scripts/eval-tunnel.test.mjs
+      - run: node --test packages/junior-evals/scripts/report.test.mjs packages/junior-evals/scripts/eval-tunnel.test.mjs packages/junior-evals/scripts/check-model-spans.test.mjs
 
   junior-tests:
     name: test / junior ${{ matrix.suite }}${{ matrix.shard != '1/1' && format(' ({0})', matrix.shard) || '' }}
