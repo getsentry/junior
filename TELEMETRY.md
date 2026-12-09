@@ -69,7 +69,7 @@ attributes. Nested logs and spans inherit them.
 | Symptom                              | Events and spans                                                                                     | Owner                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Webhook not routed                   | `webhook.*`, `slack.event.*`, span `slack.message.ingress`                                           | `chat/ingress/slack-webhook.ts`                                 |
-| Queued but late, repeated, or no-op  | `conversation.queue.*`, `conversation.work.*`, spans `queue.publish`, `queue.process`, `app.worker.outcome` on `queue.process` (a core wake adds `waiting`) | `chat/task-execution/`, `turn-steps/consumer.ts` |
+| Queued but late, repeated, or no-op  | `conversation.queue.*`, `conversation.work.*`, spans `queue.publish`, `queue.process`, `app.worker.outcome` on `queue.process` (a core wake adds `waiting` and `stopped`) | `chat/task-execution/`, `turn-steps/consumer.ts` |
 | No final Slack reply                 | `agent.turn.*`, `slack.thread.post.failed`, `slack.action.*`, spans `chat.turn`, `chat.reply`        | `chat/providers/slack/`                                         |
 | Timeout, empty answer, bad reasoning | `agent.turn.*`, spans `gen_ai.invoke_agent`, `gen_ai.chat`, `agent.step.prepare`                     | `chat/agent/`, `turn-steps/step-telemetry.ts`                   |
 | Gated Turn sent nothing              | `app.turn.answer` on `agent.message.generated`, `agent.turn.answer.*`                                | `chat/services/turn-result.ts`                                  |
@@ -136,6 +136,9 @@ attributes. Nested logs and spans inherit them.
   `queue.process` links to the `queue.publish` that sent it. Find all steps by
   `app.turn.id`. Main's worker span is named `conversation.work.process`, and
   core's is named `queue.process`. Both have the op `queue.process`.
+- A core wake's `queue.process` has the `app.turn.id` of the last Turn that it
+  claimed. Its `app.worker.outcome` is `stopped` when a stop ended the lease of
+  the step, and `lost_lease` for every other lost lease, such as a takeover.
 - A core step runs in one `gen_ai.invoke_agent` span under `queue.process`,
   with `app.turn.step_seq`. A step is one model request, with
   `agent.step.prepare` before `gen_ai.chat`, or one tool batch. Every span and

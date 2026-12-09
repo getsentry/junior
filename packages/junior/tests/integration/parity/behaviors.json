@@ -20526,7 +20526,7 @@
     ],
     "coreFlag": "intended-difference",
     "proof": "main-only",
-    "decision": "Decided 2026-12-06 (Lead): intended difference. Core's lease lasts until the invocation's deadline plus 20 s, so no second worker runs the step while the first can still be alive. A short renewed lease could run a tool call again that was already sent.",
+    "decision": "Decided 2026-12-09 (Thomas Jiang): \"i don't see a strong reason to change the core behavior around this given what we've seen.\"",
     "note": "Core's lease ends at the invocation's deadline plus STEP_DEADLINE_BUFFER_MS (20 s), and the sweep runs each minute, so a takeover comes about 330 s after a crash. The parity cases in worker-lost.test.ts advance past both windows and do not assert when the takeover comes."
   },
   {
@@ -21854,7 +21854,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-failure-capture.test.ts",
-        "line": 321,
+        "line": 350,
         "name": "marks a wake that ends its Turn completed, and a wake that finds no work no_work",
         "path": "core-only"
       }
