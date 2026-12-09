@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import type { TaskOutcome } from "@sentry/junior-plugin-api";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   getDispatchConversationId,
   getDispatchIdForConversation,
@@ -14,6 +14,8 @@ import { createOrGetDispatch } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { publishTurnSettled } from "@/turn-steps/turn-settled";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
 import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
@@ -32,6 +34,7 @@ import {
   hostTurnTools,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { sweepTurnsOf } from "../fixtures/turn-sweep";
 
 const testApp = useAppContext();
 
@@ -223,8 +226,7 @@ describe("an Automation run's dispatch Turn on core", () => {
     ]);
   });
 
-  // The host's Turn-end consumer and the Automations consumer both send the
-  // Conversation's pending rows. The posts keep the run's outcome order.
+  // The posts keep the run's outcome order, and each row is sent once.
   async function expectEachRowSentOnce(run: TurnHarness, id: string) {
     await run.runUntilIdle();
     expect(run.sends().map((send) => send.destination)).toEqual([
@@ -237,7 +239,7 @@ describe("an Automation run's dispatch Turn on core", () => {
     ]);
   }
 
-  it("sends each answer row once when the host gets the Turn end first", async () => {
+  it("sends the run's answer and main's end before it settles the dispatch", async () => {
     const run = await harness();
     const id = await startDispatch(run, [
       sendMessage(DIGEST_THREAD),
@@ -245,29 +247,131 @@ describe("an Automation run's dispatch Turn on core", () => {
     ]);
     await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
 
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "automations");
+    await run.queue.deliverNext(TURN_ENDED_TOPIC);
+    await expect(runTurnEnd(id)).resolves.toEqual({
+      handled: true,
+      written: true,
+    });
+    await expect(dispatchOf(id)).resolves.toMatchObject({ status: "pending" });
 
+    await run.queue.deliverNext(TURN_SETTLED_TOPIC, "automations");
+    await expect(dispatchOf(id)).resolves.toMatchObject({
+      status: "completed",
+      resultMessageTs: "message-2",
+    });
     await expectEachRowSentOnce(run, id);
   });
 
-  it("sends each answer row once when the host gets the Turn end during the run's first post", async () => {
+  it("settles the dispatch after main's end when the Turn-settled message comes first", async () => {
     const run = await harness();
     const id = await startDispatch(run, [
       sendMessage(DIGEST_THREAD),
       sendMessage(DIGEST_CHANNEL),
     ]);
     await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+    const [turn] = await testApp()
+      .sql.db()
+      .select({ turnId: juniorTurns.id })
+      .from(juniorTurns)
+      .where(eq(juniorTurns.conversationId, id));
 
-    // The host's copy runs while the run's first post is still open.
-    const held = run.holdNextSend();
-    const automations = run.queue.deliverNext(TURN_ENDED_TOPIC, "automations");
-    await held.started;
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
-    held.release();
-    await automations;
+    await publishTurnSettled(run.engineCtx, {
+      conversationId: id,
+      turnId: turn!.turnId,
+    });
+    await run.queue.deliverNext(TURN_SETTLED_TOPIC, "automations");
+    await expect(dispatchOf(id)).resolves.toMatchObject({ status: "pending" });
 
+    await run.queue.deliverNext(TURN_ENDED_TOPIC);
+    await run.advanceTime(10);
+    await run.runUntilIdle();
+    await expect(dispatchOf(id)).resolves.toMatchObject({
+      status: "completed",
+      resultMessageTs: "message-2",
+    });
     await expectEachRowSentOnce(run, id);
+  });
+
+  it("settles the dispatch once the sweep resends a Turn-ended message whose last try could not send the Turn-settled message", async () => {
+    const run = await harness();
+    const id = await startDispatch(run, [sendMessage(DIGEST_THREAD)]);
+    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+    const [turn] = await testApp()
+      .sql.db()
+      .update(juniorTurns)
+      // The next try of the Turn-ended work is its last.
+      .set({ endHandleAttempts: 100 })
+      .where(eq(juniorTurns.conversationId, id))
+      .returning({ turnId: juniorTurns.id });
+    const send = run.queue.send.bind(run.queue);
+    const refuseSettled = vi
+      .spyOn(run.queue, "send")
+      .mockImplementation((topic, ...rest) =>
+        topic === TURN_SETTLED_TOPIC
+          ? Promise.reject(new Error("The queue is unreachable"))
+          : send(topic, ...rest),
+      );
+    await run.queue.deliverNext(TURN_ENDED_TOPIC);
+    refuseSettled.mockRestore();
+    // Then the queue gives up on the Turn-ended message.
+    run.queue.drop(TURN_ENDED_TOPIC);
+    await expect(runTurnEnd(id)).resolves.toEqual({
+      handled: false,
+      written: true,
+    });
+    await expect(dispatchOf(id)).resolves.toMatchObject({ status: "pending" });
+
+    await testApp()
+      .sql.db()
+      .update(juniorTurns)
+      .set({ endPublishedAt: sql`now() - make_interval(mins => 10)` })
+      .where(eq(juniorTurns.id, turn!.turnId));
+    await expect(sweepTurnsOf(run, [turn!.turnId])).resolves.toMatchObject({
+      ends: [turn!.turnId],
+    });
+    await run.runUntilIdle();
+
+    await expect(runTurnEnd(id)).resolves.toEqual({
+      handled: true,
+      written: true,
+    });
+    await expect(dispatchOf(id)).resolves.toMatchObject({
+      status: "completed",
+      resultMessageTs: "message-1",
+    });
+    expect(run.sends().map((sent) => sent.destination)).toEqual([
+      DIGEST_THREAD,
+    ]);
+  });
+
+  it("adds the run's answer rows in the commit that ends its Turn", async () => {
+    const run = await harness();
+    const id = await startDispatch(run, [
+      sendMessage(DIGEST_THREAD),
+      sendMessage(DIGEST_CHANNEL),
+    ]);
+
+    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+
+    const [turn] = await testApp()
+      .sql.db()
+      .select({ endedAt: juniorTurns.endedAt })
+      .from(juniorTurns)
+      .where(eq(juniorTurns.conversationId, id));
+    const rows = await testApp()
+      .sql.db()
+      .select({
+        state: juniorTurnOutbox.state,
+        createdAt: juniorTurnOutbox.createdAt,
+      })
+      .from(juniorTurnOutbox)
+      .where(eq(juniorTurnOutbox.conversationId, id));
+    // Both take the commit's `now()`.
+    expect(rows).toEqual([
+      { state: "pending", createdAt: turn!.endedAt },
+      { state: "pending", createdAt: turn!.endedAt },
+    ]);
+    expect(run.sends()).toEqual([]);
   });
 
   it("posts no later outcome while another delivery holds the first outcome's stream", async () => {
@@ -294,51 +398,13 @@ describe("an Automation run's dispatch Turn on core", () => {
     );
     await lockHeld;
 
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "automations");
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
+    await run.queue.deliverNext(TURN_ENDED_TOPIC);
     expect(run.sends()).toEqual([]);
 
     release();
     await holder;
-    await run.advanceTime(1);
-    await expectEachRowSentOnce(run, id);
-  });
-
-  it("finishes a run's end work only after the run's answer consumer writes main's end", async () => {
-    const run = await harness();
-    const id = await startDispatch(run, [sendMessage(DIGEST_THREAD)]);
-    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
-
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
-    await expect(runTurnEnd(id)).resolves.toEqual({
-      handled: false,
-      written: false,
-    });
-
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "automations");
     await run.advanceTime(10);
-    await run.runUntilIdle();
-    await expect(runTurnEnd(id)).resolves.toEqual({
-      handled: true,
-      written: true,
-    });
-  });
-
-  it("finishes a run's end work on its last try when main's end is never written", async () => {
-    const run = await harness();
-    const id = await startDispatch(run, [sendMessage(DIGEST_THREAD)]);
-    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
-
-    // The run's answer consumer never gets the message.
-    for (let tries = 1; tries < 60; tries += 1) {
-      if ((await runTurnEnd(id)).handled) break;
-      await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
-      await run.advanceTime(10);
-    }
-    await expect(runTurnEnd(id)).resolves.toEqual({
-      handled: true,
-      written: true,
-    });
+    await expectEachRowSentOnce(run, id);
   });
 
   it("still posts to the other outcomes when one post fails", async () => {

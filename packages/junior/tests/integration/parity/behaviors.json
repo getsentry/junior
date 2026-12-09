@@ -4545,7 +4545,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core settles the receipt from a Slack consumer of junior_turn_ended (getsentry/junior#4970). It adds the completed reaction only after the Turn's replies are sent, and retries while one is pending. The redeploy eval asserts reactions [eyes, white_check_mark]. Unit: tests/unit/providers/slack/processing-reaction.test.ts."
+    "note": "Core settles the receipt from a Slack consumer of junior_turn_settled, which the Turn-ended consumer sends once the Turn's replies are sent and main's end event is written (src/turn-steps/turn-ended.ts). It retries only if a reply is still pending. The redeploy eval asserts reactions [eyes, white_check_mark]. Unit: tests/unit/providers/slack/processing-reaction.test.ts."
   },
   {
     "id": "delivery:slack-processing-reaction-sign-in-pause",
@@ -4841,7 +4841,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-delivery.test.ts",
-        "line": 477,
+        "line": 478,
         "name": "fails a reply whose Destination is not valid, without sending it",
         "path": "core-only"
       },
@@ -4855,7 +4855,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-delivery.test.ts",
-        "line": 500,
+        "line": 501,
         "name": "fails a reply whose send throws an error that is not retryable",
         "path": "core-only"
       }
@@ -5187,12 +5187,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-end-tasks.test.ts",
-        "line": 58,
+        "line": 61,
         "name": "runs each plugin task with no payload after a Turn, and no started task",
         "path": "switchable"
       }
     ],
-    "note": "Core runs main's runTurnEndTasks after the Turn's end event (src/turn-steps/turn-end-tasks.ts:68). The parity case checks on both engines that only the plugin tasks with no payload run, with the metadata summary. Sending every task, including one with a payload, fails both sides. That a failed send does not fail the Turn (src/chat/task-execution/turn-end-tasks.ts:58-71) has no parity case: the engine fixture's drain rethrows task errors."
+    "note": "Core runs main's runTurnEndTasks after the Turn's end event (src/turn-steps/turn-end-tasks.ts:67). The parity case checks on both engines that only the plugin tasks with no payload run, with the metadata summary. Sending every task, including one with a payload, fails both sides. That a failed send does not fail the Turn (src/chat/task-execution/turn-end-tasks.ts:58-71) has no parity case: the engine fixture's drain rethrows task errors."
   },
   {
     "id": "intake:acp-auth",
@@ -5393,7 +5393,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 195,
+        "line": 197,
         "name": "answers a reply in the thread of a post outside the run's Destination in its own Conversation there",
         "path": "switchable"
       }
@@ -10644,7 +10644,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Covered on both engines in annotation-cards.test.ts: a create and a change of one ticket save one Annotation row that keeps `created`, the title and the link and no provider state; a read-only tool's objectAnnotations come back as a tool error; the reply keeps one card reference; a later reply, also after a write in a noReply Turn, keeps none. Both engines run main's plugin tool wrapper (src/chat/plugins/hooks/tools.ts:374; src/conversations/annotation-results.ts:97-127). Main loads the cards for its reply in src/chat/providers/slack/turn.ts:836 and stores their references in src/chat/services/conversation-memory.ts:166-177; core stores them in src/delivery/compat__turn-ended.ts:459 and posts the cards from src/turn-steps/turn-ended.ts:60. A provider change, such as a merge, has no Annotation write path to exercise. Parity case: parity/annotation-cards.test.ts:176, with shared asserts on both engines."
+    "note": "Covered on both engines in annotation-cards.test.ts: a create and a change of one ticket save one Annotation row that keeps `created`, the title and the link and no provider state; a read-only tool's objectAnnotations come back as a tool error; the reply keeps one card reference; a later reply, also after a write in a noReply Turn, keeps none. Both engines run main's plugin tool wrapper (src/chat/plugins/hooks/tools.ts:374; src/conversations/annotation-results.ts:97-127). Main loads the cards for its reply in src/chat/providers/slack/turn.ts:836 and stores their references in src/chat/services/conversation-memory.ts:166-177; core stores them in src/delivery/compat__turn-ended.ts:459 and posts the cards from src/turn-steps/turn-ended.ts:58. A provider change, such as a merge, has no Annotation write path to exercise. Parity case: parity/annotation-cards.test.ts:176, with shared asserts on both engines."
   },
   {
     "id": "product-features:annotation-slack-card-reads-with-starter-access",
@@ -10678,7 +10678,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Overlaps delivery. Covered on both engines in annotation-cards.test.ts: another Slack user files a ticket in a thread that a linked user started. The plugin's canView gets the starter's User once, and the posted Work Object shows the title that it read, or only the saved title and label when canView refuses. Main reads the cards in src/chat/providers/slack/turn.ts:836, core in src/turn-steps/turn-ended.ts:60; both read as src/conversations/pending-cards.ts:139 (readConversationOwner) gives. A thread moved into a Space is not exercised. Parity case: parity/annotation-cards.test.ts:285, with shared asserts on both engines."
+    "note": "Overlaps delivery. Covered on both engines in annotation-cards.test.ts: another Slack user files a ticket in a thread that a linked user started. The plugin's canView gets the starter's User once, and the posted Work Object shows the title that it read, or only the saved title and label when canView refuses. Main reads the cards in src/chat/providers/slack/turn.ts:836, core in src/turn-steps/turn-ended.ts:58; both read as src/conversations/pending-cards.ts:139 (readConversationOwner) gives. A thread moved into a Space is not exercised. Parity case: parity/annotation-cards.test.ts:285, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-alert-in-creator-inbox",
@@ -10727,7 +10727,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 533,
+        "line": 535,
         "name": "adds one Automation alert to the creator's Inbox and posts nothing to the Destination",
         "path": "switchable"
       }
@@ -11563,7 +11563,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core settles the dispatch in its own Turn-ended consumer (getsentry/junior#4953); the next heartbeat records it on the run."
+    "note": "Core settles the dispatch in its own consumer of the Turn-settled messages, after the run's answer is sent (getsentry/junior#4953); the next heartbeat records it on the run."
   },
   {
     "id": "product-features:auto-run-noreply-completes",
@@ -11587,12 +11587,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 415,
+        "line": 417,
         "name": "completes a run that answers with `noReply`, with no post",
         "path": "switchable"
       }
     ],
-    "note": "Core settles the dispatch in its own Turn-ended consumer (getsentry/junior#4953)."
+    "note": "Core settles the dispatch in its own consumer of the Turn-settled messages, after the run's answer is sent (getsentry/junior#4953)."
   },
   {
     "id": "product-features:auto-run-reportblocked-blocks",
@@ -11616,12 +11616,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 507,
+        "line": 509,
         "name": "blocks a run and its Automation on `reportBlocked`, and tells only the creator",
         "path": "switchable"
       }
     ],
-    "note": "The reportBlocked part of product-features:auto-run-blocked-pauses-and-tells-creator. Core settles the dispatch in its own Turn-ended consumer (getsentry/junior#4953)."
+    "note": "The reportBlocked part of product-features:auto-run-blocked-pauses-and-tells-creator. Core settles the dispatch in its own consumer of the Turn-settled messages, after the run's answer is sent (getsentry/junior#4953)."
   },
   {
     "id": "product-features:auto-run-dispatch-starts-run-conversation",
@@ -11855,7 +11855,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Covered on both engines in automation-settlement.test.ts, for Scheduled automations. Both engines' heartbeats fail a run whose dispatch record is gone (src/automations/schedules/heartbeat.ts:318) or that runs for more than a day (heartbeat.ts:346). A run whose Automation was deleted ends completed: main settles it from its dispatch, core in src/automations/turn-ended.ts:132. Event Automation runs (settleEventAutomationRuns) are not exercised. Parity case: parity/automation-settlement.test.ts:37, with shared asserts on both engines."
+    "note": "Covered on both engines in automation-settlement.test.ts, for Scheduled automations. Both engines' heartbeats fail a run whose dispatch record is gone (src/automations/schedules/heartbeat.ts:318) or that runs for more than a day (heartbeat.ts:346). A run whose Automation was deleted ends completed: main settles it from its dispatch, core in src/automations/turn-ended.ts:113. Event Automation runs (settleEventAutomationRuns) are not exercised. Parity case: parity/automation-settlement.test.ts:37, with shared asserts on both engines."
   },
   {
     "id": "product-features:auto-run-failure-error",
@@ -11937,7 +11937,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 241,
+        "line": 243,
         "name": "refuses the run's reply, so it ends with noReply and posts nothing",
         "path": "switchable"
       }
@@ -18518,7 +18518,7 @@
     ],
     "entryPoints": ["POST /api/conversations/:id/messages"],
     "mainCases": [],
-    "note": "Covered on both engines in dashboard-steering.test.ts. Core superseded the running Turn for another person's web interrupt; as decided, core now saves a web interrupt as the new steer delivery (src/core/turn/place.ts assignTurn), which joins only its group's running Turn and otherwise waits. Transcript order now matches main: a queued Turn is not claimed while an earlier Turn of its Conversation has ended and its Turn-ended work is not done (src/core/turn/state.ts endWorkPending), so the reply and the end event come before the next Turn's input. The work's last try writes main's turn_failed delivery_failed, as main ends a Turn whose reply did not post (src/chat/providers/slack/turn.ts:900-912); turn-delivery.test.ts covers it, and turn-sweep.test.ts covers a lost Turn-ended message. For an Automation run, the work is done only once the run's answer consumer writes main's end, and its last try writes that end itself (turn-automation-run.test.ts). That last try fails the Turn's replies that are still pending (src/delivery/abandon-replies.ts), recorded as refused with no notice, so none posts after the next Turn's input and the next prompt leaves them out, as main never records a reply that it did not post; turn-delivery.test.ts covers it on core, and delivery-refused-reply.test.ts covers the prompt on both engines. Limit: the try waits for each stream's sender lock, a Postgres transaction lock, so a send in flight settles first; a post that a sender's process handed to Slack just before it died can still land late. Parity case: parity/dashboard-steering.test.ts:175, with shared asserts on both engines.",
+    "note": "Covered on both engines in dashboard-steering.test.ts. Core superseded the running Turn for another person's web interrupt; as decided, core now saves a web interrupt as the new steer delivery (src/core/turn/place.ts assignTurn), which joins only its group's running Turn and otherwise waits. Transcript order now matches main: a queued Turn is not claimed while an earlier Turn of its Conversation has ended and its Turn-ended work is not done (src/core/turn/state.ts endWorkPending), so the reply and the end event come before the next Turn's input. The work's last try writes main's turn_failed delivery_failed, as main ends a Turn whose reply did not post (src/chat/providers/slack/turn.ts:900-912); turn-delivery.test.ts covers it, and turn-sweep.test.ts covers a lost Turn-ended message. For an Automation run, the same work adds the run's answer to the outbox and sends it before it writes main's end (turn-automation-run.test.ts). That last try fails the Turn's replies that are still pending (src/delivery/abandon-replies.ts), recorded as refused with no notice, so none posts after the next Turn's input and the next prompt leaves them out, as main never records a reply that it did not post; turn-delivery.test.ts covers it on core, and delivery-refused-reply.test.ts covers the prompt on both engines. Limit: the try waits for each stream's sender lock, a Postgres transaction lock, so a send in flight settles first; a post that a sender's process handed to Slack just before it died can still land late. Parity case: parity/dashboard-steering.test.ts:175, with shared asserts on both engines.",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. The same person's Slack mention, `!!` or dashboard message joins the running Turn. A plain Slack thread reply and MCP sendMessage wait. Another person's Slack mention ends the running Turn at its next step (agreed intended difference). Another person's dashboard message waits for its own Turn; core needs a `steer` delivery for this."
   },
   {
@@ -18846,7 +18846,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 369,
+        "line": 303,
         "name": "takes over a running Turn whose worker died and whose redelivery was lost",
         "path": "core-only"
       }
@@ -19062,7 +19062,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 301,
+        "line": 235,
         "name": "runs an input whose intake wake failed, once it stayed unplaced",
         "path": "core-only"
       }
@@ -20349,7 +20349,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 369,
+        "line": 303,
         "name": "takes over a running Turn whose worker died and whose redelivery was lost",
         "path": "core-only"
       }
