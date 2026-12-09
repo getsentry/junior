@@ -53,36 +53,44 @@ const MEMORY_SOURCES = ["memories"] as const;
 /**
  * Suggest what the reader can mention while they type `@name`: people,
  * their Conversations, this Conversation's Tasks and files, and memories,
- * under one heading each. A person sends as `<@U…>`, a Conversation, Task,
- * or memory as a labeled link, and a file as its name.
+ * under one heading each. A bare `@` opens it like a bare `$`, with this
+ * Conversation's people, recent Conversations, Tasks, and files. A person
+ * sends as `<@U…>`, a Conversation, Task, or memory as a labeled link, and
+ * a file as its name.
  */
 export function ComposerMentionMenu(props: { typeahead: ComposerTypeahead }) {
+  const open = props.typeahead.query !== undefined;
   const query = props.typeahead.query?.trim() ?? "";
   const conversationId = useContext(
     ComposerConversationContext,
   )?.conversationId;
   const sources = [
     usePeopleSource(query, conversationId),
-    useConversationSource(query, conversationId),
-    useTaskSource(query, conversationId),
+    useConversationSource(open, query, conversationId),
+    useTaskSource(open, query, conversationId),
     useFileSource(query, conversationId),
     useMemorySource(query),
   ];
   return (
     <ComposerMenu
       label="Mentions"
-      sources={query ? sources : []}
+      sources={open ? sources : []}
       typeahead={props.typeahead}
     />
   );
 }
 
 // In a Conversation, the API finds only people of its Slack workspace, so
-// the mention reaches them there.
+// the mention reaches them there. Before a name, the menu shows the people
+// of this Conversation.
 function usePeopleSource(
   query: string,
   conversationId: string | undefined,
 ): ComposerMenuSource {
+  const participants =
+    useQueryClient().getQueryData<ConversationSnapshot>(
+      conversationDetailQueryKey(conversationId),
+    )?.participants ?? [];
   const search = useQuery({
     enabled: query.length > 0,
     placeholderData: keepPreviousData,
@@ -98,49 +106,53 @@ function usePeopleSource(
       ),
     staleTime: SEARCH_STALE_MS,
   });
-  const stale = search.isPlaceholderData;
+  const stale = query.length > 0 && search.isPlaceholderData;
+  const people = query
+    ? (search.data?.people ?? [])
+    : participants.flatMap((person) =>
+        person.slackUserId
+          ? [{ ...person, slackUserId: person.slackUserId }]
+          : [],
+      );
   return {
     pending: stale || search.isLoading,
-    rows: rankPeople(search.data?.people ?? [], query).map(
-      ({ person, nameMatches }) => ({
-        key: `person:${person.slackUserId}`,
-        group: "People",
-        icon: (
-          <ActorAvatar
-            imageUrl={person.avatarUrl}
-            name={mentionName(person)}
-            size="list"
-          />
-        ),
-        label: mentionName(person),
-        labelMatches: nameMatches,
-        details: (
-          <ComposerMenuDetails
-            meta={person.email}
-            title={mentionName(person)}
-          />
-        ),
-        insertion: { person },
-        stale,
-      }),
-    ),
+    rows: rankPeople(people, query).map(({ person, nameMatches }) => ({
+      key: `person:${person.slackUserId}`,
+      group: "People",
+      icon: (
+        <ActorAvatar
+          imageUrl={person.avatarUrl}
+          name={mentionName(person)}
+          size="list"
+        />
+      ),
+      label: mentionName(person),
+      labelMatches: nameMatches,
+      details: (
+        <ComposerMenuDetails meta={person.email} title={mentionName(person)} />
+      ),
+      insertion: { person },
+      stale,
+    })),
   };
 }
 
 // The viewer's Conversations, as the Conversations search finds them.
 function useConversationSource(
+  open: boolean,
   query: string,
   conversationId: string | undefined,
 ): ComposerMenuSource {
   const debounced = useDebouncedValue(query, SERVER_SEARCH_DEBOUNCE_MS);
   const search = useQuery({
-    enabled: debounced.length > 0,
+    enabled: open,
     placeholderData: keepPreviousData,
     queryKey: ["dashboard", "conversations", "composer-search", debounced],
     queryFn: ({ signal }) =>
       fetchDashboardJson(
         conversationFeedSchema,
-        `/api/conversations?${new URLSearchParams({ q: debounced })}`,
+        // Without `q`, the feed lists the most recent Conversations first.
+        `/api/conversations?${new URLSearchParams(debounced ? { q: debounced } : {})}`,
         signal,
       ),
     staleTime: SEARCH_STALE_MS,
@@ -176,20 +188,18 @@ function useConversationSource(
         stale,
       };
     });
-  return {
-    pending: Boolean(query) && (stale || search.isLoading),
-    rows,
-  };
+  return { pending: open && (stale || search.isLoading), rows };
 }
 
 // Only this Conversation's Threads and Tasks. The list is short, so the
 // browser filters it.
 function useTaskSource(
+  open: boolean,
   query: string,
   conversationId: string | undefined,
 ): ComposerMenuSource {
   // Fetch the list on the first `@`, not on every composer mount.
-  const wanted = useLatch(query.length > 0);
+  const wanted = useLatch(open);
   const agents = useConversationChildAgents(
     conversationId ?? "",
     Boolean(conversationId) && wanted,
@@ -226,7 +236,7 @@ function useTaskSource(
         insertion: { reference },
       };
     });
-  return { pending: Boolean(query) && agents.isLoading, rows };
+  return { pending: open && agents.isLoading, rows };
 }
 
 // Files already attached in this Conversation. The agent has them in its
@@ -239,7 +249,7 @@ function useFileSource(
   const detail = useQueryClient().getQueryData<ConversationSnapshot>(
     conversationDetailQueryKey(conversationId),
   );
-  if (!conversationId || !detail || !query) return { pending: false, rows: [] };
+  if (!conversationId || !detail) return { pending: false, rows: [] };
   const files = new Map<string, MessageAttachment>();
   for (const { data } of detail.events) {
     const attachments =
@@ -287,7 +297,9 @@ function useMemorySource(query: string): ComposerMenuSource {
   const debounced = useDebouncedValue(query, SERVER_SEARCH_DEBOUNCE_MS);
   const search = useSearchData(debounced, MEMORY_SOURCES);
   const stale = search.isPlaceholderData || debounced !== query;
-  const rows = (search.data?.memories ?? []).map((memory): ComposerMenuRow => {
+  // A bare `@` searches nothing, so it shows no earlier results.
+  const memories = (query && search.data?.memories) || [];
+  const rows = memories.map((memory): ComposerMenuRow => {
     const title = linkLabel(memory.title);
     const reference: ComposerReference = {
       kind: "memory",
