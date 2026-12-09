@@ -296,6 +296,43 @@ describe("S3 attachment storage", () => {
     await storage.delete([record!.storageKey!]);
   });
 
+  it("writes a text file again at its length without a byte-order mark", async () => {
+    const conversationId = "slack:CS3:bom";
+    await recordPublicConversation(conversationId);
+    const storage = s3Storage();
+    const db = testApp().sql;
+    const csv = "name,city\nZoë,Montréal\n";
+    let opens = 0;
+    // Slack declares the size with the byte-order mark and serves the file
+    // without it. S3 refuses the put that promises 3 more bytes.
+    const stored = await storeAttachment({
+      conversationId,
+      db,
+      file: {
+        bytes: Buffer.byteLength(csv) + 3,
+        filename: "people.csv",
+        mimeType: "text/csv",
+        open: async () => {
+          opens += 1;
+          return chunkedBody([Buffer.from(csv)]);
+        },
+        source: { id: "FBOM", provider: "slack" },
+      },
+      storage,
+    });
+
+    const record = await readLiveAttachment({
+      attachmentId: stored.id,
+      conversationId,
+      db,
+    });
+    expect(record?.bytes).toBe(Buffer.byteLength(csv));
+    expect(opens).toBe(2);
+    const body = await storage.get(record!.storageKey!);
+    expect(await new Response(body).text()).toBe(csv);
+    await storage.delete([record!.storageKey!]);
+  });
+
   it("writes a streamed file again with a fresh body after a failed put", async () => {
     const conversationId = "slack:CS3:retry";
     await recordPublicConversation(conversationId);
