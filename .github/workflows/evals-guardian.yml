@@ -9,6 +9,11 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, labeled]
+  # Product changes run evals only with a trigger label, so a daily run on
+  # main catches the regressions that pull requests skip.
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: evals-guardian-${{ github.event.pull_request.number || github.ref }}
@@ -44,26 +49,6 @@ jobs:
               - 'packages/junior-evals/scripts/report.mjs'
               - 'packages/junior-evals/scripts/guardian-cases.mjs'
               - 'packages/junior-evals/scripts/network-jail.sh'
-              - 'packages/junior/src/chat/guardian/**'
-              - 'packages/junior/src/chat/plugins/guardian-context.ts'
-              - 'packages/junior/src/chat/plugins/mcp-call-guardian.ts'
-              # guardian-tools.ts builds each case's tool from these sources.
-              - 'packages/junior/src/chat/tools/**'
-              - 'packages/junior/src/chat/tool-support/**'
-              - 'packages/junior/src/inbox/tools/**'
-              - 'packages/junior/src/inbox/tool-support.ts'
-              - 'packages/junior/src/inbox/user-input-request.ts'
-              - 'packages/junior/src/chat/sandbox/edit-file.ts'
-              - 'packages/junior/src/chat/sandbox/file-uploads.ts'
-              - 'packages/junior/src/chat/sandbox/file-utils.ts'
-              - 'packages/junior/src/chat/sandbox/generated-files.ts'
-              - 'packages/junior/src/chat/sandbox/image-files.ts'
-              - 'packages/junior/src/chat/identities/lookup-providers.ts'
-              - 'packages/junior-github/src/**'
-              - 'packages/junior-google/src/**'
-              - 'packages/junior-linear/src/**'
-              - 'packages/junior-notion/src/**'
-              - 'packages/junior-vercel/src/**'
       - id: decision
         env:
           AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
