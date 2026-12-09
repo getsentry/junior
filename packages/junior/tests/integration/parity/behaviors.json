@@ -190,7 +190,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/subagents.eval.ts",
-        "line": 181,
+        "line": 189,
         "name": "when a child agent uses its turn budget, its result starts a turn that succeeds",
         "path": "switchable"
       },
@@ -2818,7 +2818,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/conversation/subagents.eval.ts",
-        "line": 127,
+        "line": 135,
         "name": "when a child agent is no longer needed, stop it without a result turn",
         "path": "switchable"
       }
