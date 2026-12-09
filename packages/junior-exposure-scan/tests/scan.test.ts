@@ -56,6 +56,7 @@ async function write(
   input: {
     access?: "read" | "write";
     bodyText?: string;
+    bodyTruncated?: boolean;
     decider: PluginDecider;
   },
 ) {
@@ -65,6 +66,7 @@ async function write(
     url: "https://api.github.com/repos/getsentry/junior/issues",
   };
   if (input.bodyText !== undefined) egress.bodyText = input.bodyText;
+  if (input.bodyTruncated) egress.bodyTruncated = true;
   await checkEgress({
     access: input.access ?? "write",
     conversationId: CONVERSATION_ID,
@@ -109,6 +111,25 @@ describe("exposure scan", () => {
     });
 
     expect(states).toEqual([]);
+  });
+
+  it("reads the whole body, and blocks a body it cannot read in full", async () => {
+    const state = memoryState();
+    await read(state, "customer list");
+    const states: string[] = [];
+    const body = `${"a".repeat(40_000)}Acme pays $1.2M a year`;
+
+    await write(state, { bodyText: body, decider: decider("safe", states) });
+    await expect(
+      write(state, {
+        bodyText: "hi",
+        bodyTruncated: true,
+        decider: decider("safe", states),
+      }),
+    ).rejects.toThrow("too large for the exposure scan");
+
+    expect(states).toHaveLength(1);
+    expect(states[0]).toContain("Acme pays $1.2M a year");
   });
 
   it("blocks the write when the scan fails", async () => {

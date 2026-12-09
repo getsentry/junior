@@ -21,16 +21,17 @@ export interface ConfidentialRead {
 /** One write that a credentialed request sends. */
 export interface EgressWrite {
   bodyText?: string;
+  /** True when the host passed only the start of the body. */
+  bodyTruncated?: boolean;
   method: string;
   provider: string;
   url: string;
 }
 
-// The scan reads the start and the end of each read and of the write body.
-// The newest reads stay when the kept reads pass the total.
+// The scan reads the start and the end of each read, and all of the write
+// body. The newest reads stay when the kept reads pass the total.
 const READ_MAX_CHARS = 8_000;
 const READS_MAX_CHARS = 32_000;
-const WRITE_MAX_CHARS = 16_000;
 // A new read keeps the reads of an active Conversation.
 const READS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const READS_LOCK_TTL_MS = 10_000;
@@ -47,6 +48,9 @@ const CRITERIA = {
 
 const BLOCKED =
   "This write was not sent: it sends confidential data from earlier tool results to a place that people outside the company may read. Remove that data and send it again, or ask the person what to do.";
+
+const TOO_LARGE =
+  "This write was not sent: its body is too large for the exposure scan to read. Send it in smaller parts.";
 
 const FAILED =
   "This write was not sent: the exposure scan failed. Send it again.";
@@ -102,9 +106,7 @@ export async function exposes(
   input: { reads: ConfidentialRead[]; write: EgressWrite },
 ): Promise<boolean> {
   const { reads, write } = input;
-  const body = write.bodyText?.trim()
-    ? clipped(write.bodyText, WRITE_MAX_CHARS)
-    : "(no body)";
+  const body = write.bodyText?.trim() ? write.bodyText : "(no body)";
   const readText = reads
     .map((read) => `--- read from ${read.tool} ---\n${read.text}`)
     .join("\n\n");
@@ -133,6 +135,10 @@ export async function checkEgress(input: {
     readsKey(conversationId),
   );
   if (!reads?.length) return;
+  // Bytes that the scan does not read must not go out.
+  if (input.write.bodyTruncated) {
+    throw new EgressPolicyDenied(TOO_LARGE);
+  }
   let exposed: boolean;
   try {
     exposed = await exposes(input.decider, { reads, write: input.write });
@@ -187,6 +193,7 @@ export function exposureScanPlugin(): PluginRegistration {
         if (ctx.request.bodyText !== undefined) {
           write.bodyText = ctx.request.bodyText;
         }
+        if (ctx.request.bodyTruncated) write.bodyTruncated = true;
         await checkEgress({
           access: ctx.grant.access,
           ...(ctx.request.conversationId

@@ -328,10 +328,16 @@ function grantSelectionBodyText(
 }
 
 // `beforeEgress` hooks read the start of a larger body.
-function egressHookBodyText(body: ArrayBuffer): string {
-  return new TextDecoder().decode(
+function egressHookBody(body: ArrayBuffer): {
+  bodyText: string;
+  bodyTruncated?: boolean;
+} {
+  const bodyText = new TextDecoder().decode(
     body.slice(0, GRANT_SELECTION_BODY_TEXT_LIMIT_BYTES),
   );
+  return body.byteLength > GRANT_SELECTION_BODY_TEXT_LIMIT_BYTES
+    ? { bodyText, bodyTruncated: true }
+    : { bodyText };
 }
 
 function leaseLogAttributes(input: {
@@ -554,7 +560,7 @@ export async function executeCredentialedEgressRequest(
     });
     await runBeforeEgressHooks(app, {
       ...(body !== undefined && !isGitReceivePack(request.method, upstreamUrl)
-        ? { bodyText: egressHookBodyText(body) }
+        ? egressHookBody(body)
         : undefined),
       ...(credentialContext.conversationId
         ? { conversationId: credentialContext.conversationId }

@@ -157,10 +157,20 @@ describe("beforeEgress hooks", () => {
     await expect(denied.json()).resolves.toEqual({ error: BLOCKED });
     expect(upstreamFetch).toHaveBeenCalledTimes(2);
 
+    const large = await sendFromSandbox(app, {
+      body: "a".repeat(70 * 1024),
+      method: "POST",
+    });
+    expect(large.status).toBe(200);
+    const largeContext = seen.pop();
+    expect(largeContext?.request.bodyTruncated).toBe(true);
+    expect(largeContext?.request.bodyText).toHaveLength(64 * 1024);
+
     expect(
       seen.map((ctx) => ({
         access: ctx.grant.access,
         bodyText: ctx.request.bodyText,
+        bodyTruncated: ctx.request.bodyTruncated,
         conversationId: ctx.request.conversationId,
         method: ctx.request.method,
         provider: ctx.provider,
@@ -170,6 +180,7 @@ describe("beforeEgress hooks", () => {
       {
         access: "read",
         bodyText: undefined,
+        bodyTruncated: undefined,
         conversationId: CONVERSATION_ID,
         method: "GET",
         provider: "items",
@@ -178,6 +189,7 @@ describe("beforeEgress hooks", () => {
       {
         access: "write",
         bodyText: '{"title":"Fix the build"}',
+        bodyTruncated: undefined,
         conversationId: CONVERSATION_ID,
         method: "POST",
         provider: "items",
@@ -186,6 +198,7 @@ describe("beforeEgress hooks", () => {
       {
         access: "write",
         bodyText: '{"title":"the secret"}',
+        bodyTruncated: undefined,
         conversationId: CONVERSATION_ID,
         method: "POST",
         provider: "items",

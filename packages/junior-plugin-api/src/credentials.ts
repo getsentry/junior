@@ -301,6 +301,8 @@ export interface BeforeEgressHookContext extends PluginContext {
      * packfile.
      */
     bodyText?: string;
+    /** True when the body is longer than `bodyText`. */
+    bodyTruncated?: boolean;
     /** The Conversation of the request, from its signed credential context. */
     conversationId?: string;
     method: string;

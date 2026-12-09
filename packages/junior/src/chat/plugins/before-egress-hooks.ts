@@ -10,6 +10,7 @@ import { createPluginState } from "@/chat/plugins/state";
 /** One credentialed request, as `beforeEgress` hooks see it. */
 export interface BeforeEgressInput {
   bodyText?: string;
+  bodyTruncated?: boolean;
   conversationId?: string;
   grant: Pick<PluginGrant, "access" | "name">;
   method: string;
@@ -44,6 +45,7 @@ export async function runBeforeEgressHooks(
           ...(input.bodyText !== undefined
             ? { bodyText: input.bodyText }
             : undefined),
+          ...(input.bodyTruncated ? { bodyTruncated: true } : undefined),
           ...(conversationId ? { conversationId } : undefined),
           method: input.method,
           url: input.upstreamUrl.toString(),

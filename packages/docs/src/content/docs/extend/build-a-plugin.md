@@ -441,7 +441,8 @@ checkout paths. To run a check in some Workspaces only, return early when
 `beforeEgress` runs for every plugin on each request that passes through
 credentialed egress: plugin tool HTTP and Sandbox traffic to a domain that a
 plugin owns. `ctx.grant.access` says whether the request got a read or a write
-credential. `ctx.request.bodyText` is the start of the body as text.
+credential. `ctx.request.bodyText` is the start of the body as text, and
+`ctx.request.bodyTruncated` is true when the body is longer than that.
 `ctx.request.conversationId` names the Conversation, and `ctx.state` reads what
 your other hooks stored for it. When the hook throws `EgressPolicyDenied`, the
 request does not go out, and the caller gets a 403 with the message.
