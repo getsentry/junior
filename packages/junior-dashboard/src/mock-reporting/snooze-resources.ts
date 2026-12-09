@@ -10,6 +10,7 @@ const PHRASES: Record<string, string> = {
   "issue.comment.created": "gets a new comment",
   "issue.opened": "is opened",
   "issue.reopened": "is reopened",
+  "pull_request.checks.completed": "finishes its checks",
   "pull_request.checks.failed": "fails its checks",
   "pull_request.checks.passed": "passes its checks",
   "pull_request.checks.recovered": "passes its checks again",
@@ -33,6 +34,7 @@ const PHRASES: Record<string, string> = {
 // The Events of a GitHub pull request, as the API lists them.
 export const PULL_REQUEST_RESOURCE = {
   events: [
+    "pull_request.checks.completed",
     "pull_request.checks.failed",
     "pull_request.checks.passed",
     "pull_request.checks.recovered",

@@ -1,4 +1,4 @@
-import { Wrench, type LucideIcon } from "lucide-react";
+import { Clock3, Wrench, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import {
   buttonUserInputField,
@@ -24,7 +24,8 @@ import { answerRows } from "./inboxItemFormat";
 import { useReportUnsentAnswer } from "./UnsentAnswers";
 import { formatRelativeTime } from "../time";
 import { InboxItemCloser } from "./InboxItemPeople";
-import { RowDismissButton } from "./RowDismissButton";
+import { ButtonLabel, RowDismissButton } from "./RowDismissButton";
+import { ATTENTION_TONE_CLASS } from "../conversations/ConversationMeta";
 
 /**
  * The actions of an item's subject kind that the viewer can take, such as
@@ -53,6 +54,17 @@ const CardSnoozeButton = lazy(() =>
     default: module.CardSnoozeButton,
   })),
 );
+
+// The Snooze button while its code loads, at its size, so Take and Dismiss
+// do not move when it arrives.
+function SnoozeButtonPlaceholder() {
+  return (
+    <Button disabled variant="ghost">
+      <Clock3 aria-hidden="true" className={ATTENTION_TONE_CLASS} size={15} />
+      <ButtonLabel>Snooze</ButtonLabel>
+    </Button>
+  );
+}
 
 function actionError(error: unknown): string {
   if (error instanceof DashboardApiError && error.apiError) {
@@ -216,7 +228,7 @@ export function InboxItemActions(props: {
         />
       ) : null}
       {snooze ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<SnoozeButtonPlaceholder />}>
           <CardSnoozeButton item={item} />
         </Suspense>
       ) : null}

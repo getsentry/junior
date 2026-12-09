@@ -80,7 +80,7 @@ const RULES = [
     message:
       "integration tests must use typed Slack fixtures instead of double casts",
     pattern:
-      /\bas\s+unknown\s+as\s+(?:SlackAdapter|Thread|Message)(?:\b|\s*<)/g,
+      /\bas\s+unknown\s+as\s+(?:SlackAdapter|SlackThread|Thread|Message)(?:\b|\s*<)/g,
   },
   {
     message:

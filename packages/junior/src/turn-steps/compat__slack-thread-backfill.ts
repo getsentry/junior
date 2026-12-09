@@ -13,7 +13,7 @@ import {
   persistConversationMessageWindow,
 } from "@/conversations/messages";
 import { loadThreadContextTrimFloor } from "@/conversations/thread-context";
-import { fetchThreadBackfill } from "@/chat/runtime/turn-preparation";
+import { fetchSlackThreadBackfill } from "@/chat/runtime/turn-preparation";
 import { trimConversationMessages } from "@/chat/services/conversation-memory";
 import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
 import { isVisionEnabled } from "@/chat/slack/vision-context";
@@ -36,13 +36,13 @@ const RECENT_MESSAGE_LIMIT = 50;
 // `thread.messages` reads them.
 async function* slackThreadMessages(
   app: Pick<AppContext, "slackAdapter">,
-  threadId: string,
+  slackThreadId: string,
 ): AsyncGenerator<Message> {
   const adapter = app.slackAdapter();
   let cursor: string | undefined;
   while (true) {
     // oxlint-disable-next-line no-await-in-loop -- A page names the next.
-    const page = await adapter.fetchMessages(threadId, {
+    const page = await adapter.fetchMessages(slackThreadId, {
       cursor,
       direction: "backward",
     });
@@ -58,11 +58,11 @@ async function* slackThreadMessages(
 // drops.
 async function* slackRecentMessages(
   app: Pick<AppContext, "slackAdapter">,
-  threadId: string,
+  slackThreadId: string,
 ): AsyncGenerator<Message> {
   const page = await app
     .slackAdapter()
-    .fetchMessages(threadId, { limit: RECENT_MESSAGE_LIMIT });
+    .fetchMessages(slackThreadId, { limit: RECENT_MESSAGE_LIMIT });
   yield* [...page.messages].reverse();
 }
 
@@ -125,7 +125,7 @@ export async function compat__seedSlackThreadMessages(
     firstSource.kind === "slack" ? firstSource.messageTs : undefined;
   // The fetch reads the workspace's installation token, as main's Slack
   // Turn runs under its workspace's installation.
-  const threadId = `slack:${location.channelId}:${location.threadTs}`;
+  const slackThreadId = `slack:${location.channelId}:${location.threadTs}`;
   const resolveActors = (messages: Message[]) =>
     ensureSlackThreadMessageActors(messages, teamId, (team, userId) =>
       lookupSlackUser(app, team, userId),
@@ -134,14 +134,14 @@ export async function compat__seedSlackThreadMessages(
     adapter: app.slackAdapter(),
     installation: { teamId },
     task: async () => {
-      const fetched = await fetchThreadBackfill(
-        slackThreadMessages(app, threadId),
+      const fetched = await fetchSlackThreadBackfill(
+        slackThreadMessages(app, slackThreadId),
         resolveActors,
       );
       return fetched.length > 0
         ? fetched
-        : await fetchThreadBackfill(
-            slackRecentMessages(app, threadId),
+        : await fetchSlackThreadBackfill(
+            slackRecentMessages(app, slackThreadId),
             resolveActors,
           );
     },
@@ -168,7 +168,7 @@ export async function compat__trimSlackThreadMessages(
   { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
   bot: Pick<
     BotConfig,
-    "contextWindowTokens" | "fastModelId" | "userName" | "visionModelId"
+    "contextWindowTokens" | "fastModelId" | "name" | "visionModelId"
   >,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
   inputs: readonly Pick<TurnInputRecord, "inputId" | "payload">[],

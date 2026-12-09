@@ -616,7 +616,7 @@ export async function loadHistory(
             })
           : undefined;
       state.messages.push({
-        author: { isBot: true, userName: appContext.config.bot.userName },
+        author: { isBot: true, userName: appContext.config.bot.name },
         createdAtMs: repliedAtMs,
         id: replyId,
         meta: {

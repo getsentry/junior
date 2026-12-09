@@ -1,34 +1,71 @@
+import JuniorKit
 import SwiftUI
 
 /// The message field: 16pt text, 1.625 line height, 48-112pt tall. With
 /// `onSubmit`, Return on a hardware keyboard calls it, and it sends when the
-/// composer can.
+/// composer can. While `dictation` runs, it shows the dictation preview,
+/// then puts the final text at the cursor or in place of the selection.
 public struct ComposerField: View {
   @Binding public var text: String
   public let placeholder: String
   @Binding public var focused: Bool
+  public let dictation: Dictation
   public var onSubmit: (() -> Void)?
+  @State private var selection = NSRange(location: 0, length: 0)
 
-  public init(text: Binding<String>, placeholder: String, focused: Binding<Bool>, onSubmit: (() -> Void)? = nil) {
+  public init(
+    text: Binding<String>, placeholder: String, focused: Binding<Bool>, dictation: Dictation,
+    onSubmit: (() -> Void)? = nil
+  ) {
     self._text = text
     self.placeholder = placeholder
     self._focused = focused
+    self.dictation = dictation
     self.onSubmit = onSubmit
   }
 
   public var body: some View {
-    MessageTextView(text: $text, focused: $focused, placeholder: placeholder, onSubmit: onSubmit)
-      .overlay(alignment: .topLeading) {
-        if text.isEmpty {
-          Text(placeholder)
-            .type(.base, lineHeight: 1.625)
-            .foregroundStyle(Tokens.textFaint)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+    VStack(alignment: .leading, spacing: 4) {
+      ZStack(alignment: .topLeading) {
+        // The text view stays under the preview and keeps focus, and the
+        // listening view takes the keyboard's place at its height, so the
+        // microphone does not move under a hold.
+        MessageTextView(
+          text: $text, selection: $selection, focused: $focused,
+          keyboardReplacement: dictation.isActive ? AnyView(ListeningJunior(dictation: dictation)) : nil,
+          placeholder: placeholder, onSubmit: onSubmit
+        )
+        .overlay(alignment: .topLeading) {
+          if text.isEmpty {
+            Text(placeholder)
+              .type(.base, lineHeight: 1.625)
+              .foregroundStyle(Tokens.textFaint)
+              .allowsHitTesting(false)
+              .accessibilityHidden(true)
+          }
+        }
+        .opacity(dictation.isActive ? 0 : 1)
+        .allowsHitTesting(!dictation.isActive)
+        .accessibilityHidden(dictation.isActive)
+        if dictation.isActive {
+          let slot = DictationSlot(text: text, selection: selection)
+          DictationPreview(slot: slot, dictation: dictation) { dictated in
+            let filled = slot.filled(with: dictated)
+            text = filled.text
+            selection = NSRange(location: filled.cursor, length: 0)
+          }
+          // Tap the text to stop and fix a word.
+          .contentShape(Rectangle())
+          .onTapGesture { dictation.finish() }
         }
       }
-      .padding(.horizontal, 12)
-      .padding(.vertical, 12)
-      .frame(minHeight: 48, alignment: .topLeading)
+      if let error = dictation.error { InlineError(text: error) }
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 12)
+    .frame(minHeight: 48, alignment: .topLeading)
+    .onChange(of: text) { dictation.error = nil }
+    // Leaving the screen stops the microphone.
+    .onDisappear { dictation.cancel() }
   }
 }

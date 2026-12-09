@@ -10,6 +10,7 @@ import {
   type DashboardIdentity,
 } from "../../../../api/schema";
 import { Button } from "../../../components/ui/button";
+import { StableLabel } from "../../../components/ui/stable-label";
 import { Input } from "../../../components/ui/input";
 import { Textarea } from "../../../components/ui/textarea";
 import { Checkbox } from "../../../components/ui/checkbox";
@@ -136,7 +137,9 @@ function GeneralSettings({ identity }: SettingsPageProps) {
           </Field>
           <div className="mt-5 flex items-center gap-3">
             <Button variant="outline" disabled={!canSave} type="submit">
-              {updateProfile.isPending ? "Saving…" : "Save changes"}
+              <StableLabel labels={["Saving…", "Save changes"]}>
+                {updateProfile.isPending ? "Saving…" : "Save changes"}
+              </StableLabel>
             </Button>
             {updateProfile.isSuccess ? (
               <p className="m-0 text-sm text-emerald-300">Changes saved.</p>
@@ -410,7 +413,9 @@ function CustomizationForm() {
         </Field>
         <div className="mt-5 flex items-center gap-3">
           <Button variant="outline" disabled={!canSave} type="submit">
-            {save.isPending ? "Saving…" : "Save customization"}
+            <StableLabel labels={["Saving…", "Save customization"]}>
+              {save.isPending ? "Saving…" : "Save customization"}
+            </StableLabel>
           </Button>
           {save.isSuccess ? (
             <p className="m-0 text-sm text-emerald-300">Changes saved.</p>

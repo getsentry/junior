@@ -96,6 +96,7 @@ const outputSchema = pluginToolOutputSchema.extend({
   number: z.number(),
   thread_id: z.string(),
   resolved: z.boolean(),
+  url: z.string().optional(),
 });
 interface Result extends PluginToolOutput {
   target: "resolvePullRequestReviewThread";
@@ -103,6 +104,7 @@ interface Result extends PluginToolOutput {
   number: number;
   thread_id: string;
   resolved: boolean;
+  url?: string;
 }
 
 /** Resolve one review thread after GitHub proves it belongs to a bot-authored PR. */
@@ -179,6 +181,9 @@ export function createGitHubResolvePullRequestReviewThreadTool(
         .object({
           id: z.string(),
           isResolved: z.boolean(),
+          comments: z
+            .object({ nodes: z.array(z.object({ url: z.string() })) })
+            .optional(),
           pullRequest: z
             .object({
               author: z
@@ -187,6 +192,7 @@ export function createGitHubResolvePullRequestReviewThreadTool(
                 .nullable(),
               number: z.number(),
               repository: z.object({ nameWithOwner: z.string() }).passthrough(),
+              url: z.string().optional(),
             })
             .passthrough(),
         })
@@ -212,6 +218,8 @@ export function createGitHubResolvePullRequestReviewThreadTool(
         );
       }
       const thread = parsedNode.data;
+      const threadUrl =
+        thread.comments?.nodes[0]?.url ?? thread.pullRequest.url;
 
       const pullRequest = thread.pullRequest;
       const ownsPullRequest =
@@ -230,6 +238,7 @@ export function createGitHubResolvePullRequestReviewThreadTool(
           number: pullRequest.number,
           thread_id: thread.id,
           resolved: true,
+          ...(threadUrl ? { url: threadUrl } : undefined),
         };
       }
 
@@ -284,6 +293,7 @@ export function createGitHubResolvePullRequestReviewThreadTool(
         number: pullRequest.number,
         thread_id: resolved.id,
         resolved: true,
+        ...(threadUrl ? { url: threadUrl } : undefined),
       };
     },
   });

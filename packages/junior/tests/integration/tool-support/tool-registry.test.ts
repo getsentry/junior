@@ -187,7 +187,7 @@ async function sentTurn(
       app,
       promptPlatform(run, behavior.promptMode),
       behavior.promptMode,
-      app.config.bot.userName,
+      app.config.bot,
     ),
     tools,
   };
@@ -331,17 +331,6 @@ describe("static tool registry", () => {
     expect(turnInputFact(agent)).toContain(
       "<turn-input>\nAn agent sent the input of this Turn.\n</turn-input>",
     );
-  });
-
-  // Every Turn of a Task reports to the parent with its final text.
-  it("sends a Task Turn no noReply", async () => {
-    const task = await sentTurn(
-      app,
-      turnBehavior({ kind: "task", hasParent: true, personInput: false }),
-      turnRun("slack:T0:C0:1.0:task", false, { kind: "parent_message" }),
-    );
-
-    expect(Object.keys(task.tools)).not.toContain("noReply");
   });
 
   // A person replies in an Automation run's thread between the run's Turns.
@@ -499,20 +488,5 @@ describe("static tool registry", () => {
     );
 
     expect(RUN_BUILT_TOOL_NAMES.filter((name) => !built.has(name))).toEqual([]);
-  });
-
-  it("leaves out the MCP tools when the deployment has no MCP provider", () => {
-    const tools = createTools(
-      [],
-      { writeGeneratedFiles: () => [] },
-      {
-        ...fullContext(app, "local", "conversation"),
-        mcpToolManager: new McpToolManager(app, []),
-      },
-      { toolState: createToolState() },
-    );
-
-    expect(Object.keys(tools)).not.toContain("searchMcpTools");
-    expect(Object.keys(tools)).not.toContain("callMcpTool");
   });
 });

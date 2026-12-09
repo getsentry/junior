@@ -11,6 +11,7 @@ import type {
 import type { PluginCredentialSubject } from "./credentials";
 import type { PluginAnnotations } from "./annotations";
 import type { PluginCodeChanges } from "./code";
+import type { RelatedWorkConversation } from "./related-work";
 import {
   annotatedObjectSchema,
   type ObjectSubject,
@@ -67,9 +68,16 @@ export interface PluginToolResultDecision {
 
 /** Thrown when a plugin tool rejects invalid model or user input. */
 export class PluginToolInputError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
+  /**
+   * Stable snake_case code for telemetry, such as `workspace_required`. It
+   * must hold no input or message text.
+   */
+  readonly reason: string | undefined;
+
+  constructor(message: string, options?: { cause?: unknown; reason?: string }) {
     super(message, options);
     this.name = "PluginToolInputError";
+    this.reason = options?.reason;
   }
 }
 
@@ -260,6 +268,8 @@ export interface BeforeToolExecuteHookContext extends PluginContext {
   users: {
     resolveActor(): Promise<{ identity: Identity; user?: User } | undefined>;
   };
+  /** Same Workspace reads as tool execution, such as to name a redirect. */
+  workspaces: PluginWorkspaceToolContext;
 }
 
 /**
@@ -836,6 +846,16 @@ export interface PluginConversationToolContext {
     /** The object's link, to also match a card saved without its subject. */
     url?: string;
   }): Promise<PluginConversationMatch[]>;
+  /**
+   * Find the related work for `query`, in the shape that a person's first
+   * request gets: at most three open Conversations, best match first. With
+   * `repository`, only their code changes there. Core applies the access
+   * rules and leaves out the current tree. None when search models fail.
+   */
+  findRelated(input: {
+    query: string;
+    repository?: string;
+  }): Promise<RelatedWorkConversation[]>;
 }
 
 /**

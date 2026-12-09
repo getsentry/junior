@@ -28,11 +28,13 @@ import { logWarn } from "@/chat/logging";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
 import {
   basePluginContext,
+  createPluginWorkspaces,
   createSandboxCapability,
 } from "@/chat/plugins/hook-context";
 import {
   createPluginDecider,
   createPluginEmbedder,
+  createPluginReranker,
   createPluginModel,
 } from "@/chat/plugins/model";
 import { createPluginState } from "@/chat/plugins/state";
@@ -46,10 +48,6 @@ import { getSlackToolContext } from "@/chat/slack/tool-support/context";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createSlackDirectCredentialSubject } from "@/chat/credentials/subject";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
-import {
-  getWorkspace,
-  listWorkspaceNamesByRepository,
-} from "@/workspaces/store";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginArtifacts } from "@/chat/plugins/artifacts";
 import { pluginMcpContext } from "./context";
@@ -181,6 +179,9 @@ export function getPluginTools(
       source: "tool",
       ...(context.turnId ? { turnId: context.turnId } : undefined),
     });
+    const embedder = createPluginEmbedder(context.app.config, pluginName, {
+      onCost,
+    });
     const common = {
       ...basePluginContext(context.app, plugin),
       annotations,
@@ -200,6 +201,13 @@ export function getPluginTools(
         context.app,
         context.conversationId,
         pluginName,
+        {
+          embedder,
+          reranker: createPluginReranker(context.app.config, pluginName, {
+            onCost,
+          }),
+          requesterUserId: async () => (await resolveActor())?.user?.id,
+        },
       ),
       locationId: context.locationId,
       ...(slackContext ? { slack: slackContext } : undefined),
@@ -207,9 +215,7 @@ export function getPluginTools(
       decider: createPluginDecider(context.app.config, pluginName, {
         onCost,
       }),
-      embedder: createPluginEmbedder(context.app.config, pluginName, {
-        onCost,
-      }),
+      embedder,
       egress: context.egress,
       ...(mcp ? { mcp } : undefined),
       model: createPluginModel(context.app.config, pluginName, plugin.model, {
@@ -251,17 +257,9 @@ export function getPluginTools(
           });
         },
       },
-      workspaces: {
-        async active() {
-          const id = context.workspaces?.activeWorkspaceId();
-          if (!id) return undefined;
-          const workspace = await getWorkspace(context.app, db, id);
-          return workspace ? { name: workspace.name } : {};
-        },
-        async findByRepository(input: { provider: string; repo: string }) {
-          return await listWorkspaceNamesByRepository(db, input);
-        },
-      },
+      workspaces: createPluginWorkspaces(context.app, db, () =>
+        context.workspaces?.activeWorkspaceId(),
+      ),
     };
     const conversationIds = async () =>
       await readAncestorAndDescendantIds(db, context.conversationId);

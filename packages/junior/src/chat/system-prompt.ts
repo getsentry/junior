@@ -1,3 +1,4 @@
+import type { BotNames } from "@/chat/bot-name";
 import type { AppContext } from "@/app/context-types";
 import type { Platform } from "@sentry/junior-plugin-api";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
@@ -33,7 +34,7 @@ export async function buildDeploymentSystemPrompt(
   >,
   platform: Platform,
   mode: PromptMode,
-  botName: string,
+  bot: BotNames,
   files?: SystemPromptFiles,
 ): Promise<string> {
   const built = app.builtSystemPrompts;
@@ -42,7 +43,7 @@ export async function buildDeploymentSystemPrompt(
     : buildModeSections({
         platform,
         mode,
-        botName,
+        bot,
         pluginSections: await buildPluginSections(
           getRegistrations(app),
           platform,

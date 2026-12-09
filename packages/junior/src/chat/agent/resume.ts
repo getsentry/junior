@@ -116,6 +116,7 @@ export function createResumeState(
   let latestSafeBoundaryMessages: PiMessage[] = [];
   let timedOut = false;
   let resumeMessages: PiMessage[] = [];
+  let yieldPrepared = false;
   let pausedBeforePrompt = false;
   // Length of the slice's messages once it added its prompt. A checkpoint
   // that saves at least that many messages saves the prompt.
@@ -249,6 +250,11 @@ export function createResumeState(
       resumeMessages = [...messages];
     },
     captureResumeSnapshot(messages: PiMessage[]): void {
+      // A yield keeps the boundary it chose. A hard timeout in the same step
+      // sees live history that can end in Pi's aborted message.
+      if (yieldPrepared) {
+        return;
+      }
       resumeMessages = [...messages];
     },
     /**
@@ -328,6 +334,7 @@ export function createResumeState(
         return undefined;
       }
       resumeMessages = next;
+      yieldPrepared = true;
       return new CooperativeTurnYieldError(
         `Agent turn yielded at a safe boundary after ${durationMs()}ms`,
       );

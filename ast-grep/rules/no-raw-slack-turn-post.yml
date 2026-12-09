@@ -17,8 +17,9 @@ rule:
         - has:
             kind: identifier
             regex: ^postSlackMessage$
-    # Chat SDK post on a Thread or Channel: `thread.post`, `args.thread?.post`,
-    # `(thread as Thread).post`, or `chat.channel(id).post`.
+    # Chat SDK post on a Thread or Channel: `slackThread.post`,
+    # `args.slackThread?.post`, `(slackThread as SlackThread).post`, or
+    # `chat.channel(id).post`.
     - all:
         - kind: call_expression
         - has:
@@ -33,7 +34,7 @@ rule:
               field: arguments
               has:
                 kind: identifier
-                regex: ^(THREAD_OPTOUT_ACK|SLACK_STOP_ACK)$
+                regex: ^(SLACK_THREAD_OPTOUT_ACK|SLACK_STOP_ACK)$
     - all:
         - kind: call_expression
         - has:
@@ -43,14 +44,14 @@ rule:
 utils:
   thread-or-channel:
     any:
-      - { kind: identifier, regex: ^(thread|channel)$ }
-      - has: { field: property, regex: ^(thread|channel)$ }
+      - { kind: identifier, regex: ^(thread|slackThread|channel)$ }
+      - has: { field: property, regex: ^(thread|slackThread|channel)$ }
       - has:
           field: function
           any:
-            - { kind: identifier, regex: ^(thread|channel)$ }
-            - has: { field: property, regex: ^(thread|channel)$ }
-      # Look through `thread!`, `(thread)`, and `thread as Thread`.
+            - { kind: identifier, regex: ^(thread|slackThread|channel)$ }
+            - has: { field: property, regex: ^(thread|slackThread|channel)$ }
+      # Look through `slackThread!`, `(slackThread)`, and `slackThread as SlackThread`.
       - all:
           - any:
               - kind: non_null_expression

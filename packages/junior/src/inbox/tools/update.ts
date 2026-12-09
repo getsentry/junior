@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { deliverInboxItemChange } from "@/inbox/changes";
 import {
@@ -31,8 +32,8 @@ import {
 
 // A close of an item that was already closed changes nothing. The flag
 // tells the model that this call did not close it.
-function alreadyClosedResult(item: InboxItem) {
-  return { already_closed: true, item: itemResult(item) };
+function alreadyClosedResult(app: Pick<AppContext, "config">, item: InboxItem) {
+  return { already_closed: true, item: itemResult(app, item) };
 }
 
 export const updateInboxItemToolDefinition = zodToolDefinition({
@@ -127,7 +128,7 @@ export function createUpdateInboxItemTool(
       // The first close wins, even with another status: a person's answer
       // or dismiss stays on record.
       if (item.status !== "open" && !retriesClose) {
-        return alreadyClosedResult(item);
+        return alreadyClosedResult(context.app, item);
       }
       if (input.status && !input.reason) {
         throw new ToolInputError("Give a `reason` when you close an item.");
@@ -205,6 +206,7 @@ export function createUpdateInboxItemTool(
             );
           }
           return alreadyClosedResult(
+            context.app,
             await readableItem(context.app, item.id, scope),
           );
         }
@@ -216,7 +218,7 @@ export function createUpdateInboxItemTool(
           item: closedItem,
           nowMs,
         });
-        return { item: itemResult(closedItem) };
+        return { item: itemResult(context.app, closedItem) };
       }
       const changed = await readableItem(context.app, item.id, scope);
       await deliverInboxItemChange(context.app, {
@@ -224,7 +226,7 @@ export function createUpdateInboxItemTool(
         item: changed,
         nowMs: Date.now(),
       });
-      return { item: itemResult(changed) };
+      return { item: itemResult(context.app, changed) };
     },
   });
 }

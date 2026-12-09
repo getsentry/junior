@@ -1,6 +1,6 @@
 // A bot's Slack input through core's Slack ingress and a whole core Turn.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ThreadImpl } from "chat";
+import { ThreadImpl as SlackThreadImpl } from "chat";
 import { http, HttpResponse } from "msw";
 import { createSlackActor } from "@/chat/actor";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
@@ -33,12 +33,12 @@ function botMention(ts: string, text: string): InboundMessage {
   const message = createTestMessage({
     id: ts,
     text,
-    threadId: `slack:${channelId}:${threadTs}`,
+    slackThreadId: `slack:${channelId}:${threadTs}`,
     author: { userId: "UBOT", isBot: true },
     isMention: true,
     raw: { channel: channelId, ts, thread_ts: threadTs, bot_id: "BBOT" },
   });
-  const thread = new ThreadImpl({
+  const slackThread = new SlackThreadImpl({
     adapter: createSlackAdapterFixture(),
     stateAdapter: testApp().state,
     id: `slack:${channelId}:${threadTs}`,
@@ -53,7 +53,7 @@ function botMention(ts: string, text: string): InboundMessage {
     message,
     receivedAtMs: Date.now(),
     route: "mention",
-    thread,
+    slackThread,
   });
 }
 
@@ -80,12 +80,12 @@ describe("advanceTurn with a Slack bot's input", () => {
     const bot = createSlackActor(teamId, "UBOT", null);
     const message = createTestMessage({
       text: "Run the check.",
-      threadId: `slack:${channelId}:${threadTs}`,
+      slackThreadId: `slack:${channelId}:${threadTs}`,
       author: { userId: "UBOT", isBot: true },
       isMention: true,
       raw: { channel: channelId, ts: threadTs, bot_id: "BBOT" },
     });
-    const thread = new ThreadImpl({
+    const slackThread = new SlackThreadImpl({
       adapter: createSlackAdapterFixture(),
       stateAdapter: testApp().state,
       id: `slack:${channelId}:${threadTs}`,
@@ -100,7 +100,7 @@ describe("advanceTurn with a Slack bot's input", () => {
       message,
       receivedAtMs: Date.now(),
       route: "mention",
-      thread,
+      slackThread,
     });
     const inbound: InboundMessage = {
       ...built,

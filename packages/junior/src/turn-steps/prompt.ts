@@ -3,6 +3,7 @@
 // the inputs and turns each unread input into a user message with authority
 // for its Actor, and the Turn's model settings. The host gives the database
 // and the bot settings, so this file reads no globals.
+import type { BotNames } from "@/chat/bot-name";
 import type { Platform, Source } from "@sentry/junior-plugin-api";
 import type { BotConfig } from "@/chat/config";
 import { instructionActorFor } from "@/chat/agent/prompt";
@@ -220,7 +221,7 @@ async function platformPromptLayout(
   deps: TurnContextDeps,
   platform: Platform,
   mode: PromptMode,
-  botName: string,
+  bot: BotNames,
   files: SystemPromptFiles | undefined,
 ): Promise<PromptLayout> {
   return definePromptLayout({
@@ -231,7 +232,7 @@ async function platformPromptLayout(
           deps.app,
           platform,
           mode,
-          botName,
+          bot,
           files,
         ),
       },
@@ -244,7 +245,7 @@ async function platformPromptLayout(
       turnContextFragment(deps),
       agentsInstructionsFragment(deps.app),
       // Main shows thread context only in a Slack thread.
-      ...(platform === "slack" ? [threadContextFragment(deps, botName)] : []),
+      ...(platform === "slack" ? [threadContextFragment(deps, bot.name)] : []),
       inputs({
         loader: stepInputsLoader(deps),
         format: formatInput,
@@ -257,11 +258,11 @@ async function platformPromptLayout(
 async function platformPromptLayouts(
   deps: TurnContextDeps,
   platform: Platform,
-  botName: string,
+  bot: BotNames,
   files: SystemPromptFiles | undefined,
 ): Promise<Record<PromptMode, PromptLayout>> {
   const layout = (mode: PromptMode) =>
-    platformPromptLayout(deps, platform, mode, botName, files);
+    platformPromptLayout(deps, platform, mode, bot, files);
   return {
     conversation: await layout("conversation"),
     thread: await layout("thread"),
@@ -279,15 +280,15 @@ async function platformPromptLayouts(
  */
 export async function buildTurnPromptLayouts(
   deps: TurnContextDeps,
-  botName: string,
+  bot: BotNames,
 ): Promise<TurnPromptLayouts> {
   // With no build, every layout reads the same files, so they are read once.
   const files = deps.app.builtSystemPrompts
     ? undefined
     : readSystemPromptFiles(deps.app.paths.home);
   const [slack, local] = await Promise.all([
-    platformPromptLayouts(deps, "slack", botName, files),
-    platformPromptLayouts(deps, "local", botName, files),
+    platformPromptLayouts(deps, "slack", bot, files),
+    platformPromptLayouts(deps, "local", bot, files),
   ]);
   return { slack, local };
 }

@@ -45,8 +45,8 @@ function buttons(
 
 describe("inbox item actions", () => {
   it("shows Take and Dismiss unless the caller leaves them out", () => {
-    // Snooze loads after the card, so a static render leaves it out.
-    expect(buttons({})).toEqual(["Take", "Dismiss"]);
+    // Snooze loads after the card, so a static render shows its placeholder.
+    expect(buttons({})).toEqual(["Take", "Dismiss", "Snooze"]);
     expect(buttons({ dismiss: false, take: "Take it" })).toEqual(["Take it"]);
     expect(buttons({ dismiss: false, take: false })).toEqual([]);
   });

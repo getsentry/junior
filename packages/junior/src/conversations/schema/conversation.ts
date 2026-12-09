@@ -260,6 +260,21 @@ export const conversationSummaryReportSchema = z
     channelName: z.string().optional(),
     channelNameRedacted: z.boolean().optional(),
     locationId: z.string().optional(),
+    /** The viewer can move this dashboard conversation to a Slack thread. */
+    canContinueInSlack: z.literal(true).optional(),
+    /** Leave removes the viewer from this private conversation's access. */
+    leaveEndsAccess: z.literal(true).optional(),
+    /**
+     * The viewer joined this root, so it is in their active feed. False
+     * after they leave, until they join or mention Junior again. Rows of the
+     * viewer's active feed and the detail set it.
+     */
+    joined: z.boolean().optional(),
+    /**
+     * Event Turn replies stay out of the Location. Set only for a root with
+     * a Location, when the viewer is a participant, who can change it.
+     */
+    deliveryPaused: z.boolean().optional(),
     sentryTraceUrl: z.string().optional(),
     locationUrl: z.string().url().optional(),
     traceId: z.string().optional(),
@@ -626,6 +641,23 @@ export const conversationReportEventDataSchema = z.discriminatedUnion("type", [
   conversationReportSubagentEventDataSchema,
 ]);
 
+/**
+ * The other Conversation of an agent message in one event: the sender of a
+ * received message, or the target of a `messageAgent` call. Read at read
+ * time, so its title is current.
+ */
+export const agentMessagePeerSchema = z
+  .object({
+    conversationId: z.string().min(1),
+    title: z.string().min(1),
+    /**
+     * The person whose Turn sent a received message. It names them. The
+     * Turn that runs the message never acts as them.
+     */
+    actor: actorIdentitySchema.optional(),
+  })
+  .strict();
+
 /** One ordered, privacy-safe canonical event projected for API consumers. */
 export const conversationReportEventSchema = z
   .object({
@@ -634,6 +666,7 @@ export const conversationReportEventSchema = z
     data: conversationReportEventDataSchema,
     /** People mentioned in the event text, resolved at read time. */
     mentions: z.array(actorIdentitySchema).optional(),
+    agentMessagePeers: z.array(agentMessagePeerSchema).optional(),
     model: z
       .object({
         modelId: z.string().min(1),
@@ -843,22 +876,8 @@ export const conversationDetailReportSchema = conversationSummaryReportSchema
     autoArchive: z.boolean().optional(),
     /** The viewer can fork this conversation from an assistant reply. */
     canFork: z.boolean().optional(),
-    /** The viewer can move this dashboard conversation to a Slack thread. */
-    canContinueInSlack: z.literal(true).optional(),
     /** The viewer can Invite a person to this conversation. */
     canInvite: z.literal(true).optional(),
-    /** Leave removes the viewer from this private conversation's access. */
-    leaveEndsAccess: z.literal(true).optional(),
-    /**
-     * Event Turn replies stay out of the Location. Set only for a root with
-     * a Location, when the viewer is a participant, who can change it.
-     */
-    deliveryPaused: z.boolean().optional(),
-    /**
-     * The viewer joined this conversation, so it is in their active feed.
-     * False after they leave, until they join or mention Junior again.
-     */
-    joined: z.boolean().optional(),
     /** How far the signed-in viewer has read. Absent until they read. */
     readPosition: conversationReadPositionSchema.optional(),
     /**
@@ -918,6 +937,7 @@ export type ConversationAuxiliaryCosts = z.infer<
   typeof conversationAuxiliaryCostsSchema
 >;
 export type ActorIdentity = z.infer<typeof actorIdentitySchema>;
+export type AgentMessagePeer = z.infer<typeof agentMessagePeerSchema>;
 export type ConversationActivityPreview = z.infer<
   typeof conversationActivityPreviewSchema
 >;

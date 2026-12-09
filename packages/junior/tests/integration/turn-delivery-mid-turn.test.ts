@@ -104,7 +104,7 @@ describe("Turn delivery with a test step", () => {
       engine.engineCtx,
       CONVERSATION_ID,
       recording.delivery,
-      testApp().config.bot.userName,
+      testApp().config.bot.name,
       createVercelConversationWorkQueue(testApp()),
     );
     expect(recording.sends()).toEqual([
@@ -155,7 +155,7 @@ describe("Turn delivery with a test step", () => {
       engine.engineCtx,
       CONVERSATION_ID,
       recording.delivery,
-      testApp().config.bot.userName,
+      testApp().config.bot.name,
       createVercelConversationWorkQueue(testApp()),
     );
     expect(recording.sends()).toEqual([

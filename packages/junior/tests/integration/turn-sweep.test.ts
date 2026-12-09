@@ -5,22 +5,20 @@ import {
 } from "@sentry/junior-plugin-api";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as z from "zod";
-import type { EngineQueue } from "@/core/engine-context";
 import { claimTurn, createTurn, TURN_PRIORITY } from "@/core/turn/state";
-import { sweepTurns } from "@/core/turn/sweep";
-import { sweepDeliveries } from "@/delivery/sweep";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { juniorTurnInbox, juniorTurnOutbox, juniorTurns } from "@/db/schema";
+import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import {
-  messageTurnId,
-  signInCallReply,
-  waitTool,
-} from "../fixtures/turn-engine";
+import { signInCallReply, waitTool } from "../fixtures/turn-engine";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import { sweepTurnsOf } from "../fixtures/turn-sweep";
+import {
+  getCapturedSlackApiCalls,
+  resetSlackApiMockState,
+} from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
 import { useLogRecords } from "../fixtures/logging";
 
@@ -42,20 +40,6 @@ function mainRequeues() {
       engine: record.attributes["app.turn.engine"],
     }));
 }
-
-type SweptMessages = {
-  wakes: number;
-  /** The Turns of `turnIds` that got a Turn-ended message. */
-  ends: string[];
-  /** The Destination keys of this Conversation's streams that got a retry. */
-  retries: string[];
-};
-
-const wakeSchema = z.looseObject({ conversationId: z.string() });
-const retrySchema = z.looseObject({
-  conversationId: z.string(),
-  destinationKey: z.string(),
-});
 
 // The sweep is the last resort for a Turn or a reply whose queue message was
 // lost. Each test loses a message the way a crash or the queue does, then
@@ -111,57 +95,7 @@ describe("Turn sweep", () => {
       .where(eq(juniorTurns.conversationId, harness.conversationId));
   }
 
-  /**
-   * Runs the Turn and delivery sweeps and returns the wakes and the retries
-   * they sent for this test's Conversation, and the Turns of `turnIds` they
-   * sent a Turn-ended message for. The database is shared, so the sweeps
-   * also find other tests' stalled work. Only this test's messages reach
-   * its queue.
-   */
-  async function sweep(turnIds: string[]): Promise<SweptMessages> {
-    const sent: SweptMessages = { wakes: 0, ends: [], retries: [] };
-    const queue: EngineQueue = {
-      messagingSystem: harness.queue.messagingSystem,
-      wakeTopic: TURN_WAKE_TOPIC,
-      createCallback: (consumer) => harness.queue.createCallback(consumer),
-      send: async (topic, payload, options) => {
-        if (topic === TURN_WAKE_TOPIC) {
-          const { conversationId } = wakeSchema.parse(payload);
-          if (conversationId !== harness.conversationId) {
-            return {};
-          }
-          sent.wakes += 1;
-        } else if (topic === DELIVERY_RETRY_TOPIC) {
-          const { conversationId, destinationKey } = retrySchema.parse(payload);
-          if (conversationId !== harness.conversationId) {
-            return {};
-          }
-          sent.retries.push(destinationKey);
-        } else {
-          const turnId = messageTurnId(payload);
-          if (
-            topic !== TURN_ENDED_TOPIC ||
-            !turnId ||
-            !turnIds.includes(turnId)
-          ) {
-            return {};
-          }
-          sent.ends.push(turnId);
-        }
-        return harness.queue.send(topic, payload, options);
-      },
-    };
-    const ctx = {
-      executor: harness.engineCtx.executor,
-      queue,
-      queueSecret: harness.engineCtx.queueSecret,
-      log: harness.engineCtx.log,
-      tracer: harness.engineCtx.tracer,
-    };
-    await sweepTurns(ctx);
-    await sweepDeliveries(ctx);
-    return sent;
-  }
+  const sweep = (turnIds: string[]) => sweepTurnsOf(harness, turnIds);
 
   /** Runs one Turn to its end while the queue loses its Turn-ended messages. */
   async function replyWithoutDelivery(text: string, destination?: Destination) {
@@ -502,6 +436,82 @@ describe("Turn sweep", () => {
       { text: "Three.", destination: harness.destination },
       { text: "Still three.", destination: harness.destination },
     ]);
+  });
+
+  it("sends a Turn-ended message again whose last try could not send the Turn-settled message", async () => {
+    resetSlackApiMockState();
+    const receiptTs = "1712345.0002";
+    let endTaskRuns = 0;
+    const endTasks = turnEndTasksConsumer(testApp(), harness.engineCtx);
+    harness.queue.mount(
+      TURN_SETTLED_TOPIC,
+      {
+        ...endTasks,
+        handler: async (payload, metadata) => {
+          await endTasks.handler(payload, metadata);
+          endTaskRuns += 1;
+        },
+      },
+      "end-tasks",
+    );
+    const { turnId } = await harness.send({
+      text: "How many Turns?",
+      slackReceiptTs: receiptTs,
+    });
+    await harness.queue.runUntilIdle(TURN_WAKE_TOPIC);
+    // The next try of the Turn-ended work is its last, and the queue
+    // refuses its Turn-settled message.
+    await db()
+      .update(juniorTurns)
+      .set({ endHandleAttempts: 100 })
+      .where(eq(juniorTurns.id, turnId));
+    const send = harness.queue.send.bind(harness.queue);
+    const refuseSettled = vi
+      .spyOn(harness.queue, "send")
+      .mockImplementation((topic, payload, options) =>
+        topic === TURN_SETTLED_TOPIC
+          ? Promise.reject(new Error("The queue is unreachable"))
+          : send(topic, payload, options),
+      );
+    await harness.queue.deliverNext(TURN_ENDED_TOPIC);
+    refuseSettled.mockRestore();
+    // Then the queue gives up on the Turn-ended message.
+    harness.queue.drop(TURN_ENDED_TOPIC);
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      endHandledAt: null,
+    });
+    expect(harness.sends()).toHaveLength(1);
+
+    await db()
+      .update(juniorTurns)
+      .set({ endPublishedAt: sql`now() - make_interval(mins => 10)` })
+      .where(eq(juniorTurns.id, turnId));
+    await expect(sweep([turnId])).resolves.toEqual({
+      wakes: 0,
+      ends: [turnId],
+      retries: [],
+    });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      endHandledAt: expect.any(Date),
+    });
+    expect(harness.sends()).toEqual([
+      { text: "Three.", destination: harness.destination },
+    ]);
+    const { processingReactionEmoji, completedReactionEmoji } =
+      testApp().config.slack;
+    expect(
+      getCapturedSlackApiCalls().flatMap((call) =>
+        call.method.startsWith("reactions.")
+          ? [[call.method, call.params["name"]]]
+          : [],
+      ),
+    ).toEqual([
+      ["reactions.remove", processingReactionEmoji],
+      ["reactions.add", completedReactionEmoji],
+    ]);
+    expect(endTaskRuns).toBe(1);
   });
 
   it("leaves replies that wait behind a reply still retried, and sends one message per stream", async () => {

@@ -1,0 +1,10 @@
+// Build settings for the JuniorStickers target, the Messages sticker pack
+// that the app embeds.
+
+PRODUCT_BUNDLE_IDENTIFIER = $(JUNIOR_BUNDLE_ID).stickers
+PRODUCT_NAME = JuniorStickers
+INFOPLIST_FILE = JuniorStickers/Info.plist
+ASSETCATALOG_COMPILER_APPICON_NAME = iMessage App Icon
+TARGETED_DEVICE_FAMILY = 1,2
+// Signing.xcconfig names its profile with this suffix.
+JUNIOR_PROFILE_SUFFIX = .stickers

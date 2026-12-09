@@ -16,6 +16,7 @@ import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { resolveConversationPrivacy } from "@/chat/conversation-privacy";
 import {
+  answersInConversation,
   promptModeTurnTools,
   type TurnBehavior,
 } from "@/conversations/kind-behavior";
@@ -193,9 +194,13 @@ export async function buildTurnToolContext(
             requester.actorIdentityId,
           )
         : undefined,
-    turnTools: postsNothing(requester)
-      ? { ...behavior.tools, reply: false }
-      : behavior.tools,
+    turnTools: {
+      ...behavior.tools,
+      ...(postsNothing(requester) ? { reply: false } : undefined),
+      ...(answersInConversation(requester.source.kind)
+        ? { postsToLocation: false }
+        : undefined),
+    },
     listedTools: promptModeTurnTools(behavior.promptMode),
     ...agentToolsFor(deps, turn, requester, credentialContext, behavior),
     // As on main, tools and plugins get a Slack Destination's channel, with

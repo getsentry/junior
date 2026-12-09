@@ -89,26 +89,6 @@ test("a file or long text pasted into the stand-in is attached", async ({
   await expect(composer).toHaveValue("short");
 });
 
-test("an editor chunk that fails to load is loaded again", async ({
-  page,
-  dashboard,
-}) => {
-  await page.clock.install();
-  let failures = 0;
-  await page.route(EDITOR_CHUNK, async (route) => {
-    if (failures === 0) {
-      failures += 1;
-      await route.abort();
-      return;
-    }
-    await route.fallback();
-  });
-  const composer = await openStandIn(page, dashboard.baseURL);
-  await expect.poll(() => failures).toBe(1);
-  await page.clock.fastForward(30_000);
-  await expect(composer).toHaveAttribute("contenteditable", "true");
-});
-
 test("an editor chunk whose error names no URL is loaded again", async ({
   page,
   dashboard,

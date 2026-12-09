@@ -11,7 +11,7 @@ import {
   addReactionToMessage,
   postSlackEphemeralMessage,
   postSlackMessage,
-  uploadFilesToThread,
+  uploadFilesToSlackThread,
 } from "@/chat/slack/outbound";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import {
@@ -324,7 +324,7 @@ describe("Slack contract: outbound normalization", () => {
       }),
     });
 
-    await uploadFilesToThread(testApp(), {
+    await uploadFilesToSlackThread(testApp(), {
       channelId: "slack:C123",
       threadTs: "1700000000.000100",
       files: [{ data: Buffer.from("hello"), filename: "hello.txt" }],

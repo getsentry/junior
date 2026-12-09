@@ -108,6 +108,27 @@ describe("receivedAgentMessage", () => {
     });
   });
 
+  it("names the person whose Turn sent a message from another root", () => {
+    const data = mockReceivedAgentMessage({
+      messageId: "message-2",
+      sender: { conversationId: "root-2", source: "top_level_agent" },
+      text: "Can you look at this?",
+    });
+    const actor = { fullName: "Morgan Lee", slackUserName: "morgan" };
+    expect(
+      receivedAgentMessage({
+        ...data,
+        agentMessagePeers: [{ actor, conversationId: "root-2", title: "Ask" }],
+        parts: [{ type: "text", text: data.text ?? "" }],
+      }),
+    ).toEqual({
+      actor,
+      conversationId: "root-2",
+      direction: "received",
+      text: "Can you look at this?",
+    });
+  });
+
   it("reads a Parent message as a message from the parent", () => {
     const role = "user" as const;
     expect(
@@ -217,6 +238,19 @@ describe("agentMessageConversationTitle", () => {
         { to: "reviewer" },
       ),
     ).toBe("reviewer");
+  });
+
+  it("names another root by the title that the API read", () => {
+    const peerEvent: ConversationReportEvent = {
+      ...subagent({}),
+      agentMessagePeers: [{ conversationId: "root-9", title: "Deploy check" }],
+    };
+    expect(
+      agentMessageConversationTitle(
+        { events: [peerEvent] },
+        { conversationId: "root-9", to: "root-9" },
+      ),
+    ).toBe("Deploy check");
   });
 
   it("uses a neutral label for a Conversation this transcript does not name", () => {

@@ -6,6 +6,7 @@
  * contributions, bootstrap turn context, resume-safe history trimming, and
  * the optional canonical telemetry view of public input messages.
  */
+import type { BotNames } from "@/chat/bot-name";
 import type { AppContext } from "@/app/context-types";
 import { listReferenceFiles } from "@/chat/discovery";
 import { isDeepStrictEqual } from "node:util";
@@ -669,7 +670,7 @@ export async function assemblePrompt(
   >,
   args: {
     activeMcpCatalogs: ActiveMcpCatalogSummary[];
-    botName: string;
+    bot: BotNames;
     /** From `loadForkPromptLocation`: the Turn gets Slack's system prompt. */
     forkPromptLocation?: SlackLocation | undefined;
     currentActor?: Actor | undefined;
@@ -739,7 +740,7 @@ export async function assemblePrompt(
     app,
     platform,
     args.promptMode,
-    args.botName,
+    args.bot,
   );
   // A replayed or checkpointed prompt already holds the context of this Turn,
   // so `loadPromptTurnContext` returns nothing for it.

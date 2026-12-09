@@ -14,6 +14,8 @@ import {
   type TurnBackgroundCompactionDeps,
 } from "./background-compaction";
 import { recordAgentUpdate } from "./agent-update";
+import { recordFailureNotice } from "./failure-notice";
+import { recordRunAnswerRows } from "./run-answer";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
 import { engineTracer } from "./tracer";
 import { turnEndTelemetry } from "./turn-end-telemetry";
@@ -44,14 +46,18 @@ export const engineLogger: EngineLogger = {
 
 /**
  * The host's facts of a core Turn that completed or failed, written in the
- * commit that ends it: a child agent's update, with its outbox row bound for
- * the parent, and the automated-Turn count with its hold.
+ * commit that ends it: an Automation run's answer rows, a failed Turn's
+ * notice, a child agent's update, with its outbox row bound for the parent,
+ * and the automated-Turn count with its hold.
  */
 export function turnEndRecorder(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
 ): RecordTurnEnd {
   return async ({ executor }, turn) => {
-    await recordAgentUpdate(app, { executor, state: app.state }, turn);
+    const ctx = { executor, state: app.state };
+    await recordRunAnswerRows(ctx, turn);
+    await recordFailureNotice(app, ctx, turn);
+    await recordAgentUpdate(app, ctx, turn);
     await countTowardAutomatedTurnLimit(app, { executor }, turn);
   };
 }

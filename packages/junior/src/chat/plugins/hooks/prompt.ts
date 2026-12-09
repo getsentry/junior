@@ -115,8 +115,6 @@ export interface PluginMarkdownFormat {
   mentions?: ReadonlyMap<string, string> | undefined;
   /** Where the text shows. Defaults to Slack. */
   platform?: "slack" | "web";
-  /** The provider that wrote the text or that it went to. */
-  provider?: string;
 }
 
 /** Apply plugin Markdown rewrites before destination delivery formatting. */
@@ -147,8 +145,6 @@ export function applyPluginFormatMarkdown(
       const next = hook({
         config: pluginConfigValues(plugin.manifest.name, resolved),
         mention,
-        platform,
-        ...(format.provider ? { provider: format.provider } : undefined),
         text: transformed,
       });
       if (typeof next === "string") {

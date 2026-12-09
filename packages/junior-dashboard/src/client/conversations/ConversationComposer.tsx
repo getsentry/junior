@@ -21,6 +21,7 @@ import { flushSync } from "react-dom";
 import { Paperclip, Send, Square } from "lucide-react";
 
 import { Button } from "../components/ui/button";
+import { StableLabel } from "../components/ui/stable-label";
 import { BareTextarea } from "../components/ui/textarea";
 import {
   Tooltip,
@@ -828,7 +829,9 @@ export const ConversationComposer = memo(function ConversationComposer(
               >
                 <Square aria-hidden="true" fill="currentColor" size={12} />
                 <span className="hidden md:inline">
-                  {props.stopPending ? "Stopping…" : "Stop"}
+                  <StableLabel align="start" labels={["Stopping…", "Stop"]}>
+                    {props.stopPending ? "Stopping…" : "Stop"}
+                  </StableLabel>
                 </span>
               </Button>
             ) : null}
@@ -845,7 +848,12 @@ export const ConversationComposer = memo(function ConversationComposer(
               <Send aria-hidden="true" size={14} />
               {props.compact ? null : (
                 <span className="hidden md:inline">
-                  {sendLocked ? "Sending…" : props.submitLabel}
+                  <StableLabel
+                    align="start"
+                    labels={["Sending…", props.submitLabel]}
+                  >
+                    {sendLocked ? "Sending…" : props.submitLabel}
+                  </StableLabel>
                 </span>
               )}
             </Button>

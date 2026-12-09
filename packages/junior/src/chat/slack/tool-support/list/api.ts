@@ -144,18 +144,24 @@ export async function createTodoList(
   };
 }
 
-/** Read a Slack list schema and map its standard columns. */
-async function getListColumnMap(
+type ListRead = { listColumnMap: ListColumnMap; permalink?: string };
+
+/** Read a Slack list's link and schema, and map its standard columns. */
+async function readList(
   app: Pick<AppContext, "config">,
   listId: string,
-): Promise<ListColumnMap> {
+): Promise<ListRead> {
   const client = getSlackClient(app);
   const response = await withSlackRetries(
     () => client.files.info({ file: listId }),
     3,
     { action: "files.info", idempotent: true },
   );
-  return inferListColumnMap(response.file?.list_metadata?.schema);
+  const permalink = response.file?.permalink;
+  return {
+    listColumnMap: inferListColumnMap(response.file?.list_metadata?.schema),
+    ...(permalink ? { permalink } : undefined),
+  };
 }
 
 /** Add one or more items to an existing Slack list. */
@@ -168,11 +174,17 @@ export async function addListItems(
     assigneeUserId?: SlackUserId | undefined;
     dueDate?: string | undefined;
   },
-): Promise<{ createdItemIds: string[]; listColumnMap?: ListColumnMap }> {
+): Promise<{
+  createdItemIds: string[];
+  listColumnMap?: ListColumnMap;
+  permalink?: string;
+}> {
   const client = getSlackClient(app);
 
-  const listColumnMap =
-    input.listColumnMap ?? (await getListColumnMap(app, input.listId));
+  const list: ListRead = input.listColumnMap
+    ? { listColumnMap: input.listColumnMap }
+    : await readList(app, input.listId);
+  const { listColumnMap } = list;
   if (!listColumnMap.titleColumnId) {
     throw new Error(
       "Cannot add list items because title column could not be inferred",
@@ -220,6 +232,7 @@ export async function addListItems(
   return {
     createdItemIds,
     listColumnMap,
+    ...(list.permalink ? { permalink: list.permalink } : undefined),
   };
 }
 
@@ -272,12 +285,13 @@ export async function updateListItem(
     completed?: boolean | undefined;
     title?: string | undefined;
   },
-): Promise<void> {
+): Promise<{ permalink?: string }> {
   const client = getSlackClient(app);
-  const listColumnMap =
+  const list: ListRead =
     Object.keys(input.listColumnMap).length > 0
-      ? input.listColumnMap
-      : await getListColumnMap(app, input.listId);
+      ? { listColumnMap: input.listColumnMap }
+      : await readList(app, input.listId);
+  const { listColumnMap } = list;
   const cells: SlackListsItemsUpdateArguments["cells"] = [];
 
   if (typeof input.completed === "boolean" && listColumnMap.completedColumnId) {
@@ -314,4 +328,5 @@ export async function updateListItem(
     3,
     { action: "slackLists.items.update" },
   );
+  return list.permalink ? { permalink: list.permalink } : {};
 }

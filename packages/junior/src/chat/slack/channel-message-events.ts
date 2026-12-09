@@ -25,7 +25,7 @@ const CHANNEL_RESOURCE_TYPE = "channel";
 const MESSAGE_POSTED_EVENT = "message.posted";
 const CHANNEL_ID_PATTERN = /^[CG][A-Z0-9]{2,}$/;
 const CHANNEL_LOCATION = "channel";
-const THREAD_LOCATION = "thread";
+const SLACK_THREAD_LOCATION = "thread";
 
 const CHANNEL_MESSAGE_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   channelId: {
@@ -41,7 +41,7 @@ const CHANNEL_MESSAGE_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   },
   location: {
     kind: "string",
-    enum: [CHANNEL_LOCATION, THREAD_LOCATION],
+    enum: [CHANNEL_LOCATION, SLACK_THREAD_LOCATION],
     description:
       "channel for a top-level message, thread for a thread reply. Leave out for top-level only; thread replies run only when this names thread.",
   },
@@ -188,7 +188,7 @@ export function slackChannelMessageEvent(input: {
     trustedSummary: `${postedByBot ? "The bot " : ""}${author.kind === "bot" ? author.botId : `<@${author.userId}>`} posted a new ${threadTs ? `thread reply under message ${threadTs}` : "message"} in <#${input.channelId}>.`,
     data: {
       channelId: input.channelId,
-      location: threadTs ? THREAD_LOCATION : CHANNEL_LOCATION,
+      location: threadTs ? SLACK_THREAD_LOCATION : CHANNEL_LOCATION,
       messageTs: input.ts,
       ...(threadTs ? { threadTs } : undefined),
       userId,
@@ -217,8 +217,10 @@ export function slackChannelMessageRunsAutomation(
   if (event.data?.["channelId"] !== automation.destination.channelId)
     return false;
   if (
-    event.data?.["location"] === THREAD_LOCATION &&
-    ![automation.trigger.match?.["location"]].flat().includes(THREAD_LOCATION)
+    event.data?.["location"] === SLACK_THREAD_LOCATION &&
+    ![automation.trigger.match?.["location"]]
+      .flat()
+      .includes(SLACK_THREAD_LOCATION)
   ) {
     return false;
   }

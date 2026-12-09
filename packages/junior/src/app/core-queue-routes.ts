@@ -65,19 +65,14 @@ export function mountCoreQueueRoutes(
     engineCtx,
     args.sendPluginTask,
   );
-  const automationTurnEnds = automationTurnEndedConsumer(
-    context,
-    engineCtx,
-    delivery,
-    args.conversationWorkQueue,
-  );
+  const automationTurnEnds = automationTurnEndedConsumer(context, engineCtx);
   const slackTurnEnds = slackReceiptTurnEndedConsumer(context, engineCtx);
   const slackPassiveRoutes = slackPassiveRouteConsumer(context, engineCtx);
   const deliveryRetries = deliveryRetryConsumer(
     context,
     engineCtx,
     delivery,
-    chatConfig.bot.userName,
+    chatConfig.bot.name,
     args.conversationWorkQueue,
   );
   const assistantThreadTitles = assistantThreadTitleConsumer(

@@ -61,7 +61,7 @@ describe("oauth callback integration", () => {
       "eval-oauth",
       testWaitUntil,
       {
-        botName: app.config.bot.userName,
+        botName: app.config.bot.name,
         catalog: app.catalog,
       },
     );

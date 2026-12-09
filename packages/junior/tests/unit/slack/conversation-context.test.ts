@@ -204,13 +204,13 @@ describe("Slack conversation prompt context", () => {
   it("uses confirmed persisted visibility when resolving stored threads", () => {
     expect(
       resolveSlackConversationContextFromThreadId({
-        threadId: "slack:C123:1700000000.000100",
+        slackThreadId: "slack:C123:1700000000.000100",
         visibility: "private",
       }),
     ).toMatchObject({ type: "private_channel", visibility: "private" });
     expect(
       resolveSlackConversationContextFromThreadId({
-        threadId: "slack:D123:1700000000.000100",
+        slackThreadId: "slack:D123:1700000000.000100",
         visibility: "private",
       }),
     ).toMatchObject({ type: "direct_message", visibility: "private" });

@@ -44,6 +44,7 @@ import type { ModelStream } from "@/chat/pi/model-streams";
 import type * as z from "zod";
 import type { ZodTypeAny } from "zod";
 import {
+  languageModelPiUsage,
   objectCompletionAttributes,
   structuredOutputErrorCause,
   structuredOutputTokenLimit,
@@ -175,6 +176,10 @@ export async function completeText(params: {
     "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
     "gen_ai.request.model": params.modelId,
     "gen_ai.prompt.name": params.promptName,
+    // A named side call, such as a Guardian review, is not the Conversation's
+    // agent. Without its own name, Sentry gives it the name of the agent span
+    // above it.
+    "gen_ai.agent.name": params.promptName,
     "server.address": GEN_AI_SERVER_ADDRESS,
     "gen_ai.conversation.compacted":
       hasCompactedConversationContext(params.messages) || undefined,
@@ -306,36 +311,21 @@ function objectCompletionCost(
   modelId: string,
   usage: LanguageModelUsage,
 ): number | undefined {
-  const cacheRead = usage.inputTokenDetails.cacheReadTokens;
-  const cacheWrite = usage.inputTokenDetails.cacheWriteTokens;
-  const input =
-    usage.inputTokenDetails.noCacheTokens ??
-    (usage.inputTokens === undefined
-      ? undefined
-      : Math.max(0, usage.inputTokens - (cacheRead ?? 0) - (cacheWrite ?? 0)));
-  if (
-    input === undefined &&
-    usage.outputTokens === undefined &&
-    cacheRead === undefined &&
-    cacheWrite === undefined
-  ) {
+  const counts = languageModelPiUsage(usage);
+  const { input = 0, output = 0, cacheRead = 0, cacheWrite = 0 } = counts;
+  if (Object.keys(counts).length === 0) {
     return undefined;
   }
 
   return calculateCost(resolveGatewayModel(modelId), {
-    input: input ?? 0,
-    output: usage.outputTokens ?? 0,
-    cacheRead: cacheRead ?? 0,
-    cacheWrite: cacheWrite ?? 0,
-    ...(usage.outputTokenDetails.reasoningTokens !== undefined
-      ? { reasoning: usage.outputTokenDetails.reasoningTokens }
+    input,
+    output,
+    cacheRead,
+    cacheWrite,
+    ...(counts.reasoning !== undefined
+      ? { reasoning: counts.reasoning }
       : undefined),
-    totalTokens:
-      usage.totalTokens ??
-      (input ?? 0) +
-        (usage.outputTokens ?? 0) +
-        (cacheRead ?? 0) +
-        (cacheWrite ?? 0),
+    totalTokens: usage.totalTokens ?? input + output + cacheRead + cacheWrite,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
   }).total;
 }
@@ -418,6 +408,7 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
         "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
         "gen_ai.request.model": params.modelId,
         "gen_ai.prompt.name": params.promptName,
+        "gen_ai.agent.name": params.promptName,
         "server.address": GEN_AI_SERVER_ADDRESS,
         "gen_ai.provider.auth_mode": credential.mode,
         "gen_ai.request.reasoning.level": params.thinkingLevel,
@@ -499,6 +490,7 @@ export async function completeDecision<
         "gen_ai.operation.name": GEN_AI_OPERATION_DECIDE,
         "gen_ai.request.model": params.modelId,
         "gen_ai.prompt.name": params.promptName,
+        "gen_ai.agent.name": params.promptName,
         "server.address": GEN_AI_SERVER_ADDRESS,
         "gen_ai.provider.auth_mode": credential.mode,
         "app.conversation.privacy": privacy,
@@ -770,7 +762,7 @@ export async function searchWeb(params: {
       const costUsd = gatewayCostUsd(response.providerMetadata);
       setSpanAttributes({
         "gen_ai.response.finish_reasons": [response.finishReason],
-        ...extractGenAiUsageAttributes(response.usage, {
+        ...extractGenAiUsageAttributes(languageModelPiUsage(response.usage), {
           cost: { total: costUsd },
         }),
       });
@@ -786,6 +778,7 @@ export async function searchWeb(params: {
       "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
       "gen_ai.request.model": params.modelId,
       "gen_ai.prompt.name": params.promptName,
+      "gen_ai.agent.name": params.promptName,
       "server.address": GEN_AI_SERVER_ADDRESS,
       "gen_ai.provider.auth_mode": credential.mode,
     },

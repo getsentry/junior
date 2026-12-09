@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { hydrateMessageAttachments } from "./message-attachments";
+import { readAgentMessagePeers } from "./agent-message-peers";
 import {
   and,
   asc,
@@ -267,11 +268,13 @@ async function projectConversationEvents(
 
   const subagentStartEvents = subagentStartRows.map(eventFromRow);
   // Ended events name their child only through the start they resolve.
-  const threadIds = await readThreadIds(app.sql, [
-    ...events,
-    ...subagentStartEvents,
+  const [threadIds, agentMessagePeers] = await Promise.all([
+    readThreadIds(app.sql, [...events, ...subagentStartEvents]),
+    args.canExposePayload
+      ? readAgentMessagePeers(app, args.conversationId, events)
+      : undefined,
   ]);
-  return projectEventPage({
+  const projected = projectEventPage({
     app,
     canExposePayload: args.canExposePayload,
     events,
@@ -282,6 +285,11 @@ async function projectConversationEvents(
     modelContextEvents: [...turnBoundaryRows, ...modelCallRows]
       .sort((left, right) => left.seq - right.seq)
       .map(eventFromRow),
+  });
+  if (!agentMessagePeers?.size) return projected;
+  return projected.map((event) => {
+    const peers = agentMessagePeers.get(event.seq);
+    return peers ? { ...event, agentMessagePeers: peers } : event;
   });
 }
 

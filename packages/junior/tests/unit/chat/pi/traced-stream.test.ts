@@ -85,6 +85,21 @@ describe("createTracedStreamFn", () => {
     expect(spanJson().name).toBe("chat openai/gpt-5.4");
   });
 
+  it("names the agent that makes the request", async () => {
+    const base = vi.fn(() => createAssistantMessageEventStream());
+
+    await createTracedStreamFn({
+      agentName: "Junior",
+      base: base as AgentRequestStreamFn,
+    })(
+      fakeModel("anthropic/claude-opus-5.5"),
+      { messages: [{ role: "user", content: "hi", timestamp: 0 }] },
+      undefined,
+    );
+
+    expect(attributesOf()["gen_ai.agent.name"]).toBe("Junior");
+  });
+
   it("omits opt-in semantic content when privacy is unknown", async () => {
     const stream = createAssistantMessageEventStream();
     const base = vi.fn(() => stream);

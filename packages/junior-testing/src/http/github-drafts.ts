@@ -210,8 +210,8 @@ function draftFromGraphql(body: {
 }
 
 /**
- * Serve the draft scenario's pull requests, checks, ready mutation, and
- * review requests.
+ * Serve the draft scenario's pull requests, checks, check suites, ready
+ * mutation, and review requests.
  */
 export async function interceptTestGitHubDraftsHttp(
   request: Request,
@@ -282,6 +282,23 @@ export async function interceptTestGitHubDraftsHttp(
         const runs = checkRuns(draft);
         return Response.json({ check_runs: runs, total_count: runs.length });
       }
+      // The Watch of a draft wants `pull_request.checks.completed`, so the
+      // webhook reads every suite of the commit. The passing suite is the
+      // only one: the checks of a draft differ only in what
+      // github_getPullRequest reads.
+      case `${api}/commits/${draft.sha}/check-suites`:
+        return Response.json({
+          check_suites: [
+            {
+              app: { slug: "github-actions" },
+              conclusion: "success",
+              id: draft.number,
+              latest_check_runs_count: checkRuns(draft).length,
+              status: "completed",
+            },
+          ],
+          total_count: 1,
+        });
     }
   }
   return undefined;

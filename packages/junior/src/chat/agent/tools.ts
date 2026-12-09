@@ -12,6 +12,7 @@ import { watchCreatorFor } from "@/chat/events/watch-creator";
 import type { AppContext } from "@/app/context-types";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
+  answersInConversation,
   promptModeTurnTools,
   type AgentTools,
   type TurnBehavior,
@@ -840,10 +841,13 @@ export function bindTurnTools(
   // cannot call it.
   const listedTools = promptModeTurnTools(behavior.promptMode);
   return {
-    turnTools:
-      run.dispatch?.outcomes?.length === 0
-        ? { ...behavior.tools, reply: false }
-        : behavior.tools,
+    turnTools: {
+      ...behavior.tools,
+      ...(run.dispatch?.outcomes?.length === 0 ? { reply: false } : undefined),
+      ...(answersInConversation(run.source.kind)
+        ? { postsToLocation: false }
+        : undefined),
+    },
     listedTools,
     ...bindAgentTools(run, listedTools.agents, maxAgentDepth),
   };
