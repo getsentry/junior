@@ -356,6 +356,19 @@ export async function installGateway(
 
   mswServer.use(
     http.all("https://ai-gateway.vercel.sh/*", async ({ request }) => {
+      if (true && (await import("vitest")).expect.getState().currentTestName?.includes("step facts")) {
+        const t0 = Date.now();
+        const p = new URL(request.url).pathname;
+        console.error(`${Date.now() % 100000} GW_START ${p}`);
+        const r = await handleGateway(request);
+        console.error(`${Date.now() % 100000} GW_END ${p} ${r.status} ${Date.now() - t0}ms`);
+        return r;
+      }
+      return await handleGateway(request);
+    }),
+  );
+  async function handleGateway(request: Request) {
+    {
       const body =
         request.method === "GET" || request.method === "HEAD"
           ? undefined
@@ -513,8 +526,8 @@ export async function installGateway(
         () => undefined,
       );
       return await turn;
-    }),
-  );
+    }
+  }
   return {
     /** Add steps that the agent model answers in order. */
     reply(...steps: Array<HeldReply | AgentStep | string>): void {

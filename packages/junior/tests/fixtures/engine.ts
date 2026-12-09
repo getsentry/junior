@@ -9,7 +9,7 @@ import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
-import { onTestFinished, vi } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
 import type { ConversationWorkQueue } from "@/api";
@@ -168,8 +168,9 @@ export async function createEngineFixture({
       const running: Promise<T> = workers.run(
         {
           lose: (returns) => {
-            if (returns) void returns.then(() => track(running));
-            else deadRuns.push(running);
+            if (returns) {
+              void returns.then(() => track(running, "stalled worker run"));
+            } else deadRuns.push(running);
             resolve(done);
           },
         },
@@ -186,13 +187,18 @@ export async function createEngineFixture({
   });
   const workQueue = createInProcessWorkQueue();
   const background = new Set<Promise<unknown>>();
+  // What each background task is, so a drain that is not idle can name it.
+  const backgroundLabels = new WeakMap<Promise<unknown>, string>();
   const errors: unknown[] = [];
-  const track = (task: Promise<unknown>) => {
+  const track = (task: Promise<unknown>, label: string) => {
     const tracked = task.catch((error: unknown) => {
       errors.push(error);
     });
     background.add(tracked);
+    backgroundLabels.set(tracked, label);
     void tracked.finally(() => background.delete(tracked));
+    const t0 = Date.now();
+    if ((expect.getState().currentTestName?.includes("step facts"))) void tracked.finally(() => console.error(`${Date.now() % 100000} TASK_DEBUG ${label} ${Date.now() - t0}ms`));
   };
   let appWorkQueue: ConversationWorkQueue | undefined;
   // Sandboxes are temp directories on this host, on both engines. Their
@@ -251,14 +257,17 @@ export async function createEngineFixture({
       const firstSend = createPluginTaskDedupe();
       return {
         send: async (message, options) => {
-          if (firstSend(message, options)) track(consume(message));
+          if (firstSend(message, options)) {
+            track(consume(message), `task ${message.plugin}/${message.name}`);
+          }
         },
       };
     },
     backgroundCompactionQueue: (consume) => ({
-      send: async (message) => track(consume(message)),
+      send: async (message) => track(consume(message), "compaction"),
     }),
-    waitUntil: (task) => track(typeof task === "function" ? task() : task),
+    waitUntil: (task) =>
+      track(typeof task === "function" ? task() : task, "waitUntil"),
   });
   egressApp = deployed.context;
   // While set, core's queue holds its pushes, as main's queue holds its
@@ -282,7 +291,8 @@ export async function createEngineFixture({
           return response;
         });
       }),
-    track,
+    track: (push, request) =>
+      track(push, `core push ${new URL(request.url).pathname}`),
   });
   const coreWakes = holdCoreWakes(turnQueue?.url.origin);
   // Core's queue server holds other delayed wakes, such as a retry's, unseen.
@@ -305,7 +315,7 @@ export async function createEngineFixture({
     // SDK's lease extension of its core push stops with it.
     model.failLostRequests();
     lostWorkers.failWaits();
-    for (const run of deadRuns.splice(0)) track(run);
+    for (const run of deadRuns.splice(0)) track(run, "dead worker run");
     workQueue.close();
     await settle();
     // Closing waits for running pushes, and their work may still post.
@@ -376,6 +386,27 @@ export async function createEngineFixture({
     ...(args.threadTs ? { thread_ts: slackTs(args.threadTs) } : undefined),
   });
 
+  // What a drain still waits for, so its timeout names the stuck work.
+  const describePending = () => {
+    const started = new Set(workQueue.started());
+    const deliveries = workQueue.running();
+    const runningCount = deliveries.filter((each) => started.has(each)).length;
+    const labels = [...background].map(
+      (each) => backgroundLabels.get(each) ?? "unlabeled",
+    );
+    const coreDueAtMs = coreDelays?.dueAtMs() ?? 0;
+    return [
+      `deliveries: ${runningCount} running, ${deliveries.length - runningCount} waiting for their delay`,
+      `background: ${labels.join(", ") || "none"}`,
+      ...(coreDueAtMs > 0
+        ? [
+            `core queue: last delayed send due ${coreDueAtMs - Date.now()}ms from now`,
+          ]
+        : []),
+      ...(coreDelays?.hasRetries() ? ["core queue: retries waiting"] : []),
+    ].join("; ");
+  };
+
   const drain = async (): Promise<void> => {
     const startedAtMs = Date.now();
     for (;;) {
@@ -414,7 +445,14 @@ export async function createEngineFixture({
         ) + IDLE_TIMEOUT_MS;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
-        throw new Error(`Not idle within ${IDLE_TIMEOUT_MS / 1000} seconds`);
+        throw new Error(
+          `Not idle within ${IDLE_TIMEOUT_MS / 1000} seconds. Pending: ${describePending()}`,
+        );
+      }
+      if ((expect.getState().currentTestName?.includes("step facts")) && Date.now() - startedAtMs > 2000) {
+        console.error(
+          `${Date.now() % 100000} DRAIN_DEBUG ${Date.now() - startedAtMs}ms ${describePending()}`,
+        );
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
       // Check again when any work ends, since a delayed wake can start early
@@ -427,10 +465,11 @@ export async function createEngineFixture({
           ),
         ),
         new Promise((resolve) => {
-          timer = setTimeout(resolve, remainingMs);
+          timer = setTimeout(resolve, expect.getState().currentTestName?.includes("step facts") ? Math.min(remainingMs, 1000) : remainingMs);
         }),
       ]).finally(() => clearTimeout(timer));
     }
+    if ((expect.getState().currentTestName?.includes("step facts"))) console.error(`${Date.now() % 100000} DRAIN_DONE ${engine} ${Date.now() - startedAtMs}ms`);
     const unexpected = model.takeUnexpected();
     if (unexpected.length > 0) {
       throw new Error(`The model got no reply for: ${unexpected.join(", ")}`);
@@ -468,7 +507,8 @@ export async function createEngineFixture({
   const dashboardRequest = createDashboardRequest({
     app: deployed.context,
     conversationWorkQueue: appWorkQueue,
-    waitUntil: (task) => track(typeof task === "function" ? task() : task),
+    waitUntil: (task) =>
+      track(typeof task === "function" ? task() : task, "waitUntil"),
   });
   const webRequest = async (
     path: string,
