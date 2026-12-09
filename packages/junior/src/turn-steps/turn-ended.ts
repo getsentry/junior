@@ -18,10 +18,9 @@ import {
   retryWhileRepliesPending,
 } from "@/delivery/turn-replies";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
-import { recordFailureNotice } from "@/turn-steps/failure-notice";
 import { noticeAutomatedTurnLimit } from "@/turn-steps/automated-turn-limit-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
-import { recordRunAnswer } from "@/turn-steps/run-answer";
+import { recordRunBlock } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
 import type { HostEngineContext } from "./engine-context";
 import { turnInputPayloadSchema } from "./input-payload";
@@ -88,10 +87,10 @@ const TURN_ENDED_MAX_ATTEMPTS =
 
 /**
  * The queue consumer of the messages that a Turn ended. It sends the Turn's
- * replies, an Automation run's answer, its notices, and a child's update to
- * its parent, then sends the Turn-settled message. Each step is safe to
- * rerun, so it retries until the replies are sent, and the Conversation's
- * next Turn waits for it. The app's bot authors the replies.
+ * replies and notices, blocks the Automation of a blocked run, then sends
+ * the Turn-settled message. Each step is safe to rerun, so it retries until
+ * the replies are sent, and the Conversation's next Turn waits for it. The
+ * app's bot authors the replies.
  */
 export function turnEndedConsumer(
   engineCtx: HostEngineContext,
@@ -118,8 +117,6 @@ export function turnEndedConsumer(
         let noticed = false;
         try {
           await recordTurnMetrics(engineCtx, message);
-          await recordFailureNotice(app, engineCtx, message);
-          await recordRunAnswer(app, engineCtx, message);
           await deliverConversation(
             app,
             engineCtx,
@@ -159,6 +156,7 @@ export function turnEndedConsumer(
           bot.name,
           finalAttempt ? "fail" : "retry",
         );
+        await recordRunBlock(app, engineCtx, message);
         await endOpenSignIns(engineCtx, message);
         // Compat: main work that waited for this Turn runs after its replies.
         await compat__afterCoreTurnEnds(app, conversationWorkQueue, message);

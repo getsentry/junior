@@ -18,10 +18,7 @@ import { publishTurnSettled } from "@/turn-steps/turn-settled";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
-import {
-  compat__hasWrittenTurnEnd,
-  compat__writeTurnEnded,
-} from "@/delivery/compat__turn-ended";
+import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import {
   agentDispatchTestDestination,
@@ -347,27 +344,34 @@ describe("an Automation run's dispatch Turn on core", () => {
     ]);
   });
 
-  it("fails the dispatch when the Turn-ended work never recorded its reply", async () => {
+  it("adds the run's answer rows in the commit that ends its Turn", async () => {
     const run = await harness();
-    const id = await startDispatch(run, [sendMessage(DIGEST_THREAD)]);
+    const id = await startDispatch(run, [
+      sendMessage(DIGEST_THREAD),
+      sendMessage(DIGEST_CHANNEL),
+    ]);
+
     await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+
     const [turn] = await testApp()
       .sql.db()
-      .select({ turnId: juniorTurns.id })
+      .select({ endedAt: juniorTurns.endedAt })
       .from(juniorTurns)
       .where(eq(juniorTurns.conversationId, id));
-    const message = { conversationId: id, turnId: turn!.turnId };
-
-    // Stands in for a last try that failed before it added the reply's rows.
-    await compat__writeTurnEnded(run.engineCtx, message, "junior", "fail");
-    await publishTurnSettled(run.engineCtx, message);
-    await run.queue.deliverNext(TURN_SETTLED_TOPIC, "automations");
-
+    const rows = await testApp()
+      .sql.db()
+      .select({
+        state: juniorTurnOutbox.state,
+        createdAt: juniorTurnOutbox.createdAt,
+      })
+      .from(juniorTurnOutbox)
+      .where(eq(juniorTurnOutbox.conversationId, id));
+    // Both take the commit's `now()`.
+    expect(rows).toEqual([
+      { state: "pending", createdAt: turn!.endedAt },
+      { state: "pending", createdAt: turn!.endedAt },
+    ]);
     expect(run.sends()).toEqual([]);
-    await expect(dispatchOf(id)).resolves.toMatchObject({
-      status: "failed",
-      errorMessage: "Automation run's reply was not posted.",
-    });
   });
 
   it("posts no later outcome while another delivery holds the first outcome's stream", async () => {
