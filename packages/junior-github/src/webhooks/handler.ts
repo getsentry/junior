@@ -40,6 +40,7 @@ import {
   parseCheckSuitePublishTargets,
   wantsCommitCheckSuites,
 } from "./check-suite.js";
+import { startGitHubCommitChecks } from "./commit-checks-task.js";
 import { normalizeGitHubEvents } from "./events.js";
 import {
   loadGitHubMergeConflictEvents,
@@ -388,12 +389,6 @@ export function createGitHubWebhookRoute(args: {
               appIdEnv: args.appIdEnv,
               body,
               installationIdEnv: args.installationIdEnv,
-              loadCheckSuites: await wantsCommitCheckSuites({
-                body,
-                deliveryId,
-                hasMatch: args.events.hasMatch,
-                matchKeys: checkSuiteMatchKeys,
-              }),
               ...(args.loadGitHubIncidents
                 ? { loadGitHubIncidents: args.loadGitHubIncidents }
                 : undefined),
@@ -521,6 +516,23 @@ export function createGitHubWebhookRoute(args: {
         state: args.state,
       });
       if (eventName === "check_suite") {
+        if (
+          await wantsCommitCheckSuites({
+            body,
+            deliveryId,
+            hasMatch,
+            matchKeys: checkSuiteMatchKeys,
+          })
+        ) {
+          await startGitHubCommitChecks({
+            body,
+            deliveryId,
+            matchKeys: checkSuiteMatchKeys,
+            nowMs: Date.now(),
+            pullRequestFactsByNumber: checkSuiteFacts?.pullRequestFactsByNumber,
+            tasks: args.tasks,
+          });
+        }
         await startCheckSuitePullRequestActionSyncs({
           body,
           db: args.db,

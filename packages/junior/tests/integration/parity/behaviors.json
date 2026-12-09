@@ -5738,28 +5738,28 @@
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 1957,
+        "line": 1951,
         "name": "does not mark pull request comments without an event consumer",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2064,
+        "line": 2058,
         "name": "does not mark a review without a body",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2103,
+        "line": 2097,
         "name": "ignores comments and reviews written by the Junior bot",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2163,
+        "line": 2157,
         "name": "publishes comment events when the reviewing reaction fails",
         "path": "engine-neutral"
       }
@@ -5780,14 +5780,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2202,
+        "line": 2196,
         "name": "rejects unsigned deliveries before touching storage",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2223,
+        "line": 2217,
         "name": "ignores signed deliveries from another installation",
         "path": "engine-neutral"
       }

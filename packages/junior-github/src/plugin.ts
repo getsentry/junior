@@ -25,6 +25,10 @@ import {
 } from "./permissions.js";
 import { createGitHubTools, type GitHubPluginExperiments } from "./tools.js";
 import { loadGitHubStatusIncidents } from "./github-status.js";
+import {
+  GITHUB_COMMIT_CHECKS_TASK,
+  githubCommitChecksTask,
+} from "./webhooks/commit-checks-task.js";
 import { createGitHubWebhookRoute } from "./webhooks/handler.js";
 import { botLoginFromEmail } from "./webhooks/ownership.js";
 import { runGitHubConflictChecks } from "./merge-conflict-checks/heartbeat.js";
@@ -252,6 +256,10 @@ export function githubPlugin(
           botEmail: () => readEnv(botEmailEnv),
           env: { appIdEnv, installationIdEnv, privateKeyEnv },
         }),
+      [GITHUB_COMMIT_CHECKS_TASK]: githubCommitChecksTask({
+        botEmail: () => readEnv(botEmailEnv),
+        env: { appIdEnv, installationIdEnv, privateKeyEnv },
+      }),
       [GITHUB_PULL_REQUEST_ACTION_SYNC_TASK]: githubPullRequestActionSyncTask({
         botEmail: () => readEnv(botEmailEnv),
         env: { appIdEnv, installationIdEnv, privateKeyEnv },

@@ -28,7 +28,6 @@ import {
 } from "./event-targets.js";
 import {
   type FinishedCheckSuites,
-  loadFinishedCheckSuites,
   PASSING_SUITE_CONCLUSIONS,
 } from "./commit-check-suites.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
@@ -94,7 +93,8 @@ const repositorySchema = z
   })
   .passthrough();
 
-const checkSuiteWebhookSchema = z.object({
+/** The parts of a `check_suite` webhook that its events read. */
+export const checkSuiteWebhookSchema = z.object({
   action: z.string(),
   check_suite: z.object({
     app: z
@@ -685,10 +685,10 @@ export function parseCheckSuitePublishTargets(body: unknown):
 
 /**
  * True when a Watch or event automation may want a commit check event for
- * this check suite, so the webhook reads the other suites on the commit only
- * then. A filter on a value that loads later counts as a match, so the check
- * never drops an Event that someone wants. `matchKeys` are the keys for
- * every event type that the suite may publish.
+ * this check suite, so only then the commit's other suites get a read
+ * (`commit-checks-task.ts`). A filter on a value that loads later counts as
+ * a match, so the check never drops an Event that someone wants.
+ * `matchKeys` are the keys for every event type that the suite may publish.
  */
 export async function wantsCommitCheckSuites(args: {
   body: unknown;
@@ -702,25 +702,30 @@ export async function wantsCommitCheckSuites(args: {
   }
   if (args.matchKeys.some((key) => LATE_MATCH_KEYS.has(key))) return true;
   return await args.hasMatch(
-    normalizeCheckSuiteEvents(args.deliveryId, args.body, {
+    normalizeCommitCheckEvents(args.deliveryId, args.body, {
       finishedCheckSuites: { count: 1, passing: 1 },
-    }).filter((event) => COMMIT_CHECK_EVENTS.has(event.eventType)),
+    }),
+  );
+}
+
+/** The commit check events of a check suite whose commit's suites finished. */
+export function normalizeCommitCheckEvents(
+  deliveryId: string,
+  body: unknown,
+  facts: GitHubCheckSuiteFacts & { finishedCheckSuites: FinishedCheckSuites },
+): EventInput[] {
+  return normalizeCheckSuiteEvents(deliveryId, body, facts).filter((event) =>
+    COMMIT_CHECK_EVENTS.has(event.eventType),
   );
 }
 
 /** Read which check suite values still need a GitHub API load. */
 export function parseCheckSuiteFactsTarget(
   body: unknown,
-  options?: {
-    loadCheckSuites?: boolean | undefined;
-    loadPullRequestFacts?: boolean | undefined;
-  },
+  options?: { loadPullRequestFacts?: boolean | undefined },
 ):
   | {
-      checkSuiteConclusion: string;
       checkSuiteId: number;
-      headSha: string;
-      loadCheckSuites: boolean;
       loadFailingChecks: boolean;
       loadPullRequestFacts: boolean;
       owner: string;
@@ -754,15 +759,9 @@ export function parseCheckSuiteFactsTarget(
   const loadPullRequestFacts = Boolean(
     options?.loadPullRequestFacts && pullRequestNumbers.length > 0,
   );
-  const loadCheckSuites = Boolean(options?.loadCheckSuites);
-  if (!loadFailingChecks && !loadPullRequestFacts && !loadCheckSuites) {
-    return undefined;
-  }
+  if (!loadFailingChecks && !loadPullRequestFacts) return undefined;
   return {
-    checkSuiteConclusion: conclusion ?? "",
     checkSuiteId,
-    headSha,
-    loadCheckSuites,
     loadFailingChecks,
     loadPullRequestFacts,
     owner: repository.owner.login,
@@ -814,16 +813,11 @@ export function needsCheckSuitePullRequestFacts(
   return false;
 }
 
-/**
- * Load failed check runs, whether every check suite on the commit finished,
- * and optional pull request match fields.
- */
+/** Load failed check runs and optional pull request match fields. */
 export async function loadCheckSuiteFacts(args: {
   appIdEnv: string;
   body: unknown;
   installationIdEnv: string;
-  /** Read the other suites on the commit for the commit check events. */
-  loadCheckSuites?: boolean;
   /** Open or recent githubstatus.com incidents, shared through a cache. */
   loadGitHubIncidents?(): Promise<GitHubStatusIncident[]>;
   loadPullRequestFacts?: boolean;
@@ -835,7 +829,6 @@ export async function loadCheckSuiteFacts(args: {
   tokens?: InstallationTokens | undefined;
 }): Promise<GitHubCheckSuiteFacts | undefined> {
   const target = parseCheckSuiteFactsTarget(args.body, {
-    loadCheckSuites: args.loadCheckSuites,
     loadPullRequestFacts: args.loadPullRequestFacts,
   });
   if (!target) return undefined;
@@ -867,40 +860,6 @@ export async function loadCheckSuiteFacts(args: {
         checkSuiteId: target.checkSuiteId,
         repository: `${target.owner}/${target.repoName}`,
       });
-    }
-  }
-
-  if (target.loadCheckSuites) {
-    try {
-      const token = await issueInstallationToken({
-        appIdEnv: args.appIdEnv,
-        installationIdEnv: args.installationIdEnv,
-        permissions: { checks: "read" },
-        privateKeyEnv: args.privateKeyEnv,
-        repositories: [target.repoName],
-        tokens: args.tokens,
-      });
-      const finishedCheckSuites = await loadFinishedCheckSuites({
-        checkSuiteConclusion: target.checkSuiteConclusion,
-        checkSuiteId: target.checkSuiteId,
-        headSha: target.headSha,
-        owner: target.owner,
-        repoName: target.repoName,
-        token: token.token,
-      });
-      if (finishedCheckSuites) facts.finishedCheckSuites = finishedCheckSuites;
-    } catch (error) {
-      // The other events still publish. Without the suites, the commit check
-      // events do not.
-      logFailOpenFailure(
-        args.log,
-        "GitHub commit check suites load failed",
-        error,
-        {
-          checkSuiteId: target.checkSuiteId,
-          repository: `${target.owner}/${target.repoName}`,
-        },
-      );
     }
   }
 
@@ -976,9 +935,7 @@ export async function loadCheckSuiteFacts(args: {
     }
   }
 
-  return facts.failingChecks ||
-    facts.finishedCheckSuites ||
-    facts.pullRequestFactsByNumber
+  return facts.failingChecks || facts.pullRequestFactsByNumber
     ? facts
     : undefined;
 }
