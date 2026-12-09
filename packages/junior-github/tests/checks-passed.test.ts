@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "../src/index";
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
 import { mswServer } from "./msw";
-import { passThroughHttpCache } from "./plugin-harness";
+import { memoryCache, passThroughHttpCache } from "./plugin-harness";
 
 const HEAD_SHA = "abcdef1234567890abcdef1234567890abcdef12";
 
@@ -72,8 +72,57 @@ function suiteCompleted(
   });
 }
 
+/** A signed `pull_request` delivery for pull request 946. */
+function pullRequestChanged(
+  deliveryId: string,
+  action: string,
+  draft: boolean,
+  updatedAt: string,
+): Request {
+  const body = JSON.stringify({
+    action,
+    installation: { id: 456 },
+    number: 946,
+    pull_request: {
+      base: { ref: "main" },
+      body: "",
+      created_at: "2026-01-01T00:00:00Z",
+      draft,
+      head: { ref: "feat/green", sha: HEAD_SHA },
+      html_url: "https://github.com/getsentry/junior/pull/946",
+      id: 946_000,
+      merged: false,
+      number: 946,
+      state: "open",
+      title: "Green",
+      updated_at: updatedAt,
+      user: { login: "octocat" },
+    },
+    repository: {
+      full_name: "getsentry/junior",
+      id: 2001,
+      name: "junior",
+      owner: { login: "getsentry" },
+    },
+    sender: { login: "octocat" },
+  });
+  return new Request("https://example.test/api/webhooks/github", {
+    method: "POST",
+    headers: {
+      "x-github-delivery": deliveryId,
+      "x-github-event": "pull_request",
+      "x-hub-signature-256": `sha256=${createHmac("sha256", "test-secret")
+        .update(body)
+        .digest("hex")}`,
+    },
+    body,
+  });
+}
+
 describe("commit check events on check suite webhooks", () => {
   let fixture: GitHubFixture;
+  /** Cached pull request entries, which pull request webhooks write. */
+  let cache: ReturnType<typeof memoryCache>;
   let suites: Suite[];
   let suiteReads: number;
   let pullRequestReads: number;
@@ -109,12 +158,7 @@ describe("commit check events on check suite webhooks", () => {
     },
   };
 
-  async function deliver(
-    deliveryId: string,
-    suiteId: number,
-    conclusion?: string,
-    pullRequestHeadSha?: string,
-  ): Promise<void> {
+  async function handle(request: Request): Promise<void> {
     const [route] = githubPlugin().hooks!.routes!({
       httpCache: passThroughHttpCache,
       annotations: {
@@ -127,31 +171,35 @@ describe("commit check events on check suite webhooks", () => {
             },
           };
         },
+        async objectChanged() {},
       },
-      cache: {
-        async get() {
-          return undefined;
-        },
-        async getOrLoad(_key, load) {
-          return (await load()).value;
-        },
-        async update() {},
-      },
+      cache,
       codeChanges: fixture.codeIndex.codeChanges,
       db: fixture.db(),
       events,
       log: { error() {}, info() {}, warn() {} },
       plugin: { name: "github" },
+      // Patches read GitHub later, outside the webhook.
+      tasks: { async start() {} },
       users: {
         async readIdentity() {
           return undefined;
         },
       },
     });
-    const response = await route.handler(
+    const response = await route.handler(request);
+    expect(response.status).toBe(202);
+  }
+
+  async function deliver(
+    deliveryId: string,
+    suiteId: number,
+    conclusion?: string,
+    pullRequestHeadSha?: string,
+  ): Promise<void> {
+    await handle(
       suiteCompleted(deliveryId, suiteId, conclusion, pullRequestHeadSha),
     );
-    expect(response.status).toBe(202);
   }
 
   const publishedTypes = () => published.map((event) => event.eventType);
@@ -162,6 +210,7 @@ describe("commit check events on check suite webhooks", () => {
 
   beforeEach(async () => {
     fixture = await createGitHubFixture();
+    cache = memoryCache();
     suiteReads = 0;
     pullRequestReads = 0;
     matchKeyReads = 0;
@@ -209,6 +258,10 @@ describe("commit check events on check suite webhooks", () => {
     vi.stubEnv("GITHUB_INSTALLATION_ID", "456");
     vi.stubEnv("GITHUB_APP_PRIVATE_KEY", privateKey);
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
+    vi.stubEnv(
+      "GITHUB_APP_BOT_EMAIL",
+      "123+sentry-junior[bot]@users.noreply.github.com",
+    );
     mswServer.use(
       http.post(
         "https://api.github.com/app/installations/456/access_tokens",
@@ -383,6 +436,55 @@ describe("commit check events on check suite webhooks", () => {
         eventType: "pull_request.checks.passed",
       }),
     ]);
+  });
+
+  it("takes the draft state of check suite events from pull request webhooks", async () => {
+    // The Watch that Junior adds to its own draft.
+    watch = {
+      events: ["pull_request.checks.completed"],
+      match: { isDraft: true },
+    };
+    const completedDrafts = () =>
+      published
+        .filter(
+          (event) =>
+            event.eventType === "pull_request.checks.completed" &&
+            event.identifier === "getsentry/junior#946",
+        )
+        .map((event) => event.data?.["isDraft"]);
+
+    await handle(
+      pullRequestChanged("pr-opened", "opened", true, "2026-01-01T00:00:00Z"),
+    );
+    await deliver("suite-draft", 1);
+    expect(completedDrafts()).toEqual([true]);
+    expect(delivered.size).toBe(1);
+
+    await handle(
+      pullRequestChanged(
+        "pr-ready",
+        "ready_for_review",
+        false,
+        "2026-01-01T00:01:00Z",
+      ),
+    );
+    await deliver("suite-ready", 2);
+    expect(completedDrafts()).toEqual([true, false]);
+    expect(delivered.size).toBe(1);
+
+    await handle(
+      pullRequestChanged(
+        "pr-draft-again",
+        "converted_to_draft",
+        true,
+        "2026-01-01T00:02:00Z",
+      ),
+    );
+    await deliver("suite-draft-again", 3);
+    expect(completedDrafts()).toEqual([true, false, true]);
+
+    // Each check suite took the draft state from the webhook's entry.
+    expect(pullRequestReads).toBe(0);
   });
 
   it("delivers checks.passed once per head commit when two suites finish green", async () => {

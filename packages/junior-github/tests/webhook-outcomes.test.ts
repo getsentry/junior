@@ -25,7 +25,7 @@ import { conversationChangesThrough } from "./conversation-changes";
 import { memoryState, passThroughHttpCache } from "./plugin-harness";
 import {
   buildCheckSuiteUrl,
-  needsCheckSuitePullRequestFacts,
+  checkSuitePullRequestFactsNeed,
   normalizeGitHubEvents,
   parseCheckSuiteFactsTarget,
   parseCheckSuitePublishTargets,
@@ -984,7 +984,7 @@ describe("GitHub webhook events", () => {
   });
 
   it("attaches headBranch from the check suite webhook without a pull request API load", () => {
-    expect(needsCheckSuitePullRequestFacts(["headBranch"])).toBe(false);
+    expect(checkSuitePullRequestFactsNeed(["headBranch"])).toBeUndefined();
     expect(
       normalizeGitHubEvents({
         body: {
@@ -1460,12 +1460,17 @@ describe("GitHub webhook events", () => {
       owner: "getsentry",
       pullRequestNumbers: [999001],
       repoName: "sentry",
+      repositoryFullName: "getsentry/sentry",
     });
   });
 
   it("loads pull request match fields only when a filter needs them", () => {
-    expect(needsCheckSuitePullRequestFacts(["repo"])).toBe(false);
-    expect(needsCheckSuitePullRequestFacts(["isDraft"])).toBe(true);
+    expect(checkSuitePullRequestFactsNeed(["repo"])).toBeUndefined();
+    // The cached pull request entry can answer a draft filter alone.
+    expect(checkSuitePullRequestFactsNeed(["isDraft"])).toBe("draft");
+    expect(checkSuitePullRequestFactsNeed(["isDraft", "openerUsername"])).toBe(
+      "all",
+    );
     expect(
       parseCheckSuiteFactsTarget(
         {
@@ -1493,6 +1498,7 @@ describe("GitHub webhook events", () => {
       owner: "getsentry",
       pullRequestNumbers: [10, 11],
       repoName: "junior",
+      repositoryFullName: "getsentry/junior",
     });
     expect(
       parseCheckSuitePublishTargets({
