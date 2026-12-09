@@ -29,6 +29,7 @@ import {
   FOCUS_REPLY_STATE,
   COMPOSER_PATH,
 } from "../../conversations/conversationRoutes";
+import { NEW_CONVERSATION_SHORTCUT } from "../../conversations/newConversationShortcut";
 import { paneRowLinkState } from "../../inbox/conversationOrigin";
 import { useInboxConversationOrigin } from "../../inbox/inboxListState";
 import { cn } from "../../styles";
@@ -394,10 +395,11 @@ export function PaneCollapsedControls() {
 }
 
 /** What "New" does on the page that shows now. */
-export type PaneNewAction = { label: string } & (
-  | { onClick(): void; to?: undefined }
-  | { onClick?: undefined; to: string }
-);
+export type PaneNewAction = {
+  label: string;
+  /** Key that does the same, shown in the tooltip. */
+  shortcut?: string;
+} & ({ onClick(): void; to?: undefined } | { onClick?: undefined; to: string });
 
 function runNewAction(
   action: PaneNewAction,
@@ -411,6 +413,7 @@ function runNewAction(
 /** New where a page names nothing else, such as the Inbox and areas. */
 const NEW_CONVERSATION_ACTION: PaneNewAction = {
   label: "New conversation",
+  shortcut: NEW_CONVERSATION_SHORTCUT,
   to: COMPOSER_PATH,
 };
 
@@ -419,8 +422,10 @@ function NewButton(props: { action: PaneNewAction }) {
   const navigate = useNavigate();
   return (
     <HeaderIconButton
+      keyShortcuts={props.action.shortcut}
       label={props.action.label}
       onClick={() => runNewAction(props.action, navigate)}
+      shortcut={props.action.shortcut}
     >
       <Plus aria-hidden="true" size={16} strokeWidth={2.2} />
     </HeaderIconButton>

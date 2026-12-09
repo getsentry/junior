@@ -282,6 +282,38 @@ test.describe("new UI", () => {
     );
   });
 
+  test("C opens New conversation unless the reader types or a menu is open", async ({
+    page,
+    dashboard,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${dashboard.baseURL}/automations`);
+    const composer = page.getByLabel("Start a conversation");
+
+    // An open menu owns the key.
+    await page.keyboard.press("ControlOrMeta+k");
+    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const search = palette.getByRole("combobox");
+    await expect(search).toBeFocused();
+    await page.keyboard.press("c");
+    await expect(search).toHaveValue("c");
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+
+    await page.keyboard.press("c");
+    await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
+    await expect(composer).toBeFocused();
+    // In the composer, C is text.
+    await page.keyboard.press("c");
+    await expect(composer).toHaveText("c", { useInnerText: true });
+
+    // The New button names the key.
+    const newButton = page.getByRole("button", { name: "New conversation" });
+    await expect(newButton).toHaveAttribute("aria-keyshortcuts", "C");
+    await newButton.hover();
+    await expect(page.getByRole("tooltip")).toHaveText(/New conversation\s*C/);
+  });
+
   test("hides the pane and keeps the choice", async ({ page, dashboard }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${dashboard.baseURL}/automations`);

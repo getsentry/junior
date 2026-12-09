@@ -63,6 +63,7 @@ import {
   returnPathLabel,
 } from "../../components/layout/paneRows";
 import { HomeSummary } from "./HomeSummary";
+import { NEW_CONVERSATION_SHORTCUT } from "../../conversations/newConversationShortcut";
 
 /**
  * The Inbox: its entries in the pane, and in the main area the list of the
@@ -298,7 +299,11 @@ export function ConversationWorkspace(props: {
           list mounted so its scroll position stays. */}
       {sidebarFits ? (
         <ListPane
-          newAction={{ label: "New conversation", onClick: openCreate }}
+          newAction={{
+            label: "New conversation",
+            onClick: openCreate,
+            shortcut: NEW_CONVERSATION_SHORTCUT,
+          }}
           scrollList="destinations"
         >
           <InboxNav
