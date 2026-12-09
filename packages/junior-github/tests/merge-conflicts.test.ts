@@ -113,6 +113,7 @@ describe("merge conflict check on webhook events", () => {
   afterEach(async () => {
     await fixture.close();
     vi.unstubAllEnvs();
+    vi.useRealTimers();
   });
 
   it("publishes a conflict found when another event arrives for a watched pull request", async () => {
@@ -170,6 +171,11 @@ describe("merge conflict check on webhook events", () => {
   });
 
   it("checks a burst of events on one pull request with one patch, not in the webhooks", async () => {
+    // Both events fall in one 5 s window.
+    vi.useFakeTimers({
+      now: Date.parse("2026-07-02T12:00:01Z"),
+      toFake: ["Date"],
+    });
     await h.deliver(commentRequest("delivery-1"));
     await h.deliver(commentRequest("delivery-2"));
     expect(restReads).toBe(0);
