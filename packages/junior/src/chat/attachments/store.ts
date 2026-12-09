@@ -27,6 +27,11 @@ import {
   type AttachmentSource,
   type AttachmentSourceFile,
 } from "./source";
+import {
+  AttachmentBomStrippedError,
+  isBomStrippedText,
+  UTF8_BOM_LENGTH,
+} from "./byte-order-mark";
 import { bufferBody, type AttachmentStorage } from "./storage";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -107,7 +112,10 @@ export type AttachmentFile = {
 } & (
   | { data: Buffer; source?: AttachmentSource }
   | {
-      /** Size that the source declares. The stored body must match it. */
+      /**
+       * Size that the source declares. The stored body must match it, or be a
+       * text body without the byte-order mark that the size counts.
+       */
       bytes: number;
       open: () => Promise<ReadableStream<Uint8Array>>;
       source: AttachmentSource;
@@ -212,21 +220,32 @@ async function bestEffortDelete(
  * Stream one file to a fresh key, and return its size and digest.
  *
  * The digest is taken while the bytes stream, so the body is never held
- * whole. A body that does not match its declared size is not kept.
+ * whole. A body that does not match its declared size is not kept, except
+ * a text body without its byte-order mark (`isBomStrippedText`).
  */
 async function writeAttachmentObject(args: {
   file: WritableAttachmentFile;
   key: string;
   storage: AttachmentStorage;
 }): Promise<{ bytes: number; sha256: string }> {
+  const declared =
+    "data" in args.file ? args.file.data.byteLength : args.file.bytes;
+  let expected = declared;
   // A stream is read once, so the storage client cannot replay it. Retry
   // here with a fresh body instead. Write failures are mostly transient
   // (5xx, throttling, a dropped connection); a lasting one fails every try.
   for (let attempt = 1; ; attempt += 1) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- Retry with a fresh body only after the try before fails.
-      return await writeAttachmentObjectOnce(args);
+      return await writeAttachmentObjectOnce({ ...args, expected });
     } catch (error) {
+      if (
+        error instanceof AttachmentBomStrippedError &&
+        expected === declared
+      ) {
+        expected = error.bytes;
+        continue;
+      }
       if (
         error instanceof AttachmentSizeError ||
         error instanceof AttachmentSourceUnavailableError ||
@@ -243,15 +262,17 @@ async function writeAttachmentObject(args: {
 }
 
 async function writeAttachmentObjectOnce(args: {
+  expected: number;
   file: WritableAttachmentFile;
   key: string;
   storage: AttachmentStorage;
 }): Promise<{ bytes: number; sha256: string }> {
-  const { file } = args;
-  const expected = "data" in file ? file.data.byteLength : file.bytes;
+  const { expected, file } = args;
   const source = "data" in file ? bufferBody(file.data) : await file.open();
   const hash = createHash("sha256");
   let bytes = 0;
+  let ended = false;
+  const head: number[] = [];
   const body = source.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
@@ -259,11 +280,19 @@ async function writeAttachmentObjectOnce(args: {
         if (bytes > expected) {
           throw new AttachmentSizeError(bytes, expected);
         }
+        if (head.length < UTF8_BOM_LENGTH) {
+          head.push(...chunk.subarray(0, UTF8_BOM_LENGTH - head.length));
+        }
         hash.update(chunk);
         controller.enqueue(chunk);
       },
+      flush() {
+        ended = true;
+      },
     }),
   );
+  const bomStripped = () =>
+    isBomStrippedText({ bytes, expected, head, mimeType: file.mimeType });
   try {
     await args.storage.put({
       body,
@@ -275,9 +304,14 @@ async function writeAttachmentObjectOnce(args: {
     if (bytes > expected) {
       throw new AttachmentSizeError(bytes, expected, { cause: error });
     }
+    if (ended && bomStripped()) {
+      throw new AttachmentBomStrippedError(bytes, { cause: error });
+    }
     throw error;
   }
-  if (bytes !== expected) {
+  // A store that takes a body of any length, such as Vercel Blob, keeps a
+  // body without its byte-order mark as Slack served it.
+  if (bytes !== expected && !bomStripped()) {
     throw new AttachmentSizeError(bytes, expected);
   }
   return { bytes, sha256: hash.digest("hex") };

@@ -6725,14 +6725,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts",
-        "line": 360,
+        "line": 396,
         "name": "refuses a Slack file over the file limit before it downloads",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts",
-        "line": 311,
+        "line": 347,
         "name": "records a Slack file over the eager limit without downloading it",
         "path": "main-only"
       },

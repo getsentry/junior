@@ -308,6 +308,42 @@ describe("Slack behavior: mixed attachment media", () => {
     expect(again?.attachmentId).toBe(first?.attachmentId);
   });
 
+  it("stores a Slack text file that arrives without its byte-order mark", async () => {
+    const storage = createMemoryAttachmentStorage();
+    const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
+      visionContext: { attachmentStorage: storage },
+    }).visionContext;
+    const conversationId = await recordSlackConversation("1700004014.000");
+    const csv = "name,city\nZoë,Montréal\n";
+    // Slack lists the uploaded size, which counts the UTF-8 byte-order
+    // mark, but serves the file without the mark.
+    const upload = {
+      type: "file",
+      mimeType: "text/csv",
+      name: "people.csv",
+      size: Buffer.byteLength(csv) + 3,
+      url: "https://files.slack.com/files-pri/T0TEST-F0BOMCSV/people.csv",
+      fetchData: vi.fn(async () => Buffer.alloc(0)),
+    } as Message["attachments"][number];
+    queueSlackPrivateFileDownload({
+      body: csv,
+      headers: { "content-type": "text/csv" },
+    });
+
+    const [result] = await resolveUserAttachments([upload], { conversationId });
+
+    expect(result?.promptText).toContain(
+      `attachment_id: ${result?.attachmentId}`,
+    );
+    expect([...storage.objects.values()].map(String)).toEqual([csv]);
+    const rows = await testApp()
+      .sql.db()
+      .select({ bytes: juniorAttachments.bytes })
+      .from(juniorAttachments)
+      .where(eq(juniorAttachments.conversationId, conversationId));
+    expect(rows).toEqual([{ bytes: Buffer.byteLength(csv) }]);
+  });
+
   it("records a Slack file over the eager limit without downloading it", async () => {
     const storage = createMemoryAttachmentStorage();
     const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
