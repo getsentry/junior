@@ -28,7 +28,7 @@ import {
 import { googleCalendarLinks } from "./links/calendar";
 import { googleFileLinks } from "./links/files";
 import { googleImages } from "./links/thumbnails";
-import { createGooglePickRoutes } from "./pick-routes";
+import { createGooglePickRoutes, isGooglePickCallback } from "./pick-routes";
 import { createGoogleSetupPage, createGoogleSetupRoutes } from "./setup-routes";
 import type { GoogleDb } from "./store";
 import type { GoogleToolContext } from "./google-api";
@@ -92,7 +92,8 @@ export function googlePlugin(): PluginRegistration {
         });
         return {
           fetch: (request, context) =>
-            new URL(request.url).pathname.startsWith("/pick/")
+            new URL(request.url).pathname.startsWith("/pick/") ||
+            isGooglePickCallback(request)
               ? pick.fetch(request, context)
               : setup.fetch(request, context),
         };

@@ -9,15 +9,14 @@ not use the Google credentials of the people it helps.
 ## Setup
 
 1. In the Google Cloud project of the dashboard OAuth client, enable the
-   Calendar, Docs, Drive, Google Picker, Sheets, and Slides APIs.
+   Calendar, Docs, Drive, Sheets, and Slides APIs.
 2. Use an **Internal** consent screen. Add the scopes
    `calendar.events.freebusy`, `calendar.events.readonly`,
    `calendar.events.owned`, `documents`, `drive.file`, `drive.readonly`, and
    `presentations`.
    After you add a scope, reconnect the account in step 7.
 3. Add the redirect URIs
-   `https://<junior host>/api/plugins/google/oauth/callback`,
-   `https://<junior host>/api/plugins/google/pick/callback` (Drive pick), and
+   `https://<junior host>/api/plugins/google/oauth/callback` and
    `http://127.0.0.1:8765/oauth/callback` (CLI).
 4. Give the Junior account a Workspace license.
 5. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
@@ -102,6 +101,9 @@ opens it while signed in to the dashboard. Google asks them for `drive.file`
 only and shows the Google Picker. The Picker lists only files that they can
 open, so Google does the access check, and access through a group counts.
 Nobody shares the file with Junior's account.
+
+The pick uses the OAuth client, scope, and redirect URI from the setup
+above, so it needs no new Google Cloud setting.
 
 The Picker grants the file to the person's token, not to Junior's account.
 So the callback downloads the file once with that token and sends it to the

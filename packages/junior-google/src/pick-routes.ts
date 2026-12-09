@@ -26,9 +26,11 @@ import {
 } from "./route-html";
 
 const PICK_COOKIE = "junior_google_pick";
-const PICK_COOKIE_PATH = `${GOOGLE_PLUGIN_ROUTE_PREFIX}/pick`;
 const PICK_MAX_AGE_SECONDS = 600;
-const CALLBACK_PATH = "/pick/callback";
+// The admin sign-in callback, so the OAuth client needs no new redirect URI.
+// `isGooglePickCallback` tells the two apart by the pick cookie's state.
+const CALLBACK_PATH = "/oauth/callback";
+const PICK_COOKIE_PATH = `${GOOGLE_PLUGIN_ROUTE_PREFIX}${CALLBACK_PATH}`;
 
 const pickCookieSchema = z.object({
   codeVerifier: z.string().min(1),
@@ -66,6 +68,17 @@ function readPickCookie(request: Request): PickCookie | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** True for a callback that a pick in this browser started. */
+export function isGooglePickCallback(request: Request): boolean {
+  const url = new URL(request.url);
+  const state = url.searchParams.get("state");
+  return (
+    url.pathname === CALLBACK_PATH &&
+    state !== null &&
+    readPickCookie(request)?.state === state
+  );
 }
 
 function startPick(

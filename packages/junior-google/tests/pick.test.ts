@@ -56,7 +56,7 @@ async function startPick(app: PluginRouteApp) {
 function callback(app: PluginRouteApp, cookie: string, state: string) {
   return app.fetch(
     new Request(
-      `${HOST}/pick/callback?state=${state}&code=auth-code&picked_file_ids=file-1`,
+      `${HOST}/oauth/callback?state=${state}&code=auth-code&picked_file_ids=file-1`,
       { headers: { cookie } },
     ),
     session(),
@@ -122,7 +122,7 @@ describe("Google Drive pick", () => {
     expect(location.searchParams.get("login_hint")).toBe(PERSON);
     expect(location.searchParams.get("access_type")).toBeNull();
     expect(location.searchParams.get("redirect_uri")).toBe(
-      `${HOST}/api/plugins/google/pick/callback`,
+      `${HOST}/api/plugins/google/oauth/callback`,
     );
   });
 
@@ -208,7 +208,8 @@ describe("Google Drive pick", () => {
 
     const response = await callback(app, cookie, "forged-state");
 
-    expect(response.status).toBe(400);
+    // A state that no pick started goes to the admin sign-in callback.
+    expect(response.status).toBe(403);
     expect(fetch).not.toHaveBeenCalled();
     expect(sent).toEqual([]);
   });
