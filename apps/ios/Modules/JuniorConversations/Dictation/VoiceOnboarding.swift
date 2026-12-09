@@ -2,8 +2,8 @@ import JuniorComponents
 import JuniorState
 import SwiftUI
 
-/// Opens once after sign-in, before iOS has asked for the Microphone or
-/// Speech Recognition: what Ask Junior does, and the permissions it needs.
+/// Opens once after sign-in, before iOS has asked for the Microphone: what
+/// Ask Junior does, and the permission it needs.
 /// With Not now, iOS asks the first time you dictate instead.
 public struct VoiceOnboarding: View {
   @Environment(AppModel.self) private var app
@@ -41,12 +41,8 @@ public struct VoiceOnboarding: View {
             .foregroundStyle(Tokens.textMuted)
             .multilineTextAlignment(.center)
           }
-          VStack(spacing: 0) {
-            row("mic.fill", "Microphone", "Hears your message while you speak.")
-            row("waveform", "Speech Recognition", "Turns what you say into text, on your iPhone when it can.")
-              .hairline(.top, Tokens.borderSubtle)
-          }
-          .panelCard(radius: 10)
+          row("mic.fill", "Microphone", "Hears your message while you speak. Your iPhone turns it into text.")
+            .panelCard(radius: 10)
           Text(
             "To use the Action Button, open Settings › Action Button and choose Shortcut › \(app.agentName) › Ask \(app.agentName)."
           )

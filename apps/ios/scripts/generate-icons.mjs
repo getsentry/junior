@@ -79,6 +79,7 @@ const LUCIDE = [
   "menu",
   "message-square",
   "message-square-text",
+  "mic",
   "monitor",
   "moon",
   "panel-right",

@@ -1,0 +1,139 @@
+import Foundation
+
+/// A stretch of the final dictated text. `revised` words are not in the
+/// preview that the person saw while they spoke, so the composer reveals
+/// them; the other words stay in place.
+public struct DictationRun: Equatable, Sendable {
+  public var text: String
+  public var revised: Bool
+
+  public init(_ text: String, revised: Bool) {
+    self.text = text
+    self.revised = revised
+  }
+}
+
+/// `dictated` after `text`, with a space between them unless one side
+/// already has whitespace there.
+public func appendDictation(_ dictated: String, to text: String) -> String {
+  guard let last = text.last, let first = dictated.first else { return text + dictated }
+  return last.isWhitespace || first.isWhitespace ? text + dictated : text + " " + dictated
+}
+
+/// Where dictation goes in a message: in place of the selection, or at the
+/// cursor. `selection` is in UTF-16 units, as `UITextView` reports it. A
+/// selection outside the text puts the dictation at the end.
+public struct DictationSlot: Equatable, Sendable {
+  public let before: String
+  public let after: String
+
+  public init(text: String, selection: NSRange) {
+    guard let range = Range(selection, in: text) else {
+      before = text
+      after = ""
+      return
+    }
+    before = String(text[..<range.lowerBound])
+    after = String(text[range.upperBound...])
+  }
+
+  /// The message with `dictated` in the slot, spaced so that words do not
+  /// touch, and the cursor just after `dictated`, in UTF-16 units.
+  public func filled(with dictated: String) -> (text: String, cursor: Int) {
+    let head = appendDictation(dictated, to: before)
+    return (head + separated(after, from: head), head.utf16.count)
+  }
+}
+
+/// `after` with a space in front when its first word would touch the end
+/// of `head`. Punctuation, such as a period, stays against `head`.
+public func separated(_ after: String, from head: String) -> String {
+  guard let last = head.last, let first = after.first,
+    !last.isWhitespace, !first.isWhitespace, !first.isPunctuation
+  else { return after }
+  return " " + after
+}
+
+/// `final` split into runs. A word is not revised when `preview` has it in
+/// the same order. Joined, the runs are `final`.
+public func dictationRevisions(from preview: String, to final: String) -> [DictationRun] {
+  let tokens = wordTokens(final)
+  let kept = keptIndices(of: tokens.map(trimmed), in: wordTokens(preview).map(trimmed))
+  var runs: [DictationRun] = []
+  for (index, token) in tokens.enumerated() {
+    let revised = !kept.contains(index)
+    if runs.last?.revised == revised {
+      runs[runs.count - 1].text += token
+    } else {
+      runs.append(DictationRun(String(token), revised: revised))
+    }
+  }
+  return runs
+}
+
+/// The share of the words of `before` that `after` keeps in the same
+/// order, from 0 to 1, ignoring case and punctuation. Empty `before` keeps
+/// everything.
+public func keptWordShare(of before: String, in after: String) -> Double {
+  let words = wordTokens(before).map(folded)
+  guard !words.isEmpty else { return 1 }
+  return Double(keptIndices(of: words, in: wordTokens(after).map(folded)).count) / Double(words.count)
+}
+
+/// Each word with the whitespace after it. Leading whitespace goes with
+/// the first word.
+private func wordTokens(_ text: String) -> [Substring] {
+  var tokens: [Substring] = []
+  var start = text.startIndex
+  var index = text.startIndex
+  var seenWord = false
+  while index < text.endIndex {
+    let isSpace = text[index].isWhitespace
+    if !isSpace, seenWord, text[text.index(before: index)].isWhitespace {
+      tokens.append(text[start..<index])
+      start = index
+    }
+    if !isSpace { seenWord = true }
+    index = text.index(after: index)
+  }
+  if start < text.endIndex { tokens.append(text[start...]) }
+  return tokens
+}
+
+private func trimmed(_ token: Substring) -> Substring {
+  token.trimmingCharacters(in: .whitespacesAndNewlines)[...]
+}
+
+private func folded(_ token: Substring) -> Substring {
+  String(token.lowercased().filter { $0.isLetter || $0.isNumber })[...]
+}
+
+/// Indices in `words` of a longest common subsequence with `other`. Past
+/// `limit` cells it keeps every word, so a long dictation reveals at once.
+private func keptIndices(of words: [Substring], in other: [Substring], limit: Int = 250_000) -> Set<Int> {
+  guard words.count * other.count <= limit else { return Set(words.indices) }
+  let columns = other.count + 1
+  var lengths = [Int](repeating: 0, count: (words.count + 1) * columns)
+  for i in stride(from: words.count - 1, through: 0, by: -1) {
+    for j in stride(from: other.count - 1, through: 0, by: -1) {
+      lengths[i * columns + j] =
+        words[i] == other[j]
+        ? lengths[(i + 1) * columns + j + 1] + 1
+        : max(lengths[(i + 1) * columns + j], lengths[i * columns + j + 1])
+    }
+  }
+  var kept = Set<Int>()
+  var (i, j) = (0, 0)
+  while i < words.count, j < other.count {
+    if words[i] == other[j] {
+      kept.insert(i)
+      i += 1
+      j += 1
+    } else if lengths[(i + 1) * columns + j] >= lengths[i * columns + j + 1] {
+      i += 1
+    } else {
+      j += 1
+    }
+  }
+  return kept
+}

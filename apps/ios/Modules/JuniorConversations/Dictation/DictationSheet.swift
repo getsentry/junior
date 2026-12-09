@@ -4,7 +4,7 @@ import JuniorState
 import SwiftUI
 
 /// Start a private Conversation by voice, as the Ask Junior App Intent asks.
-/// It listens at once. Tap the text to stop and fix a word before you send.
+/// It listens at once. Tap the text or the mic to stop, fix a word, and send.
 public struct DictationSheet: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
@@ -18,13 +18,13 @@ public struct DictationSheet: View {
   public init() {}
 
   private var canSend: Bool {
-    !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !sending && !dictation.isActive && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   public var body: some View {
     VStack(spacing: 0) {
       HStack {
-        Text(dictation.listening ? "Listening…" : "What do you need?")
+        Text(dictation.isActive ? "Listening…" : "What do you need?")
           .type(.lg, .semibold)
           .foregroundStyle(Tokens.text)
           .accessibilityAddTraits(.isHeader)
@@ -42,12 +42,14 @@ public struct DictationSheet: View {
       .hairline(.bottom, Tokens.borderSubtle)
 
       VStack(alignment: .leading, spacing: 6) {
-        if let error = error ?? dictation.error { InlineError(text: error).padding(.horizontal, 4) }
+        if let error { InlineError(text: error).padding(.horizontal, 4) }
         ComposerSurface(focused: focused) {
           VStack(alignment: .leading, spacing: 0) {
-            ComposerField(text: $text, placeholder: "Message \(app.agentName)…", focused: $focused)
+            ComposerField(
+              text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation)
             HStack {
               Spacer()
+              DictationButton(dictation: dictation)
               SendButton(enabled: canSend, action: send)
             }
             .padding(.horizontal, 8)
@@ -62,16 +64,11 @@ public struct DictationSheet: View {
     .presentationDetents([.medium, .large])
     // A send in flight opens its Conversation, so it must not land after you leave.
     .interactiveDismissDisabled(sending)
-    .task { await dictation.start() }
-    .onDisappear { dictation.cancel() }
-    .onChange(of: dictation.text) { _, heard in text = heard }
-    .onChange(of: focused) { _, focused in
-      if focused { dictation.stop() }
-    }
+    // ComposerField cancels the dictation when the sheet closes.
+    .onAppear { dictation.start() }
   }
 
   private func send() {
-    dictation.stop()
     let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
     sending = true
     error = nil
