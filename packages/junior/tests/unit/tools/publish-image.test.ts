@@ -3,7 +3,7 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { createPublishImageTool } from "@/chat/tools/publish-image";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { juniorArtifacts } from "@/db/schema";
+import { juniorFiles } from "@/db/schema";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext({
@@ -28,14 +28,14 @@ function workspace(data: Buffer | null): SandboxWorkspace {
 }
 
 function memoryDb(): JuniorSqlDatabase & {
-  rows: Map<string, typeof juniorArtifacts.$inferInsert>;
+  rows: Map<string, typeof juniorFiles.$inferInsert>;
 } {
-  const rows = new Map<string, typeof juniorArtifacts.$inferInsert>();
+  const rows = new Map<string, typeof juniorFiles.$inferInsert>();
   const db = {
     select() {
       return {
         from(table: unknown) {
-          if (table !== juniorArtifacts) throw new Error("unexpected table");
+          if (table !== juniorFiles) throw new Error("unexpected table");
           return {
             where() {
               return Promise.resolve([]);
@@ -45,15 +45,15 @@ function memoryDb(): JuniorSqlDatabase & {
       };
     },
     insert(table: unknown) {
-      if (table !== juniorArtifacts) {
+      if (table !== juniorFiles) {
         throw new Error("unexpected table");
       }
       return {
-        values(values: typeof juniorArtifacts.$inferInsert) {
+        values(values: typeof juniorFiles.$inferInsert) {
           rows.set(values.id, values);
           return {
             onConflictDoUpdate(args: {
-              set: Partial<typeof juniorArtifacts.$inferInsert>;
+              set: Partial<typeof juniorFiles.$inferInsert>;
             }) {
               const current = rows.get(values.id) ?? values;
               const next = { ...current, ...args.set };
@@ -95,7 +95,7 @@ describe("publishImage tool", () => {
       public: true,
     });
     expect(result?.url).toMatch(
-      /^https:\/\/junior\.example\.com\/public\/artifacts\/[0-9a-f-]{36}\.png$/,
+      /^https:\/\/junior\.example\.com\/public\/files\/[0-9a-f-]{36}\.png$/,
     );
     const filename = result!.url.split("/").at(-1)!;
     expect(imageStorage.objects.has(`artifacts/${filename}`)).toBe(true);

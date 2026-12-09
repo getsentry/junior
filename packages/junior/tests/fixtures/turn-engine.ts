@@ -274,8 +274,8 @@ export async function startTurnEngine(
         ? { captureFailure: step.captureFailure }
         : undefined),
       ...(step.traceSection ? { traceSection: step.traceSection } : undefined),
-      ...(step.compactHistory
-        ? { compactHistory: step.compactHistory }
+      ...(step.beforeModelCall
+        ? { beforeModelCall: step.beforeModelCall }
         : undefined),
       reportStep: (facts) => stepFacts.push(facts),
     };

@@ -60,22 +60,21 @@ jobs:
         id: filter
         with:
           filters: |
+            # Other workflows run on their own, so a change to one runs only
+            # `lint / workflows`.
             ci:
-              - .github/workflows/**
+              - .github/workflows/ci.yml
               - .github/actions/**
-              - "!.github/workflows/ios.yml"
-              - "!.github/workflows/ios-beta.yml"
-              - "!.github/workflows/ios-beta-label.yml"
-              - "!.github/workflows/ios-promote.yml"
             core:
               - packages/junior/**
               - packages/junior-plugin-api/**
               - packages/junior-testing/**
-              - policies/**
             dashboard:
               - packages/junior-dashboard/**
               - packages/junior/**
               - packages/junior-plugin-api/**
+              - scripts/check-dashboard-bundle-size*.mjs
+              - scripts/dashboard-bundle-size-baseline.json
             docs:
               - packages/docs/**
               - README.md
@@ -89,11 +88,24 @@ jobs:
             ios:
               - apps/ios/**
               - .github/workflows/ios.yml
-            # Only lint reads these. Listing them keeps a change to them from
-            # counting as unknown, which runs every job.
+            # Only lint and format read these. Listing them keeps a change to
+            # them from counting as unknown, which runs every job. `repo`
+            # excludes the ones under scripts/.
             lint_config:
               - ast-grep/**
               - sgconfig.yml
+              - .oxlintrc.json
+              - .oxfmtrc.json
+              - scripts/check-*.mjs
+              - scripts/*-baseline.json
+              - scripts/*-exceptions.mjs
+              - scripts/lint.mjs
+              - scripts/package-lint.mjs
+              - scripts/reply-rendering-constructs.mjs
+              - AGENTS.md
+              - TELEMETRY.md
+              - TERMINOLOGY.md
+              - design/**
             plugins:
               - packages/junior-agent-browser/**
               - packages/junior-amplitude/**
@@ -122,10 +134,16 @@ jobs:
               - tsconfig*.json
               - packages/*/package.json
               - apps/*/package.json
-              - .oxlintrc.json
-              - .oxfmtrc.json
               - scripts/**
               - tools/**
+              # `lint_config` lists these. The checks that other jobs run are
+              # in `dashboard` and `release`.
+              - "!scripts/check-*.mjs"
+              - "!scripts/*-baseline.json"
+              - "!scripts/*-exceptions.mjs"
+              - "!scripts/lint.mjs"
+              - "!scripts/package-lint.mjs"
+              - "!scripts/reply-rendering-constructs.mjs"
             release:
               - .craft.yml
               - .github/workflows/ci.yml
@@ -133,6 +151,7 @@ jobs:
               - CONTRIBUTING.md
               - README.md
               - scripts/bump-release-versions.mjs
+              - scripts/check-package-types.mjs
               - scripts/check-release-config.mjs
               - scripts/check.mjs
               - scripts/lib/repo-files.mjs
@@ -143,6 +162,7 @@ jobs:
             workflows:
               - .github/workflows/**
               - .github/actions/**
+              - .github/zizmor.yml
 
   release-check:
     name: check / release config

@@ -1,5 +1,69 @@
 # Changelog
 
+## 0.335.0
+
+### New Features ✨
+
+#### Telemetry
+
+- Use Sentry vercelAIIntegration for AI SDK spans by @mydea with @sentry-junior in [#3558](https://github.com/getsentry/junior/pull/3558)
+- Use Sentry piAiIntegration for gen_ai.chat spans by @mydea with @sentry-junior in [#3555](https://github.com/getsentry/junior/pull/3555)
+
+#### Other
+
+- (dashboard) Show the reply selection menu for one word by @thomasjiangcy with @sentry-junior in [#5469](https://github.com/getsentry/junior/pull/5469)
+
+### Bug Fixes 🐛
+
+- (core) Run the steps after a Turn once its replies are sent by @thomasjiangcy with @sentry-junior in [#5420](https://github.com/getsentry/junior/pull/5420)
+- (dashboard) Size the composer Send and Stop buttons to their labels by @szokeasaurusrex with @sentry-junior in [#5485](https://github.com/getsentry/junior/pull/5485)
+- (slack) Keep a web Turn's files out of the Slack thread by @thomasjiangcy with @sentry-junior in [#5465](https://github.com/getsentry/junior/pull/5465)
+- (telemetry) Name the agent on each model call span by @dcramer with @sentry-junior in [#5468](https://github.com/getsentry/junior/pull/5468)
+
+### Internal Changes 🔧
+
+#### Core
+
+- Replace the compaction hook with a beforeModelCall hook by @thomasjiangcy with @sentry-junior in [#5482](https://github.com/getsentry/junior/pull/5482)
+- Skip the Markdown parse of a reply with no thinking block by @thomasjiangcy with @sentry-junior in [#5486](https://github.com/getsentry/junior/pull/5486)
+
+#### Dashboard
+
+- Merge four more E2E tests into the test on the same page by @dcramer with @sentry-junior in [#5479](https://github.com/getsentry/junior/pull/5479)
+- Check the phone Space header in the phone Lead test by @sentry-junior in [#5481](https://github.com/getsentry/junior/pull/5481)
+- Merge two more E2E tests into the test on the same page by @sentry-junior in [#5480](https://github.com/getsentry/junior/pull/5480)
+- Close each link sweep step's hover card before the next by @sentry-junior in [#5477](https://github.com/getsentry/junior/pull/5477)
+- Cut and merge E2E tests that repeat other coverage by @dcramer with @sentry-junior in [#5471](https://github.com/getsentry/junior/pull/5471)
+- Shoot linked object cards in three page loads by @dcramer with @sentry-junior in [#5473](https://github.com/getsentry/junior/pull/5473)
+
+#### Deps
+
+- Bump Sentry JavaScript SDK to 11.25.0 by @andreiborza with @sentry-junior in [#5489](https://github.com/getsentry/junior/pull/5489)
+- Bump Sentry JavaScript SDK to 11.24.0 by @mydea with @sentry-junior in [#5488](https://github.com/getsentry/junior/pull/5488)
+
+#### Evals
+
+- Run evals on eval changes, labels, and a daily schedule by @dcramer with @sentry-junior in [#5464](https://github.com/getsentry/junior/pull/5464)
+- Install the GitHub plugin in the GitHub review skill invocation case by @thomasjiangcy with @sentry-junior in [#5428](https://github.com/getsentry/junior/pull/5428)
+
+#### Parity
+
+- Name what a drain still waits for when it times out by @thomasjiangcy with @sentry-junior in [#5483](https://github.com/getsentry/junior/pull/5483)
+- Cover the remaining gap and untested rows on both engines by @thomasjiangcy with @sentry-junior in [#5476](https://github.com/getsentry/junior/pull/5476)
+
+#### Telemetry
+
+- Label stopped core wakes and name their Turn by @thomasjiangcy with @sentry-junior in [#5484](https://github.com/getsentry/junior/pull/5484)
+- Label cache warmups by engine and cover core tool waits by @thomasjiangcy with @sentry-junior in [#5472](https://github.com/getsentry/junior/pull/5472)
+
+#### Other
+
+- (chat) Skip the Markdown parse of a reply with no thinking block by @thomasjiangcy with @sentry-junior in [#5478](https://github.com/getsentry/junior/pull/5478)
+- (files) Rename conversation artifacts to files by @thomasjiangcy with @sentry-junior in [#5490](https://github.com/getsentry/junior/pull/5490)
+- (ios) Record the commit in each screenshot artifact by @armcknight with @sentry-junior in [#5456](https://github.com/getsentry/junior/pull/5456)
+- Skip unrelated CI jobs for lint-only, prose, and other-workflow changes by @dcramer with @sentry-junior in [#5463](https://github.com/getsentry/junior/pull/5463)
+- Move workflows back to GitHub-hosted runners by @dcramer with @sentry-junior in [#5460](https://github.com/getsentry/junior/pull/5460)
+
 ## 0.334.0
 
 ### Breaking Changes 🛠

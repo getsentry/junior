@@ -206,7 +206,7 @@ describe("advanceTurn at the step deadline", () => {
     // its prompt.
     const stalled = (): Step => ({
       ...stepWith(testApp(), []),
-      compactHistory: (_turn, _request, signal) =>
+      beforeModelCall: (_turn, _request, signal) =>
         new Promise((_resolve, reject) => {
           signal.addEventListener("abort", () => reject(signal.reason), {
             once: true,

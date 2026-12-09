@@ -12,18 +12,24 @@ import { mswServer } from "../msw/server";
 export const wakeDelaySeconds = (request: Request) =>
   Number(request.headers.get("vqs-delay-seconds") ?? 0);
 
+// The idempotency keys of the delayed sends that `holdCoreWakes` holds:
+// `placeInputs` in `src/core/turn/schedule.ts` keys the first, `wait.ts`
+// the second, and `sendCacheWarmup` in `src/chat/cache-warming/queue.ts`
+// the last.
+const HELD_KEY_PREFIXES = ["hold:", WAIT_WAKE_KEY_PREFIX, "cache-warmup_"];
+
 /**
  * Hold, until `sendDue` finds them due, the delayed wakes of a held input,
- * such as at the end of an Event's wait, and at a Turn's `wait_until`.
- * `placeInputs` in `src/core/turn/schedule.ts` keys the first `hold:`.
- * Without `queueOrigin`, the app has no core queue and nothing is held.
+ * such as at the end of an Event's wait, and at a Turn's `wait_until`, and
+ * the delayed cache warmups. Without `queueOrigin`, the app has no core
+ * queue and nothing is held.
  */
 export function holdCoreWakes(queueOrigin: string | undefined) {
   const held = new Set<{ dueAtMs: number; request: Request }>();
   const isHeld = (request: Request) => {
     const key = request.headers.get("vqs-idempotency-key") ?? "";
     return (
-      (key.startsWith("hold:") || key.startsWith(WAIT_WAKE_KEY_PREFIX)) &&
+      HELD_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)) &&
       wakeDelaySeconds(request) > 0
     );
   };
@@ -63,7 +69,7 @@ export function holdCoreWakes(queueOrigin: string | undefined) {
 
 /**
  * Move back the times that core compares with Postgres' clock: inbox rows,
- * retry backoffs, waits, leases and reply retries.
+ * retry backoffs, waits, leases, Turn ends, and replies and their retries.
  */
 export async function moveCoreTimesBack(
   app: Pick<AppContext, "sql">,
@@ -78,8 +84,11 @@ export async function moveCoreTimesBack(
     notBefore: sql`${juniorTurns.notBefore} - ${back}`,
     waitUntil: sql`${juniorTurns.waitUntil} - ${back}`,
     leaseExpiresAt: sql`${juniorTurns.leaseExpiresAt} - ${back}`,
+    endedAt: sql`${juniorTurns.endedAt} - ${back}`,
   });
-  await db
-    .update(juniorTurnOutbox)
-    .set({ nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}` });
+  await db.update(juniorTurnOutbox).set({
+    createdAt: sql`${juniorTurnOutbox.createdAt} - ${back}`,
+    updatedAt: sql`${juniorTurnOutbox.updatedAt} - ${back}`,
+    nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}`,
+  });
 }
