@@ -83,11 +83,11 @@ async function control(path: string, init: RequestInit = {}) {
  * `wrapSend`.
  */
 export function emulatedModelClient(
-  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
+  app: Pick<AppContext, "config" | "state" | "gatewayProviderCopies">,
   wrapSend: WrapModelSend = (send) => send,
 ): ModelClient {
   return modelClient({
-    spans: gatewayModelSpans,
+    spans: gatewayModelSpans(app.config.bot.name),
     tracer: engineTracer,
     apiKey: () => Promise.resolve("test-gateway-key"),
     resolveModel: (id) => {

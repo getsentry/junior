@@ -113,17 +113,11 @@ describe("the failure reports of a core Turn's steps", () => {
         }),
       }),
     ]);
-    // Main leaves the agent name off spans other than the agent's and its
-    // tool calls'.
-    const { "gen_ai.agent.name": _, ...chatContext } = stepContext(
-      harness.conversationId,
-      turnId,
-    );
     expect(spans).toContainEqual(
       expect.objectContaining({
         attributes: expect.objectContaining({
           "sentry.op": "gen_ai.chat",
-          ...chatContext,
+          ...stepContext(harness.conversationId, turnId),
         }),
       }),
     );

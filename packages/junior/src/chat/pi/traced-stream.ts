@@ -43,10 +43,12 @@ function buildChatStartAttributes(
   options: Parameters<AgentRequestStreamFn>[2],
   conversationPrivacy: ConversationPrivacy,
   promptName: string | undefined,
+  agentName: string | undefined,
 ): TraceAttributes {
   const recordContent = conversationPrivacy === "public";
   return {
     "gen_ai.operation.name": "chat",
+    "gen_ai.agent.name": agentName,
     "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
     "gen_ai.request.model": model.id,
     "gen_ai.prompt.name": promptName,
@@ -149,11 +151,13 @@ function traceRequestHooks(
  * `endAttributes` adds caller attributes from the final message.
  */
 export function createTracedStreamFn({
+  agentName,
   base,
   conversationPrivacy = "private",
   endAttributes,
   promptName,
 }: {
+  agentName?: string | undefined;
   base: AgentRequestStreamFn;
   conversationPrivacy?: ConversationPrivacy | undefined;
   endAttributes?: (message: AssistantMessage) => TraceAttributes | undefined;
@@ -171,6 +175,7 @@ export function createTracedStreamFn({
           options,
           conversationPrivacy,
           promptName,
+          agentName,
         ),
       },
     });

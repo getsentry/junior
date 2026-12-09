@@ -891,6 +891,7 @@ async function executeAgentRunInPrivacyContext(
     // The same stream as the agent loop, so the summary request reaches the
     // provider like an agent call. Only its span gets the prompt name.
     const summaryStreamFn = createTracedStreamFn({
+      agentName: app.config.bot.name,
       conversationPrivacy,
       promptName: CONTEXT_COMPACTION_PROMPT_NAME,
       base: modelStream,
@@ -1218,6 +1219,7 @@ async function executeAgentRunInPrivacyContext(
       transformContext: createContextImageFitter(),
       streamFn: withAgentRequest(
         createTracedStreamFn({
+          agentName: app.config.bot.name,
           conversationPrivacy,
           base: cacheWarming.wrap(modelStream),
           endAttributes: (message) =>
