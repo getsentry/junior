@@ -119,8 +119,8 @@ export interface PluginEgress {
   }): Promise<Response>;
 }
 
-/** Public artifacts that a plugin tool publishes for the conversation. */
-export interface PluginArtifacts {
+/** Public images that a plugin tool publishes for the conversation. */
+export interface PluginPublicImages {
   /**
    * Publish image bytes at a public HTTPS URL that anyone with the URL can
    * open. With `expiresInMs`, the URL stops serving after that long. PNG,
@@ -910,8 +910,8 @@ interface BaseToolRegistrationHookContext extends PluginContext {
   codeChanges: PluginCodeChanges;
   /** Host-owned dashboard link to this conversation, when the dashboard is enabled. */
   conversationLink?: { url: string };
-  /** Absent when the install has no artifact storage or public base URL. */
-  artifacts?: PluginArtifacts;
+  /** Absent when the install has no attachment storage or public base URL. */
+  publicImages?: PluginPublicImages;
   /** Decision model for narrow choices, such as checks on text a tool writes. */
   decider: PluginDecider;
   embedder: PluginEmbedder;

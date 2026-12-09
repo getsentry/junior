@@ -18,8 +18,8 @@ type SqlStatement = { text: string; params: readonly unknown[] };
 
 type Span = { start: number; end?: number };
 
-// Channels that `pg-tracing-hook.ts` injects, the same ones that Sentry's
-// Postgres integration reads to make database spans.
+// Channels that Sentry's `--import` hook injects. Sentry's Postgres
+// integration reads them to make database spans.
 /**
  * The context of one traced `pg` call. The channel passes the same object to
  * every event of that call.

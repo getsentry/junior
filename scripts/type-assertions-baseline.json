@@ -62,7 +62,7 @@
   "packages/junior/src/chat/agent/resume.ts": 1,
   "packages/junior/src/chat/agent/sandbox.ts": 2,
   "packages/junior/src/chat/agent/skills.ts": 2,
-  "packages/junior/src/chat/artifacts/store.ts": 1,
+  "packages/junior/src/chat/files/store.ts": 1,
   "packages/junior/src/chat/attachments/storage.ts": 1,
   "packages/junior/src/automations/execution-stats.ts": 2,
   "packages/junior/src/automations/tools/create.ts": 1,

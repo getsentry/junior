@@ -89,7 +89,7 @@ public final class WindowModel {
   private func show(_ url: URL?) {
     drawerOpen = false
     guard let url else { return }
-    if app.server.isDemo, url.host() == app.server.baseURL.host() {
+    if app.server.isDemoPage(url) {
       demoWebNotice = true
     } else {
       UIApplication.shared.open(url)

@@ -7,7 +7,7 @@ import {
 import { bufferBody, type AttachmentStorage } from "@/chat/attachments/storage";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { juniorArtifacts } from "@/db/schema";
+import { juniorFiles } from "@/db/schema";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const IMAGE_EXTENSIONS = {
@@ -22,11 +22,12 @@ type ImageExtension = (typeof IMAGE_EXTENSIONS)[InputImageType];
 const FILENAME_RE =
   /^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(gif|jpg|png|webp)$/i;
 
-function artifactKey(filename: string): string {
+function publicImageKey(filename: string): string {
+  // Stored keys keep the prefix from before the rename.
   return `artifacts/${filename}`;
 }
 
-function parseArtifactFilename(filename: string): {
+function parsePublicImageFilename(filename: string): {
   ext: ImageExtension;
   id: string;
 } | null {
@@ -38,20 +39,32 @@ function parseArtifactFilename(filename: string): {
   };
 }
 
-/** Parse a public artifact URL or filename into a content-addressed filename. */
-export function artifactFilenameFromRef(ref: string): string | null {
+/**
+ * Where public images serve. URLs shared before the rename use the second
+ * path, so it keeps serving.
+ */
+export const PUBLIC_IMAGE_PATHS = [
+  "/public/files/",
+  "/public/artifacts/",
+] as const;
+
+/** Parse a public image URL or filename into a content-addressed filename. */
+export function publicImageFilenameFromRef(ref: string): string | null {
   const trimmed = ref.trim();
   if (FILENAME_RE.test(trimmed)) {
-    const parsed = parseArtifactFilename(trimmed);
+    const parsed = parsePublicImageFilename(trimmed);
     return parsed ? `${parsed.id}.${parsed.ext}` : null;
   }
   try {
     const url = new URL(trimmed);
-    const marker = "/public/artifacts/";
-    const index = url.pathname.lastIndexOf(marker);
-    if (index === -1) return null;
-    const filename = url.pathname.slice(index + marker.length);
-    const parsed = parseArtifactFilename(filename);
+    const marker = PUBLIC_IMAGE_PATHS.find((prefix) =>
+      url.pathname.includes(prefix),
+    );
+    if (!marker) return null;
+    const filename = url.pathname.slice(
+      url.pathname.lastIndexOf(marker) + marker.length,
+    );
+    const parsed = parsePublicImageFilename(filename);
     return parsed ? `${parsed.id}.${parsed.ext}` : null;
   } catch {
     return null;
@@ -76,7 +89,7 @@ function resolvePublicBaseUrl(publicBaseUrl: string): string {
 }
 
 /**
- * Publish validated image bytes as a conversation-owned public artifact.
+ * Publish validated image bytes as a conversation-owned public image.
  * With `expiresAt`, the URL stops serving at that time.
  */
 export async function publishImage(args: {
@@ -116,29 +129,29 @@ export async function publishImage(args: {
   const sha256 = createHash("sha256").update(args.body).digest("hex");
   const now = args.now ?? new Date();
 
-  // One public id per conversation+bytes for artifacts that do not expire.
-  // An expiring artifact gets its own id, so no URL that serves longer ever
+  // One public id per conversation+bytes for images that do not expire.
+  // An expiring image gets its own id, so no URL that serves longer ever
   // shares its row. Other conversations get their own id.
   const [existing] = args.expiresAt
     ? []
     : await args.db
         .db()
         .select({
-          id: juniorArtifacts.id,
+          id: juniorFiles.id,
         })
-        .from(juniorArtifacts)
+        .from(juniorFiles)
         .where(
           and(
-            eq(juniorArtifacts.conversationId, args.conversationId),
-            eq(juniorArtifacts.sha256, sha256),
-            eq(juniorArtifacts.visibility, "public"),
-            isNull(juniorArtifacts.expiresAt),
+            eq(juniorFiles.conversationId, args.conversationId),
+            eq(juniorFiles.sha256, sha256),
+            eq(juniorFiles.visibility, "public"),
+            isNull(juniorFiles.expiresAt),
           ),
         );
 
   const id = existing?.id ?? randomUUID();
   const filename = `${id}.${extension}`;
-  const storageKey = artifactKey(filename);
+  const storageKey = publicImageKey(filename);
 
   await args.storage.put({
     body: bufferBody(args.body),
@@ -160,24 +173,20 @@ export async function publishImage(args: {
     storageKey,
     visibility: "public" as const,
   };
-  const returning = { ext: juniorArtifacts.ext, id: juniorArtifacts.id };
+  const returning = { ext: juniorFiles.ext, id: juniorFiles.id };
   const [row] = args.expiresAt
-    ? await args.db
-        .db()
-        .insert(juniorArtifacts)
-        .values(values)
-        .returning(returning)
+    ? await args.db.db().insert(juniorFiles).values(values).returning(returning)
     : // Unique on (conversation_id, sha256) among public rows that do not
       // expire. Conflict keeps the existing public id.
       await args.db
         .db()
-        .insert(juniorArtifacts)
+        .insert(juniorFiles)
         .values(values)
         .onConflictDoUpdate({
-          target: [juniorArtifacts.conversationId, juniorArtifacts.sha256],
+          target: [juniorFiles.conversationId, juniorFiles.sha256],
           targetWhere: and(
-            eq(juniorArtifacts.visibility, "public"),
-            isNull(juniorArtifacts.expiresAt),
+            eq(juniorFiles.visibility, "public"),
+            isNull(juniorFiles.expiresAt),
           ),
           set: {
             bytes: args.body.byteLength,
@@ -191,64 +200,64 @@ export async function publishImage(args: {
         .returning(returning);
 
   if (!row) {
-    throw new Error("failed to publish artifact row");
+    throw new Error("failed to publish image row");
   }
 
   return {
     bytes: args.body.byteLength,
     contentType,
     expiresAt: args.expiresAt ?? null,
-    url: `${baseUrl}/public/artifacts/${row.id}.${row.ext}`,
+    url: `${baseUrl}${PUBLIC_IMAGE_PATHS[0]}${row.id}.${row.ext}`,
   };
 }
 
 /**
- * Mark one public artifact unavailable for unauthenticated reads.
+ * Mark one public image unavailable for unauthenticated reads.
  * Only the owning conversation may unpublish it.
  */
-export async function unpublishArtifact(args: {
+export async function unpublishImage(args: {
   conversationId: string;
   db: JuniorSqlDatabase;
   now?: Date;
   ref: string;
 }): Promise<{ filename: string }> {
-  const filename = artifactFilenameFromRef(args.ref);
+  const filename = publicImageFilenameFromRef(args.ref);
   if (!filename) {
     throw new ToolInputError(
-      "artifact ref must be a public artifact URL or <id>.<ext> filename",
+      "ref must be a public image URL or <id>.<ext> filename",
     );
   }
-  const parsed = parseArtifactFilename(filename);
+  const parsed = parsePublicImageFilename(filename);
   if (!parsed) {
     throw new ToolInputError(
-      "artifact ref must be a public artifact URL or <id>.<ext> filename",
+      "ref must be a public image URL or <id>.<ext> filename",
     );
   }
 
   const now = args.now ?? new Date();
   const updated = await args.db
     .db()
-    .update(juniorArtifacts)
+    .update(juniorFiles)
     .set({ deleteRequestedAt: now })
     .where(
       and(
-        eq(juniorArtifacts.id, parsed.id),
-        eq(juniorArtifacts.conversationId, args.conversationId),
+        eq(juniorFiles.id, parsed.id),
+        eq(juniorFiles.conversationId, args.conversationId),
       ),
     )
-    .returning({ id: juniorArtifacts.id });
+    .returning({ id: juniorFiles.id });
 
   if (updated.length === 0) {
     throw new ToolInputError(
-      `artifact not found for this conversation: ${filename}. Pass the URL or filename that publishImage returned in this conversation.`,
+      `image not found for this conversation: ${filename}. Pass the URL or filename that publishImage returned in this conversation.`,
     );
   }
 
   return { filename };
 }
 
-/** Open one public artifact by id when the row allows it. */
-export async function readPublicArtifact(args: {
+/** Open one public image by id when the row allows it. */
+export async function readPublicImage(args: {
   db: JuniorSqlDatabase;
   filename: string;
   storage: Pick<AttachmentStorage, "get">;
@@ -257,25 +266,25 @@ export async function readPublicArtifact(args: {
   contentType: string;
   expiresAt: Date | null;
 } | null> {
-  const parsed = parseArtifactFilename(args.filename);
+  const parsed = parsePublicImageFilename(args.filename);
   if (!parsed) return null;
 
   const [row] = await args.db
     .db()
     .select({
-      contentType: juniorArtifacts.contentType,
-      expiresAt: juniorArtifacts.expiresAt,
-      storageKey: juniorArtifacts.storageKey,
+      contentType: juniorFiles.contentType,
+      expiresAt: juniorFiles.expiresAt,
+      storageKey: juniorFiles.storageKey,
     })
-    .from(juniorArtifacts)
+    .from(juniorFiles)
     .where(
       and(
-        eq(juniorArtifacts.id, parsed.id),
-        eq(juniorArtifacts.visibility, "public"),
-        isNull(juniorArtifacts.deleteRequestedAt),
+        eq(juniorFiles.id, parsed.id),
+        eq(juniorFiles.visibility, "public"),
+        isNull(juniorFiles.deleteRequestedAt),
         or(
-          isNull(juniorArtifacts.expiresAt),
-          gt(juniorArtifacts.expiresAt, new Date()),
+          isNull(juniorFiles.expiresAt),
+          gt(juniorFiles.expiresAt, new Date()),
         ),
       ),
     );
@@ -287,13 +296,13 @@ export async function readPublicArtifact(args: {
   return { body, contentType: row.contentType, expiresAt: row.expiresAt };
 }
 
-/** Build public response headers for one live public artifact. */
-export function publicArtifactHeaders(
+/** Build public response headers for one live public image. */
+export function publicImageHeaders(
   contentType: string,
   expiresAt: Date | null = null,
 ): Headers {
   // Keep TTL short so unpublish can take effect, and no longer than the
-  // expiry so no cache serves the artifact after it. Do not mark immutable.
+  // expiry so no cache serves the image after it. Do not mark immutable.
   const maxAge =
     expiresAt === null
       ? 300
@@ -308,8 +317,8 @@ export function publicArtifactHeaders(
   });
 }
 
-/** Build short-lived headers for missing or unpublished artifact responses. */
-export function unpublishedArtifactHeaders(): Headers {
+/** Build short-lived headers for missing or unpublished image responses. */
+export function unpublishedImageHeaders(): Headers {
   return new Headers({
     "cache-control": "private, no-store",
     "x-content-type-options": "nosniff",

@@ -12,9 +12,11 @@ import type { ConversationStatusWrite } from "./sql/stored-status";
 import {
   agentHistoryItemSchema,
   historyBaseDataSchema,
-  historyReplacementDataSchema,
-  type HistoryReplacement,
 } from "@/core/history/items";
+import {
+  storedReplacementDataSchema,
+  type CompactionReplacement,
+} from "@/chat/services/compaction-event";
 import {
   decodeAgentHistoryPayload,
   isAgentHistoryType,
@@ -422,7 +424,7 @@ const appendableConversationEventDataSchema = z.union([
 /** Strict event-data contract reused by the SQL row codec. */
 export const conversationEventDataSchema = z.union([
   appendableConversationEventDataSchema,
-  historyReplacementDataSchema,
+  storedReplacementDataSchema,
   historyBaseDataSchema,
   legacyTurnRoutedEventDataSchema,
   unownedMcpProviderConnectedEventDataSchema,
@@ -623,7 +625,7 @@ export interface ConversationEventStore {
    */
   replaceHistory(
     conversationId: string,
-    replacement: HistoryReplacement,
+    replacement: CompactionReplacement,
     options?: { expectedHistoryVersion?: number },
   ): Promise<HistoryReplacementResult>;
   /** One event selected by its retry-stable key across history versions. */

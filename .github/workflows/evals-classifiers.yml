@@ -9,6 +9,11 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, labeled]
+  # Product changes run evals only with a trigger label, so a daily run on
+  # main catches the regressions that pull requests skip.
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: evals-classifiers-${{ github.event.pull_request.number || github.ref }}
@@ -17,7 +22,7 @@ concurrency:
 jobs:
   select:
     name: classifiers / select
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     outputs:
       should_run: ${{ steps.decision.outputs.should_run }}
     steps:
@@ -44,9 +49,6 @@ jobs:
               - 'packages/junior-evals/package.json'
               - 'packages/junior-evals/scripts/report.mjs'
               - 'packages/junior-evals/scripts/network-jail.sh'
-              - 'packages/junior/src/chat/pi/client.ts'
-              - 'packages/junior/src/inbox/reply-match.ts'
-              - 'packages/junior-github/src/tool-support/pull-request-description.ts'
       - id: decision
         env:
           AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
@@ -80,7 +82,7 @@ jobs:
     name: classifiers / run
     needs: select
     if: needs.select.outputs.should_run == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: read

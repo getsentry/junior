@@ -569,7 +569,7 @@ export async function holdsLease(
 /** A step that adds messages to the history and goes on or ends. */
 type CommittableStep = Exclude<
   StepResult,
-  { outcome: "failed" | "failed_after_batch" | "compacted" }
+  { outcome: "failed" | "failed_after_batch" | "history_replaced" }
 >;
 
 /**
@@ -772,18 +772,18 @@ function opensToolBatch(step: CommittableStep): boolean {
   );
 }
 
-function compactionEventKey(turnId: string, stepSeq: number): string {
-  return `compaction:${turnId}:${stepSeq}`;
+function historyReplacementEventKey(turnId: string, stepSeq: number): string {
+  return `history_replacement:${turnId}:${stepSeq}`;
 }
 
 /**
- * Commits a compacted step in one transaction: stores `replacement` when the
- * History version is still `historyVersion`, and queues the Turn's next step.
+ * Commits a History replacement in one transaction: stores `replacement` if
+ * the History version is still `historyVersion`, and queues the next step.
  * When another replacement came first, it queues the same step again with no
  * write, as a used attempt. A superseded Turn ends instead, as at a commit.
  * Undefined, with no write, when the lease is lost.
  */
-export async function commitCompaction(
+export async function commitHistoryReplacement(
   { executor }: Pick<EngineContext, "executor">,
   turn: TurnLease & { conversationId: string; stepSeq: number },
   replacement: HistoryReplacement,
@@ -823,7 +823,7 @@ export async function commitCompaction(
         await replaceAgentHistory(executor, turn.conversationId, cursor, {
           replacement,
           turnId: turn.turnId,
-          idempotencyKey: compactionEventKey(turn.turnId, turn.stepSeq),
+          idempotencyKey: historyReplacementEventKey(turn.turnId, turn.stepSeq),
         });
       }
       if (superseded) {

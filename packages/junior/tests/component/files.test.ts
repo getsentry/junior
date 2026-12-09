@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import { publishImage, unpublishArtifact } from "@/chat/artifacts/store";
-import { publicArtifactGET } from "@/handlers/artifacts";
-import { juniorArtifacts } from "@/db/schema";
+import { publishImage, unpublishImage } from "@/chat/files/store";
+import { publicImageGET } from "@/handlers/public-images";
+import { juniorFiles } from "@/db/schema";
 import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
@@ -23,7 +23,7 @@ function filenameFromUrl(url: string): string {
   return url.split("/").at(-1)!;
 }
 
-describe("public artifact route", () => {
+describe("public image route", () => {
   let fixture: LocalJuniorSqlFixture | undefined;
 
   afterEach(async () => {
@@ -37,7 +37,7 @@ describe("public artifact route", () => {
     return fixture;
   }
 
-  it("serves a published artifact only when the sql row allows it", async () => {
+  it("serves a published image only when the sql row allows it", async () => {
     const sql = await setup();
     const imageStorage = createMemoryAttachmentStorage();
     const published = await publishImage({
@@ -49,10 +49,10 @@ describe("public artifact route", () => {
     });
     const filename = filenameFromUrl(published.url);
     expect(published.url).toMatch(
-      /^https:\/\/junior\.example\.com\/public\/artifacts\/[0-9a-f-]{36}\.png$/,
+      /^https:\/\/junior\.example\.com\/public\/files\/[0-9a-f-]{36}\.png$/,
     );
 
-    const response = await publicArtifactGET({
+    const response = await publicImageGET({
       db: sql.sql,
       filename,
       storage: imageStorage,
@@ -69,14 +69,38 @@ describe("public artifact route", () => {
     const [row] = await sql.sql
       .db()
       .select()
-      .from(juniorArtifacts)
-      .where(eq(juniorArtifacts.conversationId, OWNER_CONVERSATION_ID));
+      .from(juniorFiles)
+      .where(eq(juniorFiles.conversationId, OWNER_CONVERSATION_ID));
     expect(row).toMatchObject({
       conversationId: OWNER_CONVERSATION_ID,
       deleteRequestedAt: null,
       storageKey: `artifacts/${filename}`,
       visibility: "public",
     });
+  });
+
+  it("unpublishes by a URL shared before the rename", async () => {
+    const sql = await setup();
+    const published = await publishImage({
+      body: PNG_BYTES,
+      conversationId: OWNER_CONVERSATION_ID,
+      db: sql.sql,
+      publicBaseUrl: "https://junior.example.com",
+      storage: createMemoryAttachmentStorage(),
+    });
+    const filename = filenameFromUrl(published.url);
+    await unpublishImage({
+      conversationId: OWNER_CONVERSATION_ID,
+      db: sql.sql,
+      ref: `https://junior.example.com/public/artifacts/${filename}`,
+    });
+
+    const [row] = await sql.sql
+      .db()
+      .select({ deleteRequestedAt: juniorFiles.deleteRequestedAt })
+      .from(juniorFiles)
+      .where(eq(juniorFiles.conversationId, OWNER_CONVERSATION_ID));
+    expect(row?.deleteRequestedAt).not.toBeNull();
   });
 
   it("returns no-store 404 after unpublish and restores on republish", async () => {
@@ -91,13 +115,13 @@ describe("public artifact route", () => {
       storage: imageStorage,
     });
     const filename = filenameFromUrl(first.url);
-    await unpublishArtifact({
+    await unpublishImage({
       conversationId: OWNER_CONVERSATION_ID,
       db: sql.sql,
       ref: first.url,
     });
 
-    const unpublished = await publicArtifactGET({
+    const unpublished = await publicImageGET({
       db: sql.sql,
       filename,
       storage: imageStorage,
@@ -114,7 +138,7 @@ describe("public artifact route", () => {
     });
     expect(filenameFromUrl(restoredPublish.url)).toBe(filename);
 
-    const restored = await publicArtifactGET({
+    const restored = await publicImageGET({
       db: sql.sql,
       filename,
       storage: imageStorage,
@@ -136,7 +160,7 @@ describe("public artifact route", () => {
         storage: imageStorage,
       });
     const get = (url: string) =>
-      publicArtifactGET({
+      publicImageGET({
         db: sql.sql,
         filename: filenameFromUrl(url),
         storage: imageStorage,
@@ -154,7 +178,7 @@ describe("public artifact route", () => {
 
     const live = await get(brief.url);
     expect(live.status).toBe(200);
-    // No cache may serve the artifact past its expiry.
+    // No cache may serve the image past its expiry.
     const maxAge = Number(
       live.headers.get("cache-control")?.match(/max-age=(\d+)/)?.[1],
     );
@@ -163,16 +187,16 @@ describe("public artifact route", () => {
 
     await sql.sql
       .db()
-      .update(juniorArtifacts)
+      .update(juniorFiles)
       .set({ expiresAt: new Date(Date.now() - 1000) })
-      .where(eq(juniorArtifacts.id, filenameFromUrl(brief.url).split(".")[0]!));
+      .where(eq(juniorFiles.id, filenameFromUrl(brief.url).split(".")[0]!));
     const expired = await get(brief.url);
     expect(expired.status).toBe(404);
     expect(expired.headers.get("cache-control")).toBe("private, no-store");
     expect((await get(other.url)).status).toBe(200);
 
     // Unpublishing an expiring URL leaves the URL that does not expire.
-    await unpublishArtifact({
+    await unpublishImage({
       conversationId: OWNER_CONVERSATION_ID,
       db: sql.sql,
       ref: other.url,
@@ -194,7 +218,7 @@ describe("public artifact route", () => {
     const filename = filenameFromUrl(published.url);
 
     await expect(
-      unpublishArtifact({
+      unpublishImage({
         conversationId: OTHER_CONVERSATION_ID,
         db: sql.sql,
         ref: filename,
@@ -204,7 +228,7 @@ describe("public artifact route", () => {
       message: expect.stringContaining("not found for this conversation"),
     });
 
-    const response = await publicArtifactGET({
+    const response = await publicImageGET({
       db: sql.sql,
       filename,
       storage: imageStorage,
@@ -212,7 +236,7 @@ describe("public artifact route", () => {
     expect(response.status).toBe(200);
   });
 
-  it("gives each conversation its own artifact for the same bytes", async () => {
+  it("gives each conversation its own image for the same bytes", async () => {
     const sql = await setup();
     const imageStorage = createMemoryAttachmentStorage();
 
@@ -235,18 +259,18 @@ describe("public artifact route", () => {
     const otherFilename = filenameFromUrl(other.url);
     expect(ownerFilename).not.toBe(otherFilename);
 
-    await unpublishArtifact({
+    await unpublishImage({
       conversationId: OTHER_CONVERSATION_ID,
       db: sql.sql,
       ref: other.url,
     });
 
-    const ownerResponse = await publicArtifactGET({
+    const ownerResponse = await publicImageGET({
       db: sql.sql,
       filename: ownerFilename,
       storage: imageStorage,
     });
-    const otherResponse = await publicArtifactGET({
+    const otherResponse = await publicImageGET({
       db: sql.sql,
       filename: otherFilename,
       storage: imageStorage,
@@ -257,7 +281,7 @@ describe("public artifact route", () => {
 
   it("returns 404 for an invalid filename", async () => {
     const sql = await setup();
-    const response = await publicArtifactGET({
+    const response = await publicImageGET({
       db: sql.sql,
       filename: "missing.png",
       storage: createMemoryAttachmentStorage(),

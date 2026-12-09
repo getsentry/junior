@@ -1,4 +1,4 @@
-import { type HistoryReplacement } from "@/core/history/items";
+import type { CompactionReplacement } from "@/chat/services/compaction-event";
 import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
 import { describe, expect, it } from "vitest";
 import type {
@@ -55,7 +55,7 @@ class MemoryConversationEventStore implements ConversationEventStore {
 
   async replaceHistory(
     _conversationId: string,
-    _replacement: HistoryReplacement,
+    _replacement: CompactionReplacement,
   ): Promise<HistoryReplacementResult> {
     throw new Error("not implemented");
   }

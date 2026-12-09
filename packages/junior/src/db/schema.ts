@@ -1,4 +1,5 @@
-import { juniorArtifacts } from "./schema/artifacts";
+import { juniorArtifacts, juniorArtifactVersions } from "./schema/artifacts";
+import { juniorFiles } from "./schema/files";
 import {
   juniorMemoryEmbeddings,
   juniorMemoryMemories,
@@ -55,6 +56,8 @@ import { juniorWorkspaceRepos, juniorWorkspaces } from "./schema/workspaces";
 
 export {
   juniorArtifacts,
+  juniorArtifactVersions,
+  juniorFiles,
   juniorAttachmentUploads,
   juniorAttachments,
   juniorMessageAttachments,
@@ -108,6 +111,8 @@ export {
 
 export const juniorSqlSchema = {
   juniorArtifacts,
+  juniorArtifactVersions,
+  juniorFiles,
   juniorAttachmentUploads,
   juniorAttachments,
   juniorMessageAttachments,

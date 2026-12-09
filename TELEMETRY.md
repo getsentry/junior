@@ -19,6 +19,7 @@ table documents its attributes and how to read them. Paths are under
 | `event.name`                        | one stable event structure   | logs                        |
 | `gen_ai.tool.name`                  | tool                         | `gen_ai.execute_tool` spans |
 | `gen_ai.request.model`              | model                        | `gen_ai.chat` spans         |
+| `gen_ai.agent.name`                 | agent: the bot name, or a side call's prompt name | `gen_ai.invoke_agent`, `gen_ai.chat`, `gen_ai.execute_tool` spans |
 | `gen_ai.response.id`                | AI Gateway generation id     | `gen_ai.chat` spans         |
 | `service.instance.id`               | one Junior process           | logs, spans                 |
 | `user.id`                           | accountable person           | logs, spans, errors         |
@@ -27,7 +28,7 @@ table documents its attributes and how to read them. Paths are under
 | `app.dispatch.id`                   | agent dispatch               | task and dispatch logs      |
 | `app.inbox_item.id`                | Inbox item                  | Inbox, delivery logs  |
 | `app.turn.id` / `app.turn.step_seq` | core Turn / one of its steps | core step spans and logs    |
-| `app.turn.engine`                   | Turn engine, `main` or `core` | `queue.process` and `chat.turn` spans, turn logs, intake spans |
+| `app.turn.engine`                   | Turn engine, `main` or `core` | `queue.process` and `chat.turn` spans, turn logs, intake spans, `cache_warming.warmup` spans and the `cache_warming.idle_period.saved_usd` metric (the Turn that went idle or waited) |
 | `app.turn.engine_source`            | layer that set an input's engine: `space`, `channel`, `default` or `env` | intake spans |
 | `app.turn.source_kind`              | Source kind that started a Turn, such as `slack`, `web`, `event`, `parent_message` or `scheduled_automation` | `chat.turn`, `gen_ai.invoke_agent`, and the `gen_ai.*` spans in the Turn |
 | `app.event.event_type`              | on a Turn's spans: the types of its Events, sorted and comma-joined, such as `agent.update` or `timer.fired` | same spans as `app.turn.source_kind` |
@@ -68,7 +69,7 @@ attributes. Nested logs and spans inherit them.
 | Symptom                              | Events and spans                                                                                     | Owner                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Webhook not routed                   | `webhook.*`, `slack.event.*`, span `slack.message.ingress`                                           | `chat/ingress/slack-webhook.ts`                                 |
-| Queued but late, repeated, or no-op  | `conversation.queue.*`, `conversation.work.*`, spans `queue.publish`, `queue.process`, `app.worker.outcome` on `queue.process` (a core wake adds `waiting`) | `chat/task-execution/`, `turn-steps/consumer.ts` |
+| Queued but late, repeated, or no-op  | `conversation.queue.*`, `conversation.work.*`, spans `queue.publish`, `queue.process`, `app.worker.outcome` on `queue.process` (a core wake adds `waiting` and `stopped`) | `chat/task-execution/`, `turn-steps/consumer.ts` |
 | No final Slack reply                 | `agent.turn.*`, `slack.thread.post.failed`, `slack.action.*`, spans `chat.turn`, `chat.reply`        | `chat/providers/slack/`                                         |
 | Timeout, empty answer, bad reasoning | `agent.turn.*`, spans `gen_ai.invoke_agent`, `gen_ai.chat`, `agent.step.prepare`                     | `chat/agent/`, `turn-steps/step-telemetry.ts`                   |
 | Gated Turn sent nothing              | `app.turn.answer` on `agent.message.generated`, `agent.turn.answer.*`                                | `chat/services/turn-result.ts`                                  |
@@ -106,6 +107,7 @@ attributes. Nested logs and spans inherit them.
 | Attachment or web search failure     | `attachment.*`, `image.attachment.*`, `conversation.image.*`, `gen_ai.execute_tool` (`webSearch`)    | `chat/slack/vision-context.ts`                                  |
 | Slow first use of a large Slack file | span `attachment.store` (`file.size`, `app.attachment.source.provider`)                              | `chat/attachments/download.ts`                                  |
 | Transcription failed or costly       | span `gen_ai.transcription`, `app.transcription.*`, `ai.transcription.failed`, `tool.transcript.write.failed` | `chat/pi/transcription.ts`, `chat/tools/transcribe-audio.ts`                                |
+| AI SDK call failed or costly         | spans `gen_ai.invoke_agent`, `gen_ai.embeddings`, `gen_ai.rerank`, `gen_ai.decide`; `gen_ai.cost.*` from AI Gateway, `app.cost.*` on `gen_ai.embeddings` and `gen_ai.decide` | `chat/pi/client.ts`                                             |
 | Model request slow before gateway    | `app.ai.http.*`, `app.ai.event_loop.utilization` on `gen_ai.chat`                                    | `chat/pi/gateway-request-timing.ts`                             |
 | Prompt cache reset between calls     | `app.ai.request.*` hashes, `gen_ai.usage.cache_*` on `gen_ai.chat`                                   | `chat/pi/request-prefix-attributes.ts`                          |
 | Cache miss after a provider switch   | `app.ai.gateway.*` routing (provider, attempts, affinity) on `gen_ai.chat`                           | `chat/pi/gateway-routing-attributes.ts`                         |
@@ -135,6 +137,9 @@ attributes. Nested logs and spans inherit them.
   `queue.process` links to the `queue.publish` that sent it. Find all steps by
   `app.turn.id`. Main's worker span is named `conversation.work.process`, and
   core's is named `queue.process`. Both have the op `queue.process`.
+- A core wake's `queue.process` has the `app.turn.id` of the last Turn that it
+  claimed. Its `app.worker.outcome` is `stopped` when a stop ended the lease of
+  the step, and `lost_lease` for every other lost lease, such as a takeover.
 - A core step runs in one `gen_ai.invoke_agent` span under `queue.process`,
   with `app.turn.step_seq`. A step is one model request, with
   `agent.step.prepare` before `gen_ai.chat`, or one tool batch. Every span and
@@ -178,6 +183,13 @@ attributes. Nested logs and spans inherit them.
   JSON that the size limit counts) and, when a review's model call aborts,
   `app.guardian.review.aborted_by` (`timeout` or `run`). The span covers one
   batch, so a Code Mode batch of several actions keeps the last value.
+- `vercelAIIntegration` records structured output and web search as a
+  `gen_ai.invoke_agent` span named after the prompt, with a
+  `gen_ai.generate_content` child for each model request. `sentry.origin:
+  auto.ai.vercelai` tells them from Junior agent spans.
+- `piAiIntegration` and `vercelAIIntegration` record prompts, responses,
+  tool definitions, and embedding inputs only in public Conversations, and
+  not for cache warmups.
 - `gen_ai.transcription` has the AI Gateway generation id in
   `gen_ai.response.id`. It and `ai.transcription.failed` keep no signed URL
   and no transcript text.
