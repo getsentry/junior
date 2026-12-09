@@ -1,8 +1,7 @@
 import type { AppContext } from "@/app/context-types";
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ConversationEvent } from "@/conversations/history";
-import { openConversationProjection } from "@/conversations/projection";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { appendHistoryBase } from "@/core/history/base";
@@ -72,55 +71,29 @@ function forkHistoryBase(
     : undefined;
 }
 
-async function hasTurnStarted(
-  app: Pick<AppContext, "sql">,
-  conversationId: string,
-): Promise<boolean> {
-  const [row] = await app.sql
-    .db()
-    .select({ seq: juniorConversationEvents.seq })
-    .from(juniorConversationEvents)
-    .where(
-      and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.type, "turn_started"),
-      ),
-    )
-    .limit(1);
-  return row !== undefined;
-}
-
 /**
- * Store the History base of a fork child before its first Turn starts. A
- * child with agent history, such as on a retry, stores nothing. Nor does a
- * child whose Turn started: a parent `noReply` or `reportBlocked` in the
- * history would read as the Turn's own. Only a worker that committed fork
- * history after the Turn start leaves such a child.
+ * Store the History base of a new fork child, from the parent's history at
+ * the spawn call. Call it in the spawn's transaction, while the parent's Turn
+ * runs the call: no compaction can change the parent's history then, and the
+ * child has no events yet.
  */
 export async function commitForkHistory(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "sql" | "stores">,
   args: {
     childConversationId: string;
     parentConversationId: string;
     parentToolCallId: string;
   },
 ): Promise<void> {
-  const child = await openConversationProjection(app, {
-    conversationId: args.childConversationId,
-  });
-  if (
-    child.messages.length > 0 ||
-    (await hasTurnStarted(app, args.childConversationId))
-  ) {
-    return;
-  }
   const base = forkHistoryBase(
     args.parentConversationId,
     await app.stores.events.loadCurrentHistory(args.parentConversationId),
     args.parentToolCallId,
   );
   if (!base) {
-    return;
+    throw new Error(
+      `Parent ${args.parentConversationId} has no complete history to fork`,
+    );
   }
   await withConversationEventLock(app.sql, args.childConversationId, () =>
     appendHistoryBase(app.sql, args.childConversationId, base, Date.now()),
