@@ -1,4 +1,4 @@
-import { conversationMenuRow } from "./conversationMenu";
+import { conversationMenuRow } from "../conversationMenu";
 import { anyStatus, openRow } from "./inbox-fixture";
 import { expect, test } from "../test";
 import { mobile, screenshot } from "../screenshot";

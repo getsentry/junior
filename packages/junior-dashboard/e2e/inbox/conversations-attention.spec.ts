@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../test";
 import { mobile, screenshot } from "../screenshot";
-import { viewAsParticipant } from "./conversationMenu";
+import { viewAsParticipant } from "../conversationMenu";
 
 test.describe("new UI", () => {
   /** The Conversations bundle, which lists every Conversation with its menu. */

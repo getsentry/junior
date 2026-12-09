@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { mockAutomationCollection } from "../../src/mock-reporting/automation-collection";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import { mockAutomationEditor } from "../automation-editor-fixture";
-import { automationReport } from "./automation-fixture";
+import { automationReport } from "../automation-fixture";
 import {
   automationAlert,
   answered,

@@ -15,7 +15,7 @@ import {
   rollout,
   rowHead,
 } from "./inbox-fixture";
-import { automationReport } from "./automation-fixture";
+import { automationReport } from "../automation-fixture";
 import { screenshot } from "../screenshot";
 import { expect, test } from "../test";
 

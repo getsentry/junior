@@ -1,0 +1,24 @@
+{
+  "variant-loop": {
+    "packages/junior-dashboard/e2e/conversation-participants.spec.ts": 1,
+    "packages/junior-dashboard/e2e/conversation-share.spec.ts": 1,
+    "packages/junior-dashboard/e2e/inbox-item-related.spec.ts": 1,
+    "packages/junior-dashboard/e2e/inbox/conversation-archive.spec.ts": 1,
+    "packages/junior-dashboard/e2e/inbox/conversations-event-log.spec.ts": 2,
+    "packages/junior-dashboard/e2e/inbox/inbox-answers.spec.ts": 1,
+    "packages/junior-dashboard/e2e/inbox/inbox-fyi.spec.ts": 1,
+    "packages/junior-dashboard/e2e/inbox/inbox-motion.spec.ts": 1,
+    "packages/junior-dashboard/e2e/inbox/inbox-question-card.spec.ts": 1,
+    "packages/junior-dashboard/e2e/question-card-snooze.spec.ts": 2,
+    "packages/junior-dashboard/e2e/question-cards.spec.ts": 1,
+    "packages/junior-dashboard/e2e/spaces.spec.ts": 1
+  },
+  "fixed-time": {
+    "packages/junior-dashboard/e2e/conversations-quick-question.spec.ts": 2,
+    "packages/junior-dashboard/e2e/inbox/conversation-archive.spec.ts": 3,
+    "packages/junior-dashboard/e2e/inbox/conversation-send.spec.ts": 1,
+    "packages/junior-dashboard/e2e/inbox/conversations-event-log.spec.ts": 1,
+    "packages/junior-dashboard/e2e/inbox/memories.spec.ts": 1,
+    "packages/junior-dashboard/e2e/inbox/system.spec.ts": 1
+  }
+}

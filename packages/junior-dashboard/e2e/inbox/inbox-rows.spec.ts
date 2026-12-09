@@ -3,7 +3,7 @@ import { mockFeedPage } from "../mock-reports";
 
 import { mockAutomationCollection } from "../../src/mock-reporting/automation-collection";
 import { SENTAUR_CONVERSATION_ID } from "../../src/mock-reporting/inbox-item-seeds";
-import { automationReport } from "./automation-fixture";
+import { automationReport } from "../automation-fixture";
 import {
   automationAlert,
   expandRow,

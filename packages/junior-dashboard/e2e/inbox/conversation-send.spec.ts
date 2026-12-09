@@ -7,7 +7,7 @@ import type {
   CreateAttachmentUploadBody,
 } from "@sentry/junior/api/schema";
 import type { Route } from "@playwright/test";
-import { chooseTranscriptView } from "./conversationMenu";
+import { chooseTranscriptView } from "../conversationMenu";
 import { expect, test } from "../test";
 import {
   openConversationInApp,
