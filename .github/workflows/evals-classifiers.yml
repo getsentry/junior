@@ -17,7 +17,7 @@ concurrency:
 jobs:
   select:
     name: classifiers / select
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       should_run: ${{ steps.decision.outputs.should_run }}
     steps:
@@ -80,7 +80,7 @@ jobs:
     name: classifiers / run
     needs: select
     if: needs.select.outputs.should_run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: read
