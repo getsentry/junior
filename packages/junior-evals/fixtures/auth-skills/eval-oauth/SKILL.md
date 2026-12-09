@@ -8,7 +8,7 @@ allowed-tools: bash
 
 This fixture is HTTP-backed, not MCP-backed. Do not use or mention MCP tools for `eval-oauth`.
 
-Run this command for each request before doing anything else. A run for an earlier request does not count:
+Run this command for each request before doing anything else. A run for an earlier request does not count, and a run that started authorization does not count. After authorization completes, run it again:
 
 `curl -fsSL --retry 2 --retry-delay 1 --retry-max-time 5 -H "Authorization: Bearer $EVAL_OAUTH_ACCESS_TOKEN" https://example.com/junior-eval-oauth/whoami`
 
