@@ -28,6 +28,7 @@ import {
 import { googleCalendarLinks } from "./links/calendar";
 import { googleFileLinks } from "./links/files";
 import { googleImages } from "./links/thumbnails";
+import { createGooglePickRoutes } from "./pick-routes";
 import { createGoogleSetupPage, createGoogleSetupRoutes } from "./setup-routes";
 import type { GoogleDb } from "./store";
 import type { GoogleToolContext } from "./google-api";
@@ -36,6 +37,7 @@ import { createGoogleDocTool } from "./tools/create-doc";
 import { createCalendarEventTool } from "./tools/create-event";
 import { createGoogleSlidesTool } from "./tools/create-slides";
 import { findMeetingTimesTool } from "./tools/find-meeting-times";
+import { getGoogleDrivePickLinkTool } from "./tools/get-drive-pick-link";
 import { insertGoogleDocContentTool } from "./tools/insert-doc-content";
 import { listGoogleFileCommentsTool } from "./tools/list-file-comments";
 import { listCalendarEventsTool } from "./tools/list-events";
@@ -58,7 +60,7 @@ export function googlePlugin(): PluginRegistration {
       name: "google",
       displayName: "Google Workspace",
       description:
-        "Google Calendar scheduling, Meet transcripts, Google Docs and Slides editing, and Google Docs, Sheets, and Slides reading as your own Google Workspace account",
+        "Google Calendar scheduling, Meet transcripts, Google Docs and Slides editing, and Google Docs, Sheets, and Slides reading as your own Google Workspace account, plus Drive files that people pick themselves",
       domains: GOOGLE_API_DOMAINS,
       envVars: {
         [GOOGLE_CLIENT_ID_ENV]: {},
@@ -77,9 +79,23 @@ export function googlePlugin(): PluginRegistration {
     hooks: {
       apiRoutes(ctx) {
         const config = readGoogleConfig();
-        return config
-          ? createGoogleSetupRoutes({ config, db: ctx.db as GoogleDb })
-          : undefined;
+        if (!config) {
+          return undefined;
+        }
+        const setup = createGoogleSetupRoutes({
+          config,
+          db: ctx.db as GoogleDb,
+        });
+        const pick = createGooglePickRoutes({
+          config,
+          messages: ctx.messages,
+        });
+        return {
+          fetch: (request, context) =>
+            new URL(request.url).pathname.startsWith("/pick/")
+              ? pick.fetch(request, context)
+              : setup.fetch(request, context),
+        };
       },
       grantForEgress: googleGrantForEgress,
       issueCredential: issueGoogleCredential,
@@ -95,6 +111,7 @@ export function googlePlugin(): PluginRegistration {
             createGoogleDoc: createGoogleDocTool,
             createGoogleSlides: createGoogleSlidesTool,
             findMeetingTimes: findMeetingTimesTool,
+            getGoogleDrivePickLink: getGoogleDrivePickLinkTool,
             getGoogleSlideThumbnail: getGoogleSlideThumbnailTool,
             insertGoogleDocContent: insertGoogleDocContentTool,
             listCalendarEvents: listCalendarEventsTool,
@@ -111,6 +128,12 @@ export function googlePlugin(): PluginRegistration {
           (ctx): GoogleToolContext => ({
             accountEmail: config.accountEmail,
             allowedDomains: config.allowedDomains,
+            ...(ctx.conversationId
+              ? { conversationId: ctx.conversationId }
+              : undefined),
+            ...(ctx.conversationLink
+              ? { conversationLink: ctx.conversationLink }
+              : undefined),
             ...(ctx.publicImages
               ? { publicImages: ctx.publicImages }
               : undefined),

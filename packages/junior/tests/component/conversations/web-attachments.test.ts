@@ -6,6 +6,7 @@ import { attachmentUploadSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { loadInputAttachments } from "@/chat/attachments/model-input";
 import { collectAttachmentUploadGarbage } from "@/chat/attachments/uploads";
+import { createPluginWebMessages } from "@/conversations/plugin-messages";
 import { createConversationFixture } from "../../fixtures/conversation";
 import { signedInViewer } from "../../fixtures/user";
 import { useAppContext } from "../../fixtures/app-context";
@@ -275,5 +276,60 @@ describe("web attachment input", () => {
       expect.stringContaining(uploadId),
     ]);
     expect([...storage.objects.keys()][0]).not.toContain(unsent);
+  });
+
+  it("sends a file from a plugin route as the person's Message", async () => {
+    const { app, fixture, json, owner, storage } = await createWebApp();
+    const created = await (
+      await app.request("/api/conversations", {
+        body: JSON.stringify({
+          idempotencyKey: "start",
+          message: "Edit the recording",
+        }),
+        headers: json(owner),
+        method: "POST",
+      })
+    ).json();
+    const messages = createPluginWebMessages(
+      { ...testApp(), attachmentStorage: storage },
+      () => fixture.queue,
+    );
+    const body = Buffer.from("video-bytes");
+    const message = (userEmail: string) => ({
+      conversationId: created.conversationId,
+      files: [
+        {
+          body: new Blob([new Uint8Array(body)]).stream(),
+          bytes: body.byteLength,
+          contentType: "video/mp4",
+          filename: "standup.mp4",
+        },
+      ],
+      idempotencyKey: `pick:${userEmail}`,
+      message: "",
+      userEmail,
+    });
+
+    await expect(messages.send(message(owner))).resolves.toEqual({
+      status: "accepted",
+    });
+    // Core runs the dashboard send checks for the plugin.
+    await expect(
+      messages.send(message("other@example.com")),
+    ).resolves.toMatchObject({ status: "rejected" });
+
+    const pending = await (
+      await app.request(
+        `/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
+        { headers: json(owner) },
+      )
+    ).json();
+    expect(pending.messages.at(-1).attachments).toEqual([
+      expect.objectContaining({
+        bytes: body.byteLength,
+        contentType: "video/mp4",
+        filename: "standup.mp4",
+      }),
+    ]);
   });
 });

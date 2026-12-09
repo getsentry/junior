@@ -252,6 +252,8 @@
         "packages/junior/src/handlers/oauth-html.ts",
         "packages/junior/src/chat/slack/tool-support/canvas/html.ts",
         "packages/junior/src/chat/slack/mrkdwn.ts",
+        "packages/junior-google/src/pick-routes.ts",
+        "packages/junior-google/src/route-html.ts",
         "packages/junior-google/src/setup-routes.ts"
       ],
       "rules": {

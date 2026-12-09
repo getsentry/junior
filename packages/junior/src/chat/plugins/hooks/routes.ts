@@ -28,6 +28,8 @@ import { createPluginInboxItems } from "@/inbox/plugin";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { createPluginTaskStarter } from "@/chat/plugins/task-start";
 import { apiRoutePrefix } from "@/chat/plugins/core-registrations";
+import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import { createPluginWebMessages } from "@/conversations/plugin-messages";
 import { getRegistrations } from "./registry";
 
 export interface PluginRouteRegistration extends PluginRoute {
@@ -284,12 +286,11 @@ export function getPluginRoutes(options: {
 
 /** Collect authenticated product API route apps of plugins and core features. */
 export function getPluginApiRoutes(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Parameters<typeof createPluginWebMessages>[0],
+  queue: () => ConversationWorkQueue,
 ): PluginApiRouteRegistration[] {
   const routes: PluginApiRouteRegistration[] = [];
+  const messages = createPluginWebMessages(app, queue);
 
   for (const plugin of getRegistrations(app)) {
     const pluginName = plugin.manifest.name;
@@ -301,6 +302,7 @@ export function getPluginApiRoutes(
       ...basePluginContext(app, plugin),
       conversationEvents: createPluginConversationEventReader(app, plugin),
       eventStats: createPluginConversationEventStats(app, plugin),
+      messages,
       users: { resolve: (email) => resolveViewerUser(app, email) },
     });
     if (routeApp === undefined) {

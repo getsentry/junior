@@ -14,7 +14,8 @@ import {
 } from "./config";
 import { saveGoogleAccount, type GoogleDb } from "./store";
 
-const AUTHORIZE_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
+export const AUTHORIZE_ENDPOINT =
+  "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
 const GOOGLE_ISSUERS = new Set([
@@ -33,7 +34,7 @@ export interface GoogleSignInRequest {
   state: string;
 }
 
-const tokenResponseSchema = z.object({
+export const tokenResponseSchema = z.object({
   access_token: z.string().min(1),
   expires_in: z.number().positive(),
   id_token: z.string().min(1).optional(),
@@ -60,6 +61,11 @@ export function createGoogleSignInRequest(): GoogleSignInRequest {
   };
 }
 
+/** The S256 PKCE challenge for one code verifier. */
+export function pkceChallenge(codeVerifier: string): string {
+  return createHash("sha256").update(codeVerifier).digest("base64url");
+}
+
 /** Build the Google consent URL for the configured Junior account. */
 export function googleAuthorizationUrl(input: {
   config: GoogleConfig;
@@ -67,9 +73,7 @@ export function googleAuthorizationUrl(input: {
   request: GoogleSignInRequest;
 }): string {
   const url = new URL(AUTHORIZE_ENDPOINT);
-  const challenge = createHash("sha256")
-    .update(input.request.codeVerifier)
-    .digest("base64url");
+  const challenge = pkceChallenge(input.request.codeVerifier);
   url.search = new URLSearchParams({
     access_type: "offline",
     client_id: input.config.clientId,
@@ -86,7 +90,8 @@ export function googleAuthorizationUrl(input: {
   return url.toString();
 }
 
-async function postTokenEndpoint(
+/** POST to Google's token endpoint and return its JSON or error code. */
+export async function postTokenEndpoint(
   body: Record<string, string>,
 ): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {
   const response = await fetch(TOKEN_ENDPOINT, {

@@ -16,7 +16,8 @@ not use the Google credentials of the people it helps.
    `presentations`.
    After you add a scope, reconnect the account in step 7.
 3. Add the redirect URIs
-   `https://<junior host>/api/plugins/google/oauth/callback` and
+   `https://<junior host>/api/plugins/google/oauth/callback`,
+   `https://<junior host>/api/plugins/google/pick/callback` (Drive pick), and
    `http://127.0.0.1:8765/oauth/callback` (CLI).
 4. Give the Junior account a Workspace license.
 5. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
@@ -92,5 +93,22 @@ keeps that URL in the deck. So Junior publishes a sandbox image as a public
 image that stops serving after 5 minutes, gives Google its URL, and
 unpublishes it when the edit ends. If the install cannot publish public images,
 only public image URLs work.
+
+## Drive pick
+
+`getGoogleDrivePickLink` returns a link to
+`/api/plugins/google/pick/start` for the current conversation. The person
+opens it while signed in to the dashboard. Google asks them for `drive.file`
+only and shows the Google Picker. The Picker lists only files that they can
+open, so Google does the access check, and access through a group counts.
+Nobody shares the file with Junior's account.
+
+The Picker grants the file to the person's token, not to Junior's account.
+So the callback downloads the file once with that token and sends it to the
+conversation as the person's message with an attachment. The token is
+online only, with no refresh token, and Junior does not store it. Docs arrive
+as Markdown, Sheets as CSV of the first sheet, and Slides as PDF. Other files
+arrive as stored, up to the attachment size limit. The attachment is a copy:
+to get a newer version, pick the file again.
 
 Plugin setup: https://junior.sentry.dev/extend/

@@ -66,7 +66,11 @@ export async function createAttachmentUpload(args: {
   nowMs?: number;
   scope: AttachmentUploadScope;
   storage: AttachmentStorage;
-}): Promise<{ id: string; target?: AttachmentUploadTarget }> {
+}): Promise<{
+  id: string;
+  storageKey: string;
+  target?: AttachmentUploadTarget;
+}> {
   const nowMs = args.nowMs ?? Date.now();
   const id = randomUUID();
   // The filename stays out of the key. Keys then need no escaping, and the
@@ -91,7 +95,7 @@ export async function createAttachmentUpload(args: {
     expiresAtMs: nowMs + UPLOAD_TARGET_TTL_MS,
     key: storageKey,
   });
-  return target ? { id, target } : { id };
+  return target ? { id, storageKey, target } : { id, storageKey };
 }
 
 async function readUploadRows(args: {
