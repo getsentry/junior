@@ -18,6 +18,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "baseline-growth:check": "node scripts/check.mjs baseline-growth",
+    "e2e-budget:check": "node scripts/check.mjs e2e-budget",
     "file-length:check": "node scripts/check.mjs file-length",
     "migration-metadata:check": "node scripts/check.mjs drizzle-migrations",
     "migration-locks:check": "node scripts/check.mjs migration-locks",

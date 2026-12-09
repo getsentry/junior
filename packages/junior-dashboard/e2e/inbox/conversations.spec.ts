@@ -1,4 +1,4 @@
-import { conversationMenuRow } from "./conversationMenu";
+import { conversationMenuRow } from "../conversationMenu";
 import type { Page } from "@playwright/test";
 import { readClipboard } from "../clipboard";
 import { withRequestedMailbox, waitForOutlineRead } from "../harness";

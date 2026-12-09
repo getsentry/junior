@@ -2,6 +2,13 @@ import type { Page } from "@playwright/test";
 import type { AutomationSummary } from "@sentry/junior/api/schema";
 import { mockAutomationCollection } from "../src/mock-reporting/automation-collection";
 
+/**
+ * The day that Automation list groups read in tests: Weekly project summary
+ * ran today, Closed issue summary this week, and Incident change alerts
+ * never.
+ */
+export const LIST_NOW = new Date("2026-08-06T20:00:00.000Z");
+
 export const automationReport: { automations: AutomationSummary[] } = {
   automations: [
     {
@@ -143,6 +150,19 @@ export const automationReport: { automations: AutomationSummary[] } = {
     },
   ],
 };
+
+/**
+ * Count the viewer's Automations that need attention, as the Inbox count
+ * endpoint does, so the tab badge matches the mocked list.
+ */
+export function attentionCount(
+  report: { automations: AutomationSummary[] } = automationReport,
+): number {
+  return mockAutomationCollection(
+    report,
+    new URLSearchParams({ owner: "me", scope: "attention" }),
+  ).total;
+}
 
 /** Serve the Automation collection and direct details from the same fixture. */
 export async function mockAutomationApis(page: Page) {
