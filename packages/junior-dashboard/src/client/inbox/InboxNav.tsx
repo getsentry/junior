@@ -45,16 +45,16 @@ import { SpacesNav } from "../spaces/SpacesNav";
 
 /**
  * Where an In flight Conversation started, when that is not the dashboard:
- * Slack, or a scheduled Automation.
+ * an Automation, scheduled or event, or Slack.
  */
-function OriginMark(props: { surface: Conversation["surface"] }) {
+function OriginMark(props: { conversation: Conversation }) {
   const className = "size-4 text-dashboard-text-faint";
-  if (props.surface === "slack")
-    return <SlackMark className={cn(className, "p-px")} />;
-  if (props.surface === "scheduler")
+  if (props.conversation.kind === "automation")
     return (
       <Zap aria-label="Automation" className={className} strokeWidth={1.9} />
     );
+  if (props.conversation.surface === "slack")
+    return <SlackMark className={cn(className, "p-px")} />;
   return <span aria-hidden="true" className="size-4" />;
 }
 
@@ -112,7 +112,7 @@ function InFlightRow(props: {
           {pinned ? (
             <span aria-hidden="true" className="size-4" />
           ) : (
-            <OriginMark surface={conversation.surface} />
+            <OriginMark conversation={conversation} />
           )}
           <span
             className={cn(fadeOverflowClass, "text-dashboard-text")}
