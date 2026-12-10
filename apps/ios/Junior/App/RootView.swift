@@ -135,6 +135,9 @@ struct RootView: View {
           .zIndex(2)
       }
     }
+    // The swipe back and the drawer swipes start at the side edges. On iPhone
+    // Duo's inner display, the system takes a swipe there first.
+    .defersSystemGestures(on: .horizontal)
   }
 
   /// How open the drawer is, from 0 to 1, during a drag or the open and
