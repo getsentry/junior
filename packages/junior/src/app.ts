@@ -113,6 +113,7 @@ import {
   handleArtifactSignIn,
 } from "@/artifacts/sign-in";
 import { serveArtifactPreview } from "@/artifacts/preview";
+import { refuseUnhookedUpgrades } from "@/app/websocket-upgrades";
 import { serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
@@ -750,6 +751,7 @@ async function mountApp({
     logException(err, "route.unhandled.exception");
     return c.text("Internal Server Error", 500);
   });
+  app.use("*", refuseUnhookedUpgrades);
 
   // Artifact hosts are whole hostnames, so they are answered here, ahead of
   // every other route, and never reach the API or the dashboard.

@@ -202,6 +202,9 @@ export function setupJuniorNitro(
   );
 
   dropRoutedServerEntry(nitro);
+  // Artifact dev previews relay hot reload sockets. Nitro presets without
+  // WebSocket support ignore it.
+  nitro.options.features = { ...nitro.options.features, websocket: true };
   applyRolldownTreeshakeWorkaround(nitro);
   if (dashboardEnabled(options.dashboard)) {
     // Nitro resolves configured public assets before modules run, so

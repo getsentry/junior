@@ -7,11 +7,18 @@
  */
 import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
+import { WebSocket } from "undici";
 import type { AppContext } from "@/app/context-types";
 import { conversationVisibleTo } from "@/conversations/membership";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
 import { juniorConversations } from "@/db/schema/conversations";
+import {
+  isWebSocketUpgrade,
+  upgradeWebSocket,
+  type WebSocketHooks,
+  type WebSocketPeer,
+} from "@/app/websocket-upgrades";
 import { readArtifactSession } from "./sign-in";
 
 /** The request header that carries the preview's secret to the dev server. */
@@ -94,6 +101,71 @@ export async function readVisibleArtifactPreview(
   return row;
 }
 
+// Only these close codes may be sent. The others, such as 1006 for a dropped
+// connection, become 1011.
+function sendableCloseCode(code: number): number {
+  return code === 1000 || (code >= 3000 && code <= 4999) ? code : 1011;
+}
+
+/**
+ * Relay one browser WebSocket to the dev server, with the preview's secret
+ * and the browser's subprotocols, such as Vite's `vite-hmr`. Junior connects
+ * to the dev server first, so the browser gets the subprotocol that the dev
+ * server chose, or a 502 when it is not running.
+ */
+function proxySocket(
+  target: URL,
+  secret: string,
+  request: Request,
+): WebSocketHooks {
+  const protocols = (request.headers.get("sec-websocket-protocol") ?? "")
+    .split(",")
+    .map((protocol) => protocol.trim())
+    .filter(Boolean);
+  let upstream: WebSocket | undefined;
+  let browser: WebSocketPeer | undefined;
+  // Frames from the dev server before the browser's socket opens.
+  const early: unknown[] = [];
+  return {
+    async upgrade() {
+      // Undici's WebSocket, because the global one sends no headers.
+      const socket = new WebSocket(target, {
+        headers: { [PREVIEW_SECRET_HEADER]: secret },
+        protocols,
+      });
+      socket.binaryType = "arraybuffer";
+      socket.addEventListener("message", (event) =>
+        browser ? browser.send(event.data) : early.push(event.data),
+      );
+      const opened = await new Promise<boolean>((resolve) => {
+        socket.addEventListener("open", () => resolve(true));
+        // A failed connection also ends in a close event.
+        socket.addEventListener("close", (event) => {
+          resolve(false);
+          browser?.close(sendableCloseCode(event.code), event.reason);
+        });
+      });
+      if (!opened) {
+        throw new Response("The dev preview is not running.", { status: 502 });
+      }
+      upstream = socket;
+      return socket.protocol
+        ? { headers: { "sec-websocket-protocol": socket.protocol } }
+        : undefined;
+    },
+    open(peer) {
+      browser = peer;
+      for (const data of early.splice(0)) peer.send(data);
+    },
+    message(_peer, message) {
+      upstream?.send(message.rawData);
+    },
+    close() {
+      upstream?.close();
+    },
+  };
+}
+
 function notFound(): Response {
   return new Response("Not Found", {
     status: 404,
@@ -116,14 +188,19 @@ export async function serveArtifactPreview(args: {
   const session = readArtifactSession(app, request, url.host.toLowerCase());
   if (!session)
     throw new Error("Artifact sign-in let a request through without a session");
-  // Hot reload needs a WebSocket proxy, which a fetch cannot be.
-  if (request.headers.get("upgrade")) return notFound();
   const preview = await readVisibleArtifactPreview(
     app.sql,
     args.slug,
     session.userId,
   );
   if (!preview) return notFound();
+  if (isWebSocketUpgrade(request)) {
+    const target = new URL(`${url.pathname}${url.search}`, preview.upstreamUrl);
+    target.protocol = "wss:";
+    return upgradeWebSocket(
+      proxySocket(target, artifactPreviewSecret(app, preview), request),
+    );
+  }
   const headers = new Headers(request.headers);
   for (const name of DROPPED_REQUEST_HEADERS) headers.delete(name);
   headers.set(PREVIEW_SECRET_HEADER, artifactPreviewSecret(app, preview));
