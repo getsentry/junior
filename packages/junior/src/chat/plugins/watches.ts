@@ -1,10 +1,12 @@
 import type { AppContext } from "@/app/context-types";
 import {
+  eventTriggerProblems,
   normalizeEventIdentifier,
   type PluginConversationWatches,
   type PluginEventToolContext,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
+import { eventCatalogEntry } from "@/chat/events/catalog";
 import { createWatch, listWatches, turnEvents } from "@/chat/events/store";
 import type { WatchCreator } from "@/chat/events/watch-creator";
 import { receivesQuietEvents } from "@/chat/events/quiet-events";
@@ -35,6 +37,7 @@ export function createPluginWatches(
       );
       if (
         input.resource.namespace !== pluginName ||
+        !registration ||
         !resourceType ||
         input.events.length === 0 ||
         input.events.some(
@@ -43,6 +46,22 @@ export function createPluginWatches(
       ) {
         throw new Error(
           "Watch contains an event or resource that the plugin does not support.",
+        );
+      }
+      const problems = input.match
+        ? eventTriggerProblems(
+            eventCatalogEntry(registration),
+            {
+              events: input.events,
+              match: input.match,
+              resourceType: input.resource.type,
+            },
+            { inputKeys: false },
+          )
+        : [];
+      if (problems.length > 0) {
+        throw new Error(
+          `Watch match does not fit its events: ${problems.map((problem) => problem.message).join(" ")}`,
         );
       }
       const subscription = await createWatch(app, {
@@ -54,6 +73,7 @@ export function createPluginWatches(
         guidance: input.guidance,
         intent: input.intent,
         label: input.resource.label,
+        ...(input.match ? { match: input.match } : undefined),
         namespace: pluginName,
         identifier: normalizeEventIdentifier(
           registration,

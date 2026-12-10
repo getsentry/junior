@@ -88,7 +88,7 @@ public final class WindowModel {
   /// The demo has no dashboard, so its pages show a notice instead.
   private func show(_ url: URL?) {
     drawerOpen = false
-    if app.server.isDemo, url?.host() == app.server.baseURL.host() {
+    if app.server.isDemoPage(url) {
       demoWebNotice = true
     } else {
       webPage = url

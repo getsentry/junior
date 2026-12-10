@@ -1,8 +1,8 @@
 import type { StateAdapter } from "chat";
 import {
-  historyReplacementSchema,
-  type HistoryReplacement,
-} from "@/core/history/items";
+  compactionReplacementSchema,
+  type CompactionReplacement,
+} from "@/chat/services/compaction-event";
 import {
   and,
   asc,
@@ -380,10 +380,10 @@ class SqlConversationEventStore implements ConversationEventStore {
 
   async replaceHistory(
     conversationId: string,
-    replacement: HistoryReplacement,
+    replacement: CompactionReplacement,
     options: { expectedHistoryVersion?: number } = {},
   ): Promise<HistoryReplacementResult> {
-    const parsed = historyReplacementSchema.parse(replacement);
+    const parsed = compactionReplacementSchema.parse(replacement);
     return withConversationEventLock(
       this.executor,
       conversationId,

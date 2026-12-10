@@ -1,4 +1,4 @@
-import { type HistoryReplacement } from "@/core/history/items";
+import type { CompactionReplacement } from "@/chat/services/compaction-event";
 import { Agent } from "@earendil-works/pi-agent-core";
 import {
   createAssistantMessageEventStream,
@@ -43,7 +43,7 @@ function userMessage(text: string, timestamp: number) {
   };
 }
 
-function compaction(summary: string): HistoryReplacement {
+function compaction(summary: string): CompactionReplacement {
   return {
     createdAtMs: 10,
     data: {

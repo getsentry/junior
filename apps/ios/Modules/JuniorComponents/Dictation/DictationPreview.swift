@@ -42,6 +42,7 @@ struct RevealRenderer: TextRenderer {
 struct DictationPreview: View {
   let slot: DictationSlot
   let dictation: Dictation
+  var size = ComposerSize.fitting
   let onRevealed: (_ text: String, _ send: Bool) -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var progress = 0.0
@@ -59,7 +60,7 @@ struct DictationPreview: View {
         .defaultScrollAnchor(.bottom)
         .scrollIndicators(.hidden)
     }
-    .frame(maxHeight: MessageTextView.lineHeight * MessageTextView.maxLines, alignment: .top)
+    .frame(maxHeight: maxHeight, alignment: .top)
     .onChange(of: dictation.phase, initial: true) { _, phase in
       guard phase == .revealing else { return }
       guard !reduceMotion else { return reveal() }
@@ -75,6 +76,14 @@ struct DictationPreview: View {
   private func reveal() {
     let taken = dictation.take()
     onRevealed(taken.text, taken.send)
+  }
+
+  private var maxHeight: CGFloat? {
+    switch size {
+    case .expanded: .infinity
+    case .collapsed: MessageTextView.lineHeight * MessageTextView.collapsedLines
+    case .fitting, .grown: nil
+    }
   }
 
   private struct Segment {

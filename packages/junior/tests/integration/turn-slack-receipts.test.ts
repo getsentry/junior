@@ -92,7 +92,7 @@ describe("Slack receipts of core Turns", () => {
     await harness.advanceTime(120);
     await harness.runUntilIdle();
     expect(harness.sends()).toHaveLength(2);
-    // The receipt checks back after its own wait.
+    // The Turn-ended step checks back after its wait, then the receipt runs.
     await harness.advanceTime(10);
     await harness.runUntilIdle();
     expect(reactionCalls()).toEqual([

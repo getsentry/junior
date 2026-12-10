@@ -16,22 +16,18 @@ import { createSlackSender } from "@/delivery/slack";
 import {
   REPLIES_PENDING_RETRY_SECONDS,
   retryWhileRepliesPending,
-  TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
-import {
-  compat__hasWrittenTurnEnd,
-  compat__writeTurnEnded,
-} from "@/delivery/compat__turn-ended";
-import { recordFailureNotice } from "@/turn-steps/failure-notice";
+import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
 import { noticeAutomatedTurnLimit } from "@/turn-steps/automated-turn-limit-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
-import { findRunAnswerTurn } from "@/turn-steps/run-answer";
+import { recordRunBlock } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
 import type { HostEngineContext } from "./engine-context";
 import { turnInputPayloadSchema } from "./input-payload";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { compat__afterCoreTurnEnds } from "./compat__main-exclusion";
 import { inConversationLogContext } from "./step-telemetry";
+import { publishTurnSettled } from "./turn-settled";
 
 /**
  * Creates the Delivery of this deployment. It sends replies to Slack
@@ -90,11 +86,11 @@ const TURN_ENDED_MAX_ATTEMPTS =
   3;
 
 /**
- * The queue consumer of the messages that a Turn ended. It records the Turn's
- * metrics, sends its replies, its notices, and a child's update to its
- * parent, and closes its open sign-ins. Each step is safe to rerun, so it
- * retries until the replies are sent, and the Conversation's next Turn waits
- * for it. The app's bot authors the replies.
+ * The queue consumer of the messages that a Turn ended. It sends the Turn's
+ * replies and notices, blocks the Automation of a blocked run, then sends
+ * the Turn-settled message. Each step is safe to rerun, so it retries until
+ * the replies are sent, and the Conversation's next Turn waits for it. The
+ * app's bot authors the replies.
  */
 export function turnEndedConsumer(
   engineCtx: HostEngineContext,
@@ -121,7 +117,6 @@ export function turnEndedConsumer(
         let noticed = false;
         try {
           await recordTurnMetrics(engineCtx, message);
-          await recordFailureNotice(app, engineCtx, message);
           await deliverConversation(
             app,
             engineCtx,
@@ -154,22 +149,14 @@ export function turnEndedConsumer(
             });
           }
         }
-        // Compat: main's end event comes after the replies it delivered. A
-        // run's answer consumer writes it once it records the answer's rows,
-        // and the next Turn waits for that too.
-        if (!(await findRunAnswerTurn(engineCtx, message.turnId))) {
-          await compat__writeTurnEnded(
-            engineCtx,
-            message,
-            bot.name,
-            finalAttempt ? "fail" : "retry",
-          );
-        } else if (!(await compat__hasWrittenTurnEnd(engineCtx, message))) {
-          if (!finalAttempt) {
-            throw new TurnRepliesPendingError(message.turnId);
-          }
-          await compat__writeTurnEnded(engineCtx, message, bot.name, "fail");
-        }
+        // Compat: main's end event comes after the replies it delivered.
+        await compat__writeTurnEnded(
+          engineCtx,
+          message,
+          bot.name,
+          finalAttempt ? "fail" : "retry",
+        );
+        await recordRunBlock(app, engineCtx, message);
         await endOpenSignIns(engineCtx, message);
         // Compat: main work that waited for this Turn runs after its replies.
         await compat__afterCoreTurnEnds(app, conversationWorkQueue, message);
@@ -177,7 +164,12 @@ export function turnEndedConsumer(
           throw failed.error;
         }
       }),
-      { maxAttempts: TURN_ENDED_MAX_ATTEMPTS },
+      {
+        maxAttempts: TURN_ENDED_MAX_ATTEMPTS,
+        // The replies are settled and main's end is written, so the steps
+        // that read them run now, also after a last try that failed.
+        beforeDone: (message) => publishTurnSettled(engineCtx, message),
+      },
     ),
   );
 }

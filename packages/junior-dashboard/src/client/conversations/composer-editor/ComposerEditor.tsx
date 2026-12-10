@@ -7,6 +7,7 @@ import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import {
   $getRoot,
   $getSelection,
+  $isRangeSelection,
   $setSelection,
   CLEAR_HISTORY_COMMAND,
   COMMAND_PRIORITY_HIGH,
@@ -16,6 +17,7 @@ import {
   BLUR_COMMAND,
   COMMAND_PRIORITY_LOW,
   FOCUS_COMMAND,
+  KEY_BACKSPACE_COMMAND,
   KEY_DOWN_COMMAND,
   KEY_ENTER_COMMAND,
   mergeRegister,
@@ -85,8 +87,19 @@ type ComposerEditorProps = {
   onFocus?: (() => void) | undefined;
   /** A person or reference that a menu put in. */
   onChip(insertion: Exclude<ComposerInsertion, { text: string }>): void;
-  /** Files from a paste. Without it, a paste of files adds nothing. */
-  onPasteFiles?: ((files: File[]) => void) | undefined;
+  /**
+   * Takes a paste before the editor, with the length of the text it would
+   * replace. True when it took it, so the editor inserts nothing. Without
+   * it, a paste of files adds nothing.
+   */
+  onPaste?:
+    | ((data: DataTransfer, selectedLength: number) => boolean)
+    | undefined;
+  /**
+   * Text to put in place of the selection on Backspace, from a paste that
+   * went in as a file. Undefined lets the Backspace delete.
+   */
+  onUnfoldPaste(selectedLength: number): string | undefined;
   placeholder: string;
   /** Padding and type of the editor, which the placeholder also uses. */
   placeholderClassName: string;
@@ -345,14 +358,28 @@ function ComposerBehavior(
       editor.registerCommand(
         PASTE_COMMAND,
         (event) => {
-          const onPasteFiles = callbacks.current.onPasteFiles;
-          const files =
-            event instanceof ClipboardEvent
-              ? Array.from(event.clipboardData?.files ?? [])
-              : [];
-          if (!onPasteFiles || !files.length) return false;
+          const data =
+            event instanceof ClipboardEvent ? event.clipboardData : null;
+          if (!data || !callbacks.current.onPaste?.(data, $selectedLength())) {
+            return false;
+          }
           event.preventDefault();
-          onPasteFiles(files);
+          return true;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      editor.registerCommand(
+        KEY_BACKSPACE_COMMAND,
+        (event) => {
+          if (event.isComposing) return false;
+          const text = callbacks.current.onUnfoldPaste($selectedLength());
+          if (text === undefined) return false;
+          event.preventDefault();
+          const selection = $getSelection();
+          ($isRangeSelection(selection)
+            ? selection
+            : $getRoot().selectEnd()
+          ).insertRawText(text);
           return true;
         },
         COMMAND_PRIORITY_HIGH,
@@ -388,3 +415,7 @@ const COMPOSER_THEME = {
     underline: "text-dashboard-accent-text underline underline-offset-2",
   },
 };
+
+function $selectedLength(): number {
+  return $getSelection()?.getTextContent().length ?? 0;
+}

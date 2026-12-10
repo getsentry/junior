@@ -62,7 +62,7 @@ export async function startEvalCoreQueue(
         wokenConversationIds.push(body.conversationId);
         if (yielded) await yieldHook?.(body.conversationId);
       });
-    args.track(woken);
+    args.track(woken, request);
     if (yielded) {
       // `track` reports a failed hook; the gate only waits for it to end.
       const gate = woken.then(

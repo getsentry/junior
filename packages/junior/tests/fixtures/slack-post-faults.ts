@@ -23,9 +23,11 @@ export function rateLimitSlackPosts(text: string): { tries: () => number } {
   return { tries: () => tries };
 }
 
-// The text of a `chat.postMessage` request, which the Slack client sends as
-// a form or as JSON.
-async function postedText(request: Request): Promise<unknown> {
+/**
+ * The text of a `chat.postMessage` request, which the Slack client sends as
+ * a form or as JSON.
+ */
+export async function postedText(request: Request): Promise<unknown> {
   const body = await request.clone().text();
   const contentType = request.headers.get("content-type") ?? "";
   return contentType.includes("application/json")

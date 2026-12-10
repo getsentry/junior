@@ -1,36 +1,36 @@
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
-  publicArtifactHeaders,
-  readPublicArtifact,
-  unpublishedArtifactHeaders,
-} from "@/chat/artifacts/store";
+  publicImageHeaders,
+  readPublicImage,
+  unpublishedImageHeaders,
+} from "@/chat/files/store";
 import { logException } from "@/chat/logging";
 import type { JuniorSqlDatabase } from "@/db/db";
 
-/** Serve one content-addressed public artifact without authentication. */
-export async function publicArtifactGET(args: {
+/** Serve one content-addressed public image without authentication. */
+export async function publicImageGET(args: {
   db: JuniorSqlDatabase;
   filename: string;
   storage: Pick<AttachmentStorage, "get">;
 }): Promise<Response> {
   try {
-    const artifact = await readPublicArtifact({
+    const image = await readPublicImage({
       db: args.db,
       filename: args.filename,
       storage: args.storage,
     });
-    if (!artifact) {
+    if (!image) {
       return new Response("Not Found", {
-        headers: unpublishedArtifactHeaders(),
+        headers: unpublishedImageHeaders(),
         status: 404,
       });
     }
 
-    return new Response(artifact.body, {
-      headers: publicArtifactHeaders(artifact.contentType, artifact.expiresAt),
+    return new Response(image.body, {
+      headers: publicImageHeaders(image.contentType, image.expiresAt),
     });
   } catch (error) {
-    logException(error, "public_artifact.get.failed");
+    logException(error, "public_image.get.failed");
     return new Response("Internal Server Error", { status: 500 });
   }
 }
