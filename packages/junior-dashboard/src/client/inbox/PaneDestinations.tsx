@@ -35,6 +35,15 @@ const ICONS: Record<InboxView, LucideIcon> = {
 };
 
 /**
+ * The heading of a pane section, such as Spaces or In flight. Its height is
+ * fixed, so a heading with a button and one with a count are the same
+ * height, and the rows below stay on whole pixels: text and icons snap to
+ * pixels differently, so rows on a fraction do not line up with the rest.
+ */
+export const paneSectionHeadingClass =
+  "m-0 flex h-10 items-center justify-between px-3 pt-5 pb-1 font-sans text-xs font-medium text-dashboard-text-muted";
+
+/**
  * The row style that the destinations and the In flight rows share. The
  * list that opened the page keeps the accent text without the fill, so only
  * the page's own row is lit.

@@ -35,7 +35,11 @@ import type { Conversation } from "../types";
 import { useInboxData } from "./inboxData";
 import { useInboxReturnHere, useInFlightExpanded } from "./inboxListState";
 import { inboxViewPath } from "./inboxModel";
-import { paneEntryClass, PaneDestinations } from "./PaneDestinations";
+import {
+  paneEntryClass,
+  PaneDestinations,
+  paneSectionHeadingClass,
+} from "./PaneDestinations";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { SpacesNav } from "../spaces/SpacesNav";
 
@@ -44,9 +48,7 @@ import { SpacesNav } from "../spaces/SpacesNav";
  * Slack, or a scheduled Automation.
  */
 function OriginMark(props: { surface: Conversation["surface"] }) {
-  // Up a pixel, like the status dot, so the mark centers on the title's
-  // letters and not on its line box.
-  const className = "size-4 -translate-y-px text-dashboard-text-faint";
+  const className = "size-4 text-dashboard-text-faint";
   if (props.surface === "slack")
     return <SlackMark className={cn(className, "p-px")} />;
   if (props.surface === "scheduler")
@@ -239,7 +241,7 @@ export function InboxNav(props: {
       />
       {data.inFlight.length > 0 ? (
         <>
-          <h2 className="m-0 flex items-baseline justify-between px-3 pt-5 pb-1 font-sans text-xs font-medium text-dashboard-text-muted">
+          <h2 className={paneSectionHeadingClass}>
             In flight
             <span className={dashboardCountClass}>{data.inFlight.length}</span>
           </h2>
