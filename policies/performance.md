@@ -40,9 +40,9 @@ each rule, so new code cannot drift from it.
   statements where each one waits on the one before. Integration tests measure
   it with `expectSqlBudget` from `packages/junior/tests/fixtures/sql-budget.ts`.
   The helper reads the `orchestrion:pg:*` tracing channels. These are the
-  channels that Sentry's Postgres spans use. Tests inject them into `pg` with
-  `packages/junior/tests/fixtures/pg-tracing-hook.ts`, so runtime code has no
-  extra wrapper.
+  channels that Sentry's Postgres spans use. Tests preload Sentry's runtime
+  hook (`@sentry/nitro/import`), which injects them into `pg` as the production
+  build does, so runtime code has no extra wrapper.
 - Do not add rollup or summary tables, or triggers that maintain them, to make
   a read faster. Fix the schema, add an index, or cache the result. Do not
   tune the Postgres planner or shape a query around its plan (`AGENTS.md`).
