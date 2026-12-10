@@ -1,4 +1,5 @@
 import JuniorKit
+import JuniorState
 import SwiftUI
 
 /// The message field: 16pt text, 1.625 line height, at least 48pt tall, as
@@ -50,6 +51,17 @@ public struct ComposerField: View {
     case .expanded: break
     }
   }
+
+  #if DEBUG
+    /// `LaunchArgument.typeDraft`.
+    private func typeDraft() async {
+      guard LaunchArgument.typeDraft.isOn else { return }
+      for word in 0..<300 {
+        do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
+        text += (text.isEmpty ? "" : " ") + "word\(word)"
+      }
+    }
+  #endif
 
   public var body: some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -103,5 +115,8 @@ public struct ComposerField: View {
     .onChange(of: size) { resize() }
     // Leaving the screen stops the microphone.
     .onDisappear { dictation.cancel() }
+    #if DEBUG
+      .task { await typeDraft() }
+    #endif
   }
 }
