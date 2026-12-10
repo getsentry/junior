@@ -1,8 +1,12 @@
+import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ARTIFACT_OPEN_PATH,
   createArtifactOpenRoute,
 } from "@/artifacts/sign-in";
+import { uploadArtifactFiles } from "@/artifacts/upload";
+import type { AppContext } from "@/app/context-types";
+import { juniorArtifacts, juniorArtifactVersions } from "@/db/schema/artifacts";
 import { createTestApp } from "../fixtures/test-app";
 import { createTestBuild } from "../fixtures/test-build";
 import { signedInViewer } from "../fixtures/user";
@@ -26,7 +30,53 @@ async function createArtifactApp() {
   });
 }
 
-describe("artifact host sign-in", () => {
+async function signIn(
+  context: AppContext,
+  app: { fetch(request: Request): Promise<Response> | Response },
+  host: string,
+): Promise<string> {
+  const open = createArtifactOpenRoute(context, DOMAIN, SESSION_SECONDS);
+  const viewer = await signedInViewer(context, "ada@example.com");
+  const minted = await open.handler(
+    new Request(`${BASE_URL}${ARTIFACT_OPEN_PATH}?host=${host}&next=/`),
+    viewer,
+  );
+  const response = await app.fetch(
+    new Request(minted.headers.get("location")!),
+  );
+  return response.headers.get("set-cookie")!.split(";", 1)[0]!;
+}
+
+async function publish(
+  context: AppContext,
+  slug: string,
+  commitSha: string,
+  files: Record<string, string>,
+): Promise<void> {
+  const manifest = await uploadArtifactFiles({
+    files: Object.entries(files).map(([path, text]) => ({
+      body: new TextEncoder().encode(text),
+      path,
+    })),
+    slug,
+    storage: context.attachmentStorage,
+  });
+  const db = context.sql.db();
+  const createdAt = new Date();
+  await db
+    .insert(juniorArtifacts)
+    .values({ createdAt, slug })
+    .onConflictDoNothing();
+  await db
+    .update(juniorArtifactVersions)
+    .set({ published: false })
+    .where(eq(juniorArtifactVersions.slug, slug));
+  await db
+    .insert(juniorArtifactVersions)
+    .values({ commitSha, createdAt, manifest, published: true, slug });
+}
+
+describe("artifact hosts", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
@@ -64,8 +114,9 @@ describe("artifact host sign-in", () => {
     const cookie = setCookie.split(";", 1)[0]!;
 
     // Signed in: the host answers itself and never reaches the dashboard.
+    // Nothing is published yet.
     const signedIn = await app.fetch(
-      new Request(`https://${HOST}/charts`, { headers: { cookie } }),
+      new Request(`https://${HOST}/`, { headers: { cookie } }),
     );
     expect(signedIn.status).toBe(404);
     expect(await signedIn.text()).not.toBe("dashboard");
@@ -112,5 +163,73 @@ describe("artifact host sign-in", () => {
       viewer,
     );
     expect(outside.status).toBe(404);
+  });
+
+  it("serves the published version of an artifact", async () => {
+    const { app, context } = await createArtifactApp();
+    const cookie = await signIn(context, app, HOST);
+    const get = (path: string, headers: Record<string, string> = {}) =>
+      app.fetch(
+        new Request(`https://${HOST}${path}`, {
+          headers: { cookie, ...headers },
+        }),
+      );
+    await publish(context, "demo-x7k2", "a".repeat(40), {
+      "assets/index-1a2b.js": "console.log(1)",
+      "favicon.svg": "<svg/>",
+      "index.html": "<h1>first</h1>",
+    });
+
+    const page = await get("/");
+    expect(page.status).toBe(200);
+    expect(await page.text()).toBe("<h1>first</h1>");
+    expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(page.headers.get("cache-control")).toBe("private, no-cache");
+    expect(page.headers.get("content-security-policy")).toBe(
+      `frame-ancestors 'self' ${BASE_URL}`,
+    );
+
+    const script = await get("/_a/demo-x7k2/assets/index-1a2b.js");
+    expect(await script.text()).toBe("console.log(1)");
+    expect(script.headers.get("content-type")).toBe(
+      "text/javascript; charset=utf-8",
+    );
+    expect(script.headers.get("cache-control")).toBe(
+      "private, max-age=31536000, immutable",
+    );
+    const icon = await get("/_a/demo-x7k2/favicon.svg");
+    expect(icon.headers.get("cache-control")).toBe("private, no-cache");
+
+    // A browser that still has the file revalidates without a download.
+    const revalidated = await get("/", {
+      "if-none-match": page.headers.get("etag")!,
+    });
+    expect(revalidated.status).toBe(304);
+
+    const missing = await Promise.all(
+      [
+        "/_a/demo-x7k2/missing.js",
+        "/_a/other-a1b2/assets/index-1a2b.js",
+        "/charts",
+      ].map(async (path) => (await get(path)).status),
+    );
+    expect(missing).toEqual([404, 404, 404]);
+
+    // A new publish replaces `/`, and revalidation picks it up.
+    await publish(context, "demo-x7k2", "b".repeat(40), {
+      "index.html": "<h1>second</h1>",
+    });
+    const republished = await get("/", {
+      "if-none-match": page.headers.get("etag")!,
+    });
+    expect(await republished.text()).toBe("<h1>second</h1>");
+
+    // Unpublished, the artifact serves nothing.
+    await context.sql
+      .db()
+      .update(juniorArtifactVersions)
+      .set({ published: false })
+      .where(eq(juniorArtifactVersions.slug, "demo-x7k2"));
+    expect((await get("/")).status).toBe(404);
   });
 });
