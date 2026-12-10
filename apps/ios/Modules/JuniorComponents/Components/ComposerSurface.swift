@@ -16,7 +16,8 @@ public struct ComposerSurface<Content: View>: View {
   @Environment(\.colorScheme) private var scheme
 
   public var body: some View {
-    content
+    // One stack, so the surface frames every view of `content` together.
+    VStack(alignment: .leading, spacing: 0) { content }
       .background {
         // Shadow the surface only; a shadow on the content would shadow every control.
         // The tap is on the background, so the text view and the buttons get their own touches.

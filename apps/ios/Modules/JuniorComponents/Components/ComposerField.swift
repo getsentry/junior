@@ -1,6 +1,7 @@
 import JuniorKit
 import JuniorState
 import SwiftUI
+import UIKit
 
 /// The message field: 16pt text, 1.625 line height, at least 48pt tall, as
 /// tall as `size` says. It moves `size` between `fitting` and `grown` as the
@@ -12,7 +13,7 @@ import SwiftUI
 /// cursor, and puts the final text there. A cursor move keeps the words
 /// heard so far where they are, and dictation goes on at the cursor. After
 /// `dictation.finishAndSend()`, it calls `sendDictation` once the final
-/// text is in.
+/// text is in. With `onPasteImages`, a paste of images goes to it.
 public struct ComposerField: View {
   @Binding public var text: String
   public let placeholder: String
@@ -20,13 +21,15 @@ public struct ComposerField: View {
   public let dictation: Dictation
   @Binding public var size: ComposerSize
   public var onSubmit: (() -> Void)?
+  public var onPasteImages: (([UIImage]) -> Void)?
   public var sendDictation: () -> Void
   @State private var selection = NSRange(location: 0, length: 0)
   @State private var width: CGFloat = 0
 
   public init(
     text: Binding<String>, placeholder: String, focused: Binding<Bool>, dictation: Dictation,
-    size: Binding<ComposerSize>, onSubmit: (() -> Void)? = nil, sendDictation: @escaping () -> Void
+    size: Binding<ComposerSize>, onSubmit: (() -> Void)? = nil, onPasteImages: (([UIImage]) -> Void)? = nil,
+    sendDictation: @escaping () -> Void
   ) {
     self._text = text
     self.placeholder = placeholder
@@ -34,6 +37,7 @@ public struct ComposerField: View {
     self.dictation = dictation
     self._size = size
     self.onSubmit = onSubmit
+    self.onPasteImages = onPasteImages
     self.sendDictation = sendDictation
   }
 
@@ -98,7 +102,8 @@ public struct ComposerField: View {
           keyboardReplacement: previewing
             // Opaque, so the keyboard's own background does not show through.
             ? AnyView(ListeningJunior(dictation: dictation).background(Tokens.bg.ignoresSafeArea())) : nil,
-          dictating: dictating, cutDictation: dictation.cut, placeholder: placeholder, onSubmit: onSubmit, size: size
+          dictating: dictating, cutDictation: dictation.cut, placeholder: placeholder, onSubmit: onSubmit,
+          onPasteImages: onPasteImages, size: size
         )
         .overlay(alignment: .topLeading) {
           if text.isEmpty, dictating == nil {

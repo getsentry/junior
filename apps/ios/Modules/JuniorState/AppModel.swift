@@ -99,6 +99,24 @@ public final class AppModel {
     }
   }
 
+  /// Upload the files of one message, in order. Returns their ids for
+  /// `uploadIds`. `conversationId` is nil for the first message of a new
+  /// Conversation.
+  public func upload(
+    _ files: [AttachmentFile], conversationId: String?, idempotencyKey: String
+  ) async throws -> [String] {
+    var ids: [String] = []
+    do {
+      for file in files {
+        ids.append(try await client.upload(file, conversationId: conversationId, idempotencyKey: idempotencyKey))
+      }
+    } catch JuniorAPIError.signedOut {
+      signedIn = false
+      throw JuniorAPIError.signedOut
+    }
+    return ids
+  }
+
   /// Sign in to `baseURL` in the system browser sheet, then load the shell.
   public func signIn(to baseURL: URL) async throws {
     let server = JuniorServer(baseURL: baseURL)

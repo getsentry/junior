@@ -143,19 +143,22 @@ final class ConversationModel {
   /// Junior keeps one message; it changes only after a send succeeds.
   private var draftKey = UUID().uuidString
 
-  /// `sendMessage`. `interrupt` joins the running Turn at its next safe step
-  /// instead of waiting for it. Returns false when it failed; the composer
-  /// keeps the text.
-  func send(_ message: String, interrupt: Bool, app: AppModel) async -> Bool {
+  /// `sendMessage`, after the upload of its `files`. `interrupt` joins the
+  /// running Turn at its next safe step instead of waiting for it. Returns
+  /// false when it failed; the composer keeps the text and the files.
+  func send(_ message: String, files: [AttachmentFile] = [], interrupt: Bool, app: AppModel) async -> Bool {
     sending = true
     defer { sending = false }
     do {
-      let accepted = try await app.call(
-        "sendMessage",
-        [
-          "conversationId": id, "message": .string(message), "idempotencyKey": .string(draftKey),
-          "delivery": interrupt ? "interrupt" : "defer",
-        ], as: AcceptedMessage.self)
+      var arguments: [String: JSONValue] = [
+        "conversationId": id, "message": .string(message), "idempotencyKey": .string(draftKey),
+        "delivery": interrupt ? "interrupt" : "defer",
+      ]
+      if !files.isEmpty {
+        let ids = try await app.upload(files, conversationId: conversationId, idempotencyKey: draftKey)
+        arguments["uploadIds"] = .array(ids.map { .string($0) })
+      }
+      let accepted = try await app.call("sendMessage", arguments, as: AcceptedMessage.self)
       draftKey = UUID().uuidString
       actionError = nil
       if let pending = accepted.pendingMessages { state?.pendingMessages = pending }

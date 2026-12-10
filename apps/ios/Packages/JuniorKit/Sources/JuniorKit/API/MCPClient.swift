@@ -69,6 +69,31 @@ public actor MCPClient {
     }
   }
 
+  /// Upload one file for the message with `idempotencyKey`
+  /// (`createAttachmentUpload`), then write its bytes. Returns the id that
+  /// the message passes in `uploadIds`. The bytes go to signed storage, not
+  /// to Junior, so that request has no access token.
+  public func upload(_ file: AttachmentFile, conversationId: String?, idempotencyKey: String) async throws -> String {
+    var arguments: [String: JSONValue] = [
+      "filename": .string(file.filename), "contentType": .string(file.contentType),
+      "bytes": .number(Double(file.data.count)), "idempotencyKey": .string(idempotencyKey),
+    ]
+    if let conversationId { arguments["conversationId"] = .string(conversationId) }
+    let upload = try await call("createAttachmentUpload", arguments, as: AttachmentUpload.self)
+    try await logged("upload") {
+      var request = URLRequest(url: upload.target.url)
+      request.httpMethod = upload.target.method
+      request.httpBody = file.data
+      for (name, value) in upload.target.headers { request.setValue(value, forHTTPHeaderField: name) }
+      let (_, response) = try await load(request)
+      guard (200..<300).contains(response.statusCode) else {
+        throw JuniorAPIError.server(
+          status: response.statusCode, message: "Could not upload \(file.filename). Try again.")
+      }
+    }
+    return upload.uploadId
+  }
+
   public struct ServerInfo: Decodable, Sendable {
     public var name: String
     public var version: String?

@@ -4,6 +4,10 @@
 // `packages/junior/src/<feature>/operations`.
 import { randomUUID } from "node:crypto";
 import {
+  createAttachmentUploadTool,
+  requireSendInput,
+} from "./mock-mcp-uploads.mjs";
+import {
   mcpAttachments,
   mcpAuthor,
   mcpLinkedWork,
@@ -19,6 +23,7 @@ import {
   messageText,
   READ_ONLY,
   SEND,
+  uploadIds,
 } from "./mock-mcp-inputs.mjs";
 
 /** Every MCP scope, in canonical order. */
@@ -694,12 +699,21 @@ export function createMockMcpTools({ app, origin }) {
             "`private` keeps it to its participants. `public` lets people in your workspace find and read it.",
         },
         idempotencyKey,
+        uploadIds,
       },
-      async run({ idempotencyKey: key, message, title, visibility }) {
+      async run({
+        idempotencyKey: key,
+        message,
+        title,
+        uploadIds,
+        visibility,
+      }) {
+        requireSendInput({ key, message, uploadIds });
         const accepted = await apiJson("POST", "/conversations", {
           idempotencyKey: key ?? randomUUID(),
           message,
           ...(title ? { title } : undefined),
+          ...(uploadIds ? { uploadIds } : undefined),
           visibility,
         });
         const id = accepted.conversationId;
@@ -727,6 +741,7 @@ export function createMockMcpTools({ app, origin }) {
         conversationId,
         message: messageText,
         idempotencyKey,
+        uploadIds,
         delivery: {
           enum: ["defer", "interrupt"],
           default: "defer",
@@ -736,13 +751,23 @@ export function createMockMcpTools({ app, origin }) {
       },
       // Mock sends land in the transcript at once, so `delivery` changes
       // nothing that a client can see.
-      async run({ conversationId: id, idempotencyKey: key, message }) {
+      async run({
+        conversationId: id,
+        idempotencyKey: key,
+        message,
+        uploadIds,
+      }) {
+        requireSendInput({ key, message, uploadIds });
         const before = await readTranscript(id);
         const lastSeq = before.events.at(-1)?.seq ?? -1;
         const accepted = await apiJson(
           "POST",
           `/conversations/${enc(id)}/messages`,
-          { idempotencyKey: key ?? randomUUID(), message },
+          {
+            idempotencyKey: key ?? randomUUID(),
+            message,
+            ...(uploadIds ? { uploadIds } : undefined),
+          },
         );
         if (accepted.status === "accepted") stopped.delete(id);
         // A retry starts before the message, so the cursor keeps its reply.
@@ -765,6 +790,7 @@ export function createMockMcpTools({ app, origin }) {
         };
       },
     },
+    createAttachmentUploadTool({ apiJson, origin }),
     {
       name: "searchInboxItems",
       scope: "inbox_items:read",

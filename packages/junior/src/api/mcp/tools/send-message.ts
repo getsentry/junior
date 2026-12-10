@@ -13,6 +13,8 @@ import {
   mcpConversationIdSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
+  mcpSendInputError,
+  mcpUploadIdsSchema,
   readMcpPendingWorkAfterSend,
 } from "../conversation";
 import {
@@ -41,6 +43,7 @@ export function registerSendMessageTool(
         conversationId: mcpConversationIdSchema,
         message: mcpMessageTextSchema,
         idempotencyKey: mcpIdempotencyKeySchema,
+        uploadIds: mcpUploadIdsSchema.optional(),
         delivery: conversationPendingMessageDeliverySchema
           .default("defer")
           .describe(
@@ -55,7 +58,19 @@ export function registerSendMessageTool(
         readOnlyHint: false,
       },
     },
-    async ({ conversationId, delivery, idempotencyKey, message }) => {
+    async ({
+      conversationId,
+      delivery,
+      idempotencyKey,
+      message,
+      uploadIds,
+    }) => {
+      const inputError = mcpSendInputError({
+        idempotencyKey,
+        message,
+        uploadIds,
+      });
+      if (inputError) return mcpToolError(inputError);
       if (
         !(await isConversationParticipant(app.sql.db(), user, conversationId))
       ) {
@@ -72,7 +87,11 @@ export function registerSendMessageTool(
           app,
           user,
           conversationId,
-          { idempotencyKey: idempotencyKey ?? randomUUID(), message },
+          {
+            idempotencyKey: idempotencyKey ?? randomUUID(),
+            message,
+            ...(uploadIds ? { uploadIds } : undefined),
+          },
           { attachmentStorage, queue },
           delivery,
         );
