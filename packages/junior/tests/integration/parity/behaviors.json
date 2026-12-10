@@ -2266,10 +2266,11 @@
     "id": "agent-teams:spawn-fork-history",
     "domain": "agent-teams",
     "area": "spawn",
-    "behavior": "fork: true starts the child with the parent's history up to the spawn call (cut at the last complete tool round), which it reads through a History base and does not copy, and fork instructions; sandbox, approvals, and credentials do not carry over.",
+    "behavior": "fork: true starts the child with the parent's history at the spawn call, which it reads through a History base stored with the spawn and does not copy, and fork instructions; sandbox, approvals, and credentials do not carry over.",
     "sources": [
-      "src/chat/child-agents/fork-history.ts:commitForkHistory, forkHistoryFrom, FORK_INSTRUCTIONS",
-      "src/chat/child-agents/parent-message.ts:commitParentMessageFork"
+      "src/chat/child-agents/fork-history.ts:commitForkHistory, forkHistoryBase, FORK_INSTRUCTIONS",
+      "src/chat/child-agents/create.ts:spawnChildAgent",
+      "src/core/history/base.ts:withHistoryBaseRows"
     ],
     "entryPoints": ["startAgent tool"],
     "mainCases": [
@@ -2281,7 +2282,8 @@
         "path": "main-only"
       }
     ],
-    "note": "Core binds main's startAgent (src/turn-steps/tool-context.ts) and stores the fork's History base before the child's first Turn in src/turn-steps/fork-history.ts (commitForkHistory). Parity case: parity/agent-teams.test.ts:187. That the sandbox, approvals and credentials do not carry over has no parity case."
+    "note": "Intended difference. Core stores the calling assistant message before its tool batch runs, so the fork reads it, and the History base gives a result for each of its tool calls, the fork's own call too. Main stores a step only after its tool batch, so the fork ends at the last complete tool round. parity/agent-teams.test.ts:188 asserts each engine's side. That the sandbox, approvals and credentials do not carry over has no parity case.",
+    "coreFlag": "intended-difference"
   },
   {
     "id": "agent-teams:spawn-fresh-unnamed",
