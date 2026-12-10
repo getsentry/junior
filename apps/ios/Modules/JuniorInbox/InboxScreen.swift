@@ -31,7 +31,9 @@ public struct InboxScreen: View {
           list.padding(.horizontal, 12)
         }
       }
-      .edgePulls(top: .action("refresh") { await model.load(app) }, bottom: model.nextCursor == nil ? .end : nil)
+      // `model` is the local `@Bindable` above, so the closure captures its value.
+      .edgePulls(
+        top: .action("refresh") { [model] in await model.load(app) }, bottom: model.nextCursor == nil ? .end : nil)
     }
     .background(Tokens.surfacePanel)
     .toolbar(.hidden, for: .navigationBar)
