@@ -45,6 +45,8 @@ export const IMMEDIATE = {
     "A merge, a close, or `review_requested`: when a failed sync runs again.",
   "syncGitHubPullRequestActions > loadPullRequestMergeState":
     "A merge, a close, or `review_requested`: the item ends or asks at once.",
+  "syncGitHubPullRequestActions > markPullRequestReady":
+    "A merge, a close, or `review_requested`: Junior's draft is marked ready.",
   "syncGitHubPullRequestActions > loadRepositoryPermission":
     "A merge, a close, or `review_requested`: the requester's merge access.",
   "syncGitHubPullRequestActions > loadReviewAgainReader":
