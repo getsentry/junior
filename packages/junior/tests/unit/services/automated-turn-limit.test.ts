@@ -9,6 +9,7 @@ import {
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
+const HOUR_MS = 60 * 60_000;
 
 describe("automated turn limit", () => {
   it("classifies automated sources", () => {
@@ -41,6 +42,7 @@ describe("automated turn limit", () => {
         countAutomatedTurn(testApp(), {
           conversationId,
           maxTurns: 3,
+          windowMs: HOUR_MS,
           nowMs: 1_000 + i,
         }),
       ).resolves.toEqual({
@@ -48,6 +50,34 @@ describe("automated turn limit", () => {
         reached: i + 1 >= 3,
       });
     }
+  });
+
+  it("starts a new count when a Turn ends after its window", async () => {
+    const conversationId = "slack:C1:window";
+    const count = (nowMs: number) =>
+      countAutomatedTurn(testApp(), {
+        conversationId,
+        maxTurns: 3,
+        nowMs,
+        windowMs: HOUR_MS,
+      });
+
+    // Steady work, two Turns an hour, never reaches the limit.
+    await count(0);
+    await expect(count(HOUR_MS / 2)).resolves.toEqual({
+      consecutiveAutomatedTurns: 2,
+      reached: false,
+    });
+    await expect(count(HOUR_MS)).resolves.toEqual({
+      consecutiveAutomatedTurns: 1,
+      reached: false,
+    });
+    // A burst in one window does.
+    await count(HOUR_MS + 1);
+    await expect(count(HOUR_MS + 2)).resolves.toEqual({
+      consecutiveAutomatedTurns: 3,
+      reached: true,
+    });
   });
 
   it("keeps the count of a stored pause from before the stop rule", async () => {
@@ -68,6 +98,7 @@ describe("automated turn limit", () => {
       countAutomatedTurn(testApp(), {
         conversationId,
         maxTurns: 3,
+        windowMs: HOUR_MS,
         nowMs: 2_000,
       }),
     ).resolves.toEqual({ consecutiveAutomatedTurns: 4, reached: true });
@@ -79,12 +110,14 @@ describe("automated turn limit", () => {
     await countAutomatedTurn(testApp(), {
       conversationId,
       maxTurns: 2,
+      windowMs: HOUR_MS,
       nowMs: 1,
     });
 
     await recordFinishedTurnForAutomatedLimit(testApp(), {
       conversationId,
       maxTurns: 2,
+      windowMs: HOUR_MS,
       nowMs: 3,
       source: {
         kind: "slack",
@@ -106,6 +139,7 @@ describe("automated turn limit", () => {
       recordFinishedTurnForAutomatedLimit(testApp(), {
         conversationId,
         maxTurns: 10,
+        windowMs: HOUR_MS,
         nowMs: 10,
         source: { kind: "event_automation" },
       }),
@@ -124,6 +158,7 @@ describe("automated turn limit", () => {
       recordFinishedTurnForAutomatedLimit(testApp(), {
         conversationId,
         maxTurns: 10,
+        windowMs: HOUR_MS,
         nowMs: 1,
         source: {
           kind: "event",
@@ -149,6 +184,7 @@ describe("automated turn limit", () => {
       await countAutomatedTurn(testApp(), {
         conversationId: first,
         maxTurns: 3,
+        windowMs: HOUR_MS,
         nowMs: 1_000 + i,
       });
     }

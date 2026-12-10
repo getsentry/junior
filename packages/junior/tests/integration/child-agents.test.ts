@@ -194,6 +194,7 @@ describe("child agents", () => {
         conversationId: childId,
         maxTurns: 10,
         state: harness.state,
+        windowMs: testApp().config.bot.automatedTurnWindowMs,
       });
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(childId);

@@ -809,13 +809,14 @@ export function createConversationTurnWorker(
               const automatedTurnLimit =
                 await recordFinishedTurnForAutomatedLimit(app, {
                   conversationId: context.conversationId,
-                  maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
+                  maxTurns: app.config.bot.maxAutomatedTurns,
                   source,
+                  windowMs: app.config.bot.automatedTurnWindowMs,
                 });
               const notice = await holdAtAutomatedTurnLimit({
                 app,
                 conversationId: context.conversationId,
-                maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
+                maxTurns: app.config.bot.maxAutomatedTurns,
                 turnId,
                 update: automatedTurnLimit,
               });

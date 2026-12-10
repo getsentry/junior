@@ -49,7 +49,7 @@ export async function noticeAutomatedTurnLimit(
   await settledTurnReplies(ctx, turnId);
   const notice = await appendAutomatedTurnLimitNotice(app, {
     conversationId: held.conversationId,
-    maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
+    maxTurns: app.config.bot.maxAutomatedTurns,
     nowMs: held.endedAt.getTime(),
     turnId,
   });

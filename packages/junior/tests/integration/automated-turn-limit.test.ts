@@ -73,7 +73,7 @@ describe("automated-turn limit", () => {
       await setTimer(conversationId, 60_000, "Check the root deploy.");
       await setTimer(conversationId, 180_000, "Check the root deploy again.");
       await setTimer(childConversationId, 180_000, "Check the child deploy.");
-      const maxTurns = testApp().config.bot.maxConsecutiveAutomatedTurns;
+      const maxTurns = testApp().config.bot.maxAutomatedTurns;
       // Earlier automated Turns leave the root one Turn below the limit.
       while (
         (
@@ -81,6 +81,7 @@ describe("automated-turn limit", () => {
             conversationId,
             maxTurns,
             state,
+            windowMs: testApp().config.bot.automatedTurnWindowMs,
           })
         ).consecutiveAutomatedTurns <
         maxTurns - 1

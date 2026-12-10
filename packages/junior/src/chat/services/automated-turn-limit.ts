@@ -1,9 +1,10 @@
 /**
- * Counts automated Turns in a row with no user Turn. At the limit, the
- * Turn that reached it holds the Conversation's automated input
- * (`conversations/automated-turn-limit.ts`).
+ * Counts automated Turns in one window with no user Turn, to stop a runaway
+ * loop. At the limit, the Turn that reached it holds the Conversation's
+ * automated input (`conversations/automated-turn-limit.ts`).
  *
- * Counts on the Conversation only. A finished user Turn clears the count.
+ * Counts on the Conversation only. A finished user Turn clears the count, and
+ * a new window starts it again, so steady long-running work never holds.
  */
 import type { AppContext } from "@/app/context-types";
 import type { Source } from "@sentry/junior-plugin-api";
@@ -17,12 +18,14 @@ const AUTOMATED_TURN_LIMIT_LOCK_WAIT_MS = 2_000;
 const AUTOMATED_TURN_LIMIT_LOCK_RETRY_MS = 25;
 
 /**
- * Stored consecutive automated-turn count for one Conversation. Parsing
- * strips the fields of the old pause, so its count still applies.
+ * Stored automated-turn count of one Conversation's current window. Parsing
+ * strips the fields of the old pause, so its count still applies. A count
+ * from before windows starts its window at its last update.
  */
 const automatedTurnLimitStateSchema = z.object({
   consecutiveAutomatedTurns: z.number().int().nonnegative(),
   updatedAtMs: z.number().finite().nonnegative(),
+  windowStartedAtMs: z.number().finite().nonnegative().optional(),
 });
 
 export type AutomatedTurnLimitState = z.output<
@@ -131,7 +134,10 @@ export async function getAutomatedTurnLimitState(
   );
 }
 
-/** Count one finished automated Turn toward the consecutive-turn limit. */
+/**
+ * Count one finished automated Turn toward the limit. A Turn more than
+ * `windowMs` after its window started starts a new window.
+ */
 export async function countAutomatedTurn(
   app: Pick<AppContext, "state">,
   args: {
@@ -139,6 +145,7 @@ export async function countAutomatedTurn(
     maxTurns: number;
     nowMs?: number;
     state?: StateAdapter | undefined;
+    windowMs: number;
   },
 ): Promise<AutomatedTurnLimitUpdate> {
   if (args.maxTurns < 1) {
@@ -149,11 +156,21 @@ export async function countAutomatedTurn(
   const nowMs = args.nowMs ?? Date.now();
   const key = conversationKey(args.conversationId);
   return await withConversationLock(state, key, async () => {
-    const current = parseState(await state.get(key)) ?? emptyState(nowMs);
-    const consecutiveAutomatedTurns = current.consecutiveAutomatedTurns + 1;
+    const current = parseState(await state.get(key));
+    const startedAtMs = current
+      ? (current.windowStartedAtMs ?? current.updatedAtMs)
+      : nowMs;
+    const inWindow = current && nowMs - startedAtMs < args.windowMs;
+    const consecutiveAutomatedTurns = inWindow
+      ? current.consecutiveAutomatedTurns + 1
+      : 1;
     await state.set(
       key,
-      { consecutiveAutomatedTurns, updatedAtMs: nowMs },
+      {
+        consecutiveAutomatedTurns,
+        updatedAtMs: nowMs,
+        windowStartedAtMs: inWindow ? startedAtMs : nowMs,
+      },
       JUNIOR_THREAD_STATE_TTL_MS,
     );
     return {
@@ -195,6 +212,7 @@ export async function recordFinishedTurnForAutomatedLimit(
     nowMs?: number;
     source?: Source;
     state?: StateAdapter;
+    windowMs: number;
   },
 ): Promise<AutomatedTurnLimitUpdate | undefined> {
   const nowMs = args.nowMs ?? Date.now();
@@ -204,6 +222,7 @@ export async function recordFinishedTurnForAutomatedLimit(
       maxTurns: args.maxTurns,
       nowMs,
       state: args.state,
+      windowMs: args.windowMs,
     });
   }
 

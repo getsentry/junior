@@ -29,7 +29,7 @@ const noteTexts = (events: ConversationEvent[]) =>
 async function startConversation() {
   const fixture = await createEngineFixture({
     engine: "core",
-    limits: { maxConsecutiveAutomatedTurns: 1 },
+    limits: { automatedTurnLimit: { maxTurns: 1 } },
   });
   fixture.model.reply("Watching the deploy.");
   await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
