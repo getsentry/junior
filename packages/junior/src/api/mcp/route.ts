@@ -1,6 +1,6 @@
 /**
- * Own the remote MCP HTTP edge: discovery metadata, OAuth endpoints, and the
- * Streamable HTTP route at `/api/mcp`.
+ * Own the remote MCP HTTP edge: discovery metadata, OAuth endpoints, the
+ * Streamable HTTP route at `/api/mcp`, and the iOS app's universal links.
  */
 import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
@@ -13,6 +13,10 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
+import {
+  IOS_APP_SITE_ASSOCIATION_PATH,
+  iosAppSiteAssociation,
+} from "./ios-app-links";
 import { handleMcpAuthorize } from "./oauth/authorization";
 import { authenticateMcpAccessToken } from "./oauth/grants";
 import {
@@ -40,6 +44,7 @@ export const MCP_ROUTE_PATHS = [
   MCP_AUTHORIZE_PATH,
   MCP_TOKEN_PATH,
   MCP_AVATAR_PATH,
+  IOS_APP_SITE_ASSOCIATION_PATH,
 ];
 
 type McpHttpHandlerOptions = {
@@ -90,6 +95,7 @@ export function createMcpHttpHandler(
   app.get(MCP_AUTHORIZATION_SERVER_METADATA_PATH, (c) =>
     Response.json(authorizationServerMetadata(urls(c.req.raw))),
   );
+  app.get(IOS_APP_SITE_ASSOCIATION_PATH, () => iosAppSiteAssociation());
   app.get(MCP_AUTHORIZE_PATH, (c) =>
     handleMcpAuthorize({
       request: c.req.raw,

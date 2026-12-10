@@ -9,3 +9,7 @@ TARGETED_DEVICE_FAMILY = 1,2
 // The folder of prebuilt modules that CI links the app to (MODULES_DIR in
 // .github/workflows/ios.yml, Modules/README.md). Empty in other builds.
 SWIFT_INCLUDE_PATHS = $(inherited) $(SRCROOT)/.build.noindex/Modules
+// Universal links. The io.sentry.junior App ID needs the Associated Domains
+// capability. After it changes, make the match profiles again with
+// `fastlane match appstore --force` and `fastlane match development --force`.
+CODE_SIGN_ENTITLEMENTS = Junior/Junior.entitlements

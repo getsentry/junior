@@ -1,3 +1,4 @@
+import JuniorKit
 import Observation
 import SwiftUI
 import UIKit
@@ -85,14 +86,25 @@ public final class WindowModel {
     show(url)
   }
 
-  /// The demo has no dashboard, so its pages show a notice instead.
+  /// Open a universal link, such as a dashboard link in Slack. Before sign-in,
+  /// or for another server, it opens on the web.
+  public func openUniversalLink(_ url: URL) {
+    if app.signedIn, let path = app.server.dashboardPath(of: url) {
+      open(dashboardPath: path)
+    } else {
+      show(url.onWeb)
+    }
+  }
+
+  /// The demo has no dashboard, so its pages show a notice instead. iOS
+  /// would give a dashboard link back to this app, so it goes `onWeb`.
   private func show(_ url: URL?) {
     drawerOpen = false
     guard let url else { return }
     if app.server.isDemoPage(url) {
       demoWebNotice = true
     } else {
-      UIApplication.shared.open(url)
+      UIApplication.shared.open(app.server.dashboardPath(of: url) == nil ? url : url.onWeb)
     }
   }
 

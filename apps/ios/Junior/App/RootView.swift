@@ -58,6 +58,7 @@ struct RootView: View {
       if app.signedIn, !app.dictationRequested, VoiceOnboarding.shouldOpen() { window.voiceOnboarding = true }
     }
     .onChange(of: app.dictationRequested, initial: true) { openDictationIfRequested() }
+    .onOpenURL { window.openUniversalLink($0) }
     .environment(window)
     .environment(inbox)
   }

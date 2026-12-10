@@ -275,6 +275,9 @@ describe("remote MCP HTTP", () => {
     const tokens = (await issued.json()) as McpTokenBody;
     // The app sees a new release from the header on any call.
     const listed = await listTools(app, tokens.access_token);
+    const appLinks = await app.request(
+      `${MCP_TEST_ORIGIN}/.well-known/apple-app-site-association`,
+    );
 
     expect(page.html).toContain("Connect iOS app");
     expect(page.html).toContain("junior.sentry.dev");
@@ -290,6 +293,17 @@ describe("remote MCP HTTP", () => {
     expect(callback.searchParams.get("state")).toBe("app-state");
     expect(issued.status).toBe(200);
     expect(listed.headers.get("x-junior-version")).toBe(JUNIOR_VERSION);
+    // Dashboard links, such as the ones in Slack, open in the app.
+    expect(appLinks.headers.get("content-type")).toMatch(/^application\/json/);
+    expect(await appLinks.json()).toMatchObject({
+      applinks: {
+        details: [
+          expect.objectContaining({
+            appIDs: ["97JCY7859U.io.sentry.junior"],
+          }),
+        ],
+      },
+    });
   });
 
   it("sends a denial to the client callback through the redirect page", async () => {
