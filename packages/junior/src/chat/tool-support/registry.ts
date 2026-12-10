@@ -254,6 +254,7 @@ const CORE_TOOLS = {
   publishImage: RUN_BUILT,
   unpublishImage: RUN_BUILT,
   createArtifact: RUN_BUILT,
+  openArtifactPreview: RUN_BUILT,
   publishArtifact: RUN_BUILT,
   unpublishArtifact: RUN_BUILT,
   transcribeAudio: RUN_BUILT,

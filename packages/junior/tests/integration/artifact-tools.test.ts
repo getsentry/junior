@@ -1,7 +1,11 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { artifactFileKey } from "@/artifacts/upload";
-import { juniorArtifacts, juniorArtifactVersions } from "@/db/schema/artifacts";
+import {
+  juniorArtifactPreviews,
+  juniorArtifacts,
+  juniorArtifactVersions,
+} from "@/db/schema/artifacts";
 import type { AgentPrompt, AgentStep } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { createEngineFixture } from "../fixtures/engine";
@@ -66,7 +70,10 @@ function checkoutScript(slug: string, push: boolean, origin = ORIGIN): string {
     "git config user.email ada@example.com && git config user.name Ada",
     `mkdir -p artifacts/${slug} && echo page > artifacts/${slug}/main.tsx`,
     "cat > package.json <<'JSON'",
-    JSON.stringify({ private: true, scripts: { "build:publish": build } }),
+    JSON.stringify({
+      private: true,
+      scripts: { "build:publish": build, "dev:preview": "node dev-server.cjs" },
+    }),
     "JSON",
     "echo dist > .gitignore",
     "git add -A && git commit -qm init",
@@ -163,6 +170,92 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     );
   });
 
+  it("starts a dev preview of the checkout as it is", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    // A dev server that answers only with the preview's secret, like
+    // junior-artifacts' `pnpm dev:preview`, and stops itself if a test fails.
+    const devServer = [
+      "const http = require('node:http');",
+      "http.createServer((req, res) => {",
+      "  const ok = req.headers['x-junior-preview-secret'] === process.env.JUNIOR_PREVIEW_SECRET;",
+      "  res.statusCode = ok ? 200 : 403;",
+      "  res.end(process.env.JUNIOR_PREVIEW_HOST);",
+      "}).listen(5173, '127.0.0.1');",
+      "setTimeout(() => process.exit(0), 30000).unref();",
+    ].join("\n");
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return {
+          command: [
+            checkoutScript(created, false),
+            // Not committed: the preview shows the checkout as it is.
+            "cat > dev-server.cjs <<'JS'",
+            devServer,
+            "JS",
+          ].join("\n"),
+        };
+      }),
+      catalogCall("openArtifactPreview", () => ({
+        slug: created,
+        path: CHECKOUT,
+      })),
+      call("bash", () => ({
+        command:
+          'read -r pid < /tmp/jr/artifact-preview.pid && kill -- "-$pid"',
+      })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Preview an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts()).map((result) =>
+      typeof result === "string" ? JSON.parse(result) : result,
+    );
+    expect(results[2]).toEqual({
+      slug: created,
+      url: `https://dev--${created}.artifacts.test/`,
+    });
+    const [preview] = await testApp()
+      .sql.db()
+      .select()
+      .from(juniorArtifactPreviews)
+      .where(eq(juniorArtifactPreviews.slug, created));
+    // The server answered only because it got the preview's secret.
+    expect(preview?.upstreamUrl).toMatch(/-5173\.preview\.localhost$/);
+  });
+
+  it("shows the dev server's output when it does not start", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return { command: checkoutScript(created, false) };
+      }),
+      catalogCall("openArtifactPreview", () => ({
+        slug: created,
+        path: CHECKOUT,
+      })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Preview an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts());
+    expect(String(results[2])).toContain("The dev server did not start.");
+    expect(String(results[2])).toContain("dev-server.cjs");
+    const previews = await testApp()
+      .sql.db()
+      .select()
+      .from(juniorArtifactPreviews)
+      .where(eq(juniorArtifactPreviews.slug, created));
+    expect(previews).toEqual([]);
+  });
+
   it("refuses a commit that is not pushed", async () => {
     const fixture = await createFixture();
     let created = "";
@@ -207,7 +300,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
 
     const results = toolResults(fixture.model.agentPrompts());
     expect(String(results[2])).toBe(
-      `The origin of ${CHECKOUT} is git.example.com/acme/other, not ${REPOSITORY}. Clone ${REPOSITORY}, check out artifact/${created}, and publish from there.`,
+      `The origin of ${CHECKOUT} is git.example.com/acme/other, not ${REPOSITORY}. Clone ${REPOSITORY}, check out artifact/${created}, and call this tool from there.`,
     );
   });
 

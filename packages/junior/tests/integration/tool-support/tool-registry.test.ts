@@ -59,6 +59,7 @@ function fullContext(
     egress: { fetch: unavailable },
     turnTools: promptModeTurnTools(mode),
     workspace: {
+      activeSandboxId: unavailable,
       createPreview: unavailable,
       readFileToBuffer: unavailable,
       runCommand: unavailable,
