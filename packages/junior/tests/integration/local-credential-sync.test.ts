@@ -12,7 +12,6 @@ describe("local OAuth credential sync integration", () => {
       JUNIOR_STATE_ADAPTER: "memory",
       NODE_ENV: "development",
     });
-    vi.resetModules();
     app = await createFreshAppContext();
   });
 

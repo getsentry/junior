@@ -55,6 +55,7 @@ A model turn costs time and money, so code handles each step that does not need 
 
 - A watch drops Events that do not match its filters before the agent wakes.
 - Approvals, merges, and closes are quiet Events. They start no turn. Junior saves each one as a conversation note. A merge still starts a turn when Junior has open to-dos in that conversation, because queued work can wait on the merge.
+- A merge or close ends every watch on the pull request.
 - Code decides each Inbox ask, such as "Review" or "Ready to merge", from webhook data. No turn runs to ask a person.
 - A scheduled check finds merge conflicts. It starts a turn only when a watched pull request has a conflict.
 - Passing checks wake only a draft, so Junior can mark it ready. A ready pull request does not wake on each passing check.

@@ -14,6 +14,9 @@ public struct DictationSheet: View {
   @State private var sending = false
   @State private var error: String?
   @State private var idempotencyKey = UUID()
+  @State private var size = ComposerSize.fitting
+  @State private var fieldHeight: CGFloat = 0
+  @State private var detent = PresentationDetent.medium
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init() {}
@@ -52,25 +55,35 @@ public struct DictationSheet: View {
       VStack(alignment: .leading, spacing: 6) {
         if let error { InlineError(text: error).padding(.horizontal, 4) }
         ComposerSurface(focused: focused) {
-          VStack(alignment: .leading, spacing: 0) {
+          HStack(alignment: .top, spacing: 0) {
             ComposerField(
-              text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation)
-            HStack {
-              Spacer()
+              text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
+              size: $size
+            )
+            .onGeometryChange(for: CGFloat.self) { proxy in
+              proxy.size.height
+            } action: { height in
+              fieldHeight = height
+            }
+            VStack(spacing: 8) {
+              ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
               DictationButton(dictation: dictation)
               SendButton(enabled: canSend, action: send)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(8)
           }
         }
       }
       .padding(16)
+      // Sized before the space and Junior, so the composer can grow over them.
+      .layoutPriority(1)
       if showsJunior { ListeningJunior(dictation: dictation) }
     }
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showsJunior)
     .background(Tokens.bgElevated)
-    .presentationDetents([.medium, .large])
+    .presentationDetents([.medium, .large], selection: $detent)
+    // Expanded, the composer takes the whole sheet, so the sheet takes the screen.
+    .onChange(of: size) { _, size in if size == .expanded { detent = .large } }
     // A send in flight moves the window to the list, so it must not land after you leave.
     .interactiveDismissDisabled(sending)
     // ComposerField cancels the dictation when the sheet closes.

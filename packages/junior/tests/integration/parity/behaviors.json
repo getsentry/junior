@@ -3541,7 +3541,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-continue-slack.test.ts",
-        "line": 621,
+        "line": 620,
         "name": "terminalizes startup failures before the visible failure path runs",
         "path": "main-only"
       },
@@ -4456,7 +4456,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-continue-slack.test.ts",
-        "line": 417,
+        "line": 416,
         "name": "restores explicit progress from the active turn",
         "path": "main-only"
       },
@@ -6148,28 +6148,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 262,
+        "line": 263,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 351,
+        "line": 380,
         "name": "adds no note when another Watch starts a Turn for the same Event",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 370,
+        "line": 399,
         "name": "adds no note when a retried approval reaches a Watch that already started a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 467,
+        "line": 496,
         "name": "adds the note when the other Watch starts no Turn",
         "path": "main-only"
       },
@@ -6725,21 +6725,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts",
-        "line": 360,
+        "line": 358,
         "name": "refuses a Slack file over the file limit before it downloads",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts",
-        "line": 311,
+        "line": 309,
         "name": "records a Slack file over the eager limit without downloading it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts",
-        "line": 260,
+        "line": 258,
         "name": "streams a large Slack file into storage and reuses it on a repeat",
         "path": "main-only"
       }
@@ -6767,7 +6767,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts",
-        "line": 110,
+        "line": 108,
         "name": "sends images natively and gives other files a loadAttachment pointer",
         "path": "main-only"
       },
@@ -8825,21 +8825,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 262,
+        "line": 263,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 351,
+        "line": 380,
         "name": "adds no note when another Watch starts a Turn for the same Event",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 467,
+        "line": 496,
         "name": "adds the note when the other Watch starts no Turn",
         "path": "main-only"
       }
@@ -10407,7 +10407,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 262,
+        "line": 263,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       }
@@ -10686,21 +10686,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/bot-image-hydration.test.ts",
-        "line": 75,
+        "line": 73,
         "name": "hydrates thread image backfill once across agent instances with shared state",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/bot-image-hydration.test.ts",
-        "line": 276,
+        "line": 274,
         "name": "does not hydrate thread images when AI_VISION_MODEL is explicitly empty",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/bot-image-hydration.test.ts",
-        "line": 506,
+        "line": 504,
         "name": "reuses the thread image summary instead of re-analyzing the same upload",
         "path": "main-only"
       },
@@ -14199,7 +14199,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 885,
+        "line": 889,
         "name": "rethrows disabled authorization errors",
         "path": "main-only"
       }
@@ -14328,7 +14328,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 149,
+        "line": 150,
         "name": "passes Pi abort signals to sandbox execution",
         "path": "main-only"
       },
@@ -14370,7 +14370,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 791,
+        "line": 795,
         "name": "marks sandbox bash as sequential",
         "path": "main-only"
       }
@@ -14425,7 +14425,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 480,
+        "line": 484,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       }
@@ -15129,7 +15129,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 545,
+        "line": 549,
         "name": "reviews each attempt and interrupts after three consecutive rejections",
         "path": "main-only"
       }
@@ -15324,7 +15324,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 57,
+        "line": 58,
         "name": "emits assistant status when reportProgress runs through executeTool",
         "path": "main-only"
       }
@@ -15383,14 +15383,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 363,
+        "line": 364,
         "name": "reviews validated actions immediately before execution",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 480,
+        "line": 484,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       },
@@ -16596,7 +16596,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 811,
+        "line": 815,
         "name": "rethrows plugin auth pauses",
         "path": "main-only"
       },
@@ -16673,14 +16673,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 253,
+        "line": 254,
         "name": "reports a failure after the run aborts as an attempt with unknown outcome",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 293,
+        "line": 294,
         "name": "reports a preempted tool that ignores the abort as an attempt with unknown outcome",
         "path": "main-only"
       },
@@ -16890,7 +16890,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 57,
+        "line": 58,
         "name": "emits assistant status when reportProgress runs through executeTool",
         "path": "main-only"
       },
@@ -16926,14 +16926,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/result-cap.test.ts",
-        "line": 168,
+        "line": 169,
         "name": "cuts a large model result, saves the full text, and keeps details",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/result-cap.test.ts",
-        "line": 261,
+        "line": 262,
         "name": "says the full result was not saved when the write fails",
         "path": "main-only"
       },
@@ -16960,14 +16960,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/result-cap.test.ts",
-        "line": 278,
+        "line": 279,
         "name": "gives a script the full result",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/result-cap.test.ts",
-        "line": 246,
+        "line": 247,
         "name": "cuts long codemode output and keeps it whole in details",
         "path": "main-only"
       },
@@ -16999,7 +16999,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 407,
+        "line": 408,
         "name": "reviews an active MCP tool before execution",
         "path": "main-only"
       }
@@ -17023,7 +17023,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 647,
+        "line": 651,
         "name": "escalates unavailable Guardian review to the run boundary",
         "path": "main-only"
       },
@@ -17080,7 +17080,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 757,
+        "line": 761,
         "name": "serializes tools whose actions may require review",
         "path": "main-only"
       },
@@ -17736,7 +17736,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 333,
+        "line": 334,
         "name": "reports tool call parameters to the caller",
         "path": "main-only"
       }
@@ -17817,7 +17817,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 689,
+        "line": 693,
         "name": "reports thrown tool errors to observers",
         "path": "main-only"
       }

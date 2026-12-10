@@ -39,7 +39,6 @@ async function createRuntime(
     SLACK_BOT_USER_TOKEN: "",
     ...env,
   });
-  vi.resetModules();
   const app = await createFreshAppContext();
   const { createTestChatRuntime } = await import("../../fixtures/chat-runtime");
   return { app, ...createTestChatRuntime(app, args) };
@@ -69,7 +68,6 @@ describe("bot image hydration", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
-    vi.resetModules();
   });
 
   it("hydrates thread image backfill once across agent instances with shared state", async () => {
