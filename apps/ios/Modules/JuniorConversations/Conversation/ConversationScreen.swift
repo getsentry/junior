@@ -14,6 +14,8 @@ public struct ConversationScreen: View {
   @State private var shareURL: URL?
   @State private var renaming: MCPConversation?
   @State private var atBottom = true
+  /// The row at the top of the transcript, so loading earlier rows keeps it in place.
+  @State private var topRow: Int?
   @State private var width: CGFloat = 0
 
   public init(conversationId: String) {
@@ -157,9 +159,6 @@ public struct ConversationScreen: View {
           // A plain stack: a lazy one estimates row heights and opens past
           // the end of a transcript with tall rows.
           VStack(alignment: .leading, spacing: 4) {
-            if model.olderCursor != nil {
-              EarlierButton(loading: model.loadingEarlier) { Task { await model.loadEarlier(app) } }
-            }
             if model.rows.isEmpty, model.conversation?.turnActive != true {
               Text("No messages yet.").type(.sm).foregroundStyle(Tokens.textMuted).padding(.leading, 32)
             }
@@ -186,12 +185,15 @@ public struct ConversationScreen: View {
             Color.clear.frame(height: 28).id("bottom")
               .onScrollVisibilityChange { atBottom = $0 }
           }
+          .scrollTargetLayout()
           .padding(.horizontal, 16)
           .padding(.top, 12)
           .readableWidth()
           .environment(\.knownObjects, KnownObjects(model.state?.linkedWork ?? []))
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .scrollPosition(id: $topRow, anchor: .top)
+        .refreshable { await pullDown() }
         .scrollDismissesKeyboard(.interactively)
         .onAppear { scrollToBottom(proxy, animated: false) }
         .onChange(of: model.rows.last?.id) { old, _ in
@@ -200,6 +202,15 @@ public struct ConversationScreen: View {
         }
       }
     }
+  }
+
+  /// Pulling down at the top loads earlier messages and keeps the reader on
+  /// the row they were reading. With all history loaded, it refreshes.
+  private func pullDown() async {
+    guard model.olderCursor != nil else { return await model.refresh(app) }
+    let reading = topRow
+    await model.loadEarlier(app)
+    topRow = reading
   }
 
   private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {

@@ -2,46 +2,97 @@ import JuniorKit
 import JuniorState
 import SwiftUI
 
-/// Shared Inbox data (`searchInboxItems`): open Inbox items, 50 at most.
+/// Shared Inbox data (`searchInboxItems`): open Inbox items, a page at a time.
 @MainActor
 @Observable
 public final class InboxModel {
   var items: [InboxItem] = []
-  /// More items match than the list holds.
-  var truncated = false
+  /// `nextCursor` of the last page read: more items match.
+  var nextCursor: String?
   var loading = false
   var error: JuniorAPIError?
+  var moreFailed = false
   var query = ""
 
+  private var loadingMore = false
   private var startedLoads = 0
   private var appliedLoad = 0
+  /// Items that the pages read so far returned, before the open filter.
+  private var read = 0
+  private var readQuery = ""
 
-  var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+  var searching: Bool { !trimmedQuery.isEmpty }
+  private var trimmedQuery: String { String(query.trimmingCharacters(in: .whitespaces).prefix(200)) }
 
   public init() {}
 
-  /// Load the list; out-of-order responses (an older search) are dropped.
+  /// Load the list again, as far down as the reader has scrolled, so a
+  /// refresh does not drop the pages below. Out-of-order responses (an
+  /// older search) are dropped.
   func load(_ app: AppModel) async {
     startedLoads += 1
     let ticket = startedLoads
     loading = items.isEmpty
     defer { loading = false }
-    // `waiting` puts what waits on the viewer first, newest first, so the
-    // one page holds what needs them. The default pages oldest first.
-    var arguments: [String: JSONValue] = ["limit": 50, "sort": "waiting"]
-    let trimmed = String(query.trimmingCharacters(in: .whitespaces).prefix(200))
-    if !trimmed.isEmpty { arguments["q"] = .string(trimmed) }
+    let search = trimmedQuery
+    let wanted = search == readQuery ? max(read, Self.pageSize) : Self.pageSize
+    var fetched: [InboxItem] = []
+    var cursor: String?
     do {
-      let list = try await app.call("searchInboxItems", arguments, as: InboxItemList.self)
+      repeat {
+        let list = try await page(app, search: search, cursor: cursor, limit: min(wanted - fetched.count, 100))
+        fetched += list.items
+        cursor = list.nextCursor
+      } while cursor != nil && fetched.count < wanted
       guard ticket > appliedLoad else { return }
       appliedLoad = ticket
-      // A search also returns archived matches; the app lists open items.
-      items = list.items.filter { $0.status == "open" }
-      truncated = list.nextCursor != nil
+      items = Self.adding(fetched, to: [])
+      read = fetched.count
+      readQuery = search
+      nextCursor = cursor
       error = nil
+      moreFailed = false
     } catch let error as JuniorAPIError {
       self.error = error
     } catch {}
+  }
+
+  /// Read the page after the last one, when the reader reaches the end.
+  func loadMore(_ app: AppModel) async {
+    guard let cursor = nextCursor, !loadingMore else { return }
+    let ticket = startedLoads
+    loadingMore = true
+    defer { loadingMore = false }
+    do {
+      let list = try await page(app, search: readQuery, cursor: cursor, limit: Self.pageSize)
+      // A load that started since then replaces the list.
+      guard ticket == startedLoads else { return }
+      items = Self.adding(list.items, to: items)
+      read += list.items.count
+      nextCursor = list.nextCursor
+      moreFailed = false
+    } catch {
+      if ticket == startedLoads, !(error is CancellationError) { moreFailed = true }
+    }
+  }
+
+  private static let pageSize = 50
+
+  // `waiting` puts what waits on the viewer first, newest first, so the
+  // first page holds what needs them. The default pages oldest first.
+  private func page(_ app: AppModel, search: String, cursor: String?, limit: Int) async throws -> InboxItemList {
+    var arguments: [String: JSONValue] = ["limit": .number(Double(limit)), "sort": "waiting"]
+    if !search.isEmpty { arguments["q"] = .string(search) }
+    if let cursor { arguments["cursor"] = .string(cursor) }
+    return try await app.call("searchInboxItems", arguments, as: InboxItemList.self)
+  }
+
+  /// The open items of a page that `kept` does not hold yet. A search also
+  /// returns archived matches, and an item that starts or stops waiting on
+  /// the viewer while they page can come twice.
+  private static func adding(_ page: [InboxItem], to kept: [InboxItem]) -> [InboxItem] {
+    var seen = Set(kept.map(\.id))
+    return kept + page.filter { $0.status == "open" && seen.insert($0.id).inserted }
   }
 
   /// "Needs you" (the items that the badge counts) and "FYI", newest first.
