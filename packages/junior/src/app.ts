@@ -110,8 +110,9 @@ import { createAgentRunner } from "@/chat/runtime/agent-runner";
 import {
   artifactHostSlug,
   createArtifactOpenRoute,
-  handleArtifactHostRequest,
+  handleArtifactSignIn,
 } from "@/artifacts/sign-in";
+import { serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
 import type { WaitUntilFn } from "@/handlers/types";
@@ -751,12 +752,21 @@ async function mountApp({
 
   // Artifact hosts are whole hostnames, so they are answered here, ahead of
   // every other route, and never reach the API or the dashboard.
-  if (artifactsDomain) {
+  if (artifactsDomain && artifactsBaseUrl) {
+    const dashboardOrigin = new URL(artifactsBaseUrl).origin;
     app.use("*", async function artifactHost(c, next) {
-      if (!artifactHostSlug(new URL(c.req.url).host, artifactsDomain)) {
-        return await next();
-      }
-      return await handleArtifactHostRequest(context, c.req.raw);
+      const slug = artifactHostSlug(new URL(c.req.url).host, artifactsDomain);
+      if (!slug) return await next();
+      return (
+        (await handleArtifactSignIn(context, c.req.raw)) ??
+        (await serveArtifact({
+          dashboardOrigin,
+          db: context.sql,
+          request: c.req.raw,
+          slug,
+          storage: context.attachmentStorage,
+        }))
+      );
     });
   }
 
