@@ -53,6 +53,7 @@ import {
   syncGitHubPullRequestActions,
 } from "./pull-request-action.js";
 import { requestGitHubReviewersWhenReady } from "./pull-request-ready-reviewers.js";
+import { keepDraftThatPersonConverted } from "./pull-request-draft.js";
 import {
   withGitHubPullRequestMatchData,
   type GitHubRoleTarget,
@@ -511,6 +512,11 @@ export function createGitHubWebhookRoute(args: {
         responses: args.responses,
         tokens: args.tokens,
       };
+      await keepDraftThatPersonConverted({
+        body,
+        eventName,
+        state: args.state,
+      });
       // Ask for the review of a draft that became ready before the next
       // action reads GitHub, so a pending request comes before the merge.
       await requestGitHubReviewersWhenReady({
