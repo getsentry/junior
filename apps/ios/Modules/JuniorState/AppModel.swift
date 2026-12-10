@@ -19,10 +19,16 @@ public final class AppModel {
     didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
   }
 
+  /// The server's version, such as `0.314.0`, and when the app last read it:
+  /// from `initialize` at launch, then from each tool call's response, so a
+  /// new release shows without a relaunch.
   public var serverVersion: String?
+  public var serverVersionCheckedAt: Date?
   /// Nil until the shell loads, or when the server has no `getCurrentUser`.
   public private(set) var currentUser: CurrentUser?
   public var inboxCount = 0
+  /// More items wait on the viewer than the one page that `inboxCount` read.
+  public var inboxCountCapped = false
   public var shellError: JuniorAPIError?
 
   /// The app is in front; refreshes stop otherwise.
@@ -84,7 +90,9 @@ public final class AppModel {
     _ tool: String, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
     do {
-      return try await client.call(tool, arguments, as: type)
+      let result = try await client.call(tool, arguments, as: type)
+      await noteServerVersion()
+      return result
     } catch JuniorAPIError.signedOut {
       signedIn = false
       throw JuniorAPIError.signedOut
@@ -134,7 +142,9 @@ public final class AppModel {
     Task { await client.signOut() }
     signedIn = false
     inboxCount = 0
+    inboxCountCapped = false
     serverVersion = nil
+    serverVersionCheckedAt = nil
     currentUser = nil
   }
 
@@ -142,6 +152,7 @@ public final class AppModel {
     guard signedIn else { return }
     do {
       serverVersion = try await client.serverInfo().version
+      serverVersionCheckedAt = clock.now
       shellError = nil
     } catch JuniorAPIError.signedOut {
       signedIn = false
@@ -152,10 +163,22 @@ public final class AppModel {
     await refreshInboxCount()
   }
 
+  /// Take the version that the last response sent, so a deploy shows
+  /// without another request.
+  private func noteServerVersion() async {
+    guard let version = await client.serverVersion else { return }
+    serverVersion = version
+    serverVersionCheckedAt = clock.now
+  }
+
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
+  /// `for: viewer` hides snoozed rows and `waiting` lists these items first,
+  /// so one page counts them, or shows "50+" when the page ends inside them.
   func refreshInboxCount() async {
-    if let list = try? await call("searchInboxItems", ["limit": 50, "sort": "waiting"], as: InboxItemList.self) {
+    let arguments: [String: JSONValue] = ["limit": 50, "sort": "waiting", "for": "viewer"]
+    if let list = try? await call("searchInboxItems", arguments, as: InboxItemList.self) {
       inboxCount = list.items.filter(\.needsViewer).count
+      inboxCountCapped = list.nextCursor != nil && list.items.last?.needsViewer == true
     }
   }
 

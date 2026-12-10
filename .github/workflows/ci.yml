@@ -344,59 +344,12 @@ jobs:
           # A shard always runs the same files, so it keeps its own durations.
           key: vitest-integration-results-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: vitest-integration-results-${{ matrix.shard }}-
-      # The coverage upload reads only coverage-final.json, so CI skips the
-      # lcov HTML report.
-      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --shard="$SHARD" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT" --coverage --coverage.reporter=json
+      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --shard="$SHARD" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT"
         env:
           SUITE: ${{ matrix.suite }}
           SHARD: ${{ matrix.shard }}
           MAX_WORKERS: ${{ matrix.max_workers }}
           TEST_TIMEOUT: ${{ matrix.test_timeout }}
-      # The junior-coverage job reports it.
-      - name: Save coverage
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: junior-coverage-${{ matrix.suite }}
-          path: packages/junior/coverage/coverage-final.json
-          retention-days: 7
-
-  # Coverage is informational, so `ci / required` does not wait for the
-  # report. Each suite reports on its own, like the tests did before.
-  junior-coverage:
-    name: coverage / junior ${{ matrix.suite }}
-    runs-on: ubuntu-24.04
-    needs: junior-tests
-    if: ${{ !cancelled() && needs.junior-tests.result != 'skipped' }}
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: read
-      statuses: write
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [unit, component, integration]
-    steps:
-      # A suite that failed before it wrote coverage has no artifact. The
-      # report then warns that it found no coverage file.
-      - name: Download coverage
-        continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: junior-coverage-${{ matrix.suite }}
-          path: packages/junior/coverage
-      - name: Upload coverage
-        uses: getsentry/codecov-action@eb2b4a6c4be3ecb42867043570579fa3b6879f6e # 0.3.8
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          files: packages/junior/coverage/coverage-final.json
-          coverage-format: istanbul
-          disable-search: true
-          enable-tests: false
-          fail-ci-if-error: false
-          informational-project: true
-          informational-patch: true
 
   eval-harness-tests:
     name: test / eval harness
@@ -510,10 +463,7 @@ jobs:
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.full == 'true'
     permissions:
-      actions: read
       contents: read
-      pull-requests: read
-      statuses: write
     env:
       DATABASE_URL: postgres://junior:junior@localhost:5432/junior
     services:
@@ -542,19 +492,7 @@ jobs:
       - run: pnpm --filter "@sentry/junior-dashboard..." run build
       # Reads the client build above, so it does not build again.
       - run: pnpm dashboard-bundle-size:check
-      - run: pnpm --filter @sentry/junior-dashboard test:coverage
-      - name: Upload coverage and test results
-        if: ${{ !cancelled() }}
-        uses: getsentry/codecov-action@eb2b4a6c4be3ecb42867043570579fa3b6879f6e # 0.3.8
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          files: packages/junior-dashboard/coverage/coverage-final.json
-          coverage-format: istanbul
-          disable-search: true
-          junit-xml-pattern: packages/junior-dashboard/coverage/results.junit.xml
-          fail-ci-if-error: false
-          informational-project: true
-          informational-patch: true
+      - run: pnpm --filter @sentry/junior-dashboard test
 
   dashboard-e2e:
     name: test / dashboard e2e (${{ matrix.shard }}/${{ strategy.job-total }})

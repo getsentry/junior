@@ -163,17 +163,13 @@ describe("turnBehavior", () => {
     },
   );
 
-  // A Thread lists the tools of both senders on every Turn, so its tool list
-  // stays the same.
-  it("lists the tools of both senders on every Turn of a Thread", () => {
-    expect(promptModeTurnTools("thread")).toEqual({
-      ...agentInThreadTurn.tools,
-      inbox: true,
-      joinLeave: true,
-      userCustomization: true,
-      settings: true,
-      noReply: true,
-    });
+  // A root, a Thread, and a child agent list the tools of all their
+  // senders, so a fork sends its parent's tool list.
+  it("lists the same tools on every Turn of a root, a Thread, or a child agent", () => {
+    const shared = { ...rootTurn.tools, reportBlocked: "parent" };
+    for (const mode of ["conversation", "thread", "child_agent"] as const) {
+      expect(promptModeTurnTools(mode)).toEqual(shared);
+    }
   });
 
   // A person's reply lists the run's tools, so the Automation Conversation's

@@ -85,7 +85,6 @@
     "packages/junior/src/automations/dispatch-result.ts": 1,
     "packages/junior/src/automations/tool-access.ts": 1,
     "packages/junior/src/chat/child-agents/child-input.ts": 1,
-    "packages/junior/src/chat/child-agents/fork-history.ts": 1,
     "packages/junior/src/chat/child-agents/list.ts": 2,
     "packages/junior/src/chat/child-agents/spawn.ts": 1,
     "packages/junior/src/chat/child-agents/stop.ts": 1,

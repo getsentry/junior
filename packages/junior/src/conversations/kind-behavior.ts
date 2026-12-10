@@ -216,15 +216,12 @@ const AGENT_IN_THREAD: TurnBehavior = {
   conversationMetadata: true,
 };
 
-// Every Turn of a Thread lists the tools of both senders, so the Thread keeps
-// one tool list. The Turn's own tools say which of them it can use.
-const THREAD_TOOLS: TurnBehavior["tools"] = {
-  ...AGENT_IN_THREAD.tools,
-  inbox: PERSON_IN_THREAD.tools.inbox,
-  joinLeave: PERSON_IN_THREAD.tools.joinLeave,
-  userCustomization: PERSON_IN_THREAD.tools.userCustomization,
-  settings: PERSON_IN_THREAD.tools.settings,
-  noReply: PERSON_IN_THREAD.tools.noReply,
+// Every Turn of a root, a Thread, or a child agent lists the tools of all of
+// their senders, so a fork sends its parent's tool list and reads its
+// parent's prompt cache. The Turn's own tools say which of them it can use.
+const SHARED_TOOLS: TurnBehavior["tools"] = {
+  ...ROOT.tools,
+  reportBlocked: CHILD_AGENT_TURN.tools.reportBlocked,
 };
 
 // The dispatch Turn and every Watch Event Turn of an Automation run must
@@ -351,20 +348,17 @@ export function turnBehavior(args: {
 }
 
 /**
- * Return the tools that every Turn of one Prompt mode lists. A Turn of a mode
- * with two senders can list more than its own tools. The listed tools that it
- * cannot use are disabled.
+ * Return the tools that every Turn of one Prompt mode lists. A Turn can list
+ * more than its own tools. The listed tools that it cannot use are disabled.
  */
 export function promptModeTurnTools(mode: PromptMode): TurnBehavior["tools"] {
   switch (mode) {
     case "automation":
       return AUTOMATION_RUN.tools;
     case "child_agent":
-      return CHILD_AGENT_TURN.tools;
     case "thread":
-      return THREAD_TOOLS;
     case "conversation":
-      return ROOT.tools;
+      return SHARED_TOOLS;
     case "lead":
       return LEAD.tools;
   }
