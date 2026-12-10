@@ -2,7 +2,9 @@ import SwiftUI
 
 /// Shown while dictation runs, in place of the keyboard or, without one,
 /// under the composer: Junior with a chat bubble whose bars move with the
-/// microphone level. Junior pops each time new words come in.
+/// microphone level. Junior pops each time new words come in. The keyboard
+/// button brings the keyboard back, so the person can type while dictation
+/// listens.
 public struct ListeningJunior: View {
   let dictation: Dictation
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -32,15 +34,31 @@ public struct ListeningJunior: View {
           Color.clear
           HStack(alignment: .top, spacing: 0) {
             junior(size: size, level: level, time: time, pops: reduceMotion ? 0 : words)
+              .accessibilityHidden(true)
             Bubble(level: level, time: time)
               .padding(.top, 8)
+              .accessibilityHidden(true)
+            Spacer(minLength: 8)
+            if dictation.phase == .listening {
+              Button { dictation.typing = true } label: {
+                Icon("keyboard", size: 16)
+                  .foregroundStyle(Tokens.text)
+                  .frame(width: 36, height: 36)
+                  .background(Tokens.surfaceRaised, in: RoundedRectangle(cornerRadius: 6))
+                  .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Tokens.borderEmphasis))
+                  .hitArea()
+              }
+              .buttonStyle(.plain)
+              .padding(.top, 8)
+              .padding(.trailing, 16)
+              .accessibilityLabel("Show keyboard")
+            }
           }
         }
       }
     }
     .animation(.easeOut(duration: 0.12), value: level)
     .ignoresSafeArea()
-    .accessibilityHidden(true)
   }
 
   /// Junior leans into loud speech, sways while it listens, and pops when

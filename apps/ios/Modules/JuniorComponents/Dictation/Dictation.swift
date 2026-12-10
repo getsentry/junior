@@ -32,6 +32,9 @@ public final class Dictation {
   private(set) var level: Float = 0
   /// The final text, split by how it differs from the preview.
   private(set) var revisions: [DictationRun] = []
+  /// The person brought the keyboard back to type while dictation listens.
+  /// The dictation goes in at the cursor when it ends.
+  var typing = false
   /// Why the last dictation stopped, for the person.
   var error: String?
   /// The person tapped Send, so the composer sends the final text.
@@ -196,6 +199,7 @@ public final class Dictation {
     level = 0
     revisions = []
     sendsWhenDone = false
+    typing = false
     session = nil
     results = nil
     microphone = nil
