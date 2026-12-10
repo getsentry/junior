@@ -739,6 +739,8 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const h = createPluginHarness(fixture, requesterUsers);
+      // No Watch wants conflicts, so only the sync starts a task.
+      h.watches.conflicts = false;
 
       await h.deliver(
         reviewRequested(github, "Requester", "2026-07-02T12:00:00.000Z"),
@@ -884,6 +886,8 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const h = createPluginHarness(fixture, requesterUsers);
+      // No Watch wants conflicts, so only the sync starts a task.
+      h.watches.conflicts = false;
 
       await h.deliver(
         reviewRequested(github, "Requester", "2026-07-02T12:00:00.000Z"),

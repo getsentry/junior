@@ -192,8 +192,6 @@ export function createGitHubWebhookRoute(args: {
   ): Promise<GitHubCommitPageLoader>;
   /** Read open and recent GitHub incidents for failed check suites. */
   loadGitHubIncidents?(): Promise<GitHubStatusIncident[]>;
-  /** Read one pull request for its mergeability. */
-  loadPullRequest?(pullRequest: GitHubPullRequestRef): Promise<unknown>;
   /** Read one pull request's history for the merge conflict policy. */
   loadPullRequestConflictHistory?(
     pullRequest: GitHubPullRequestRef,
@@ -484,12 +482,12 @@ export function createGitHubWebhookRoute(args: {
           events,
           hasMatch,
           loadConflictHistory: args.loadPullRequestConflictHistory,
-          loadPullRequest: args.loadPullRequest,
           log: args.log,
           pullRequestPayload: eventName === "pull_request" ? body : undefined,
           inboxItems: args.inboxItems,
           publisher: args.events,
           state: args.state,
+          tasks: args.tasks,
         })),
       );
       for (const event of events) {

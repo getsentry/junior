@@ -263,6 +263,11 @@ export function githubPlugin(
             { appIdEnv, installationIdEnv, privateKeyEnv },
             refs,
           ),
+        loadConflictHistory: async (ref) =>
+          await loadPullRequestConflictHistory(
+            { appIdEnv, installationIdEnv, privateKeyEnv },
+            ref,
+          ),
         loadHeadFacts: async (refs) =>
           await loadPullRequestHeadFacts(
             { appIdEnv, installationIdEnv, privateKeyEnv },
@@ -594,8 +599,6 @@ export function githubPlugin(
               ),
             findLinkedIdentityIds: async (logins) =>
               await ctx.users.findLinkedIdentityIds(logins),
-            loadPullRequest: async (pullRequest) =>
-              await loadPullRequest(installationEnv, pullRequest),
             loadPullRequestConflictHistory: async (pullRequest) =>
               await loadPullRequestConflictHistory(
                 installationEnv,
