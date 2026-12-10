@@ -34,7 +34,7 @@ export function createUnpublishArtifactTool(
     approvalMode: "review",
     description:
       "Stop serving an artifact, so its URL shows nothing. Only its owner can unpublish it. Its source and versions stay, so a later publish serves it again.",
-    // People at the company lose access to the artifact.
+    // Everyone who could open the URL loses access.
     guardian: ({ slug }) => ({
       target: { ref: `artifact ${slug}`, audience: "internal" },
     }),

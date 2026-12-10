@@ -8,7 +8,7 @@ import { readArtifact } from "./store";
 export const ARTIFACTS_TOOL_SOURCE = {
   id: "artifacts",
   description:
-    "Create artifacts, and publish or unpublish them at their own URL for people at the company.",
+    "Create artifacts, and publish or unpublish them at their own URL.",
 } as const;
 
 /** What the artifact tools need from their run. */

@@ -60,8 +60,8 @@ export function createPublishArtifactTool(
     },
     approvalMode: "review",
     description:
-      "Build an artifact from its checkout and serve that build at the artifact's URL, for everyone at the company. The checkout must be on the artifact's branch, with every change committed and pushed, so the published version always matches a commit. Returns the URL and the commit it serves.",
-    // Everyone at the company who opens the URL sees the build.
+      "Build an artifact from its checkout and serve that build at the artifact's URL. The checkout must be on the artifact's branch, with every change committed and pushed, so the published version always matches a commit. Returns the URL and the commit it serves.",
+    // Anyone who can sign in to the dashboard can open the URL.
     guardian: ({ slug }) => ({
       target: { ref: `artifact ${slug}`, audience: "internal" },
     }),
