@@ -18,6 +18,7 @@
     "tests/code-change-titles.test.ts",
     "tests/code-index.ts",
     "tests/conversation-changes.ts",
+    "tests/merge-conflict-after-push.test.ts",
     "tests/merge-conflict-asks.test.ts",
     "tests/object-facts.test.ts",
     "tests/pull-request-action-harness.ts",

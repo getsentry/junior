@@ -17,16 +17,16 @@ import type {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { GitHubDb } from "../db/database.js";
-import {
-  gitHubMergeConflictEvents,
-  type GitHubMergeConflict,
-  type GitHubPullRequestRef,
+import type {
+  GitHubMergeConflict,
+  GitHubPullRequestRef,
+  LoadGitHubPullRequestStacks,
 } from "../webhooks/merge-conflict.js";
 import {
-  applyGitHubConflictPolicy,
   closeGitHubConflictItems,
   GITHUB_CONFLICT_GONE_REASON,
 } from "./policy.js";
+import { publishGitHubConflict } from "./publish.js";
 import { writeGitHubCachedMergeable } from "../object-cache.js";
 import {
   markGitHubConflict,
@@ -89,38 +89,6 @@ type SearchOpenPullRequests = (input: {
 }) => Promise<unknown>;
 
 /** Return whether any open pull request still has an unknown answer. */
-/** Apply the conflict policy to one pull request and publish its events. */
-async function checkConflict(
-  args: CheckArgs,
-  input: {
-    conflict: GitHubMergeConflict;
-    draft: boolean;
-    ref: { number: number; repositoryFullName: string };
-  },
-): Promise<void> {
-  const events = gitHubMergeConflictEvents({
-    ...input.ref,
-    conflict: input.conflict,
-  });
-  // Conflict events match only `repo` and `pullRequest`.
-  if (!(await args.events.hasMatch?.(events))) return;
-  for (const event of await applyGitHubConflictPolicy({
-    codeChanges: args.codeChanges,
-    conflict: input.conflict,
-    db: args.db,
-    draft: input.draft,
-    events,
-    loadHistory: args.loadHistory,
-    log: args.log,
-    now: args.now,
-    ref: input.ref,
-    inboxItems: args.inboxItems,
-  })) {
-    // oxlint-disable-next-line no-await-in-loop -- Publish in order, so watchers see events in the order they happened.
-    await args.events.publish(event);
-  }
-}
-
 async function checkRepository(
   args: CheckArgs,
   repositoryFullName: string,
@@ -164,7 +132,8 @@ async function checkRepository(
         url: node.url,
       };
       // oxlint-disable-next-line no-await-in-loop -- The sweep checks one pull request at a time, under GitHub rate limits.
-      await checkConflict(args, {
+      await publishGitHubConflict({
+        ...args,
         conflict,
         draft: node.isDraft,
         ref,
@@ -195,6 +164,7 @@ interface CheckArgs {
   db: GitHubDb;
   events: EventPublisher;
   loadHistory(ref: GitHubPullRequestRef): Promise<unknown>;
+  loadStacks: LoadGitHubPullRequestStacks;
   log: Pick<PluginLogger, "error" | "warn">;
   now: Date;
   inboxItems: PluginConversationInboxItems;

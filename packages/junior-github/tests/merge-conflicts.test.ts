@@ -115,6 +115,9 @@ describe("merge conflict check on webhook events", () => {
         "https://api.github.com/repos/getsentry/junior/pulls/946/commits",
         () => HttpResponse.json([]),
       ),
+      http.get("https://api.github.com/repos/getsentry/junior/stacks", () =>
+        HttpResponse.json([]),
+      ),
     );
   });
 
@@ -145,6 +148,7 @@ describe("merge conflict check on webhook events", () => {
           headSha: "1111111111111111111111111111111111111111",
           pullRequest: 946,
           repo: "getsentry/junior",
+          stack: false,
           url: "https://github.com/getsentry/junior/pull/946",
         },
       }),
@@ -423,6 +427,7 @@ describe("merge conflict check on webhook events", () => {
             headSha: "1111111111111111111111111111111111111111",
             pullRequest: 946,
             repo: "getsentry/junior",
+            stack: false,
             url: "https://github.com/getsentry/junior/pull/946",
           },
           identifier: "getsentry/junior#946",
@@ -818,7 +823,10 @@ describe("merge conflict check on webhook events", () => {
       );
       expect(resumed).toEqual([
         expect.objectContaining({
-          data: expect.objectContaining({ headSha: "1".repeat(40) }),
+          data: expect.objectContaining({
+            headSha: "1".repeat(40),
+            stack: false,
+          }),
           identifier: "getsentry/junior#946",
         }),
         expect.objectContaining({ identifier: "getsentry/junior" }),

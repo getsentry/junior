@@ -10,7 +10,7 @@
  * the webhook request. Events for one head commit inside one 5 s window
  * share one task. A patch names its pull request by the repository and
  * number of its cache key, and reads like the cards of a page
- * (`pull-request-prefetch.ts`).
+ * (`pull-request-prefetch.ts`). It publishes the conflict of Junior's push.
  */
 import type {
   EventPublisher,
@@ -22,6 +22,7 @@ import type {
   PluginTaskStarter,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { gitHubDbSchema } from "./db/database.js";
 import {
   clearGitHubReviewAfterRead,
   GITHUB_PULL_REQUEST_CACHE,
@@ -35,6 +36,7 @@ import {
   markGitHubConflict,
   publishGitHubConflictResolved,
 } from "./merge-conflict-checks/resolved.js";
+import { publishGitHubConflict } from "./merge-conflict-checks/publish.js";
 import {
   aliasedPullRequests,
   githubApprovers,
@@ -48,6 +50,10 @@ import {
   type PullRequestRef,
   pullRequestRefFromCacheKey,
 } from "./pull-request-graphql.js";
+import type {
+  GitHubPullRequestRef,
+  LoadGitHubPullRequestStacks,
+} from "./webhooks/merge-conflict.js";
 
 export const GITHUB_PULL_REQUEST_PATCH_TASK = "patchPullRequest";
 
@@ -60,6 +66,8 @@ const payloadSchema = z
     key: z.string().min(1),
     /** Head commit of the event. */
     sha: z.string().min(1),
+    /** When Junior pushed `sha`, for the patch of its own push. */
+    juniorPushedAtMs: z.number().int().positive().optional(),
   })
   .strict();
 
@@ -81,17 +89,24 @@ class GitHubPullRequestPatchPendingError extends Error {
  * because each event can start a new computation.
  */
 export async function startGitHubPullRequestPatch(args: {
+  juniorPushedAtMs?: number;
   key: string;
   nowMs: number;
   sha: string;
   tasks: PluginTaskStarter;
 }): Promise<void> {
+  const { juniorPushedAtMs } = args;
   const window = Math.floor(args.nowMs / (PATCH_DELAY_SECONDS * 1000));
   await args.tasks.start({
     delaySeconds: PATCH_DELAY_SECONDS,
-    key: `${args.key}:${args.sha}:${window}`,
+    // Another event's patch must not take the place of Junior's push.
+    key: `${args.key}:${args.sha}:${window}${juniorPushedAtMs ? ":push" : ""}`,
     name: GITHUB_PULL_REQUEST_PATCH_TASK,
-    payload: { key: args.key, sha: args.sha },
+    payload: {
+      key: args.key,
+      sha: args.sha,
+      ...(juniorPushedAtMs ? { juniorPushedAtMs } : undefined),
+    },
   });
 }
 
@@ -242,7 +257,9 @@ async function storeCard(
  */
 export function githubPullRequestPatchTask(loaders: {
   loadCards: (refs: PullRequestRef[]) => Promise<unknown>;
+  loadConflictHistory: (ref: GitHubPullRequestRef) => Promise<unknown>;
   loadHeadFacts: (refs: PullRequestRef[]) => Promise<unknown>;
+  loadStacks: LoadGitHubPullRequestStacks;
 }): PluginStartedTaskDefinition<typeof payloadSchema> {
   return {
     payload: payloadSchema,
@@ -297,6 +314,38 @@ export function githubPullRequestPatchTask(loaders: {
         throw new GitHubPullRequestPatchPendingError(key, sha);
       }
       if (outcome !== "done") await expirePending(ctx.cache, key);
+      // The fix is a new Turn of the Watch. A failure throws, so the queue
+      // delivers the task again, and the event key publishes one fix.
+      const baseBranch = cached?.base?.ref;
+      if (
+        ctx.payload.juniorPushedAtMs &&
+        write?.written &&
+        node &&
+        githubMergeable(node.mergeable) === false &&
+        baseBranch
+      ) {
+        await publishGitHubConflict({
+          codeChanges: ctx.codeChanges,
+          conflict: {
+            baseBranch,
+            headSha: node.headRefOid,
+            url: cached.html_url,
+          },
+          db: gitHubDbSchema.parse(ctx.db),
+          draft: cached.draft === true,
+          events: ctx.events,
+          inboxItems: ctx.inboxItems,
+          loadHistory: loaders.loadConflictHistory,
+          loadStacks: loaders.loadStacks,
+          log: ctx.log,
+          now: new Date(),
+          pushedAtMs: ctx.payload.juniorPushedAtMs,
+          ref: {
+            number: ref.number,
+            repositoryFullName: `${ref.owner}/${ref.name}`,
+          },
+        });
+      }
     },
   };
 }

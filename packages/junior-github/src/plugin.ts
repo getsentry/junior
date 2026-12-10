@@ -41,6 +41,7 @@ import {
   loadGitHubObjectNames,
   loadPullRequest,
   loadPullRequestConflictHistory,
+  loadPullRequestStacks,
   loadPullRequestLifecycles,
   loadRepositoryFullNames,
   loadPullRequestCommitPages,
@@ -263,10 +264,20 @@ export function githubPlugin(
             { appIdEnv, installationIdEnv, privateKeyEnv },
             refs,
           ),
+        loadConflictHistory: async (ref) =>
+          await loadPullRequestConflictHistory(
+            { appIdEnv, installationIdEnv, privateKeyEnv },
+            ref,
+          ),
         loadHeadFacts: async (refs) =>
           await loadPullRequestHeadFacts(
             { appIdEnv, installationIdEnv, privateKeyEnv },
             refs,
+          ),
+        loadStacks: async (ref) =>
+          await loadPullRequestStacks(
+            { appIdEnv, installationIdEnv, privateKeyEnv },
+            ref,
           ),
       }),
       [GITHUB_PULL_REQUEST_REQUESTER_BACKFILL_TASK]:
@@ -470,6 +481,9 @@ export function githubPlugin(
           itemId: ctx.itemId,
           loadPullRequest: async (pullRequest) =>
             await loadPullRequest(installationEnv, pullRequest),
+          loadStacks: async (pullRequest) =>
+            await loadPullRequestStacks(installationEnv, pullRequest),
+          log: ctx.log,
           nowMs: ctx.nowMs,
           pullRequestId,
           ref: {
@@ -493,6 +507,8 @@ export function githubPlugin(
           events: ctx.events,
           loadHistory: async (ref) =>
             await loadPullRequestConflictHistory(installationEnv, ref),
+          loadStacks: async (ref) =>
+            await loadPullRequestStacks(installationEnv, ref),
           log: ctx.log,
           now: new Date(ctx.nowMs),
           inboxItems: ctx.inboxItems,
@@ -601,6 +617,8 @@ export function githubPlugin(
                 installationEnv,
                 pullRequest,
               ),
+            loadPullRequestStacks: async (pullRequest) =>
+              await loadPullRequestStacks(installationEnv, pullRequest),
             loadPullRequestCommitPages: async (pullRequest) =>
               await loadPullRequestCommitPages(installationEnv, pullRequest),
             log: ctx.log,
