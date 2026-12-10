@@ -714,11 +714,11 @@ describe("dashboard mock sends", () => {
 
     // A Quick question at the reply copies the end of its Turn too.
     const fork = await post(
-      `/conversations/${encodeURIComponent(accepted.conversationId)}/forks`,
+      `/conversations/${encodeURIComponent(accepted.conversationId)}/quick-questions`,
       {
         idempotencyKey: "fork-1",
         messageId: `mock-reply:${accepted.messageId}`,
-        quickQuestion: { quote: "Mock reply" },
+        quote: "Mock reply",
       },
     );
     const { conversationId: forkId } = (await fork.json()) as {
@@ -748,11 +748,11 @@ describe("dashboard mock sends", () => {
 
   it("keeps a Quick question unlisted", async () => {
     const fork = await post(
-      `/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}/forks`,
+      `/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}/quick-questions`,
       {
         idempotencyKey: "quick-1",
         messageId: "qa-assistant",
-        quickQuestion: { quote: "the plan" },
+        quote: "the plan",
       },
     );
     expect(fork.status).toBe(200);
@@ -767,8 +767,8 @@ describe("dashboard mock sends", () => {
 
     const thread = await readDetail(conversationId);
     expect(thread).toMatchObject({
-      canFork: false,
-      forkedFromConversationId: DASHBOARD_QA_CONVERSATION_ID,
+      canAskQuickQuestion: false,
+      forkedFrom: { conversationId: DASHBOARD_QA_CONVERSATION_ID },
     });
     expect(messages(thread).at(-1)).toBe("user: Why this order?");
     expect(await readFeedIds()).not.toContain(conversationId);

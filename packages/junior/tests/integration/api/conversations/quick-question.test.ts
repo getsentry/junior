@@ -4,7 +4,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
-  forkConversationResponseSchema,
+  startQuickQuestionResponseSchema,
   conversationDetailReportSchema,
   versionsSchema,
 } from "@/api/schema";
@@ -197,15 +197,11 @@ async function recalledMemoryIds(conversationId: string) {
   };
 }
 
-function forkRequest(messageId: string, idempotencyKey = "fork-1") {
+function askRequest(messageId: string, idempotencyKey = "fork-1") {
   return {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      messageId,
-      idempotencyKey,
-      quickQuestion: { quote: "the option" },
-    }),
+    body: JSON.stringify({ messageId, idempotencyKey, quote: "the option" }),
   };
 }
 
@@ -219,7 +215,7 @@ function visibleEvents(detail: { events: Array<{ data: unknown }> }) {
   });
 }
 
-describe("Quick question forks", () => {
+describe("Quick questions", () => {
   it("forks a delivered reply once and preserves its old history version", async () => {
     const source = "local:web:fork-source";
     const reply = await storeAnsweredTurn(source, {
@@ -262,15 +258,15 @@ describe("Quick question forks", () => {
       .set({ title: "Blue option plan" })
       .where(eq(juniorConversations.conversationId, source));
     const app = await authenticatedApi(OWNER_EMAIL);
-    const url = `/api/conversations/${encodeURIComponent(source)}/forks`;
+    const url = `/api/conversations/${encodeURIComponent(source)}/quick-questions`;
     const responses = await Promise.all([
-      app.request(url, forkRequest(reply)),
-      app.request(url, forkRequest(reply)),
+      app.request(url, askRequest(reply)),
+      app.request(url, askRequest(reply)),
     ]);
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
     const results = await Promise.all(
       responses.map(async (response) =>
-        forkConversationResponseSchema.parse(await response.json()),
+        startQuickQuestionResponseSchema.parse(await response.json()),
       ),
     );
     const forkId = results[0]!.conversationId;
@@ -342,8 +338,7 @@ describe("Quick question forks", () => {
     const detail = await readDetail(forkId);
     expect(detail).toMatchObject({
       isParticipant: true,
-      forkedFromConversationId: source,
-      forkedFromTitle: "Blue option plan",
+      forkedFrom: { conversationId: source, title: "Blue option plan" },
     });
     expect(detail.modelUsage).toBeUndefined();
     // The transcript and event log show only the fork's own rows.
@@ -356,11 +351,11 @@ describe("Quick question forks", () => {
       turn: "fork",
       recalledMemoryId: "memory-green",
     });
-    const nested = forkConversationResponseSchema.parse(
+    const nested = startQuickQuestionResponseSchema.parse(
       await (
         await app.request(
-          `/api/conversations/${encodeURIComponent(forkId)}/forks`,
-          forkRequest(forkReply, "fork-2"),
+          `/api/conversations/${encodeURIComponent(forkId)}/quick-questions`,
+          askRequest(forkReply, "fork-2"),
         )
       ).json(),
     );
@@ -400,8 +395,8 @@ describe("Quick question forks", () => {
       turn: "later",
       recalledMemoryId: "memory-red",
     });
-    const later = forkConversationResponseSchema.parse(
-      await (await app.request(url, forkRequest(laterReply, "fork-3"))).json(),
+    const later = startQuickQuestionResponseSchema.parse(
+      await (await app.request(url, askRequest(laterReply, "fork-3"))).json(),
     );
     const current = await openConversationProjection(testApp(), {
       conversationId: source,
@@ -484,11 +479,9 @@ describe("Quick question forks", () => {
     ]);
     const owner = await authenticatedApi(OWNER_EMAIL);
     const stranger = await authenticatedApi("stranger@example.com");
-    const url = `/api/conversations/${source}/forks`;
-    expect((await stranger.request(url, forkRequest("reply"))).status).toBe(
-      403,
-    );
-    // People cannot fork a Conversation without a Quick question.
+    const url = `/api/conversations/${source}/quick-questions`;
+    expect((await stranger.request(url, askRequest("reply"))).status).toBe(403);
+    // A question needs the text that it asks about.
     expect(
       (
         await owner.request(url, {
@@ -498,12 +491,12 @@ describe("Quick question forks", () => {
         })
       ).status,
     ).toBe(400);
-    expect((await owner.request(url, forkRequest("missing"))).status).toBe(409);
+    expect((await owner.request(url, askRequest("missing"))).status).toBe(409);
     expect(
       (
         await createJuniorApi({ app: testApp() }).request(
           url,
-          forkRequest("reply"),
+          askRequest("reply"),
         )
       ).status,
     ).toBe(401);
@@ -514,8 +507,8 @@ describe("Quick question forks", () => {
         .from(juniorConversations)
         .where(eq(juniorConversations.forkedFromConversationId, source)),
     ).toEqual([]);
-    const result = forkConversationResponseSchema.parse(
-      await (await owner.request(url, forkRequest("reply"))).json(),
+    const result = startQuickQuestionResponseSchema.parse(
+      await (await owner.request(url, askRequest("reply"))).json(),
     );
     expect(
       await store.get({ conversationId: result.conversationId }),
@@ -526,8 +519,8 @@ describe("Quick question forks", () => {
       ).json(),
     );
     expect(hidden.eventHistory.status).toBe("redacted");
-    expect(hidden.forkedFromConversationId).toBeUndefined();
-    expect(hidden.canFork).toBe(false);
+    expect(hidden.forkedFrom).toBeUndefined();
+    expect(hidden.canAskQuickQuestion).toBe(false);
     const child = "local:web:private-child";
     await store.createChild({
       kind: "task",
@@ -538,8 +531,8 @@ describe("Quick question forks", () => {
       conversationDetailReportSchema.parse(
         await (await owner.request(`/api/conversations/${id}`)).json(),
       );
-    expect((await readDetail(source)).canFork).toBe(true);
-    expect((await readDetail(child)).canFork).toBe(false);
+    expect((await readDetail(source)).canAskQuickQuestion).toBe(true);
+    expect((await readDetail(child)).canAskQuickQuestion).toBe(false);
     const toolCall = assistantMessage(
       [
         {
@@ -563,7 +556,7 @@ describe("Quick question forks", () => {
       },
     ]);
     expect(
-      (await owner.request(url, forkRequest("unfinished", "bad-boundary")))
+      (await owner.request(url, askRequest("unfinished", "bad-boundary")))
         .status,
     ).toBe(409);
   });
@@ -585,19 +578,19 @@ describe("Quick question forks", () => {
     const emptyFeedToken = await feedToken();
     const quote = "blue <option>";
     const response = await reader.request(
-      `/api/conversations/${encodeURIComponent(source)}/forks`,
+      `/api/conversations/${encodeURIComponent(source)}/quick-questions`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           messageId: reply,
           idempotencyKey: "quick-1",
-          quickQuestion: { quote },
+          quote,
         }),
       },
     );
     expect(response.status).toBe(200);
-    const { conversationId } = forkConversationResponseSchema.parse(
+    const { conversationId } = startQuickQuestionResponseSchema.parse(
       await response.json(),
     );
     expect(

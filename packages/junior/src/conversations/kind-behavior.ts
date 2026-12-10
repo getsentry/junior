@@ -332,6 +332,30 @@ export function promptModeTurnTools(mode: PromptMode): TurnBehavior["tools"] {
 }
 
 /**
+ * Kinds that lists and search leave out. A Quick question is its asker's
+ * private side thread, so only its panel on the source shows it.
+ */
+export const UNLISTED_KINDS = [
+  "quick_question",
+] as const satisfies readonly ConversationKind[];
+
+/** A kind of Conversation that lists and search show. */
+export type ListedConversationKind = Exclude<
+  ConversationKind,
+  (typeof UNLISTED_KINDS)[number]
+>;
+
+/**
+ * Return whether people can ask a Quick question about the replies of a
+ * Conversation: only a root. A child agent's replies go to its parent.
+ */
+export function canAskQuickQuestion(conversation: {
+  parentConversationId?: string | null;
+}): boolean {
+  return !conversation.parentConversationId;
+}
+
+/**
  * Return whether a Conversation of this kind has Conversation metadata: a
  * title and a summary. Only its parent reads a Task, so a Task has none.
  */

@@ -8,8 +8,8 @@ import {
   createAttachmentUploadBodySchema,
   createConversationBodySchema,
   createConversationMessageBodySchema,
-  forkConversationBodySchema,
-  forkConversationResponseSchema,
+  startQuickQuestionBodySchema,
+  startQuickQuestionResponseSchema,
   webMessageId,
   archiveConversationsBodySchema,
   archiveConversationsResponseSchema,
@@ -369,12 +369,12 @@ export function createMockReportingApi(): Hono<{
     );
     return acceptMockSend(params.data.conversationId, body.data, viewer);
   });
-  app.post("/conversations/:conversationId/forks", async (c) => {
+  app.post("/conversations/:conversationId/quick-questions", async (c) => {
     const viewer = c.get("viewer");
-    if (!viewer) return errorResponse("Sign in to fork conversations.", 401);
+    if (!viewer) return errorResponse("Sign in to ask a Quick question.", 401);
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) return errorResponse("Invalid route parameters.", 400);
-    const body = forkConversationBodySchema.safeParse(await c.req.json());
+    const body = startQuickQuestionBodySchema.safeParse(await c.req.json());
     if (!body.success) return errorResponse("Invalid request body.", 400);
     const source = readMockConversationDetail(params.data.conversationId);
     const reply = source?.events.find(
@@ -383,10 +383,10 @@ export function createMockReportingApi(): Hono<{
         data.role === "assistant" &&
         data.messageId === body.data.messageId,
     );
-    if (!source || !withMockSpace(source).canFork || !reply) {
+    if (!source || !withMockSpace(source).canAskQuickQuestion || !reply) {
       return errorResponse("Conversation not found.", 404);
     }
-    return jsonResponse(forkConversationResponseSchema, {
+    return jsonResponse(startQuickQuestionResponseSchema, {
       conversationId: forkMockConversation({
         actorIdentity: viewerIdentity(viewer),
         idempotencyKey: body.data.idempotencyKey,

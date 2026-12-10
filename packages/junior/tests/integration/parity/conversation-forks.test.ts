@@ -16,14 +16,14 @@ async function fork(fixture: Fixture, conversationId: string, text: string) {
       payload["text"] === text,
   );
   const response = await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/forks`,
+    `/api/conversations/${encodeURIComponent(conversationId)}/quick-questions`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         idempotencyKey: randomUUID(),
         messageId: reply!.payload["messageId"],
-        quickQuestion: { quote: text },
+        quote: text,
       }),
     },
   );
@@ -84,7 +84,7 @@ describe.each(ENGINES)(
           "CODENAME-MAPLE",
           "CHANGE-IT",
           "CODENAME-BIRCH",
-          "This Conversation is a fork.",
+          "This Conversation is a Quick question",
         ]) {
           expect(texts).toContain(text);
         }

@@ -202,16 +202,21 @@ function conversationSearchEmbedder(run: ToolRun) {
   });
 }
 
-// A Quick question replies on the web, so it cannot act in Slack.
+// A web fork of a Slack Conversation replies on the web, so it cannot act
+// in Slack.
 function forkSlackTool(
   tool: AnyToolDefinition | undefined,
 ): AnyToolDefinition | undefined {
   return (
-    tool && withDisabledReason(tool, "A Quick question cannot use Slack tools.")
+    tool &&
+    withDisabledReason(
+      tool,
+      "This Conversation replies on the web, so it cannot use Slack tools.",
+    )
   );
 }
 
-// A Quick question lists a run-built tool when its source did. One that only
+// A web fork lists a run-built tool when its source did. One that only
 // the source's Slack context builds is disabled.
 function forkRunBuiltTool(
   build: ToolBinder,
@@ -851,7 +856,7 @@ export function createTools(
     ),
   };
 
-  // A Quick question of a Slack Conversation lists its source's Slack tools,
+  // A web fork of a Slack Conversation lists its source's Slack tools,
   // bound to the source's Slack context and disabled.
   const forkSlack =
     !slack && context.forkPromptLocation

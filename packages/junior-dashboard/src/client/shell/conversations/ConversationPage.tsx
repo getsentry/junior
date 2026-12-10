@@ -757,13 +757,9 @@ export function ConversationPage(props: {
                 ) : null
               }
               forks={
-                detail.data?.forkedFromConversationId ||
-                detail.data?.forks?.length ? (
+                detail.data?.forkedFrom || detail.data?.forks?.length ? (
                   <ConversationForkLinks
-                    forkedFromConversationId={
-                      detail.data.forkedFromConversationId
-                    }
-                    forkedFromTitle={detail.data.forkedFromTitle}
+                    forkedFrom={detail.data.forkedFrom}
                     forks={detail.data.forks}
                   />
                 ) : null

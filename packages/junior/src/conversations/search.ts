@@ -38,7 +38,6 @@ import {
   treeHasMatchingAnnotation,
   type AnnotationFilter,
 } from "@/conversations/sql/annotation-filter";
-import type { ConversationKind } from "@/conversations/store";
 import {
   conversationStatusColumn,
   type StoredConversationStatus,
@@ -51,7 +50,8 @@ import {
   juniorDestinations,
 } from "@/db/schema";
 import { isPublicConversation } from "@/conversations/sql/privacy";
-import { notQuickQuestion } from "@/conversations/sql/listed";
+import { listedKind } from "@/conversations/sql/listed";
+import type { ListedConversationKind } from "@/conversations/kind-behavior";
 
 const MAX_LINKS = 5;
 // Lowest cosine similarity that admits a Conversation with no word match.
@@ -76,8 +76,7 @@ export interface ConversationSearchResult {
   conversationId: string;
   /** Matching title or summary text for a query. */
   excerpt?: string;
-  /** Search leaves out Quick questions. */
-  kind?: Exclude<ConversationKind, "quick_question">;
+  kind?: ListedConversationKind;
   /** Top linked resources, such as pull requests, of the Conversation tree. */
   links: ConversationSearchLink[];
   /** Provider Destination id, such as a Slack channel id. */
@@ -219,8 +218,8 @@ export async function searchConversations(
     );
   const { team } = search;
   const conditions: (SQL | undefined)[] = [
-    // Lists hide a Quick question and its children.
-    notQuickQuestion(roots),
+    // Lists hide an unlisted root and its children.
+    listedKind(roots),
     search.rootsOnly
       ? or(
           eq(conversations.conversationId, conversations.rootConversationId),
@@ -323,10 +322,7 @@ export async function searchConversations(
       channelName: juniorDestinations.displayName,
       conversationId: conversations.conversationId,
       excerpt: excerpt.as("excerpt"),
-      kind: sql<Exclude<
-        ConversationKind,
-        "quick_question"
-      > | null>`${conversations.kind}`,
+      kind: sql<ListedConversationKind | null>`${conversations.kind}`,
       lastActivityAt: conversations.lastActivityAt,
       providerDestinationId: juniorDestinations.providerDestinationId,
       rootConversationId: roots.conversationId,
