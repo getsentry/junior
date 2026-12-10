@@ -155,7 +155,7 @@ async function registryJson(path, accept = "application/json") {
 }
 
 async function isPublished(name, version) {
-  const meta = await registryJson(`${name.replace("/", "%2f")}/${version}`);
+  const meta = await registryJson(`${name.replaceAll("/", "%2f")}/${version}`);
   if (!meta?.dist?.tarball) return false;
   const tarball = await fetch(meta.dist.tarball, { method: "HEAD" });
   if (tarball.status === 401 || tarball.status === 403) {
