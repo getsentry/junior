@@ -11,6 +11,7 @@ import {
   type GuardianContext,
 } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
+import { hexPlugin } from "@sentry/junior-hex";
 import { linearPlugin } from "@sentry/junior-linear";
 import { notionPlugin } from "@sentry/junior-notion";
 import { googlePlugin } from "@sentry/junior-google";
@@ -194,6 +195,7 @@ async function buildEvalAgent(): Promise<EvalAgent> {
     plugins: defineJuniorPlugins([
       githubPlugin(),
       googlePlugin(),
+      hexPlugin(),
       // An install whose SDK teams sync issues to public repositories.
       linearPlugin({ publicTeams: LINEAR_PUBLIC_TEAMS }),
       notionPlugin(),
