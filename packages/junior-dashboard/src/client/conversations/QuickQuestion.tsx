@@ -21,7 +21,7 @@ import { DisplayText } from "../display-text/DisplayText";
 import { DashboardApiError, post } from "../http";
 import {
   acceptedConversationMessageSchema,
-  forkConversationResponseSchema,
+  startQuickQuestionResponseSchema,
   type ConversationDetailReport,
 } from "@sentry/junior/api/schema";
 import { cn } from "../styles";
@@ -298,12 +298,12 @@ function useAskQuickQuestion() {
         args.forkId ??
         (
           await post(
-            forkConversationResponseSchema,
-            `/api/conversations/${encodeURIComponent(args.sourceConversationId)}/forks`,
+            startQuickQuestionResponseSchema,
+            `/api/conversations/${encodeURIComponent(args.sourceConversationId)}/quick-questions`,
             {
               idempotencyKey: args.threadKey,
               messageId: args.messageId,
-              quickQuestion: { quote: args.quote },
+              quote: args.quote,
             },
           )
         ).conversationId;

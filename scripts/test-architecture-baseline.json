@@ -89,7 +89,6 @@
     "packages/junior/src/chat/child-agents/spawn.ts": 1,
     "packages/junior/src/chat/child-agents/stop.ts": 1,
     "packages/junior/src/chat/child-agents/top-level-message.ts": 2,
-    "packages/junior/src/conversations/fork.ts": 1,
     "packages/junior/src/conversations/lineage.ts": 1,
     "packages/junior/src/conversations/sql/conversation-row.ts": 1,
     "packages/junior/src/conversations/sql/conversation-tree.ts": 2,

@@ -302,8 +302,10 @@ function createdConversation(
           data.state !== "started" &&
           copiedTurnIds.has(data.turnId)),
     ),
-    forkedFromConversationId: sourceConversationId,
-    forkedFromTitle: source.displayTitle,
+    forkedFrom: {
+      conversationId: sourceConversationId,
+      title: source.displayTitle,
+    },
   };
 }
 

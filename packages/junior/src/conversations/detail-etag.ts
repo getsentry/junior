@@ -8,7 +8,7 @@ import {
   conversationSubtreeColumns,
   type ConversationSubtreeMembers,
 } from "@/conversations/sql/subtree";
-import { notQuickQuestion } from "@/conversations/sql/listed";
+import { listedKind } from "@/conversations/sql/listed";
 import { slackAttachmentsVersionQuery } from "@/chat/slack/attachments";
 import {
   juniorConversationParticipants,
@@ -20,7 +20,8 @@ import {
 import { JUNIOR_VERSION } from "@/version";
 import type { SpaceRef } from "@/spaces/conversations";
 import type { ConversationAccess, ConversationAccessReader } from "./access";
-import { readConversationForks } from "./viewer-fork";
+import { readConversationForks } from "./fork-links";
+import { isForkable } from "./kind-behavior";
 import {
   viewerMarksFromParticipant,
   type ConversationViewerMarks,
@@ -144,7 +145,7 @@ function viewerStateVersion(
     .where(
       and(
         eq(versionFork.forkedFromConversationId, conversationId),
-        notQuickQuestion(versionFork),
+        listedKind(versionFork),
       ),
     );
   // A missing part keeps its place, so two different states cannot hash
@@ -235,10 +236,7 @@ async function readDetailStateRow(
     .select({ conversationId: fork.conversationId })
     .from(fork)
     .where(
-      and(
-        eq(fork.forkedFromConversationId, conversationId),
-        notQuickQuestion(fork),
-      ),
+      and(eq(fork.forkedFromConversationId, conversationId), listedKind(fork)),
     )
     .orderBy(asc(fork.createdAt))
     .limit(50);
@@ -360,7 +358,7 @@ async function readDetailState(
                 },
               }
             : undefined),
-          isChild: Boolean(stored?.conversation.parentConversationId),
+          forkable: stored ? isForkable(stored.conversation) : false,
         },
         readAccess,
       ),

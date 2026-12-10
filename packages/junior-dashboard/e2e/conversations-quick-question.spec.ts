@@ -121,10 +121,10 @@ test("asks a quick question about selected reply text", async ({
   const forks: Array<{
     idempotencyKey: string;
     messageId: string;
-    quickQuestion: { quote: string };
+    quote: string;
   }> = [];
   await page.route(
-    `**/api/conversations/${encodeURIComponent(conversationId)}/forks`,
+    `**/api/conversations/${encodeURIComponent(conversationId)}/quick-questions`,
     async (route) => {
       forks.push(route.request().postDataJSON());
       await route.fulfill(
@@ -224,7 +224,7 @@ test("asks a quick question about selected reply text", async ({
     {
       idempotencyKey: forks[0].idempotencyKey,
       messageId: forks[0].messageId,
-      quickQuestion: { quote },
+      quote,
     },
     forks[0],
   ]);

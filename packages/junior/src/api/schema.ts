@@ -109,9 +109,9 @@ export {
   isEventMessage,
 } from "../conversations/schema/conversation";
 export {
-  forkConversationBodySchema,
-  forkConversationResponseSchema,
-} from "../conversations/schema/fork";
+  startQuickQuestionBodySchema,
+  startQuickQuestionResponseSchema,
+} from "../conversations/schema/quick-question";
 export { activityPreviewText } from "./schema/activity-preview-text";
 export {
   attachmentUploadSchema,

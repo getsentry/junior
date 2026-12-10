@@ -3798,13 +3798,13 @@
     "domain": "delivery",
     "area": "turn-readers",
     "behavior": "A Quick question at a delivered reply stores a History base, so the model reads the history through that reply and the end rows of its Turns from the History version it saw, with no copy; it rejects unfinished cutoffs, and the fork does not know later Turns.",
-    "sources": ["packages/junior/src/conversations/fork.ts"],
+    "sources": ["packages/junior/src/conversations/quick-question.ts"],
     "entryPoints": ["Quick question"],
     "mainCases": [
       {
         "kind": "integration-test",
-        "file": "packages/junior/tests/integration/api/conversations/fork.test.ts",
-        "line": 223,
+        "file": "packages/junior/tests/integration/api/conversations/quick-question.test.ts",
+        "line": 219,
         "name": "forks a delivered reply once and preserves its old history version",
         "path": "main-only"
       },
@@ -3823,7 +3823,7 @@
         "path": "switchable"
       }
     ],
-    "note": "The fork stores a History base and its note, not the source rows (api/conversations/fork.test.ts, src/core/history/base.ts)."
+    "note": "The fork stores a History base and its note, not the source rows (api/conversations/quick-question.test.ts, src/core/history/base.ts)."
   },
   {
     "id": "delivery:reader-fork-source-prompt-cache",

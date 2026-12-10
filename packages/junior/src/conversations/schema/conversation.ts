@@ -878,8 +878,8 @@ export const conversationDetailReportSchema = conversationSummaryReportSchema
     annotations: z.array(conversationAnnotationReportSchema).optional(),
     /** The viewer's effective auto-archive choice. Participants only. */
     autoArchive: z.boolean().optional(),
-    /** The viewer can fork this conversation from an assistant reply. */
-    canFork: z.boolean().optional(),
+    /** The viewer can ask a Quick question about an assistant reply. */
+    canAskQuickQuestion: z.boolean().optional(),
     /** The viewer can Invite a person to this conversation. */
     canInvite: z.literal(true).optional(),
     /** How far the signed-in viewer has read. Absent until they read. */
@@ -894,9 +894,12 @@ export const conversationDetailReportSchema = conversationSummaryReportSchema
      * reader who opens at the read position needs no second request.
      */
     unreadPage: conversationEventPageSchema.optional(),
-    forkedFromConversationId: z.string().optional(),
-    /** Title of the fork source, when the viewer can open it. */
-    forkedFromTitle: z.string().optional(),
+    /** The source of this fork, when the viewer can open it. */
+    forkedFrom: z
+      .object({ conversationId: z.string(), title: z.string().optional() })
+      .strict()
+      .optional(),
+    /** Listed forks of this Conversation that the viewer can open. */
     forks: z.array(z.string()).optional(),
     /** People named in `summary`, resolved at read time. */
     summaryMentions: z.array(actorIdentitySchema).optional(),

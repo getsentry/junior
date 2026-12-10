@@ -284,7 +284,7 @@ export function withMockSpace<T extends ConversationDetailReport>(
               label: detail.displayTitle,
             },
           ],
-          canFork: false,
+          canAskQuickQuestion: false,
           parentConversationId: mockLeadId(movedSpace.id),
         }
       : undefined),

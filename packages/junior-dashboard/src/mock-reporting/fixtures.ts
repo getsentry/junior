@@ -2637,8 +2637,7 @@ function summaryFromConversation(
     authors: _authors,
     eventHistory: _eventHistory,
     events: _events,
-    forkedFromConversationId: _forkedFromConversationId,
-    forkedFromTitle: _forkedFromTitle,
+    forkedFrom: _forkedFrom,
     forks: _forks,
     generatedAt: _generatedAt,
     modelUsage: _modelUsage,
@@ -3649,8 +3648,8 @@ export function readMockConversationDetail(
   const detail = {
     ...conversation,
     ...(agentTree ? { agentTree } : undefined),
-    // Match the API: only readable root Conversations can be forked.
-    canFork:
+    // Match the API: only readable root Conversations have Quick questions.
+    canAskQuickQuestion:
       !conversation.parentConversationId &&
       !isUnlistedMockConversation(conversationId) &&
       conversation.eventHistory.status !== "redacted",
