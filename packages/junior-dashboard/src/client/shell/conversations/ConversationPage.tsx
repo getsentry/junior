@@ -141,9 +141,9 @@ import type { TranscriptViewMode } from "../../conversations/transcriptRenderMod
 import {
   ArtifactPreviewPanel,
   OpenArtifactPreviewContext,
-  type ArtifactPreviewCard,
 } from "../../conversations/ArtifactPreviewPanel";
-import { useAutoOpenArtifactPreview } from "../../conversations/useAutoOpenArtifactPreview";
+import { ArtifactCommentsContext } from "../../conversations/artifactComments";
+import { useArtifactPreview } from "../../conversations/useArtifactPreview";
 import { useSubagentDrawer } from "./useSubagentDrawer";
 
 export { liveModelId } from "../../conversations/ConversationMeta";
@@ -185,7 +185,10 @@ export function ConversationPage(props: {
     useConversationDetailsOpen(eventOpen);
   const [turnContext, setTurnContext] = useState<TurnContextSelection>();
   // An open dev preview covers the other side panels until it closes.
-  const [preview, setPreview] = useState<ArtifactPreviewCard>();
+  const [preview, setPreview, artifactComments] = useArtifactPreview(
+    props.conversationId,
+    props.detail.data,
+  );
   // A memory chosen in details waits here until its transcript row renders.
   const [memoryJumpSeq, setMemoryJumpSeq] = useState<number>();
   // The transcript mounts only rows near the viewport. The rows of the last
@@ -269,11 +272,6 @@ export function ConversationPage(props: {
     () => readConversationLink(searchParams, location.hash) !== undefined,
   );
   const detail = props.detail;
-  useAutoOpenArtifactPreview({
-    conversationId,
-    detail: detail.data,
-    open: setPreview,
-  });
   const answerAwaitsTurn = useAnswerAwaitsTurn(conversationId, detail.snapshot);
   // Jump to latest, a send, or the mobile keyboard skips the newer pages for
   // the rest of the visit. It can come before the unread page loads.
@@ -489,7 +487,7 @@ export function ConversationPage(props: {
         { replace: true },
       );
     },
-    [setSearchParams],
+    [setPreview, setSearchParams],
   );
   const onViewChange = useCallback(
     (value: TranscriptViewMode) => {
@@ -615,7 +613,7 @@ export function ConversationPage(props: {
         );
       },
     }),
-    [turnContext?.id],
+    [setPreview, turnContext?.id],
   );
   const requestPin = useCallback(() => {
     showLatestPage();
@@ -633,10 +631,12 @@ export function ConversationPage(props: {
   };
 
   const sidePanel = preview ? (
-    <ArtifactPreviewPanel
-      card={preview}
-      onClose={() => setPreview(undefined)}
-    />
+    <ArtifactCommentsContext value={artifactComments}>
+      <ArtifactPreviewPanel
+        card={preview}
+        onClose={() => setPreview(undefined)}
+      />
+    </ArtifactCommentsContext>
   ) : (
     <>
       {detailsShown ? (
@@ -927,23 +927,25 @@ export function ConversationPage(props: {
             </TranscriptColumn>
           }
           dock={
-            <ConversationDock
-              canReply={canReply}
-              conversationId={conversationId}
-              joining={joinOrLeave.isPending}
-              onJoin={() => joinOrLeave.mutate(true)}
-              onRestore={archived ? restore : undefined}
-              restoring={archivePending}
-              detail={detail}
-              focusRequest={replyFocusRequest}
-              hasNewerPage={Boolean(history.newer)}
-              live={live}
-              onEngage={engageComposer}
-              onFocusRequestDone={setReplyFocusDoneKey}
-              onPinRequest={requestPin}
-              ref={replyRef}
-              view={view}
-            />
+            <ArtifactCommentsContext value={artifactComments}>
+              <ConversationDock
+                canReply={canReply}
+                conversationId={conversationId}
+                joining={joinOrLeave.isPending}
+                onJoin={() => joinOrLeave.mutate(true)}
+                onRestore={archived ? restore : undefined}
+                restoring={archivePending}
+                detail={detail}
+                focusRequest={replyFocusRequest}
+                hasNewerPage={Boolean(history.newer)}
+                live={live}
+                onEngage={engageComposer}
+                onFocusRequestDone={setReplyFocusDoneKey}
+                onPinRequest={requestPin}
+                ref={replyRef}
+                view={view}
+              />
+            </ArtifactCommentsContext>
           }
         />
       </ConversationSidePanelLayout>

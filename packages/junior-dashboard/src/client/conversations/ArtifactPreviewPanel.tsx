@@ -2,11 +2,12 @@ import {
   artifactOpenPath,
   type OwnedObjectAnnotation,
 } from "@sentry/junior/api/schema";
-import { ExternalLink } from "lucide-react";
-import { createContext } from "react";
+import { ExternalLink, MousePointer2 } from "lucide-react";
+import { createContext, useEffect, useRef } from "react";
 
 import { DetailsPanel } from "../components/DetailsPanel";
 import { buttonVariants } from "../components/ui/button";
+import { useArtifactComments } from "./artifactComments";
 
 /** The card of an artifact's dev preview, with the link that it opens. */
 export type ArtifactPreviewCard = OwnedObjectAnnotation & { url: string };
@@ -37,19 +38,45 @@ export function ArtifactPreviewPanel(props: {
   onClose(): void;
 }) {
   const url = new URL(props.card.url);
+  const comments = useArtifactComments();
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const connect = comments?.connect;
+  useEffect(() => {
+    if (!frameRef.current || !connect) return undefined;
+    return connect(frameRef.current);
+  }, [connect, url.href]);
   return (
     <DetailsPanel
       actions={
-        <a
-          aria-label="Open in a new tab"
-          className={buttonVariants({ size: "icon", variant: "ghost" })}
-          href={url.href}
-          rel="noreferrer"
-          target="_blank"
-          title="Open in a new tab"
-        >
-          <ExternalLink aria-hidden="true" size={15} />
-        </a>
+        <>
+          {/* Only a page with the comments script answers `ready`. */}
+          {comments?.ready ? (
+            <button
+              aria-pressed={comments.selecting}
+              className={buttonVariants({
+                variant: "outline",
+                className:
+                  "h-8 gap-1.5 px-2.5 aria-pressed:border-dashboard-accent aria-pressed:bg-dashboard-accent/15 aria-pressed:text-dashboard-accent-text",
+              })}
+              onClick={() => comments.setSelecting(!comments.selecting)}
+              title="Select an element or text to comment on"
+              type="button"
+            >
+              <MousePointer2 aria-hidden="true" size={14} />
+              Select
+            </button>
+          ) : null}
+          <a
+            aria-label="Open in a new tab"
+            className={buttonVariants({ size: "icon", variant: "ghost" })}
+            href={url.href}
+            rel="noreferrer"
+            target="_blank"
+            title="Open in a new tab"
+          >
+            <ExternalLink aria-hidden="true" size={15} />
+          </a>
+        </>
       }
       label="Dev preview"
       onClose={props.onClose}
@@ -66,6 +93,7 @@ export function ArtifactPreviewPanel(props: {
       <iframe
         className="block h-full min-h-[60dvh] w-full border-0 [body:has([data-separator=active])_&]:pointer-events-none"
         key={url.href}
+        ref={frameRef}
         src={artifactOpenPath(url.host, `${url.pathname}${url.search}`)}
         title={props.card.title}
       />

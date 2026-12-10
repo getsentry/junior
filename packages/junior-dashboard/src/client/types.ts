@@ -20,6 +20,7 @@ import type {
 import type { ConversationDetailReport } from "@sentry/junior/api/schema";
 import type { ConversationEventPresentation } from "@sentry/junior-plugin-api";
 import type { DashboardConfig, DashboardIdentity } from "../api/schema";
+import type { ArtifactComments } from "@sentry/junior/api/schema";
 
 export type TranscriptViewTextPart =
   | { redacted?: never; text: string; type: "text" }
@@ -157,6 +158,8 @@ export type TranscriptViewMessage = {
   failureReason?: ConversationTurnFailureReason;
   sentryEventUrl?: string;
   attachments?: MessageAttachment[];
+  /** Comments on an artifact's dev preview that the message carries. */
+  artifactComments?: ArtifactComments;
   /** Local files of a pending send that the server has not stored yet. */
   files?: File[];
   parts: TranscriptViewPart[];
