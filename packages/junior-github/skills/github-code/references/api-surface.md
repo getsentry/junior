@@ -4,7 +4,7 @@ Use the tools in `SKILL.md` to create or update a PR, mark it ready for review o
 
 ## Repo targeting
 
-If the user omits `owner/repo`, run `jr-rpc config get github.repo`. Then pass `--repo owner/repo` to `gh`.
+If the user omits `owner/repo`, use `github.repo` from `<configuration>`. Then pass `--repo owner/repo` to `gh`.
 
 ## Permissions
 

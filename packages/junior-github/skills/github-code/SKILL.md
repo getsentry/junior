@@ -27,7 +27,7 @@ Use `git` and `gh` for repository work.
 
 ## Always
 
-- Use the requested repo. Otherwise read `github.repo` with standalone `jr-rpc config get github.repo`.
+- Use the requested repo. Otherwise use `github.repo` from `<configuration>`.
 - Pass `--repo owner/repo` to `gh`. Use `git -C PATH` for local repos.
 - Read each applicable `AGENTS.md` before edits.
 - Keep unrelated work. Never delete refs or make destructive merges.
