@@ -38,14 +38,15 @@ public struct NewConversationComposer: View {
 
   public var body: some View {
     if docked {
-      ComposerDock { form }
+      ComposerDock { form }.listeningJuniorBelow(dictation: dictation, focused: focused)
     } else if listens {
       // Junior is not inset, so it sits on the screen's bottom and left edges.
       VStack(spacing: 0) {
         form.padding(16)
         if showsJunior {
-          // Junior takes a share of this height, so it is about 160pt.
-          ListeningJunior(dictation: dictation).frame(height: 200)
+          // Room over Junior's 160pt for the lean and the pop.
+          // The form's 16pt and the buttons' 8pt.
+          ListeningJunior(dictation: dictation, sendInset: 24).frame(height: 200)
         }
       }
       .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showsJunior)
@@ -57,7 +58,7 @@ public struct NewConversationComposer: View {
   private var form: some View {
     VStack(alignment: .leading, spacing: 6) {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
-      ComposerSurface(focused: focused) {
+      ComposerSurface(focused: $focused, dictation: dictation) {
         HStack(alignment: .top, spacing: 0) {
           // The bottom padding keeps the text clear of the visibility menu.
           ComposerField(
