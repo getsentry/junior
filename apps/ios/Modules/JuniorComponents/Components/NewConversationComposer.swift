@@ -19,12 +19,12 @@ public struct NewConversationComposer: View {
   @State private var idempotencyKey = UUID()
   @State private var focused = false
   @State private var dictation = Dictation()
-  @State private var expanded = false
+  @State private var size = ComposerSize.fitting
+  @State private var fieldHeight: CGFloat = 0
 
-  /// The draft can send, apart from dictation.
-  private var ready: Bool { !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-  private var canSend: Bool { ready && !dictation.isActive }
-  private var placeholder: String { "Message \(app.agentName)…" }
+  private var canSend: Bool {
+    !sending && !dictation.isActive && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
 
   public var body: some View {
     if docked {
@@ -41,12 +41,17 @@ public struct NewConversationComposer: View {
         HStack(alignment: .top, spacing: 0) {
           // The bottom padding keeps the text clear of the visibility menu.
           ComposerField(
-            text: $text, placeholder: placeholder, focused: $focused, dictation: dictation,
-            showsDictation: !expanded
+            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
+            size: $size
           )
           .padding(.bottom, 44)
+          .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+          } action: { height in
+            fieldHeight = height
+          }
           VStack(spacing: 8) {
-            ExpandButton(expanded: false) { expanded = true }
+            ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
             DictationButton(dictation: dictation)
             SendButton(enabled: canSend, action: send)
           }
@@ -56,9 +61,6 @@ public struct NewConversationComposer: View {
           VisibilityMenu(visibility: $visibility).padding(8)
         }
       }
-    }
-    .fullScreenCover(isPresented: $expanded) {
-      ExpandedComposer(text: $text, placeholder: placeholder, dictation: dictation, ready: ready, onSend: send)
     }
   }
 
@@ -74,6 +76,7 @@ public struct NewConversationComposer: View {
         _ = try await app.startConversation(
           message, visibility: visibility, idempotencyKey: idempotencyKey)
         text = ""
+        size = .fitting
         idempotencyKey = UUID()
         focused = false
       } catch {

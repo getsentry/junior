@@ -24,7 +24,8 @@ public struct ConversationScreen: View {
     VStack(spacing: 0) {
       header
       transcript
-      ConversationComposer(model: model)
+      // Sized before the transcript, so the composer can grow over it.
+      ConversationComposer(model: model).layoutPriority(1)
     }
     .background(Tokens.bg)
     .inspector(isPresented: Binding(get: { showDetails && detailsBeside }, set: { showDetails = $0 })) {

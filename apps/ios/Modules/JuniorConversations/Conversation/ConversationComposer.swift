@@ -11,17 +11,14 @@ struct ConversationComposer: View {
   @State private var text = ""
   @State private var focused = false
   @State private var dictation = Dictation()
-  @State private var expanded = false
+  @State private var size = ComposerSize.fitting
+  @State private var fieldHeight: CGFloat = 0
 
-  /// The draft can send, apart from dictation.
-  private var ready: Bool {
+  private var canSend: Bool {
     // Not before the page loads: the send's refresh needs the cursor.
-    model.state != nil && !model.sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    model.state != nil && !model.sending && !dictation.isActive
+      && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
-
-  private var canSend: Bool { ready && !dictation.isActive }
-
-  private var placeholder: String { "Message \(app.agentName)…" }
 
   private var working: Bool { model.conversation?.turnActive == true }
 
@@ -35,10 +32,15 @@ struct ConversationComposer: View {
       ComposerSurface(focused: focused) {
         HStack(alignment: .top, spacing: 0) {
           ComposerField(
-            text: $text, placeholder: placeholder, focused: $focused, dictation: dictation,
-            showsDictation: !expanded
+            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
+            size: $size
           ) {
             if canSend { send(interrupt: false) }
+          }
+          .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+          } action: { height in
+            fieldHeight = height
           }
           HStack(alignment: .bottom, spacing: 12) {
             if working {
@@ -62,7 +64,7 @@ struct ConversationComposer: View {
               .accessibilityLabel(model.stopping ? "Stopping" : "Stop")
             }
             VStack(spacing: 8) {
-              ExpandButton(expanded: false) { expanded = true }
+              ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
               DictationButton(dictation: dictation)
               SendButton(enabled: canSend) { send(interrupt: false) }
                 .contextMenu {
@@ -77,11 +79,6 @@ struct ConversationComposer: View {
         }
       }
     }
-    .fullScreenCover(isPresented: $expanded) {
-      ExpandedComposer(text: $text, placeholder: placeholder, dictation: dictation, ready: ready) {
-        send(interrupt: false)
-      }
-    }
   }
 
   private func send(interrupt: Bool) {
@@ -89,7 +86,10 @@ struct ConversationComposer: View {
     // Block a second tap before the task starts.
     model.sending = true
     Task {
-      if await model.send(message, interrupt: interrupt, app: app) { text = "" }
+      if await model.send(message, interrupt: interrupt, app: app) {
+        text = ""
+        size = .fitting
+      }
     }
   }
 }
