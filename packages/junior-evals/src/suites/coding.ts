@@ -13,12 +13,9 @@ const evalsPackageRoot = path.resolve(__dirname, "../..");
 /** Project settings of the coding suite. The config adds `include`. */
 export const codingSuite = {
   name: "coding",
+  // The host setting that production reads for skill directories.
   env: {
-    // The host setting that production reads for skill directories.
     SKILL_DIRS: path.resolve(evalsPackageRoot, "fixtures/coding-skills"),
-    // An install that hosts artifacts, so the agent has the artifact tools.
-    JUNIOR_ARTIFACTS_DOMAIN: "artifacts.example.com",
-    JUNIOR_ARTIFACTS_REPOSITORY: "https://github.com/acme/artifacts",
   },
   provide: {
     agentOptionsModule: path.resolve(__dirname, "coding-agent-options.ts"),

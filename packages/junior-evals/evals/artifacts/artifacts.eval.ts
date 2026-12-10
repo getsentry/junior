@@ -4,7 +4,7 @@ import { insertArtifact } from "@junior-evals/fixture/insert";
 import { toolCallsOf } from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
 
-// The coding suite hosts artifacts and has no artifact skill, so these cases
+// The artifacts suite hosts artifacts and has no skill, so these cases
 // show whether the tool catalog alone leads to artifacts. Evals cannot clone
 // the artifacts repository, so they check the choice of tool and slug, not
 // a finished publish.
