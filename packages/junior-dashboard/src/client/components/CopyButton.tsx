@@ -20,7 +20,7 @@ export function useCopyText(props: {
   >("idle");
   useEffect(() => {
     if (status !== "copied" && status !== "failed") return;
-    const timeout = setTimeout(() => setStatus("idle"), 5000);
+    const timeout = setTimeout(() => setStatus("idle"), 3000);
     return () => clearTimeout(timeout);
   }, [status]);
   const label =
