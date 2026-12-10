@@ -19,6 +19,7 @@
     "tests/code-index.ts",
     "tests/conversation-changes.ts",
     "tests/merge-conflict-asks.test.ts",
+    "tests/merge-conflict-pull-request.ts",
     "tests/object-facts.test.ts",
     "tests/pull-request-action-harness.ts",
     "tests/pull-request-webhooks.ts",

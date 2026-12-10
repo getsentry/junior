@@ -19,7 +19,11 @@ public final class AppModel {
     didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
   }
 
+  /// The server's version, such as `0.314.0`, and when the app last read it:
+  /// from `initialize` at launch, then from each tool call's response, so a
+  /// new release shows without a relaunch.
   public var serverVersion: String?
+  public var serverVersionCheckedAt: Date?
   /// Nil until the shell loads, or when the server has no `getCurrentUser`.
   public private(set) var currentUser: CurrentUser?
   public var inboxCount = 0
@@ -86,7 +90,9 @@ public final class AppModel {
     _ tool: String, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
     do {
-      return try await client.call(tool, arguments, as: type)
+      let result = try await client.call(tool, arguments, as: type)
+      await noteServerVersion()
+      return result
     } catch JuniorAPIError.signedOut {
       signedIn = false
       throw JuniorAPIError.signedOut
@@ -138,6 +144,7 @@ public final class AppModel {
     inboxCount = 0
     inboxCountCapped = false
     serverVersion = nil
+    serverVersionCheckedAt = nil
     currentUser = nil
   }
 
@@ -145,6 +152,7 @@ public final class AppModel {
     guard signedIn else { return }
     do {
       serverVersion = try await client.serverInfo().version
+      serverVersionCheckedAt = clock.now
       shellError = nil
     } catch JuniorAPIError.signedOut {
       signedIn = false
@@ -153,6 +161,14 @@ public final class AppModel {
     } catch {}
     currentUser = try? await call("getCurrentUser", as: CurrentUser.self)
     await refreshInboxCount()
+  }
+
+  /// Take the version that the last response sent, so a deploy shows
+  /// without another request.
+  private func noteServerVersion() async {
+    guard let version = await client.serverVersion else { return }
+    serverVersion = version
+    serverVersionCheckedAt = clock.now
   }
 
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.

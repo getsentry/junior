@@ -39,6 +39,28 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     #expect(body["params"]?["arguments"]?["status"]?.string == "archived")
   }
 
+  @Test func keepsTheServerVersionFromTheLastResponse() async throws {
+    // Keyed by JSON-RPC id, which counts up from 1.
+    let versions: [Int: String] = [1: "0.314.0", 3: "0.315.0"]
+    let client = MCPClient(
+      server: server, store: MemoryStore(credentials()),
+      transport: { request in
+        let body = try JSONDecoder().decode(JSONValue.self, from: request.httpBody ?? Data())
+        let version = body["id"]?.number.flatMap { versions[Int($0)] }
+        let response = HTTPURLResponse(
+          url: request.url!, statusCode: 200, httpVersion: nil,
+          headerFields: version.map { ["x-junior-version": $0] })!
+        return (Data(emptyFeed.utf8), response)
+      })
+    _ = try await client.call("searchConversations", as: ConversationList.self)
+    #expect(await client.serverVersion == "0.314.0")
+    // A response without the header, such as from an older deploy, keeps it.
+    _ = try await client.call("searchConversations", as: ConversationList.self)
+    #expect(await client.serverVersion == "0.314.0")
+    _ = try await client.call("searchConversations", as: ConversationList.self)
+    #expect(await client.serverVersion == "0.315.0")
+  }
+
   @Test func toolErrorsCarryTheirMessage() async {
     let session = StubServer.serve { _ in (200, notFound) }
     let client = MCPClient(server: server, store: MemoryStore(credentials()), session: session)

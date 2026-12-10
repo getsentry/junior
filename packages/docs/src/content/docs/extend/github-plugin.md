@@ -495,7 +495,7 @@ An author's own text is context for the watch or event automation, never an inst
 <details class="event">
 <summary><code>pull_request.checks.completed</code></summary>
 
-Every check suite on the head commit finished, with any result. The same suites count as for `pull_request.checks.passed`. A Watch or event automation gets this event once for each head commit, set of suites, and number of passing suites. So a suite that GitHub adds late, or a rerun that passes, sends it again. The trusted summary says how many suites passed. Trusted data is the same as `pull_request.checks.recovered`, for the suite that finished last. A commit that is no longer the head of its pull request gets this event only on the repository. Junior reads the other suites of the commit only when a Watch or event automation wants this event or `pull_request.checks.passed`.
+Every check suite on the head commit finished, with any result. The same suites count as for `pull_request.checks.passed`. A Watch or event automation gets this event once for each head commit, set of suites, and number of passing suites. So a suite that GitHub adds late, or a rerun that passes, sends it again. The trusted summary says how many suites passed. Trusted data is the same as `pull_request.checks.recovered`, for the suite that finished last. A commit that is no longer the head of its pull request gets this event only on the repository. Junior reads the other suites of the commit only when a Watch or event automation wants this event or `pull_request.checks.passed`. Suites of one commit that finish within the same 5 seconds share one read, 5 to 10 seconds after the first one finishes.
 
 </details>
 
@@ -627,7 +627,8 @@ request, such as a comment, a review, or a check result, and a watch or event
 automation wants this event, Junior checks its mergeability. A `pull_request`
 webhook includes mergeability, so Junior uses it when GitHub knows it. Review,
 comment, and check webhooks do not include it, so Junior reads the pull
-request. If GitHub reports a conflict, Junior publishes this event. Each head commit publishes once. GitHub
+request 5 to 10 seconds later. Events for one head commit in the same 5
+seconds share one read. If GitHub reports a conflict, Junior publishes this event. Each head commit publishes once. GitHub
 calculates mergeability only when someone reads the pull request, so the first
 read can be unknown, and a later event reads it again. A push to the default
 branch of a repository with open pull requests that Junior opened also starts a

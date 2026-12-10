@@ -68,6 +68,7 @@ import {
   readReviewAgainReadiness,
 } from "../pull-request-review-again.js";
 import { linkedGitHubLogin } from "../tool-support/attribution.js";
+import { gitHubTaskWindow } from "../task-windows.js";
 import { checkSuitePullRequests } from "./check-suite.js";
 import {
   dropGitHubReviewRequested,
@@ -675,16 +676,11 @@ async function syncOne(
  */
 export const GITHUB_PULL_REQUEST_ACTION_SYNC_TASK = "syncPullRequestAction";
 
-// Time from a check suite to its sync, and the window of suites that share
-// it. GitHub sends one webhook per suite, and the suites of one push often
-// finish within seconds, so each would read the same state.
-const CHECK_SUITE_SYNC_DELAY_SECONDS = 5;
-
 /**
- * Start the sync of each Junior pull request of a completed check suite, 5 s
- * later. Suites of one pull request in the same 5 s window share the task, so
- * a burst reads GitHub once. A later suite starts a new task, because the
- * task of its window ran before it finished.
+ * Start the sync of each Junior pull request of a completed check suite.
+ * Suites of one pull request in one window (`task-windows.ts`) share the
+ * task, so a burst reads GitHub once. A later suite starts a new task,
+ * because the task of its window ran before it finished.
  */
 export async function startCheckSuitePullRequestActionSyncs(args: {
   body: unknown;
@@ -701,15 +697,14 @@ export async function startCheckSuitePullRequestActionSyncs(args: {
     numbers: targets.map((target) => target.number),
     repositoryFullName: first.repositoryFullName,
   });
-  const window = Math.floor(
-    args.nowMs / (CHECK_SUITE_SYNC_DELAY_SECONDS * 1000),
-  );
   await pLimit(PULL_REQUEST_SYNC_CONCURRENCY).map(
     targets.filter((target) => openers.get(target.number)?.conversationId),
     async (target) => {
       await args.tasks.start({
-        delaySeconds: CHECK_SUITE_SYNC_DELAY_SECONDS,
-        key: `pull-request-action-sync:${`${target.repositoryFullName}#${target.number}`.toLowerCase()}:checks:${window}`,
+        ...gitHubTaskWindow(
+          `pull-request-action-sync:${`${target.repositoryFullName}#${target.number}`.toLowerCase()}:checks`,
+          args.nowMs,
+        ),
         name: GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,
         payload: {
           number: target.number,

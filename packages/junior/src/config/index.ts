@@ -65,9 +65,11 @@ import {
   turnEngineFields,
 } from "@/config/turn-engine";
 import { readWebPushEnv, webPushSchema } from "@/config/web-push";
+import { artifactsSchema, readArtifactsEnv } from "@/config/artifacts";
 
 const configObjectSchema = z.strictObject({
   aiGateway: aiGatewaySchema,
+  artifacts: artifactsSchema,
   /** Object storage for attachments, saved files, and public images. */
   attachmentStorage: attachmentStorageSchema.default({
     provider: "vercel-blob",
@@ -157,6 +159,7 @@ const ENV_NAMES: Record<string, string> = {
 function readEnv(env: Env): ConfigInput {
   return {
     aiGateway: readAiGatewayEnv(env),
+    artifacts: readArtifactsEnv(env),
     attachmentStorage: readAttachmentStorage(env),
     bot: readBotEnv(env),
     deployment: readDeploymentEnv(env),
