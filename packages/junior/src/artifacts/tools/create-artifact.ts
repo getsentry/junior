@@ -28,7 +28,7 @@ const outputSchema = juniorToolOutputSchema.extend({
 export function createCreateArtifactTool(
   args: Pick<
     ArtifactToolArgs,
-    "db" | "domain" | "repository" | "resolveUserId"
+    "app" | "domain" | "repository" | "resolveUserId"
   >,
 ) {
   return zodTool({
@@ -71,7 +71,7 @@ export function createCreateArtifactTool(
           { reason: "artifact_owner_missing" },
         );
       }
-      const slug = await reserveArtifact(args.db, { ownerUserId, stem });
+      const slug = await reserveArtifact(args.app.sql, { ownerUserId, stem });
       if (!slug) {
         throw new ToolInputError(
           "Every slug tried for this name is taken. Try again, or use another name.",

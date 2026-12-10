@@ -563,7 +563,8 @@ function artifactToolArgs(run: ToolRun): ArtifactToolArgs | undefined {
   const { resolveActorIdentity } = run.context;
   return config
     ? {
-        db: run.context.app.sql,
+        app: run.context.app,
+        conversationId: run.context.conversationId,
         ...config,
         resolveUserId: async () => (await resolveActorIdentity?.())?.user?.id,
         workspace: run.context.workspace,
