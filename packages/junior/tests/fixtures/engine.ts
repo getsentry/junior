@@ -1,3 +1,4 @@
+import type { ArtifactComments } from "@/artifacts/comments";
 // One Junior app for one parity test, on the Turn engine that it names. The
 // test sends input only as signed Slack webhooks or dashboard API requests,
 // and reads only what people see: Slack posts and the Conversation's events.
@@ -701,6 +702,8 @@ export async function createEngineFixture({
       conversationId?: string;
       /** The viewer who sends it; `WEB_VIEWER_EMAIL` when unset. */
       viewerEmail?: string;
+      /** Comments on selections in an artifact's dev preview. */
+      artifactComments?: ArtifactComments;
       files?: Array<{
         filename: string;
         contentType: string;
@@ -737,6 +740,9 @@ export async function createEngineFixture({
         idempotencyKey,
         message: args.text,
         uploadIds,
+        ...(args.artifactComments
+          ? { artifactComments: args.artifactComments }
+          : undefined),
       };
       const response = args.conversationId
         ? await postJson(

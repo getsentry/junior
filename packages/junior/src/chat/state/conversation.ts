@@ -3,6 +3,7 @@ import * as z from "zod";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { MessageCard, MessageCardRef } from "@/conversations/cards";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
+import type { ArtifactComments } from "@/artifacts/comments";
 
 type ConversationRole = "assistant" | "system" | "user";
 
@@ -29,6 +30,8 @@ export interface ConversationMessageMeta {
   attachments?: MessageAttachment[];
   slackFileIds?: string[];
   attachmentCount?: number;
+  /** Comments on selections in an artifact's dev preview, from the web. */
+  artifactComments?: ArtifactComments;
   /** Known message provenance. Omit when unknown; never invent a default. */
   source?: "slack" | "web";
   /** First Event of the batch. Marks the message as an Event message. */

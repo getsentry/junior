@@ -6,6 +6,7 @@
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import { artifactCommentsText } from "@/artifacts/comments";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { isUserActor } from "@/chat/actor";
 import {
@@ -138,9 +139,9 @@ export type TurnContextDeps = Pick<EngineContext, "executor"> & {
 };
 
 /**
- * Main's request text: what people typed, a parent agent's task, an
- * Automation run's instructions, and what a runtime input asks. Other input,
- * such as an Event, asks nothing.
+ * Main's request text: what people typed or commented, a parent agent's
+ * task, an Automation run's instructions, and what a runtime input asks.
+ * Other input, such as an Event, asks nothing.
  */
 export function requestText(
   inputs: Array<Pick<UnreadInput, "payload" | "source">>,
@@ -149,7 +150,10 @@ export function requestText(
     .map(({ payload, source }) => {
       const parsed = turnInputPayloadSchema.parse(payload);
       if (parsed.runtimeInput) return parsed.runtimeInput.requestText ?? "";
-      return instructionText(parsed, inputSource(source));
+      const typed = instructionText(parsed, inputSource(source));
+      return parsed.artifactComments
+        ? `${typed}\n\n${artifactCommentsText(parsed.artifactComments)}`
+        : typed;
     })
     .map((text) => text.trim())
     .filter(Boolean)

@@ -312,6 +312,7 @@ export function createConversationTurnWorker(
           : await webTurnInputs(
               app,
               turnInputs.map((message) => ({
+                artifactComments: message.meta?.artifactComments,
                 reviewItemChange: message.meta?.reviewItemChanges?.[0],
                 text: message.text,
               })),

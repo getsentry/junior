@@ -1,3 +1,4 @@
+import { artifactCommentsSchema } from "@/artifacts/comments";
 import * as z from "zod";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
 import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
@@ -29,6 +30,8 @@ export const conversationPendingMessageSchema = z
     /** People mentioned in the text, resolved at read time. */
     mentions: z.array(actorIdentitySchema).optional(),
     attachments: z.array(messageAttachmentSchema).optional(),
+    /** Comments on selections in an artifact's dev preview. */
+    artifactComments: artifactCommentsSchema.optional(),
     /** Inbox item change that this Message records. */
     reviewItemChange: inboxItemChangeRecordSchema.optional(),
     redacted: z.literal(true).optional(),
@@ -44,6 +47,7 @@ export const conversationPendingMessageSchema = z
     if (
       data.redacted &&
       (data.actorIdentity ||
+        data.artifactComments ||
         data.attachments ||
         data.mentions ||
         data.reviewItemChange)
@@ -51,7 +55,7 @@ export const conversationPendingMessageSchema = z
       context.addIssue({
         code: "custom",
         message:
-          "redacted pending messages must not expose actor identity, attachments, mentions, or an inbox item",
+          "redacted pending messages must not expose actor identity, comments, attachments, mentions, or an inbox item",
       });
     }
   });
