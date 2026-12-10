@@ -20,12 +20,15 @@ export const ARTIFACT_OPEN_PATH = "/api/artifacts/open";
 const CALLBACK_PATH = "/_sign-in/callback";
 const COOKIE_NAME = "__Host-junior-artifact";
 const CODE_TTL_MS = 60 * 1000;
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const SESSION_CONTEXT = "junior-artifact-session";
 // Same rule as the `junior_artifacts` slug check.
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-const codeSchema = z.strictObject({ host: z.string(), userId: z.string() });
+const codeSchema = z.strictObject({
+  exp: z.number(),
+  host: z.string(),
+  userId: z.string(),
+});
 const sessionSchema = z.strictObject({
   exp: z.number(),
   host: z.string(),
@@ -65,10 +68,11 @@ function sign(app: SignInApp, payload: string): string {
     .digest("base64url");
 }
 
-function sessionToken(app: SignInApp, host: string, userId: string): string {
-  const payload = Buffer.from(
-    JSON.stringify({ exp: Date.now() + SESSION_TTL_MS, host, userId }),
-  ).toString("base64url");
+function sessionToken(
+  app: SignInApp,
+  session: z.infer<typeof sessionSchema>,
+): string {
+  const payload = Buffer.from(JSON.stringify(session)).toString("base64url");
   return `${payload}.${sign(app, payload)}`;
 }
 
@@ -138,6 +142,7 @@ function openUrl(app: SignInApp, host: string, next: string): string {
 export function createArtifactOpenRoute(
   app: SignInApp,
   domain: string,
+  sessionMaxAgeSeconds: number,
 ): AuthenticatedRoute {
   return {
     method: "GET",
@@ -151,7 +156,12 @@ export function createArtifactOpenRoute(
       const code = randomBytes(32).toString("base64url");
       await app.state.set(
         codeKey(code),
-        { host, userId: user.id },
+        // Artifact sessions last as long as dashboard sessions.
+        {
+          exp: Date.now() + sessionMaxAgeSeconds * 1000,
+          host,
+          userId: user.id,
+        },
         CODE_TTL_MS,
       );
       const target = new URL(CALLBACK_PATH, `https://${host}`);
@@ -187,9 +197,10 @@ export async function handleArtifactHostRequest(
     // A used or expired code starts over, so a reload of the callback URL
     // still signs in.
     if (!claimed) return redirect(openUrl(app, host, next));
-    const token = sessionToken(app, host, stored.data.userId);
+    const token = sessionToken(app, stored.data);
+    const maxAge = Math.ceil((stored.data.exp - Date.now()) / 1000);
     return redirect(next, {
-      "set-cookie": `${COOKIE_NAME}=${token}; Path=/; Max-Age=${SESSION_TTL_MS / 1000}; Secure; HttpOnly; SameSite=None; Partitioned`,
+      "set-cookie": `${COOKIE_NAME}=${token}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=None; Partitioned`,
     });
   }
   if (!readArtifactSession(app, request, host)) {

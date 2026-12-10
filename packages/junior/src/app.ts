@@ -712,8 +712,14 @@ async function mountApp({
             path: ACP_AUTHORIZATION_PATH,
           },
           ...(mcpEnabled ? [mcpConsentRoute] : []),
-          ...(artifactsDomain
-            ? [createArtifactOpenRoute(context, artifactsDomain)]
+          ...(artifactsDomain && signInConfig
+            ? [
+                createArtifactOpenRoute(
+                  context,
+                  artifactsDomain,
+                  signInConfig.sessionMaxAgeSeconds,
+                ),
+              ]
             : []),
         ]
       : [];

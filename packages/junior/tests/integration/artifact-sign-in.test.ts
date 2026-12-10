@@ -10,6 +10,7 @@ import { signedInViewer } from "../fixtures/user";
 const BASE_URL = "https://junior.example.com";
 const DOMAIN = "artifacts.test";
 const HOST = `demo-x7k2.${DOMAIN}`;
+const SESSION_SECONDS = 8 * 60 * 60;
 const navigate = { "sec-fetch-mode": "navigate" };
 
 async function createArtifactApp() {
@@ -32,7 +33,7 @@ describe("artifact host sign-in", () => {
 
   it("signs a dashboard user in to one artifact host with a single-use code", async () => {
     const { app, context } = await createArtifactApp();
-    const open = createArtifactOpenRoute(context, DOMAIN);
+    const open = createArtifactOpenRoute(context, DOMAIN, SESSION_SECONDS);
     const viewer = await signedInViewer(context, "ada@example.com");
 
     // A page load without a session goes to the dashboard to sign in.
@@ -58,7 +59,7 @@ describe("artifact host sign-in", () => {
     expect(signedInResponse.headers.get("location")).toBe("/charts?tab=2");
     const setCookie = signedInResponse.headers.get("set-cookie")!;
     expect(setCookie).toMatch(
-      /^__Host-junior-artifact=[^;]+; Path=\/; Max-Age=43200; Secure; HttpOnly; SameSite=None; Partitioned$/,
+      /^__Host-junior-artifact=[^;]+; Path=\/; Max-Age=28800; Secure; HttpOnly; SameSite=None; Partitioned$/,
     );
     const cookie = setCookie.split(";", 1)[0]!;
 
@@ -79,7 +80,7 @@ describe("artifact host sign-in", () => {
 
   it("refuses a session from another artifact host and asset requests without one", async () => {
     const { app, context } = await createArtifactApp();
-    const open = createArtifactOpenRoute(context, DOMAIN);
+    const open = createArtifactOpenRoute(context, DOMAIN, SESSION_SECONDS);
     const viewer = await signedInViewer(context, "ada@example.com");
     const other = `other-a1b2.${DOMAIN}`;
     const minted = await open.handler(
