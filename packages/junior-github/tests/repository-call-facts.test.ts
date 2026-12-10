@@ -52,7 +52,11 @@ describe("GitHub repository call facts", () => {
 });
 
 describe("createPullRequest call facts", () => {
-  const { guardian } = createGitHubPullRequestTool();
+  const { guardian } = createGitHubPullRequestTool({
+    appIdEnv: "GITHUB_APP_ID",
+    installationIdEnv: "GITHUB_INSTALLATION_ID",
+    privateKeyEnv: "GITHUB_APP_PRIVATE_KEY",
+  });
 
   async function guardianOf(
     head: string,

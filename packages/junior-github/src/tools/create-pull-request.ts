@@ -26,6 +26,9 @@ import {
 } from "../tool-support/related-work.js";
 import * as z from "zod";
 import { appendGitHubFooter } from "../conversation-footer.js";
+import { GitHubRequestError } from "../credential-support.js";
+import { loadDefaultBranch } from "../default-branch.js";
+import type { GitHubInstallationEnv } from "../webhooks/installation-requests.js";
 import {
   gitHubPullRequestCreateWatches,
   gitHubPullRequestSubscribable,
@@ -75,6 +78,10 @@ class GitHubPullRequestCreateRejectedError extends Error {
 const BODY_DESCRIPTION = `Pull request body. ${PULL_REQUEST_BODY_RULES}`;
 const REVIEWERS_DESCRIPTION =
   "People to ask for a review: GitHub logins, emails, Slack mentions, or names. A person maps to their linked GitHub login. Set it only when the person names a reviewer. Without it, the tool asks the requester. A draft is asked once ready.";
+const BASE_DESCRIPTION =
+  "Base branch. Without it, the tool uses the repository's default branch.";
+const DRAFT_DESCRIPTION =
+  "Open the pull request as a draft. Default true. Set false only when the requester asks for a ready PR.";
 const ASSIGNEES_DESCRIPTION =
   "People to assign: GitHub logins, emails, Slack mentions, or names. A person maps to their linked GitHub login. Set this only when the person or instruction names who to assign. Without it, the tool assigns the requester's linked GitHub account.";
 
@@ -89,9 +96,11 @@ const createPullRequestInputSchema = Type.Object(
     head: Type.String({
       description: "Head branch or owner:branch ref.",
     }),
-    base: Type.String({
-      description: "Base branch.",
-    }),
+    base: Type.Optional(
+      Type.String({
+        description: BASE_DESCRIPTION,
+      }),
+    ),
     body: Type.Optional(
       Type.String({
         description: BODY_DESCRIPTION,
@@ -99,7 +108,7 @@ const createPullRequestInputSchema = Type.Object(
     ),
     draft: Type.Optional(
       Type.Boolean({
-        description: "Whether to open the pull request as a draft.",
+        description: DRAFT_DESCRIPTION,
       }),
     ),
     reviewers: Type.Optional(
@@ -124,12 +133,9 @@ const createPullRequestToolInputSchema = z
     repo: z.string().describe('Repository in "owner/name" format.'),
     title: z.string().describe("Pull request title."),
     head: z.string().describe("Head branch or owner:branch ref."),
-    base: z.string().describe("Base branch."),
+    base: z.string().describe(BASE_DESCRIPTION).optional(),
     body: z.string().describe(BODY_DESCRIPTION).optional(),
-    draft: z
-      .boolean()
-      .describe("Whether to open the pull request as a draft.")
-      .optional(),
+    draft: z.boolean().describe(DRAFT_DESCRIPTION).optional(),
     reviewers: z
       .array(z.string())
       .min(1)
@@ -225,6 +231,34 @@ function parseCreatePullRequestInput(
         cause: error,
       },
     );
+  }
+}
+
+/**
+ * Use the repository's default branch when the call names no base. The push
+ * policy reads the same cached value before each push, so this rarely calls
+ * GitHub.
+ */
+async function resolveBase(
+  ctx: ToolRegistrationHookContext,
+  env: GitHubInstallationEnv,
+  input: CreateGitHubPullRequestInput,
+): Promise<string> {
+  if (input.base !== undefined) return input.base;
+  const repo = parseRepo(input.repo);
+  try {
+    return await loadDefaultBranch(env, ctx.cache, repo);
+  } catch (error) {
+    if (
+      error instanceof GitHubRequestError &&
+      (error.status === 404 || error.status === 422)
+    ) {
+      throw new PluginToolInputError(
+        `GitHub could not read the default branch of ${repo.ref} (HTTP ${error.status}). Check repo, or pass base.`,
+        { cause: error },
+      );
+    }
+    throw error;
   }
 }
 
@@ -719,6 +753,8 @@ async function gitHubPullRequestStructuredResult(
 
 /** Own PR creation so provider writes use host egress and the footer stays deterministic. */
 export function createGitHubPullRequestTool(
+  /** Reads the default branch when the call names no base. */
+  installationEnv: GitHubInstallationEnv,
   subscriptionConfig?: GitHubPullRequestSubscriptionConfig,
   /** Set when the description check experiment is on. */
   descriptionChecks = false,
@@ -752,6 +788,9 @@ export function createGitHubPullRequestTool(
       const parsedInput = parseCreatePullRequestInput({
         ...githubText,
         ...people,
+        // A ready PR asks its reviewers at once. A draft asks them only once
+        // its required checks pass.
+        draft: githubText.draft ?? true,
       });
       const conversationId = runtimeId(ctx.conversationId, "conversationId");
       const toolCallId = runtimeId(options?.toolCallId, "toolCallId");
@@ -798,16 +837,20 @@ export function createGitHubPullRequestTool(
             );
           }
           const identityId = requesterPerson(requester)?.identity?.id;
+          const createInput = {
+            ...parsedInput,
+            base: await resolveBase(ctx, installationEnv, parsedInput),
+          };
           const request = createGitHubPullRequestRequest(
             conversationId,
-            parsedInput,
+            createInput,
             requester,
             ctx.conversationLink?.url,
           );
           const pendingState: CreatePullRequestState = {
             status: "pending",
             createdAtMs: Date.now(),
-            input: parsedInput,
+            input: createInput,
           };
           await ctx.state.set(
             key,

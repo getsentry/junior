@@ -41,13 +41,12 @@ Open this when making repository edits, not for read-only inspection.
      - In a stack: a stack merges only with a linear history, so do not merge the base. Run `gh stack checkout NUMBER` and `gh stack rebase`, resolve each conflict, run `gh stack rebase --continue`, run the checks, and `gh stack push`.
      - Not in a stack: GitHub checks mergeability against the PR base (`baseRefName`), which is usually the default branch. Fetch the base and merge `origin/BASE` into the PR branch. Do not rebase. Resolve each conflict so that both the PR change and the base branch change stay intact. Run the checks again and push.
      - Then check mergeability again.
-4. Resolve the actual default branch.
-5. Update an existing PR for the branch with `github_updatePullRequest`, or create with `github_createPullRequest` (`draft: true` unless the requester asked for a ready PR).
-6. PR title matches the current dominant change, same conventional form as commits.
-7. PR body: only context the diff cannot show. No empty sections, file lists, or commit logs.
-8. After material follow-up commits, refresh title and body against the current diff.
-9. Never put customer data, PII, secrets, or sensitive thread context in public PR text.
-10. If PR create/update is blocked, report the exact failure and leave the committed branch intact.
+4. Update an existing PR for the branch with `github_updatePullRequest`, or create one with `github_createPullRequest`.
+5. PR title matches the current dominant change, same conventional form as commits.
+6. PR body: only context the diff cannot show. No empty sections, file lists, or commit logs.
+7. After material follow-up commits, refresh title and body against the current diff.
+8. Never put customer data, PII, secrets, or sensitive thread context in public PR text.
+9. If PR create/update is blocked, report the exact failure and leave the committed branch intact.
 
 ## Follow
 

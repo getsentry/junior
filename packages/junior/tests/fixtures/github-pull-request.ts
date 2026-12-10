@@ -141,6 +141,7 @@ export async function openPullRequest(context: AppContext): Promise<string> {
     {
       base: "main",
       body: "Fix the check.",
+      draft: false,
       head: "fix/check",
       repo: "getsentry/junior",
       title: "fix: Check",
