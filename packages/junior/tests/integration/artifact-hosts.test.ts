@@ -1,9 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  ARTIFACT_OPEN_PATH,
-  createArtifactOpenRoute,
-} from "@/artifacts/sign-in";
+import { ARTIFACT_OPEN_PATH } from "@/artifacts/open-path";
+import { createArtifactOpenRoute } from "@/artifacts/sign-in";
 import { uploadArtifactFiles } from "@/artifacts/upload";
 import type { AppContext } from "@/app/context-types";
 import { juniorArtifacts, juniorArtifactVersions } from "@/db/schema/artifacts";

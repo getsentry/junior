@@ -14,12 +14,8 @@ import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import type { AuthenticatedRoute } from "@/dashboard-routes";
+import { ARTIFACT_OPEN_PATH, artifactOpenPath } from "./open-path";
 
-/**
- * Dashboard route that sends a signed-in person to an artifact host. It is
- * outside `/api/`, so a signed-out browser goes to sign-in, not a JSON 401.
- */
-export const ARTIFACT_OPEN_PATH = "/_junior/artifacts/open";
 const CALLBACK_PATH = "/_sign-in/callback";
 const COOKIE_NAME = "__Host-junior-artifact";
 const CODE_TTL_MS = 60 * 1000;
@@ -135,10 +131,10 @@ function redirect(location: string, headers: Record<string, string> = {}) {
 
 /** Where an artifact host sends a browser that has no valid session. */
 function openUrl(app: SignInApp, host: string, next: string): string {
-  const url = new URL(ARTIFACT_OPEN_PATH, app.config.deployment.baseUrl);
-  url.searchParams.set("host", host);
-  url.searchParams.set("next", next);
-  return url.toString();
+  return new URL(
+    artifactOpenPath(host, next),
+    app.config.deployment.baseUrl,
+  ).toString();
 }
 
 /** The dashboard route that mints a code and redirects to the artifact host. */
