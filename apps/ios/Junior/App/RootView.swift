@@ -16,6 +16,8 @@ struct RootView: View {
   @State private var inbox = InboxModel()
   /// How open the drawer is while a finger drags it, from 0 to 1.
   @State private var drawerDrag: CGFloat?
+  /// The corner radius of the screen, for the stack as it falls back.
+  @State private var screenCornerRadius: CGFloat = 0
 
   init(app: AppModel) {
     _window = State(initialValue: WindowModel(app: app))
@@ -39,6 +41,7 @@ struct RootView: View {
       }
     }
     .background(Tokens.bg.ignoresSafeArea())
+    .background(ScreenCornerReader { screenCornerRadius = $0 }.frame(width: 0, height: 0))
     .simultaneousGesture(TapGesture().onEnded { app.noteInput() })
     .sheet(isPresented: $window.changelogOpen) { ChangelogSheet { window.changelogOpen = false } }
     .fullScreenCover(isPresented: $window.dictating) { DictationSheet() }
@@ -78,10 +81,13 @@ struct RootView: View {
           // The stack falls back behind the drawer as the drawer opens. Its
           // frame stops at the safe areas, so the card under it reaches past
           // them to the screen's edges.
+          let scale = 1 - 0.1 * drawerDepth
+          // Scaling shrinks the corners too, so they keep the screen's radius.
+          let cardRadius = screenCornerRadius / scale
           let screen = EdgeInsets(
             top: -safeArea.top, leading: -safeArea.leading, bottom: -safeArea.bottom, trailing: -safeArea.trailing)
           ZStack {
-            RoundedRectangle(cornerRadius: 48 * drawerDepth).fill(Tokens.bg).padding(screen)
+            RoundedRectangle(cornerRadius: cardRadius).fill(Tokens.bg).padding(screen)
             NavigationStack(path: $window.path) {
               placeRoot
                 .background(SwipeBackEnabler().frame(width: 0, height: 0))
@@ -92,11 +98,11 @@ struct RootView: View {
             }
           }
           .overlay {
-            RoundedRectangle(cornerRadius: 48 * drawerDepth).fill(.black.opacity(0.3 * drawerDepth)).padding(screen)
+            RoundedRectangle(cornerRadius: cardRadius).fill(.black.opacity(0.3 * drawerDepth)).padding(screen)
               .allowsHitTesting(false)
           }
           .scaleEffect(
-            1 - 0.1 * drawerDepth,
+            scale,
             anchor: UnitPoint(x: 0.5, y: 0.5 + (safeArea.bottom - safeArea.top) / (2 * max(height, 1))))
           .background(Color.black.padding(screen))
         }
