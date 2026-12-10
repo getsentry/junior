@@ -41,11 +41,12 @@ private struct Layers: UIViewControllerRepresentable {
       CATransaction.setDisableActions(true)
       host.layer.sublayerTransform = CATransform3DMakeScale(scale, scale, 1)
       // The transform shrinks the corners too, so they keep the screen's radius.
-      let (radius, mask) = corners.layerCorners
-      stack.layer.cornerRadius = radius / scale
-      stack.layer.maskedCorners = mask
-      stack.layer.cornerCurve = .continuous
-      stack.layer.masksToBounds = true
+      stack.cornerConfiguration = .corners(
+        topLeftRadius: .fixed(corners.topLeft / scale),
+        topRightRadius: .fixed(corners.topRight / scale),
+        bottomLeftRadius: .fixed(corners.bottomLeft / scale),
+        bottomRightRadius: .fixed(corners.bottomRight / scale))
+      stack.clipsToBounds = true
       CATransaction.commit()
       if dim.superview !== stack {
         dim.backgroundColor = .black
@@ -57,18 +58,5 @@ private struct Layers: UIViewControllerRepresentable {
       stack.bringSubviewToFront(dim)
       dim.alpha = 0.3 * depth
     }
-  }
-}
-
-extension ScreenCorners {
-  /// The largest radius, with the corners that have it. A layer has one
-  /// radius, so the round corners share it and the rest stay sharp.
-  fileprivate var layerCorners: (radius: CGFloat, mask: CACornerMask) {
-    var mask: CACornerMask = []
-    if topLeft > 0 { mask.insert(.layerMinXMinYCorner) }
-    if topRight > 0 { mask.insert(.layerMaxXMinYCorner) }
-    if bottomLeft > 0 { mask.insert(.layerMinXMaxYCorner) }
-    if bottomRight > 0 { mask.insert(.layerMaxXMaxYCorner) }
-    return (max(topLeft, topRight, bottomLeft, bottomRight), mask)
   }
 }
