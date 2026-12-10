@@ -102,25 +102,25 @@ struct RootView: View {
 
   private func phoneShell(width: CGFloat, safeArea: EdgeInsets) -> some View {
     @Bindable var window = window
-    // The stack falls back behind the drawer as the drawer opens.
-    let scale = 1 - 0.1 * drawerDepth
-    // Scaling shrinks the corners too, so they keep the screen's radius.
-    let cardRadius = screenCornerRadius / scale
     return ZStack {
+      // The stack falls back behind the drawer as the drawer opens. UIKit works
+      // out the stack's safe areas from its frame on screen, which shrinks as
+      // it falls back, so each screen keeps the screen's.
       NavigationStack(path: $window.path) {
         placeRoot
+          .safeAreaPadding(safeArea)
+          .ignoresSafeArea(.container)
           .background(SwipeBackEnabler().frame(width: 0, height: 0))
+          .background(
+            StackFallback(depth: drawerDepth, cornerRadius: screenCornerRadius).frame(width: 0, height: 0))
           .background(
             DrawerEdgeSwipe(edge: .leading, changed: dragDrawer, ended: settleDrawer)
               .frame(width: 0, height: 0))
-          .navigationDestination(for: Route.self) { RouteScreen(route: $0) }
+          .navigationDestination(for: Route.self) {
+            RouteScreen(route: $0).safeAreaPadding(safeArea).ignoresSafeArea(.container)
+          }
       }
-      .safeAreaPadding(safeArea)
       .tint(Tokens.accent)
-      .background(Tokens.bg)
-      .overlay { Color.black.opacity(0.3 * drawerDepth).allowsHitTesting(false) }
-      .clipShape(.rect(cornerRadius: cardRadius))
-      .scaleEffect(scale)
       .background(.black)
 
       if window.drawerOpen {
