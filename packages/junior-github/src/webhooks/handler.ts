@@ -50,7 +50,7 @@ import { scheduleGitHubPushConflictCheck } from "../merge-conflict-checks/webhoo
 import { moveGitHubRepositoryAnnotations } from "./repository-move.js";
 import {
   pullRequestActionTargets,
-  startCheckSuitePullRequestActionSyncs,
+  startPullRequestActionSyncs,
   syncGitHubPullRequestActions,
 } from "./pull-request-action.js";
 import { requestGitHubReviewersWhenReady } from "./pull-request-ready-reviewers.js";
@@ -534,31 +534,32 @@ export function createGitHubWebhookRoute(args: {
             tasks: args.tasks,
           });
         }
-        await startCheckSuitePullRequestActionSyncs({
-          body,
-          db: args.db,
-          nowMs: Date.now(),
-          tasks: args.tasks,
-        });
-      } else {
-        await syncGitHubPullRequestActions({
-          botEmail,
-          cache: args.cache,
-          codeChanges: args.codeChanges,
-          db: args.db,
-          deliveryId,
-          env,
-          findLinkedIdentityIds: args.findLinkedIdentityIds,
-          loadGitHubLogin: args.loadGitHubLogin,
-          log: args.log,
-          inboxItems: args.inboxItems,
-          objectChanged: async (subject) =>
-            await args.annotations.objectChanged(subject),
-          state: args.state,
-          targets: pullRequestActionTargets(eventName, body),
-          tasks: args.tasks,
-        });
       }
+      const actionTargets = pullRequestActionTargets(eventName, body);
+      await syncGitHubPullRequestActions({
+        botEmail,
+        cache: args.cache,
+        codeChanges: args.codeChanges,
+        db: args.db,
+        deliveryId,
+        env,
+        findLinkedIdentityIds: args.findLinkedIdentityIds,
+        loadGitHubLogin: args.loadGitHubLogin,
+        log: args.log,
+        inboxItems: args.inboxItems,
+        objectChanged: async (subject) =>
+          await args.annotations.objectChanged(subject),
+        state: args.state,
+        targets: actionTargets.filter((target) => target.now),
+        tasks: args.tasks,
+      });
+      await startPullRequestActionSyncs({
+        db: args.db,
+        loadGitHubLogin: args.loadGitHubLogin,
+        nowMs: Date.now(),
+        targets: actionTargets.filter((target) => !target.now),
+        tasks: args.tasks,
+      });
       if (
         !pullRequestOutcome &&
         !issueItemEvent &&
