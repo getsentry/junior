@@ -311,6 +311,8 @@ export interface AfterToolExecuteHookContext extends PluginContext {
  * that plugin code writes from host facts, such as a requester footer.
  */
 export interface BeforeMcpToolHookContext extends PluginContext {
+  /** The configured name of the agent, such as `Junior`. */
+  agentName: string;
   /** Dashboard link to this conversation, when the dashboard is enabled. */
   conversationLink?: { url: string };
   /** Resolve whose work this Turn does, as in tool registration. */
