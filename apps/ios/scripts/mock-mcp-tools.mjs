@@ -191,6 +191,9 @@ export function createMockMcpTools({ app, origin }) {
     if (!result.ok) throw apiFailure(result);
     const report = result.json;
     const messages = droppedPending.has(id) ? [] : report.messages;
+    const authors = messages.some((message) => message.actorIdentityId)
+      ? (await requireDetail(id)).authors
+      : undefined;
     const pendingMessages = messages.flatMap((message) =>
       message.text === undefined
         ? []
@@ -198,7 +201,7 @@ export function createMockMcpTools({ app, origin }) {
             {
               messageId: message.messageId,
               createdAt: message.createdAt,
-              author: mcpAuthor(message.actorIdentity),
+              ...mcpAuthor(message, authors),
               text: message.text,
               attachments: mcpAttachments(message.attachments),
               delivery: message.delivery,
@@ -219,10 +222,10 @@ export function createMockMcpTools({ app, origin }) {
     };
   }
 
-  function messagesAfter(events, afterSeq) {
+  function messagesAfter(events, afterSeq, authors) {
     const newer = events.filter((event) => event.seq > afterSeq);
     const page = newer.slice(0, AFTER_EVENT_SCAN_LIMIT);
-    const scanned = mcpMessages(page);
+    const scanned = mcpMessages(page, authors);
     const messages = scanned.slice(0, AFTER_MESSAGE_LIMIT);
     const cut = scanned.length > messages.length;
     return {
@@ -357,10 +360,14 @@ export function createMockMcpTools({ app, origin }) {
             ? undefined
             : detail.eventHistory.status === "expired"
               ? { messages: [], hasMore: false, seq: afterSeq }
-              : messagesAfter((await readTranscript(id)).events, afterSeq);
+              : messagesAfter(
+                  (await readTranscript(id)).events,
+                  afterSeq,
+                  detail.authors,
+                );
         const lastReply = newer
           ? undefined
-          : mcpMessages(detail.events)
+          : mcpMessages(detail.events, detail.authors)
               .filter((message) => message.role === "assistant")
               .at(-1);
         const linkedWork = mcpLinkedWork(detail);
@@ -415,7 +422,7 @@ export function createMockMcpTools({ app, origin }) {
         const page = older.slice(-EVENT_SCAN_LIMIT);
         const previousSeq =
           older.length > page.length ? page[0]?.seq : undefined;
-        const scanned = mcpMessages(page);
+        const scanned = mcpMessages(page, detail.authors);
         const messages = scanned.slice(-limit);
         const olderSeq =
           scanned.length > messages.length ? messages[0]?.seq : previousSeq;

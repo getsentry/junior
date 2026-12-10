@@ -54,6 +54,9 @@ public final class AppModel {
 
   private let store = KeychainCredentialStore()
   private let reportError: ErrorReporter?
+  /// Profile photos by path. A path names one photo version.
+  @ObservationIgnored private var photos: [String: UIImage] = [:]
+  private var photoCache: PhotoCache { PhotoCache(server: server) }
   private var ticking: Task<Void, Never>?
   private var lastInput = Date()
 
@@ -99,6 +102,21 @@ public final class AppModel {
     }
   }
 
+  /// The profile photo at a path from a tool result, or nil when it does not
+  /// load, such as in the demo.
+  public func photo(_ path: String) async -> UIImage? {
+    if let photo = photos[path] { return photo }
+    let cache = photoCache
+    if let data = cache.read(path), let photo = UIImage(data: data) {
+      photos[path] = photo
+      return photo
+    }
+    guard let data = try? await client.photo(path), let photo = UIImage(data: data) else { return nil }
+    try? cache.write(data, for: path)
+    photos[path] = photo
+    return photo
+  }
+
   /// Upload the files of one message, in order. Returns their ids for
   /// `uploadIds`. `conversationId` is nil for the first message of a new
   /// Conversation.
@@ -138,8 +156,10 @@ public final class AppModel {
 
   private func connect(_ server: JuniorServer, _ credentials: OAuthCredentials) async {
     LaunchEnvironment.rememberedServer.value = server.baseURL.absoluteString
+    try? photoCache.clear()
     self.server = server
     client = Self.client(for: server, store: store, reportError: reportError)
+    photos = [:]
     await client.signIn(credentials)
     signedIn = true
     didWrite()
@@ -158,6 +178,8 @@ public final class AppModel {
   public func signOut() {
     let client = client
     Task { await client.signOut() }
+    try? photoCache.clear()
+    photos = [:]
     signedIn = false
     inboxCount = 0
     inboxCountCapped = false
