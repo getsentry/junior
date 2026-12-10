@@ -14,14 +14,12 @@ import {
   WebSocket as UndiciWebSocket,
 } from "undici";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  ARTIFACT_OPEN_PATH,
-  createArtifactOpenRoute,
-} from "@/artifacts/sign-in";
+import { ARTIFACT_OPEN_PATH } from "@/artifacts/open-path";
 import {
   artifactPreviewSecret,
   PREVIEW_SECRET_HEADER,
 } from "@/artifacts/preview";
+import { createArtifactOpenRoute } from "@/artifacts/sign-in";
 import { uploadArtifactFiles } from "@/artifacts/upload";
 import type { AppContext } from "@/app/context-types";
 import {
@@ -342,6 +340,10 @@ describe("artifact hosts", () => {
     expect(await page.text()).toBe("<h1>dev</h1>");
     expect(page.headers.get("set-cookie")).toBeNull();
     expect(page.headers.get("content-encoding")).toBeNull();
+    // Only the dashboard may frame the preview.
+    expect(page.headers.get("content-security-policy")).toBe(
+      `frame-ancestors 'self' ${BASE_URL}`,
+    );
     const [target, init] = devServer.mock.calls[0]!;
     expect(String(target)).toBe(
       `https://sb-1.vercel.run/artifacts/${slug}/?step=2`,

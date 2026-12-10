@@ -1,3 +1,5 @@
+import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
+import { eq } from "drizzle-orm";
 import * as z from "zod";
 import { normalizeSandboxPath } from "@/chat/sandbox/file-uploads";
 import { SANDBOX_SCRATCH_ROOT } from "@/chat/sandbox/paths";
@@ -7,10 +9,13 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
 import { artifactPreviewSecret, PREVIEW_SECRET_HEADER } from "../preview";
 import {
+  annotateArtifact,
   ARTIFACTS_TOOL_SOURCE,
+  artifactDirectory,
   artifactBranch,
   artifactPreviewUrl,
   GIT_TIMEOUT_MS,
+  pageTitle,
   requireArtifact,
   requireArtifactCheckout,
   type ArtifactToolArgs,
@@ -37,6 +42,7 @@ const POLL_SCRIPT =
   'read -r pid < "$PID_FILE" || exit 3; kill -0 "$pid" 2>/dev/null || exit 3; curl --silent --output /dev/null --max-time 5 --header "$SECRET_HEADER" --write-out "%{http_code}" "http://127.0.0.1:$PORT/" || true';
 
 const outputSchema = juniorToolOutputSchema.extend({
+  objectCards: z.array(ownedObjectAnnotationSchema),
   slug: z.string().min(1),
   url: z.string().url(),
 });
@@ -152,15 +158,33 @@ export function createOpenArtifactPreviewTool(
         updatedAt: new Date(),
         upstreamUrl,
       };
-      await args.app.sql
-        .db()
+      const db = args.app.sql.db();
+      const [existing] = await db
+        .select({ slug: juniorArtifactPreviews.slug })
+        .from(juniorArtifactPreviews)
+        .where(eq(juniorArtifactPreviews.slug, slug));
+      await db
         .insert(juniorArtifactPreviews)
         .values({ ...preview, slug })
         .onConflictDoUpdate({
           set: preview,
           target: juniorArtifactPreviews.slug,
         });
-      return { slug, url: artifactPreviewUrl(args.domain, slug) };
+      const index = await workspace.readFileToBuffer({
+        cwd,
+        path: `${artifactDirectory(slug)}/index.html`,
+      });
+      const objectCards = await annotateArtifact(args, {
+        action: existing ? "changed" : "created",
+        preview: true,
+        slug,
+        title: pageTitle(index) ?? slug,
+      });
+      return {
+        objectCards,
+        slug,
+        url: artifactPreviewUrl(args.domain, slug),
+      };
     },
   });
 }

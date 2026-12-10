@@ -765,6 +765,7 @@ async function mountApp({
       return host.dev
         ? await serveArtifactPreview({
             app: context,
+            dashboardOrigin,
             request: c.req.raw,
             slug: host.slug,
           })

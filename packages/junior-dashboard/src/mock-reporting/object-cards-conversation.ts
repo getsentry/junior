@@ -16,6 +16,7 @@ type CardObject = {
   label: string;
   title?: string;
   status?: string;
+  subject?: { id: string; kind: string };
   url: string;
 };
 
@@ -105,6 +106,16 @@ const OBJECTS: CardObject[] = [
     label: "#proj-ios",
     title: "Can the transcript show the PR cards too?",
     url: "https://acme.slack.com/archives/CQA456/p1770021700000200",
+  },
+  {
+    // A dev preview opens beside the Conversation.
+    plugin: "junior",
+    key: "artifact-preview:ingest-latency-a1b2",
+    objectType: "web_page",
+    label: "dev--ingest-latency-a1b2.junior-artifacts.dev",
+    subject: { id: "ingest-latency-a1b2", kind: "artifact_preview" },
+    title: "Ingest latency",
+    url: "https://dev--ingest-latency-a1b2.junior-artifacts.dev/",
   },
   {
     plugin: "web",
