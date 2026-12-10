@@ -118,24 +118,21 @@ test.describe("new UI", () => {
     await page.getByRole("button", { name: "Private" }).click();
     const startComposer = page.getByLabel("Start a conversation");
     const imageBase64 = mockChartPng.toString("base64");
-    // Any file type goes. A file over the per-file cap does not. Build large
-    // files in the page: sending their bytes from the test is slow.
-    await startComposer.evaluate(
-      (element, bytes) => {
-        const clipboardData = new DataTransfer();
-        clipboardData.items.add(
-          new File([new Uint8Array(bytes)], "huge.log", { type: "text/plain" }),
-        );
-        element.dispatchEvent(
-          new ClipboardEvent("paste", {
-            bubbles: true,
-            cancelable: true,
-            clipboardData,
-          }),
-        );
-      },
-      250 * 1024 * 1024 + 1,
-    );
+    // Any file type goes. An empty file does not. A file over the 2 GB cap
+    // gets the same error, but is too large to build in the test browser.
+    await startComposer.evaluate((element) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(
+        new File([], "empty.log", { type: "text/plain" }),
+      );
+      element.dispatchEvent(
+        new ClipboardEvent("paste", {
+          bubbles: true,
+          cancelable: true,
+          clipboardData,
+        }),
+      );
+    });
     await expect(
       page.getByText(
         "Attach up to 10 files, 2 GB each. Files cannot be empty.",
