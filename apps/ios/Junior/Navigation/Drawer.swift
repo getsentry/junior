@@ -48,7 +48,7 @@ struct Drawer: View {
           ) {
             window.go(.conversations)
           }
-          NavRow(label: "Inbox", count: app.inboxCount, active: window.place == .inbox) {
+          NavRow(label: "Inbox", count: app.inboxCount, countCapped: app.inboxCountCapped, active: window.place == .inbox) {
             window.go(.inbox)
           }
           NavRow(label: "Automations", active: window.place == .automations) {
@@ -73,6 +73,7 @@ struct Drawer: View {
       ServerFooter(
         host: app.server.isDemo ? "Demo" : app.server.baseURL.host() ?? app.server.baseURL.absoluteString,
         version: app.serverVersion,
+        checked: app.serverVersionCheckedAt.map(app.clock.clockTime),
         changelogBadge: app.changelogBadge
       ) {
         BundledChangelog.markSeen()

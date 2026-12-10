@@ -13,7 +13,10 @@ import {
   StatusIndicator,
   statusIndicatorState,
 } from "../conversations/StatusIndicator";
-import { paneEntryClass } from "../inbox/PaneDestinations";
+import {
+  paneEntryClass,
+  paneSectionHeadingClass,
+} from "../inbox/PaneDestinations";
 import { cn } from "../styles";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { useMemberSpacesData } from "./queries";
@@ -92,7 +95,7 @@ export function SpacesNav(props: {
   if (!props.signedIn) return null;
   return (
     <>
-      <h2 className="m-0 flex items-center justify-between px-3 pt-5 pb-1 font-sans text-xs font-medium text-dashboard-text-muted">
+      <h2 className={paneSectionHeadingClass}>
         Spaces
         <button
           aria-label="New Space"

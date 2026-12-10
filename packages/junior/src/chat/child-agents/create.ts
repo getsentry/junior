@@ -19,6 +19,7 @@ import {
 } from "@/chat/task-execution/store";
 import { juniorAgentBindings, juniorConversations } from "@/db/schema";
 import { getAgentBinding } from "./bindings";
+import { commitForkHistory } from "./fork-history";
 import { readChildConversationSender } from "./child-input";
 import { listOpenChildAgents } from "./list";
 import { recordSubagentStartedMarker, type SubagentStart } from "./markers";
@@ -364,6 +365,13 @@ export async function spawnChildAgent(
           detailVersion: nextDetailVersion,
         })
         .where(eq(juniorConversations.conversationId, childConversationId));
+      if (input.fork) {
+        await commitForkHistory(app, {
+          childConversationId,
+          parentConversationId: input.parentConversationId,
+          parentToolCallId: input.parentToolCallId,
+        });
+      }
       return { delivery: "new_child", value: undefined };
     },
   );
