@@ -114,3 +114,27 @@ test("a dev preview that a reply posts stays closed on a phone", async ({
     page.getByRole("complementary", { name: "Dev preview" }),
   ).toHaveCount(0);
 });
+
+test("a resize drag over the dev preview frame moves the divider", async ({
+  page,
+  dashboard,
+}) => {
+  await page.setViewportSize({ height: 1000, width: 1920 });
+  await openConversationInApp(page, dashboard.baseURL, CONVERSATION_ID);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  const frame = page
+    .getByRole("complementary", { name: "Dev preview" })
+    .getByTitle(PREVIEW_TITLE);
+  await expect(frame).toBeVisible();
+  const handle = page.getByRole("separator", { name: "Resize details panel" });
+  const transcriptSize = async () =>
+    Number(await handle.getAttribute("aria-valuenow"));
+  const before = await transcriptSize();
+  // The pointer ends over the frame, which would take its moves.
+  // The frame lets go of the pointer during the drag, so skip the hit check.
+  await handle.dragTo(frame, {
+    force: true,
+    targetPosition: { x: 300, y: 200 },
+  });
+  await expect.poll(transcriptSize).toBeGreaterThan(before + 5);
+});

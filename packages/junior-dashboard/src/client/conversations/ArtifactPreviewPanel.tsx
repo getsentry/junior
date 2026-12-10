@@ -61,9 +61,10 @@ export function ArtifactPreviewPanel(props: {
       }
     >
       {/* The frame starts at the dashboard, where the viewer is signed in,
-          so the artifact host can sign the frame in too. */}
+          so the artifact host can sign the frame in too. A frame takes the
+          pointer from the page, so it lets go while a resize drag runs. */}
       <iframe
-        className="block h-full min-h-[60dvh] w-full border-0"
+        className="block h-full min-h-[60dvh] w-full border-0 [body:has([data-separator=active])_&]:pointer-events-none"
         key={url.href}
         src={artifactOpenPath(url.host, `${url.pathname}${url.search}`)}
         title={props.card.title}
