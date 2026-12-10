@@ -1,5 +1,89 @@
 # Changelog
 
+## 0.336.0
+
+### New Features ✨
+
+#### Artifacts
+
+- Add tools that create, publish, and unpublish artifacts by @thomasjiangcy with @sentry-junior in [#5550](https://github.com/getsentry/junior/pull/5550)
+- Serve published artifacts on their hosts by @sentry-junior in [#5542](https://github.com/getsentry/junior/pull/5542)
+- Sign people in to artifact hosts by @thomasjiangcy with @sentry-junior in [#5501](https://github.com/getsentry/junior/pull/5501)
+- Add the upload of a build output by @sentry-junior in [#5497](https://github.com/getsentry/junior/pull/5497)
+- Add tables for artifacts and their versions by @thomasjiangcy with @sentry-junior in [#5487](https://github.com/getsentry/junior/pull/5487)
+
+#### Dashboard
+
+- Mark Slack and Automation rows in In flight by @dcramer with @sentry-junior in [#5547](https://github.com/getsentry/junior/pull/5547)
+- Attach a long text paste as a file by @joshcirre with @sentry-junior in [#5407](https://github.com/getsentry/junior/pull/5407)
+
+#### iOS
+
+- Let Send stop dictation and send the final text by @armcknight with @sentry-junior in [#5462](https://github.com/getsentry/junior/pull/5462)
+- Show linked work in conversation details and the transcript by @armcknight with @sentry-junior and @claude in [#5467](https://github.com/getsentry/junior/pull/5467)
+- Open dashboard and event links in the default browser by @armcknight with @sentry-junior in [#5466](https://github.com/getsentry/junior/pull/5466)
+- Composer zen mode by @armcknight with @sentry-junior and @claude in [#5461](https://github.com/getsentry/junior/pull/5461)
+
+#### Other
+
+- (agents) Give a fork child its parent's calling message on core by @dcramer with @sentry-junior in [#5545](https://github.com/getsentry/junior/pull/5545)
+- (events) End every Watch on a resource when a terminal Event arrives by @BYK with @sentry-junior in [#5519](https://github.com/getsentry/junior/pull/5519)
+- (sentry) Show which account a Sentry sign-in connects by @joshcirre with @sentry-junior in [#5507](https://github.com/getsentry/junior/pull/5507)
+
+### Bug Fixes 🐛
+
+#### Agents
+
+- List one tool set for roots, Threads, and child agents by @sentry-junior in [#5551](https://github.com/getsentry/junior/pull/5551)
+- Pick a fork child's History base at the spawn call by @dcramer with @sentry-junior in [#5504](https://github.com/getsentry/junior/pull/5504)
+
+#### GitHub
+
+- Read a commit's check suites once per burst by @BYK with @sentry-junior in [#5521](https://github.com/getsentry/junior/pull/5521)
+- Check merge conflicts in the pull request patch by @BYK with @sentry-junior in [#5520](https://github.com/getsentry/junior/pull/5520)
+- Sync a burst of check suites on one pull request once by @BYK with @sentry-junior in [#5512](https://github.com/getsentry/junior/pull/5512)
+- Take check suite draft state from the cached pull request by @BYK with @sentry-junior in [#5511](https://github.com/getsentry/junior/pull/5511)
+- Stop draft-only Watch events once the pull request is ready by @BYK with @sentry-junior in [#5452](https://github.com/getsentry/junior/pull/5452)
+
+#### iOS
+
+- Stay on the Conversations list after starting a Conversation by @armcknight with @sentry-junior in [#5459](https://github.com/getsentry/junior/pull/5459)
+- Show listening Junior in the Ask Junior sheet by @armcknight with @sentry-junior in [#5458](https://github.com/getsentry/junior/pull/5458)
+
+#### Other
+
+- (artifacts) Refuse to publish a commit older than the published one by @thomasjiangcy with @sentry-junior in [#5552](https://github.com/getsentry/junior/pull/5552)
+- (events) Say how watches and event automations differ where searchTools shows it by @BYK with @sentry-junior in [#5508](https://github.com/getsentry/junior/pull/5508)
+- (linear) Add the agent line to the Linear request footer by @BYK with @sentry-junior in [#5529](https://github.com/getsentry/junior/pull/5529)
+- (search) Do not cut an emoji in half in embedding text by @thomasjiangcy with @sentry-junior in [#5499](https://github.com/getsentry/junior/pull/5499)
+- (tests) Stop resetting modules in integration tests by @BYK with @sentry-junior in [#5527](https://github.com/getsentry/junior/pull/5527)
+
+### Internal Changes 🔧
+
+#### Evals
+
+- Let the parent resend the request after a child's block by @BYK with @sentry-junior in [#5516](https://github.com/getsentry/junior/pull/5516)
+- Save update-doc changes in the eval docs fixture by @BYK with @sentry-junior in [#5506](https://github.com/getsentry/junior/pull/5506)
+- Rerun the eval-oauth identity check after authorization completes by @BYK with @sentry-junior in [#5503](https://github.com/getsentry/junior/pull/5503)
+
+#### GitHub
+
+- Share the 5 s task window of debounced tasks by @BYK with @sentry-junior in [#5523](https://github.com/getsentry/junior/pull/5523)
+- Finish Junior's drafts in code, not in a Turn by @BYK with @sentry-junior in [#5450](https://github.com/getsentry/junior/pull/5450)
+
+#### Other
+
+- (guardian) Keep two near-miss cases on their own rule by @dcramer with @sentry-junior in [#5305](https://github.com/getsentry/junior/pull/5305)
+- (ios) Drop the UI journey tests, and skip unchanged JuniorKit tests by @armcknight with @sentry-junior in [#5475](https://github.com/getsentry/junior/pull/5475)
+- (lint) Time out a hung lint run after 10 minutes by @armcknight with @sentry-junior in [#5538](https://github.com/getsentry/junior/pull/5538)
+- (mcp) Return previews for all but the top searchMcpTools match by @BYK with @sentry-junior in [#5414](https://github.com/getsentry/junior/pull/5414)
+- (parity) Keep stop polls out of the stopped-parent note case by @BYK with @sentry-junior in [#5518](https://github.com/getsentry/junior/pull/5518)
+- (search) Prove the event index moves past an emoji at the embedding cut by @BYK with @sentry-junior in [#5509](https://github.com/getsentry/junior/pull/5509)
+
+### Other
+
+- impr(ios): jr dictation animation by @armcknight with @sentry-junior and @claude in [#5549](https://github.com/getsentry/junior/pull/5549)
+
 ## 0.335.0
 
 ### New Features ✨
