@@ -287,6 +287,11 @@ export interface AfterToolExecuteHookContext extends PluginContext {
   decider: PluginDecider;
   /** Structured model calls for judgments that need reasoning. */
   model: PluginModel;
+  /**
+   * The text parts of the tool result, before any nudge and before the cut
+   * that limits what the model reads.
+   */
+  result: { text: string };
   /** The Run's sandbox. A call acquires it when no tool has used it yet. */
   sandbox: PluginSandbox;
   signal?: AbortSignal;

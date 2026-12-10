@@ -42,7 +42,20 @@ export interface ToolHookTurn {
 export interface AfterToolHookInput {
   input: Record<string, unknown>;
   name: string;
+  /** The text parts of the result, joined, before any cut. */
+  resultText: string;
   signal?: AbortSignal;
+}
+
+/** The text parts of a tool result's content, joined as the cap joins them. */
+export function toolResultText(
+  content: ReadonlyArray<{ type: string; text?: unknown }>,
+): string {
+  return content
+    .flatMap((part) =>
+      part.type === "text" && typeof part.text === "string" ? [part.text] : [],
+    )
+    .join("\n\n");
 }
 
 /** Guidance from one plugin to add after the tool result. */
@@ -178,6 +191,7 @@ export async function runAfterToolExecuteHooks(
               onCost,
               signal,
             }),
+            result: { text: args.tool.resultText },
             sandbox,
             ...(signal ? { signal } : undefined),
             tool: { input: args.tool.input, name: args.tool.name },

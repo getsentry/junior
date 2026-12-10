@@ -2,6 +2,7 @@ import { defineJuniorPlugins } from "@sentry/junior";
 import { githubPlugin } from "@sentry/junior-github";
 import { googlePlugin } from "@sentry/junior-google";
 import { hexPlugin } from "@sentry/junior-hex";
+import { injectionScanPlugin } from "@sentry/junior-injection-scan";
 import { linearPlugin } from "@sentry/junior-linear";
 import { notionPlugin } from "@sentry/junior-notion";
 import { sentryPlugin } from "@sentry/junior-sentry";
@@ -21,6 +22,7 @@ export const plugins = defineJuniorPlugins([
   }),
   googlePlugin(),
   hexPlugin(),
+  injectionScanPlugin(),
   linearPlugin(),
   notionPlugin(),
   sentryPlugin(),

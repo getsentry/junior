@@ -43,6 +43,7 @@ jobs:
               - 'packages/junior-evals/src/proxy-dispatcher.ts'
               - 'packages/junior-evals/evals/classifiers/**'
               - 'packages/junior-evals/src/inbox-item-reply-harness.ts'
+              - 'packages/junior-evals/src/injection-scan-harness.ts'
               - 'packages/junior-evals/src/pr-description-check-harness.ts'
               - 'packages/junior-evals/src/eval-ai-gateway-dispatcher.ts'
               - 'packages/junior-evals/vitest.evals.classifiers.config.ts'

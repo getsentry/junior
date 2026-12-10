@@ -20,6 +20,7 @@
     "@sentry/junior-github": "workspace:*",
     "@sentry/junior-google": "workspace:*",
     "@sentry/junior-hex": "workspace:*",
+    "@sentry/junior-injection-scan": "workspace:*",
     "@sentry/junior-linear": "workspace:*",
     "@sentry/junior-notion": "workspace:*",
     "@sentry/junior-sentry": "workspace:*",

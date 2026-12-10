@@ -360,6 +360,9 @@ importers:
       '@sentry/junior-hex':
         specifier: workspace:*
         version: link:../../packages/junior-hex
+      '@sentry/junior-injection-scan':
+        specifier: workspace:*
+        version: link:../../packages/junior-injection-scan
       '@sentry/junior-linear':
         specifier: workspace:*
         version: link:../../packages/junior-linear
@@ -1014,6 +1017,25 @@ importers:
       '@sentry/junior-testing':
         specifier: workspace:*
         version: link:../junior-testing
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.7(publint@0.3.21)(tsx@4.22.3)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@types/node@24.19.2)(tsx@4.22.3)(yaml@2.9.1)
+
+  packages/junior-injection-scan:
+    dependencies:
+      '@sentry/junior-plugin-api':
+        specifier: workspace:*
+        version: link:../junior-plugin-api
+    devDependencies:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
