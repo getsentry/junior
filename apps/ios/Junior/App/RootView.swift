@@ -94,10 +94,11 @@ struct RootView: View {
   /// One stack, with the drawer over the whole screen. Both fill the screen,
   /// so they round at its corners, and take the safe areas back inside.
   /// A reader past the safe areas reports none, so `safeArea` comes from one
-  /// inside them.
+  /// inside them. Its bottom is the keyboard's while the keyboard shows, so
+  /// the shell ignores the keyboard too, or the screens would rise twice.
   private func phoneShell(safeArea: EdgeInsets) -> some View {
     GeometryReader { phoneShell(width: $0.size.width, safeArea: safeArea) }
-      .ignoresSafeArea(.container)
+      .ignoresSafeArea()
   }
 
   private func phoneShell(width: CGFloat, safeArea: EdgeInsets) -> some View {
@@ -109,7 +110,7 @@ struct RootView: View {
       NavigationStack(path: $window.path) {
         placeRoot
           .safeAreaPadding(safeArea)
-          .ignoresSafeArea(.container)
+          .ignoresSafeArea()
           .background(SwipeBackEnabler().frame(width: 0, height: 0))
           .background(
             StackFallback(depth: drawerDepth, cornerRadius: screenCornerRadius).frame(width: 0, height: 0))
@@ -117,7 +118,7 @@ struct RootView: View {
             DrawerEdgeSwipe(edge: .leading, changed: dragDrawer, ended: settleDrawer)
               .frame(width: 0, height: 0))
           .navigationDestination(for: Route.self) {
-            RouteScreen(route: $0).safeAreaPadding(safeArea).ignoresSafeArea(.container)
+            RouteScreen(route: $0).safeAreaPadding(safeArea).ignoresSafeArea()
           }
       }
       .tint(Tokens.accent)
