@@ -25,6 +25,10 @@ import {
 } from "./permissions.js";
 import { createGitHubTools, type GitHubPluginExperiments } from "./tools.js";
 import { loadGitHubStatusIncidents } from "./github-status.js";
+import {
+  GITHUB_COMMIT_CHECKS_TASK,
+  githubCommitChecksTask,
+} from "./webhooks/commit-checks-task.js";
 import { createGitHubWebhookRoute } from "./webhooks/handler.js";
 import { botLoginFromEmail } from "./webhooks/ownership.js";
 import { runGitHubConflictChecks } from "./merge-conflict-checks/heartbeat.js";
@@ -40,6 +44,7 @@ import { gitHubResourceUrl, gitHubUrlResource } from "./events/resource-url.js";
 import {
   loadGitHubObjectNames,
   loadPullRequest,
+  loadPullRequestConflictHistories,
   loadPullRequestConflictHistory,
   loadPullRequestStacks,
   loadPullRequestLifecycles,
@@ -253,6 +258,10 @@ export function githubPlugin(
           botEmail: () => readEnv(botEmailEnv),
           env: { appIdEnv, installationIdEnv, privateKeyEnv },
         }),
+      [GITHUB_COMMIT_CHECKS_TASK]: githubCommitChecksTask({
+        botEmail: () => readEnv(botEmailEnv),
+        env: { appIdEnv, installationIdEnv, privateKeyEnv },
+      }),
       [GITHUB_PULL_REQUEST_ACTION_SYNC_TASK]: githubPullRequestActionSyncTask({
         botEmail: () => readEnv(botEmailEnv),
         env: { appIdEnv, installationIdEnv, privateKeyEnv },
@@ -498,15 +507,21 @@ export function githubPlugin(
       },
       async heartbeat(ctx) {
         const db = gitHubDbSchema.parse(ctx.db);
-        const installationEnv = { appIdEnv, installationIdEnv, privateKeyEnv };
+        const installationEnv = {
+          appIdEnv,
+          installationIdEnv,
+          privateKeyEnv,
+          // One run reads a repository's pages and histories with one token.
+          tokens: new Map(),
+        };
         await runGitHubConflictChecks({
           cache: ctx.cache,
           codeChanges: ctx.codeChanges,
           conversationChanges: ctx.conversationChanges,
           db,
           events: ctx.events,
-          loadHistory: async (ref) =>
-            await loadPullRequestConflictHistory(installationEnv, ref),
+          loadHistories: async (refs) =>
+            await loadPullRequestConflictHistories(installationEnv, refs),
           loadStacks: async (ref) =>
             await loadPullRequestStacks(installationEnv, ref),
           log: ctx.log,
@@ -610,8 +625,6 @@ export function githubPlugin(
               ),
             findLinkedIdentityIds: async (logins) =>
               await ctx.users.findLinkedIdentityIds(logins),
-            loadPullRequest: async (pullRequest) =>
-              await loadPullRequest(installationEnv, pullRequest),
             loadPullRequestConflictHistory: async (pullRequest) =>
               await loadPullRequestConflictHistory(
                 installationEnv,

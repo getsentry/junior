@@ -11,6 +11,7 @@ const HEADER =
 const SEARCH_DISABLED = [
   "<disabled-tools>",
   "These tools are disabled in this Turn. Do not call them.",
+  "- `reportBlocked`: This Turn cannot send a blocked report.",
   "- `slackPublicSearch`: Slack gives a search token only for a new message or mention.",
   "</disabled-tools>",
 ].join("\n");

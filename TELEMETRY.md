@@ -18,8 +18,8 @@ table documents its attributes and how to read them. Paths are under
 | `messaging.destination.name`        | Slack channel or queue topic | logs, spans                 |
 | `event.name`                        | one stable event structure   | logs                        |
 | `gen_ai.tool.name`                  | tool                         | `gen_ai.execute_tool` spans |
-| `gen_ai.request.model`              | model                        | `gen_ai.chat` spans         |
-| `gen_ai.agent.name`                 | agent: the bot name, or a side call's prompt name | `gen_ai.invoke_agent`, `gen_ai.chat`, `gen_ai.execute_tool` spans |
+| `gen_ai.request.model`              | model                        | `gen_ai.chat` spans; the Turn's model on its other spans, logs, and errors |
+| `gen_ai.agent.name`                 | agent: the bot name, or a side call's prompt name | `gen_ai.chat` spans; the bot name on a Turn's other spans, logs, and errors |
 | `gen_ai.response.id`                | AI Gateway generation id     | `gen_ai.chat` spans         |
 | `service.instance.id`               | one Junior process           | logs, spans                 |
 | `user.id`                           | accountable person           | logs, spans, errors         |
@@ -104,6 +104,7 @@ attributes. Nested logs and spans inherit them.
 | Skill or plugin missing              | `startup.discovery.completed`, `plugin.*`, `skill.*`, span `plugin.hook`                             | `chat/plugins/`                                                 |
 | Memory recall slow, empty, or noisy  | `app.memory.recall.*` on `plugin.hook` (`userPrompt`), span `gen_ai.rerank`                          | `chat/memory/`                                                  |
 | Prompt history read slow             | span `plugin.prompt_history.load`, `app.prompt_history.{row,context}.count`                          | `chat/plugins/prompt-history.ts`                                |
+| MCP tool called from a `params` preview | `app.mcp.call.schema_missing` (`1`: no search in the Turn returned its full schema; `avg` is the share) on `gen_ai.execute_tool` (`callMcpTool`) | `chat/tools/skill/call-mcp-tool.ts` |
 | Attachment or web search failure     | `attachment.*`, `image.attachment.*`, `conversation.image.*`, `gen_ai.execute_tool` (`webSearch`)    | `chat/slack/vision-context.ts`                                  |
 | Slow first use of a large Slack file | span `attachment.store` (`file.size`, `app.attachment.source.provider`)                              | `chat/attachments/download.ts`                                  |
 | Transcription failed or costly       | span `gen_ai.transcription`, `app.transcription.*`, `ai.transcription.failed`, `tool.transcript.write.failed` | `chat/pi/transcription.ts`, `chat/tools/transcribe-audio.ts`                                |

@@ -53,6 +53,7 @@ import {
   paneRowForPath,
 } from "../components/layout/paneRows";
 import { useNewAutomationAction } from "../pages/automations/newAutomation";
+import { useNewConversationShortcut } from "../conversations/newConversationShortcut";
 import { InboxDataProvider, useInboxData } from "../inbox/inboxData";
 import { InboxNav } from "../inbox/InboxNav";
 import { VisualViewportShell } from "../components/layout/VisualViewportShell";
@@ -255,6 +256,7 @@ function Shell() {
     location.pathname === "/conversations" ||
     location.pathname.startsWith("/conversations/");
   const newAutomation = useNewAutomationAction();
+  useNewConversationShortcut();
   useDensityRoot();
   const conversationId = conversationIdFromPath(location.pathname);
   const conversationsQuery = useConversationsData();

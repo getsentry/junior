@@ -1,3 +1,4 @@
+import { readGitHubDraftChoice } from "../src/pull-request-requesters/draft-choices";
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import type {
@@ -182,6 +183,7 @@ describe("review request when a draft is ready", () => {
     fixture: GitHubFixture,
     state: PluginState,
     reviewers?: string[],
+    keepDraft = false,
   ): Promise<string[]> {
     const operations: string[] = [];
     const tool = bindPluginTool(
@@ -225,6 +227,7 @@ describe("review request when a draft is ready", () => {
         repo: "getsentry/junior",
         title: pullRequest.title,
         ...(reviewers ? { reviewers } : undefined),
+        ...(keepDraft ? { when_checks_pass: "keep_draft" } : undefined),
       },
       { toolCallId: `call-${reviewers?.join("-") ?? "requester"}` },
     );
@@ -403,6 +406,22 @@ describe("review request when a draft is ready", () => {
 
       await route(fixture, { state }).handler(readyForReview());
       expect(requests).toEqual([{ reviewers: ["octocat"] }]);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("saves the requester's choice for a new draft", async () => {
+    const fixture = await createGitHubFixture();
+    try {
+      const state = memoryState();
+      await createDraft(fixture, state, undefined, true);
+      expect(
+        await readGitHubDraftChoice(state, {
+          number: 946,
+          repositoryFullName: "getsentry/junior",
+        }),
+      ).toBe("keep_draft");
     } finally {
       await fixture.close();
     }

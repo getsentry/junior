@@ -47,7 +47,6 @@ Classify the work as `bug`, `feature`, or `task`. Shape the title and body per [
 - Compress source material. Research notes, hypotheses, or transcripts become a short summary + scoped bullets — never paste raw investigation into the body.
 - Do not add desired outcome, expected behavior, acceptance criteria, fixes, implementation steps, approaches, or options unless the user explicitly asks to preserve a specific proposal.
 - Never infer a solution from research. If a user-provided proposal must be preserved, attribute it as a proposal and keep it separate from verified diagnosis.
-- End the body with the line `Action taken by Junior.` Linear records the person who asked as the creator, so do not name them in this line.
 
 Name the reporter only when the person who reported or observed the problem differs from the person who asked. Use durable body text such as `Reported by Alice.` or `Raised by Alice during incident triage.` Do not name the person who asked: Linear shows them as the creator. Do not reference Slack channels, threads, or conversation internals. Attach screenshots from the thread as image links when present. Preserve relevant URLs (Sentry, GitHub, docs, repro links) inline — do not dump a link list.
 
@@ -60,7 +59,6 @@ Name the reporter only when the person who reported or observed the problem diff
 5. Verify draft before mutating:
 
 - Title length ≤ 60 characters.
-- `Action taken by Junior.` is the last line.
 - No session framing remains (channel refs, slash commands, @mentions, Slack thread IDs).
 - Body structure matches complexity — no empty sections, no restated title, no raw research dump.
 - No invented or unattributed solution, implementation step, approach, or option appears in the title or body.

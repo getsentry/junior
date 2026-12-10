@@ -107,6 +107,14 @@ import {
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
+import {
+  parseArtifactHost,
+  createArtifactOpenRoute,
+  handleArtifactSignIn,
+} from "@/artifacts/sign-in";
+import { serveArtifactPreview } from "@/artifacts/preview";
+import { refuseUnhookedUpgrades } from "@/app/websocket-upgrades";
+import { serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
 import type { WaitUntilFn } from "@/handlers/types";
@@ -676,6 +684,22 @@ async function mountApp({
     method: ["GET", "POST"],
     path: MCP_CONSENT_PATH,
   };
+  // Artifact hosts sign in through the dashboard at the public base URL, so
+  // they need both, and that host must not look like an artifact host.
+  const artifactsBaseUrl = config.deployment.baseUrl;
+  const artifactsDomain =
+    dashboard && !dashboard.disabled && artifactsBaseUrl
+      ? config.artifacts.domain
+      : undefined;
+  if (
+    artifactsDomain &&
+    artifactsBaseUrl &&
+    parseArtifactHost(new URL(artifactsBaseUrl).host, artifactsDomain)
+  ) {
+    throw new Error(
+      "JUNIOR_ARTIFACTS_DOMAIN must not contain the dashboard host",
+    );
+  }
   const authenticatedRoutes: AuthenticatedRoute[] =
     dashboard && !dashboard.disabled
       ? [
@@ -691,6 +715,15 @@ async function mountApp({
             path: ACP_AUTHORIZATION_PATH,
           },
           ...(mcpEnabled ? [mcpConsentRoute] : []),
+          ...(artifactsDomain && signInConfig
+            ? [
+                createArtifactOpenRoute(
+                  context,
+                  artifactsDomain,
+                  signInConfig.sessionMaxAgeSeconds,
+                ),
+              ]
+            : []),
         ]
       : [];
   validateDashboardRouteOwnership({
@@ -718,6 +751,33 @@ async function mountApp({
     logException(err, "route.unhandled.exception");
     return c.text("Internal Server Error", 500);
   });
+  app.use("*", refuseUnhookedUpgrades);
+
+  // Artifact hosts are whole hostnames, so they are answered here, ahead of
+  // every other route, and never reach the API or the dashboard.
+  if (artifactsDomain && artifactsBaseUrl) {
+    const dashboardOrigin = new URL(artifactsBaseUrl).origin;
+    app.use("*", async function artifactHost(c, next) {
+      const host = parseArtifactHost(new URL(c.req.url).host, artifactsDomain);
+      if (!host) return await next();
+      const signIn = await handleArtifactSignIn(context, c.req.raw);
+      if (signIn) return signIn;
+      return host.dev
+        ? await serveArtifactPreview({
+            app: context,
+            dashboardOrigin,
+            request: c.req.raw,
+            slug: host.slug,
+          })
+        : await serveArtifact({
+            dashboardOrigin,
+            db: context.sql,
+            request: c.req.raw,
+            slug: host.slug,
+            storage: context.attachmentStorage,
+          });
+    });
+  }
 
   app.use("*", async function sandboxEgress(c, next) {
     return await handleSandboxEgressRoute(

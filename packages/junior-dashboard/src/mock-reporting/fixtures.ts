@@ -46,6 +46,7 @@ import {
 import { mockFeedLinks } from "./feed-links";
 import { mockFeedMedia } from "./feed-media";
 import { mockQuestionConversations } from "./question-conversations";
+import { mockObjectCardsConversation } from "./object-cards-conversation";
 import { mockWatchEventConversation } from "./watch-event-conversation";
 import {
   isUnlistedMockConversation,
@@ -2028,11 +2029,10 @@ function manyTurnsConversation(nowMs: number): ConversationDetailReport {
     ],
     // Two people ask, so the outline previews show who asked each question.
     authors: {
-      "many-turns-jordan": actor(
-        "jordan@example.com",
-        "Jordan Blake",
-        "jordan",
-      ),
+      "many-turns-jordan": {
+        ...actor("jordan@example.com", "Jordan Blake", "jordan"),
+        avatarUrl: "/api/people/avatars/mock-jordan",
+      },
       "many-turns-riley": actor("riley@sentry.io", "Riley Park", "riley"),
     },
     events: Array.from({ length: 24 }, (_, turn) => [
@@ -2084,6 +2084,7 @@ function simpleConversation(
     displayTitle: string;
     surface: "internal" | "scheduler" | "slack";
     channel?: string;
+    kind?: ConversationDetailReport["kind"];
     sourceTask?: ConversationDetailReport["sourceTask"];
     archivedAt?: string;
     status?: ConversationDetailReport["status"];
@@ -2363,6 +2364,7 @@ function eventAutomationRunConversation(
   return detail(nowMs, {
     conversationId: EVENT_AUTOMATION_RUN_CONVERSATION_ID,
     displayTitle: "Closed issue summary",
+    kind: "automation",
     surface: "internal",
     startedAt,
     lastSeenAt: at(14_000),
@@ -2465,6 +2467,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
     ),
     dashboardQaConversation(nowMs),
     detail(nowMs, mockWatchEventConversation(nowMs)),
+    detail(nowMs, mockObjectCardsConversation(nowMs)),
     advisorConversation(
       nowMs,
       DASHBOARD_QA_PLAN_ID,
@@ -2583,6 +2586,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
     simpleConversation(nowMs, {
       conversationId: SCHEDULER_CONVERSATION_ID,
       displayTitle: "Daily operations digest",
+      kind: "automation",
       surface: "scheduler",
       sourceTask: {
         id: "scheduled-1",
@@ -2772,7 +2776,7 @@ function mockConversationFeed(nowMs: number): ConversationFeed {
     conversations: conversations
       .filter(
         (conversation) =>
-          conversation.kind === "thread" &&
+          isMockRootKind(conversation.kind) &&
           !conversation.parentConversationId &&
           !isUnlistedMockConversation(conversation.conversationId),
       )
@@ -2781,6 +2785,11 @@ function mockConversationFeed(nowMs: number): ConversationFeed {
         return item.archivedAt ? item : nest(item);
       }),
   };
+}
+
+/** Like the API, an Automation run has no parent, so it is a root too. */
+function isMockRootKind(kind: ConversationDetailReport["kind"]): boolean {
+  return kind === "thread" || kind === "automation";
 }
 
 /**
@@ -2801,7 +2810,7 @@ function activeMockSummaries(nowMs: number): ConversationSummaryReport[] {
   return mockConversations(nowMs)
     .filter(
       (conversation) =>
-        conversation.kind === "thread" &&
+        isMockRootKind(conversation.kind) &&
         !conversation.parentConversationId &&
         !isUnlistedMockConversation(conversation.conversationId),
     )

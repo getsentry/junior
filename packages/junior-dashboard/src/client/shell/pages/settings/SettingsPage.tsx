@@ -29,6 +29,7 @@ import { useComposerAutocorrect } from "../../../conversations/composerAutocorre
 import { useComposerLiveMarkdown } from "../../../conversations/composerLiveMarkdownSetting";
 import { useInboxTabCountSetting } from "../../../inbox/inboxTabIcon";
 import { useInboxMagnify } from "../../../inbox/inboxFocus";
+import { useSingleKeyShortcutsSetting } from "../../../singleKeyShortcut";
 import { InlineError } from "../../../components/InlineError";
 import { AnchorHeading } from "../../../components/layout/AnchorHeading";
 import { Card } from "../../../components/layout/Card";
@@ -175,6 +176,7 @@ function InterfaceSettings() {
         <ConversationStartSetting />
         <TranscriptScrollerSetting frame="row" />
         <MessageBoxSetting />
+        <KeyboardShortcutsSetting />
         <InboxTabCountSetting />
         <InboxMagnifySetting />
       </Card>
@@ -277,6 +279,39 @@ function MessageBoxSetting() {
           </FieldLabel>
           <FieldDescription id="composer-live-markdown-help">
             Style Markdown as you type, and continue lists when you press Enter.
+          </FieldDescription>
+        </FieldContent>
+      </Field>
+    </SettingFrame>
+  );
+}
+
+/**
+ * Let the user turn off the shortcuts that are one letter, such as N for New
+ * conversation, on this browser.
+ */
+function KeyboardShortcutsSetting() {
+  const [enabled, setEnabled] = useSingleKeyShortcutsSetting();
+  return (
+    <SettingFrame
+      anchor="keyboard-shortcuts"
+      frame="row"
+      title="Keyboard shortcuts"
+    >
+      <Field className="mt-4" orientation="horizontal">
+        <Checkbox
+          aria-describedby="single-key-shortcuts-help"
+          checked={enabled}
+          id="single-key-shortcuts"
+          onCheckedChange={setEnabled}
+        />
+        <FieldContent>
+          <FieldLabel htmlFor="single-key-shortcuts">
+            Single-key shortcuts
+          </FieldLabel>
+          <FieldDescription id="single-key-shortcuts-help">
+            Press one letter when you are not typing, such as N for a new
+            conversation. Turn this off if you use speech input.
           </FieldDescription>
         </FieldContent>
       </Field>

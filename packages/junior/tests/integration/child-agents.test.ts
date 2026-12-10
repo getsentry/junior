@@ -498,10 +498,28 @@ describe("child agents", () => {
       const childId = await spawnChild(harness, "parent-turn:call-1", {
         agentConfig: { fork: true },
       });
+      // The fork point is the spawn: later parent history, such as a
+      // compaction before the child starts, does not reach the child.
+      await testApp().stores.events.append(slackParentConversationId, [
+        {
+          data: historyItemFromPiMessage(
+            {
+              role: "user",
+              content: [{ type: "text", text: "Later parent context." }],
+              timestamp: 2,
+            },
+            { authority: "instruction" },
+          ),
+          createdAtMs: 2,
+        },
+      ]);
       await harness.processUntilRun(childId);
 
       const run = harness.runs.at(-1)!;
       expect(JSON.stringify(run.history)).toContain("Parent context.");
+      expect(JSON.stringify(run.history)).not.toContain(
+        "Later parent context.",
+      );
       // The child stores a History base, not a copy of the parent's rows.
       const stored = await testApp().stores.events.loadHistory(childId);
       // The base comes first, so no own event shares a seq with the parent's.

@@ -253,6 +253,10 @@ const CORE_TOOLS = {
   loadAttachment: RUN_BUILT,
   publishImage: RUN_BUILT,
   unpublishImage: RUN_BUILT,
+  createArtifact: RUN_BUILT,
+  openArtifactPreview: RUN_BUILT,
+  publishArtifact: RUN_BUILT,
+  unpublishArtifact: RUN_BUILT,
   transcribeAudio: RUN_BUILT,
   startAgent: {
     when: hasChildAgents,
