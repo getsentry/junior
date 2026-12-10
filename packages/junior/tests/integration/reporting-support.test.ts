@@ -17,12 +17,10 @@ describe("reporting support", () => {
       DATABASE_URL: TEST_DATABASE_URL,
       JUNIOR_STATE_ADAPTER: "memory",
     });
-    vi.resetModules();
     app = await createFreshAppContext();
   });
 
   afterEach(async () => {
-    vi.resetModules();
     vi.unstubAllEnvs();
   });
 
