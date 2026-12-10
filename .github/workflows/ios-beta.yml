@@ -1,16 +1,16 @@
 name: iOS Beta
 
 # Builds a signed Release of apps/ios and uploads it to TestFlight. It runs
-# when a change to apps/ios lands on main, so testers get each app fix
-# without a manual step. Run it by hand from the Actions tab or
+# for each server release, so the app ships with the server it talks to.
+# Prereleases do not start it. Run it by hand from the Actions tab or
 # `gh workflow run ios-beta.yml --ref <branch>`, or add the `trigger-ios-beta`
 # label to a pull request (ios-beta-label.yml). With the `pull_request`
 # input, the run keeps its status in that pull request's description.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "apps/ios/**"
+  # publish-github-release.yml publishes with an app token, so this event
+  # starts workflows.
+  release:
+    types: [released]
   workflow_dispatch:
     inputs:
       pull_request:
@@ -74,7 +74,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      # A release run restores only caches that its tag or main saved, and
+      # pull requests cannot write those.
+      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0 # zizmor: ignore[cache-poisoning]
         with:
           working-directory: apps/ios
           bundler-cache: true
