@@ -1,0 +1,144 @@
+import type { PluginMcp, PluginMcpToolResult } from "@sentry/junior-plugin-api";
+import { bindPluginTools } from "@sentry/junior-testing/plugin-tool";
+import { describe, expect, it, vi } from "vitest";
+import { hexPlugin } from "../src";
+
+const THREAD_ID = "01a25b1b-76c7-725e-ba9f-c5da7bcf6a0f";
+const THREAD_URL = `https://app.hex.tech/0198a057/thread/${THREAD_ID}`;
+
+function text(...parts: string[]): PluginMcpToolResult {
+  return {
+    status: "success",
+    content: parts.map((part) => ({ type: "text" as const, text: part })),
+  };
+}
+
+const created = text(
+  `Successfully started a new thread in Hex. You should tell the user that they can open ${THREAD_URL}.`,
+);
+
+function thread(status: string, ...messages: string[]): PluginMcpToolResult {
+  return text(
+    `This is the Hex Thread for the thread ID ${THREAD_ID}. Status: ${status}. You MUST call \`get_thread\` again. Open ${THREAD_URL} or [Open Thread in Hex](${THREAD_URL}).`,
+    ...messages,
+  );
+}
+
+function fixture(...results: PluginMcpToolResult[]) {
+  const callTool = vi.fn<PluginMcp["callTool"]>();
+  for (const result of results) callTool.mockResolvedValueOnce(result);
+  const mcp: PluginMcp = { callTool, prepare: async () => "ready" };
+  const tools = bindPluginTools(hexPlugin().hooks!.tools!(), { mcp } as never);
+  return { callTool, runQuery: tools["runQuery"]! };
+}
+
+describe("hex runQuery", () => {
+  it("starts a thread with the structured-output request and polls until it is idle", async () => {
+    const { callTool, runQuery } = fixture(
+      created,
+      thread("RUNNING", "[agent]: Looking."),
+      thread("IDLE", "[user]: Count orgs.", "[agent]: | orgs |\n| 3 |"),
+    );
+
+    await expect(
+      runQuery.execute({ prompt: "Count orgs." }, { toolCallId: "call-1" }),
+    ).resolves.toEqual({
+      status: "complete",
+      thread_id: THREAD_ID,
+      url: THREAD_URL,
+      raw: "[user]: Count orgs.\n\n[agent]: | orgs |\n| 3 |",
+    });
+    expect(callTool.mock.calls.map(([call]) => call)).toEqual([
+      {
+        name: "create_thread",
+        arguments: {
+          prompt:
+            "Count orgs.\n\nReturn results in a structured list or table.",
+        },
+      },
+      { name: "get_thread", arguments: { id: THREAD_ID } },
+      { name: "get_thread", arguments: { id: THREAD_ID } },
+    ]);
+  });
+
+  it("asks a follow-up in an earlier thread", async () => {
+    const { callTool, runQuery } = fixture(
+      text("Successfully continued the thread."),
+      thread("IDLE", "[agent]: Done."),
+    );
+
+    await expect(
+      runQuery.execute(
+        { prompt: "Split by region.", thread_id: THREAD_ID },
+        { toolCallId: "call-1" },
+      ),
+    ).resolves.toMatchObject({ status: "complete", raw: "[agent]: Done." });
+    expect(callTool.mock.calls[0]?.[0]).toEqual({
+      name: "continue_thread",
+      arguments: {
+        id: THREAD_ID,
+        prompt:
+          "Split by region.\n\nReturn results in a structured list or table.",
+      },
+    });
+  });
+
+  it("reports a failed thread", async () => {
+    const { runQuery } = fixture(created, thread("ERROR", "[agent]: Failed."));
+
+    await expect(
+      runQuery.execute({ prompt: "Count orgs." }, { toolCallId: "call-1" }),
+    ).resolves.toMatchObject({ status: "error", raw: "[agent]: Failed." });
+  });
+
+  it("stops after 10 polls of a running thread", async () => {
+    const { callTool, runQuery } = fixture(
+      created,
+      ...Array.from({ length: 11 }, () => thread("RUNNING")),
+    );
+
+    await expect(
+      runQuery.execute({ prompt: "Count orgs." }, { toolCallId: "call-1" }),
+    ).resolves.toEqual({
+      status: "timeout",
+      thread_id: THREAD_ID,
+      url: THREAD_URL,
+      raw: "Hex query did not complete after 10 polling attempts.",
+    });
+    expect(callTool).toHaveBeenCalledTimes(11);
+  });
+
+  it("stops polling when the host ends the tool call", async () => {
+    const controller = new AbortController();
+    const { callTool, runQuery } = fixture(created);
+    callTool.mockImplementationOnce(async () => {
+      controller.abort();
+      return thread("RUNNING");
+    });
+
+    await expect(
+      runQuery.execute(
+        { prompt: "Count orgs." },
+        { toolCallId: "call-1", signal: controller.signal },
+      ),
+    ).resolves.toMatchObject({
+      status: "timeout",
+      raw: "Hex query did not complete before this tool call ran out of time.",
+    });
+    expect(callTool).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns Hex rejections as repairable errors", async () => {
+    const { runQuery } = fixture({
+      status: "error",
+      message: "Thread is still running.",
+    });
+
+    await expect(
+      runQuery.execute(
+        { prompt: "Split by region.", thread_id: THREAD_ID },
+        { toolCallId: "call-1" },
+      ),
+    ).rejects.toThrow("Hex continue_thread failed: Thread is still running.");
+  });
+});
