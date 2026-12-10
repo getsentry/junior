@@ -96,6 +96,10 @@ export const mcpLinkedWorkSchema = z
   .array(
     z
       .object({
+        plugin: z.string(),
+        key: z
+          .string()
+          .describe("With `plugin`, names this entry in a message's `cards`."),
         objectType: objectTypeSchema,
         label: z
           .string()
@@ -136,6 +140,8 @@ export function mcpLinkedWork(
     const status = annotation.kind === "object" ? annotation.status : undefined;
     return [
       {
+        plugin: annotation.plugin,
+        key: annotation.key,
         objectType,
         label: annotation.label,
         ...(title ? { title } : undefined),
@@ -199,6 +205,12 @@ export const mcpMessageSchema = z
     author: z.string().optional(),
     text: z.string(),
     attachments: mcpAttachmentsSchema,
+    cards: z
+      .array(z.object({ plugin: z.string(), key: z.string() }).strict())
+      .optional()
+      .describe(
+        "Objects that the message shows as cards, by the `plugin` and `key` of a `linkedWork` entry from getConversation.",
+      ),
     events: z
       .number()
       .int()
@@ -215,7 +227,7 @@ export type McpMessage = z.output<typeof mcpMessageSchema>;
 
 /**
  * Keep the user and assistant Messages of a report event page, in order.
- * System Messages and Messages with no text or attachment are left out.
+ * System Messages and Messages with no text, attachment, or card are left out.
  */
 export function mcpMessages(
   events: readonly ConversationReportEvent[],
@@ -225,7 +237,7 @@ export function mcpMessages(
     if (data.type !== "message" || data.role === "system") return [];
     const text = data.text ?? "";
     const attachments = mcpAttachments(data.attachments);
-    if (!text && !attachments) return [];
+    if (!text && !attachments && !data.cards?.length) return [];
     const author = mcpAuthor(data.actorIdentity);
     return [
       {
@@ -236,6 +248,9 @@ export function mcpMessages(
         ...(author ? { author } : undefined),
         text,
         ...(attachments ? { attachments } : undefined),
+        ...(data.cards?.length
+          ? { cards: data.cards.map(({ key, plugin }) => ({ key, plugin })) }
+          : undefined),
         ...(isEventMessage(data)
           ? { events: data.events?.length || 1 }
           : undefined),

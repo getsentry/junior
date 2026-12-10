@@ -22,6 +22,8 @@
   },
   "linkedWork": [
     {
+      "plugin": "github",
+      "key": "getsentry/payments#42",
       "objectType": "code_change",
       "label": "getsentry/payments#42",
       "title": "Retry checkout writes after lock timeouts",

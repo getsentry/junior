@@ -54,14 +54,15 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
       try JSONDecoder.junior.decode(LinkedWork.self, from: Data(json.utf8))
     }
     let merged = try link(
-      #"{"objectType":"code_change","label":"getsentry/junior#35","title":"Fix it","status":"merged","url":"https://github.com/getsentry/junior/pull/35"}"#
+      #"{"plugin":"github","key":"k","objectType":"code_change","label":"getsentry/junior#35","title":"Fix it","status":"merged","url":"https://github.com/getsentry/junior/pull/35"}"#
     )
     #expect(!merged.isPending && merged.iconName == "git-merge" && merged.statusLabel == "Merged")
     // A link that no plugin read has only its label.
-    let bare = try link(#"{"objectType":"item","label":"github.com","url":"https://github.com/x"}"#)
+    let bare = try link(
+      #"{"plugin":"github","key":"k","objectType":"item","label":"github.com","url":"https://github.com/x"}"#)
     #expect(!bare.isPending && bare.reference == nil && bare.displayTitle == "github.com")
     let failed = try link(
-      #"{"objectType":"deployment","label":"web","title":"Deploy web","status":"failed","url":"https://vercel.com/x"}"#
+      #"{"plugin":"github","key":"k","objectType":"deployment","label":"web","title":"Deploy web","status":"failed","url":"https://vercel.com/x"}"#
     )
     #expect(failed.isPending && failed.iconName == "rocket")
   }

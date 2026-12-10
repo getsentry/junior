@@ -188,6 +188,7 @@ public struct ConversationScreen: View {
           .padding(.horizontal, 16)
           .padding(.top, 12)
           .readableWidth()
+          .environment(\.knownObjects, KnownObjects(model.state?.linkedWork ?? []))
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)

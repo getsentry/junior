@@ -59,7 +59,7 @@ describe("getConversation MCP tool", () => {
     });
   });
 
-  it("returns the linked work that has a link", async () => {
+  it("returns the linked work that has a link and the cards that name it", async () => {
     await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
@@ -82,6 +82,17 @@ describe("getConversation MCP tool", () => {
       key: "getsentry/junior#36",
       url: "https://github.com/getsentry/junior/issues/36",
     });
+    await appendMcpMessages(testApp(), CONVERSATION_ID, [
+      {
+        role: "assistant",
+        text: "I opened the rollback.",
+        meta: {
+          objectCards: [
+            { kind: "object", plugin: "github", key: "getsentry/junior#35" },
+          ],
+        },
+      },
+    ]);
     const call = await connectMcpTools();
 
     const result = await call("getConversation", {
@@ -89,8 +100,14 @@ describe("getConversation MCP tool", () => {
     });
 
     expect(result.structuredContent).toMatchObject({
+      lastReply: {
+        text: "I opened the rollback.",
+        cards: [{ plugin: "github", key: "getsentry/junior#35" }],
+      },
       linkedWork: expect.arrayContaining([
         {
+          plugin: "github",
+          key: "getsentry/junior#35",
           objectType: "code_change",
           label: expect.any(String),
           title: "Roll back the relay deploy",
@@ -98,6 +115,8 @@ describe("getConversation MCP tool", () => {
         },
         {
           // No plugin reads the link, so it has no type or title.
+          plugin: "github",
+          key: "getsentry/junior#36",
           objectType: "item",
           label: "github.com",
           url: "https://github.com/getsentry/junior/issues/36",

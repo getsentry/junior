@@ -41,6 +41,8 @@
       ],
       "linkedWork": [
         {
+          "plugin": "github",
+          "key": "getsentry/payments#42",
           "objectType": "code_change",
           "label": "getsentry/payments#42",
           "title": "Retry checkout writes after lock timeouts",
@@ -249,6 +251,8 @@
       "messages": [],
       "linkedWork": [
         {
+          "plugin": "github",
+          "key": "getsentry/payments#77",
           "objectType": "code_change",
           "label": "getsentry/payments#77",
           "title": "Cache tax rates per checkout session",
@@ -256,6 +260,8 @@
           "url": "https://github.com/getsentry/payments/pull/77"
         },
         {
+          "plugin": "github",
+          "key": "getsentry/payments#61",
           "objectType": "task",
           "label": "getsentry/payments#61",
           "title": "Checkout p95 regressed after tax lookup change",
@@ -304,11 +310,15 @@
       ],
       "linkedWork": [
         {
+          "plugin": "github",
+          "key": "getsentry/junior#2201",
           "objectType": "code_change",
           "label": "getsentry/junior#2201",
           "url": "https://github.com/getsentry/junior/pull/2201"
         },
         {
+          "plugin": "github",
+          "key": "getsentry/payments#91",
           "objectType": "code_change",
           "label": "getsentry/payments#91",
           "title": "Pin the release train to payments 4.2",
@@ -316,6 +326,8 @@
           "url": "https://github.com/getsentry/payments/pull/91"
         },
         {
+          "plugin": "github",
+          "key": "getsentry/relay#44",
           "objectType": "code_change",
           "label": "getsentry/relay#44",
           "url": "https://github.com/getsentry/relay/pull/44"
@@ -450,24 +462,32 @@
       ],
       "linkedWork": [
         {
+          "plugin": "github",
+          "key": "getsentry/getsentry#21571",
           "objectType": "code_change",
           "label": "getsentry/getsentry#21571",
           "status": "merged",
           "url": "https://github.com/getsentry/getsentry/pull/21571"
         },
         {
+          "plugin": "github",
+          "key": "getsentry/getsentry#21572",
           "objectType": "code_change",
           "label": "getsentry/getsentry#21572",
           "status": "open",
           "url": "https://github.com/getsentry/getsentry/pull/21572"
         },
         {
+          "plugin": "github",
+          "key": "getsentry/getsentry#21569",
           "objectType": "code_change",
           "label": "getsentry/getsentry#21569",
           "status": "draft",
           "url": "https://github.com/getsentry/getsentry/pull/21569"
         },
         {
+          "plugin": "github",
+          "key": "getsentry/sentry#121727",
           "objectType": "code_change",
           "label": "getsentry/sentry#121727",
           "status": "merged",

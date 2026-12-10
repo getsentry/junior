@@ -19,6 +19,8 @@ export function mcpLinkedWork(detail) {
     const status = annotation.kind === "object" ? annotation.status : undefined;
     return [
       {
+        plugin: annotation.plugin,
+        key: annotation.key,
         objectType,
         label: annotation.label,
         ...(title ? { title } : undefined),
@@ -52,7 +54,7 @@ export function mcpMessages(events) {
     if (data.type !== "message" || data.role === "system") return [];
     const text = data.text ?? "";
     const attachments = mcpAttachments(data.attachments);
-    if (!text && !attachments) return [];
+    if (!text && !attachments && !data.cards?.length) return [];
     return [
       {
         seq: event.seq,
@@ -62,6 +64,9 @@ export function mcpMessages(events) {
         author: mcpAuthor(data.actorIdentity),
         text,
         attachments,
+        cards: data.cards?.length
+          ? data.cards.map(({ key, plugin }) => ({ key, plugin }))
+          : undefined,
         events: isEventMessage(data) ? data.events?.length || 1 : undefined,
       },
     ];
