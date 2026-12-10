@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { normalizeIdentityEmail } from "@/chat/identities/identity";
 import * as Sentry from "@/chat/sentry";
 
@@ -41,18 +40,6 @@ export interface LogContext {
   httpPath?: string;
   urlFull?: string;
   userAgent?: string | undefined;
-}
-
-/** Async attribute domain consumed directly by LogTape. */
-export const logContextStorage = new AsyncLocalStorage<LogAttributes>();
-
-/** Typed context domain retained for consumers such as native Sentry scope fields. */
-const typedLogContextStorage = new AsyncLocalStorage<LogContext>();
-
-function definedLogContext(context: LogContext): LogContext {
-  return Object.fromEntries(
-    Object.entries(context).filter(([, value]) => value !== undefined),
-  ) as LogContext;
 }
 
 function definedAttributes(
@@ -99,82 +86,48 @@ export function logContextToAttributes(context: LogContext): LogAttributes {
   });
 }
 
-// OTel gives `gen_ai.agent.name` to agent and tool spans only, and each
-// model span sets its own `gen_ai.request.model`. Logs keep both.
-const LOG_ONLY_ATTRIBUTE_KEYS = ["gen_ai.agent.name", "gen_ai.request.model"];
-
-// The Sentry SDK adds scope attributes to each span, log, and metric that
-// starts in the scope, including automatic ones such as db and http.client.
-function setScopeAttributes(
-  scope: Sentry.Scope,
-  attributes: LogAttributes,
-): void {
-  const scoped = { ...attributes };
-  for (const key of LOG_ONLY_ATTRIBUTE_KEYS) {
-    delete scoped[key];
-  }
-  scope.setAttributes(scoped);
-}
-
-/** Run an operation with merged context, restoring its parent on completion. */
-export function runWithLogContext<T>(
-  context: LogContext,
-  attributes: LogAttributes,
-  callback: () => T,
-): T {
-  return typedLogContextStorage.run(
-    {
-      ...typedLogContextStorage.getStore(),
-      ...definedLogContext(context),
-    },
-    () => runWithLogAttributes(attributes, callback),
-  );
-}
-
-/** Run an operation with raw attributes, restoring its parent on completion. */
+/**
+ * Run an operation in a forked Sentry scope that holds the attributes. The
+ * SDK adds them to each span, log, and metric that starts in the scope.
+ */
 export function runWithLogAttributes<T>(
   attributes: LogAttributes,
   callback: () => T,
 ): T {
   return Sentry.withScope((scope) => {
-    setScopeAttributes(scope, attributes);
-    return logContextStorage.run(
-      { ...logContextStorage.getStore(), ...attributes },
-      callback,
-    );
+    scope.setAttributes(attributes);
+    return callback();
   });
 }
 
-/** Merge raw attributes into the current scoped operation. */
+/**
+ * Add attributes to the current scope. Inside a span, the current scope is
+ * the span's own, so they end with the span.
+ */
 export function updateLogAttributes(attributes: LogAttributes): void {
-  const current = logContextStorage.getStore();
-  if (current) {
-    Object.assign(current, attributes);
-  }
+  Sentry.getCurrentScope().setAttributes(attributes);
 }
 
-/** Merge context and attributes into the current scoped operation. */
-export function updateLogContext(
-  context: LogContext,
-  attributes: LogAttributes,
-): void {
-  const currentContext = typedLogContextStorage.getStore();
-  if (currentContext) {
-    Object.assign(currentContext, definedLogContext(context));
-  }
-  const currentAttributes = logContextStorage.getStore();
-  if (currentAttributes) {
-    Object.assign(currentAttributes, attributes);
-    setScopeAttributes(Sentry.getCurrentScope(), attributes);
-  }
+function isLogAttributeValue(value: unknown): value is LogAttributeValue {
+  return (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    (Array.isArray(value) && value.every((entry) => typeof entry === "string"))
+  );
 }
 
-/** Read the typed context bound to the current operation. */
-export function getBoundLogContext(): LogContext {
-  return typedLogContextStorage.getStore() ?? {};
+function toLogAttributes(values: unknown): LogAttributes {
+  if (typeof values !== "object" || values === null) return {};
+  return Object.fromEntries(
+    Object.entries(values).filter(
+      (entry): entry is [string, LogAttributeValue] =>
+        isLogAttributeValue(entry[1]),
+    ),
+  );
 }
 
 /** Read the attributes bound to the current operation. */
 export function getBoundLogAttributes(): LogAttributes {
-  return logContextStorage.getStore() ?? {};
+  return toLogAttributes(Sentry.getCurrentScope().getScopeData().attributes);
 }

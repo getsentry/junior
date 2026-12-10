@@ -803,7 +803,7 @@
     "packages/junior/src/chat/local/oauth-relay.ts": 2,
     "packages/junior/src/chat/local/runner.ts": 2,
     "packages/junior/src/chat/local/sandbox-egress-signals.ts": 1,
-    "packages/junior/src/chat/log-context.ts": 3,
+    "packages/junior/src/chat/log-context.ts": 2,
     "packages/junior/src/chat/mcp/errors.ts": 2,
     "packages/junior/src/chat/mcp/jwt-bearer-provider.ts": 11,
     "packages/junior/src/chat/mcp/oauth-provider.ts": 1,

@@ -21,11 +21,9 @@ import type {
 import { toOptionalNumber, toOptionalString } from "@/chat/coerce";
 import {
   getBoundLogAttributes,
-  getBoundLogContext,
-  logContextStorage,
   logContextToAttributes,
-  runWithLogContext as runWithScopedLogContext,
-  updateLogContext,
+  runWithLogAttributes,
+  updateLogAttributes,
   type LogAttributes,
   type LogContext,
 } from "@/chat/log-context";
@@ -561,7 +559,11 @@ export function createLogConfig(
       const emitted = toEmittedLogRecord(record);
       write({
         ...emitted,
-        attributes: { ...emitted.attributes, ...deploymentAttributes },
+        attributes: {
+          ...getBoundLogAttributes(),
+          ...emitted.attributes,
+          ...deploymentAttributes,
+        },
       });
     };
   }
@@ -575,7 +577,6 @@ export function createLogConfig(
       },
       { category: ["logtape"], sinks: ["console"], lowestLevel: "error" },
     ],
-    contextLocalStorage: logContextStorage,
   };
 }
 
@@ -1111,8 +1112,9 @@ export const log = {
 
     let eventId: string | undefined;
     withScope((scope) => {
-      setSentryScopeContext(scope, getBoundLogContext());
-      const mergedAttributes = mergeAttributes(getBoundLogAttributes(), attrs);
+      const boundAttributes = getBoundLogAttributes();
+      setSentryScopeContext(scope, boundAttributes);
+      const mergedAttributes = mergeAttributes(boundAttributes, attrs);
       for (const [key, value] of Object.entries(mergedAttributes)) {
         scope.setExtra(key, value);
         if (
@@ -1250,27 +1252,11 @@ export function createChatSdkLogger(): ChatSdkLogger {
  * context. Nested application logs should not receive the same context again.
  */
 export function withLogContext<T>(context: LogContext, callback: () => T): T {
-  return runWithScopedLogContext(
-    context,
-    contextToAttributes(context),
-    callback,
-  );
+  return runWithLogAttributes(contextToAttributes(context), callback);
 }
 
 export function getLogContextAttributes(): LogAttributes {
   return getBoundLogAttributes();
-}
-
-/**
- * The bound agent name, for an agent or tool span. The Sentry scope gives
- * spans the rest of the bound context.
- */
-export function getAgentNameAttributesForSpan(op: string): LogAttributes {
-  const name = getLogContextAttributes()["gen_ai.agent.name"];
-  return name !== undefined &&
-    (op === "gen_ai.invoke_agent" || op === "gen_ai.execute_tool")
-    ? { "gen_ai.agent.name": name }
-    : {};
 }
 
 function createLogContextFromRequest(
@@ -1331,12 +1317,14 @@ export function setSentryUser(identity: SentryUserIdentity | undefined): void {
   Sentry.setUser(sentryUserFromIdentity(identity));
 }
 
-/** Attach scoped Sentry context for isolated exception capture. */
+/**
+ * Attach bound attributes to a scope for isolated exception capture. Error
+ * events get no scope attributes, so they become tags, user, and context.
+ */
 export function setSentryScopeContext(
   scope: Sentry.Scope,
-  context: LogContext,
+  attrs: LogAttributes,
 ): void {
-  const attrs = contextToAttributes(context);
   for (const [key, value] of Object.entries(attrs)) {
     if (!SENTRY_TAG_ATTRIBUTE_KEYS.has(key)) {
       continue;
@@ -1345,9 +1333,17 @@ export function setSentryScopeContext(
       scope.setTag(key, value);
     }
   }
-  const identity = sentryUserIdentityFromContext(context);
-  if (identity) {
-    scope.setUser(sentryUserFromIdentity(identity));
+  const id = toOptionalString(attrs["user.id"]);
+  if (id) {
+    const username = toOptionalString(attrs["user.name"]);
+    const email = toOptionalString(attrs["user.email"]);
+    scope.setUser(
+      sentryUserFromIdentity({
+        id,
+        ...(username ? { username } : undefined),
+        ...(email ? { email } : undefined),
+      }),
+    );
   }
   scope.setContext("app", attrs);
 }
@@ -1498,7 +1494,7 @@ export async function runBestEffort<const N extends string>(
 
 /** Add context to the current operation and Sentry scope. */
 export function setTags(context: LogContext = {}): void {
-  updateLogContext(context, contextToAttributes(context));
+  updateLogAttributes(contextToAttributes(context));
   setSentryTagsFromContext(context);
   setSentryUser(sentryUserIdentityFromContext(context));
 }
@@ -1532,10 +1528,7 @@ export async function withSpan<T>(
       {
         name,
         op,
-        attributes: {
-          ...getAgentNameAttributesForSpan(op),
-          ...normalizeSpanAttributes(attributes),
-        },
+        attributes: normalizeSpanAttributes(attributes),
       },
       async (span) => {
         try {

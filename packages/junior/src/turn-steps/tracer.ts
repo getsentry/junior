@@ -1,7 +1,6 @@
 // The host's tracer for core: it records core's spans and metrics with the
 // Sentry SDK. A trace context's `trace` is a `sentry-trace` header.
 import * as Sentry from "@sentry/node";
-import { getAgentNameAttributesForSpan } from "@/chat/logging";
 import type {
   EngineTracer,
   FailableSpan,
@@ -56,7 +55,7 @@ export function withSpan<T>(
       {
         name: options.spanName ?? name,
         op: name,
-        attributes: { ...getAgentNameAttributesForSpan(name), ...attributes },
+        attributes,
         links: options.links?.flatMap(spanLink),
       },
       async (span) => {
