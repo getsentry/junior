@@ -72,6 +72,9 @@ struct RootView: View {
           NavigationStack(path: $window.path) {
             placeRoot
               .background(SwipeBackEnabler().frame(width: 0, height: 0))
+              .background(
+                DrawerEdgeSwipe { withAnimation(.snappy(duration: 0.25)) { window.drawerOpen = true } }
+                  .frame(width: 0, height: 0))
               .navigationDestination(for: Route.self) { RouteScreen(route: $0) }
           }
         }
