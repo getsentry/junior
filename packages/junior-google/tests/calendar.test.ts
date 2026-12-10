@@ -866,6 +866,7 @@ describe("Google Calendar tools", () => {
         { email: "dana@example.com", optional: true },
       ],
       end: { dateTime: input.end, timeZone: "America/Los_Angeles" },
+      guestsCanModify: true,
       location: "Bug Tracer",
       start: { dateTime: input.start, timeZone: "America/Los_Angeles" },
     });
