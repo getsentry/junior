@@ -44,7 +44,9 @@ import { SpacesNav } from "../spaces/SpacesNav";
  * Slack, or a scheduled Automation.
  */
 function OriginMark(props: { surface: Conversation["surface"] }) {
-  const className = "size-4 text-dashboard-text-faint";
+  // Up a pixel, like the status dot, so the mark centers on the title's
+  // letters and not on its line box.
+  const className = "size-4 -translate-y-px text-dashboard-text-faint";
   if (props.surface === "slack")
     return <SlackMark className={cn(className, "p-px")} />;
   if (props.surface === "scheduler")
