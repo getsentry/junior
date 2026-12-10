@@ -61,6 +61,7 @@ import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import type { ToolsWake } from "@/core/tool";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
 import type { TurnToolsBuilder } from "./consumer";
+import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
@@ -98,6 +99,7 @@ import { forgetStepTools, planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
 import { answerTextStop } from "./turn-answer";
 import { silentEndContinuation } from "./silent-end";
+import { stepPendingSwitches } from "./snapshot-ready";
 
 // The history stores a tool's details as JSON text, which drops undefined
 // fields. Main's tools leave optional fields undefined, so the details take
@@ -273,8 +275,8 @@ export function createTurnTools(
   deps: TurnToolDeps,
   limits: TurnLimits,
 ): TurnToolsBuilder {
-  return (turn, _inputs, wake, client, afterScriptCall) =>
-    turnTools(deps, turn, wake, limits, client, afterScriptCall);
+  return (turn, inputs, wake, client, afterScriptCall) =>
+    turnTools(deps, turn, inputs, wake, limits, client, afterScriptCall);
 }
 
 /**
@@ -285,6 +287,7 @@ export function createTurnTools(
 async function turnTools(
   deps: TurnToolDeps,
   turn: ClaimedTurn,
+  inputs: TurnInputRecord[],
   wake: ToolsWake,
   limits: TurnLimits,
   client: ModelClient,
@@ -432,11 +435,18 @@ async function turnTools(
       toolState,
     },
   );
+  const pendingSwitches = stepPendingSwitches(
+    deps,
+    turn,
+    inputs,
+    sandbox.switchWorkspace,
+  );
   const plan = planStepTools(deps.app, turn, tools, {
     activeMcpCatalogs,
     listsSkills: !toolContext.listedTools?.only,
     repliesOnWeb: Boolean(toolContext.forkPromptLocation),
     sandbox,
+    switchedEvents: pendingSwitches.facts,
   });
   if (
     plan.directTools[SEARCH_TOOLS_NAME] ||
@@ -664,7 +674,13 @@ async function turnTools(
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
     onSilentEnd: silentEndContinuation,
-    waitBeforeRequest: () => mcpWaitBeforeRequest(deps, turn, mcp),
+    waitBeforeRequest: async (signal) => {
+      const wait = await mcpWaitBeforeRequest(deps, turn, mcp);
+      if (wait) return wait;
+      // Before the prompt, so its AGENTS.md and inputs see the new sandbox.
+      await pendingSwitches.beforeRequest(signal);
+      return undefined;
+    },
     afterReply: (messages) =>
       agentsInstructionsAfterReply(deps.app, turn, sandbox, messages),
     close: async () => {

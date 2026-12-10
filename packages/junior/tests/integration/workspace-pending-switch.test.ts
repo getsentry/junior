@@ -1,0 +1,162 @@
+// A pending switch: `switchWorkspace` returned building, and the Turn of the
+// snapshot ready Event switches the sandbox on core before the model reads
+// that Event.
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
+import { toolResults } from "../fixtures/agent-teams";
+import { messageTexts } from "../fixtures/ai-gateway";
+import { createEngineFixture } from "../fixtures/engine";
+
+const THREAD_TS = "1712345.000100";
+const VIEWER = "viewer@example.com";
+
+// A repository provider for Workspaces, as the GitHub plugin is.
+const githubPlugin = defineJuniorPlugin({
+  manifest: { name: "github", displayName: "GitHub", description: "GitHub" },
+  hooks: { async workspacePrepare() {} },
+});
+
+const call = (name: string, args: Record<string, unknown>) => ({
+  text: "",
+  toolCalls: [{ name, arguments: args }],
+});
+const switchTo = (name: string) => call("switchWorkspace", { name });
+const listWorkspaces = call("listWorkspaces", {});
+
+async function fixtureWith(...names: string[]) {
+  const fixture = await createEngineFixture({
+    engine: "core",
+    plugins: [githubPlugin],
+  });
+  for (const name of names) {
+    await fixture.dashboardRequest(VIEWER, "/api/workspaces", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name,
+        repos: [{ provider: "github", repo: `getsentry/${name}` }],
+      }),
+    });
+  }
+  return {
+    ...fixture,
+    /** The snapshot of `name` is built, and its ready Event's Turn runs. */
+    async snapshotReady(name: string, before?: () => void | Promise<void>) {
+      await fixture.snapshotBuilt(name);
+      await before?.();
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+    },
+    /** The last input of each model request. */
+    inputs: () =>
+      fixture.model.agentPrompts().map((prompt) => messageTexts(prompt).at(-1)),
+    /** The `listWorkspaces` result of the latest model request. */
+    listed: () =>
+      JSON.parse(toolResults(fixture.model.agentPrompts().at(-1))[0]!) as {
+        active_workspace_id: string | null;
+        workspaces: Array<{ id: string; name: string }>;
+      },
+  };
+}
+
+const idOf = (
+  listed: { workspaces: Array<{ id: string; name: string }> },
+  name: string,
+) => listed.workspaces.find((workspace) => workspace.name === name)?.id;
+
+describe("pending Workspace switch", { timeout: 30_000 }, () => {
+  it("switches before the model reads the snapshot ready Event", async () => {
+    const fixture = await fixtureWith("relay");
+    fixture.model.reply(
+      switchTo("relay"),
+      "Building.",
+      listWorkspaces,
+      "Ready.",
+    );
+
+    await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
+    await fixture.drain();
+    await fixture.snapshotReady("relay");
+
+    const ready = fixture.inputs()[2];
+    expect(ready).toContain(
+      "<summary>Switched the sandbox to Workspace relay. Files in the old sandbox do not carry over.</summary>",
+    );
+    expect(ready).not.toContain("switchWorkspace");
+    const listed = fixture.listed();
+    expect(listed.active_workspace_id).toBe(idOf(listed, "relay"));
+  });
+
+  it("switches only to the last requested Workspace", async () => {
+    const fixture = await fixtureWith("relay", "docs");
+    fixture.model.reply(
+      switchTo("relay"),
+      switchTo("docs"),
+      "Building.",
+      listWorkspaces,
+      "Ready.",
+    );
+
+    await fixture.mention({ text: "Set up relay, no, docs.", ts: THREAD_TS });
+    await fixture.drain();
+    await fixture.snapshotReady("relay");
+    // The later call cancelled the switch to relay: its Event starts no Turn.
+    expect(fixture.model.agentPrompts()).toHaveLength(3);
+    await fixture.snapshotReady("docs");
+
+    expect(fixture.inputs()[3]).toContain(
+      "<summary>Switched the sandbox to Workspace docs.",
+    );
+    const listed = fixture.listed();
+    expect(listed.active_workspace_id).toBe(idOf(listed, "docs"));
+  });
+
+  it("waits for a new build when the snapshot is gone at the switch", async () => {
+    const fixture = await fixtureWith("relay");
+    fixture.model.reply(
+      switchTo("relay"),
+      "Building.",
+      "Still building.",
+      listWorkspaces,
+      "Ready.",
+    );
+
+    await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
+    await fixture.drain();
+    await fixture.snapshotReady("relay", () => fixture.snapshotLost("relay"));
+    expect(fixture.inputs()[2]).toContain(
+      "<summary>The snapshot of Workspace relay must be built again. The sandbox did not change. A new Event reports when the snapshot is ready.</summary>",
+    );
+    await fixture.snapshotReady("relay");
+
+    expect(fixture.inputs()[3]).toContain(
+      "<summary>Switched the sandbox to Workspace relay.",
+    );
+    const listed = fixture.listed();
+    expect(listed.active_workspace_id).toBe(idOf(listed, "relay"));
+  });
+
+  it("gives the model the error of a failed switch", async () => {
+    const fixture = await fixtureWith("relay");
+    fixture.model.reply(
+      switchTo("relay"),
+      "Building.",
+      listWorkspaces,
+      "Failed.",
+    );
+
+    await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
+    await fixture.drain();
+    await fixture.snapshotReady("relay", () =>
+      fixture.sandbox.failNextCreate(new Error("Sandbox quota reached")),
+    );
+
+    const ready = fixture.inputs()[2];
+    expect(ready).toContain(
+      "<summary>The switch to Workspace relay failed. The sandbox did not change.</summary>",
+    );
+    expect(ready).toContain("Sandbox quota reached");
+    expect(fixture.listed().active_workspace_id).toBeNull();
+  });
+});

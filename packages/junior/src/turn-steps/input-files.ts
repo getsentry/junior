@@ -26,6 +26,7 @@ import {
   createVisionContextService,
   hasPotentialImageAttachment,
 } from "@/chat/slack/vision-context";
+import type { EventTaskFacts } from "@/chat/events/watch-creator";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import type { EngineContext } from "@/core/engine-context";
 import { loader, type Loader } from "@/core/prompt/layout";
@@ -33,6 +34,7 @@ import type { UnreadInput } from "@/core/turn/inbox";
 import { turnInputPayloadSchema, type SlackFile } from "./input-payload";
 import { inputSource } from "./input-source";
 import { readsSteeredInputs } from "./steered-inputs";
+import { findStepToolPlan } from "./tool-plan";
 
 // Long enough for main's per-file download and image summary limits.
 const INPUT_FILES_TIMEOUT_MS = 120_000;
@@ -40,8 +42,15 @@ const INPUT_FILES_TIMEOUT_MS = 120_000;
 /** The prompt parts of each unread input's files, by input id. */
 export type InputFiles = ReadonlyMap<string, UserContentPart[]>;
 
-/** What a step's inputs need beyond their payloads. */
-export type StepInputs = { files: InputFiles; steered: boolean };
+/**
+ * What a step's inputs need beyond their payloads. `switchedEvents` has the
+ * task facts of each Event that the step switched the sandbox for.
+ */
+export type StepInputs = {
+  files: InputFiles;
+  steered: boolean;
+  switchedEvents: ReadonlyMap<string, EventTaskFacts>;
+};
 
 /**
  * Loads the files of a step's unread inputs in one batch. An input with no
@@ -106,7 +115,12 @@ export function stepInputsLoader(
         }
       }
       /* oxlint-enable no-await-in-loop */
-      return { files, steered: await readsSteeredInputs(deps, ctx) };
+      return {
+        files,
+        steered: await readsSteeredInputs(deps, ctx),
+        switchedEvents:
+          findStepToolPlan(app, turn)?.switchedEvents ?? new Map(),
+      };
     },
     { timeoutMs: INPUT_FILES_TIMEOUT_MS },
   );

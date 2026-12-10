@@ -20,6 +20,7 @@ import { readAgentConfig } from "@/conversations/agent-config";
 import { resolveRootVisibility } from "@/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { renderEventTaskBatch } from "@/chat/events/notification";
+import { renderTaskInput } from "@/chat/task-input";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { readSystemPromptFiles, type SystemPromptFiles } from "@/chat/prompt";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
@@ -87,12 +88,22 @@ function inputText(
   return renderCurrentInstruction(text, author);
 }
 
-function promptText(input: UnreadInput, steered: boolean): string {
+function promptText(
+  input: UnreadInput,
+  { steered, switchedEvents }: Omit<StepInputs, "files">,
+): string {
   const payload = turnInputPayloadSchema.parse(input.payload);
-  return (
-    payload.runtimeInput?.text ??
-    inputText(payload, inputSource(input.source), steered)
-  );
+  const source = inputSource(input.source);
+  const switched = switchedEvents.get(input.inputId);
+  // An Event that the step switched the sandbox for shows the outcome.
+  if (switched && source.kind === "event") {
+    return renderTaskInput({
+      ...switched,
+      event: source.eventType,
+      source: source.namespace,
+    });
+  }
+  return payload.runtimeInput?.text ?? inputText(payload, source, steered);
 }
 
 function promptProvenance(input: UnreadInput) {
@@ -105,13 +116,13 @@ function promptProvenance(input: UnreadInput) {
 // Main's prompt parts of an input's files follow its text.
 function formatInput(
   input: UnreadInput,
-  { files, steered }: StepInputs,
+  { files, ...step }: StepInputs,
 ): InputPrompt {
   return {
     message: {
       role: "user",
       content: [
-        { type: "text", text: promptText(input, steered) },
+        { type: "text", text: promptText(input, step) },
         ...(files.get(input.inputId) ?? []),
       ],
     },
@@ -123,7 +134,10 @@ const isEventTask = (input: UnreadInput) =>
   Boolean(turnInputPayloadSchema.parse(input.payload).eventTask);
 
 // Main's one `<task>` for two or more Watch Events of a Turn.
-function eventTaskText(events: readonly UnreadInput[]): string {
+function eventTaskText(
+  events: readonly UnreadInput[],
+  switchedEvents: StepInputs["switchedEvents"],
+): string {
   return renderEventTaskBatch(
     events.map((input) => {
       const { eventTask } = turnInputPayloadSchema.parse(input.payload);
@@ -133,7 +147,7 @@ function eventTaskText(events: readonly UnreadInput[]): string {
       }
       return {
         watchId: eventTask.watchId,
-        facts: eventTask.facts,
+        facts: switchedEvents.get(input.inputId) ?? eventTask.facts,
         eventType: source.eventType,
         source: source.namespace,
       };
@@ -162,18 +176,18 @@ const inputBatch: InputBatch<StepInputs> = {
     }
     return [...groups.values()];
   },
-  format: (group, { files, steered }) => {
+  format: (group, { files, ...step }) => {
     const [first] = group;
     if (!first) throw new Error("An input batch has no input");
     const events = group.filter(isEventTask);
     const texts =
       events.length < 2
-        ? group.map((input) => promptText(input, steered))
+        ? group.map((input) => promptText(input, step))
         : [
-            eventTaskText(events),
+            eventTaskText(events, step.switchedEvents),
             ...group
               .filter((input) => !events.includes(input))
-              .map((input) => promptText(input, steered)),
+              .map((input) => promptText(input, step)),
           ];
     return {
       message: {
