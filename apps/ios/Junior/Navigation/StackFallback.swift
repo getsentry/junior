@@ -4,16 +4,24 @@ import SwiftUI
 /// screen's corner radius, and dims. SwiftUI's scale would lay the UIKit stack
 /// out again in a smaller frame, so the content would reflow, not shrink.
 /// This scales how the stack's view draws, and leaves its layout alone.
-struct StackFallback: UIViewControllerRepresentable, @MainActor Animatable {
+struct StackFallback: View, @MainActor Animatable {
   /// How open the drawer is, from 0 to 1.
   var depth: CGFloat
   var cornerRadius: CGFloat
 
-  // SwiftUI updates the stack on each frame of the drawer's animation.
+  // SwiftUI interpolates an animatable view's body on each frame, but sends a
+  // representable only the animation's end value.
   var animatableData: CGFloat {
     get { depth }
     set { depth = newValue }
   }
+
+  var body: some View { Layers(depth: depth, cornerRadius: cornerRadius) }
+}
+
+private struct Layers: UIViewControllerRepresentable {
+  var depth: CGFloat
+  var cornerRadius: CGFloat
 
   func makeUIViewController(context: Context) -> Controller { Controller() }
 

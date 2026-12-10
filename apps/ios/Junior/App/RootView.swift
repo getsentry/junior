@@ -141,12 +141,13 @@ struct RootView: View {
   private var drawerDepth: CGFloat { drawerDrag ?? (window.drawerOpen ? 1 : 0) }
 
   private func dragDrawer(_ open: CGFloat) {
-    if !window.drawerOpen {
-      var instant = Transaction()
-      instant.disablesAnimations = true
-      withTransaction(instant) { window.drawerOpen = true }
+    // In one update, so the drawer never shows fully open for a frame.
+    var instant = Transaction()
+    instant.disablesAnimations = true
+    withTransaction(instant) {
+      drawerDrag = open
+      window.drawerOpen = true
     }
-    drawerDrag = open
   }
 
   /// Finish a drag: slide the drawer the rest of the way open or closed.
@@ -154,11 +155,11 @@ struct RootView: View {
     withAnimation(.snappy(duration: 0.25)) {
       drawerDrag = open ? 1 : 0
     } completion: {
-      drawerDrag = nil
-      if !open {
-        var instant = Transaction()
-        instant.disablesAnimations = true
-        withTransaction(instant) { window.drawerOpen = false }
+      var instant = Transaction()
+      instant.disablesAnimations = true
+      withTransaction(instant) {
+        if !open { window.drawerOpen = false }
+        drawerDrag = nil
       }
     }
   }
