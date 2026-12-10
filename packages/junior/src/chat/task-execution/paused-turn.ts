@@ -11,7 +11,7 @@ import { instructionActorFor } from "@/chat/agent/prompt";
 import { withHeldInput } from "@/conversations/held-input";
 import { savedInputInstruction } from "@/inbox/prompt-input";
 import { logException, logWarn, setTags, withLogContext } from "@/chat/logging";
-import { turnTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
+import { sourceTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
 import { resumeSlackTurn } from "@/chat/providers/slack/resume";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/conversations/messages";
@@ -374,13 +374,7 @@ async function runPausedTurnInContext(
     location: routing?.location,
     source: pausedTurn?.source,
   });
-  const source = pausedTurn?.source;
-  setTags(
-    turnTriggerLogContext(
-      source?.kind,
-      source?.kind === "event" ? [source.eventType] : [],
-    ),
-  );
+  setTags(sourceTriggerLogContext(pausedTurn?.source));
 
   return await resumeSlackTurn({
     app: options.app,
