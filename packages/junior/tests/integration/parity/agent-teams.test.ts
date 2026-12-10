@@ -203,6 +203,15 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       const texts = messageTexts(child);
       expect(texts.join()).toContain(PERSON_TEXT);
       expect(texts.some((text) => text.includes(FORK_INSTRUCTIONS))).toBe(true);
+      // The fork sends its parent's tools and system prompt, so it reads the
+      // parent's prompt cache.
+      const parent = prompts.find(
+        (prompt) =>
+          prompt !== child &&
+          JSON.stringify(prompt.messages).includes('"name":"startAgent"'),
+      )!;
+      expect(child.tools).toEqual(parent.tools);
+      expect(child.system).toBe(parent.system);
       const calledTools = child.messages.flatMap((message) =>
         Array.isArray(message.content)
           ? message.content.flatMap((block) =>
@@ -462,7 +471,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
   });
 
   describe("agent-teams:child-turn-tool-list", () => {
-    it("gives a Task child the agent tools and no reply or noReply", async () => {
+    it("gives a Task child the agent tools, noReply disabled, and no reply", async () => {
       const { fixture, run } = await delegate(
         engine,
         calls(startAgent({ task: "TASK-TOOLS." })),
@@ -475,12 +484,12 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       expect(names).toEqual(
         expect.arrayContaining(["startAgent", "messageAgent", "reportBlocked"]),
       );
-      expect(names).not.toContain("noReply");
       expect(names).not.toContain("reply");
       const disabled = messageTexts(child!)[0]!.match(
         /<disabled-tools>[\s\S]*<\/disabled-tools>/,
       )?.[0];
       for (const tool of [
+        "noReply",
         "askUserQuestion",
         "searchInboxItems",
         "updateInboxItem",
