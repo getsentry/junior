@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { and, desc, eq, inArray, lt, max, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, max, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ConversationEvent } from "@/conversations/history";
 import { withConversationEventLock } from "@/conversation-events/lock";
@@ -19,6 +19,11 @@ import { juniorConversationEvents } from "@/db/schema";
 export const FORK_INSTRUCTIONS =
   "You are a fork of your parent agent. The messages before your first parent task are copied from the parent's conversation so you have its context. They are not your job: your job is the parent task below. Sandbox files, approvals, and credentials of the parent were not copied, and your sandbox is separate. Verify files in your own sandbox before you use them.";
 
+// What a fork child reads as the result of each tool call in the parent's
+// message that started it, its own startAgent call too.
+const PARENT_CALL_RESULT =
+  "Your parent made this call, and its result goes to your parent.";
+
 const FORK_END_TYPES = [
   ...AGENT_HISTORY_ITEM_TYPES,
   ...HISTORY_REPLACEMENT_TYPES,
@@ -27,22 +32,22 @@ const FORK_END_TYPES = [
 
 type EventRow = typeof juniorConversationEvents.$inferSelect;
 
-function toolCallIds(row: EventRow): string[] {
-  if (row.type !== "assistant_message") return [];
+function toolCalls(row: EventRow): { id: string; name: string }[] {
   const data = agentHistoryFromRow(row);
   if (isHistoryReplacement(data)) return [];
   const message = piMessageFromHistoryItem(data);
   return message.role === "assistant"
     ? message.content.flatMap((part) =>
-        part.type === "toolCall" ? [part.id] : [],
+        part.type === "toolCall" ? [{ id: part.id, name: part.name }] : [],
       )
     : [];
 }
 
 /**
- * The fork point of a spawn: the parent's last agent history row before
- * the assistant message with the call. Core stores that message before its
- * tool batch runs, and main stores a step only after it.
+ * The fork point of a spawn: the parent's history through the assistant
+ * message with the call, as the calling model request read it. Core stores
+ * that message before its tool batch runs. Main stores a step only after
+ * it, so on main the fork ends at the parent's last row.
  */
 async function forkHistoryBase(
   app: Pick<AppContext, "sql">,
@@ -67,27 +72,27 @@ async function forkHistoryBase(
     .where(and(inCurrentVersion, eq(e.type, "assistant_message")))
     .orderBy(desc(e.seq))
     .limit(1);
-  const callSeq =
-    lastCall && toolCallIds(lastCall).includes(parentToolCallId)
-      ? lastCall.seq
-      : undefined;
+  const calls = lastCall ? toolCalls(lastCall) : [];
+  if (lastCall && calls.map((call) => call.id).includes(parentToolCallId)) {
+    return {
+      sourceConversationId: parentConversationId,
+      historyVersion: lastCall.historyVersion,
+      throughSeq: lastCall.seq,
+      toolResults: calls.map((call) => ({
+        toolCallId: call.id,
+        toolName: call.name,
+        text: PARENT_CALL_RESULT,
+      })),
+    };
+  }
   const [end] = await db
     .select()
     .from(e)
-    .where(
-      and(
-        inCurrentVersion,
-        inArray(e.type, FORK_END_TYPES),
-        callSeq === undefined ? undefined : lt(e.seq, callSeq),
-      ),
-    )
+    .where(and(inCurrentVersion, inArray(e.type, FORK_END_TYPES)))
     .orderBy(desc(e.seq))
     .limit(1);
-  // A model request with an unanswered tool call fails.
-  if (!end || toolCallIds(end).length > 0) {
-    throw new Error(
-      `Parent ${parentConversationId} has no complete history before tool call ${parentToolCallId}`,
-    );
+  if (!end) {
+    throw new Error(`Parent ${parentConversationId} has no history to fork`);
   }
   return {
     sourceConversationId: parentConversationId,
