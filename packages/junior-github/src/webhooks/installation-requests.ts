@@ -29,6 +29,7 @@ import {
   OPEN_PULL_REQUEST_MERGEABILITY,
   PULL_REQUEST_CONFLICT_HISTORY,
   pullRequestCards,
+  pullRequestConflictHistories,
   pullRequestHeadFacts,
   pullRequestLifecycles,
 } from "../graphql-documents.js";
@@ -422,6 +423,35 @@ export async function loadPullRequestConflictHistory(
     body: {
       ...PULL_REQUEST_CONFLICT_HISTORY,
       variables: { name, number: pullRequest.number, owner },
+    },
+    token: token.token,
+  });
+}
+
+/**
+ * Read the merge conflict histories of pull requests in one aliased query,
+ * with a read-only token.
+ */
+export async function loadPullRequestConflictHistories(
+  env: GitHubInstallationEnv,
+  pullRequests: Array<{ number: number; repositoryFullName: string }>,
+): Promise<unknown> {
+  const refs = pullRequests.map((pullRequest) => ({
+    ...splitRepository(
+      pullRequest.repositoryFullName,
+      "pull request conflict history",
+    ),
+    number: pullRequest.number,
+  }));
+  const token = await issueInstallationToken({
+    ...env,
+    permissions: { pull_requests: "read" },
+    repositories: [...new Set(refs.map((ref) => ref.name))],
+  });
+  return await githubGraphqlRequest({
+    body: {
+      ...pullRequestConflictHistories(refs.length),
+      variables: pullRequestVariables(refs),
     },
     token: token.token,
   });

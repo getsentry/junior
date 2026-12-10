@@ -44,6 +44,7 @@ import { gitHubResourceUrl, gitHubUrlResource } from "./events/resource-url.js";
 import {
   loadGitHubObjectNames,
   loadPullRequest,
+  loadPullRequestConflictHistories,
   loadPullRequestConflictHistory,
   loadPullRequestLifecycles,
   loadRepositoryFullNames,
@@ -497,15 +498,21 @@ export function githubPlugin(
       },
       async heartbeat(ctx) {
         const db = gitHubDbSchema.parse(ctx.db);
-        const installationEnv = { appIdEnv, installationIdEnv, privateKeyEnv };
+        const installationEnv = {
+          appIdEnv,
+          installationIdEnv,
+          privateKeyEnv,
+          // One run reads a repository's pages and histories with one token.
+          tokens: new Map(),
+        };
         await runGitHubConflictChecks({
           cache: ctx.cache,
           codeChanges: ctx.codeChanges,
           conversationChanges: ctx.conversationChanges,
           db,
           events: ctx.events,
-          loadHistory: async (ref) =>
-            await loadPullRequestConflictHistory(installationEnv, ref),
+          loadHistories: async (refs) =>
+            await loadPullRequestConflictHistories(installationEnv, refs),
           log: ctx.log,
           now: new Date(ctx.nowMs),
           inboxItems: ctx.inboxItems,
