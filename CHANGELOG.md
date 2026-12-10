@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.337.0
+
+### New Features ✨
+
+#### Artifacts
+
+- Show a published artifact as a card by @thomasjiangcy with @sentry-junior in [#5564](https://github.com/getsentry/junior/pull/5564)
+- Name the artifacts repository and publish only from it by @thomasjiangcy with @sentry-junior in [#5562](https://github.com/getsentry/junior/pull/5562)
+
+#### iOS
+
+- Show the running Turn's latest reasoning in the transcript by @armcknight with @sentry-junior in [#3924](https://github.com/getsentry/junior/pull/3924)
+- Open the drawer with an edge swipe on the phone by @armcknight with @sentry-junior and @claude in [#5560](https://github.com/getsentry/junior/pull/5560)
+- Paste images into the composer and send them over MCP by @armcknight with @sentry-junior and @claude in [#5556](https://github.com/getsentry/junior/pull/5556)
+- Show listening Junior without focus, focus on a composer tap, and type while dictating by @armcknight with @sentry-junior and @claude in [#5553](https://github.com/getsentry/junior/pull/5553)
+- Load earlier messages and more Inbox items as the reader scrolls by @armcknight with @sentry-junior and @claude in [#5554](https://github.com/getsentry/junior/pull/5554)
+- Keep the server version in the drawer current by @armcknight with @sentry-junior in [#4246](https://github.com/getsentry/junior/pull/4246)
+
+#### Other
+
+- (mcp) Return needsViewer on Inbox items and cap the iOS badge at 50+ by @armcknight with @sentry-junior in [#4152](https://github.com/getsentry/junior/pull/4152)
+
+### Bug Fixes 🐛
+
+#### iOS
+
+- Match each screen corner, and read them again on iPhone Duo's other display by @armcknight with @sentry-junior and @claude in [#5565](https://github.com/getsentry/junior/pull/5565)
+- Let the side edge swipes start on iPhone Duo's inner display by @armcknight with @sentry-junior in [#5566](https://github.com/getsentry/junior/pull/5566)
+- Show profile photos in the transcript by @armcknight with @sentry-junior in [#3923](https://github.com/getsentry/junior/pull/3923)
+- Keep the composer above the keyboard on the phone by @armcknight with @sentry-junior in [#5563](https://github.com/getsentry/junior/pull/5563)
+- Show Ask Junior as a card with the home composer by @armcknight with @sentry-junior and @claude in [#5548](https://github.com/getsentry/junior/pull/5548)
+
+#### Other
+
+- (artifacts) Send signed-out people to sign-in from an artifact host by @thomasjiangcy with @sentry-junior in [#5558](https://github.com/getsentry/junior/pull/5558)
+- (google) Let guests edit Calendar events that Junior creates by @BYK with @sentry-junior in [#5557](https://github.com/getsentry/junior/pull/5557)
+
+### Internal Changes 🔧
+
+- (junior) Shard the integration tests into four jobs by @thomasjiangcy with @sentry-junior in [#5559](https://github.com/getsentry/junior/pull/5559)
+- Remove test coverage collection and Codecov uploads by @thomasjiangcy with @sentry-junior in [#5422](https://github.com/getsentry/junior/pull/5422)
+
 ## 0.336.0
 
 ### New Features ✨
