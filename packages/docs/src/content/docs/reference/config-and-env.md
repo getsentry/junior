@@ -47,9 +47,9 @@ related:
 | `CRON_SECRET` or `JUNIOR_SCHEDULER_SECRET`  | Conditional | Bearer token for the internal heartbeat route; use `CRON_SECRET` with Vercel Cron, or `JUNIOR_SCHEDULER_SECRET` for a non-Vercel heartbeat caller.                          |
 | `JUNIOR_TIMEZONE`                           | No          | Default IANA timezone when Junior does not know a person's timezone, such as for schedules and Calendar tools. Defaults to `America/Los_Angeles`.                           |
 | `AI_GATEWAY_API_KEY`                        | No          | Fallback AI Gateway auth when Vercel OIDC is unavailable (local/CI/non-Vercel hosts). On Vercel, prefer project OIDC so usage attributes to the project.                    |
-| `BLOB_STORE_ID`                             | Conditional | Vercel Blob store for durable conversation attachments and published public artifacts. Vercel sets this when an OIDC-enabled Blob store is connected to the project.        |
+| `BLOB_STORE_ID`                             | Conditional | Vercel Blob store for durable conversation attachments, saved files, and published public images. Vercel sets this when an OIDC-enabled Blob store is connected to the project.        |
 | `BLOB_READ_WRITE_TOKEN`                     | Conditional | Static Vercel Blob credential when OIDC is unavailable. Vercel sets this for a token-connected store.                                                                       |
-| `JUNIOR_ATTACHMENT_STORAGE_PROVIDER`        | No          | Object storage for attachments and public artifacts: `vercel-blob`, `s3`, or `memory`. Defaults to `vercel-blob`. Use `memory` only for tests.                              |
+| `JUNIOR_ATTACHMENT_STORAGE_PROVIDER`        | No          | Object storage for attachments, saved files, and public images: `vercel-blob`, `s3`, or `memory`. Defaults to `vercel-blob`. Use `memory` only for tests.                              |
 | `JUNIOR_S3_ENDPOINT`                        | Conditional | Base URL of an S3-compatible API, such as `http://localhost:7070`. Required when the provider is `s3`.                                                                      |
 | `JUNIOR_S3_BUCKET`                          | Conditional | Private bucket for attachment objects. Required when the provider is `s3`.                                                                                                  |
 | `JUNIOR_S3_ACCESS_KEY_ID`                   | Conditional | S3 access key ID. Required when the provider is `s3`.                                                                                                                       |
@@ -66,7 +66,7 @@ fallback. See [Deploy to Vercel](/start-here/deploy-to-vercel/#configure-attachm
 Set `JUNIOR_ATTACHMENT_STORAGE_PROVIDER=s3` to store attachments in an
 S3-compatible service instead of Vercel Blob. Junior uses path-style URLs, such
 as `<endpoint>/<bucket>/<key>`. Keep the bucket private. Junior serves public
-artifacts through its own route. Attachments stored with one provider are not
+images through its own route. Attachments stored with one provider are not
 visible after you change to another provider.
 
 `JUNIOR_ATTACHMENT_STORAGE_PROVIDER=memory` keeps objects in process memory.
@@ -155,6 +155,15 @@ See [Dashboard](/operate/dashboard/#configure-push-notifications).
 | `JUNIOR_WEB_PUSH_PUBLIC_KEY`  | Conditional | VAPID public key. Required for push notifications.                                                                                      |
 | `JUNIOR_WEB_PUSH_PRIVATE_KEY` | Conditional | VAPID private key. Required for push notifications.                                                                                     |
 | `JUNIOR_WEB_PUSH_SUBJECT`     | No          | `mailto:` or `https:` contact for push services. Defaults to the public base URL (`JUNIOR_BASE_URL`, else the Vercel URL) when it is `https:`. Notifications stay off with an `http:` URL. |
+
+## Artifacts
+
+Set a domain to serve artifacts at `<slug>.<domain>` behind dashboard sign-in. Point a wildcard DNS record and the wildcard domain at the app. Needs the dashboard and a public base URL. Set a repository too, to give the agent the tools that create and publish artifacts.
+
+| Variable                  | Required | Purpose                                                                          |
+| ------------------------- | -------- | -------------------------------------------------------------------------------- |
+| `JUNIOR_ARTIFACTS_DOMAIN` | No       | Domain whose subdomains serve artifacts, such as `junior-artifacts.dev`. Unset turns artifact hosting off. |
+| `JUNIOR_ARTIFACTS_REPOSITORY` | No | https git URL of the repository that holds artifact source, one branch per artifact. Unset turns the artifact tools off. |
 
 ## Build-time snapshot warmup
 

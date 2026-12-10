@@ -1,11 +1,11 @@
 /**
  * Durable conversation files.
  *
- * Every file under the Sandbox `artifacts/` directory belongs to its
+ * Every file under the Sandbox `files/` directory belongs to its
  * Conversation and outlives the Sandbox. After a tool call that can change
  * files, the save step copies new and changed files to attachment storage
  * and records one row per path. When a Sandbox is prepared, the restore step
- * writes the live rows back. Nothing here reads outside `artifacts/`, so
+ * writes the live rows back. Nothing here reads outside `files/`, so
  * `/tmp/jr` scratch files are never copied out.
  */
 import { createHash, randomUUID } from "node:crypto";
@@ -19,10 +19,10 @@ import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import { inferMimeType } from "@/chat/sandbox/file-uploads";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { juniorArtifacts } from "@/db/schema";
+import { juniorFiles } from "@/db/schema";
 
-/** Sandbox directory, relative to the workspace root, whose files are artifacts. */
-const ARTIFACTS_DIR = "artifacts";
+/** Sandbox directory, relative to the workspace root, whose files are saved. */
+const FILES_DIR = "files";
 
 const MAX_FILES = 200;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -35,7 +35,7 @@ const SAVE_TOOLS = new Set(["bash", "editFile", "writeFile"]);
 // Regular files only. `-P` and `-type f` skip symlinks, so a link that points
 // outside the directory is never read. A missing or linked directory lists
 // nothing, and nothing creates it.
-const LIST_SCRIPT = `if [ -d ${ARTIFACTS_DIR} ] && [ ! -L ${ARTIFACTS_DIR} ]; then find -P ${ARTIFACTS_DIR} -type f -printf '%s\\t%C@\\t%P\\0'; fi`;
+const LIST_SCRIPT = `if [ -d ${FILES_DIR} ] && [ ! -L ${FILES_DIR} ]; then find -P ${FILES_DIR} -type f -printf '%s\\t%C@\\t%P\\0'; fi`;
 
 /**
  * Size and status change time of one listed file. Equal stats mean
@@ -52,8 +52,8 @@ interface ListedFile extends FileStat {
   path: string;
 }
 
-/** Run-scoped save and restore for one Conversation's artifacts. */
-export interface ArtifactSync {
+/** Run-scoped save and restore for one Conversation's files. */
+export interface FileSync {
   /**
    * Save changed files after a tool call. Returns a note for the agent when
    * some files were not saved, or undefined.
@@ -66,8 +66,8 @@ export interface ArtifactSync {
   restore(workspace: SandboxWorkspace): Promise<void>;
 }
 
-/** Return the relative path when it stays inside the artifacts directory. */
-function safeArtifactPath(value: string): string | undefined {
+/** Return the relative path when it stays inside the files directory. */
+function safeFilePath(value: string): string | undefined {
   if (!value || value.includes("\0") || path.posix.isAbsolute(value)) {
     return undefined;
   }
@@ -83,11 +83,12 @@ function safeArtifactPath(value: string): string | undefined {
   return normalized;
 }
 
-function sandboxPath(artifactPath: string): string {
-  return `${ARTIFACTS_DIR}/${artifactPath}`;
+function sandboxPath(relativePath: string): string {
+  return `${FILES_DIR}/${relativePath}`;
 }
 
 function storageKey(conversationId: string, sha256: string): string {
+  // Stored keys keep the prefix from before the rename.
   return `conversations/${conversationId}/artifacts/${sha256}`;
 }
 
@@ -108,11 +109,29 @@ async function runChecked(
   return result.stdout;
 }
 
-/** List every regular file under the artifacts directory in one command. */
-async function listArtifactFiles(
+// Saved files lived in `artifacts/` before. History can still name those
+// paths, so a Sandbox with saved files gets a link to the new directory.
+// A resumed Sandbox from before the rename moves its directory over first.
+const LEGACY_FILES_DIR = "artifacts";
+const LINK_LEGACY_SCRIPT = [
+  "set -e",
+  `if [ -d ${LEGACY_FILES_DIR} ] && [ ! -L ${LEGACY_FILES_DIR} ] && [ ! -e ${FILES_DIR} ] && [ ! -L ${FILES_DIR} ]; then mv ${LEGACY_FILES_DIR} ${FILES_DIR}; fi`,
+  `[ -e ${LEGACY_FILES_DIR} ] || [ -L ${LEGACY_FILES_DIR} ] || ln -s ${FILES_DIR} ${LEGACY_FILES_DIR}`,
+].join("\n");
+
+/** Point the old directory name at the files directory. */
+async function linkLegacyFilesDir(workspace: SandboxWorkspace): Promise<void> {
+  await runChecked(workspace, "link legacy files directory", "sh", [
+    "-c",
+    LINK_LEGACY_SCRIPT,
+  ]);
+}
+
+/** List every regular file under the files directory in one command. */
+async function listSavedFiles(
   workspace: SandboxWorkspace,
 ): Promise<ListedFile[]> {
-  const stdout = await runChecked(workspace, "list artifacts", "sh", [
+  const stdout = await runChecked(workspace, "list files", "sh", [
     "-c",
     LIST_SCRIPT,
   ]);
@@ -128,17 +147,17 @@ async function listArtifactFiles(
 }
 
 /** Hash listed files inside the Sandbox, so restore reads no bytes back. */
-async function hashArtifactFiles(
+async function hashSavedFiles(
   workspace: SandboxWorkspace,
   paths: string[],
 ): Promise<Map<string, string>> {
   if (paths.length === 0) return new Map();
-  const stdout = await runChecked(workspace, "hash artifacts", "sha256sum", [
+  const stdout = await runChecked(workspace, "hash files", "sha256sum", [
     "-z",
     "--",
     ...paths.map(sandboxPath),
   ]);
-  const prefix = `${ARTIFACTS_DIR}/`;
+  const prefix = `${FILES_DIR}/`;
   return new Map(
     stdout
       .split("\0")
@@ -156,24 +175,24 @@ const structuredResultSchema = z.object({
  * Put the note in the structured result, so direct calls and script calls
  * both see it. Other content parts stay after it.
  */
-export function withArtifactNote(result: unknown, note: string): unknown {
+export function withFileNote(result: unknown, note: string): unknown {
   const parsed = structuredResultSchema.safeParse(result);
   if (!parsed.success) return result;
   const { content, details } = parsed.data;
   const rest: unknown[] = Array.isArray(content) ? content.slice(1) : [];
   const output = makeStructuredToolOutput({
     ...details,
-    artifacts_note: note,
+    files_note: note,
   });
   return { ...output, content: [...output.content, ...rest] };
 }
 
 /** Create save and restore steps that share one file list for the Run. */
-export function createArtifactSync(args: {
+export function createFileSync(args: {
   conversationId: string;
   db: JuniorSqlDatabase;
   storage: Pick<AttachmentStorage, "get" | "put">;
-}): ArtifactSync {
+}): FileSync {
   const { conversationId, db, storage } = args;
   // Files that match their saved rows, as of the last save or restore. Unset
   // until a Sandbox is prepared in this Run. Only paths in this list can be
@@ -189,17 +208,17 @@ export function createArtifactSync(args: {
     await db
       .db()
       .select({
-        bytes: juniorArtifacts.bytes,
-        path: juniorArtifacts.path,
-        sha256: juniorArtifacts.sha256,
-        storageKey: juniorArtifacts.storageKey,
+        bytes: juniorFiles.bytes,
+        path: juniorFiles.path,
+        sha256: juniorFiles.sha256,
+        storageKey: juniorFiles.storageKey,
       })
-      .from(juniorArtifacts)
+      .from(juniorFiles)
       .where(
         and(
-          eq(juniorArtifacts.conversationId, conversationId),
-          isNotNull(juniorArtifacts.path),
-          isNull(juniorArtifacts.deleteRequestedAt),
+          eq(juniorFiles.conversationId, conversationId),
+          isNotNull(juniorFiles.path),
+          isNull(juniorFiles.deleteRequestedAt),
         ),
       );
 
@@ -232,7 +251,7 @@ export function createArtifactSync(args: {
     };
     await db
       .db()
-      .insert(juniorArtifacts)
+      .insert(juniorFiles)
       .values({
         ...values,
         conversationId,
@@ -242,7 +261,7 @@ export function createArtifactSync(args: {
         visibility: "conversation",
       })
       .onConflictDoUpdate({
-        target: [juniorArtifacts.conversationId, juniorArtifacts.path],
+        target: [juniorFiles.conversationId, juniorFiles.path],
         set: values,
       });
   };
@@ -251,7 +270,7 @@ export function createArtifactSync(args: {
     workspace: SandboxWorkspace,
     previous: Map<string, FileStat>,
   ): Promise<string | undefined> => {
-    const listed = (await listArtifactFiles(workspace)).sort((a, b) =>
+    const listed = (await listSavedFiles(workspace)).sort((a, b) =>
       a.path.localeCompare(b.path),
     );
     const isUnchanged = (file: ListedFile) => {
@@ -278,7 +297,7 @@ export function createArtifactSync(args: {
     const skipped: string[] = [];
     const accepted: ListedFile[] = [];
     for (const file of listed.filter((item) => !isUnchanged(item))) {
-      const reason = !safeArtifactPath(file.path)
+      const reason = !safeFilePath(file.path)
         ? "unsupported path"
         : file.bytes > MAX_FILE_BYTES
           ? TOO_LARGE
@@ -341,13 +360,13 @@ export function createArtifactSync(args: {
     if (removed.length > 0) {
       await db
         .db()
-        .update(juniorArtifacts)
+        .update(juniorFiles)
         .set({ deleteRequestedAt: new Date() })
         .where(
           and(
-            eq(juniorArtifacts.conversationId, conversationId),
-            inArray(juniorArtifacts.path, removed),
-            isNull(juniorArtifacts.deleteRequestedAt),
+            eq(juniorFiles.conversationId, conversationId),
+            inArray(juniorFiles.path, removed),
+            isNull(juniorFiles.deleteRequestedAt),
           ),
         );
     }
@@ -361,10 +380,11 @@ export function createArtifactSync(args: {
   ): Promise<Map<string, FileStat>> => {
     const rows = await liveRows();
     if (rows.length === 0) return new Map();
+    await linkLegacyFilesDir(workspace);
     const listed = new Map(
-      (await listArtifactFiles(workspace)).map((file) => [file.path, file]),
+      (await listSavedFiles(workspace)).map((file) => [file.path, file]),
     );
-    const hashes = await hashArtifactFiles(
+    const hashes = await hashSavedFiles(
       workspace,
       rows.flatMap((row) =>
         row.path && listed.get(row.path)?.bytes === row.bytes ? [row.path] : [],
@@ -373,17 +393,17 @@ export function createArtifactSync(args: {
     const restored = new Map<string, FileStat>();
     const written: string[] = [];
     for (const row of rows) {
-      const artifactPath = row.path && safeArtifactPath(row.path);
-      if (!artifactPath) continue;
-      const present = listed.get(artifactPath);
-      if (present && hashes.get(artifactPath) === row.sha256) {
-        restored.set(artifactPath, present);
+      const relativePath = row.path && safeFilePath(row.path);
+      if (!relativePath) continue;
+      const present = listed.get(relativePath);
+      if (present && hashes.get(relativePath) === row.sha256) {
+        restored.set(relativePath, present);
         continue;
       }
       // oxlint-disable-next-line no-await-in-loop -- One file in memory at a time.
       const body = await storage.get(row.storageKey);
       if (!body) {
-        logWarn("artifact.restore.skipped", {
+        logWarn("file.restore.skipped", {
           "app.conversation.id": conversationId,
           "error.type": "object_missing",
         });
@@ -393,23 +413,23 @@ export function createArtifactSync(args: {
       const content = Buffer.from(await new Response(body).arrayBuffer());
       // oxlint-disable-next-line no-await-in-loop -- See the read above.
       await workspace.writeFiles([
-        { content, path: sandboxPath(artifactPath) },
+        { content, path: sandboxPath(relativePath) },
       ]);
-      written.push(artifactPath);
+      written.push(relativePath);
     }
     if (written.length > 0) {
       // A write gives the file a new modification time.
       const relisted = new Map(
-        (await listArtifactFiles(workspace)).map((file) => [file.path, file]),
+        (await listSavedFiles(workspace)).map((file) => [file.path, file]),
       );
-      for (const artifactPath of written) {
-        const file = relisted.get(artifactPath);
-        if (file) restored.set(artifactPath, file);
+      for (const relativePath of written) {
+        const file = relisted.get(relativePath);
+        if (file) restored.set(relativePath, file);
       }
     }
     return new Map(
-      [...restored].map(([artifactPath, file]) => [
-        artifactPath,
+      [...restored].map(([relativePath, file]) => [
+        relativePath,
         { bytes: file.bytes, changedAt: file.changedAt },
       ]),
     );
@@ -428,10 +448,10 @@ export function createArtifactSync(args: {
           // The tool already ran. A failed save must not turn its result into
           // a failure that the agent retries. The file list stays as it was,
           // so the next save tries these files again.
-          logException(error, "artifact.save.failed", {
+          logException(error, "file.save.failed", {
             "app.conversation.id": conversationId,
           });
-          return `Files in ${ARTIFACTS_DIR}/ were not saved because the save failed. The save runs again after the next bash, writeFile, or editFile call.`;
+          return `Files in ${FILES_DIR}/ were not saved because the save failed. The save runs again after the next bash, writeFile, or editFile call.`;
         }
       });
       pending = run;
@@ -448,10 +468,10 @@ export function createArtifactSync(args: {
         // Tools work without saved files, so a failed restore must not stop
         // the Sandbox. The empty file list marks no row deleted, so the saved
         // copies stay for the next restore.
-        logException(error, "artifact.restore.failed", {
+        logException(error, "file.restore.failed", {
           "app.conversation.id": conversationId,
         });
-        restoreNote = `Saved files in ${ARTIFACTS_DIR}/ could not be restored to this Sandbox, so some may be missing. Their saved copies are kept.`;
+        restoreNote = `Saved files in ${FILES_DIR}/ could not be restored to this Sandbox, so some may be missing. Their saved copies are kept.`;
       }
     },
   };
@@ -460,7 +480,7 @@ export function createArtifactSync(args: {
 function skippedNote(skipped: string[]): string | undefined {
   if (skipped.length === 0) return undefined;
   return [
-    `These files in ${ARTIFACTS_DIR}/ were not saved, so they will be lost when the Sandbox stops. A copy saved earlier stays as it was. Limits: ${MAX_FILES} files, 10 MB per file, 50 MB in total.`,
+    `These files in ${FILES_DIR}/ were not saved, so they will be lost when the Sandbox stops. A copy saved earlier stays as it was. Limits: ${MAX_FILES} files, 10 MB per file, 50 MB in total.`,
     ...skipped.map((entry) => `- ${entry}`),
   ].join("\n");
 }

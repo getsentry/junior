@@ -1,19 +1,19 @@
 import type { AppContext } from "@/app/context-types";
-import type { PluginArtifacts } from "@sentry/junior-plugin-api";
+import type { PluginPublicImages } from "@sentry/junior-plugin-api";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { publishImage, unpublishArtifact } from "@/chat/artifacts/store";
+import { publishImage, unpublishImage } from "@/chat/files/store";
 
 /**
- * Give plugin tools the conversation's public artifacts.
+ * Give plugin tools the conversation's public images.
  *
  * Returns undefined when the install has no storage or public base URL, so a
  * plugin tool can refuse instead of guessing at a link.
  */
-export function createPluginArtifacts(
+export function createPluginPublicImages(
   app: Pick<AppContext, "config" | "sql">,
   storage: AttachmentStorage | undefined,
   conversationId: string,
-): PluginArtifacts | undefined {
+): PluginPublicImages | undefined {
   const publicBaseUrl = app.config.deployment.baseUrl;
   if (!storage || !publicBaseUrl) return undefined;
   return {
@@ -36,7 +36,7 @@ export function createPluginArtifacts(
       };
     },
     async unpublishImage(url) {
-      await unpublishArtifact({
+      await unpublishImage({
         conversationId,
         db: app.sql,
         ref: url,

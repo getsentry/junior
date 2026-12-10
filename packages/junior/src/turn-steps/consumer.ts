@@ -14,7 +14,7 @@ import type { Delivery } from "@/delivery/deliver";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
 import { createContextImageFitter } from "@/chat/images/model-fit";
-import { logWarn } from "@/chat/logging";
+import { logWarn, setSpanAttributes } from "@/chat/logging";
 import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
 import {
   showStepStatus,
@@ -44,7 +44,6 @@ import {
   compat__writeTurnStarted,
 } from "./compat__inputs-read";
 import { refreshEventDestinations } from "./event-location";
-import { commitTurnForkHistory } from "./fork-history";
 import { createTurnPlacementRules } from "./placement-rules";
 import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
 import { queueAssistantThreadTitle } from "./assistant-thread-title";
@@ -170,6 +169,9 @@ export async function turnWakeConsumer(
   const run: RunWake = async (message) => {
     // Each step's Slack status, which its compaction also shows.
     const statuses = new WeakMap<ClaimedTurn, StepStatus>();
+    // The wake's last claimed Turn, which its outcome is about. Its
+    // `queue.process` names it too.
+    let claimedTurnId: string | undefined;
     const cacheWarming = compat__cacheWarmingWake(
       { executor: engineCtx.executor, app },
       client,
@@ -262,7 +264,7 @@ export async function turnWakeConsumer(
         maxModelAttempts: MAX_MODEL_ATTEMPTS,
         // Main's run gives each execution slice this time.
         timeLimitMs: bot.turnTimeoutMs,
-        compactHistory: turnCompaction({
+        beforeModelCall: turnCompaction({
           app,
           client: defaultClient,
           bot,
@@ -270,14 +272,11 @@ export async function turnWakeConsumer(
           onCompactionStart: (turn) =>
             statuses.get(turn)?.show("Compacting context"),
         }),
-        // A fork's History base goes first, so its own events never share a
-        // seq with the inherited history (`appendHistoryBase`).
         beforeInputsRead: async (turn, inputs) => {
           await recordSlackActivity(
             { executor: engineCtx.executor, app },
             turn,
           );
-          await commitTurnForkHistory(app, turn.conversationId, inputs);
           await refreshEventDestinations(app, engineCtx, turn, inputs);
           // Vision and the thread-context loader read the seeded Messages,
           // and `turn_started`'s thread-context cursor goes after them. As
@@ -302,15 +301,17 @@ export async function turnWakeConsumer(
           app,
           engineCtx,
           { delivery, botName: bot.name, compat__mainWorkQueue },
-          compat__touchDetailAfterStep(engineCtx, (turn, run) =>
-            telemetry.withStepContext(turn, async () =>
+          compat__touchDetailAfterStep(engineCtx, (turn, run) => {
+            claimedTurnId = turn.turnId;
+            setSpanAttributes({ "app.turn.id": turn.turnId });
+            return telemetry.withStepContext(turn, async () =>
               inSourceSlackWorkspace(
                 app,
                 await findTurnRequesterSource(engineCtx, turn),
                 run,
               ),
-            ),
-          ),
+            );
+          }),
         ),
       },
     );
@@ -328,7 +329,7 @@ export async function turnWakeConsumer(
         await stopChildAgentsOf(app, message.conversationId, app.state);
       }
     }
-    recordWakeOutcome(outcome);
+    await recordWakeOutcome(engineCtx, outcome, claimedTurnId);
     // Main's Turn that waits, such as for a sign-in, is not running, so the
     // thread messages that it held get their reply decision now.
     if (outcome === "waiting") {

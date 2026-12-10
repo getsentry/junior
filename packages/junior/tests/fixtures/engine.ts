@@ -7,7 +7,7 @@ import * as z from "zod";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { onTestFinished, vi } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
@@ -18,7 +18,6 @@ import { attachmentUploadSchema } from "@/conversations/schema/attachment-upload
 import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
 import { spaceSchema } from "@/spaces/schema/space";
 import type { RuntimeLimits } from "@/chat/config";
-import { readConversationMetadata } from "@/conversations/metadata/store";
 import {
   createTimerWatch,
   createWatch,
@@ -27,18 +26,14 @@ import {
 import { resolveAppPaths } from "@/chat/discovery";
 import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
-import {
-  juniorConversationEvents,
-  juniorConversations,
-  juniorTurnInbox,
-} from "@/db/schema";
+import { juniorConversations } from "@/db/schema";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
 import { watchCoreQueueDelays } from "./core-queue-delays";
-import { readUnindexedEventTypes } from "./event-search";
+import { engineStores } from "./engine-stores";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
@@ -50,6 +45,10 @@ import { createPluginTaskDedupe } from "./plugin-task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
 import { createDashboardRequest } from "./engine-dashboard-api";
 import { createEngineHolds } from "./engine-holds";
+import {
+  createBackgroundTasks,
+  describePendingWork,
+} from "./engine-pending-work";
 import { createLostReplies } from "./engine-lost-replies";
 import { createLostWorkers, type FixtureWorker } from "./engine-lost-workers";
 import { createSlackButtons } from "./engine-slack-buttons";
@@ -176,8 +175,11 @@ export async function createEngineFixture({
       const running: Promise<T> = workers.run(
         {
           lose: (returns) => {
-            if (returns) void returns.then(() => track(running));
-            else deadRuns.push(running);
+            if (returns) {
+              void returns.then(() => track(running, "stalled worker run"));
+            } else {
+              deadRuns.push(running);
+            }
             resolve(done);
           },
         },
@@ -194,15 +196,8 @@ export async function createEngineFixture({
     },
   });
   const workQueue = createInProcessWorkQueue();
-  const background = new Set<Promise<unknown>>();
-  const errors: unknown[] = [];
-  const track = (task: Promise<unknown>) => {
-    const tracked = task.catch((error: unknown) => {
-      errors.push(error);
-    });
-    background.add(tracked);
-    void tracked.finally(() => background.delete(tracked));
-  };
+  const backgroundTasks = createBackgroundTasks();
+  const { errors, tasks: background, track } = backgroundTasks;
   let appWorkQueue: ConversationWorkQueue | undefined;
   const runsCoreQueue =
     engine === "core" || flippable === true || cachedPrefixTokens !== undefined;
@@ -261,14 +256,17 @@ export async function createEngineFixture({
       const firstSend = createPluginTaskDedupe();
       return {
         send: async (message, options) => {
-          if (firstSend(message, options)) track(consume(message));
+          if (firstSend(message, options)) {
+            track(consume(message), `task ${message.plugin}/${message.name}`);
+          }
         },
       };
     },
     backgroundCompactionQueue: (consume) => ({
-      send: async (message) => track(consume(message)),
+      send: async (message) => track(consume(message), "compaction"),
     }),
-    waitUntil: (task) => track(typeof task === "function" ? task() : task),
+    waitUntil: (task) =>
+      track(typeof task === "function" ? task() : task, "waitUntil"),
   });
   egressApp = deployed.context;
   // While set, core's queue holds its pushes, as main's queue holds its
@@ -299,7 +297,8 @@ export async function createEngineFixture({
           }),
         );
       }),
-    track,
+    track: (push, request) =>
+      track(push, `core push ${new URL(request.url).pathname}`),
   });
   const coreWakes = holdCoreWakes(turnQueue?.url.origin);
   // Core's queue server holds other delayed wakes, such as a retry's, unseen.
@@ -322,7 +321,7 @@ export async function createEngineFixture({
     // SDK's lease extension of its core push stops with it.
     model.failLostRequests();
     lostWorkers.failWaits();
-    for (const run of deadRuns.splice(0)) track(run);
+    for (const run of deadRuns.splice(0)) track(run, "dead worker run");
     workQueue.close();
     await settle();
     // Closing waits for running pushes, and their work may still post.
@@ -431,7 +430,14 @@ export async function createEngineFixture({
         ) + IDLE_TIMEOUT_MS;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
-        throw new Error(`Not idle within ${IDLE_TIMEOUT_MS / 1000} seconds`);
+        const pending = describePendingWork({
+          background: backgroundTasks,
+          coreDelays,
+          workQueue,
+        });
+        throw new Error(
+          `Not idle within ${IDLE_TIMEOUT_MS / 1000} seconds. Pending: ${pending}`,
+        );
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
       // Check again when any work ends, since a delayed wake can start early
@@ -485,7 +491,8 @@ export async function createEngineFixture({
   const dashboardRequest = createDashboardRequest({
     app: deployed.context,
     conversationWorkQueue: appWorkQueue,
-    waitUntil: (task) => track(typeof task === "function" ? task() : task),
+    waitUntil: (task) =>
+      track(typeof task === "function" ? task() : task, "waitUntil"),
   });
   const webRequest = async (
     path: string,
@@ -950,37 +957,8 @@ export async function createEngineFixture({
       const channelId = channel === "dm" ? TEST_DM_CHANNEL_ID : TEST_CHANNEL_ID;
       return `slack:${channelId}:${slackTs(threadTs)}`;
     },
-    /** A Conversation's core Turn inputs, oldest first. */
-    turnInputs: async (conversationId: string) =>
-      await deployed.context.sql
-        .db()
-        .select({
-          actorIdentityId: juniorTurnInbox.actorIdentityId,
-          groupKey: juniorTurnInbox.groupKey,
-          payload: juniorTurnInbox.payload,
-          turnId: juniorTurnInbox.turnId,
-        })
-        .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.conversationId, conversationId))
-        .orderBy(asc(juniorTurnInbox.createdAt)),
     /** A dashboard API request from the web viewer, who sends web messages. */
     webRequest,
-    /** A Conversation's stored title and summary. */
-    conversationMetadata: async (conversationId: string) =>
-      await readConversationMetadata(deployed.context.sql.db(), conversationId),
-    /** The stored events of a Conversation, oldest first. */
-    events: async (conversationId: string): Promise<ConversationEvent[]> =>
-      await deployed.context.sql
-        .db()
-        .select({
-          type: juniorConversationEvents.type,
-          payload: juniorConversationEvents.payload,
-        })
-        .from(juniorConversationEvents)
-        .where(eq(juniorConversationEvents.conversationId, conversationId))
-        .orderBy(asc(juniorConversationEvents.seq)),
-    /** Types of a Conversation's searchable events that have no lexemes. */
-    unindexedEvents: (conversationId: string) =>
-      readUnindexedEventTypes(deployed.context.sql.db(), conversationId),
+    ...engineStores(deployed.context),
   };
 }

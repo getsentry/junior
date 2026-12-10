@@ -4,6 +4,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
+import { crc32, deflateSync } from "node:zlib";
+import { MCP_AVATAR_PREFIX } from "./mock-mcp-conversation.mjs";
 import { MCP_SCOPES, createMockMcpTools } from "./mock-mcp-tools.mjs";
 
 process.env["DATABASE_URL"] ??= "postgres://localhost/junior-ios-mock";
@@ -14,7 +16,7 @@ const port = Number(process.env["PORT"] ?? 4317);
 // The built dashboard: run `pnpm --filter "@sentry/junior-dashboard..." build`
 // first. The paths are literal so that `bundle-mock-server.mjs` can follow
 // them.
-const { createDashboardApp, resetMockDashboardState } =
+const { createDashboardApp } =
   await import("../../../packages/junior-dashboard/dist/app.js");
 // The real API routes that the mocks do not replace read the app context, so
 // build one with the Junior package that the built dashboard imports.
@@ -78,7 +80,6 @@ const CODE_VERIFIER_PATTERN = /^[A-Za-z0-9._~-]{43,128}$/;
 const STATE_MAX_LENGTH = 1_000;
 const TOKEN_HEADERS = { "cache-control": "no-store", pragma: "no-cache" };
 
-// OAuth state outlives `/__reset`, so a signed-in app stays signed in.
 const codes = new Map();
 const grants = new Map();
 const accessTokens = new Map();
@@ -686,7 +687,9 @@ async function handleMcpRpc(request, scopes) {
   for (const message of requests) {
     responses.push(await answerRpc(message, scopes));
   }
-  return Response.json(responses.length === 1 ? responses[0] : responses);
+  return Response.json(responses.length === 1 ? responses[0] : responses, {
+    headers: { "x-junior-version": serverVersion },
+  });
 }
 
 function unauthorized(sentToken) {
@@ -696,6 +699,52 @@ function unauthorized(sentToken) {
     headers: {
       "cache-control": "no-store",
       "www-authenticate": `Bearer ${error}resource_metadata="${urls.resourceMetadata}", scope="${ALL_SCOPES}"`,
+    },
+  });
+}
+
+// Every mock profile photo: a 64px PNG with a blue to violet gradient, so a
+// screenshot tells it apart from the initials circle.
+function mockPhotoPng() {
+  const size = 64;
+  const rows = Buffer.alloc(size * (1 + size * 3));
+  for (let y = 0; y < size; y += 1) {
+    const row = y * (1 + size * 3);
+    for (let x = 0; x < size; x += 1) {
+      const t = y / (size - 1);
+      rows.set([37 + 87 * t, 99 - 41 * t, 235 + 2 * t], row + 1 + x * 3);
+    }
+  }
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+const MOCK_PHOTO = mockPhotoPng();
+
+function handleAvatar(request) {
+  const token = request.headers
+    .get("authorization")
+    ?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (!(token && authenticate(token))) return unauthorized(token !== undefined);
+  return new Response(MOCK_PHOTO, {
+    headers: {
+      "cache-control": "private, max-age=31536000, immutable",
+      "content-type": "image/png",
     },
   });
 }
@@ -735,19 +784,13 @@ function routeMcp(request) {
         ? handleMcp(request)
         : notFound();
     default:
-      return undefined;
+      return pathname.startsWith(MCP_AVATAR_PREFIX) && request.method === "GET"
+        ? handleAvatar(request)
+        : undefined;
   }
 }
 
 createServer((req, res) => {
-  // UI tests call this before each journey so earlier writes do not leak.
-  if (req.method === "POST" && req.url === "/__reset") {
-    resetMockDashboardState();
-    mcpTools.reset();
-    res.statusCode = 204;
-    res.end();
-    return;
-  }
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) {
     if (Array.isArray(value)) {

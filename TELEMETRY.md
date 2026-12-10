@@ -69,7 +69,7 @@ attributes. Nested logs and spans inherit them.
 | Symptom                              | Events and spans                                                                                     | Owner                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Webhook not routed                   | `webhook.*`, `slack.event.*`, span `slack.message.ingress`                                           | `chat/ingress/slack-webhook.ts`                                 |
-| Queued but late, repeated, or no-op  | `conversation.queue.*`, `conversation.work.*`, spans `queue.publish`, `queue.process`, `app.worker.outcome` on `queue.process` (a core wake adds `waiting`) | `chat/task-execution/`, `turn-steps/consumer.ts` |
+| Queued but late, repeated, or no-op  | `conversation.queue.*`, `conversation.work.*`, spans `queue.publish`, `queue.process`, `app.worker.outcome` on `queue.process` (a core wake adds `waiting` and `stopped`) | `chat/task-execution/`, `turn-steps/consumer.ts` |
 | No final Slack reply                 | `agent.turn.*`, `slack.thread.post.failed`, `slack.action.*`, spans `chat.turn`, `chat.reply`        | `chat/providers/slack/`                                         |
 | Timeout, empty answer, bad reasoning | `agent.turn.*`, spans `gen_ai.invoke_agent`, `gen_ai.chat`, `agent.step.prepare`                     | `chat/agent/`, `turn-steps/step-telemetry.ts`                   |
 | Gated Turn sent nothing              | `app.turn.answer` on `agent.message.generated`, `agent.turn.answer.*`                                | `chat/services/turn-result.ts`                                  |
@@ -104,6 +104,7 @@ attributes. Nested logs and spans inherit them.
 | Skill or plugin missing              | `startup.discovery.completed`, `plugin.*`, `skill.*`, span `plugin.hook`                             | `chat/plugins/`                                                 |
 | Memory recall slow, empty, or noisy  | `app.memory.recall.*` on `plugin.hook` (`userPrompt`), span `gen_ai.rerank`                          | `chat/memory/`                                                  |
 | Prompt history read slow             | span `plugin.prompt_history.load`, `app.prompt_history.{row,context}.count`                          | `chat/plugins/prompt-history.ts`                                |
+| MCP tool called from a `params` preview | `app.mcp.call.schema_missing` (`1`: no search in the Turn returned its full schema; `avg` is the share) on `gen_ai.execute_tool` (`callMcpTool`) | `chat/tools/skill/call-mcp-tool.ts` |
 | Attachment or web search failure     | `attachment.*`, `image.attachment.*`, `conversation.image.*`, `gen_ai.execute_tool` (`webSearch`)    | `chat/slack/vision-context.ts`                                  |
 | Slow first use of a large Slack file | span `attachment.store` (`file.size`, `app.attachment.source.provider`)                              | `chat/attachments/download.ts`                                  |
 | Transcription failed or costly       | span `gen_ai.transcription`, `app.transcription.*`, `ai.transcription.failed`, `tool.transcript.write.failed` | `chat/pi/transcription.ts`, `chat/tools/transcribe-audio.ts`                                |
@@ -137,6 +138,9 @@ attributes. Nested logs and spans inherit them.
   `queue.process` links to the `queue.publish` that sent it. Find all steps by
   `app.turn.id`. Main's worker span is named `conversation.work.process`, and
   core's is named `queue.process`. Both have the op `queue.process`.
+- A core wake's `queue.process` has the `app.turn.id` of the last Turn that it
+  claimed. Its `app.worker.outcome` is `stopped` when a stop ended the lease of
+  the step, and `lost_lease` for every other lost lease, such as a takeover.
 - A core step runs in one `gen_ai.invoke_agent` span under `queue.process`,
   with `app.turn.step_seq`. A step is one model request, with
   `agent.step.prepare` before `gen_ai.chat`, or one tool batch. Every span and

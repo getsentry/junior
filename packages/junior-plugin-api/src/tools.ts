@@ -16,7 +16,7 @@ import {
   annotatedObjectSchema,
   type ObjectSubject,
 } from "./object-annotations";
-import type { WatchResult, SubscribableResource } from "./events";
+import type { EventMatch, WatchResult, SubscribableResource } from "./events";
 import type { PluginCache } from "./cache";
 import type { PluginState } from "./state";
 import * as z from "zod";
@@ -119,8 +119,8 @@ export interface PluginEgress {
   }): Promise<Response>;
 }
 
-/** Public artifacts that a plugin tool publishes for the conversation. */
-export interface PluginArtifacts {
+/** Public images that a plugin tool publishes for the conversation. */
+export interface PluginPublicImages {
   /**
    * Publish image bytes at a public HTTPS URL that anyone with the URL can
    * open. With `expiresInMs`, the URL stops serving after that long. PNG,
@@ -311,6 +311,8 @@ export interface AfterToolExecuteHookContext extends PluginContext {
  * that plugin code writes from host facts, such as a requester footer.
  */
 export interface BeforeMcpToolHookContext extends PluginContext {
+  /** The configured name of the agent, such as `Junior`. */
+  agentName: string;
   /** Dashboard link to this conversation, when the dashboard is enabled. */
   conversationLink?: { url: string };
   /** Resolve whose work this Turn does, as in tool registration. */
@@ -795,6 +797,13 @@ export interface PluginEventToolContext {
      */
     guidance?: Partial<Record<string, string>>;
     /**
+     * Exact values on Event data, by the keys that the resource type's
+     * match fields declare, such as `{ isDraft: true }`. The Watch drops
+     * Events that do not match. Use it for a Watch that applies only while
+     * the resource is in one state.
+     */
+    match?: EventMatch;
+    /**
      * Event types, from `events`, that this Watch delivers quietly: core
      * saves each one as a Conversation note and starts no Turn. Use it for
      * outcomes that a later Turn must know but that need no action. A child
@@ -910,8 +919,8 @@ interface BaseToolRegistrationHookContext extends PluginContext {
   codeChanges: PluginCodeChanges;
   /** Host-owned dashboard link to this conversation, when the dashboard is enabled. */
   conversationLink?: { url: string };
-  /** Absent when the install has no artifact storage or public base URL. */
-  artifacts?: PluginArtifacts;
+  /** Absent when the install has no attachment storage or public base URL. */
+  publicImages?: PluginPublicImages;
   /** Decision model for narrow choices, such as checks on text a tool writes. */
   decider: PluginDecider;
   embedder: PluginEmbedder;

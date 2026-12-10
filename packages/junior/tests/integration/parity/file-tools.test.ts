@@ -386,7 +386,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
           expires_at: expect.any(String),
           public: true,
           url: expect.stringMatching(
-            /^https:\/\/junior\.example\.com\/public\/artifacts\/[0-9a-f-]{36}\.png$/,
+            /^https:\/\/junior\.example\.com\/public\/files\/[0-9a-f-]{36}\.png$/,
           ),
         },
         unpublished: {
@@ -396,7 +396,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       });
       expect(foreign).toEqual({
         content:
-          "artifact not found for this conversation: 00000000-0000-4000-8000-000000000000.png. Pass the URL or filename that publishImage returned in this conversation.",
+          "image not found for this conversation: 00000000-0000-4000-8000-000000000000.png. Pass the URL or filename that publishImage returned in this conversation.",
         isError: true,
       });
       expect(await reviewedTools(fixture)).toEqual([

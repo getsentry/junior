@@ -85,22 +85,25 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
   /** Records the span of each tool call. */
   tracer: EngineTracer;
   /**
-   * Saves the new messages of a model request that is not compacted, before
-   * the model call. It throws the abort reason when the lease is lost.
+   * Saves the new messages of a model request that replaces no History,
+   * before the model call. It throws the abort reason when the lease is lost.
    */
   save?: (newMessages: T[]) => Promise<void>;
   /**
    * Called with a model request before it is sent. A History replacement
    * that it gives is the step's result instead of the request.
    */
-  compact?: (
+  beforeModelCall?: (
     request: R,
     signal: AbortSignal,
-  ) => Promise<HistoryReplacement | undefined>;
+  ) => Promise<{ replacement: HistoryReplacement } | undefined>;
 };
 
 /** What a tool batch reads of its step's input. */
-type ToolBatchInput = Omit<StepInput<unknown>, "request" | "compact" | "save">;
+type ToolBatchInput = Omit<
+  StepInput<unknown>,
+  "request" | "beforeModelCall" | "save"
+>;
 
 /**
  * Facts about one step for the host. `tool_batch`: the step ran the tool
@@ -134,10 +137,10 @@ export type TurnWait = { reasons: string[]; untilMs?: number };
  * runs another step; `completed` ends the Turn. `waiting`: the tools ask it
  * to wait, after a batch or before the request (`waiting_before_request`).
  * `failed_after_batch`: a batch failed it. `failed`: the request failed, or
- * its `reply` is cut off or empty. `compacted`: a History replacement.
+ * its `reply` is cut off or empty. `history_replaced`: a History replacement.
  */
 export type StepResult =
-  | { outcome: "compacted"; replacement: HistoryReplacement }
+  | { outcome: "history_replaced"; replacement: HistoryReplacement }
   | {
       outcome: "continue" | "completed";
       messages: Array<AssistantMessage | ToolResultMessage>;
@@ -196,12 +199,12 @@ export async function runStep<T, R extends StepRequest<T>>(
   if (request.messages.at(-1)?.role === "assistant") {
     throw new Error("The history ends with a reply, so the Turn has no step");
   }
-  if (input.compact) {
-    const replacement = await input.compact(request, input.signal);
+  if (input.beforeModelCall) {
+    const replaced = await input.beforeModelCall(request, input.signal);
     input.signal.throwIfAborted();
-    if (replacement) {
+    if (replaced) {
       return {
-        result: { outcome: "compacted", replacement },
+        result: { outcome: "history_replaced", ...replaced },
         newMessages: [],
         afterReply: [],
         facts: [],

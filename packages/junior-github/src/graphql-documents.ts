@@ -180,6 +180,7 @@ export const PULL_REQUEST_DRAFT_READINESS = githubGraphql(`
       docs: object(expression: $docsExpression) { ... on Blob { text } }
       agents: object(expression: $agentsExpression) { ... on Blob { text } }
       pullRequest(number: $number) {
+        id
         files(first: 100, after: $after) {
           pageInfo { hasNextPage endCursor }
           nodes { path }

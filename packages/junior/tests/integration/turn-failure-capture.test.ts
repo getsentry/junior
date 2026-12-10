@@ -1,14 +1,17 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import * as Sentry from "@/chat/sentry";
 import type { ToolDefinition } from "@/core/tool";
 import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import { TurnFailedError } from "@/core/turn/failure";
+import { stopTurns } from "@/core/turn/schedule";
+import { claimTurn } from "@/core/turn/state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { reportStepFacts } from "@/turn-steps/step-telemetry";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
+  MOVE_EVERY_INPUT,
   sendCallReply,
   sendTool,
   signInCallReply,
@@ -317,6 +320,32 @@ function workerOutcomes() {
     .filter((outcome) => outcome !== undefined);
 }
 
+/** Each wake's `app.worker.outcome` and `app.turn.id`, in end order. */
+function wakeAttributes() {
+  return spans
+    .filter((span) => span.attributes?.["app.worker.outcome"] !== undefined)
+    .map((span) => ({
+      outcome: span.attributes?.["app.worker.outcome"],
+      turnId: span.attributes?.["app.turn.id"],
+    }));
+}
+
+/** A send tool that runs `interrupt`, then works until its signal aborts. */
+function interruptedTool(interrupt: () => Promise<unknown>): ToolDefinition {
+  return {
+    ...sendTool([]),
+    execute: async (_args, { signal }) => {
+      await interrupt();
+      await new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      });
+      return { content: [{ type: "text", text: "sent" }] };
+    },
+  };
+}
+
 describe("the wake spans of a core Turn", () => {
   it("marks a wake that ends its Turn completed, and a wake that finds no work no_work", async () => {
     harness = await createTurnHarness(testApp());
@@ -324,12 +353,16 @@ describe("the wake spans of a core Turn", () => {
       createAssistantMessage({ type: "text", text: "Both done." }),
     ]);
     // Each input sends a wake. The first wake runs both inputs' Turn.
-    await harness.append({ text: "Summarize it." });
+    const first = await harness.append({ text: "Summarize it." });
     await harness.append({ text: "And list the owners." });
 
     await harness.runUntilIdle();
 
-    expect(workerOutcomes()).toEqual(["completed", "no_work"]);
+    // Only a wake that claims a Turn names it.
+    expect(wakeAttributes()).toEqual([
+      { outcome: "completed", turnId: await harness.inputTurn(first) },
+      { outcome: "no_work", turnId: undefined },
+    ]);
     // Each of core's queue messages names its engine: the wakes, and the
     // Turn-ended and delivery messages.
     const engines = spans
@@ -365,6 +398,42 @@ describe("the wake spans of a core Turn", () => {
 
     expect(workerOutcomes()).toEqual(["waiting"]);
   });
+
+  it.each([
+    [
+      "stopped",
+      "a stop",
+      () =>
+        stopTurns(harness.engineCtx, harness.conversationId, MOVE_EVERY_INPUT),
+    ],
+    [
+      "lost_lease",
+      "a takeover",
+      async (turnId: string) => {
+        // The invocation's lease expires, so another worker claims the Turn.
+        await harness.engineCtx.executor
+          .db()
+          .update(juniorTurns)
+          .set({ leaseExpiresAt: sql`now() - interval '1 second'` })
+          .where(eq(juniorTurns.id, turnId));
+        return claimTurn({ ...harness.engineCtx, owner: "worker-b" }, turnId);
+      },
+    ],
+  ])(
+    "marks a wake %s whose step lost its lease to %s",
+    async (outcome, _cause, interrupt) => {
+      let turnId = "";
+      harness = await createTurnHarness(testApp(), {
+        tools: staticTools([interruptedTool(() => interrupt(turnId))]),
+      });
+      await setModelReplies([sendCallReply()]);
+      ({ turnId } = await harness.send({ text: "Send it." }));
+
+      await harness.runWake();
+
+      expect(wakeAttributes()).toEqual([{ outcome, turnId }]);
+    },
+  );
 
   it("marks a wake that leaves its Turn for the next wake yielded", async () => {
     harness = await createTurnHarness(testApp(), {

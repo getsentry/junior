@@ -13,8 +13,11 @@ import {
   mcpCursorSchema,
   mcpConversationSchema,
   mcpAuthorizationSchema,
+  mcpLinkedWork,
+  mcpLinkedWorkSchema,
   mcpMessages,
   mcpMessageSchema,
+  type McpAuthors,
   type McpMessage,
   mcpPendingMessagesSchema,
   readMcpPendingWork,
@@ -47,6 +50,7 @@ async function readMessagesAfter(
   >,
   conversationId: string,
   afterSeq: number,
+  authors: McpAuthors,
 ): Promise<{ messages: McpMessage[]; hasMore: boolean; seq: number }> {
   // Participants can see private content.
   const page = await readConversationEventPageAfter(app, {
@@ -55,7 +59,7 @@ async function readMessagesAfter(
     conversationId,
     limit: AFTER_EVENT_SCAN_LIMIT,
   });
-  const scanned = mcpMessages(page.events);
+  const scanned = mcpMessages(page.events, authors);
   const messages = scanned.slice(0, AFTER_MESSAGE_LIMIT);
   const cut = scanned.length > messages.length;
   return {
@@ -78,7 +82,7 @@ export function registerGetConversationTool(
     {
       title: "Get conversation",
       description:
-        "Get one conversation: its metadata, including its summary, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
+        "Get one conversation: its metadata, including its summary, its linked work, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
       inputSchema: {
         conversationId: mcpConversationIdSchema,
         after: z
@@ -109,6 +113,7 @@ export function registerGetConversationTool(
           .describe(
             "True when more messages already follow `cursor`. Call again now, also when `turnActive` is false.",
           ),
+        linkedWork: mcpLinkedWorkSchema.optional(),
         pendingMessages: mcpPendingMessagesSchema,
         authorization: mcpAuthorizationSchema.optional(),
         cursor: mcpCursorSchema,
@@ -147,18 +152,25 @@ export function registerGetConversationTool(
           ? undefined
           : detail.eventHistory.status === "expired"
             ? { messages: [], hasMore: false, seq: afterSeq }
-            : await readMessagesAfter(app, conversationId, afterSeq);
+            : await readMessagesAfter(
+                app,
+                conversationId,
+                afterSeq,
+                detail.authors ?? {},
+              );
       const lastReply = newer
         ? undefined
-        : mcpMessages(detail.events)
+        : mcpMessages(detail.events, detail.authors ?? {})
             .filter((message) => message.role === "assistant")
             .at(-1);
+      const linkedWork = mcpLinkedWork(detail);
       const cursorSeq = newer?.seq ?? detail.events.at(-1)?.seq ?? -1;
       return mcpToolResult({
         conversation: mcpConversation(app, detail),
         ...(lastReply ? { lastReply } : undefined),
         ...(newer ? { messages: newer.messages } : undefined),
         ...(newer?.hasMore ? { hasMore: true } : undefined),
+        ...(linkedWork.length > 0 ? { linkedWork } : undefined),
         ...(await readMcpPendingWork(app, user, conversationId)),
         cursor: encodeConversationCursor(app, {
           conversationId: conversationId,

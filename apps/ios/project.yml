@@ -9,7 +9,7 @@ options:
     sed -i '' 's/lastKnownFileType = net\.daringfireball\.markdown;/explicitFileType = text;/g' Junior.xcodeproj/project.pbxproj
 
 # Test is Debug plus the TESTING condition (Config/Project.xcconfig), for code
-# that only the UI tests use. The JuniorUITests scheme builds it.
+# that only the screenshots use. The JuniorUITests scheme builds it.
 configs:
   Debug: debug
   Test: debug
@@ -172,6 +172,7 @@ schemes:
         Junior: all
     run:
       config: Debug
+      debugEnabled: false
       # The variables (`LaunchEnvironment`) and flags (`LaunchArgument`) that
       # the app reads, off. Turn one on in the scheme editor, or change it in
       # the debug menu.
@@ -202,6 +203,7 @@ schemes:
         "-JuniorSignInWithoutSheet": false
         "-JuniorDisableAnimations": false
         "-JuniorSkipOnboarding": false
+        "-JuniorTypeDraft": false
   JuniorUITests:
     build:
       targets:

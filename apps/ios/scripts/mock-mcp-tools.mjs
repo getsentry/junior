@@ -3,7 +3,16 @@
 // real tool in `packages/junior/src/api/mcp/tools` or the operation in
 // `packages/junior/src/<feature>/operations`.
 import { randomUUID } from "node:crypto";
-import { isEventMessage } from "../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/api/schema.js";
+import {
+  createAttachmentUploadTool,
+  requireSendInput,
+} from "./mock-mcp-uploads.mjs";
+import {
+  mcpAttachments,
+  mcpAuthor,
+  mcpLinkedWork,
+  mcpMessages,
+} from "./mock-mcp-conversation.mjs";
 import {
   conversationId,
   conversationTitle,
@@ -14,6 +23,7 @@ import {
   messageText,
   READ_ONLY,
   SEND,
+  uploadIds,
 } from "./mock-mcp-inputs.mjs";
 
 /** Every MCP scope, in canonical order. */
@@ -54,7 +64,7 @@ class ToolError extends Error {}
 /**
  * Build the mock MCP tools over the mock dashboard `app`. Tool state that
  * the dashboard mock does not keep (stopped Conversations and dropped
- * pending messages) lives here and `reset` clears it.
+ * pending messages) lives here.
  */
 export function createMockMcpTools({ app, origin }) {
   // Conversations that `stopConversation` stopped, until a person sends one.
@@ -173,42 +183,6 @@ export function createMockMcpTools({ app, origin }) {
     };
   }
 
-  function mcpAttachments(attachments) {
-    return attachments?.length
-      ? attachments.map(({ bytes, contentType, filename }) => ({
-          bytes,
-          contentType,
-          filename,
-        }))
-      : undefined;
-  }
-
-  function mcpAuthor(identity) {
-    return identity?.fullName ?? identity?.slackUserName ?? identity?.email;
-  }
-
-  function mcpMessages(events) {
-    return events.flatMap((event) => {
-      const data = event.data;
-      if (data.type !== "message" || data.role === "system") return [];
-      const text = data.text ?? "";
-      const attachments = mcpAttachments(data.attachments);
-      if (!text && !attachments) return [];
-      return [
-        {
-          seq: event.seq,
-          messageId: data.messageId,
-          createdAt: event.createdAt,
-          role: data.role,
-          author: mcpAuthor(data.actorIdentity),
-          text,
-          attachments,
-          events: isEventMessage(data) ? data.events?.length || 1 : undefined,
-        },
-      ];
-    });
-  }
-
   async function readPendingWork(id) {
     const result = await api(
       "GET",
@@ -217,6 +191,9 @@ export function createMockMcpTools({ app, origin }) {
     if (!result.ok) throw apiFailure(result);
     const report = result.json;
     const messages = droppedPending.has(id) ? [] : report.messages;
+    const authors = messages.some((message) => message.actorIdentityId)
+      ? (await requireDetail(id)).authors
+      : undefined;
     const pendingMessages = messages.flatMap((message) =>
       message.text === undefined
         ? []
@@ -224,7 +201,7 @@ export function createMockMcpTools({ app, origin }) {
             {
               messageId: message.messageId,
               createdAt: message.createdAt,
-              author: mcpAuthor(message.actorIdentity),
+              ...mcpAuthor(message, authors),
               text: message.text,
               attachments: mcpAttachments(message.attachments),
               delivery: message.delivery,
@@ -245,10 +222,10 @@ export function createMockMcpTools({ app, origin }) {
     };
   }
 
-  function messagesAfter(events, afterSeq) {
+  function messagesAfter(events, afterSeq, authors) {
     const newer = events.filter((event) => event.seq > afterSeq);
     const page = newer.slice(0, AFTER_EVENT_SCAN_LIMIT);
-    const scanned = mcpMessages(page);
+    const scanned = mcpMessages(page, authors);
     const messages = scanned.slice(0, AFTER_MESSAGE_LIMIT);
     const cut = scanned.length > messages.length;
     return {
@@ -270,6 +247,13 @@ export function createMockMcpTools({ app, origin }) {
         ? []
         : item.assignees.map((person) => person.displayName ?? person.email),
       canAct: item.canAct,
+      // Like `mcpInboxItem`. Each mock item that is not for Everyone names
+      // the viewer, so each such open action needs them until they snooze it.
+      needsViewer:
+        item.status === "open" &&
+        item.kind === "action" &&
+        !item.assignedToEveryone &&
+        !item.snoozedByViewer,
       conversationIds: item.conversationIds,
       // Like `mcpInboxItem`: a subject shows only when it has a web link,
       // and its title comes from the viewer's card of the link.
@@ -355,7 +339,7 @@ export function createMockMcpTools({ app, origin }) {
       scope: "conversations:read",
       title: "Get conversation",
       description:
-        "Get one conversation: its metadata, including its summary, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
+        "Get one conversation: its metadata, including its summary, its linked work, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
       annotations: READ_ONLY,
       input: {
         conversationId,
@@ -376,17 +360,23 @@ export function createMockMcpTools({ app, origin }) {
             ? undefined
             : detail.eventHistory.status === "expired"
               ? { messages: [], hasMore: false, seq: afterSeq }
-              : messagesAfter((await readTranscript(id)).events, afterSeq);
+              : messagesAfter(
+                  (await readTranscript(id)).events,
+                  afterSeq,
+                  detail.authors,
+                );
         const lastReply = newer
           ? undefined
-          : mcpMessages(detail.events)
+          : mcpMessages(detail.events, detail.authors)
               .filter((message) => message.role === "assistant")
               .at(-1);
+        const linkedWork = mcpLinkedWork(detail);
         return {
           conversation: mcpConversation(detail),
           lastReply,
           messages: newer?.messages,
           hasMore: newer?.hasMore ? true : undefined,
+          linkedWork: linkedWork.length > 0 ? linkedWork : undefined,
           ...(await readPendingWork(id)),
           cursor: encodeCursor(
             id,
@@ -432,7 +422,7 @@ export function createMockMcpTools({ app, origin }) {
         const page = older.slice(-EVENT_SCAN_LIMIT);
         const previousSeq =
           older.length > page.length ? page[0]?.seq : undefined;
-        const scanned = mcpMessages(page);
+        const scanned = mcpMessages(page, detail.authors);
         const messages = scanned.slice(-limit);
         const olderSeq =
           scanned.length > messages.length ? messages[0]?.seq : previousSeq;
@@ -716,12 +706,21 @@ export function createMockMcpTools({ app, origin }) {
             "`private` keeps it to its participants. `public` lets people in your workspace find and read it.",
         },
         idempotencyKey,
+        uploadIds,
       },
-      async run({ idempotencyKey: key, message, title, visibility }) {
+      async run({
+        idempotencyKey: key,
+        message,
+        title,
+        uploadIds,
+        visibility,
+      }) {
+        requireSendInput({ key, message, uploadIds });
         const accepted = await apiJson("POST", "/conversations", {
           idempotencyKey: key ?? randomUUID(),
           message,
           ...(title ? { title } : undefined),
+          ...(uploadIds ? { uploadIds } : undefined),
           visibility,
         });
         const id = accepted.conversationId;
@@ -749,6 +748,7 @@ export function createMockMcpTools({ app, origin }) {
         conversationId,
         message: messageText,
         idempotencyKey,
+        uploadIds,
         delivery: {
           enum: ["defer", "interrupt"],
           default: "defer",
@@ -758,13 +758,23 @@ export function createMockMcpTools({ app, origin }) {
       },
       // Mock sends land in the transcript at once, so `delivery` changes
       // nothing that a client can see.
-      async run({ conversationId: id, idempotencyKey: key, message }) {
+      async run({
+        conversationId: id,
+        idempotencyKey: key,
+        message,
+        uploadIds,
+      }) {
+        requireSendInput({ key, message, uploadIds });
         const before = await readTranscript(id);
         const lastSeq = before.events.at(-1)?.seq ?? -1;
         const accepted = await apiJson(
           "POST",
           `/conversations/${enc(id)}/messages`,
-          { idempotencyKey: key ?? randomUUID(), message },
+          {
+            idempotencyKey: key ?? randomUUID(),
+            message,
+            ...(uploadIds ? { uploadIds } : undefined),
+          },
         );
         if (accepted.status === "accepted") stopped.delete(id);
         // A retry starts before the message, so the cursor keeps its reply.
@@ -787,6 +797,7 @@ export function createMockMcpTools({ app, origin }) {
         };
       },
     },
+    createAttachmentUploadTool({ apiJson, origin }),
     {
       name: "searchInboxItems",
       scope: "inbox_items:read",
@@ -965,10 +976,5 @@ export function createMockMcpTools({ app, origin }) {
     },
   ];
 
-  function reset() {
-    stopped.clear();
-    droppedPending.clear();
-  }
-
-  return { reset, tools };
+  return { tools };
 }

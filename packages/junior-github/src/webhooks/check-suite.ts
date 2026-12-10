@@ -1,10 +1,10 @@
 /**
  * GitHub check suite events.
  */
-import pLimit from "p-limit";
 import type {
   EventInput,
   EventPublisher,
+  PluginCache,
   PluginLogger,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -28,21 +28,14 @@ import {
 } from "./event-targets.js";
 import {
   type FinishedCheckSuites,
-  loadFinishedCheckSuites,
   PASSING_SUITE_CONCLUSIONS,
 } from "./commit-check-suites.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
-
-// Pull requests that one check suite delivery loads at once.
-const PULL_REQUEST_LOAD_CONCURRENCY = 5;
-
-/** Match keys that need a pull request API load on check suite events. */
-const CHECK_SUITE_PULL_REQUEST_MATCH_KEYS = new Set([
-  "isDraft",
-  "openerEmail",
-  "openerRole",
-  "openerUsername",
-]);
+import {
+  CHECK_SUITE_PULL_REQUEST_MATCH_KEYS,
+  type GitHubCheckSuitePullRequestFacts,
+  loadCheckSuitePullRequestFacts,
+} from "./check-suite-pull-requests.js";
 
 /**
  * Match keys whose values load after the webhook decides whether to read the
@@ -94,7 +87,8 @@ const repositorySchema = z
   })
   .passthrough();
 
-const checkSuiteWebhookSchema = z.object({
+/** The parts of a `check_suite` webhook that its events read. */
+export const checkSuiteWebhookSchema = z.object({
   action: z.string(),
   check_suite: z.object({
     app: z
@@ -228,16 +222,6 @@ function checkSuiteEventTypes(
   return eventTypes;
 }
 
-/** True when a GitHub API call failed with HTTP 404. */
-function isGitHubNotFoundError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    error.name === "GitHubRequestError" &&
-    "status" in error &&
-    (error as { status: unknown }).status === 404
-  );
-}
-
 const FAILING_CHECK_CONCLUSIONS = new Set([
   "failure",
   "timed_out",
@@ -251,13 +235,6 @@ export type GitHubFailingCheck = {
   conclusion: string;
   htmlUrl?: string;
   name: string;
-};
-
-/** Pull request values filled in when a match filter needs them. */
-export type GitHubCheckSuitePullRequestFacts = {
-  openerEmail?: string;
-  openerUsername?: string;
-  isDraft?: boolean;
 };
 
 /** Optional values for one check suite event. */
@@ -685,10 +662,10 @@ export function parseCheckSuitePublishTargets(body: unknown):
 
 /**
  * True when a Watch or event automation may want a commit check event for
- * this check suite, so the webhook reads the other suites on the commit only
- * then. A filter on a value that loads later counts as a match, so the check
- * never drops an Event that someone wants. `matchKeys` are the keys for
- * every event type that the suite may publish.
+ * this check suite, so only then the commit's other suites get a read
+ * (`commit-checks-task.ts`). A filter on a value that loads later counts as
+ * a match, so the check never drops an Event that someone wants.
+ * `matchKeys` are the keys for every event type that the suite may publish.
  */
 export async function wantsCommitCheckSuites(args: {
   body: unknown;
@@ -702,30 +679,36 @@ export async function wantsCommitCheckSuites(args: {
   }
   if (args.matchKeys.some((key) => LATE_MATCH_KEYS.has(key))) return true;
   return await args.hasMatch(
-    normalizeCheckSuiteEvents(args.deliveryId, args.body, {
+    normalizeCommitCheckEvents(args.deliveryId, args.body, {
       finishedCheckSuites: { count: 1, passing: 1 },
-    }).filter((event) => COMMIT_CHECK_EVENTS.has(event.eventType)),
+    }),
+  );
+}
+
+/** The commit check events of a check suite whose commit's suites finished. */
+export function normalizeCommitCheckEvents(
+  deliveryId: string,
+  body: unknown,
+  facts: GitHubCheckSuiteFacts & { finishedCheckSuites: FinishedCheckSuites },
+): EventInput[] {
+  return normalizeCheckSuiteEvents(deliveryId, body, facts).filter((event) =>
+    COMMIT_CHECK_EVENTS.has(event.eventType),
   );
 }
 
 /** Read which check suite values still need a GitHub API load. */
 export function parseCheckSuiteFactsTarget(
   body: unknown,
-  options?: {
-    loadCheckSuites?: boolean | undefined;
-    loadPullRequestFacts?: boolean | undefined;
-  },
+  options?: { loadPullRequestFacts?: boolean | undefined },
 ):
   | {
-      checkSuiteConclusion: string;
       checkSuiteId: number;
-      headSha: string;
-      loadCheckSuites: boolean;
       loadFailingChecks: boolean;
       loadPullRequestFacts: boolean;
       owner: string;
       pullRequestNumbers: number[];
       repoName: string;
+      repositoryFullName: string;
     }
   | undefined {
   const parsed = checkSuiteWebhookSchema.safeParse(body);
@@ -754,20 +737,15 @@ export function parseCheckSuiteFactsTarget(
   const loadPullRequestFacts = Boolean(
     options?.loadPullRequestFacts && pullRequestNumbers.length > 0,
   );
-  const loadCheckSuites = Boolean(options?.loadCheckSuites);
-  if (!loadFailingChecks && !loadPullRequestFacts && !loadCheckSuites) {
-    return undefined;
-  }
+  if (!loadFailingChecks && !loadPullRequestFacts) return undefined;
   return {
-    checkSuiteConclusion: conclusion ?? "",
     checkSuiteId,
-    headSha,
-    loadCheckSuites,
     loadFailingChecks,
     loadPullRequestFacts,
     owner: repository.owner.login,
     pullRequestNumbers,
     repoName: repository.name,
+    repositoryFullName: repository.full_name,
   };
 }
 
@@ -777,56 +755,17 @@ function checkRunsFromResponse(value: unknown): unknown[] {
   return parsed.data.check_runs ?? [];
 }
 
-// Each field is optional on its own: a wrong field drops only that fact.
-const pullRequestFactsResponseSchema = z.object({
-  draft: z.boolean().optional().catch(undefined),
-  user: z
-    .object({
-      email: z.string().optional().catch(undefined),
-      login: z.string().optional().catch(undefined),
-    })
-    .optional()
-    .catch(undefined),
-});
-
-function pullRequestFactsFromResponse(
-  value: unknown,
-): GitHubCheckSuitePullRequestFacts | undefined {
-  const parsed = pullRequestFactsResponseSchema.safeParse(value);
-  if (!parsed.success) return undefined;
-  const { draft, user } = parsed.data;
-  const facts: GitHubCheckSuitePullRequestFacts = {};
-  if (draft !== undefined) facts.isDraft = draft;
-  const username = user?.login?.trim();
-  if (username) facts.openerUsername = username;
-  const email = user?.email?.trim();
-  if (email) facts.openerEmail = email;
-  return Object.keys(facts).length > 0 ? facts : undefined;
-}
-
-/** True when active match filters need pull request fields from the API. */
-export function needsCheckSuitePullRequestFacts(
-  matchKeys: Iterable<string>,
-): boolean {
-  for (const key of matchKeys) {
-    if (CHECK_SUITE_PULL_REQUEST_MATCH_KEYS.has(key)) return true;
-  }
-  return false;
-}
-
-/**
- * Load failed check runs, whether every check suite on the commit finished,
- * and optional pull request match fields.
- */
+/** Load failed check runs and optional pull request match fields. */
 export async function loadCheckSuiteFacts(args: {
   appIdEnv: string;
   body: unknown;
   installationIdEnv: string;
-  /** Read the other suites on the commit for the commit check events. */
-  loadCheckSuites?: boolean;
   /** Open or recent githubstatus.com incidents, shared through a cache. */
   loadGitHubIncidents?(): Promise<GitHubStatusIncident[]>;
-  loadPullRequestFacts?: boolean;
+  /** As `checkSuitePullRequestFactsNeed` returns for the match keys. */
+  pullRequestFacts?: "all" | "draft" | undefined;
+  /** Cached pull request entries, which can hold the draft state. */
+  cache: PluginCache;
   log?: Pick<PluginLogger, "error" | "warn"> | undefined;
   privateKeyEnv: string;
   /** Saved GET responses, as in `installationResponses`. */
@@ -835,8 +774,7 @@ export async function loadCheckSuiteFacts(args: {
   tokens?: InstallationTokens | undefined;
 }): Promise<GitHubCheckSuiteFacts | undefined> {
   const target = parseCheckSuiteFactsTarget(args.body, {
-    loadCheckSuites: args.loadCheckSuites,
-    loadPullRequestFacts: args.loadPullRequestFacts,
+    loadPullRequestFacts: args.pullRequestFacts !== undefined,
   });
   if (!target) return undefined;
 
@@ -870,40 +808,6 @@ export async function loadCheckSuiteFacts(args: {
     }
   }
 
-  if (target.loadCheckSuites) {
-    try {
-      const token = await issueInstallationToken({
-        appIdEnv: args.appIdEnv,
-        installationIdEnv: args.installationIdEnv,
-        permissions: { checks: "read" },
-        privateKeyEnv: args.privateKeyEnv,
-        repositories: [target.repoName],
-        tokens: args.tokens,
-      });
-      const finishedCheckSuites = await loadFinishedCheckSuites({
-        checkSuiteConclusion: target.checkSuiteConclusion,
-        checkSuiteId: target.checkSuiteId,
-        headSha: target.headSha,
-        owner: target.owner,
-        repoName: target.repoName,
-        token: token.token,
-      });
-      if (finishedCheckSuites) facts.finishedCheckSuites = finishedCheckSuites;
-    } catch (error) {
-      // The other events still publish. Without the suites, the commit check
-      // events do not.
-      logFailOpenFailure(
-        args.log,
-        "GitHub commit check suites load failed",
-        error,
-        {
-          checkSuiteId: target.checkSuiteId,
-          repository: `${target.owner}/${target.repoName}`,
-        },
-      );
-    }
-  }
-
   if (target.loadFailingChecks && args.loadGitHubIncidents) {
     // Fail open: a status page outage must not block the check event.
     try {
@@ -914,71 +818,28 @@ export async function loadCheckSuiteFacts(args: {
     }
   }
 
-  if (target.loadPullRequestFacts) {
-    try {
-      const token = await issueInstallationToken({
-        appIdEnv: args.appIdEnv,
-        installationIdEnv: args.installationIdEnv,
-        permissions: { pull_requests: "read" },
-        privateKeyEnv: args.privateKeyEnv,
-        repositories: [target.repoName],
-        tokens: args.tokens,
-      });
-      const loaded = await pLimit(PULL_REQUEST_LOAD_CONCURRENCY).map(
-        target.pullRequestNumbers,
-        async (number) => {
-          try {
-            const response = await githubRequest(
-              "https://api.github.com",
-              `/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repoName)}/pulls/${number}`,
-              { responses: args.responses, token: token.token },
-            );
-            const loadedFacts = pullRequestFactsFromResponse(response);
-            return loadedFacts ? ([number, loadedFacts] as const) : undefined;
-          } catch (error) {
-            // 404 is expected when the suite lists a stale PR number.
-            if (!isGitHubNotFoundError(error)) {
-              logFailOpenFailure(
-                args.log,
-                "GitHub pull request data load failed",
-                error,
-                {
-                  pullRequest: number,
-                  repository: `${target.owner}/${target.repoName}`,
-                },
-              );
-            }
-            return undefined;
-          }
-        },
-      );
-      const pullRequestFactsByNumber: Record<
-        number,
-        GitHubCheckSuitePullRequestFacts
-      > = {};
-      for (const entry of loaded) {
-        if (!entry) continue;
-        pullRequestFactsByNumber[entry[0]] = entry[1];
-      }
-      if (Object.keys(pullRequestFactsByNumber).length > 0) {
-        facts.pullRequestFactsByNumber = pullRequestFactsByNumber;
-      }
-    } catch (error) {
-      logFailOpenFailure(
-        args.log,
-        "GitHub check suite pull request data load failed",
-        error,
-        {
-          checkSuiteId: target.checkSuiteId,
-          repository: `${target.owner}/${target.repoName}`,
-        },
-      );
+  if (target.loadPullRequestFacts && args.pullRequestFacts) {
+    const pullRequestFactsByNumber = await loadCheckSuitePullRequestFacts({
+      appIdEnv: args.appIdEnv,
+      cache: args.cache,
+      checkSuiteId: target.checkSuiteId,
+      installationIdEnv: args.installationIdEnv,
+      log: args.log,
+      need: args.pullRequestFacts,
+      owner: target.owner,
+      privateKeyEnv: args.privateKeyEnv,
+      pullRequestNumbers: target.pullRequestNumbers,
+      repoName: target.repoName,
+      repositoryFullName: target.repositoryFullName,
+      responses: args.responses,
+      tokens: args.tokens,
+    });
+    if (Object.keys(pullRequestFactsByNumber).length > 0) {
+      facts.pullRequestFactsByNumber = pullRequestFactsByNumber;
     }
   }
 
-  return facts.failingChecks ||
-    facts.finishedCheckSuites ||
-    facts.pullRequestFactsByNumber
+  return facts.failingChecks || facts.pullRequestFactsByNumber
     ? facts
     : undefined;
 }
