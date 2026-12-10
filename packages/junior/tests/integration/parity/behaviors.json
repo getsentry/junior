@@ -711,14 +711,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 245,
+        "line": 267,
         "name": "when two changes edit the same file, the Lead runs them one after the other",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 268,
+        "line": 290,
         "name": "when two changes are independent, the Lead starts a Thread for each at once",
         "path": "switchable"
       }

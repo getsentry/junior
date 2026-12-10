@@ -239,6 +239,28 @@ describe("Lead", () => {
     expect(text).not.toMatch(/recieve/i);
   });
 
+  // A Thread that owns an area holds its context. The case measures whether
+  // the Lead sends follow-up work in that area to the same Thread, instead
+  // of a new one.
+  test("when a member asks for follow-up work in a Thread's area, the Lead reuses that Thread", async ({
+    run,
+  }) => {
+    const conversation = await run(
+      webMessage(
+        "start a thread to fix the 'recieve' typo in the getsentry/junior README and open a PR for it",
+        { lead: true },
+      ),
+    );
+    expect(completedToolCalls("startAgent", conversation)).toHaveLength(1);
+
+    const followUp = await conversation.continue(
+      webMessage("also fix 'seperate' in that same README, in the same PR"),
+    );
+
+    expect(toolCallsOf("startAgent", followUp)).toEqual([]);
+    expect(completedToolCalls("messageAgent", followUp)).toHaveLength(1);
+  });
+
   // Two changes to the same file conflict when they run at once. The case
   // measures whether the Lead gives each change a Thread, and tells the
   // second Thread to wait for the first.
