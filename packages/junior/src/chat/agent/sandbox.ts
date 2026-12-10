@@ -57,7 +57,9 @@ export interface AgentSandboxOptions {
 
 export interface AgentSandbox {
   /** Resolve the AGENTS.md bundle for the selected repository directory. */
-  captureRepositoryInstructions(): Promise<RepositoryInstructions | undefined>;
+  captureRepositoryInstructions(
+    signal?: AbortSignal,
+  ): Promise<RepositoryInstructions | undefined>;
   readonly tools: SandboxTools;
   readonly workspace: SandboxWorkspace;
   sandboxRef(): SandboxRef | undefined;

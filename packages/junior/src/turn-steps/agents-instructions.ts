@@ -56,9 +56,10 @@ async function readChangedInstructions(
   sandbox: AgentsSandbox | undefined,
   history: Message[],
   removal: boolean,
+  signal?: AbortSignal,
 ): Promise<string | undefined> {
   if (!sandbox?.sandboxRef()) return undefined;
-  const instructions = await sandbox.captureRepositoryInstructions();
+  const instructions = await sandbox.captureRepositoryInstructions(signal);
   const text = changedInstructionsText(history, instructions, removal);
   if (text) {
     // As main, the marker is best effort.
@@ -111,13 +112,14 @@ export function agentsInstructionsFragment(
       // A history that ends with tool results had no update after the batch,
       // as after a deadline. Main's resumed run then updates in full
       // (`chat/agent/index.ts:1452`).
-      async ({ turn, history }) =>
+      async ({ turn, history }, signal) =>
         await readChangedInstructions(
           app,
           turn,
           findStepToolPlan(app, turn)?.sandbox,
           history,
           history.at(-1)?.role === "toolResult",
+          signal,
         ),
       { timeoutMs: AGENTS_INSTRUCTIONS_TIMEOUT_MS },
     ),
