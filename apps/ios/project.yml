@@ -172,6 +172,7 @@ schemes:
         Junior: all
     run:
       config: Debug
+      debugEnabled: false
       # The variables (`LaunchEnvironment`) and flags (`LaunchArgument`) that
       # the app reads, off. Turn one on in the scheme editor, or change it in
       # the debug menu.
