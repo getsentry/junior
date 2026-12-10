@@ -60,6 +60,13 @@ environment, and each case links to its conversation there. The eval
 workflows set it from the `SENTRY_DSN` secret. Spans go through the Roach
 proxy of each test, so `roach.json` allows the `o1` ingest origins.
 
+The Behavioral, Guardian, and classifier jobs run the evals under
+`sentry local run`, so the SDK also sends each span to a local receiver.
+`scripts/check-model-spans.mjs` compares those spans with the call count of
+each case and writes the result to the job summary. It warns when the counts
+differ and fails when no model span arrived. The job artifact keeps the spans
+as `*-telemetry.ndjson`.
+
 A harness error, a file failure, or an unfinished test becomes an error. A
 harness that checks an exact result returns a wrong result to
 `ExpectedResultJudge` instead of throwing it, so the case is a failure with
