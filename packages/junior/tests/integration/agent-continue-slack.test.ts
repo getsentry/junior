@@ -10,10 +10,10 @@ import {
 } from "../fixtures/conversation-work";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import type { AgentRun } from "@/chat/agent/types";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
@@ -113,7 +113,6 @@ describe("paused turn Slack integration", () => {
       SLACK_BOT_TOKEN: process.env["SLACK_BOT_TOKEN"] ?? "xoxb-test-token",
     });
 
-    vi.resetModules();
     app = await createFreshAppContext();
     threadStateModule = await import("@/chat/runtime/thread-state");
     pausedTurnModule = await import("@/chat/task-execution/paused-turn");
@@ -559,7 +558,7 @@ describe("paused turn Slack integration", () => {
       },
     ];
     // The first three messages are an earlier Turn.
-    const { commitMessages } = await import("@/chat/conversations/projection");
+    const { commitMessages } = await import("@/conversations/projection");
     await commitMessages(app, {
       conversationId,
       messages: piMessages.slice(0, 3),

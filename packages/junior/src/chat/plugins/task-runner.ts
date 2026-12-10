@@ -26,7 +26,7 @@ import { createPluginTurnEventReader } from "@/chat/plugins/conversation-event-r
 import { createPluginEmbedder, createPluginModel } from "@/chat/plugins/model";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
 import { createPluginState } from "@/chat/plugins/state";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 
 import {
   getPiMessageRole,
@@ -41,21 +41,21 @@ import { resolveConversationRouting } from "@/chat/services/turn-session-routing
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import type { ConversationMessage } from "@/chat/state/conversation";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import {
   sameActorIdentity,
   type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 import {
   readCompletedTurn,
   type CompletedTurn,
-} from "@/chat/conversations/completed-turn";
+} from "@/conversations/completed-turn";
 import {
   CONVERSATION_METADATA_TASK,
   updateConversationMetadata,
-} from "@/chat/conversations/metadata/task";
+} from "@/conversations/metadata/task";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import {
@@ -67,9 +67,9 @@ import {
   type SessionPluginTaskMessage,
 } from "./task-queue";
 import { processStartedPluginTask } from "./started-task-runner";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
+import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 
 // Plugin task messages that one run sends at once.
 const PLUGIN_MESSAGE_SEND_CONCURRENCY = 5;
@@ -443,7 +443,7 @@ function taskPluginContext(
   });
   return {
     db: options.app.sql.db(),
-    embedder: createPluginEmbedder(options.app.config.bot, pluginName, {
+    embedder: createPluginEmbedder(options.app.config, pluginName, {
       onCost,
       signal: options.signal,
     }),
@@ -455,7 +455,7 @@ function taskPluginContext(
     }),
     id: pluginTaskId(message),
     log: createPluginLogger(pluginName),
-    model: createPluginModel(options.app.config.bot, pluginName, plugin.model, {
+    model: createPluginModel(options.app.config, pluginName, plugin.model, {
       onCost,
       signal: options.signal,
     }),

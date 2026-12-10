@@ -3,7 +3,6 @@ import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import {
   appendMcpMessages,
@@ -12,8 +11,6 @@ import {
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 const CONVERSATION_ID = "slack:C123:1700000000.000300";
 
@@ -49,11 +46,12 @@ describe("markConversationRead MCP tool", () => {
     expect(older.structuredContent).toEqual(all.structuredContent);
   });
 
-  it("reports another person's Conversation as not found", async () => {
+  it("reports another person's private Conversation as not found", async () => {
     await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
+      visibility: "private",
     });
     const call = await connectMcpTools();
 

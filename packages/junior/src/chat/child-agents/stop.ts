@@ -3,10 +3,10 @@ import type { AppContext } from "@/app/context-types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { and, eq, gt, inArray, isNotNull, ne, or } from "drizzle-orm";
 import type { StateAdapter } from "chat";
-import { stopConversationTree } from "@/chat/conversations/session-stop";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import { readAgentConfig } from "@/chat/conversations/agent-config";
-import { publishAgentUpdate } from "@/chat/conversations/watch-events";
+import { stopConversationTree } from "@/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
+import { readAgentConfig } from "@/conversations/agent-config";
+import { publishAgentUpdate } from "@/conversations/watch-events";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
@@ -20,11 +20,11 @@ import {
   dropWaitingAgentUpdates,
   findCutWorkActor,
 } from "@/turn-steps/child-stops";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { recordStoppedChildAgentEnded } from "./markers";
 import { dropWaitingParentMessages } from "./parent-message";
 import { readParentMessage } from "./parent-message-input";
-import { parentResultActor } from "@/chat/conversations/kind-behavior";
+import { parentResultActor } from "@/conversations/kind-behavior";
 import { isStopResult } from "./child-input";
 import { getChildAgentLockName } from "./ids";
 
@@ -212,14 +212,13 @@ async function dropUnreadLoopReplies(
   stoppedIds: readonly string[],
   state: StateAdapter,
 ): Promise<void> {
-  if (app.config.turnEngine === "core") {
-    await mapBounded(mailboxIds, (conversationId) =>
-      dropWaitingAgentUpdates(app, conversationId, stoppedIds),
-    );
-    return;
-  }
+  // A stop of one Conversation with no child agents stops no sender.
+  if (stoppedIds.length === 0) return;
+  // Both engines: a reply sent before a flip of the configured engine
+  // waits in the old engine's mailbox.
   const stopped = new Set(stoppedIds);
   await mapBounded(mailboxIds, async (conversationId) => {
+    await dropWaitingAgentUpdates(app, conversationId, stoppedIds);
     const messages =
       (await getConversationWorkState({ conversationId, state }))?.messages ??
       [];
@@ -343,10 +342,12 @@ export async function reportPersonStopToParent(
   if (!conversation) {
     return;
   }
+  // Either engine can hold the cut work after a flip of the configured
+  // engine. Core input that waits while a main Run holds the Conversation
+  // is not the cut work.
   const starter =
-    app.config.turnEngine === "core"
-      ? await findCutWorkActor(app, conversationId)
-      : await findMailboxCutWorkActor(app, conversationId, options.state);
+    (await findMailboxCutWorkActor(app, conversationId, options.state)) ??
+    (await findCutWorkActor(app, conversationId));
   if (!starter) {
     return;
   }

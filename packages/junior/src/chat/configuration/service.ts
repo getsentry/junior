@@ -69,7 +69,7 @@ export function createLocationConfigurationService(
       throw new Error(keyError);
     }
     const value = configValueSchema.parse(input.value);
-    const valueError = validateConfigValue(value);
+    const valueError = validateConfigValue(normalizedKey, value);
     if (valueError) {
       throw new Error(valueError);
     }

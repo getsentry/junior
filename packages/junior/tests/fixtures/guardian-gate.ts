@@ -1,17 +1,58 @@
 /** Shared setup of the Guardian gate unit tests. */
 import { vi } from "vitest";
 import type { AppContext } from "@/app/context";
-import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
+import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import { createCurrentGuardian } from "@/chat/guardian/current";
+import { mapBounded } from "@/fan-out";
 import {
   createToolActionReview,
   reviewToolActions,
+  type GuardianBatch,
   type ToolActionReview,
   type ToolActionReviewContext,
 } from "@/chat/guardian/gate";
-import type { Review } from "@/chat/guardian/guardian";
-import type { ToolActionReviewer } from "@/chat/guardian/proposal";
+import type { Guardian, Review, Rule } from "@/chat/guardian/guardian";
+import type { ToolActionProposal } from "@/chat/guardian/proposal";
+
+/** A scripted decision for one proposal. `none` names no rule. */
+export interface ProposalReview extends Omit<Review, "rule"> {
+  rule?: Rule | "none";
+}
+
+/** A fake Guardian model that decides one proposal at a time. */
+export interface ProposalReviewer {
+  review(
+    proposal: ToolActionProposal,
+    options?: { signal?: AbortSignal },
+  ): Promise<ProposalReview>;
+}
+
+/**
+ * A Guardian that sends each action's proposal to `reviewer`, so a test
+ * scripts decisions from the proposal that the gate built.
+ */
+export function proposalGuardian(
+  reviewer: ProposalReviewer,
+  batch: GuardianBatch,
+): Guardian {
+  return {
+    async review(request, signal) {
+      if (request.actions.length !== batch.proposals.length) {
+        throw new Error("Each action needs the proposal that the gate built.");
+      }
+      return await mapBounded(
+        batch.proposals,
+        async (proposal): Promise<Review> => {
+          const { rule, ...review } = await reviewer.review(proposal, {
+            signal,
+          });
+          return rule && rule !== "none" ? { ...review, rule } : review;
+        },
+        4,
+      );
+    },
+  };
+}
 
 export const LOCAL_SOURCE = {
   kind: "local",
@@ -26,7 +67,7 @@ export const LOCAL_DESTINATION = {
 /** A gate review of a scheduled run, with the given reviewer. */
 export function reviewContext(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
-  reviewer: ToolActionReviewer,
+  reviewer: ProposalReviewer,
   overrides: Partial<ToolActionReviewContext> = {},
 ): ToolActionReview {
   return createToolActionReview({
@@ -55,7 +96,6 @@ export function reviewContext(
           },
         },
       },
-      destination: LOCAL_DESTINATION,
       source: LOCAL_SOURCE,
       userIntent: () => "Run my scheduled report.",
       evidence: () => ({
@@ -68,7 +108,7 @@ export function reviewContext(
     },
     onFatal: () => undefined,
     onDecision: vi.fn(async () => undefined),
-    guardian: (batch) => createCurrentGuardian(reviewer, batch),
+    guardian: (batch) => proposalGuardian(reviewer, batch),
   });
 }
 

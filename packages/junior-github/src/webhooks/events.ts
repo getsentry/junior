@@ -31,14 +31,16 @@ import { normalizeIssueUpdateEvents } from "./issue-update.js";
 
 export type {
   GitHubCheckSuiteFacts,
-  GitHubCheckSuitePullRequestFacts,
   GitHubFailingCheck,
 } from "./check-suite.js";
+export {
+  checkSuitePullRequestFactsNeed,
+  type GitHubCheckSuitePullRequestFacts,
+} from "./check-suite-pull-requests.js";
 export {
   buildCheckSuiteEvent,
   buildCheckSuiteUrl,
   loadCheckSuiteFacts,
-  needsCheckSuitePullRequestFacts,
   parseCheckSuiteFactsTarget,
   parseCheckSuitePublishTargets,
   selectFailingChecks,
@@ -67,7 +69,10 @@ const deploymentWorkflowSchema = {
     .object({ id: z.number(), path: z.string().min(1) })
     .passthrough()
     .nullish(),
-  workflow_run: z.object({ id: z.number() }).passthrough().nullish(),
+  workflow_run: z
+    .object({ html_url: z.string().optional(), id: z.number() })
+    .passthrough()
+    .nullish(),
 };
 
 const deploymentWebhookSchema = z
@@ -86,6 +91,7 @@ const canonicalDeploymentEventSchema = z
     deploymentId: z.number(),
     environment: z.string().min(1),
     repo: z.string().min(1),
+    url: z.string().min(1).optional(),
     workflowId: z.number().optional(),
     workflowPath: z.string().min(1).optional(),
     workflowRunId: z.number().optional(),
@@ -103,6 +109,7 @@ function canonicalDeploymentFields(
     deploymentId: data.deployment.id,
     environment: data.deployment.environment,
     repo: data.repository.full_name,
+    url: nonBlank(data.workflow_run?.html_url),
     workflowId: data.workflow?.id,
     workflowPath: data.workflow?.path,
     workflowRunId: data.workflow_run?.id,
@@ -142,7 +149,9 @@ const deploymentStatusWebhookSchema = deploymentWebhookSchema.extend({
     .object({
       created_at: z.string().optional(),
       description: z.string().optional().nullable(),
+      log_url: z.string().optional().nullable(),
       state: z.string(),
+      target_url: z.string().optional().nullable(),
     })
     .passthrough(),
 });
@@ -158,8 +167,11 @@ const canonicalDeploymentStatusEventSchema = canonicalDeploymentEventSchema
 function parseDeploymentStatusEvent(body: unknown) {
   const parsed = deploymentStatusWebhookSchema.safeParse(body);
   if (!parsed.success) return undefined;
+  const fields = canonicalDeploymentFields(parsed.data);
+  const status = parsed.data.deployment_status;
   return canonicalDeploymentStatusEventSchema.parse({
-    ...canonicalDeploymentFields(parsed.data),
+    ...fields,
+    url: nonBlank(status.log_url) ?? nonBlank(status.target_url) ?? fields.url,
     description: parsed.data.deployment_status.description,
     state: parsed.data.deployment_status.state,
     statusCreatedAt: parsed.data.deployment_status.created_at,
@@ -230,6 +242,7 @@ const deploymentEventDataSchema = z
     deploymentId: z.number(),
     // Trimmed and lowercase, the same as in the identifier.
     environment: z.string().trim().min(1).toLowerCase(),
+    url: z.string().min(1).optional(),
     workflowId: z.number().optional(),
     workflowPath: z.string().min(1).optional(),
     workflowRunId: z.number().optional(),
@@ -246,6 +259,7 @@ function deploymentEventData(
       commitSha: input.commitSha,
       deploymentId: input.deploymentId,
       environment: input.environment,
+      url: input.url,
       workflowId: input.workflowId,
       workflowPath: input.workflowPath,
       workflowRunId: input.workflowRunId,
@@ -289,6 +303,7 @@ const gitHubUserSchema = z.object({
 
 const commentSchema = z.object({
   body: z.string(),
+  html_url: z.string().optional(),
   id: z.number(),
   user: z.object({ login: z.string().optional() }).optional(),
 });
@@ -304,6 +319,7 @@ const commentAuthorDataSchema = z.object({
 const pullRequestSchema = z.object({
   draft: z.boolean().optional(),
   head: z.object({ ref: z.string().nullish() }).nullish(),
+  html_url: z.string().optional(),
   number: z.number(),
   user: gitHubUserSchema.nullish(),
 });
@@ -317,12 +333,14 @@ const pullRequestEventDataSchema = commentAuthorDataSchema
   .extend({
     repo: gitHubRepoDataSchema,
     pullRequest: z.number(),
+    url: z.string().min(1).optional(),
     headBranch: z.string().min(1).optional(),
     isDraft: z.boolean().optional(),
     openerEmail: z.string().min(1).optional(),
     openerUsername: z.string().min(1).optional(),
     commentId: z.number().optional(),
     commentKind: z.enum(["conversation", "review", "review_body"]).optional(),
+    commentUrl: z.string().min(1).optional(),
   })
   .strict();
 
@@ -340,6 +358,7 @@ function pullRequestEventData(input: {
     definedValues({
       repo: input.repo,
       pullRequest: pullRequest.number,
+      url: nonBlank(pullRequest.html_url),
       headBranch: nonBlank(pullRequest.head?.ref),
       isDraft: pullRequest.draft,
       openerEmail: nonBlank(pullRequest.user?.email),
@@ -354,7 +373,9 @@ const issueEventDataSchema = commentAuthorDataSchema
   .extend({
     repo: gitHubRepoDataSchema,
     issue: z.number(),
+    url: z.string().min(1).optional(),
     commentId: z.number().optional(),
+    commentUrl: z.string().min(1).optional(),
   })
   .strict();
 
@@ -370,6 +391,7 @@ const issueCommentWebhookSchema = z.object({
   comment: commentSchema,
   issue: z.object({
     draft: z.boolean().optional(),
+    html_url: z.string().optional(),
     number: z.number(),
     pull_request: z.object({ url: z.string().min(1) }).optional(),
     user: gitHubUserSchema.nullish(),
@@ -412,6 +434,7 @@ function normalizeIssueCommentEvents(
           comment: {
             commentId: comment.id,
             commentKind: "conversation",
+            commentUrl: nonBlank(comment.html_url),
             ...writtenBy.data,
           },
           pullRequest: issue,
@@ -430,7 +453,9 @@ function normalizeIssueCommentEvents(
   const data = issueEventData({
     repo: input.repo,
     issue: input.number,
+    url: nonBlank(issue.html_url),
     commentId: comment.id,
+    commentUrl: nonBlank(comment.html_url),
     ...writtenBy.data,
   });
   return [issueResource, repository].map((resource) => ({
@@ -453,6 +478,7 @@ const issueWebhookSchema = z.object({
     body: z.string().optional().nullable(),
     closed_at: z.string().optional().nullable(),
     created_at: z.string().optional(),
+    html_url: z.string().optional(),
     number: z.number(),
     title: z.string().optional(),
     updated_at: z.string().optional(),
@@ -494,7 +520,11 @@ function normalizeIssueEvents(
           ? parsed.data.issue.closed_at
           : parsed.data.issue.updated_at,
     ) ?? Date.now();
-  const data = issueEventData({ repo: input.repo, issue: input.number });
+  const data = issueEventData({
+    repo: input.repo,
+    issue: input.number,
+    url: nonBlank(parsed.data.issue.html_url),
+  });
   const untrustedText = titleAndBodyText(parsed.data.issue);
   return [issue, repository].map((resource) => ({
     eventKey: gitHubEventKey(deliveryId, `issue.${state}`),
@@ -548,6 +578,7 @@ function normalizePullRequestReviewCommentEvent(
         comment: {
           commentId: comment.id,
           commentKind: "review",
+          commentUrl: nonBlank(comment.html_url),
           ...writtenBy.data,
         },
         pullRequest,
@@ -567,6 +598,7 @@ const pullRequestReviewWebhookSchema = z.object({
   repository: repositorySchema,
   review: z.object({
     body: z.string().optional().nullable(),
+    html_url: z.string().optional(),
     // Only the feedback reaction needs the id, so a review without one is
     // still delivered.
     id: z.number().optional(),
@@ -623,6 +655,7 @@ function normalizePullRequestReviewEvent(
         ...(review.id !== undefined && nonBlank(review.body)
           ? { commentId: review.id, commentKind: "review_body" as const }
           : undefined),
+        commentUrl: nonBlank(review.html_url),
         ...writtenBy.data,
       },
       pullRequest,
@@ -831,6 +864,7 @@ const releaseWebhookSchema = z
       .object({
         body: z.string().optional().nullable(),
         draft: z.boolean().optional(),
+        html_url: z.string().optional(),
         id: z.number(),
         name: z.string().optional().nullable(),
         prerelease: z.boolean().optional(),
@@ -847,6 +881,7 @@ const releaseEventDataSchema = z
   .object({
     repo: gitHubRepoDataSchema,
     tag: gitHubReleaseTagDataSchema,
+    url: z.string().min(1).optional(),
   })
   .strict();
 
@@ -887,7 +922,9 @@ function normalizeReleaseEvent(
   ].filter((part): part is string => part !== undefined);
   const untrustedText =
     untrustedParts.length > 0 ? untrustedParts.join("\n\n") : undefined;
-  const data = releaseEventDataSchema.parse({ repo, tag });
+  const data = releaseEventDataSchema.parse(
+    definedValues({ repo, tag, url: nonBlank(parsed.data.release.html_url) }),
+  );
   return releaseSourceTargets({ repo, tag }).map(
     ({ completeOnTerminalEvent, resource }) => ({
       eventKey: gitHubEventKey(deliveryId, eventType),

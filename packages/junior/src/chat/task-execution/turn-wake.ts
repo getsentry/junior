@@ -10,7 +10,7 @@ import {
   getTurnAuthorization,
 } from "./authorized-turn";
 import type { Destination } from "@sentry/junior-plugin-api";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import {
   resolveTurnResumeRouting,
   type TurnResumeRouting,
@@ -30,7 +30,7 @@ import {
   requestConversationWork,
 } from "@/chat/task-execution/store";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
-import { isTopLevel } from "@/chat/conversations/kind-behavior";
+import { isTopLevel } from "@/conversations/kind-behavior";
 
 export interface PausedTurnRequest {
   conversationId: string;

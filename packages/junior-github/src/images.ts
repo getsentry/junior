@@ -25,7 +25,7 @@ export const githubImageSource: PluginImageSource = {
     if (!kind) return undefined;
     const repository = { name: key[2]!, owner: key[1]! };
     if (!(await viewerCanSeeRepository(ctx, repository))) return undefined;
-    return kind === "artifact"
+    return kind === "public_image"
       ? { url: image.url }
       : {
           url: image.url,

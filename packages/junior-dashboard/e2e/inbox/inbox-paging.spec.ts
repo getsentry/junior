@@ -123,26 +123,6 @@ test.describe("new UI", () => {
     ).toHaveCount(0);
   });
 
-  test("To do lists its rows while the count is pending or failed", async ({
-    dashboard,
-    page,
-  }) => {
-    await mockInboxItems(page, { open: [license] });
-    const todo = page.getByRole("region", { name: "To do" });
-    const row = todo.getByRole("link", { name: new RegExp(license.title) });
-    // A failed count leaves the badge without a number, not To do empty.
-    await page.route("**/api/inbox-items/count**", (route) =>
-      route.fulfill({ json: { error: "Failed" }, status: 500 }),
-    );
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    await expect(row).toBeVisible();
-    // A count that never answers does the same.
-    await page.unroute("**/api/inbox-items/count**");
-    await holdRequests(page, "**/api/inbox-items/count**");
-    await page.reload();
-    await expect(row).toBeVisible();
-  });
-
   test("a failed next page waits for Try again", async ({
     dashboard,
     page,
@@ -179,35 +159,6 @@ test.describe("new UI", () => {
     await expect(retry).toHaveCount(0);
   });
 
-  test("To do loads its next asks at its own end", async ({
-    dashboard,
-    page,
-  }) => {
-    // Each ask is in its own Conversation, so the stream below To do is long
-    // and its end stays out of view.
-    const asks = Array.from({ length: 30 }, (_, index) => ({
-      ...license,
-      owner: {
-        id: `slack:CTODO:17700${String(index).padStart(5, "0")}.000100`,
-        kind: "conversation",
-      },
-      rootConversationId: `slack:CTODO:17700${String(index).padStart(5, "0")}.000100`,
-      conversationIds: [],
-      createdAt: new Date(NOW_MS - index * 60_000).toISOString(),
-      id: `item-todo-${index}`,
-      title: `Approve rollout step ${index}`,
-    }));
-    await mockInboxItems(page, { open: asks, pageSize: 10 });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const rows = page
-      .getByRole("region", { name: "To do" })
-      .locator("[data-inbox-row]");
-    await expect(rows).toHaveCount(10);
-    // Its end loads the next page while it shows fewer than its count.
-    await scrollListUntil(() => scrollToTodoEnd(page), rows, rows.nth(29));
-    await expect(rows).toHaveCount(30);
-  });
-
   /** 30 old notices, each in its own Conversation, and one new ask. */
   function askBehindNotices() {
     const notices = Array.from({ length: 30 }, (_, index) => ({
@@ -237,21 +188,6 @@ test.describe("new UI", () => {
   async function holdLaterInboxItemPages(page: Page) {
     await holdRequests(page, /\/api\/inbox-items\?.*cursor=/);
   }
-
-  test("To do's first page holds the new ask behind older notices", async ({
-    dashboard,
-    page,
-  }) => {
-    const { ask, notices } = askBehindNotices();
-    await mockInboxItems(page, { open: [...notices, ask], pageSize: 25 });
-    await holdLaterInboxItemPages(page);
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const rows = page
-      .getByRole("region", { name: "To do" })
-      .locator("[data-inbox-row]");
-    await expect(rows).toHaveCount(1);
-    await expect(rows).toContainText(ask.title);
-  });
 
   test("a collapsed To do loads its first page, so it expands with its rows", async ({
     dashboard,
@@ -289,7 +225,7 @@ test.describe("new UI", () => {
     expect(reads).toHaveLength(readsBefore);
   });
 
-  test("To do pages to its end when the count or the Automations fail", async ({
+  test("To do pages to its end when the count or the Automations fail, and lists rows while the count is pending", async ({
     dashboard,
     page,
   }) => {
@@ -320,6 +256,11 @@ test.describe("new UI", () => {
     await expect(rows).toHaveCount(10);
     await scrollListUntil(() => scrollToTodoEnd(page), rows, rows.nth(29));
     await expect(rows).toHaveCount(30);
+    // A count that never answers cannot stop To do either.
+    await page.unroute("**/api/inbox-items/count**");
+    await holdRequests(page, "**/api/inbox-items/count**");
+    await page.reload();
+    await expect(rows).toHaveCount(10);
   });
 
   test("Done shows Try again when its first read fails", async ({

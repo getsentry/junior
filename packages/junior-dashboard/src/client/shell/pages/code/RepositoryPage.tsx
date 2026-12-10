@@ -54,7 +54,7 @@ const TABS = [
   { icon: GitPullRequest, key: "changes", label: "Changes" },
 ] as const;
 
-/** Inline link style used by `ConversationSummary` location links. */
+/** Inline link style for location links. */
 const inlineLinkClass = cn("font-semibold", dashboardInlineLinkClass);
 
 /** Render one repository tab under the shared header and its tabs. */

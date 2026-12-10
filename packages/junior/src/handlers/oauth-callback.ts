@@ -28,6 +28,7 @@ import {
   parseOAuthTokenResponse,
 } from "@/chat/plugins/auth/oauth-request";
 import { resolvePluginOAuthAccount } from "@/chat/plugins/credential-hooks";
+import { pluginEnvValue } from "@/chat/plugins/plugin-env";
 
 import { publishAppHomeView } from "@/chat/slack/app-home";
 import { getSlackClient } from "@/chat/slack/client";
@@ -36,7 +37,7 @@ import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import {
   recordAuthenticationLinked,
   recordAuthorizationCompleted,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import { getConversationPendingAuth } from "@/chat/services/pending-auth";
 import { escapeHtml } from "@/api/html";
 import type { WaitUntilFn } from "@/handlers/types";
@@ -58,12 +59,12 @@ import type { SlackActor, WebActor } from "@/chat/actor";
 import type { PluginProviderAccount } from "@sentry/junior-plugin-api";
 import { lookupSlackUserProfile } from "@/chat/slack/users";
 import { parseSlackUserId } from "@/chat/slack/ids";
-import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
+import { deleteWebAuthorization } from "@/conversations/web-authorization";
 import { resumeSignInTurn } from "@/turn-steps/auth-callback";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 interface OAuthCallbackOptions {
-  /** The bot's `userName`, which brands the callback page. */
+  /** The bot name, which brands the callback page. */
   botName: string;
   /** Plugin catalog that owns the provider's OAuth config. */
   catalog: AppContext["catalog"];
@@ -308,8 +309,8 @@ export async function GET(
 
   await stateAdapter.delete(stateKey);
 
-  const clientId = process.env[providerConfig.clientIdEnv]?.trim();
-  const clientSecret = process.env[providerConfig.clientSecretEnv]?.trim();
+  const clientId = pluginEnvValue(app, providerConfig.clientIdEnv);
+  const clientSecret = pluginEnvValue(app, providerConfig.clientSecretEnv);
   if (!clientId || !clientSecret) {
     return htmlErrorResponse(
       options.botName,
@@ -444,7 +445,7 @@ export async function GET(
   if (
     account &&
     !isNativeIdentityProvider(provider) &&
-    (linkActor?.platform === "slack" || linkActor?.platform === "web")
+    (linkActor.platform === "slack" || linkActor.platform === "web")
   ) {
     await runBestEffort(
       async () => {
@@ -513,7 +514,7 @@ export async function GET(
   }
 
   // Dashboard-started connections belong to a web actor with no App Home.
-  const webActor = stored.actor?.platform === "web";
+  const webActor = stored.actor.platform === "web";
   if (
     stored.destination?.platform !== "local" &&
     stored.source?.kind !== "web" &&
@@ -601,14 +602,22 @@ export async function GET(
   const { botName } = options;
   const continuesOnWeb =
     resumesWebTurn || (resumesCoreTurn && stored.source?.kind === "web");
-  const statusMessage =
+  const nextStep =
     stored.destination?.platform === "local" && !resumesWebTurn
       ? `Your request is continuing in the local ${botName} client.`
       : continuesOnWeb
         ? `Your request is continuing in ${botName}.`
         : resumesAgentTurn || resumesCoreTurn
           ? "Your request is being processed in Slack."
-          : `Your ${providerLabel} account is connected.`;
+          : undefined;
+  const accountMessage = account?.label
+    ? `Connected as ${account.label}.`
+    : nextStep
+      ? undefined
+      : `Your ${providerLabel} account is connected.`;
+  const statusMessage = [accountMessage, nextStep]
+    .filter((part) => part !== undefined)
+    .join(" ");
   const footerMessage =
     stored.destination?.platform === "local" || continuesOnWeb || webActor
       ? `You can close this tab and return to ${botName}.`

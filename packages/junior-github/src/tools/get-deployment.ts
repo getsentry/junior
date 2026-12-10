@@ -195,7 +195,10 @@ export const gitHubGetDeploymentTool = definePluginTool({
         ref: providerDeployment.ref,
         sha: providerDeployment.sha.toLowerCase(),
         updated_at: providerDeployment.updated_at,
-        url: `https://github.com/${repo.ref}/deployments`,
+        // A deployment has no page of its own. Its run log is the closest.
+        url:
+          providerStatus?.log_url ||
+          `https://github.com/${repo.ref}/deployments`,
       };
     }
 

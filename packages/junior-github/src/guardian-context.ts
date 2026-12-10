@@ -2,8 +2,8 @@
  * What the GitHub plugin tells Guardian about a call: for a shell command,
  * the agent's open pull requests in this work with their work branches and
  * the audience of each repository in the Workspace or in them. A GitHub
- * call on one of those pull requests gets its own-work line. Each line
- * comes from code-change records, the Workspace record, and GitHub reads.
+ * call on one of those pull requests gets its own-work line, and any other
+ * call gets the open pull requests of this work.
  */
 import type {
   GuardianFactsContext,
@@ -63,6 +63,17 @@ function repository(name: string) {
   }
 }
 
+/** The own-work line of one open pull request of this work. */
+function ownPullRequestLine(
+  ref: string,
+  number: number,
+  branch: string | undefined,
+): string {
+  return branch
+    ? `The agent's open pull request ${ref}#${number} in this work has work branch ${branch}.`
+    : `The agent's open pull request ${ref}#${number} is in this work.`;
+}
+
 const pullRequestInputSchema = z.object({
   repo: z.string(),
   pull_request: z.number().int().positive(),
@@ -88,11 +99,8 @@ async function pullRequestCallContext(
     repository: { name: repo.ref, numbers: [number] },
   });
   if (changes.length === 0) return [];
-  const branch = await headBranch(ctx, repo, number);
   return [
-    branch
-      ? `The agent's open pull request ${repo.ref}#${number} in this work has work branch ${branch}.`
-      : `The agent's open pull request ${repo.ref}#${number} is in this work.`,
+    ownPullRequestLine(repo.ref, number, await headBranch(ctx, repo, number)),
   ];
 }
 
@@ -104,18 +112,24 @@ export async function githubGuardianContext(
   if (call?.tool.startsWith("github_")) {
     return await pullRequestCallContext(call.input, ctx);
   }
-  if (call?.tool !== "bash") return [];
+  if (!call) return [];
   const conversationIds = await ctx.conversationIds();
   const [changes, workspaceRepos] = await Promise.all([
     conversationIds.length > 0
       ? ctx.codeChanges.list({ conversationIds, state: "open" })
       : Promise.resolve([]),
-    ctx.workspaceRepos(),
+    call.tool === "bash" ? ctx.workspaceRepos() : Promise.resolve([]),
   ]);
   const pulls = changes.slice(-MAX_PULL_REQUESTS).flatMap((change) => {
     const repo = repository(change.repository.name);
     return repo ? [{ repo, number: change.number }] : [];
   });
+  // Only a shell command needs the branch, so other calls skip GitHub reads.
+  if (call.tool !== "bash") {
+    return pulls.map(({ repo, number }) =>
+      ownPullRequestLine(repo.ref, number, undefined),
+    );
+  }
   const repos = new Map<string, NonNullable<ReturnType<typeof repository>>>();
   for (const repo of [
     ...workspaceRepos
@@ -129,12 +143,9 @@ export async function githubGuardianContext(
   }
   const limit = pLimit(READ_CONCURRENCY);
   const [pullLines, repoLines] = await Promise.all([
-    limit.map(pulls, async ({ repo, number }) => {
-      const branch = await headBranch(ctx, repo, number);
-      return branch
-        ? `The agent's open pull request ${repo.ref}#${number} in this work has work branch ${branch}.`
-        : `The agent's open pull request ${repo.ref}#${number} is in this work.`;
-    }),
+    limit.map(pulls, async ({ repo, number }) =>
+      ownPullRequestLine(repo.ref, number, await headBranch(ctx, repo, number)),
+    ),
     limit.map(
       [...repos.values()],
       async (repo) =>

@@ -20,8 +20,8 @@ import {
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
 import { getConversationWorkState } from "@/chat/task-execution/store";
-import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
-import { mapBounded } from "@/chat/fan-out";
+import { touchConversationDetail } from "@/conversations/sql/detail-version";
+import { mapBounded } from "@/fan-out";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { syncTodoInboxItems } from "./inbox-items";
@@ -448,36 +448,33 @@ type ChildWorkEnd = {
 };
 
 /**
- * Read the stopped results of child agents that wait in a Conversation's
- * mailbox. A stop drops the child's To-dos. A done result closes nothing: a
- * child that watches work reports after each Turn while that work goes on.
- * A Turn reads its To-dos when it builds its prompt, before it takes its
- * input out of the mailbox, so a read sees every result there.
+ * Read the stopped results of child agents that wait in either engine's
+ * mailbox of a Conversation. A stop drops the child's To-dos; a done result
+ * closes nothing, as a child that watches work reports after each Turn. A
+ * Turn reads its To-dos before it takes its input, so it sees every result.
  */
 async function readChildStops(
   app: Pick<AppContext, "config" | "sql" | "state">,
   conversationId: string,
 ): Promise<ChildWorkEnd[]> {
-  if (app.config.turnEngine === "core") {
-    // On core, the stopped result waits as an inbox row until a Turn reads it.
-    return (await findUnreadAgentUpdates(app, conversationId)).flatMap(
-      (update) =>
-        update.stopped
-          ? [
-              {
-                atMs: update.sentAtMs,
-                childConversationId: update.senderConversationId,
-                status: "dropped" as const,
-              },
-            ]
-          : [],
-    );
-  }
+  // On core, the stopped result waits as an inbox row until a Turn reads it.
+  const core = (await findUnreadAgentUpdates(app, conversationId)).flatMap(
+    (update) =>
+      update.stopped
+        ? [
+            {
+              atMs: update.sentAtMs,
+              childConversationId: update.senderConversationId,
+              status: "dropped" as const,
+            },
+          ]
+        : [],
+  );
   const work = await getConversationWorkState({
     state: app.state,
     conversationId,
   });
-  return (work?.execution.pendingMessages ?? []).flatMap((message) => {
+  const main = (work?.execution.pendingMessages ?? []).flatMap((message) => {
     const sender = readInboundMessageSender(message);
     const metadata = message.input.metadata;
     const stopped =
@@ -492,6 +489,7 @@ async function readChildStops(
         ]
       : [];
   });
+  return [...main, ...core];
 }
 
 /** Read when child agents of a Conversation were archived. Archive closes their To-dos as done. */

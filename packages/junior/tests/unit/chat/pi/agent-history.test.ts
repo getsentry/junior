@@ -15,7 +15,7 @@ import {
   writeAgentHistory,
   type AgentRequestStreamFn,
 } from "@/chat/pi/agent-history";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 
 const model = {
   id: "anthropic/claude-test",

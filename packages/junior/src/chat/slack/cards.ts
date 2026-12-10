@@ -1,6 +1,6 @@
 import { renderSlackObjectCard } from "./object-card";
 import type { SlackEntity } from "./work-object";
-import type { MessageCard } from "@/chat/conversations/cards";
+import type { MessageCard } from "@/conversations/cards";
 import { renderSlackAutomationCard } from "./automation-card";
 import type { AppContext } from "@/app/context-types";
 

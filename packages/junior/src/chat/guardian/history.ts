@@ -1,13 +1,9 @@
-import type { PiMessage } from "@/chat/pi/messages";
 import * as z from "zod";
-import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import {
   RISK_LEVELS,
   USER_AUTHORIZATION_LEVELS,
 } from "@/chat/guardian/proposal";
 
-/** Most characters of serialized prior rejections that Guardian sees. */
-const MAX_PRIOR_REJECTION_CHARS = 12_000;
 const priorRejectionSchema = z
   .object({
     decision: z.enum(["ask", "deny"]),
@@ -63,34 +59,12 @@ const markedMessageSchema = z.object({
   details: z.object({ guardianActionRejection: rejectionMarkerSchema }),
 });
 
-const codeModeResultSchema = z.object({
-  toolName: z.literal(CODEMODE_TOOL_NAME),
-  details: z.object({ calls: z.array(z.unknown()) }),
-});
-
 /** Read a core-owned action rejection marker from one durable Pi message. */
 export function getToolActionRejectionMarker(
   message: unknown,
 ): ToolActionRejectionMarker | undefined {
   return markedMessageSchema.safeParse(message).data?.details
     .guardianActionRejection;
-}
-
-/**
- * Read the markers of the nested calls in one `codemode` tool result, in
- * call order. The bridge copies each marker from the gate.
- */
-function getCodeModeRejectionMarkers(
-  message: unknown,
-): ToolActionRejectionMarker[] {
-  const parsed = codeModeResultSchema.safeParse(message);
-  if (!parsed.success) {
-    return [];
-  }
-  return parsed.data.details.calls.flatMap((call) => {
-    const marker = getToolActionRejectionMarker({ details: call });
-    return marker ? [marker] : [];
-  });
 }
 
 /**
@@ -134,56 +108,4 @@ export function projectToolActionRejection<
     },
     ...(rejection ? { isError: true } : undefined),
   };
-}
-
-/**
- * Add one rejection to the prior rejections that Guardian sees, and drop the
- * oldest ones until the list fits the character budget. The gate and the
- * restore from history use this, so both keep the same window.
- */
-export function addPriorRejection(
-  rejections: ToolActionPriorRejection[],
-  rejection: ToolActionPriorRejection,
-): void {
-  rejections.push(rejection);
-  while (
-    rejections.length > 0 &&
-    JSON.stringify(rejections).length > MAX_PRIOR_REJECTION_CHARS
-  ) {
-    rejections.shift();
-  }
-}
-
-/**
- * Restore compact Guardian rejection state from the durable Pi transcript.
- *
- * Tool results are not general Guardian evidence. Only core-generated action
- * rejection messages are recognized here and paired with their exact tool call.
- */
-export function restoreToolActionRejections(
-  messages: readonly PiMessage[],
-): ToolActionPriorRejection[] {
-  const priorRejections: ToolActionPriorRejection[] = [];
-
-  for (const message of messages) {
-    const record = message as PiMessage & Record<string, unknown>;
-    if (record.role !== "toolResult") {
-      continue;
-    }
-    // A script can finish after a nested call was rejected, so its result
-    // need not be an error.
-    for (const rejection of getCodeModeRejectionMarkers(record)) {
-      addPriorRejection(priorRejections, rejection.priorRejection);
-    }
-    if (!record.isError) {
-      continue;
-    }
-    const rejection = getToolActionRejectionMarker(record);
-    if (!rejection) {
-      continue;
-    }
-    addPriorRejection(priorRejections, rejection.priorRejection);
-  }
-
-  return priorRejections;
 }

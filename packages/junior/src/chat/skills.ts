@@ -5,7 +5,7 @@ import { parse as parseYaml } from "yaml";
 import { logInfo, logWarn } from "@/chat/logging";
 import { skillBodyReferences, skillReferences } from "@/chat/skill-references";
 import type { PluginDefinition, PluginManifest } from "@/chat/plugins/types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
 
 // ---------------------------------------------------------------------------

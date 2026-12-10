@@ -2,7 +2,7 @@
 // running, or idle child, an archive, and a person's message in a Thread or
 // a Task, on each engine.
 import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -68,7 +68,7 @@ const stop = async (fixture: Fixture, conversationId: string) =>
 
 const settle = async (fixture: Fixture) => {
   await fixture.drain();
-  await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+  await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await fixture.drain();
 };
 
@@ -246,14 +246,13 @@ describe.each(ENGINES)(
               {},
             )
           ).json();
-          await fixture.webRequest(
-            `/api/conversations/${encodeURIComponent(childOf(fixture))}/archive`,
-            {
-              method: "PATCH",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ lastSeenAt }),
-            },
-          );
+          await fixture.webRequest("/api/conversations/archive", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              conversations: [{ conversationId: childOf(fixture), lastSeenAt }],
+            }),
+          });
           held.release();
         });
 

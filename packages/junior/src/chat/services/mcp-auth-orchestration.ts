@@ -41,7 +41,7 @@ import {
   AuthorizationPauseError,
 } from "@/chat/services/auth-pause";
 import type { ConversationPendingAuthState } from "@/chat/state/conversation";
-import { recordAuthorizationRequested } from "@/chat/conversations/projection";
+import { recordAuthorizationRequested } from "@/conversations/projection";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import type { McpAuthorizationContext } from "@/chat/mcp/tool-manager";
 import { describeAuthorizationReason } from "@/chat/services/auth-pause-response";
@@ -123,6 +123,7 @@ export function createMcpAuthOrchestration(
     if (mcp?.auth) {
       botAuthProviders.add(plugin.manifest.name);
       return createJwtBearerMcpClientProvider(
+        app,
         plugin.manifest.name,
         mcp.url,
         mcp.auth,

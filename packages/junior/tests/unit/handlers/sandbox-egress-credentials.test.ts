@@ -13,7 +13,6 @@ import {
 import type { PluginOAuthConfig } from "@/chat/plugins/types";
 import {
   createTestAppContext,
-  useAppContext,
   type TestAppContextInput,
 } from "../../fixtures/app-context";
 import { readProxyProperty } from "../../fixtures/proxy-property";
@@ -87,7 +86,6 @@ function withFailingTokenReads(app: AppContext, error: Error): AppContext {
   return { ...app, state };
 }
 
-const testApp = useAppContext(sentryPlugin());
 const EGRESS_ID = "test-egress-id";
 
 function brokerGrant() {
@@ -133,8 +131,10 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
   });
 
   it("converts broker CredentialUnavailableError to auth_required without authorization when provider has no OAuth config", async () => {
-    vi.stubEnv("SENTRY_AUTH_TOKEN", "");
-    const app = testApp();
+    const app = createTestAppContext({
+      ...sentryPlugin(),
+      env: { SENTRY_AUTH_TOKEN: undefined },
+    });
 
     await expect(
       sandboxEgressCredentialLease(

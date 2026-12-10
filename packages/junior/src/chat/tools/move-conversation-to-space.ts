@@ -1,7 +1,7 @@
 import { HTTPException } from "hono/http-exception";
 import * as z from "zod";
-import { setConversationSpaceForViewer } from "@/api/conversations/space";
-import { SPACES_TOOL_SOURCE } from "@/chat/spaces/tool-source";
+import { setConversationSpaceForViewer } from "@/conversations/space";
+import { SPACES_TOOL_SOURCE } from "@/spaces/tool-source";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -92,7 +92,7 @@ function targetSpaceId(
  * between Spaces for the person who started the Turn. The registry offers
  * it only to a person's Turn, so a move always comes from a person's
  * request. The actor comes from the runtime, and the move uses the same
- * checks as the dashboard's Move to Space: `api/conversations/space.ts`.
+ * checks as the dashboard's Move to Space: `conversations/space.ts`.
  */
 export function createMoveConversationToSpaceTool(
   context: Pick<

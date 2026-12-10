@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { readAgentConfig } from "@/chat/conversations/agent-config";
+import { readAgentConfig } from "@/conversations/agent-config";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
 import { hasUnreadInput } from "@/core/turn/inbox";

@@ -31,8 +31,11 @@ test.describe("new UI", () => {
       name: /Roll out payments-v42/,
     });
     await expect(pinned).toBeVisible();
-    // A pin leads the row.
-    await expect(pinned.getByRole("img", { name: "Pinned" })).toBeVisible();
+    // A pin leads the row. It is its own button, not part of the link.
+    const unpin = inFlight.getByRole("button", {
+      name: "Unpin Roll out payments-v42",
+    });
+    await expect(unpin).toBeVisible();
     // On hover, its `⋯` shows on the right.
     // The shot keeps the pointer only at its own size.
     await page.setViewportSize(desktop);
@@ -90,9 +93,23 @@ test.describe("new UI", () => {
     await inFlight.getByRole("link", { name: new RegExp(checkout) }).click();
     await expect(page).toHaveURL(/\/conversations\/slack%3ACQA123/);
     await outlineRead;
+
+    // A click on the pin unpins and opens nothing. The idle row leaves
+    // In flight.
+    const unpinned = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" &&
+        response.url().endsWith("/pin"),
+    );
+    await unpin.click();
+    expect((await unpinned).request().postDataJSON()).toEqual({
+      pinned: false,
+    });
+    await expect(pinned).toHaveCount(0);
+    await expect(page).toHaveURL(/\/conversations\/slack%3ACQA123/);
   });
 
-  test("In flight shows every pin first, in the stored order, and Show all lists the rest, with no child or Space root", async ({
+  test("In flight shows every pin and busy root, pins first in the stored order, and Show more adds idle roots, with no child or Space root", async ({
     dashboard,
     page,
   }) => {
@@ -106,6 +123,7 @@ test.describe("new UI", () => {
           parentConversationId?: string;
           pinnedAt: string | null;
           pinPosition?: number;
+          lastMessageAt?: string;
           status: string;
           turnActive?: boolean;
         },
@@ -161,6 +179,16 @@ test.describe("new UI", () => {
               pinnedAt: null,
               status: "working",
             }),
+            conversation(11, "Older idle conversation", {
+              lastMessageAt: "2026-08-01T10:00:00.000Z",
+              pinnedAt: null,
+              status: "done",
+            }),
+            conversation(12, "Newer idle conversation", {
+              lastMessageAt: "2026-08-02T10:00:00.000Z",
+              pinnedAt: null,
+              status: "idle",
+            }),
           ],
           nextCursor: undefined,
         },
@@ -169,28 +197,27 @@ test.describe("new UI", () => {
     await mockInboxItems(page, { open: [] });
     await page.goto(`${dashboard.baseURL}/inbox`);
     const inFlight = page.getByRole("list", { name: "In flight" });
-    // Pins show first, in the stored order, whether they run or not.
-    // Running Conversations fill the rows left, up to five.
-    await expect(inFlight.getByRole("listitem")).toHaveText([
-      /Idle pin/,
-      /Running pin/,
-      /Running conversation 1/,
-      /Running conversation 2/,
-      /Running conversation 3/,
-    ]);
-
-    // Show all lists every in-flight row in place, in the same order.
-    const showAll = page.getByRole("button", { name: "Show all" });
-    await expect(showAll).toHaveAttribute("aria-expanded", "false");
-    await showAll.click();
-    await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
-    await expect(inFlight.getByRole("listitem")).toHaveText([
+    // Pins show first, in the stored order, whether they run or not. Every
+    // busy root follows: none hide behind Show more.
+    const inFlightRows = [
       /Idle pin/,
       /Running pin/,
       ...Array.from(
         { length: 6 },
         (_, index) => new RegExp(`Running conversation ${index + 1}`),
       ),
+    ];
+    await expect(inFlight.getByRole("listitem")).toHaveText(inFlightRows);
+
+    // Show more adds the idle roots in place, newest first.
+    const showMore = page.getByRole("button", { name: "Show more" });
+    await expect(showMore).toHaveAttribute("aria-expanded", "false");
+    await showMore.click();
+    await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
+    await expect(inFlight.getByRole("listitem")).toHaveText([
+      ...inFlightRows,
+      /Newer idle conversation/,
+      /Older idle conversation/,
     ]);
     const showFewer = page.getByRole("button", { name: "Show fewer" });
     await expect(showFewer).toHaveAttribute("aria-expanded", "true");
@@ -212,13 +239,13 @@ test.describe("new UI", () => {
 
     // The list stays expanded when a row opens its Conversation.
     await inFlight
-      .getByRole("link", { name: /Running conversation 6/ })
+      .getByRole("link", { name: /Older idle conversation/ })
       .click();
     await expect(page).toHaveURL(/\/conversations\/slack%3ACFLIGHT/);
-    await expect(inFlight.getByRole("listitem")).toHaveCount(8);
+    await expect(inFlight.getByRole("listitem")).toHaveCount(10);
 
     await showFewer.click();
-    await expect(inFlight.getByRole("listitem")).toHaveCount(5);
-    await expect(showAll).toHaveAttribute("aria-expanded", "false");
+    await expect(inFlight.getByRole("listitem")).toHaveText(inFlightRows);
+    await expect(showMore).toHaveAttribute("aria-expanded", "false");
   });
 });

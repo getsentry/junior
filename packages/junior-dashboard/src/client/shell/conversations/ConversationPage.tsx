@@ -25,12 +25,13 @@ import {
   type PendingArchiveConversationUpdate,
 } from "../../conversations/conversationArchive";
 import { usePinConversation } from "../../conversations/usePinConversation";
-import { useConversationSubscription } from "../../conversations/useConversationSubscription";
+import { useJoinOrLeaveConversation } from "../../conversations/useJoinOrLeaveConversation";
 import { useLeaveConversation } from "../../conversations/useLeaveConversation";
 import { LeaveConversationDialog } from "../../conversations/LeaveConversationDialog";
 import { useConversationDelivery } from "../../conversations/useConversationDelivery";
 import { useRenameConversation } from "../../conversations/useRenameConversation";
 import { conversationShowsThinking } from "../../conversations/transcript";
+import { useAnswerAwaitsTurn } from "../../inbox/viewerItemActions";
 import {
   ConversationCatchUpContext,
   useConversationCatchUp,
@@ -129,7 +130,7 @@ import {
   useReadPositionAtOpen,
 } from "../../conversations/transcriptReadPosition";
 import { TranscriptLoading } from "../../conversations/TranscriptLoading";
-import { recordTranscriptShown } from "../../sentry";
+import { recordContentShown } from "../../sentry";
 import {
   readConversationLink,
   unheldLinkStart,
@@ -264,6 +265,7 @@ export function ConversationPage(props: {
     () => readConversationLink(searchParams, location.hash) !== undefined,
   );
   const detail = props.detail;
+  const answerAwaitsTurn = useAnswerAwaitsTurn(conversationId, detail.snapshot);
   // Jump to latest, a send, or the mobile keyboard skips the newer pages for
   // the rest of the visit. It can come before the unread page loads.
   const [showLatest, setShowLatest] = useState(false);
@@ -309,7 +311,7 @@ export function ConversationPage(props: {
     }
   };
   const pin = usePinConversation(conversationId);
-  const subscription = useConversationSubscription(conversationId);
+  const joinOrLeave = useJoinOrLeaveConversation(conversationId);
   const [confirmLeave, setConfirmLeave] = useState(false);
   // Leaving removes access, so go back to the list once it is done.
   const leave = useLeaveConversation(conversationId, {
@@ -441,7 +443,7 @@ export function ConversationPage(props: {
   const transcript = history.data;
   const transcriptShown = !transcriptPending && Boolean(transcript);
   useEffect(() => {
-    if (transcriptShown) recordTranscriptShown();
+    if (transcriptShown) recordContentShown("Conversation transcript shown");
   }, [conversationId, transcriptShown]);
   const outlineEvents =
     transcript?.eventHistory.status === "available"
@@ -722,7 +724,7 @@ export function ConversationPage(props: {
                   : "",
                 pin.error ? "Could not update pin." : "",
                 rename.error ? "Could not rename." : "",
-                subscription.error ? "Could not update subscription." : "",
+                joinOrLeave.error ? "Could not join or leave." : "",
                 leave.error ? "Could not leave." : "",
                 delivery.error ? "Could not change Slack updates." : "",
               ].filter(Boolean)}
@@ -777,7 +779,7 @@ export function ConversationPage(props: {
                   moveToSpace: () => setMovingToSpace(true),
                   pin: (pinned) => pin.mutate(pinned),
                   rename: () => setRenaming(true),
-                  subscription: (subscribed) => subscription.mutate(subscribed),
+                  join: (joined) => joinOrLeave.mutate(joined),
                 },
                 conversation: menuState.conversation,
                 conversationId,
@@ -794,7 +796,7 @@ export function ConversationPage(props: {
                   archive: archivePending,
                   delivery: delivery.isPending,
                   pin: pin.isPending,
-                  subscription: subscription.isPending,
+                  join: joinOrLeave.isPending,
                 },
               }}
               onSearchChange={setSearch}
@@ -897,7 +899,7 @@ export function ConversationPage(props: {
                       responding={
                         !detail.error &&
                         !history.newer &&
-                        conversationShowsThinking(detail)
+                        conversationShowsThinking(detail, answerAwaitsTurn)
                       }
                       onOpenSubagentTranscript={onOpenSubagentTranscript}
                       search={search}
@@ -920,8 +922,8 @@ export function ConversationPage(props: {
             <ConversationDock
               canReply={canReply}
               conversationId={conversationId}
-              joining={subscription.isPending}
-              onJoin={() => subscription.mutate(true)}
+              joining={joinOrLeave.isPending}
+              onJoin={() => joinOrLeave.mutate(true)}
               onRestore={archived ? restore : undefined}
               restoring={archivePending}
               detail={detail}

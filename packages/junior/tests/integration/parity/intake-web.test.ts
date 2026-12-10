@@ -1,9 +1,23 @@
 // A signed-in viewer's dashboard messages, on each engine: a new
-// Conversation, a retry, a refused empty message, and a message that a
-// running Turn takes.
+// Conversation, a retry, a refused empty message, a message that a running
+// Turn takes, and the privacy of its Source.
 import { describe, expect, it } from "vitest";
+import { eq, max } from "drizzle-orm";
 import { acceptedConversationMessageSchema } from "@/api/schema";
+import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
+import { juniorConversationReadPositions } from "@/db/schema/conversation-read-positions";
+import { juniorConversationEvents } from "@/db/schema/conversation-events";
+import { juniorInboxItems } from "@/db/schema/inbox-items";
+import { useAppContext } from "../../fixtures/app-context";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
+import {
+  PERSON_TEXT,
+  SPARE_STEPS,
+  calls,
+  promptWith,
+  rootResults,
+  startAgent,
+} from "../../fixtures/agent-teams";
 import {
   createEngineFixture,
   ENGINES,
@@ -11,6 +25,30 @@ import {
 } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+const testApp = useAppContext();
+
+const ASK_SHIP = {
+  text: "",
+  toolCalls: [
+    {
+      name: "askUserQuestion",
+      arguments: {
+        questions: [
+          {
+            question: "Ship it?",
+            header: "Ship",
+            options: [
+              { label: "Ship", description: "Ship now." },
+              { label: "Hold", description: "Wait a day." },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+};
+const NO_REPLY = { text: "", toolCalls: [{ name: "noReply", arguments: {} }] };
 
 async function post(fixture: Fixture, path: string, body: unknown) {
   const response = await fixture.webRequest(path, {
@@ -44,6 +82,16 @@ async function startedTurns(fixture: Fixture, conversationId: string) {
     (event) => event.type === "turn_started",
   );
 }
+
+// As the Turn context escapes it.
+const MEMORY_WRITE_REFUSAL =
+  "Only a person&apos;s message in a public Conversation can write memory.";
+
+/** The last model request disables memory writes, as a private Source does. */
+const privateSource = (fixture: Fixture) =>
+  JSON.stringify(fixture.model.agentPrompts().at(-1)?.messages).includes(
+    MEMORY_WRITE_REFUSAL,
+  );
 
 /** A new private Conversation whose first Turn waits after one step. */
 async function runningConversation(engine: Engine) {
@@ -138,7 +186,9 @@ describe.each(ENGINES)(
             idempotencyKey: "empty",
             message: "   ",
           }),
-        ).rejects.toThrow('returned 400: {"error":"Invalid request body."}');
+        ).rejects.toThrow(
+          'returned 400: {"error":"Invalid request body. Add a message or a file."}',
+        );
         await fixture.drain();
         const feed = await (
           await fixture.webRequest("/api/conversations", {})
@@ -203,6 +253,21 @@ describe.each(ENGINES)(
           messagesOf(conversationPath(first.conversationId)),
           { idempotencyKey: "steer", message: "WEB-STEER" },
         );
+        const pending = await fixture.webRequest(
+          `${conversationPath(first.conversationId)}/queued-messages`,
+          { method: "GET" },
+        );
+        const { messages } = conversationPendingMessagesReportSchema.parse(
+          await pending.json(),
+        );
+        // Until the Turn reads it, the steer is pending under the same id.
+        expect(
+          messages.map((message) => [
+            message.messageId,
+            message.delivery,
+            "text" in message ? message.text : undefined,
+          ]),
+        ).toEqual([[steer.messageId, "interrupt", "WEB-STEER"]]);
         release();
         await fixture.drain();
 
@@ -211,6 +276,123 @@ describe.each(ENGINES)(
             (message) => message.messageId,
           ),
         ).toEqual([first.messageId, steer.messageId]);
+      });
+    });
+
+    describe("intake:web-source-privacy", () => {
+      it("gives a root's message its Conversation's privacy", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("PUBLIC-DONE", "PRIVATE-DONE");
+        await post(fixture, "/api/conversations", {
+          idempotencyKey: "public",
+          message: "WEB-PUBLIC",
+          visibility: "public",
+        });
+        await fixture.drain();
+        expect(privateSource(fixture)).toBe(false);
+        await post(fixture, "/api/conversations", {
+          idempotencyKey: "private",
+          message: "WEB-PRIVATE",
+          visibility: "private",
+        });
+        await fixture.drain();
+
+        expect(privateSource(fixture)).toBe(true);
+      });
+
+      it("makes a message to a public root's Thread private", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.replyIn("IN-THREAD", "THREAD-DONE");
+        fixture.model.replyIn("TASK-THREAD", "TASK-DONE");
+        fixture.model.reply(
+          calls(
+            startAgent({ task: "TASK-THREAD.", title: "Dig", kind: "thread" }),
+          ),
+          "Started.",
+          ...SPARE_STEPS,
+        );
+        await fixture.webMessage({ text: PERSON_TEXT });
+        await fixture.drain();
+        const threadId = JSON.parse(
+          rootResults(fixture.model.agentPrompts(), 1)[0]!,
+        ).conversation_id as string;
+        await fixture.webMessage({
+          text: "IN-THREAD",
+          conversationId: threadId,
+        });
+        await fixture.drain();
+
+        const threadPrompt = promptWith(
+          fixture.model.agentPrompts(),
+          "IN-THREAD",
+        );
+        expect(JSON.stringify(threadPrompt?.messages)).toContain(
+          MEMORY_WRITE_REFUSAL,
+        );
+      });
+    });
+
+    describe("intake:web-reply-answers-inbox-and-marks-read", () => {
+      // The viewer's Conversation, with one open question for them.
+      async function askedOnWeb() {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(ASK_SHIP, NO_REPLY, "Shipping.");
+        const conversationId = await fixture.webMessage({
+          text: "Can we ship?",
+        });
+        await fixture.drain();
+        return { fixture, conversationId };
+      }
+
+      async function answered(conversationId: string) {
+        const db = testApp().sql.db();
+        const [item] = await db
+          .select()
+          .from(juniorInboxItems)
+          .where(eq(juniorInboxItems.ownerId, conversationId));
+        const [read] = await db
+          .select()
+          .from(juniorConversationReadPositions)
+          .where(
+            eq(juniorConversationReadPositions.conversationId, conversationId),
+          );
+        return { status: item?.status, lastReadSeq: read?.lastReadSeq };
+      }
+
+      const lastSeq = async (conversationId: string) =>
+        (
+          await testApp()
+            .sql.db()
+            .select({ seq: max(juniorConversationEvents.seq) })
+            .from(juniorConversationEvents)
+            .where(eq(juniorConversationEvents.conversationId, conversationId))
+        )[0]?.seq ?? 0;
+
+      it("closes the question that a dashboard reply answers and reads to the end", async () => {
+        const { fixture, conversationId } = await askedOnWeb();
+
+        fixture.model.decide({ item_0: "answers" });
+        const before = await lastSeq(conversationId);
+        await fixture.webMessage({ text: "Ship it.", conversationId });
+        // The reply's Turn can add events before the read moves.
+        const { status, lastReadSeq } = await answered(conversationId);
+        expect(status).toBe("done");
+        expect(lastReadSeq).toBeGreaterThan(before);
+        await fixture.drain();
+      });
+
+      it("also closes it when the wake after the save fails", async () => {
+        const { fixture, conversationId } = await askedOnWeb();
+
+        fixture.model.decide({ item_0: "answers" });
+        fixture.failNextWake();
+        await expect(
+          fixture.webMessage({ text: "Ship it.", conversationId }),
+        ).rejects.toThrow(/500/);
+        expect(await answered(conversationId)).toEqual({
+          status: "done",
+          lastReadSeq: await lastSeq(conversationId),
+        });
       });
     });
   },

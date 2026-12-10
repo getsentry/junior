@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
+import { recordAutomationExecution } from "@/automations/execution-stats";
+import { createListAutomationRunsTool } from "@/automations/tools/list-runs";
 import { patchConfig } from "../fixtures/config";
 import { seedMcpAutomation } from "../fixtures/mcp-tools";
 import { useAppContext } from "../fixtures/app-context";

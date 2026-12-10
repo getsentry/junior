@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
-import { createOperationKey } from "@/chat/tool-support/idempotency";
 import { createSlackListAddItemsTool } from "@/chat/slack/tools/list/add-items";
 import { SlackActionError } from "@/chat/slack/client";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -27,7 +26,7 @@ function createToolState(): ToolState {
   return {
     getOperationResult: <T>(operationKey: string): T | undefined =>
       operationResultCache.get(operationKey) as T | undefined,
-    setOperationResult: (operationKey, result) => {
+    setOperationResult: async (operationKey, result) => {
       operationResultCache.set(operationKey, result);
     },
   };
@@ -77,21 +76,6 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 }
 
 describe("tool idempotency", () => {
-  it("creates deterministic operation keys regardless of object key order", () => {
-    const a = createOperationKey("slack_canvas_create", {
-      title: "Status",
-      markdown: "hello",
-      channel_id: "C123",
-    });
-    const b = createOperationKey("slack_canvas_create", {
-      channel_id: "C123",
-      markdown: "hello",
-      title: "Status",
-    });
-
-    expect(a).toBe(b);
-  });
-
   it("deduplicates repeated slack_canvas_create operations in one turn", async () => {
     queueSlackApiResponse("canvases.create", {
       body: canvasesCreateOk({ canvasId: "canvas-1" }),

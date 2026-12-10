@@ -1,6 +1,8 @@
 // The work after a Turn ends, on each engine: the Conversation's title, the
 // plugin session tasks and the Conversation's metadata.
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
+import * as z from "zod";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
@@ -47,6 +49,52 @@ describe.each(ENGINES)(
             { role: "assistant", text: "The deploy finished." },
           ],
         });
+        const metadata = await fixture.conversationMetadata(conversationId);
+        expect(metadata?.summary).toBeTruthy();
+        // Each step after the Turn runs once its input is written, so none
+        // is handed back to the queue to try again.
+        expect(fixture.coreQueueRetries()).toBe(0);
+      });
+    });
+
+    describe("delivery:plugin-session-tasks-after-turn", () => {
+      it("runs each plugin task with no payload after a Turn, and no started task", async () => {
+        const ran: string[] = [];
+        const plugin = defineJuniorPlugin({
+          manifest: {
+            name: "session-tasks",
+            displayName: "Session Tasks",
+            description: "Records which tasks ran.",
+          },
+          tasks: {
+            checks: {
+              run() {
+                ran.push("checks");
+              },
+            },
+            records: {
+              run() {
+                ran.push("records");
+              },
+            },
+            started: {
+              payload: z.object({ id: z.string() }),
+              run() {
+                ran.push("started");
+              },
+            },
+          },
+        });
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [plugin],
+        });
+        fixture.model.reply("The deploy finished.");
+        await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+        await fixture.drain();
+
+        const conversationId = fixture.conversationId(THREAD_TS);
+        expect([...ran].sort()).toEqual(["checks", "records"]);
         const metadata = await fixture.conversationMetadata(conversationId);
         expect(metadata?.summary).toBeTruthy();
       });

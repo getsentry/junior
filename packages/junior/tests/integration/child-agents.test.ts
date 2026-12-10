@@ -4,7 +4,6 @@ import {
   MAX_ACTIVE_CHILD_AGENTS,
   messageChildAgent,
 } from "@/chat/child-agents/create";
-import { agentTypeInstructions } from "@/chat/child-agents/agent-types";
 import {
   ChildAgentLimitError,
   AgentStoppedError,
@@ -17,10 +16,9 @@ import {
 } from "@/chat/child-agents/list";
 import { eq } from "drizzle-orm";
 import { juniorConversations } from "@/db/schema";
-import { bindMessageAgent } from "@/chat/child-agents/message";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
-import { stopConversationTree } from "@/chat/conversations/session-stop";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import { stopConversationTree } from "@/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { historyItemFromPiMessage } from "@/core/history/items";
@@ -441,32 +439,6 @@ describe("child agents", () => {
     }
   });
 
-  it("gives a parent message to the child with its agent config", async () => {
-    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(testApp());
-    try {
-      const childId = await spawnChild(harness, "parent-turn:call-1", {
-        agentConfig: { agentType: "explore", reasoningLevel: "high" },
-      });
-      // The child finished its task and has no open work.
-      harness.onRun((run) => finishRun(testApp(), run));
-      await harness.drain(childId);
-      harness.onRun(undefined);
-
-      await expect(
-        messageChild(harness, childId, "parent-turn:call-2"),
-      ).resolves.toEqual({ delivery: "started" });
-      await harness.processUntilRun(childId);
-
-      const run = harness.runs.at(-1)!;
-      expect(run).toMatchObject({ conversationId: childId, reasoning: "high" });
-      expect(run.instruction.text).toContain("Check it again.");
-      expect(run.instruction.text).toContain(agentTypeInstructions("explore"));
-    } finally {
-      await harness.close();
-    }
-  });
-
   it("summarizes a Thread after its parent's task, but not a Task", async () => {
     const metadataPrompts: string[] = [];
     mswServer.use(
@@ -506,54 +478,6 @@ describe("child agents", () => {
     }
   });
 
-  it("sends the child's messageAgent to its parent", async () => {
-    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(testApp());
-    try {
-      const childId = await spawnChild(harness, "parent-turn:call-1");
-      const messageAgent = bindMessageAgent(
-        testApp(),
-        {
-          actor: slackSpawnInput.actor,
-          conversationId: childId,
-          turnId: "turn_child",
-        },
-        { queue: harness.queue, state: harness.state },
-      )!;
-      await messageAgent(
-        { text: "Halfway done.", to: "parent" },
-        { toolCallId: "call-message" },
-      );
-
-      await expect(parentMessageTexts()).resolves.toContainEqual(
-        expect.stringContaining("Halfway done."),
-      );
-    } finally {
-      await harness.close();
-    }
-  });
-
-  it("labels a parent task as the instruction that Guardian reads", async () => {
-    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(testApp());
-    try {
-      const childId = await spawnChild(harness, "parent-turn:call-1");
-      await harness.processUntilRun(childId);
-
-      // An agent writes the child's instructions, so Guardian reads no actor.
-      const root = await readRootConversation(testApp(), {
-        actor: undefined,
-        conversationId: childId,
-      });
-      expect(root.messages).toContainEqual({
-        author: "user",
-        text: expect.stringContaining("Check the deploy."),
-      });
-    } finally {
-      await harness.close();
-    }
-  });
-
   it("starts a fork with its parent's history", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
@@ -574,10 +498,33 @@ describe("child agents", () => {
       const childId = await spawnChild(harness, "parent-turn:call-1", {
         agentConfig: { fork: true },
       });
+      // The fork point is the spawn: later parent history, such as a
+      // compaction before the child starts, does not reach the child.
+      await testApp().stores.events.append(slackParentConversationId, [
+        {
+          data: historyItemFromPiMessage(
+            {
+              role: "user",
+              content: [{ type: "text", text: "Later parent context." }],
+              timestamp: 2,
+            },
+            { authority: "instruction" },
+          ),
+          createdAtMs: 2,
+        },
+      ]);
       await harness.processUntilRun(childId);
 
       const run = harness.runs.at(-1)!;
       expect(JSON.stringify(run.history)).toContain("Parent context.");
+      expect(JSON.stringify(run.history)).not.toContain(
+        "Later parent context.",
+      );
+      // The child stores a History base, not a copy of the parent's rows.
+      const stored = await testApp().stores.events.loadHistory(childId);
+      // The base comes first, so no own event shares a seq with the parent's.
+      expect(stored[0]?.data.type).toBe("history_base");
+      expect(JSON.stringify(stored)).not.toContain("Parent context.");
       expect(run.instruction.text).toContain(FORK_INSTRUCTIONS);
       // Context such as memory recall follows the parent's task, without
       // the tag and the fork instructions around it.

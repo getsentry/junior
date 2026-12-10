@@ -37,7 +37,11 @@ import {
   useAutomationAttentionData,
 } from "../../../inbox/inboxQueries";
 import { PageEnd } from "../../../inbox/PageEnd";
-import { useInboxItemAction, useInboxItemsData } from "../../../inbox/queries";
+import {
+  inboxItemActionArgs,
+  useInboxItemAction,
+  useInboxItemsData,
+} from "../../../inbox/queries";
 import { RowDismissButton } from "../../../inbox/RowDismissButton";
 import { RowSnoozeButton } from "../../../inbox/RowSnoozeDismiss";
 import { AutomationRow } from "./AutomationRow";
@@ -147,7 +151,7 @@ export function AutomationsPage(props: { enabled: boolean }) {
         ),
         attention.data?.automations ?? EMPTY,
       );
-  const dismiss = useInboxItemAction({ optimistic: true });
+  const dismiss = useInboxItemAction();
   const automations = pages.automations;
   const loading = !list && !query.error;
   const scroll = usePaneRowScroll("automations", Boolean(list));
@@ -184,9 +188,13 @@ export function AutomationsPage(props: { enabled: boolean }) {
       />
       <div
         className="thin-scrollbar min-h-0 overflow-y-auto overscroll-contain"
-        onScroll={scroll.onScroll}
+        onPointerLeave={focus.handlers.onPointerLeave}
+        onPointerMove={focus.handlers.onPointerMove}
+        onScroll={(event) => {
+          scroll.onScroll(event);
+          focus.handlers.onScroll();
+        }}
         ref={scroll.ref}
-        {...focus.handlers}
       >
         <div
           className="mx-auto w-full max-w-6xl pt-3 pb-16"
@@ -239,10 +247,9 @@ export function AutomationsPage(props: { enabled: boolean }) {
                   <AutomationGroups
                     automations={automations}
                     onDismiss={(alert) =>
-                      dismiss.mutate({
-                        body: { action: "dismiss" },
-                        id: alert.id,
-                      })
+                      dismiss.mutate(
+                        inboxItemActionArgs(alert, { action: "dismiss" }),
+                      )
                     }
                     onSnooze={(alert, untilMs) =>
                       void inbox.snoozes.snoozeItem(alert, untilMs)

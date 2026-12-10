@@ -1,5 +1,6 @@
 import { cn } from "../styles";
 import { Button } from "./ui/button";
+import { StableLabel } from "./ui/stable-label";
 import {
   Pagination,
   PaginationContent,
@@ -23,7 +24,9 @@ export function LoadMorePagination(props: {
       disabled={props.loading}
       onClick={props.onLoadMore}
     >
-      {props.loading ? "Loading…" : "Load more"}
+      <StableLabel labels={["Loading…", "Load more"]}>
+        {props.loading ? "Loading…" : "Load more"}
+      </StableLabel>
     </Button>
   );
 }

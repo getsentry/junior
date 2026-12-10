@@ -11,7 +11,7 @@ import {
   type TurnLease,
 } from "@/core/turn/state";
 import type { TurnWait } from "@/core/turn/step";
-import { juniorTurns } from "@/db/schema";
+import { juniorTurns } from "@/db/schema/turns";
 
 /**
  * The wait's reasons that the host cleared while the step ran, so the Turn
@@ -53,19 +53,35 @@ export async function cancelOlderWaits(
   turn: TurnLease & { conversationId: string },
   wait: TurnWait,
 ): Promise<string[]> {
-  const ended = await endTurns(
+  return await cancelWaits(
     { executor },
     and(
       eq(juniorTurns.conversationId, turn.conversationId),
       ne(juniorTurns.id, turn.turnId),
       waitsOnAny(wait.reasons),
     ),
+  );
+}
+
+/**
+ * Ends the waiting Turns that `where` matches as superseded, drops their
+ * unread inputs, and returns their ids. Call it under the Conversation lock.
+ */
+export async function cancelWaits(
+  { executor }: Pick<EngineContext, "executor">,
+  where: SQL | undefined,
+): Promise<string[]> {
+  const ended = await endTurns(
+    { executor },
+    and(where, eq(juniorTurns.state, "waiting")),
     SUPERSEDED_END,
     {
       waitReasons: null,
       waitUntil: null,
+      waitKind: null,
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
     },
+    [],
   );
   await dropUnreadInputs({ executor }, ended);
   return ended;
@@ -103,8 +119,9 @@ export async function clearWaitReason(
 
 /**
  * Queues the waiting Turns that `where` matches again, behind the Turns that
- * came while they waited, with the wait reasons that `cleared`. Call it under
- * the Conversation lock. Returns how many it queued.
+ * came while they waited, with the wait reasons that `cleared`. An input
+ * that joins a Turn clears none, and the empty list still marks the Turn as
+ * resumed. Call it under the Conversation lock. Returns how many it queued.
  */
 export async function resumeTurns(
   { executor }: Pick<EngineContext, "executor">,
@@ -119,7 +136,8 @@ export async function resumeTurns(
       priority: TURN_PRIORITY.resumed,
       waitReasons: null,
       waitUntil: null,
-      resumedWaitReasons: cleared ?? null,
+      waitKind: null,
+      resumedWaitReasons: cleared ?? [],
       updatedAt: sql`now()`,
     })
     .where(and(where, eq(juniorTurns.state, "waiting")))
@@ -152,8 +170,10 @@ export async function endExpiredWaits(
     {
       waitReasons: null,
       waitUntil: null,
+      waitKind: null,
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
     },
+    [],
   );
   await dropUnreadInputs({ executor }, ended);
   return ended;

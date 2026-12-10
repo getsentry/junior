@@ -1,21 +1,25 @@
+import type { User } from "@sentry/junior-plugin-api";
+import { Hono } from "hono";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readPeopleListFromSql } from "@/api/people/list.query";
-import { readPeopleProfileFromSql } from "@/api/people/profile.query";
+import type { JuniorApiEnv } from "@/api/route";
+import { readPeopleListFromSql } from "@/people/list.query";
+import { readPeopleProfileFromSql } from "@/people/profile.query";
 import { actorDirectoryReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { createWaitUntilCollector } from "../../../fixtures/wait-until";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
-import { readPersonalSpendFromSql } from "@/api/people/spend.query";
+import { readPersonalSpendFromSql } from "@/people/spend.query";
 import {
   recordTurnFailure,
   recordTurnStart,
 } from "../../../fixtures/turn-start";
 import { recordTurn, seedPeople, turnActorIdentityId } from "./fixture";
 import { useAppContext } from "../../../fixtures/app-context";
+import { signedInViewer } from "../../../fixtures/user";
 
 const testApp = useAppContext();
 
@@ -25,10 +29,17 @@ describe("people list API", () => {
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     const background = createWaitUntilCollector();
-    const api = createJuniorApi({
-      app: testApp(),
-      waitUntil: background.fn,
+    // The viewer is resolved after the schema exists.
+    let viewer: User | undefined;
+    const api = new Hono<JuniorApiEnv>();
+    api.use("*", async (context, next) => {
+      if (viewer) context.set("viewer", viewer);
+      await next();
     });
+    api.route(
+      "/",
+      createJuniorApi({ app: testApp(), waitUntil: background.fn }),
+    );
     const readPeople = async () => {
       const response = await api.request("http://localhost/api/people");
       expect(response.status).toBe(200);
@@ -37,6 +48,7 @@ describe("people list API", () => {
 
     try {
       await migrateSchema(fixture.sql);
+      viewer = await signedInViewer(testApp(), "reader@example.com");
       // Concurrent requests with no cached list read it once between them.
       const uncached = await measureSql(() =>
         Promise.all([readPeople(), readPeople()]),

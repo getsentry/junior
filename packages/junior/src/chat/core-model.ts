@@ -14,12 +14,12 @@ import {
   resolveConversationPrivacy,
   runWithConversationPrivacy,
 } from "@/chat/conversation-privacy";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/conversations/structured-events";
 import { runBestEffort } from "@/chat/logging";
 import * as gateway from "@/chat/pi/client";
-import { modelStreamFor } from "@/chat/pi/model-streams";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 import * as transcription from "@/chat/pi/transcription";
-import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/chat/usage";
+import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/usage";
 
 // These operations store `costUsd` on their own event:
 // `guardian_action_reviewed` and `passive_reply_routed`.
@@ -64,7 +64,11 @@ type ModelCallAttribution =
       cost: { owner: "caller" } | NoConversation;
     };
 
-type Attributed<TParams> = Omit<TParams, "promptName"> & ModelCallAttribution;
+// The app config gives the AI Gateway key, so callers do not pass it.
+type Attributed<TParams> = Omit<TParams, "gatewayApiKey" | "promptName"> &
+  ModelCallAttribution;
+
+type ModelApp = Pick<AppContext, "config" | "stores">;
 
 function gatewayParams<TParams extends ModelCallAttribution>(
   params: TParams,
@@ -132,7 +136,10 @@ async function withCallPrivacy<T>(
 
 /** Run a text completion and attribute its cost. */
 export async function completeText(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   params: Attributed<
     Omit<Parameters<typeof gateway.completeText>[0], "stream">
   >,
@@ -140,7 +147,8 @@ export async function completeText(
   const result = await withCallPrivacy(app, params, () =>
     gateway.completeText({
       ...gatewayParams(params),
-      stream: modelStreamFor(app),
+      gatewayApiKey: app.config.aiGateway.apiKey,
+      stream: tracedModelStreamFor(app),
     }),
   );
   await recordCost(
@@ -153,11 +161,14 @@ export async function completeText(
 
 /** Run a schema-constrained completion and attribute its cost. */
 export async function completeObject<TSchema extends ZodTypeAny>(
-  app: Pick<AppContext, "stores">,
+  app: ModelApp,
   params: Attributed<Parameters<typeof gateway.completeObject<TSchema>>[0]>,
 ): Promise<{ costUsd?: number; object: z.infer<TSchema> }> {
   const result = await withCallPrivacy(app, params, () =>
-    gateway.completeObject<TSchema>(gatewayParams(params)),
+    gateway.completeObject<TSchema>({
+      ...gatewayParams(params),
+      gatewayApiKey: app.config.aiGateway.apiKey,
+    }),
   );
   await recordCost(app, params, result.costUsd);
   return result;
@@ -169,13 +180,16 @@ export async function completeDecision<
     typeof gateway.completeDecision
   >[0]["questions"],
 >(
-  app: Pick<AppContext, "stores">,
+  app: ModelApp,
   params: Attributed<
     Parameters<typeof gateway.completeDecision<TQuestions>>[0]
   >,
 ): Promise<Awaited<ReturnType<typeof gateway.completeDecision<TQuestions>>>> {
   const result = await withCallPrivacy(app, params, () =>
-    gateway.completeDecision<TQuestions>(gatewayParams(params)),
+    gateway.completeDecision<TQuestions>({
+      ...gatewayParams(params),
+      gatewayApiKey: app.config.aiGateway.apiKey,
+    }),
   );
   await recordCost(app, params, result.costUsd);
   return result;
@@ -183,13 +197,17 @@ export async function completeDecision<
 
 /** Embed texts with the configured embedding model and attribute the cost. */
 export async function embedTexts(
-  app: Pick<AppContext, "stores">,
-  params: Omit<Parameters<typeof gateway.embedTexts>[0], "metadata"> &
+  app: ModelApp,
+  params: Omit<
+    Parameters<typeof gateway.embedTexts>[0],
+    "gatewayApiKey" | "metadata"
+  > &
     ModelCallAttribution,
 ): Promise<Awaited<ReturnType<typeof gateway.embedTexts>>> {
   const { cost, operation: _operation, ...rest } = params;
   const result = await gateway.embedTexts({
     ...rest,
+    gatewayApiKey: app.config.aiGateway.apiKey,
     ...("conversationId" in cost
       ? { metadata: { conversationId: cost.conversationId } }
       : undefined),
@@ -200,37 +218,45 @@ export async function embedTexts(
 
 /** Run one web search and attribute its cost. */
 export async function searchWeb(
-  app: Pick<AppContext, "stores">,
+  app: ModelApp,
   params: Attributed<Parameters<typeof gateway.searchWeb>[0]>,
 ): Promise<Awaited<ReturnType<typeof gateway.searchWeb>>> {
-  const result = await gateway.searchWeb(gatewayParams(params));
+  const result = await gateway.searchWeb({
+    ...gatewayParams(params),
+    gatewayApiKey: app.config.aiGateway.apiKey,
+  });
   await recordCost(app, params, result.costUsd);
   return result;
 }
 
 /** Generate or edit images and attribute the cost. */
 export async function generateImages(
-  app: Pick<AppContext, "stores">,
-  params: Parameters<typeof gateway.generateImages>[0] & ModelCallAttribution,
+  app: ModelApp,
+  params: Omit<Parameters<typeof gateway.generateImages>[0], "gatewayApiKey"> &
+    ModelCallAttribution,
 ): Promise<Awaited<ReturnType<typeof gateway.generateImages>>> {
   const { cost: _cost, operation: _operation, ...rest } = params;
-  const result = await gateway.generateImages(rest);
+  const result = await gateway.generateImages({
+    ...rest,
+    gatewayApiKey: app.config.aiGateway.apiKey,
+  });
   await recordCost(app, params, result.costUsd);
   return result;
 }
 
 /** Transcribe speech in a file at a signed URL and attribute the cost. */
 export async function transcribeFromUrl(
-  app: Pick<AppContext, "stores">,
+  app: ModelApp,
   params: Omit<
     Parameters<typeof transcription.transcribeFromUrl>[0],
-    "conversationId"
+    "conversationId" | "gatewayApiKey"
   > &
     ModelCallAttribution,
 ): Promise<Awaited<ReturnType<typeof transcription.transcribeFromUrl>>> {
   const { cost, operation: _operation, ...rest } = params;
   const result = await transcription.transcribeFromUrl({
     ...rest,
+    gatewayApiKey: app.config.aiGateway.apiKey,
     ...("conversationId" in cost
       ? { conversationId: cost.conversationId }
       : undefined),

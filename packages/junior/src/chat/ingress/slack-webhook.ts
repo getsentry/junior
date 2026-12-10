@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { writeConversationTitle } from "@/turn-steps/turn-end-tasks";
 import { presentSlackAnnotationDetails } from "@/chat/slack/annotation-details";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
@@ -12,10 +11,15 @@ import {
 import { unfurlDashboardConversationLinks } from "./slack-conversation-unfurl";
 import { handleSlackForm } from "./slack-form";
 import { ingestChannelMessage } from "./slack-channel-message";
-import { holdSubscribedSlackMessage } from "./slack-passive-route";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
-import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
-import { resumeConversationDelivery } from "@/chat/conversations/delivery-pause";
+import {
+  buildSlackInput,
+  normalizeMessageSlackThreadId,
+  persistSlackMessage,
+  resolveSlackConversationId,
+  type PersistApp,
+} from "./slack-message-input";
+import { resumeConversationDelivery } from "@/conversations/delivery-pause";
 import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-push";
 import { handleSlackStop, slackStopButtonRequest } from "./slack-stop";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
@@ -24,21 +28,11 @@ import {
   joinCreatedSlackChannel,
   slackChannelCreatedEnvelopeSchema,
 } from "./slack-channel-created";
-import { ThreadImpl, type Message, type StateAdapter } from "chat";
+import type { Message, StateAdapter } from "chat";
 import type { SlackTurnRuntime } from "@/chat/providers/slack/runtime";
-import {
-  startProcessingReaction,
-  type ProcessingReaction,
-} from "@/chat/providers/slack/processing-reaction";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import {
-  appendAndEnqueueInboundMessage,
-  isInboundMessageSaved,
-} from "@/chat/task-execution/store";
-import type { InboundMessage } from "@/chat/task-execution/state";
 import { withLock } from "@/chat/state/locks";
-import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
 import type { SlackConversationRoute } from "@/chat/task-execution/slack-metadata";
 import {
   runWithSlackInstallation,
@@ -48,15 +42,11 @@ import {
 import { eventMentionsBot } from "@/chat/ingress/bot-mention";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import {
-  getThreadStopDecision,
+  getSlackThreadStopDecision,
   SubscribedReplyReason,
 } from "@/chat/services/subscribed-decision";
 import { parseContent } from "@/chat/slack/message/content";
-import { stripLeadingBotMention } from "@/chat/runtime/thread-context";
-import {
-  normalizeIncomingSlackThreadId,
-  withNormalizedThreadId,
-} from "@/chat/ingress/message-router";
+import { stripLeadingBotMention } from "@/chat/runtime/slack-message";
 import {
   isSlackWorkspaceMember,
   slackWorkspaceBotId,
@@ -66,11 +56,14 @@ import { slackMessageAttributes } from "./slack-message-telemetry";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
+import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { SlackEventPersistenceError } from "./slack-event-persistence-error";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { bindMessageAuthorIdentityId } from "@/chat/services/message-actor-identity";
+import {
+  bindMessageAuthorIdentityId,
+  markMessageAuthorTrusted,
+} from "@/chat/services/message-actor-identity";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { publishAppHomeView } from "@/chat/slack/app-home";
@@ -153,37 +146,6 @@ function isDmEvent(event: SlackInboundEvent): boolean {
   return event.channel_type === "im" || event.channel?.startsWith("D") === true;
 }
 
-function normalizeMessageThreadId(message: Message): {
-  message: Message;
-  threadId: string;
-} {
-  const threadId = normalizeIncomingSlackThreadId(message.threadId, message);
-  return {
-    message: withNormalizedThreadId(message, threadId),
-    threadId,
-  };
-}
-
-async function buildThread(args: {
-  adapter: SlackAdapter;
-  message: Message;
-  route: SlackConversationRoute;
-  state: StateAdapter;
-}): Promise<ThreadImpl> {
-  const normalized = normalizeMessageThreadId(args.message);
-  return new ThreadImpl({
-    adapter: args.adapter,
-    stateAdapter: args.state,
-    id: normalized.threadId,
-    channelId: args.adapter.channelIdFromThreadId(normalized.threadId),
-    channelVisibility: args.adapter.getChannelVisibility(normalized.threadId),
-    currentMessage: normalized.message,
-    initialMessage: normalized.message,
-    isDM: args.adapter.isDM(normalized.threadId),
-    isSubscribedContext: args.route === "subscribed",
-  });
-}
-
 function shouldIgnoreMessage(message: Message): boolean {
   return message.author.isMe || !parseActorUserId(message.author.userId);
 }
@@ -226,162 +188,6 @@ function shouldPersistBeforeAck(body: SlackEventEnvelope): boolean {
   return body.event?.type === "app_mention" || body.event?.type === "message";
 }
 
-async function resolveSlackConversationId(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  args: {
-    canonicalThreadId: string;
-    /** Claim an unowned thread for the Conversation this message starts. */
-    claimAtMs?: number;
-    conversationStore?: ConversationStore | undefined;
-    installation: SlackInstallationContext;
-  },
-): Promise<string> {
-  // ast-grep-ignore: no-slack-thread-from-conversation-id -- reads the Slack-native Thread.id of an inbound message
-  const providerThread = parseSlackThreadId(args.canonicalThreadId);
-  const conversationStore = args.conversationStore ?? app.stores.conversations;
-  if (!providerThread) {
-    return args.canonicalThreadId;
-  }
-  const ownerId = await findSlackThreadOwnerId(app, {
-    channelId: providerThread.channelId,
-    conversationStore,
-    teamId: args.installation.teamId ?? "",
-    threadTs: providerThread.threadTs,
-  });
-  if (ownerId) {
-    return ownerId;
-  }
-  if (args.claimAtMs === undefined || !args.installation.teamId) {
-    return args.canonicalThreadId;
-  }
-  // Claim the thread now, not at the first reply. Otherwise another
-  // Conversation that posts here first takes the thread, and later replies
-  // split between the two.
-  return await conversationStore.claimProviderConversation({
-    atMs: args.claimAtMs,
-    conversationId: args.canonicalThreadId,
-    provider: "slack",
-    providerConversationId: providerThread.threadTs,
-    providerDestinationId: providerThread.channelId,
-    providerTenantId: args.installation.teamId,
-  });
-}
-
-/**
- * Build the mailbox input for one Slack message. A message and a `stop` get
- * the same `inboundMessageId`, so each Slack message is handled once.
- */
-async function buildSlackInput(args: {
-  adapter: SlackAdapter;
-  conversationId: string;
-  facts?: SlackInteractionInputFacts | undefined;
-  installation: SlackInstallationContext;
-  message: Message;
-  receivedAtMs: number;
-  route: SlackConversationRoute;
-  state: StateAdapter;
-}): Promise<{ inbound: InboundMessage; thread: ThreadImpl }> {
-  const thread = await buildThread(args);
-  return {
-    inbound: buildSlackInboundMessage({
-      conversationId: args.conversationId,
-      installation: args.installation,
-      reviewItemChange: args.facts?.reviewItemChange,
-      message: args.message,
-      receivedAtMs: args.receivedAtMs,
-      route: args.route,
-      thread,
-    }),
-    thread,
-  };
-}
-
-// Persisting a Slack message appends it, and titles a thread whose request
-// ingress answered with no Turn.
-type PersistApp = Parameters<typeof appendAndEnqueueInboundMessage>[0] &
-  Parameters<typeof writeConversationTitle>[0];
-
-async function persistSlackMessage(
-  app: PersistApp,
-  args: {
-    adapter: SlackAdapter;
-    facts?: SlackInteractionInputFacts | undefined;
-    installation: SlackInstallationContext;
-    message: Message;
-    conversationStore?: ConversationStore | undefined;
-    queue: ConversationWorkQueue;
-    receivedAtMs: number;
-    route: SlackConversationRoute;
-    state: StateAdapter;
-    conversationId?: string;
-  },
-): Promise<void> {
-  const canonicalThreadId = normalizeIncomingSlackThreadId(
-    args.message.threadId,
-    args.message,
-  );
-  const conversationId =
-    args.conversationId ??
-    (await resolveSlackConversationId(app, {
-      canonicalThreadId,
-      ...(args.route === "mention"
-        ? { claimAtMs: args.receivedAtMs }
-        : undefined),
-      conversationStore: args.conversationStore,
-      installation: args.installation,
-    }));
-  const { inbound, thread } = await buildSlackInput({
-    ...args,
-    conversationId,
-  });
-  // On core, Junior decides after Slack's ack whether to answer a thread
-  // message with no mention, as main's worker does.
-  if (args.route === "subscribed" && app.config.turnEngine === "core") {
-    await holdSubscribedSlackMessage(app, inbound);
-    return;
-  }
-  const isSaved = () =>
-    isInboundMessageSaved(app, {
-      conversationId,
-      inboundMessageId: inbound.inboundMessageId,
-      messageId: args.message.id,
-      state: args.state,
-    });
-  let receipt: ProcessingReaction | undefined;
-  if (args.route === "mention" && !(await isSaved())) {
-    // Ingress is serialized per thread. React before publishing new input so
-    // neither a fast worker nor a duplicate delivery can leave a stale reaction.
-    receipt = await startProcessingReaction(app, {
-      message: args.message,
-      thread,
-      timeoutMs: 1_000,
-    });
-  }
-  const appended = await appendAndEnqueueInboundMessage(app, {
-    message: inbound,
-    conversationStore: args.conversationStore,
-    queue: args.queue,
-    slackBotUserId: args.adapter.botUserId,
-    state: args.state,
-  }).catch(async (error: unknown) => {
-    // A failed queue send can follow a successful append. Keep that receipt:
-    // retries or heartbeat recovery can still process the saved input.
-    const kept = await isSaved();
-    if (!kept) {
-      await receipt?.stop();
-    }
-    throw new SlackEventPersistenceError(error, kept);
-  });
-  // As main's Slack Turn, a request that ingress answered with no Turn
-  // starts the title once its Messages are stored.
-  if (appended.answered) {
-    await writeConversationTitle(app, conversationId);
-  }
-}
-
 async function routeParsedMessage(
   app: Pick<
     AppContext,
@@ -419,9 +225,9 @@ async function routeParsedMessage(
     return;
   }
 
-  const normalized = normalizeMessageThreadId(args.message);
+  const normalized = normalizeMessageSlackThreadId(args.message);
   const message = normalized.message;
-  const canonicalThreadId = normalized.threadId;
+  const canonicalSlackThreadId = normalized.slackThreadId;
   const isMention = eventMentionsBot(args.event, args.adapter.botUserId);
   if (isMention) {
     message.isMention = true;
@@ -431,7 +237,7 @@ async function routeParsedMessage(
   const isSubscribed =
     !isDirectMessage &&
     !isMention &&
-    (await args.state.isSubscribed(canonicalThreadId));
+    (await args.state.isSubscribed(canonicalSlackThreadId));
   const route: SlackConversationRoute | undefined =
     isDirectMessage || isMention
       ? "mention"
@@ -448,7 +254,7 @@ async function routeParsedMessage(
     return;
   }
 
-  const stopDecision = getThreadStopDecision({
+  const stopDecision = getSlackThreadStopDecision({
     botUserName: args.botUserName,
     rawText: args.event.text ?? "",
     text: args.event.text ?? "",
@@ -461,9 +267,14 @@ async function routeParsedMessage(
       teamId: args.installation.teamId,
       user: args.event.user,
     });
-  // Passive thread messages and stops are not checked for the allowed domains.
-  if (!stopDecision && route === "mention" && !(await isAuthorTrusted())) {
+  // A passive thread message or a stop from an untrusted author is still
+  // stored, but only a trusted author's message can authorize.
+  const trusted = await isAuthorTrusted();
+  if (!stopDecision && route === "mention" && !trusted) {
     return;
+  }
+  if (trusted) {
+    markMessageAuthorTrusted(message);
   }
 
   await bindSlackAuthorIdentity(
@@ -473,7 +284,7 @@ async function routeParsedMessage(
     args.allowedBotUserIds,
   );
   const conversationId = await resolveSlackConversationId(app, {
-    canonicalThreadId,
+    canonicalSlackThreadId,
     ...(route === "mention" && !stopDecision
       ? { claimAtMs: args.receivedAtMs }
       : undefined),
@@ -482,7 +293,7 @@ async function routeParsedMessage(
   });
 
   if (stopDecision) {
-    const { inbound } = await buildSlackInput({
+    const { inbound } = await buildSlackInput(app, {
       adapter: args.adapter,
       conversationId,
       installation: args.installation,
@@ -493,13 +304,13 @@ async function routeParsedMessage(
     });
     await handleSlackStop(app, {
       adapter: args.adapter,
-      canonicalThreadId,
+      canonicalSlackThreadId,
       conversationId,
       conversationStore: args.conversationStore,
       queue: args.queue,
       request: inbound,
       // ast-grep-ignore: no-slack-thread-from-conversation-id -- reads the Slack-native Thread.id of an inbound message
-      slackThread: parseSlackThreadId(canonicalThreadId),
+      slackThread: parseSlackThreadId(canonicalSlackThreadId),
       state: args.state,
       stopMessage: {
         message,
@@ -549,7 +360,9 @@ async function routeParsedMessage(
   const closeAnswered = async () => {
     if (message.author.isBot === true) return;
     await closeInboxItemsAnsweredByReply(app, {
-      ...(route === "subscribed" ? { canAnswer: isAuthorTrusted } : undefined),
+      ...(route === "subscribed"
+        ? { canAnswer: () => Promise.resolve(trusted) }
+        : undefined),
       conversationId,
       delivery: {
         queue: args.queue,
@@ -630,16 +443,16 @@ async function handleSlackEvent(args: {
           );
           if (!parsed.success) return;
 
-          const thread = parsed.data;
+          const slackThread = parsed.data;
           const callback = {
-            channelId: thread.channel_id,
-            context: { channelId: thread.context.channel_id },
-            threadId: adapter.encodeThreadId({
-              channel: thread.channel_id,
-              threadTs: thread.thread_ts,
+            channelId: slackThread.channel_id,
+            context: { channelId: slackThread.context.channel_id },
+            slackThreadId: adapter.encodeThreadId({
+              channel: slackThread.channel_id,
+              threadTs: slackThread.thread_ts,
             }),
-            threadTs: thread.thread_ts,
-            userId: thread.user_id,
+            threadTs: slackThread.thread_ts,
+            userId: slackThread.user_id,
           };
           if (event.type === "assistant_thread_started") {
             await args.services.runtime.handleAssistantThreadStarted(callback);
@@ -700,18 +513,18 @@ async function handleSlackEvent(args: {
             state,
             `slack:ingress:slack:${channelId}:${threadTs}`,
             async () => {
-              const canonicalThreadId = `slack:${channelId}:${threadTs}`;
+              const canonicalSlackThreadId = `slack:${channelId}:${threadTs}`;
               const conversationId = await resolveSlackConversationId(
                 args.services.app,
                 {
-                  canonicalThreadId,
+                  canonicalSlackThreadId,
                   conversationStore: args.services.conversationStore,
                   installation,
                 },
               );
               await handleSlackStop(args.services.app, {
                 adapter,
-                canonicalThreadId,
+                canonicalSlackThreadId,
                 conversationId,
                 conversationStore: args.services.conversationStore,
                 queue: args.services.queue,
@@ -782,13 +595,13 @@ async function handleSlackEvent(args: {
           // The task runs after the lock is released, also when routing throws.
           const routed = await withLock(
             state,
-            `slack:ingress:${normalizeMessageThreadId(message).threadId}`,
+            `slack:ingress:${normalizeMessageSlackThreadId(message).slackThreadId}`,
             () =>
               routeParsedMessage(args.services.app, {
                 adapter,
                 allowedBotUserIds:
                   args.services.app.config.trust.allowedBotUserIds,
-                botUserName: args.services.app.config.bot.userName,
+                botUserName: args.services.app.config.bot.slackUserName,
                 event,
                 installation,
                 message,
@@ -828,7 +641,9 @@ async function persistSlackMentionWithLock(
     state: StateAdapter;
   },
 ): Promise<void> {
-  const { message, threadId } = normalizeMessageThreadId(args.message);
+  const { message, slackThreadId } = normalizeMessageSlackThreadId(
+    args.message,
+  );
   await bindSlackAuthorIdentity(
     args.services.app,
     message,
@@ -838,7 +653,7 @@ async function persistSlackMentionWithLock(
   try {
     const routed = await withLock(
       args.state,
-      `slack:ingress:${threadId}`,
+      `slack:ingress:${slackThreadId}`,
       () =>
         persistSlackMessage(app, {
           adapter: args.adapter,
@@ -884,7 +699,7 @@ export async function handleSlackWebhook(args: {
     return await handleSlackForm(args.services.app, {
       adapter,
       body,
-      botName: args.services.app.config.bot.userName,
+      botName: args.services.app.config.bot.name,
       getUserTokenStore: () => getUserTokenStore(args.services),
       // Only a person can click or submit a Slack form.
       isAuthorAllowed: (userId, installation) =>

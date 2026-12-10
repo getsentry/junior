@@ -111,7 +111,9 @@ export function googlePlugin(): PluginRegistration {
           (ctx): GoogleToolContext => ({
             accountEmail: config.accountEmail,
             allowedDomains: config.allowedDomains,
-            ...(ctx.artifacts ? { artifacts: ctx.artifacts } : undefined),
+            ...(ctx.publicImages
+              ? { publicImages: ctx.publicImages }
+              : undefined),
             egress: ctx.egress,
             sandbox: ctx.sandbox,
             users: ctx.users,

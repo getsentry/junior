@@ -304,7 +304,7 @@ export interface AuthorizationPrompt {
 
 /**
  * Read the connect prompt of one Conversation through
- * `GET /api/conversations/:id/pending-messages`, as the dashboard does.
+ * `GET /api/conversations/:id/queued-messages`, as the dashboard does.
  */
 export async function readAuthorizationPrompt(
   api: RequestApp,
@@ -312,7 +312,7 @@ export async function readAuthorizationPrompt(
   viewerEmail: string,
 ): Promise<AuthorizationPrompt | undefined> {
   const response = await api.request(
-    `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+    `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {
@@ -514,7 +514,7 @@ export function slackThreadEffects(
  * Use Slack thread posts as the replies of a Slack call. Delivery splits a
  * long reply into several posts; consecutive posts that make up one stored
  * reply are one reply. A matched reply keeps the stored message id, so
- * `fork()` can use it.
+ * `quickQuestion()` can use it.
  */
 export function slackCallReplies(args: {
   conversationId: string;

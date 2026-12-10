@@ -1,116 +1,12 @@
-import { createWebSource } from "@sentry/junior-plugin-api";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { mockEmbeddings } from "../../fixtures/retrieval-models";
-import { committedHistory } from "../../fixtures/agent-runner";
-import { createLocalSource, type Destination } from "@sentry/junior-plugin-api";
-
-const originalStateAdapter = process.env["JUNIOR_STATE_ADAPTER"];
-process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-
-const { captured } = vi.hoisted(() => ({
-  captured: {
-    promptContextMessages: [] as unknown[],
-    promptMessages: [] as unknown[],
-    steeredMessages: [] as unknown[],
-    systemPrompt: "",
-    userPromptTexts: [] as string[],
-  },
-}));
-
-vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@earendil-works/pi-agent-core")>();
-  class MockAgent {
-    state: {
-      messages: unknown[];
-      model: unknown;
-      systemPrompt: string;
-      tools: unknown[];
-    };
-    private prepareNextTurn?:
-      | ((context?: unknown) => Promise<unknown> | unknown)
-      | undefined;
-    private listeners: Array<(event: unknown) => unknown> = [];
-
-    constructor(input: {
-      prepareNextTurn?: () => Promise<unknown> | unknown;
-      prepareNextTurnWithContext?: (
-        context: unknown,
-      ) => Promise<unknown> | unknown;
-      initialState: {
-        model: unknown;
-        systemPrompt: string;
-        tools: unknown[];
-      };
-    }) {
-      captured.systemPrompt = input.initialState.systemPrompt;
-      this.state = {
-        // Pi puts the leading system message there, like the real Agent.
-        messages: [
-          {
-            role: "system",
-            content: input.initialState.systemPrompt,
-            timestamp: 0,
-          },
-        ],
-        model: input.initialState.model,
-        systemPrompt: input.initialState.systemPrompt,
-        tools: input.initialState.tools,
-      };
-      this.prepareNextTurn =
-        input.prepareNextTurnWithContext ?? input.prepareNextTurn;
-    }
-
-    subscribe(listener: (event: unknown) => unknown) {
-      this.listeners.push(listener);
-      return () => undefined;
-    }
-
-    abort() {}
-
-    async continue() {
-      this.state.messages.push({
-        role: "assistant",
-        content: [{ type: "text", text: "Continued." }],
-        stopReason: "stop",
-      });
-      return {};
-    }
-
-    async prompt(message: unknown) {
-      captured.promptContextMessages.push([...this.state.messages]);
-      captured.promptMessages.push(message);
-      this.state.messages.push(message);
-      // Like Pi 0.85.1: `turn_end` listeners, then the next-turn hook before
-      // the next model call.
-      for (const listener of this.listeners) {
-        await listener({ type: "turn_end", message, toolResults: [] });
-      }
-      await this.prepareNextTurn?.({
-        context: { messages: this.state.messages },
-      });
-      this.state.messages.push({
-        role: "assistant",
-        content: [{ type: "text", text: "Done." }],
-        stopReason: "stop",
-      });
-      return {};
-    }
-
-    steer(message: unknown) {
-      captured.steeredMessages.push(message);
-      this.state.messages.push(message);
-    }
-  }
-
-  return { ...actual, Agent: MockAgent };
-});
-
 import {
+  createLocalSource,
+  createWebSource,
   defineJuniorPlugin,
   definePromptContext,
+  type Destination,
   type PromptContextContribution,
 } from "@sentry/junior-plugin-api";
+import { beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { executeAgentRun } from "@/chat/agent";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
@@ -120,7 +16,10 @@ import {
   createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
+import { committedHistory } from "../../fixtures/agent-runner";
+import { mockEmbeddings } from "../../fixtures/retrieval-models";
 import { useDatabase } from "../../fixtures/sql";
+import { mockTitleModel } from "../../fixtures/title-model";
 
 useDatabase();
 // Prompt hooks embed the Turn input for recall.
@@ -134,13 +33,38 @@ const LOCAL_DESTINATION = {
 } satisfies Destination;
 const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.conversationId);
 
+// The texts that the user prompt hook got, oldest first.
+const userPromptTexts: string[] = [];
+
+type ModelMessage = {
+  role: string;
+  content: string | Array<{ type: string; text?: string }>;
+};
+
+/** Answer each model request with "Done." and keep the requests. */
+function recordedModel(): Array<{ messages: ModelMessage[] }> {
+  const requests: Array<{ messages: ModelMessage[] }> = [];
+  mockTitleModel("Done.", {
+    onRequest: (request) =>
+      requests.push({ messages: (request.messages ?? []) as ModelMessage[] }),
+  });
+  return requests;
+}
+
+/** The text of the last user message of a model request. */
+function lastUserText(request: { messages: ModelMessage[] } | undefined) {
+  const message = request?.messages
+    .filter(({ role }) => role === "user")
+    .at(-1);
+  if (!message) return "";
+  return typeof message.content === "string"
+    ? message.content
+    : message.content.map((part) => part.text ?? "").join("");
+}
+
 describe("plugin prompt hook composition", () => {
   beforeEach(() => {
-    captured.promptContextMessages = [];
-    captured.promptMessages = [];
-    captured.steeredMessages = [];
-    captured.systemPrompt = "";
-    captured.userPromptTexts = [];
+    userPromptTexts.length = 0;
   });
   const testApp = useAppContext({
     plugins: [
@@ -155,7 +79,7 @@ describe("plugin prompt hook composition", () => {
             return [{ text: "System memory guidance." }];
           },
           async userPrompt(ctx) {
-            captured.userPromptTexts.push(ctx.text);
+            userPromptTexts.push(ctx.text);
             return [
               {
                 text: `User memory guidance for ${ctx.text}.`,
@@ -167,15 +91,8 @@ describe("plugin prompt hook composition", () => {
     ],
   });
 
-  afterAll(() => {
-    if (originalStateAdapter === undefined) {
-      delete process.env["JUNIOR_STATE_ADAPTER"];
-    } else {
-      process.env["JUNIOR_STATE_ADAPTER"] = originalStateAdapter;
-    }
-  });
-
   it("renders prompt messages from plugin hooks", async () => {
+    const requests = recordedModel();
     await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-hooks",
@@ -186,13 +103,13 @@ describe("plugin prompt hook composition", () => {
       source: LOCAL_SOURCE,
     });
 
-    expect(JSON.stringify(captured.promptContextMessages[0])).toContain(
+    expect(JSON.stringify(requests[0]?.messages)).toContain(
       "User memory guidance for hello.",
     );
-    expect(JSON.stringify(captured.promptMessages[0])).toContain(
-      "<current-instruction>\\nhello\\n</current-instruction>",
+    expect(lastUserText(requests[0])).toContain(
+      "<current-instruction>\nhello\n</current-instruction>",
     );
-    expect(JSON.stringify(captured.promptMessages[0])).not.toContain(
+    expect(lastUserText(requests[0])).not.toContain(
       "User memory guidance for hello.",
     );
   });
@@ -240,6 +157,7 @@ describe("plugin prompt hook composition", () => {
     });
 
     const turnId = "turn-plugin-structured-context";
+    const requests = recordedModel();
     await executeAgentRun(app, {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId,
@@ -248,12 +166,8 @@ describe("plugin prompt hook composition", () => {
       source: LOCAL_SOURCE,
     });
 
-    expect(JSON.stringify(captured.promptContextMessages[0])).toContain(
-      "Use pnpm.",
-    );
-    expect(JSON.stringify(captured.promptContextMessages[0])).toContain(
-      "Run the tests.",
-    );
+    expect(JSON.stringify(requests[0]?.messages)).toContain("Use pnpm.");
+    expect(JSON.stringify(requests[0]?.messages)).toContain("Run the tests.");
     const eventStore = app.stores.events;
     const stored = await eventStore.loadByIdempotencyKey(
       LOCAL_DESTINATION.conversationId,
@@ -329,6 +243,7 @@ describe("plugin prompt hook composition", () => {
       source: LOCAL_SOURCE,
     };
     await recordTurnStart(app, request.conversationId, turnId);
+    const requests = recordedModel();
     await expect(
       executeAgentRun(app, {
         ...request,
@@ -343,10 +258,11 @@ describe("plugin prompt hook composition", () => {
     await executeAgentRun(app, request);
 
     expect(recallCount).toBe(1);
-    expect(JSON.stringify(captured.promptContextMessages[0])).toContain(
+    expect(requests).toHaveLength(1);
+    expect(JSON.stringify(requests[0]?.messages)).toContain(
       "Use pnpm snapshot 1.",
     );
-    expect(JSON.stringify(captured.promptContextMessages[0])).not.toContain(
+    expect(JSON.stringify(requests[0]?.messages)).not.toContain(
       "Use pnpm snapshot 2.",
     );
     const stored = await app.stores.events.loadByIdempotencyKey(
@@ -362,6 +278,7 @@ describe("plugin prompt hook composition", () => {
   });
 
   it("runs user prompt hooks for non-bootstrap follow-up prompts", async () => {
+    const firstRequests = recordedModel();
     await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-follow-up-1",
@@ -371,10 +288,13 @@ describe("plugin prompt hook composition", () => {
       destination: LOCAL_DESTINATION,
       source: LOCAL_SOURCE,
     });
-    const firstPromptMessage = captured.promptMessages[0];
-    captured.promptContextMessages = [];
-    captured.promptMessages = [];
+    const firstPromptMessage = {
+      role: "user",
+      content: [{ type: "text", text: lastUserText(firstRequests[0]) }],
+      timestamp: 1,
+    };
 
+    const secondRequests = recordedModel();
     await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-follow-up-2",
@@ -393,13 +313,15 @@ describe("plugin prompt hook composition", () => {
       source: LOCAL_SOURCE,
     });
 
-    expect(captured.userPromptTexts).toEqual(["hello", "again"]);
-    expect(JSON.stringify(captured.promptContextMessages[0])).toContain(
+    expect(userPromptTexts).toEqual(["hello", "again"]);
+    expect(JSON.stringify(secondRequests[0]?.messages)).toContain(
       "User memory guidance for again.",
     );
   });
 
   it("does not run user prompt hooks for steering messages", async () => {
+    const requests = recordedModel();
+    let steered = false;
     await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-steering",
@@ -410,20 +332,21 @@ describe("plugin prompt hook composition", () => {
       source: LOCAL_SOURCE,
       durability: {
         drainSteeringMessages: async (inject) => {
-          await inject([
-            { text: "steer me", provenance: { authority: "instruction" } },
-          ]);
+          if (!steered) {
+            steered = true;
+            await inject([
+              { text: "steer me", provenance: { authority: "instruction" } },
+            ]);
+          }
           return [];
         },
       },
     });
 
-    expect(captured.userPromptTexts).toEqual(["hello"]);
-    expect(JSON.stringify(captured.steeredMessages[0])).not.toContain(
-      "User memory guidance",
-    );
-    expect(JSON.stringify(captured.steeredMessages[0])).toContain(
-      "<current-instruction>\\nsteer me\\n</current-instruction>",
+    expect(userPromptTexts).toEqual(["hello"]);
+    expect(lastUserText(requests[1])).not.toContain("User memory guidance");
+    expect(lastUserText(requests[1])).toContain(
+      "<current-instruction>\nsteer me\n</current-instruction>",
     );
   });
 
@@ -439,6 +362,7 @@ describe("plugin prompt hook composition", () => {
       errorMessage: "authorization required",
     });
 
+    const requests = recordedModel();
     await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-resume-before-prompt",
@@ -449,8 +373,8 @@ describe("plugin prompt hook composition", () => {
       source: LOCAL_SOURCE,
     });
 
-    expect(captured.userPromptTexts).toEqual(["resume me"]);
-    expect(JSON.stringify(captured.promptContextMessages[0])).toContain(
+    expect(userPromptTexts).toEqual(["resume me"]);
+    expect(JSON.stringify(requests[0]?.messages)).toContain(
       "User memory guidance for resume me.",
     );
   });
@@ -479,6 +403,7 @@ describe("plugin prompt hook composition", () => {
       errorMessage: "timed out",
     });
 
+    const requests = recordedModel();
     await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-resume-after-prompt",
@@ -489,8 +414,11 @@ describe("plugin prompt hook composition", () => {
       source: LOCAL_SOURCE,
     });
 
-    expect(captured.userPromptTexts).toEqual([]);
-    expect(captured.promptContextMessages).toEqual([]);
-    expect(captured.promptMessages).toEqual([]);
+    // The run continues from the checkpointed prompt and sends no new one.
+    expect(userPromptTexts).toEqual([]);
+    expect(lastUserText(requests[0])).toBe("checkpointed prompt");
+    expect(JSON.stringify(requests[0]?.messages)).not.toContain(
+      "User memory guidance",
+    );
   });
 });

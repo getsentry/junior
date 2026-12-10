@@ -57,14 +57,14 @@ const PENDING_MENU_ACTIONS = {
   pin: noop,
   read: noop,
   rename: noop,
-  subscription: noop,
+  join: noop,
 };
 const PENDING_MENU_STATE = {
   archive: false,
   delivery: false,
   pin: false,
   read: false,
-  subscription: false,
+  join: false,
 };
 
 /**

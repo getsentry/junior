@@ -9,9 +9,9 @@ import {
   storeAttachment,
 } from "@/chat/attachments/store";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
-import { urlAttachmentId } from "@/chat/conversations/message-links";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { urlAttachmentId } from "@/conversations/message-links";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
 

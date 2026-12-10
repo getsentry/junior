@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createJuniorApi } from "@/api";
 import {
   conversationChildAgentsReportSchema,
   conversationEventPageSchema,
@@ -18,7 +17,7 @@ import {
   getCurrentTools,
   type Context,
 } from "@earendil-works/pi-ai";
-import { stopConversationAndChildAgents } from "@/chat/conversations/stop";
+import { stopConversationAndChildAgents } from "@/conversations/stop";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { EVENT_MESSAGE_AUTHOR, EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
@@ -29,12 +28,13 @@ import {
   CONVERSATION_WORK_MAX_RETRIES,
   getConversationWorkState,
 } from "@/chat/task-execution/store";
-import { loadConversationProjection } from "@/chat/conversations/projection";
+import { loadConversationProjection } from "@/conversations/projection";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { createConversationWorkHarness } from "../fixtures/conversation-work";
 import { createModelAgentRunner } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
+import { mockGuardianAllows } from "../fixtures/guardian-model";
 import { createEventSource } from "@sentry/junior-plugin-api";
 import { getCurrentConversationPrivacy } from "@/chat/conversation-privacy";
 import {
@@ -53,8 +53,9 @@ import {
   prepareSummarizedHistory,
   upkeepPlugins,
 } from "../fixtures/child-agents";
+import { signedInJuniorApi } from "../fixtures/viewer-api";
 import { recordTurnStart } from "../fixtures/turn-start";
-import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
+import { loadTurnStart } from "@/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import { useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
@@ -302,7 +303,7 @@ describe("child agent task work", () => {
       ]);
       // The dashboard shows the task as parent agent input, not as the
       // person who started the root, with the final text as its answer.
-      const api = createJuniorApi({ app: testApp() });
+      const api = await signedInJuniorApi(testApp(), "reader@example.com");
       const childPath = `http://localhost/api/conversations/${encodeURIComponent(childConversationId)}`;
       const outline = conversationOutlineSchema.parse(
         await (await api.request(`${childPath}/outline`)).json(),
@@ -645,6 +646,8 @@ describe("child agent task work", () => {
       terminal,
       undelivered = [],
     }) => {
+      // Guardian reviews the waiting Task's watchTimer.
+      mockGuardianAllows();
       const { conversationStore, fixture } =
         await prepareParentConversation(testApp());
       const modelStream = vi.fn(createModelStream(outputs));
@@ -730,7 +733,8 @@ describe("child agent task work", () => {
         // The dashboard lists the child with the same status and its last
 
         // result.
-        const report = await createJuniorApi({ app: testApp() }).request(
+        const api = await signedInJuniorApi(testApp(), "reader@example.com");
+        const report = await api.request(
           `http://localhost/api/conversations/${encodeURIComponent(parentConversationId)}/agents`,
         );
         expect(

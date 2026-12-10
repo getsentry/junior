@@ -454,14 +454,6 @@ export function queueSlackRateLimit(
   });
 }
 
-export function queueSlackExternalUploadResponse(
-  response: SlackMockHttpResponse,
-): void {
-  const queue = queuedResponses.get(EXTERNAL_UPLOAD_KEY) ?? [];
-  queue.push(response);
-  queuedResponses.set(EXTERNAL_UPLOAD_KEY, queue);
-}
-
 export function queueSlackPrivateFileDownload(
   response: SlackMockHttpResponse,
 ): void {

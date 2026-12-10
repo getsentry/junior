@@ -1,15 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
-import { claimDueScheduledRun } from "@/chat/scheduled-automations/runs";
+import { claimDueScheduledRun } from "@/automations/schedules/runs";
 import {
   readScheduledAutomation as readTask,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+} from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { upsertIdentity } from "@/chat/identities/sql";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { deferred } from "../fixtures/conversation-work";
-import { createEmptyJuniorSqlFixture, useDatabase } from "../fixtures/sql";
+import {
+  createConfiguredJuniorSqlFixture,
+  createEmptyJuniorSqlFixture,
+  useDatabase,
+} from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
 
 useDatabase();
@@ -19,9 +23,8 @@ const testApp = useAppContext();
 const TEST_RUN_AT_MS = Date.parse("2026-05-26T12:00:00.000Z");
 const TEST_NOW_MS = Date.parse("2026-05-26T12:05:00.000Z");
 
-/** Migrate a fresh database and store the Slack identity that creates tasks. */
+/** Store the Slack identity that creates tasks. */
 async function prepareDatabase(sql: JuniorSqlExecutor): Promise<string> {
-  await migrateSchema(sql);
   const identity = await upsertIdentity(testApp(), sql, {
     kind: "user",
     provider: "slack",
@@ -66,6 +69,7 @@ describe("scheduled-automation SQL storage", () => {
     const fixture = await createEmptyJuniorSqlFixture();
 
     try {
+      await migrateSchema(fixture.sql);
       const creatorIdentityId = await prepareDatabase(fixture.sql);
       const db = fixture.sql.db();
       const task = createTask(creatorIdentityId);
@@ -99,149 +103,137 @@ describe("scheduled-automation SQL storage", () => {
   }, 30_000);
 
   it("skips pending runs and stops claiming after a task is deleted", async () => {
-    const fixture = await createEmptyJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
-    try {
-      const creatorIdentityId = await prepareDatabase(fixture.sql);
-      const db = fixture.sql.db();
-      const task = createTask(creatorIdentityId, {
-        id: "sched_delete_stops_runs",
-      });
-      await saveScheduledAutomation(testApp(), db, task);
-      const claimed = await claimDueScheduledRun(testApp(), db, {
-        nowMs: TEST_NOW_MS,
-      });
-      expect(claimed).toMatchObject({
-        id: `${task.id}:${TEST_RUN_AT_MS}`,
-        status: "pending",
-      });
+    const creatorIdentityId = await prepareDatabase(fixture.sql);
+    const db = fixture.sql.db();
+    const task = createTask(creatorIdentityId, {
+      id: "sched_delete_stops_runs",
+    });
+    await saveScheduledAutomation(testApp(), db, task);
+    const claimed = await claimDueScheduledRun(testApp(), db, {
+      nowMs: TEST_NOW_MS,
+    });
+    expect(claimed).toMatchObject({
+      id: `${task.id}:${TEST_RUN_AT_MS}`,
+      status: "pending",
+    });
 
-      await saveScheduledAutomation(testApp(), db, {
-        ...task,
-        nextRunAtMs: undefined,
-        runNowAtMs: undefined,
-        status: "deleted",
-        updatedAtMs: TEST_NOW_MS + 1,
-      });
+    await saveScheduledAutomation(testApp(), db, {
+      ...task,
+      nextRunAtMs: undefined,
+      runNowAtMs: undefined,
+      status: "deleted",
+      updatedAtMs: TEST_NOW_MS + 1,
+    });
 
-      const [row] = await fixture.sql.query<{
-        errorMessage: string | null;
-        status: string;
-      }>(
-        `SELECT status, error_message AS "errorMessage"
-         FROM junior_automation_runs WHERE id = $1`,
-        [`${task.id}:${TEST_RUN_AT_MS}`],
-      );
-      expect(row).toMatchObject({
-        errorMessage: `Scheduled automation ${task.id} was deleted before the run started.`,
-        status: "skipped",
-      });
-      await expect(
-        claimDueScheduledRun(testApp(), db, {
-          nowMs: TEST_NOW_MS + 60_000,
-        }),
-      ).resolves.toBeUndefined();
-    } finally {
-      await fixture.close();
-    }
+    const [row] = await fixture.sql.query<{
+      errorMessage: string | null;
+      status: string;
+    }>(
+      `SELECT status, error_message AS "errorMessage"
+       FROM junior_automation_runs WHERE id = $1`,
+      [`${task.id}:${TEST_RUN_AT_MS}`],
+    );
+    expect(row).toMatchObject({
+      errorMessage: `Scheduled automation ${task.id} was deleted before the run started.`,
+      status: "skipped",
+    });
+    await expect(
+      claimDueScheduledRun(testApp(), db, {
+        nowMs: TEST_NOW_MS + 60_000,
+      }),
+    ).resolves.toBeUndefined();
   }, 30_000);
 
   it("does not overwrite a concurrent task save while skipping missed work", async () => {
-    const fixture = await createEmptyJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
-    try {
-      const creatorIdentityId = await prepareDatabase(fixture.sql);
-      const db = fixture.sql.db();
-      const task = createTask(creatorIdentityId, {
-        id: "sched_concurrent_missed_save",
-        title: "Original title",
-      });
-      await saveScheduledAutomation(testApp(), db, task);
-      const missedNowMs = TEST_RUN_AT_MS + 24 * 60 * 60 * 1000 + 1;
-      const savedNextRunAtMs = missedNowMs + 60_000;
-      const saveCanCommit = deferred();
-      const saveWritten = deferred();
-      const saving = db.transaction(async (tx) => {
-        await saveScheduledAutomation(testApp(), tx, {
-          ...task,
-          nextRunAtMs: savedNextRunAtMs,
-          title: "Concurrent edit",
-          updatedAtMs: missedNowMs,
-        });
-        saveWritten.resolve();
-        await saveCanCommit.promise;
-      });
-      await saveWritten.promise;
-
-      const claiming = claimDueScheduledRun(testApp(), db, {
-        nowMs: missedNowMs,
-      });
-      try {
-        await vi.waitFor(
-          async () => {
-            const [row] = await fixture.sql.query<{ waiting: boolean }>(
-              `SELECT EXISTS (
-                 SELECT 1
-                 FROM pg_stat_activity
-                 WHERE datname = current_database()
-                   AND pid <> pg_backend_pid()
-                   AND wait_event_type = 'Lock'
-               ) AS waiting`,
-            );
-            expect(row?.waiting).toBe(true);
-          },
-          { interval: 10, timeout: 5_000 },
-        );
-      } finally {
-        saveCanCommit.resolve();
-      }
-
-      await saving;
-      await expect(claiming).resolves.toBeUndefined();
-      await expect(readTask(db, task.id)).resolves.toMatchObject({
+    const creatorIdentityId = await prepareDatabase(fixture.sql);
+    const db = fixture.sql.db();
+    const task = createTask(creatorIdentityId, {
+      id: "sched_concurrent_missed_save",
+      title: "Original title",
+    });
+    await saveScheduledAutomation(testApp(), db, task);
+    const missedNowMs = TEST_RUN_AT_MS + 24 * 60 * 60 * 1000 + 1;
+    const savedNextRunAtMs = missedNowMs + 60_000;
+    const saveCanCommit = deferred();
+    const saveWritten = deferred();
+    const saving = db.transaction(async (tx) => {
+      await saveScheduledAutomation(testApp(), tx, {
+        ...task,
         nextRunAtMs: savedNextRunAtMs,
-        status: "active",
         title: "Concurrent edit",
         updatedAtMs: missedNowMs,
       });
+      saveWritten.resolve();
+      await saveCanCommit.promise;
+    });
+    await saveWritten.promise;
+
+    const claiming = claimDueScheduledRun(testApp(), db, {
+      nowMs: missedNowMs,
+    });
+    try {
+      await vi.waitFor(
+        async () => {
+          const [row] = await fixture.sql.query<{ waiting: boolean }>(
+            `SELECT EXISTS (
+               SELECT 1
+               FROM pg_stat_activity
+               WHERE datname = current_database()
+                 AND pid <> pg_backend_pid()
+                 AND wait_event_type = 'Lock'
+             ) AS waiting`,
+          );
+          expect(row?.waiting).toBe(true);
+        },
+        { interval: 10, timeout: 5_000 },
+      );
     } finally {
-      await fixture.close();
+      saveCanCommit.resolve();
     }
+
+    await saving;
+    await expect(claiming).resolves.toBeUndefined();
+    await expect(readTask(db, task.id)).resolves.toMatchObject({
+      nextRunAtMs: savedNextRunAtMs,
+      status: "active",
+      title: "Concurrent edit",
+      updatedAtMs: missedNowMs,
+    });
   }, 30_000);
 
   it("skips malformed rows while claiming later valid work", async () => {
-    const fixture = await createEmptyJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
-    try {
-      const creatorIdentityId = await prepareDatabase(fixture.sql);
-      const db = fixture.sql.db();
-      const task = createTask(creatorIdentityId, {
-        id: "sched_valid_after_bad_record",
-      });
-      await fixture.sql.execute(
-        `INSERT INTO junior_automations (
-          id, kind, team_id, channel_id, creator_slack_user_id,
-          creator_identity_id, status, instruction, next_run_at_ms,
-          created_at_ms, record
-        ) VALUES ($1, 'scheduled', $2, $3, $4, $5, 'active', '', $6, $7, '{}')`,
-        [
-          "sched_bad_record",
-          task.destination.teamId,
-          task.destination.channelId,
-          task.createdBy.slackUserId,
-          task.creatorIdentityId,
-          TEST_RUN_AT_MS,
-          TEST_RUN_AT_MS - 1,
-        ],
-      );
-      await saveScheduledAutomation(testApp(), db, task);
+    const creatorIdentityId = await prepareDatabase(fixture.sql);
+    const db = fixture.sql.db();
+    const task = createTask(creatorIdentityId, {
+      id: "sched_valid_after_bad_record",
+    });
+    await fixture.sql.execute(
+      `INSERT INTO junior_automations (
+        id, kind, team_id, channel_id, creator_slack_user_id,
+        creator_identity_id, status, instruction, next_run_at_ms,
+        created_at_ms, record
+      ) VALUES ($1, 'scheduled', $2, $3, $4, $5, 'active', '', $6, $7, '{}')`,
+      [
+        "sched_bad_record",
+        task.destination.teamId,
+        task.destination.channelId,
+        task.createdBy.slackUserId,
+        task.creatorIdentityId,
+        TEST_RUN_AT_MS,
+        TEST_RUN_AT_MS - 1,
+      ],
+    );
+    await saveScheduledAutomation(testApp(), db, task);
 
-      await expect(readTask(db, "sched_bad_record")).resolves.toBeUndefined();
-      await expect(
-        claimDueScheduledRun(testApp(), db, { nowMs: TEST_NOW_MS }),
-      ).resolves.toMatchObject({ taskId: task.id });
-    } finally {
-      await fixture.close();
-    }
+    await expect(readTask(db, "sched_bad_record")).resolves.toBeUndefined();
+    await expect(
+      claimDueScheduledRun(testApp(), db, { nowMs: TEST_NOW_MS }),
+    ).resolves.toMatchObject({ taskId: task.id });
   }, 30_000);
 });

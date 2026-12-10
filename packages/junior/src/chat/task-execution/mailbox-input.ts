@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import type {
@@ -8,11 +8,8 @@ import type {
   ThreadConversationState,
 } from "@/chat/state/conversation";
 import type { AgentInstructionInput } from "@/chat/agent/types";
-import type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
-import {
-  eventInboxItemInputs,
-  loadInboxItemInput,
-} from "@/chat/inbox-items/prompt-input";
+import type { InboxItemChangeRecord } from "@/inbox/change-record";
+import { eventInboxItemInputs, loadInboxItemInput } from "@/inbox/prompt-input";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import {
   eventBatchMessageMeta,
@@ -74,6 +71,8 @@ export function webConversationMessage(
         ? { reviewItemChanges: [reviewItemChange] }
         : undefined),
       source: "web",
+      // Web input comes from a signed-in person.
+      trustedAuthor: true,
     },
   };
 }

@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import { getInboxItem } from "@/chat/inbox-items/store";
+import { projectConversationMessages } from "@/conversations/message-projection";
+import { getInboxItem } from "@/inbox/store";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { mswServer } from "../../msw/server";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -36,7 +36,6 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     await linkSlackUser(testApp(), "ben@example.com", "U456");
 
     const { item } = await addItem(testApp(), ana, {
-      assignees: ["ana@example.com"],
       questions: ask("Rotate the deploy key?"),
     });
 

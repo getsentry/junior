@@ -26,11 +26,8 @@ import type {
 } from "@/chat/sandbox/workspace";
 import { sleep } from "@/chat/sleep";
 import { fenceLock, withLock } from "@/chat/state/locks";
-import { getWorkspace } from "@/chat/workspaces/store";
-import type {
-  Workspace,
-  WorkspaceSnapshotBuild,
-} from "@/chat/workspaces/types";
+import { getWorkspace } from "@/workspaces/store";
+import type { Workspace, WorkspaceSnapshotBuild } from "@/workspaces/types";
 
 /** Input for the named, persistent Sandbox that owns one Workspace build. */
 export interface CreateWorkspaceSnapshotBuilderInput {

@@ -3,8 +3,8 @@ import {
   conversationEventSchema,
   type ConversationEvent,
   type ConversationEventData,
-} from "@/chat/conversations/history";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
+} from "@/conversations/history";
+import { projectConversationMessages } from "@/conversations/message-projection";
 
 function event(
   seq: number,

@@ -234,6 +234,7 @@ export class PluginMcpClient {
 
     const headers = mcp.headers
       ? resolvePluginHeaderEnvRefs(
+          this.app,
           this.plugin.manifest.name,
           mcp.headers,
           "MCP header",

@@ -14,9 +14,10 @@ theirs to decide.
   are enough. So its context holds the plan, not tool output, over weeks of
   work and many Threads.
 - A curated manager tool set, not every tool. The Lead gets the tools to run
-  Threads, read, and ask people. It gets no tool that writes
-  or runs code. So each side effect has an owner Thread, a transcript, and
-  action review, and never acts for whoever last spoke to the Lead.
+  Threads, read, ask people, and edit its Space's name and instructions
+  (`updateSpace`). It gets no other tool that writes or runs code. So each
+  other side effect has an owner Thread, a transcript, and action review,
+  and never acts for whoever last spoke to the Lead.
 
 ## Rules
 

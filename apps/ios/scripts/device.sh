@@ -2,7 +2,7 @@
 # Build Junior for the connected iPhone, install it, and open it there.
 # Signing.xcconfig has the signing settings; run `make signing` first. With more
 # than one iPhone connected, set JUNIOR_IOS_DEVICE to a device name or id.
-# Usage: scripts/device.sh [app launch arguments…]
+# Usage: scripts/device.sh [app launch flags, such as -JuniorSignOut]
 set -euo pipefail
 
 ios_dir="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,5 +35,5 @@ PY
 app="$ios_dir/.build.noindex/DerivedData/Build/Products/Debug-iphoneos/Junior.app"
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
 xcrun devicectl device install app --device "$device_id" "$app"
-# `--` keeps the app's arguments (`-JuniorServer …`) from devicectl's own options.
+# `--` keeps the app's flags (`-JuniorSignOut`) from devicectl's own options.
 xcrun devicectl device process launch --device "$device_id" --terminate-existing "$bundle_id" -- "$@"

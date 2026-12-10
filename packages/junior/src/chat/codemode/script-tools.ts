@@ -16,9 +16,10 @@ import { estimateTextTokens } from "@/chat/services/token-estimate";
 
 /**
  * Estimated tokens that the tool declarations may use in the description.
- * Pi's coding agent uses the same default.
+ * Pi's coding agent uses 3,000. Junior has more deferred core tools, so that
+ * leaves out tools that agents rely on.
  */
-const DECLARATION_BUDGET_TOKENS = 3_000;
+const DECLARATION_BUDGET_TOKENS = 3_500;
 
 /** Fields of the shared tool result envelope. They say nothing about one tool. */
 const ENVELOPE_FIELDS = new Set<string>(juniorToolOutputSchema.keyof().options);

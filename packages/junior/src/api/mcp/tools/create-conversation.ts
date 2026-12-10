@@ -1,18 +1,21 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { encodeConversationCursor } from "@/api/conversations/cursor";
+import { encodeConversationCursor } from "@/conversations/cursor";
 import * as z from "zod";
-import { createConversationForViewer } from "@/api/conversations/create";
-import { conversationTitleSchema } from "@/api/schema/conversation-title";
+import { createConversationForViewer } from "@/conversations/create";
+import { conversationTitleSchema } from "@/conversations/schema/title";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import {
   mcpAcceptedMessageSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
+  mcpSendInputError,
+  mcpUploadIdsSchema,
   readMcpPendingWorkAfterSend,
 } from "../conversation";
 import {
   apiToolError,
+  mcpToolError,
   mcpToolResult,
   type McpToolContext,
 } from "../tool-context";
@@ -45,6 +48,7 @@ export function registerCreateConversationTool(
             "`private` keeps it to its participants. `public` lets people in your workspace find and read it.",
           ),
         idempotencyKey: mcpIdempotencyKeySchema,
+        uploadIds: mcpUploadIdsSchema.optional(),
       },
       outputSchema: mcpAcceptedMessageSchema,
       annotations: {
@@ -54,7 +58,13 @@ export function registerCreateConversationTool(
         readOnlyHint: false,
       },
     },
-    async ({ idempotencyKey, message, title, visibility }) => {
+    async ({ idempotencyKey, message, title, uploadIds, visibility }) => {
+      const inputError = mcpSendInputError({
+        idempotencyKey,
+        message,
+        uploadIds,
+      });
+      if (inputError) return mcpToolError(inputError);
       let accepted;
       try {
         accepted = await createConversationForViewer(
@@ -64,6 +74,7 @@ export function registerCreateConversationTool(
             idempotencyKey: idempotencyKey ?? randomUUID(),
             message,
             ...(title ? { title } : undefined),
+            ...(uploadIds ? { uploadIds } : undefined),
             visibility,
           },
           { attachmentStorage, queue },

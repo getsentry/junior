@@ -16,7 +16,7 @@ import {
 } from "@/chat/agent/sandbox";
 import { SANDBOX_DATA_ROOT } from "@/chat/sandbox/paths";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { Workspace } from "@/workspaces/types";
 import {
   createTestAppContext,
   useAppContext,
@@ -196,10 +196,10 @@ describe("createAgentSandbox", () => {
     expect((await provider.readFile(file!.path))?.toString()).toBe("chart");
   });
 
-  it("restores artifacts after preparation and adds the save note to results", async () => {
+  it("restores files after preparation and adds the save note to results", async () => {
     const calls: string[] = [];
     const notedWorkspaces: SandboxWorkspace[] = [];
-    const artifacts = {
+    const files = {
       restore: async () => {
         calls.push("restore");
       },
@@ -211,7 +211,7 @@ describe("createAgentSandbox", () => {
     const sandbox = createAgentSandbox(
       testApp(),
       options({
-        artifacts,
+        files,
         prepareSandbox: async () => {
           calls.push("prepare");
         },
@@ -223,7 +223,7 @@ describe("createAgentSandbox", () => {
     expect(calls).toEqual(["prepare", "restore"]);
     expect(notedWorkspaces).toEqual([sandbox.workspace]);
     expect(result.details).toMatchObject({
-      artifacts_note: "not saved",
+      files_note: "not saved",
       exit_code: 0,
     });
   });

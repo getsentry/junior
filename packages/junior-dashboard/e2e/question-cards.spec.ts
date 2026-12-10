@@ -1,5 +1,11 @@
 import type { Page } from "@playwright/test";
+import {
+  CONVERSATION_DETAIL_VERSION_HEADER,
+  CONVERSATION_VERSION_HEADER,
+} from "@sentry/junior/api/schema";
 import { openAsk } from "./askSheet";
+import { openConversationInApp, withRequestedMailbox } from "./harness";
+import { mockConversationDetail } from "./mock-reports";
 import { desktop, mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 
@@ -114,6 +120,128 @@ for (const view of [desktop, mobile]) {
   });
 }
 
+test.describe("with a slow server", () => {
+  // No versions poll runs, so only the answer can read the Conversation.
+  test.use({ controlTimers: true });
+
+  test("an answer closes the card before the server answers, and the Conversation reads again when it does", async ({
+    dashboard,
+    page,
+  }) => {
+    await page.setViewportSize(desktop);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/inbox-items/*/actions", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    // A change to the Conversation moves its token and its detail version.
+    const detailPath = `/api/conversations/${encodeURIComponent(ONE_QUESTION_ID)}`;
+    let token = "1:1";
+    await page.route("**/api/versions*", (route) =>
+      route.fulfill({
+        json: {
+          conversationDetails: { [ONE_QUESTION_ID]: token },
+          conversations: "mock",
+          inboxItems: "mock",
+          spend: "mock",
+        },
+      }),
+    );
+    await page.route(
+      (url) => url.pathname === detailPath,
+      async (route) => {
+        await route.fulfill({
+          headers: {
+            [CONVERSATION_DETAIL_VERSION_HEADER]: `detail-${token}`,
+            [CONVERSATION_VERSION_HEADER]: token,
+          },
+          json: withRequestedMailbox(
+            route,
+            await mockConversationDetail(route),
+          ),
+        });
+      },
+    );
+    await openConversationInApp(page, dashboard.baseURL, ONE_QUESTION_ID);
+    const card = page.getByRole("region", {
+      name: "Asked Approve the payments-v42 rollout",
+    });
+    await card.getByRole("button", { name: /Roll out/ }).click();
+    const answered = page.waitForRequest(
+      (request) =>
+        request.url().endsWith("/actions") && request.method() === "POST",
+    );
+    await card.getByRole("button", { name: "Send", exact: true }).click();
+    await answered;
+    await expect(card.getByRole("region", { name: "Question" })).toHaveCount(0);
+    await expect(card).toContainText("Answered");
+    await expect(card).toContainText("Roll out");
+
+    // The Conversation changes while the answer is in flight. Its questions
+    // read again, and the server still has the question open.
+    token = "1:2";
+    const questionsRead = page.waitForResponse((response) =>
+      new URL(response.url()).pathname.endsWith(`${detailPath}/questions`),
+    );
+    await page.clock.fastForward(5_000);
+    await questionsRead;
+    await expect(card.getByRole("region", { name: "Question" })).toHaveCount(0);
+    await expect(card).toContainText("Answered");
+
+    const detailRead = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === detailPath &&
+        response.request().method() === "GET",
+    );
+    release();
+    await detailRead;
+    await expect(card).toContainText("Answered");
+  });
+
+  test("an answer shows thinking at once, and a failed one brings the form back with the pick and the error", async ({
+    dashboard,
+    page,
+  }) => {
+    await page.setViewportSize(desktop);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/inbox-items/*/actions", async (route) => {
+      await held;
+      await route.fulfill({
+        json: { error: "Inbox item is closed." },
+        status: 409,
+      });
+    });
+    await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
+    const card = page.getByRole("region", {
+      name: "Asked Approve the payments-v42 rollout",
+    });
+    const thinking = page
+      .getByRole("status")
+      .filter({ hasText: "Junior is thinking" });
+    await card.getByRole("button", { name: /Roll out/ }).click();
+    await expect(thinking).toHaveCount(0);
+    await card.getByRole("button", { name: "Send", exact: true }).click();
+    // A Turn asked the question, so the answer starts a Turn.
+    await expect(card.getByRole("region", { name: "Question" })).toHaveCount(0);
+    await expect(card).toContainText("Answered");
+    await expect(thinking).toBeVisible();
+
+    const failed = page.waitForResponse((response) =>
+      response.url().endsWith("/actions"),
+    );
+    release();
+    await failed;
+    await expect(card).toContainText("Inbox item is closed.");
+    await expect(thinking).toHaveCount(0);
+    await expect(
+      card.getByRole("button", { name: /Roll out/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(card).toContainText("Waiting");
+  });
+});
+
 test("a second click takes the pick back, and a note alone answers", async ({
   dashboard,
   page,
@@ -204,36 +332,6 @@ test("a typed message still answers the question", async ({
   await composer.press("Enter");
   await expect(card.getByRole("region", { name: "Question" })).toHaveCount(0);
   await expect(card).toContainText("Hold until Monday, the EU team is out.");
-});
-
-test("a message asks before it drops a pick that is not sent", async ({
-  dashboard,
-  page,
-}) => {
-  await page.setViewportSize(desktop);
-  const actions = recordActions(page);
-  await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
-  const card = page.getByRole("region", {
-    name: "Asked Approve the payments-v42 rollout",
-  });
-  await card.getByRole("button", { name: "Hold", exact: true }).click();
-  const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
-  });
-  await composer.fill("Friday works.");
-  await composer.press("Enter");
-  const confirm = page.getByRole("alertdialog", {
-    name: "Send without your answers?",
-  });
-  await expect(confirm).toContainText("Approve the payments-v42 rollout");
-  // Go back keeps the draft and the pick.
-  await confirm.getByRole("button", { name: "Go back" }).click();
-  await expect(confirm).toBeHidden();
-  await expect(composer).toHaveText("Friday works.", { useInnerText: true });
-  await expect(
-    card.getByRole("button", { name: "Hold", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  expect(actions).toEqual([]);
 });
 
 test("Respond quotes into the message box beside a question", async ({

@@ -11,13 +11,14 @@ import {
 import type {
   ConversationEvent,
   ConversationEventData,
-} from "@/chat/conversations/history";
-import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
+} from "@/conversations/history";
+import { piMessageSchema, type PiMessage } from "@/core/model/pi-messages";
+import { CORE_HOST_EVENT_TYPES } from "@/core/history/host-event-types";
 import {
   type ConversationMessageProvenance,
   contextProvenance,
   conversationMessageProvenanceSchema,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 type AuthorizationCompletedEventData = Extract<
   ConversationEventData,
   { type: "authorization_completed" }
@@ -87,6 +88,14 @@ export function projectConversationEvents(
 
   for (const event of events) {
     if (options.maxSeq !== undefined && event.seq > options.maxSeq) break;
+    // Core's own host events are bookkeeping about its Turns, never model
+    // context.
+    if (
+      event.data.type === "unknown" &&
+      CORE_HOST_EVENT_TYPES.has(event.data.originalType)
+    ) {
+      continue;
+    }
     // Skipping an unknown active-history fact could silently change model
     // context; an upgrade migration must normalize it before replay.
     if (event.data.type === "unknown") {

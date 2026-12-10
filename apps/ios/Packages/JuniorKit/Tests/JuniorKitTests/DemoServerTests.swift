@@ -1,15 +1,6 @@
 import Foundation
 import Testing
-
 @testable import JuniorKit
-
-/// A clock that a test moves forward.
-final class ManualClock: @unchecked Sendable {
-  private let lock = NSLock()
-  private var value = Date()
-  var now: Date { lock.withLock { value } }
-  func advance(_ seconds: TimeInterval) { lock.withLock { value += seconds } }
-}
 
 /// The demo through `MCPClient`, so every result decodes as the app reads it.
 @Suite struct DemoServerTests {
@@ -22,6 +13,10 @@ final class ManualClock: @unchecked Sendable {
   }
 
   private func id(_ value: String) -> [String: JSONValue] { ["conversationId": .string(value)] }
+
+  private func archiveArguments(_ conversationId: String, lastSeenAt: String) -> [String: JSONValue] {
+    ["conversations": .array([.object(["conversationId": .string(conversationId), "lastSeenAt": .string(lastSeenAt)])])]
+  }
 
   @Test func answersEveryScreen() async throws {
     let clock = ManualClock()
@@ -119,13 +114,16 @@ final class ManualClock: @unchecked Sendable {
     let row = try #require(list.conversations.first { !$0.turnActive })
     await #expect(throws: JuniorAPIError.tool("Conversation received new activity.")) {
       try await client.call(
-        "archiveConversation", id(row.conversationId).merging(["lastSeenAt": "2020-01-01T00:00:00Z"]) { a, _ in a },
+        "archiveConversations", archiveArguments(row.conversationId, lastSeenAt: "2020-01-01T00:00:00Z"),
         as: ConversationList.self)
     }
-    struct Archived: Decodable, Sendable { var archivedAt: Timestamp? }
-    _ = try await client.call(
-      "archiveConversation", id(row.conversationId).merging(["lastSeenAt": .string(row.lastSeenAt.raw)]) { a, _ in a },
-      as: Archived.self)
+    struct Archived: Decodable, Sendable {
+      struct Row: Decodable, Sendable { var conversationId: String }
+      var conversations: [Row]
+    }
+    let result = try await client.call(
+      "archiveConversations", archiveArguments(row.conversationId, lastSeenAt: row.lastSeenAt.raw), as: Archived.self)
+    #expect(result.conversations.map(\.conversationId) == [row.conversationId])
     let archived = try await client.call("searchConversations", ["status": "archived"], as: ConversationList.self)
     #expect(archived.conversations.contains { $0.conversationId == row.conversationId })
 
@@ -142,14 +140,14 @@ final class ManualClock: @unchecked Sendable {
     let row = try #require(list.conversations.first)
     struct Renamed: Decodable, Sendable { var title: String }
     let renamed = try await client.call(
-      "renameConversation", id(row.conversationId).merging(["title": "  Checkout fix  "]) { a, _ in a },
+      "updateConversation", id(row.conversationId).merging(["title": "  Checkout fix  "]) { a, _ in a },
       as: Renamed.self)
     #expect(renamed.title == "Checkout fix")
     let state = try await client.call("getConversation", id(row.conversationId), as: ConversationState.self)
     #expect(state.conversation.title == "Checkout fix")
     await #expect(throws: JuniorAPIError.tool("The title must have 1 to 200 characters.")) {
       try await client.call(
-        "renameConversation", id(row.conversationId).merging(["title": " "]) { a, _ in a }, as: Renamed.self)
+        "updateConversation", id(row.conversationId).merging(["title": " "]) { a, _ in a }, as: Renamed.self)
     }
   }
 }

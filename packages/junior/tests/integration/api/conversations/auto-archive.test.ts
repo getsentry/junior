@@ -5,25 +5,26 @@ import { afterEach, describe, expect, it } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import { updateUserSettings } from "@/api/user-settings";
-import { readConversationDetail } from "@/api/conversations/detail";
-import { readConversationFeedFromSql } from "@/api/conversations/list";
+import { readConversationDetail } from "@/conversations/detail";
+import { readConversationFeedFromSql } from "@/conversations/list";
 import type { JuniorApiEnv } from "@/api/route";
 import {
-  archiveDoneConversationsResponseSchema,
+  archiveConversationsResponseSchema,
   conversationAutoArchiveSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
+import { setConversationStatus } from "@/conversations/sql/stored-status";
 import {
   saveHeldInput,
   stopConversationTree,
-} from "@/chat/conversations/session-stop";
+} from "@/conversations/session-stop";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { getSpaceRoot } from "@/chat/spaces/root";
-import { createSpace } from "@/chat/spaces/store";
+import { getSpaceRoot } from "@/spaces/root";
+import { createSpace } from "@/spaces/store";
 import { changeTodos } from "@/chat/todos/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { closeInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { insertInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import {
   juniorConversationParticipants,
   juniorConversations,
@@ -267,14 +268,19 @@ describe("conversation auto-archive API", () => {
       otherViewer.email,
     );
     const restore = await otherApp.request(
-      `http://localhost/api/conversations/${doneId}/archive`,
+      "http://localhost/api/conversations/archive",
       {
         body: JSON.stringify({
           archived: false,
-          lastSeenAt: new Date(nowMs - 48 * hour).toISOString(),
+          conversations: [
+            {
+              conversationId: doneId,
+              lastSeenAt: new Date(nowMs - 48 * hour).toISOString(),
+            },
+          ],
         }),
         headers: { "content-type": "application/json" },
-        method: "PATCH",
+        method: "POST",
       },
     );
     expect(restore.status).toBe(200);
@@ -326,12 +332,16 @@ describe("conversation auto-archive API", () => {
 
     const { app } = await authenticatedApi(created.context, viewer.email);
     const response = await app.request(
-      "http://localhost/api/conversations/archive-done",
-      { method: "POST" },
+      "http://localhost/api/conversations/archive",
+      {
+        body: JSON.stringify({ filter: "done" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
     );
     expect(
-      archiveDoneConversationsResponseSchema.parse(await response.json()),
-    ).toEqual({ archived: 0 });
+      archiveConversationsResponseSchema.parse(await response.json()),
+    ).toEqual({ conversations: [] });
   });
 
   it("archives the viewer's done conversations once on request", async () => {
@@ -455,13 +465,21 @@ describe("conversation auto-archive API", () => {
 
     const { app } = await authenticatedApi(created.context, viewer.email);
     const response = await app.request(
-      "http://localhost/api/conversations/archive-done",
-      { method: "POST" },
+      "http://localhost/api/conversations/archive",
+      {
+        body: JSON.stringify({ filter: "done" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
     );
     expect(response.status).toBe(200);
     expect(
-      archiveDoneConversationsResponseSchema.parse(await response.json()),
-    ).toEqual({ archived: 1 });
+      archiveConversationsResponseSchema.parse(await response.json()),
+    ).toEqual({
+      conversations: [
+        { archivedAt: expect.any(String), conversationId: doneId },
+      ],
+    });
     // The waiting conversation stays in the feed after it falls out of the
     // newest page, so Needs attention can show it.
     const feed = await readConversationFeedFromSql(created.context, {
@@ -580,12 +598,17 @@ describe("conversation auto-archive API", () => {
 
     const { app } = await authenticatedApi(created.context, viewer.email);
     const response = await app.request(
-      "http://localhost/api/conversations/archive-done",
-      { method: "POST" },
+      "http://localhost/api/conversations/archive",
+      {
+        body: JSON.stringify({ filter: "done" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
     );
     expect(
-      archiveDoneConversationsResponseSchema.parse(await response.json()),
-    ).toEqual({ archived: 1 });
+      archiveConversationsResponseSchema.parse(await response.json())
+        .conversations,
+    ).toHaveLength(1);
     const remaining = await readConversationFeedFromSql(created.context, {
       viewer,
     });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Message } from "chat";
 import {
   createTestMessage,
-  createTestThread,
+  createTestSlackThread,
   FakeSlackAdapter,
 } from "../../fixtures/slack-harness";
 import { useAppContext } from "../../fixtures/app-context";
@@ -35,7 +35,7 @@ describe("slack harness fixture", () => {
     const dateSent = new Date("2026-08-11T12:00:00.000Z");
     const message = createTestMessage({
       id: "message-1",
-      threadId: "slack:C0TEST:1700000000.000",
+      slackThreadId: "slack:C0TEST:1700000000.000",
       text: "hello",
       dateSent,
       raw: {
@@ -61,72 +61,74 @@ describe("slack harness fixture", () => {
   });
 
   it("uses explicit channelId when provided", async () => {
-    const thread = await createTestThread(testApp(), {
+    const slackThread = await createTestSlackThread(testApp(), {
       id: "thread-3",
       channelId: "C-3",
     });
 
-    expect(thread.adapter.name).toBe("slack");
-    expect(thread.channelId).toBe("C-3");
-    expect(thread.channel.id).toBe("C-3");
+    expect(slackThread.adapter.name).toBe("slack");
+    expect(slackThread.channelId).toBe("C-3");
+    expect(slackThread.channel.id).toBe("C-3");
   });
 
   it("falls back to parsing channelId from slack thread id", async () => {
-    const thread = await createTestThread(testApp(), {
+    const slackThread = await createTestSlackThread(testApp(), {
       id: "slack:C0TEST:1700000000.000",
     });
 
-    expect(thread.channelId).toBe("slack:C0TEST");
-    expect(thread.channel.id).toBe("slack:C0TEST");
+    expect(slackThread.channelId).toBe("slack:C0TEST");
+    expect(slackThread.channel.id).toBe("slack:C0TEST");
   });
 
   it("keeps posts and postKinds aligned when deleting a duplicate post", async () => {
-    const thread = await createTestThread(testApp(), {
+    const slackThread = await createTestSlackThread(testApp(), {
       id: "slack:C0TEST:1700000000.000",
     });
 
-    await thread.post(
+    await slackThread.post(
       (async function* () {
         yield "same";
       })(),
     );
-    const sent = await thread.post("same");
+    const sent = await slackThread.post("same");
 
     await sent.delete();
 
-    expect(thread.posts).toEqual(["same"]);
-    expect(thread.postKinds).toEqual(["stream"]);
+    expect(slackThread.posts).toEqual(["same"]);
+    expect(slackThread.postKinds).toEqual(["stream"]);
   });
 
   it("keeps a sent message and recorded post aligned after an edit", async () => {
-    const thread = await createTestThread(testApp(), {
+    const slackThread = await createTestSlackThread(testApp(), {
       id: "slack:C0TEST:1700000000.000",
     });
-    const sent = await thread.post("before");
+    const sent = await slackThread.post("before");
 
     const edited = await sent.edit("after");
 
     expect(edited).toBe(sent);
     expect(sent.text).toBe("after");
-    expect(thread.posts).toEqual(["after"]);
-    expect(thread.postKinds).toEqual(["value"]);
+    expect(slackThread.posts).toEqual(["after"]);
+    expect(slackThread.postKinds).toEqual(["value"]);
   });
 
   it("does not inherit leftover adapter scratch when reusing a thread id", async () => {
-    const threadId = "slack:C0HARNESS:1700000000.000";
-    const first = await createTestThread(testApp(), {
-      id: threadId,
+    const slackThreadId = "slack:C0HARNESS:1700000000.000";
+    const first = await createTestSlackThread(testApp(), {
+      id: slackThreadId,
       state: {},
     });
     await expect(first.getState()).resolves.toMatchObject({});
 
-    const second = await createTestThread(testApp(), { id: threadId });
+    const second = await createTestSlackThread(testApp(), {
+      id: slackThreadId,
+    });
     await expect(second.getState()).resolves.toEqual({});
   });
 
   it("preserves adapter channel config when another thread joins the same channel", async () => {
     const channelId = "C0SHARED";
-    const first = await createTestThread(testApp(), {
+    const first = await createTestSlackThread(testApp(), {
       id: "slack:C0SHARED:1700000000.000",
       channelId,
     });
@@ -141,7 +143,7 @@ describe("slack harness fixture", () => {
       },
     });
 
-    const second = await createTestThread(testApp(), {
+    const second = await createTestSlackThread(testApp(), {
       id: "slack:C0SHARED:1700000001.000",
       channelId,
     });

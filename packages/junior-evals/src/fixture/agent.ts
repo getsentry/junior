@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { type HarnessRun } from "vitest-evals/harness";
 import { createApp, type JuniorAppOptions } from "@/app";
 import { forkConversationResponseSchema } from "@/api/schema";
-import { createConversationId } from "@/chat/conversations/web-input";
+import { createConversationId } from "@/conversations/web-input";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { slackAvatarSavedKey } from "@/chat/slack/avatar";
 import { readCapturedSlackApiCalls } from "@junior-tests/msw/captured-slack-api-calls";
@@ -182,6 +182,10 @@ export async function createFixtureAgent(
     const deployed = await createApp({
       ...appOptions,
       turnEngine: engine,
+      // The product waits 30 seconds after a watched event for more events.
+      // An eval sends its events as one batch, so the wait only adds time.
+      // `event-wake-delay.test.ts` in `packages/junior` covers the wait.
+      limits: { ...appOptions.limits, eventWaitMs: 0 },
       queue: { ...appOptions.queue, apiUrl: queueApiUrl },
       conversationWorkQueue: (consume) => queue.connect(consume),
       // Plugin tasks run in process. A call is idle only after they finish.
@@ -208,6 +212,7 @@ export async function createFixtureAgent(
   let { app, api, appContext } = await deploy(options);
   // On the core Turn engine, core's Turn messages reach the current app.
   const coreQueue = await startEvalCoreQueue(appContext, {
+    run: appContext.config.turnEngine === "core",
     fetch: async (request) => await app.request(request),
     track,
   });
@@ -820,37 +825,40 @@ export async function createFixtureAgent(
     );
   };
 
-  const fork = async (
+  const quickQuestion = async (
     record: ConversationRecord,
-    forkReply: Reply | HistoryReply,
+    askedReply: Reply | HistoryReply,
+    quote: string,
   ): Promise<Conversation> => {
     const messageId =
-      "messageId" in forkReply
-        ? forkReply.messageId
-        : replyMessages.get(forkReply);
+      "messageId" in askedReply
+        ? askedReply.messageId
+        : replyMessages.get(askedReply);
     if (!messageId) {
-      throw new Error("fork() needs a reply from this test");
+      throw new Error("quickQuestion() needs a reply from this test");
     }
     const response = await api.request(
       `/api/conversations/${encodeURIComponent(record.conversationId)}/forks`,
       jsonRequest(record.viewerEmail, {
         idempotencyKey: fixtureId("fork", 32),
         messageId,
+        quickQuestion: { quote },
       }),
     );
     if (response.status !== 200) {
       throw new Error(
-        `Fork returned ${response.status}: ${await response.text()}`,
+        `Quick question returned ${response.status}: ${await response.text()}`,
       );
     }
     const forked = forkConversationResponseSchema.parse(await response.json());
-    // The person who forked owns the fork.
+    // The person who asks owns the Quick question.
     return await openWebConversation(forked.conversationId, record.viewerEmail);
   };
 
   /**
-   * Open a web Conversation that already exists, such as a fork or a child,
-   * as one person. Its stored messages are the earlier messages of its calls.
+   * Open a web Conversation that already exists, such as a Quick question or
+   * a child, as one person. Its stored messages are the earlier messages of
+   * its calls.
    */
   const openWebConversation = async (
     conversationId: string,
@@ -900,14 +908,15 @@ export async function createFixtureAgent(
     record: ConversationRecord,
     result: Omit<
       Conversation,
-      "child" | "continue" | "conversationId" | "fork"
+      "child" | "continue" | "conversationId" | "quickQuestion"
     >,
   ): Conversation => ({
     conversationId: record.conversationId,
     ...result,
     continue: (input, options = {}) =>
       runEvalWork(() => converse(record, input, options)),
-    fork: (reply) => runEvalWork(() => fork(record, reply)),
+    quickQuestion: (reply, quote) =>
+      runEvalWork(() => quickQuestion(record, reply, quote)),
     child: (conversationId) =>
       runEvalWork(() =>
         openWebConversation(conversationId, record.viewerEmail),

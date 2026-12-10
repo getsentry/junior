@@ -2,12 +2,15 @@ import * as z from "zod";
 import {
   assertCanReadConversationEvents,
   stripReplacementHistory,
-} from "@/chat/conversations/event-access";
+} from "@/conversations/event-access";
 import {
   MAX_CONVERSATION_EVENT_SEQ,
   type ConversationEvent,
-} from "@/chat/conversations/history";
-import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
+} from "@/conversations/history";
+import { eventFromRow } from "@/conversations/sql/history";
+import { conversationEventText } from "@/conversations/event-text";
+import { CONVERSATIONS_TOOL_SOURCE } from "@/conversations/tool-source";
+import { loadHistoryBaseRow } from "@/core/history/base";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -104,7 +107,20 @@ export function createReadConversationEventTool(context: ToolRuntimeContext) {
         afterSeq: input.seq - 1,
         limit: 1,
       });
-      const event = page.events[0];
+      // A fork reads its inherited history as its own, so a cleared tool
+      // result that names a seq of its source reads back in the fork too.
+      // A fork stores its History base first, so its own rows never share a
+      // seq with the inherited ones. An own row still wins, as search shows.
+      const own = page.events[0];
+      const inherited =
+        own?.seq === input.seq
+          ? undefined
+          : await loadHistoryBaseRow(
+              context.app.sql,
+              conversationId,
+              input.seq,
+            );
+      const event = inherited ? eventFromRow(inherited) : own;
       if (event?.seq !== input.seq) {
         throw new ToolInputError(
           `Conversation event not found: seq ${input.seq} in ${conversationId}. Use searchConversationEvents to find a seq.`,
@@ -158,37 +174,8 @@ function toolResultFields(data: ConversationEvent["data"]) {
  * readable through its original events.
  */
 function eventText(data: ConversationEvent["data"]): string {
-  switch (data.type) {
-    case "user_message":
-    case "assistant_message":
-    case "tool_result":
-      return contentText(data["content"]);
-    case "message":
-    case "message_updated":
-      return data.text;
-    default:
-      return JSON.stringify(stripReplacementHistory(data), null, 2);
-  }
-}
-
-function contentText(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.map(contentPartText).join("\n");
-}
-
-function contentPartText(part: unknown): string {
-  if (!part || typeof part !== "object") return "";
-  const value = part as Record<string, unknown>;
-  switch (value["type"]) {
-    case "text":
-      return typeof value["text"] === "string" ? value["text"] : "";
-    case "image":
-      return `[image: ${typeof value["mimeType"] === "string" ? value["mimeType"] : "unknown type"}]`;
-    case "toolCall":
-      return `[tool call: ${String(value["name"])} ${JSON.stringify(value["arguments"] ?? {})}]`;
-    default:
-      // Thinking blocks and unknown parts are not returned.
-      return "";
-  }
+  return (
+    conversationEventText(data) ??
+    JSON.stringify(stripReplacementHistory(data), null, 2)
+  );
 }

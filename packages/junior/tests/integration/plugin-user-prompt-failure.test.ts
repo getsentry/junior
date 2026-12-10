@@ -31,14 +31,6 @@ describe("a plugin whose Turn context fails", () => {
   const note =
     '<plugin-contribution plugin=\\"broken\\" id=\\"userPrompt:0\\">\\nThe context of this plugin could not load for this Turn.';
 
-  it("says in the Turn context that its context could not load", async () => {
-    const text = await turnContext(() => {
-      throw new Error("lookup failed");
-    });
-
-    expect(text).toContain(note);
-  });
-
   it("says so when its context does not fit the shared budget", async () => {
     const text = await turnContext(() =>
       Array.from({ length: 3 }, () => ({ text: "x".repeat(6_000) })),

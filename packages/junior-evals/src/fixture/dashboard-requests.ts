@@ -56,7 +56,7 @@ async function uploadWebFiles(
   for (const file of message.files) {
     if (!file.content) throw new Error(`File ${file.name} needs content`);
     const response = await api.request(
-      "/api/conversations/attachment-uploads",
+      "/api/attachment-uploads",
       jsonRequest(message.viewerEmail, {
         bytes: file.content.byteLength,
         contentType: file.mimeType,

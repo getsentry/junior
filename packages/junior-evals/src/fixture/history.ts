@@ -16,37 +16,38 @@ import type {
   ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { appendConversationMessages } from "@/chat/conversations/messages";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
+import { appendConversationMessages } from "@/conversations/messages";
+import { projectConversationMessages } from "@/conversations/message-projection";
 import {
   commitAcceptedReply,
   commitMessages,
   loadConversationProjection,
   recordToolExecutionStarted,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import {
   contextProvenance,
   type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/provenance";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import type { WebActor } from "@/chat/actor";
 import {
   recordWebConversationActivity,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { buildWebInboundMessage } from "@/chat/conversations/web-input";
+import { buildWebInboundMessage } from "@/conversations/web-input";
 import { webTurnInputMessages } from "@/chat/task-execution/mailbox-input";
 import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
+import { evalTurnEngine } from "./engine";
 import { toPiReasoningLevel } from "@/chat/reasoning-level";
 import { createSlackDestination } from "@/chat/destination";
 import { conversationVisibilityFromSlackChannelType } from "@/chat/slack/conversation-context";
 import { parseContent } from "@/chat/slack/message/content";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import {
@@ -443,6 +444,8 @@ async function historyUserMessage(
         slackFileIds: [],
         slackTs: ts,
         source: "slack",
+        // Fixture authors are on the allowed domains, so ingress trusts them.
+        trustedAuthor: true,
       },
       role: "user",
       text,
@@ -613,7 +616,7 @@ export async function loadHistory(
             })
           : undefined;
       state.messages.push({
-        author: { isBot: true, userName: appContext.config.bot.userName },
+        author: { isBot: true, userName: appContext.config.bot.name },
         createdAtMs: repliedAtMs,
         id: replyId,
         meta: {
@@ -648,7 +651,19 @@ export async function loadHistory(
           { name: NO_REPLY_TOOL_NAME, arguments: {}, result: {} },
           tick(),
         );
-        // A real Turn records the tool start before it saves the call.
+        const save = async (...messages: PiMessage[]) => {
+          agentHistory.push(...messages);
+          agentProvenance.push(...messages.map(() => contextProvenance));
+          await commitMessages(appContext, {
+            conversationId,
+            messages: agentHistory,
+            provenance: agentProvenance,
+          });
+        };
+        // Main records the tool start before it saves the call. Core saves
+        // the model's reply with the call as one step, then runs the call.
+        const core = evalTurnEngine() === "core";
+        if (core) await save(request);
         await recordToolExecutionStarted(appContext, {
           conversationId,
           createdAtMs: request.timestamp,
@@ -656,13 +671,7 @@ export async function loadHistory(
           toolCallId: output.toolCallId,
           toolName: NO_REPLY_TOOL_NAME,
         });
-        agentHistory.push(request, output);
-        agentProvenance.push(contextProvenance, contextProvenance);
-        await commitMessages(appContext, {
-          conversationId,
-          messages: agentHistory,
-          provenance: agentProvenance,
-        });
+        await save(...(core ? [output] : [request, output]));
       }
       await appendConversationMessages(appContext.stores.events, {
         conversation: state,

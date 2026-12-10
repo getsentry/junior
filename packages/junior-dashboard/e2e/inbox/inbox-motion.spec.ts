@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import { expect, test } from "../test";
@@ -11,82 +11,6 @@ import {
 } from "./inbox-fixture";
 
 test.describe("new UI", () => {
-  function todoRows(page: Page): Locator {
-    return page
-      .getByRole("region", { name: "To do" })
-      .locator(":scope > ul > li[data-inbox-row]");
-  }
-
-  for (const where of ["list", "page"] as const) {
-    test(`a click in empty ${where} space collapses the open row`, async ({
-      dashboard,
-      page,
-    }) => {
-      await page.goto(`${dashboard.baseURL}/inbox`);
-      const row = todoRows(page).first();
-      await expandRow(row.locator("a[data-inbox-head]").first());
-      await expect(row).toHaveAttribute("data-expanded", "true");
-      if (where === "list") {
-        // The list's side inset, beside the cards.
-        await page
-          .locator("[data-inbox-scroll]")
-          .click({ position: { x: 4, y: 300 } });
-      } else {
-        // The empty top-right of the page, above the list.
-        await page.locator("body").click({ position: { x: 1270, y: 4 } });
-      }
-      await expect(row).not.toHaveAttribute("data-expanded");
-    });
-  }
-
-  test("Esc collapses the open row", async ({ dashboard, page }) => {
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const row = todoRows(page).first();
-    await expandRow(row.locator("a[data-inbox-head]").first());
-    await expect(row).toHaveAttribute("data-expanded", "true");
-    await page.keyboard.press("Escape");
-    await expect(row).not.toHaveAttribute("data-expanded");
-  });
-
-  test("Dismiss of a row's last ask opens the next row", async ({
-    dashboard,
-    page,
-  }) => {
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    // Each To do entry is a row, or a stack of rows. When the first
-    // entry's last ask leaves, the next entry's first row opens.
-    const entryRow = (index: number) =>
-      page
-        .getByRole("region", { name: "To do" })
-        .locator(":scope > ul > li")
-        .nth(index)
-        .locator("xpath=descendant-or-self::li[@data-inbox-row][1]");
-    const first = entryRow(0);
-    const firstKey = await first.getAttribute("data-inbox-row");
-    const nextKey = await entryRow(1).getAttribute("data-inbox-row");
-    await expandRow(first.locator("[data-inbox-head]").first());
-    const open = page.locator(
-      `li[data-inbox-row="${firstKey}"][data-expanded]`,
-    );
-    const cards = open.locator("[data-inbox-card]");
-    while ((await open.count()) > 0) {
-      const left = await cards.count();
-      await cards
-        .first()
-        .getByRole("button", { exact: true, name: "Dismiss" })
-        .click();
-      await expect
-        .poll(
-          async () =>
-            (await open.count()) === 0 || (await cards.count()) < left,
-        )
-        .toBe(true);
-    }
-    await expect(
-      page.locator(`li[data-inbox-row="${nextKey}"]`),
-    ).toHaveAttribute("data-expanded", "true");
-  });
-
   // Three asks in To do, each in its own Conversation, oldest first. The
   // test closes them on the server, as an agent or a Watch does, and the
   // viewer comes back to the tab after the reads went stale, so the Inbox

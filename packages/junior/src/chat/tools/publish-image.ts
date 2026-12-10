@@ -1,6 +1,6 @@
 import * as z from "zod";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { publishImage } from "@/chat/artifacts/store";
+import { publishImage } from "@/chat/files/store";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import {
@@ -9,7 +9,7 @@ import {
 } from "@/chat/sandbox/file-uploads";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { IMAGES_TOOL_SOURCE } from "@/chat/artifacts/tool-source";
+import { IMAGES_TOOL_SOURCE } from "@/chat/files/tool-source";
 import type { AppContext } from "@/app/context-types";
 
 const outputSchema = juniorToolOutputSchema.extend({

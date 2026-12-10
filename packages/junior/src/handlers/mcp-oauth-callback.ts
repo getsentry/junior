@@ -28,7 +28,7 @@ import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import {
   recordAuthenticationLinked,
   recordAuthorizationCompleted,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import { authorizationId } from "@/chat/oauth-authorization";
 import { formatProviderLabel } from "@/chat/oauth-flow";
 
@@ -42,7 +42,7 @@ import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import type { WaitUntilFn } from "@/handlers/types";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
-import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
+import { deleteWebAuthorization } from "@/conversations/web-authorization";
 import {
   readSignInAttempt,
   resumeSignInTurn,
@@ -90,7 +90,7 @@ function callbackPages(botName: string) {
 }
 
 interface McpOAuthCallbackOptions {
-  /** The bot's `userName`, which brands the callback page. */
+  /** The bot name, which brands the callback page. */
   botName: string;
   /** Queue used to wake parked turns after authorization completes. */
   conversationWorkQueue?: ConversationWorkQueue;

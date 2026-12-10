@@ -19,6 +19,7 @@ struct DemoData {
         DemoConversation(
           summary: entry["conversation"]?.object ?? [:],
           messages: (entry["messages"]?.array ?? []).compactMap(\.object),
+          linkedWork: entry["linkedWork"],
           pending: entry["pendingMessages"]?.array ?? [], authorization: entry["authorization"],
           listed: entry["listed"]?.bool ?? true, threads: entry["threads"]?.array ?? [],
           omittedThreadCount: entry["omittedThreadCount"])

@@ -2,7 +2,7 @@ import { MAX_INPUT_ATTACHMENTS, webMessageId } from "@sentry/junior/api/schema";
 import type { ConversationPendingMessage } from "@sentry/junior/api/schema";
 import { chooseTranscriptView } from "./conversationMenu";
 import { expect, test } from "./test";
-import { withRequestedMailbox } from "./harness";
+import { openConversationInApp, withRequestedMailbox } from "./harness";
 import { screenshot } from "./screenshot";
 import { mockChartPng } from "../src/mock-reporting/chart-png";
 import { mockConversationDetail } from "./mock-reports";
@@ -77,9 +77,7 @@ test("stops the active Turn and returns queued text to the composer", async ({
     });
   });
 
-  await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-  );
+  await openConversationInApp(page, dashboard.baseURL, conversationId);
   const composer = page.getByLabel("Continue this conversation");
   const pending = page.getByLabel("Pending messages");
   const stop = page.getByRole("button", { name: "Stop", exact: true });
@@ -156,7 +154,7 @@ test("edits a queued message back into the composer", async ({
   };
   let queued: ConversationPendingMessage[] = [queuedMessage, readMessage];
   const steerRequests: string[][] = [];
-  await page.route(`${path}/pending-messages/steer`, async (route) => {
+  await page.route(`${path}/queued-messages/steer`, async (route) => {
     const ids = route.request().postDataJSON().inboundMessageIds as string[];
     steerRequests.push(ids);
     queued = queued.map((message) =>
@@ -168,7 +166,7 @@ test("edits a queued message back into the composer", async ({
       json: { conversationId, steeredInboundMessageIds: ids },
     });
   });
-  await page.route(`${path}/pending-messages`, async (route) => {
+  await page.route(`${path}/queued-messages`, async (route) => {
     const [id] = route.request().postDataJSON().inboundMessageIds as string[];
     const cancelled = id === queuedMessage.inboundMessageId ? [id] : [];
     queued = queued.filter((message) => message.inboundMessageId !== id);
@@ -191,9 +189,7 @@ test("edits a queued message back into the composer", async ({
     });
   });
 
-  await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-  );
+  await openConversationInApp(page, dashboard.baseURL, conversationId);
   const composer = page.getByLabel("Continue this conversation");
   const pending = page.getByLabel("Pending messages");
   await pending.getByRole("button", { name: "2 queued messages" }).click();
@@ -313,7 +309,7 @@ test("moves queued text to the composer before the cancel lands", async ({
   });
   // Each cancel waits until the test answers it.
   const cancels: ((ok: boolean) => void)[] = [];
-  await page.route(`${path}/pending-messages`, async (route) => {
+  await page.route(`${path}/queued-messages`, async (route) => {
     const ok = await new Promise<boolean>((resolve) => cancels.push(resolve));
     if (!ok) {
       await route.fulfill({ status: 500, json: { error: "Unavailable" } });
@@ -339,9 +335,7 @@ test("moves queued text to the composer before the cancel lands", async ({
     });
   });
 
-  await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-  );
+  await openConversationInApp(page, dashboard.baseURL, conversationId);
   const composer = page.getByLabel("Continue this conversation");
   const pending = page.getByLabel("Pending messages");
   const edit = pending.getByRole("button", { name: "Edit queued message" });

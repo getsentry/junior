@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { Workspace } from "@/workspaces/types";
 import type {
   PluginRuntimeDependency,
   PluginRuntimePostinstallCommand,

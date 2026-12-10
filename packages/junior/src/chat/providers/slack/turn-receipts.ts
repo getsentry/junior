@@ -1,11 +1,12 @@
 // The Slack receipts of core Turns. Slack ingress adds the processing
-// reaction to a mention before the Turn engine takes it. When the Turn ends,
-// this consumer group settles it as main's Slack runtime does: the completed
+// reaction to a mention before the Turn engine takes it. After the Turn, this
+// consumer group settles it as main's Slack runtime does: the completed
 // reaction after the replies when the model run returned, and otherwise only
 // the processing reaction's removal. While the Turn waits, it has none.
+import type { JsonObject, ToolCall } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
 import { logException } from "@/chat/logging";
 import {
@@ -19,18 +20,18 @@ import {
   isToolResultError,
   isToolResultMessage,
 } from "@/chat/pi/transcript";
-import type { QueueConsumer } from "@/chat/queue/provider";
+import type { QueueConsumer } from "@/queue/contract";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   clearTurnStatus,
   slackStatusTarget,
 } from "@/chat/providers/slack/turn-status";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { codeModeAttemptId } from "@/chat/codemode/result";
 import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
-import type { StepTools } from "@/core/tool";
+import type { StepTools, ToolResult } from "@/core/tool";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";
-import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
 import { findTurn, type ClaimedTurn, type TurnRecord } from "@/core/turn/state";
 import { compat__hasFailureNotice } from "@/delivery/compat__turn-ended";
@@ -43,6 +44,7 @@ import { getsFailureNotice } from "@/turn-steps/failure-notice";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { inputSource } from "@/turn-steps/input-source";
 import { endedWithModelRun } from "@/turn-steps/returned-run";
+import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 import { findStepRequesterSource } from "@/turn-steps/requester";
 
 type ReceiptApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
@@ -55,8 +57,8 @@ type SlackReceipt = {
 };
 
 /**
- * The queue consumer of the Turn-ended messages for Slack receipts. Once the
- * Turn's replies are sent, it clears the Turn's status and settles the
+ * The queue consumer of the Turn-settled messages for Slack receipts. Once
+ * the Turn's replies are sent, it clears the Turn's status and settles the
  * processing reaction of each input that has one. A redelivery does both
  * again, which Slack takes as a no-op, and leaves a later Turn's status.
  */
@@ -65,7 +67,7 @@ export function slackReceiptTurnEndedConsumer(
   engineCtx: EngineContext,
 ): QueueConsumer {
   return retryWhileRepliesPending(
-    readTurnEndedMessages(engineCtx, async ({ conversationId, turnId }) => {
+    readTurnSettledMessages(engineCtx, async ({ conversationId, turnId }) => {
       await settleTurnReceipts(app, engineCtx, turnId);
       // As main's worker, the messages that the Turn held get their reply
       // decision after its replies.
@@ -91,7 +93,10 @@ async function settleTurnReceipts(
   // As main, the reaction changes after the Turn's replies and notice.
   if (turn.state === "completed") {
     await settledTurnReplies(engineCtx, turnId);
-  } else if (getsFailureNotice(turn) && turn.failureEventId) {
+  } else if (
+    turn.failureEventId &&
+    (await getsFailureNotice(engineCtx, turn))
+  ) {
     if (!(await compat__hasFailureNotice(engineCtx, turn))) {
       throw new TurnRepliesPendingError(turnId);
     }
@@ -146,10 +151,24 @@ type WatchedTools = Pick<StepTools, "hooks" | "waitBeforeRequest">;
 
 /** The receipts of one step, which the step releases when it ends. */
 type StepReceipts = {
-  /** Notes a wait before the request, or a call result, that parks the Turn. */
+  /**
+   * Notes a wait before the request, or a call result, that parks the Turn,
+   * and keeps a script's own processing reactions in its `codemode` result.
+   */
   watch<T extends WatchedTools>(tools: T): T;
+  /** Notes a script call that adds the processing reaction. */
+  afterScriptCall(call: ToolCall, result: ToolResult): Promise<void>;
   release(): Promise<void>;
 };
+
+// A script's `addReaction` calls are in no model reply, so the `codemode`
+// result keeps what each one that added the processing emoji gave: the
+// message it reacted to, or nothing when it failed.
+const SCRIPT_REACTIONS_FIELD = "processingReactions";
+const jsonObjectSchema = z.record(z.string(), z.json());
+const scriptReactionsSchema = z.object({
+  [SCRIPT_REACTIONS_FIELD]: z.array(jsonObjectSchema),
+});
 
 /**
  * Shows the processing reaction as main does around a pause. A step that a
@@ -178,6 +197,8 @@ export async function showStepReceipts(
   }
   // Main settles a pause before its prompt as a run that returned.
   let waited: ProcessingReactionOutcome | undefined;
+  // What each `codemode` call's processing reactions gave, by call id.
+  const scriptReactions = new Map<string, JsonObject[]>();
   return {
     watch: (tools) => ({
       ...tools,
@@ -188,15 +209,42 @@ export async function showStepReceipts(
       },
       hooks: {
         ...tools.hooks,
-        afterCall: async (call, result, signal, returned) => {
+        afterCall: async (input) => {
           const end = tools.hooks?.afterCall
-            ? await tools.hooks.afterCall(call, result, signal, returned)
-            : { result };
+            ? await tools.hooks.afterCall(input)
+            : { result: input.result };
           if (end.result.waits) waited = "stopped";
-          return end;
+          const reactions = scriptReactions.get(input.call.id);
+          if (!reactions) return end;
+          const details = jsonObjectSchema.safeParse(end.result.details).data;
+          return {
+            ...end,
+            result: {
+              ...end.result,
+              details: { ...details, [SCRIPT_REACTIONS_FIELD]: reactions },
+            },
+          };
         },
       },
     }),
+    async afterScriptCall(call, result) {
+      if (
+        !shouldKeepProcessingReactionForToolInvocation(
+          app,
+          toolInvocation(call.name, call.arguments),
+        )
+      ) {
+        return;
+      }
+      const reacted = result.isError
+        ? undefined
+        : reactionResultSchema.safeParse(result.details).data;
+      const codeModeId = codeModeAttemptId(call.id);
+      scriptReactions.set(codeModeId, [
+        ...(scriptReactions.get(codeModeId) ?? []),
+        reacted ?? {},
+      ]);
+    },
     async release() {
       if (!waited || receipts.length === 0) return;
       try {
@@ -283,9 +331,10 @@ const reactionResultSchema = z.object({
 });
 
 // The receipts whose processing emoji the Turn added itself, as main's
-// `keep()` does once `addReaction` with that emoji runs, even when it fails.
-// Only a call with a result ran. A successful result names the message; a
-// failed call reacted to the requester of the step that ran it.
+// `keep()` does once `addReaction` with that emoji runs, even when it fails,
+// directly or from a script. Only a call with a result ran. A successful
+// result names the message; a failed call reacted to the requester of the
+// step that ran it.
 async function keptReceiptKeys(
   app: Pick<AppContext, "config">,
   engineCtx: Pick<EngineContext, "executor">,
@@ -307,14 +356,22 @@ async function keptReceiptKeys(
         : [],
     ),
   );
-  const kept = new Set<string>();
-  for (const { message, seq } of history) {
-    if (!isToolResultMessage(message) || !keepCalls.has(message.toolCallId)) {
-      continue;
+  // Each reaction that ran, with the seq of its result.
+  const reactions = history.flatMap(({ message, seq }) => {
+    if (!isToolResultMessage(message)) return [];
+    if (keepCalls.has(message.toolCallId)) {
+      const details = isToolResultError(message) ? undefined : message.details;
+      return [{ seq, details }];
     }
-    const reacted = isToolResultError(message)
-      ? undefined
-      : reactionResultSchema.safeParse(message.details).data;
+    const scripted = scriptReactionsSchema.safeParse(message.details).data;
+    return (scripted?.[SCRIPT_REACTIONS_FIELD] ?? []).map((details) => ({
+      seq,
+      details,
+    }));
+  });
+  const kept = new Set<string>();
+  for (const { seq, details } of reactions) {
+    const reacted = reactionResultSchema.safeParse(details).data;
     if (reacted) {
       kept.add(
         receiptKey({

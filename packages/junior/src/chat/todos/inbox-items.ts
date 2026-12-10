@@ -11,24 +11,24 @@
  * item.
  */
 import type { AppContext } from "@/app/context-types";
-import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
+import { inboxItemOwnedByConversation } from "@/inbox/owner";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   conversationAccessFromRows,
   readConversationAccessRows,
-} from "@/api/conversations/access";
-import { conversationIdsWithParticipantUser } from "@/api/conversations/membership";
+} from "@/conversations/access";
+import { conversationIdsWithParticipantUser } from "@/conversations/membership";
 import {
   clearInboxItemDeliveries,
   deleteInboxItemDeliveries,
-} from "@/chat/inbox-items/deliveries";
+} from "@/inbox/deliveries";
 import {
-  closeInboxItem,
   insertInboxItem,
   updateInboxItemContent,
   type InboxItemContent,
-} from "@/chat/inbox-items/store";
-import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
+} from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
+import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorInboxItemAssignees,
@@ -178,8 +178,6 @@ export async function syncTodoInboxItems(
       conversationIds: [],
       kind: "action",
       subject: { id: key, kind: INBOX_SUBJECT_KINDS.todo },
-      // The item's name comes from the To-do (`subject-heads.ts`).
-      title: "",
     };
     if (!item) {
       const inserted = await insertInboxItem(app, db, {

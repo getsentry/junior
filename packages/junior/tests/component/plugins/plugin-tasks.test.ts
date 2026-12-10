@@ -8,7 +8,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
 import { createTestAppContext } from "../../fixtures/app-context";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
 import type { ConversationMessage } from "@/chat/state/conversation";
 import { useDatabase } from "../../fixtures/sql";
@@ -119,7 +119,7 @@ async function seedVisibleMessages(
   const { coerceThreadConversationState } =
     await import("@/chat/state/conversation");
   const { persistConversationMessages } =
-    await import("@/chat/conversations/messages");
+    await import("@/conversations/messages");
   const conversation = coerceThreadConversationState({});
   conversation.messages.push(...messages);
   await persistConversationMessages(app, {
@@ -204,7 +204,7 @@ describe("plugin background tasks", () => {
       },
     ]);
     // The first two messages are an earlier Turn.
-    const { commitMessages } = await import("@/chat/conversations/projection");
+    const { commitMessages } = await import("@/conversations/projection");
     await commitMessages(builtApp, {
       conversationId: runConversationId,
       messages: piMessages.slice(0, 2),
@@ -232,12 +232,10 @@ describe("plugin background tasks", () => {
       (message) => queue.send(message),
     );
     const messages = queue.queuedMessages();
-    // Core event search also stores lexemes after every completed Turn, core
-    // Memory extracts memories from it, and core Conversation metadata
-    // updates the summary.
+    // Core Memory also extracts memories from every completed Turn, and core
+    // Conversation metadata updates the summary.
     expect(messages.map((message) => message.plugin)).toEqual([
       "task-demo",
-      "event-search",
       "memory",
       "junior",
     ]);
@@ -900,7 +898,6 @@ describe("plugin background tasks", () => {
     expect(attempted.map((message) => message.plugin)).toEqual([
       "task-send-failure-demo",
       "task-send-success-demo",
-      "event-search",
       "memory",
       "junior",
     ]);

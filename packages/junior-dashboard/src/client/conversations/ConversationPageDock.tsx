@@ -2,6 +2,7 @@ import { useMemo, useRef, type Ref } from "react";
 import { Archive, Lock } from "lucide-react";
 
 import { Button } from "../components/ui/button";
+import { StableLabel } from "../components/ui/stable-label";
 
 import type { ConversationData } from "./queries";
 import type { ConversationComposerHandle } from "./ConversationComposer";
@@ -114,7 +115,9 @@ export function ConversationJoinDock(props: {
           Join this conversation to reply.
         </p>
         <Button disabled={props.joining} onClick={props.onJoin}>
-          {props.joining ? "Joining…" : "Join"}
+          <StableLabel labels={["Joining…", "Join"]}>
+            {props.joining ? "Joining…" : "Join"}
+          </StableLabel>
         </Button>
       </div>
     </ComposerDock>
@@ -143,7 +146,9 @@ export function ConversationArchivedDock(props: {
           {props.notice}
         </p>
         <Button disabled={props.restoring} onClick={props.onRestore}>
-          {props.restoring ? "Restoring…" : "Restore"}
+          <StableLabel labels={["Restoring…", "Restore"]}>
+            {props.restoring ? "Restoring…" : "Restore"}
+          </StableLabel>
         </Button>
       </div>
     </ComposerDock>

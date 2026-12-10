@@ -5,7 +5,7 @@ import {
   readUserTimezone,
   saveUserTimezone,
 } from "@/chat/identities/sql";
-import { isValidTimeZone } from "@/chat/scheduled-automations/cadence";
+import { isValidTimeZone } from "@/automations/schedules/cadence";
 import { lookupSlackUser } from "@/chat/slack/user";
 import type { AppContext } from "@/app/context-types";
 

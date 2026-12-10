@@ -3,6 +3,7 @@
 // the AI emulator for the model requests. Each test gets its own queue, so
 // tests read its messages instead of a worker's. A test runs one step at a
 // time, as one pass of a wake's loop, or a whole wake.
+import { engineQueue } from "@/core/engine-context";
 import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
@@ -13,9 +14,9 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 import * as z from "zod";
-import { instructionProvenanceFor } from "@/chat/conversations/provenance";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { instructionProvenanceFor } from "@/conversations/provenance";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { TurnEndReport } from "@/core/turn/end-report";
 import type { StepFacts } from "@/core/turn/step";
@@ -28,7 +29,8 @@ import {
   type InputPrompt,
   type PromptLayout,
 } from "@/core/prompt/layout";
-import type { ToolDefinition } from "@/core/tool";
+import type { StepTools, ToolDefinition } from "@/core/tool";
+import type { TurnToolsBuilder } from "@/turn-steps/consumer";
 import {
   advanceConversation,
   runNextStep,
@@ -39,6 +41,7 @@ import {
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { readEventCursor } from "@/conversation-events/store";
 import {
   juniorConversations,
   juniorIdentities,
@@ -75,6 +78,7 @@ export const MODEL: ModelSettings = {
   id: "anthropic/claude-opus-5.5",
   reasoning: "none",
   recordContent: false,
+  refusalFallbackId: null,
 };
 
 /** Placement rules that place every waiting input at once. */
@@ -84,7 +88,8 @@ export const PLACE_EVERY_INPUT: PlacementRules = {
       inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
   }),
-  dropped: async () => {},
+  committed: async () => {},
+  endsWait: () => false,
 };
 
 /** Stop rules that move every input sent after the stop and keep none. */
@@ -100,11 +105,29 @@ export const MOVE_EVERY_INPUT = {
  * `testPrompt()` for every Turn, `MODEL` and no tools.
  */
 export type Step = Partial<
-  Omit<AdvanceTurnOptions, "maxAttempts" | "tools">
+  Omit<AdvanceTurnOptions, "maxAttempts" | "maxModelAttempts" | "tools">
 > & {
+  /** The model client of every step's tools. */
+  client?: ModelClient;
   /** The same tools for every step, or the builder that gives each step's. */
-  tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
+  tools?: ToolDefinition[] | TestToolsBuilder;
 };
+
+/**
+ * A test's builder of step tools. It gets the step's model client, and
+ * `withStepClient` adds the client to the tools that it gives.
+ */
+export type TestToolsBuilder = (
+  ...args: Parameters<TurnToolsBuilder>
+) => Promise<Omit<StepTools, "client">>;
+
+/** `builder`'s tools, with the model client that the step gets. */
+export function withStepClient(builder: TestToolsBuilder): TurnToolsBuilder {
+  return async (turn, inputs, wake, client) => ({
+    ...(await builder(turn, inputs, wake, client)),
+    client,
+  });
+}
 
 /** The Conversation, its Turn, and the queue of one test. */
 export type TurnEngine = {
@@ -173,7 +196,7 @@ export async function startTurnEngine(
   const stepFacts: StepFacts[] = [];
   const engineCtx: HostEngineContext = {
     executor: fixture.sql,
-    queue,
+    queue: engineQueue(queue, TURN_WAKE_TOPIC),
     queueSecret: app.config.secrets.juniorSecret,
     state: app.state,
     log: engineLogger,
@@ -231,34 +254,43 @@ export async function startTurnEngine(
   }
 
   function options(step: Step): AdvanceTurnOptions {
+    const client = step.client ?? replyingClient(app, []);
+    const tools = withStepClient(
+      typeof step.tools === "function"
+        ? step.tools
+        : staticTools(step.tools ?? []),
+    );
     return {
       placement: step.placement ?? PLACE_EVERY_INPUT,
-      client: step.client ?? replyingClient(app, []),
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
-      tools:
-        typeof step.tools === "function"
-          ? step.tools
-          : staticTools(step.tools ?? []),
+      historyOmissions: () => Promise.resolve(new Set()),
+      tools: (turn, inputs, wake) => tools(turn, inputs, wake, client),
       maxAttempts: MAX_ATTEMPTS,
+      maxModelAttempts: MAX_ATTEMPTS,
       // The lease limits each call unless the step sets a shorter time.
       timeLimitMs: step.timeLimitMs ?? LEASE_MS,
       ...(step.captureFailure
         ? { captureFailure: step.captureFailure }
         : undefined),
       ...(step.traceSection ? { traceSection: step.traceSection } : undefined),
-      ...(step.compactHistory
-        ? { compactHistory: step.compactHistory }
+      ...(step.beforeModelCall
+        ? { beforeModelCall: step.beforeModelCall }
         : undefined),
       reportStep: (facts) => stepFacts.push(facts),
     };
   }
 
   async function advance(step: Step, leaseMs = LEASE_MS) {
+    // One step is its own wake.
+    const { nextSeq } = await readEventCursor(fixture.sql, CONVERSATION_ID);
     await runNextStep(
       engineCtx,
       CONVERSATION_ID,
-      Date.now() + leaseMs - STEP_DEADLINE_BUFFER_MS,
+      {
+        deadlineAtMs: Date.now() + leaseMs - STEP_DEADLINE_BUFFER_MS,
+        startSeq: nextSeq,
+      },
       options(step),
     );
   }
@@ -391,13 +423,13 @@ export function promptForEveryTurn(
 }
 
 /** A tools builder that gives every step the same `tools`. */
-export function staticTools(
-  tools: ToolDefinition[],
-): AdvanceTurnOptions["tools"] {
+export function staticTools(tools: ToolDefinition[]): TestToolsBuilder {
   return () =>
     Promise.resolve({
       definitions: tools,
+      onSilentEnd: () => Promise.resolve([]),
       waitBeforeRequest: () => Promise.resolve(undefined),
+      afterReply: () => Promise.resolve([]),
       close: () => {},
     });
 }

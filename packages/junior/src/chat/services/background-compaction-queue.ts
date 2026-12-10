@@ -12,7 +12,7 @@ import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   signQueueMessage,
   verifyQueueMessage,
-} from "@/chat/queue/sign";
+} from "@/queue/sign";
 import { BACKGROUND_COMPACTION_QUEUE_TOPIC } from "@/chat/queue/topics";
 
 const backgroundCompactionMessageSchema = z

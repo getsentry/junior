@@ -9,10 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
+import { turnBehavior } from "@/conversations/kind-behavior";
+import { recordConversationParticipant } from "@/conversations/sql/participants";
 import { patchConfig } from "../fixtures/config";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
+import { actOnInboxItem } from "@/inbox/actions";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import type { InboxItemPayload } from "@/api/schema";
@@ -236,7 +236,7 @@ describe("the Inbox item of an issue that Junior created", () => {
     vi.unstubAllEnvs();
   });
 
-  it("follows the GitHub assignees, and a dismiss unassigns only the person who dismissed it", async () => {
+  it("follows the GitHub assignees, and a dismiss removes only the person who dismissed it", async () => {
     ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
@@ -274,31 +274,11 @@ describe("the Inbox item of an issue that Junior created", () => {
     try {
       await migrateGitHubPlugin(fixture.sql);
       const unassigned: unknown[] = [];
-      const refuse = new Set<string>();
-      let gone = false;
-      // Runs once while GitHub handles the next unassign.
-      let duringUnassign: (() => Promise<void>) | undefined;
       mswServer.use(
         http.delete(
           "https://api.github.com/repos/getsentry/junior/issues/4254/assignees",
           async ({ request }) => {
-            const body = (await request.json()) as { assignees: string[] };
-            if (gone) {
-              return HttpResponse.json(
-                { message: "This issue was deleted" },
-                { status: 410 },
-              );
-            }
-            if (body.assignees.some((login) => refuse.has(login))) {
-              return HttpResponse.json(
-                { message: "Must have admin rights" },
-                { status: 403 },
-              );
-            }
-            unassigned.push(body);
-            const during = duringUnassign;
-            duringUnassign = undefined;
-            await during?.();
+            unassigned.push(await request.json());
             return HttpResponse.json({ assignees: [] });
           },
         ),
@@ -360,27 +340,18 @@ describe("the Inbox item of an issue that Junior created", () => {
         400,
       );
 
-      // Pat's dismiss unassigns Pat on GitHub, and Sam stays on the item.
+      // Pat's dismiss leaves Pat assigned on GitHub, and Sam stays on the
+      // item.
       expect(await dismissAs(configured, "pat@example.com", item!.id)).toBe(
         200,
       );
-      expect(unassigned).toEqual([{ assignees: ["pat"] }]);
+      expect(unassigned).toEqual([]);
       expect(await issueItem(configured)).toMatchObject({
         assignees: ["sam@example.com"],
         status: "open",
       });
 
-      // GitHub refuses to unassign Sam, so the dismiss fails and Sam stays.
-      refuse.add("sam");
-      expect(await dismissAs(configured, "sam@example.com", item!.id)).toBe(
-        409,
-      );
-      expect(await issueItem(configured)).toMatchObject({
-        assignees: ["sam@example.com"],
-        status: "open",
-      });
-
-      // Pat is assigned again on GitHub, then Sam is unassigned there.
+      // A new assignment brings Pat back, then Sam is unassigned on GitHub.
       await sendGitHubWebhook(
         "issues",
         issueEvent(body, "assigned", ["pat", "sam"], {
@@ -421,7 +392,6 @@ describe("the Inbox item of an issue that Junior created", () => {
         assignees: ["pat@example.com", "sam@example.com"],
         status: "open",
       });
-      refuse.clear();
       expect(
         await Promise.all([
           dismissAs(configured, "pat@example.com", again!.id),
@@ -441,72 +411,18 @@ describe("the Inbox item of an issue that Junior created", () => {
         status: "dismissed",
       });
 
-      // Once the issue is gone from GitHub, nobody is left to unassign, so
-      // a dismiss still takes the person off the item.
+      // A new assignment brings the item back, and deleting the issue
+      // closes it.
       await sendGitHubWebhook(
         "issues",
         issueEvent(body, "assigned", ["pat"], { assignee: { login: "pat" } }),
       );
-      await sendGitHubWebhook(
-        "issues",
-        issueEvent(body, "assigned", ["pat", "sam"], {
-          assignee: { login: "sam" },
-        }),
-      );
-      const gonePat = await issueItem(configured);
-      expect(gonePat).toMatchObject({
-        assignees: ["pat@example.com", "sam@example.com"],
-        status: "open",
-      });
-      gone = true;
-      expect(await dismissAs(configured, "pat@example.com", gonePat!.id)).toBe(
-        200,
-      );
       expect(await issueItem(configured)).toMatchObject({
-        assignees: ["sam@example.com"],
-        status: "open",
-      });
-      // Deleting the issue closes its item.
-      await sendGitHubWebhook("issues", issueEvent(body, "deleted", ["sam"]));
-      expect(await issueItem(configured)).toMatchObject({ status: "done" });
-
-      // The issue closes while GitHub unassigns Pat. Sam is still on the
-      // item, so that close stays the issue's close, not Pat's dismiss.
-      gone = false;
-      await sendGitHubWebhook(
-        "issues",
-        issueEvent(body, "reopened", ["pat", "sam"]),
-      );
-      const closing = await issueItem(configured);
-      expect(closing).toMatchObject({
-        assignees: ["pat@example.com", "sam@example.com"],
-        status: "open",
-      });
-      duringUnassign = () =>
-        sendGitHubWebhook("issues", issueEvent(body, "closed", ["pat", "sam"]));
-      expect(await dismissAs(configured, "pat@example.com", closing!.id)).toBe(
-        409,
-      );
-      expect(await issueItem(configured)).toMatchObject({ status: "done" });
-      // When Pat is alone, the webhook of Pat's own unassign can close the
-      // item first. That close is Pat's dismiss.
-      await sendGitHubWebhook("issues", issueEvent(body, "reopened", ["pat"]));
-      const alone = await issueItem(configured);
-      expect(alone).toMatchObject({
         assignees: ["pat@example.com"],
         status: "open",
       });
-      duringUnassign = () =>
-        sendGitHubWebhook(
-          "issues",
-          issueEvent(body, "unassigned", [], { assignee: { login: "pat" } }),
-        );
-      expect(await dismissAs(configured, "pat@example.com", alone!.id)).toBe(
-        200,
-      );
-      expect(await issueItem(configured)).toMatchObject({
-        status: "dismissed",
-      });
+      await sendGitHubWebhook("issues", issueEvent(body, "deleted", ["pat"]));
+      expect(await issueItem(configured)).toMatchObject({ status: "done" });
 
       // The other Conversation's earlier link becomes a card, so it owns
       // the issue, and the footer does not name it. A new ask skips the
@@ -529,9 +445,7 @@ describe("the Inbox item of an issue that Junior created", () => {
         "issues",
         issueEvent(body, "assigned", ["pat"], { assignee: { login: "pat" } }),
       );
-      expect(await issueItem(configured)).toMatchObject({
-        status: "dismissed",
-      });
+      expect(await issueItem(configured)).toMatchObject({ status: "done" });
     } finally {
       await fixture.close();
     }
@@ -573,18 +487,7 @@ describe("the Inbox item of an issue that Junior created", () => {
         http.delete(
           "https://api.github.com/repos/getsentry/junior/issues/4254/assignees",
           async ({ request }) => {
-            const removed = (await request.json()) as { assignees: string[] };
-            unassigned.push(removed);
-            // GitHub sends `unassigned` before it answers Pat's removal,
-            // which leaves nobody with a linked account on the issue.
-            if (removed.assignees.includes("pat")) {
-              await sendGitHubWebhook(
-                "issues",
-                issueEvent(body, "unassigned", ["nolink"], {
-                  assignee: { login: "pat" },
-                }),
-              );
-            }
+            unassigned.push(await request.json());
             return HttpResponse.json({ assignees: [] });
           },
         ),
@@ -622,8 +525,6 @@ describe("the Inbox item of an issue that Junior created", () => {
         conversationIds: [],
         body: expect.stringContaining(ISSUE_URL),
         subject: {
-          // Dismiss says that it also unassigns Out on GitHub.
-          dismissNote: "Also unassigns you on GitHub.",
           kind: "github:issue",
         },
       });
@@ -642,15 +543,13 @@ describe("the Inbox item of an issue that Junior created", () => {
       expect(await dismissAs(configured, "out@example.com", item!.id)).toBe(
         200,
       );
-      expect(unassigned).toEqual([{ assignees: ["out"] }]);
       expect(await issueItem(configured)).toMatchObject({
         assignees: ["pat@example.com"],
         status: "open",
       });
 
-      // Pat's dismiss from a Slack card is the last one. Its webhook closes
-      // the item while the dismiss waits on GitHub, and the item still
-      // closes as Pat's dismiss, as the first close.
+      // Pat's dismiss from a Slack card is the last one, so the item
+      // closes as Pat's dismiss.
       await actOnInboxItem(configured, {
         action: "dismiss",
         delivery: {
@@ -661,10 +560,7 @@ describe("the Inbox item of an issue that Junior created", () => {
         id: item!.id,
         user: await signedInViewer(configured, "pat@example.com"),
       });
-      expect(unassigned).toEqual([
-        { assignees: ["out"] },
-        { assignees: ["pat"] },
-      ]);
+      expect(unassigned).toEqual([]);
       expect(await issueItem(configured)).toMatchObject({
         status: "dismissed",
       });

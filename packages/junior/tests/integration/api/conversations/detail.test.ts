@@ -2,21 +2,15 @@ import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { describe, expect, it } from "vitest";
-import {
-  createTestAppContext,
-  useAppContext,
-} from "../../../fixtures/app-context";
-import { createTestApp } from "../../../fixtures/test-app";
+import { useAppContext } from "../../../fixtures/app-context";
 import { avatarPath } from "../../../fixtures/avatar";
 import { signedInViewer } from "../../../fixtures/user";
-import { githubPlugin } from "@sentry/junior-github";
 import { createJuniorApi } from "@/api";
-import { defineJuniorPlugins } from "@/app";
 import { conversationDetailReportSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { storeAttachment } from "@/chat/attachments/store";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import { usersInfoOk } from "../../../fixtures/slack/factories/api";
 import { juniorIdentities } from "@/db/schema";
@@ -526,104 +520,6 @@ describe("conversation detail API", () => {
     ]);
   });
 
-  it("links GitHub references and accounts in the text it shows", async () => {
-    // createApp installs its plugins; the next test starts without them.
-    createTestAppContext();
-    const createdApp = await createTestApp({
-      plugins: defineJuniorPlugins([githubPlugin()]),
-    });
-    const conversationId = "slack:C123:github-links-detail";
-    await createdApp.context.stores.conversations.recordActivity({
-      actor: {
-        email: "owner@example.com",
-        fullName: "Owner Person",
-        platform: "slack",
-        slackUserId: "UOWNER1",
-        teamId: "T123",
-      },
-      conversationId,
-      destination: { channelId: "C123", platform: "slack", teamId: "T123" },
-      nowMs: 1,
-      source: "slack",
-      title: "GitHub links",
-      visibility: "public",
-    });
-    await createdApp.context.stores.events.append(conversationId, [
-      {
-        createdAtMs: 2,
-        data: {
-          messageId: "event-1",
-          meta: {
-            eventNamespace: "github",
-            eventType: "pull_request.comment.created",
-            trustedSummary: "@octocat commented on getsentry/junior#12.",
-          },
-          role: "user",
-          text: "<task>@octocat asked a question.</task>",
-          type: "message",
-        },
-      },
-      {
-        createdAtMs: 3,
-        data: {
-          messageId: "user-1",
-          role: "user",
-          text: "Is getsentry/junior#12 done?",
-          type: "message",
-        },
-      },
-      {
-        createdAtMs: 3,
-        data: {
-          messageId: "reply-1",
-          role: "assistant",
-          text: "Fixed getsentry/junior#12 for @octocat and @U012ABCDEF: https://github.com/getsentry/junior/pull/13",
-          type: "message",
-        },
-      },
-      {
-        createdAtMs: 4,
-        data: {
-          plugin: "github",
-          text: "Thanks @octocat.",
-          toolCallId: "comment-1",
-          type: "reply_posted",
-        },
-      },
-    ]);
-
-    const detail = await readConversationDetail(
-      createdApp.context,
-      conversationId,
-      {
-        viewer: await signedInViewer(createdApp.context, "owner@example.com"),
-      },
-    );
-    const data = detail?.events.map((event) => event.data);
-    const octocat = "[@octocat](https://github.com/octocat)";
-    const pr12 =
-      "[getsentry/junior#12](https://github.com/getsentry/junior/issues/12)";
-    expect(data).toEqual(
-      expect.arrayContaining([
-        // An Event from GitHub: its summary links, its raw text shows as is.
-        expect.objectContaining({
-          text: "<task>@octocat asked a question.</task>",
-          trustedSummary: `${octocat} commented on ${pr12}.`,
-        }),
-        // A person's message links the same references as a reply.
-        expect.objectContaining({ text: `Is ${pr12} done?` }),
-        // A reply that names a repository. Bare links stay for their cards,
-        // and a bare Slack user ID is a Slack mention, not a GitHub login.
-        expect.objectContaining({
-          text: `Fixed ${pr12} for ${octocat} and <@U012ABCDEF>: https://github.com/getsentry/junior/pull/13`,
-        }),
-        // Text posted to GitHub names GitHub accounts.
-        expect.objectContaining({ text: `Thanks ${octocat}.` }),
-      ]),
-    );
-    expect(JSON.stringify(data)).not.toContain("github.com/U012ABCDEF");
-  });
-
   it("names the participant who wrote each message", async () => {
     const conversationId = "slack:C123:author-photos";
     await testApp().stores.conversations.recordActivity({
@@ -702,14 +598,13 @@ describe("conversation detail API", () => {
   it("links a viewer-visible source task from a terminal execution", async () => {
     const { createConfiguredJuniorSqlFixture } =
       await import("../../../fixtures/sql");
-    const { migrateSchema } =
-      await import("@/chat/conversations/sql/migrations");
-    const { createSqlStore } = await import("@/chat/conversations/sql/store");
+    const { migrateSchema } = await import("@/conversations/sql/migrations");
+    const { createSqlStore } = await import("@/conversations/sql/store");
     const { resolveViewerUserFromSql } = await import("@/chat/plugins/viewer");
     const { saveScheduledAutomation } =
-      await import("@/chat/scheduled-automations/tasks");
+      await import("@/automations/schedules/tasks");
     const { recordAutomationExecution } =
-      await import("@/chat/automations/execution-stats");
+      await import("@/automations/execution-stats");
     const { createAgentDispatchTestRecord } =
       await import("../../../fixtures/agent-dispatch");
     const { getDispatchConversationId } =

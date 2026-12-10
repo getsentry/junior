@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { isPersonInput } from "@/chat/conversations/kind-behavior";
+import { isPersonInput } from "@/conversations/kind-behavior";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { and, eq, inArray } from "drizzle-orm";

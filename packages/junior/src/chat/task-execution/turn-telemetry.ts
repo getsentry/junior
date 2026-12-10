@@ -7,6 +7,23 @@ import { continueTrace, getActiveSpan } from "@/chat/sentry";
 import { measureTurnCompactionWait } from "@/chat/services/context-compaction-telemetry";
 import type { InboundMessage, TraceContext } from "@/chat/task-execution/state";
 
+/**
+ * The log context that names what started a Turn: the kind of its Source and
+ * the types of its Events, such as `agent.update` or `timer.fired`. Spans in
+ * the Turn inherit it. The types are one sorted, comma-joined string, because
+ * Sentry cannot query a list attribute.
+ */
+export function turnTriggerLogContext(
+  sourceKind: string | undefined,
+  eventTypes: Iterable<string>,
+): LogContext {
+  const eventType = [...new Set(eventTypes)].sort().join(",");
+  return {
+    turnSourceKind: sourceKind,
+    ...(eventType ? { eventType } : undefined),
+  };
+}
+
 /** Mailbox timing facts for the input messages that start a Turn. */
 export interface TurnInputTelemetry {
   /** Input messages in the batch that starts the turn. */

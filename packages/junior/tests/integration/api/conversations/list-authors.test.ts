@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { testViewer } from "../../../fixtures/user";
-import { readConversationFeedFromSql } from "@/api/conversations/list";
-import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
-import { setArchivedAt } from "@/chat/conversations/sql/conversation-tree";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { readConversationFeedFromSql } from "@/conversations/list";
+import { legacyWebActorUserId } from "@/conversations/legacy-web-actor-id";
+import { setArchivedAt } from "@/conversations/sql/conversation-tree";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import {
   juniorConversationEvents,
   juniorConversationParticipants,

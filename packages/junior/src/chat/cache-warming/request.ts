@@ -15,6 +15,8 @@ import type {
 import { completeText } from "@/chat/core-model";
 import { captureMessage, metrics } from "@/chat/sentry";
 import { getStateValues } from "@/chat/state/adapter";
+import { loadModelSession } from "@/core/history/base";
+import { CACHE_TTL_MS, providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import {
   MINUTE_MS,
   WARMUP_MARGIN_MS,
@@ -24,7 +26,7 @@ import {
 export const KEY_PREFIX = "junior:cache_warming";
 // While warming is on, the recorder sets this retention on agent requests, so
 // Pi's PI_CACHE_RETENTION does not change them. The cost model and the warmup
-// timing use the TTL of this retention (`CACHE_TTL_MS`). Why not the 1h
+// timing use the TTL of this retention (`providerCacheTtlMs`). Why not the 1h
 // retention: `design/cache-warming.md`.
 export const CACHE_RETENTION: CacheRetention = "short";
 // A refreshed prefix reads almost all of the stored prefix from the cache.
@@ -78,16 +80,9 @@ export async function connectedState(app: Pick<AppContext, "state">) {
 /** Connected state adapter. */
 export type ConnectedState = Awaited<ReturnType<typeof connectedState>>;
 
-// How long the cache of each provider lives after a write or a read. Warming
-// needs a fixed TTL that a read refreshes, so providers without one, such as
-// MiniMax, are not warmed. The TTLs come from models.dev `cache.explicit.ttl`.
-// Check them when a provider or model family is added. OpenAI models before
-// GPT-5.6 have no cache write price in Pi, so the price check skips them.
-const CACHE_TTL_MS: Record<string, number> = {
-  anthropic: 5 * MINUTE_MS,
-  alibaba: 5 * MINUTE_MS,
-  openai: 30 * MINUTE_MS,
-};
+// Warming needs a fixed TTL that a read refreshes, so providers without one,
+// such as MiniMax, are not warmed. OpenAI models before GPT-5.6 have no cache
+// write price in Pi, so the price check skips them.
 
 /**
  * Return true when warmups can refresh the prompt cache of this request.
@@ -117,11 +112,6 @@ export function cacheTtlMs(request: ModelRequest): number | undefined {
   return supportsWarming(request)
     ? providerCacheTtlMs(request.model.id)
     : undefined;
-}
-
-/** Return the cache TTL of the model's provider, when it has a fixed one. */
-export function providerCacheTtlMs(modelId: string): number | undefined {
-  return CACHE_TTL_MS[providerOf(modelId)];
 }
 
 /** Return the cached prefix tokens of a finished model request. */
@@ -253,7 +243,10 @@ async function countOutcome(
  * Conversation.
  */
 export async function sendWarmup(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   state: ConnectedState,
   params: {
     conversationId: string;
@@ -282,7 +275,7 @@ export async function sendWarmup(
     operation: "cache_warmup",
     cost: { conversationId },
     // Use the agent's gateway session, so the warmup reaches the same cache.
-    sessionId: conversationId,
+    sessionId: await loadModelSession(app.sql, conversationId),
   }).catch(async (error: unknown) => {
     if (warmupFailureCountsAsMiss(error)) {
       await countOutcome(state, modelId, true);

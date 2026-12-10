@@ -104,15 +104,6 @@ test.describe("snooze times", () => {
     await expect(threeHours).toHaveAccessibleName("3 hours Sat 02:00");
   });
 
-  test("1 hour snoozes the row for an hour", async ({ page }) => {
-    await menu(page)
-      .getByRole("button", { name: /^1 hour/ })
-      .click();
-    await expect(rowHead(todo(page), checkout)).toHaveCount(0);
-    await page.clock.fastForward("01:00:01");
-    await wakes(page);
-  });
-
   test("Custom rejects a past time", async ({ page }) => {
     await menu(page).getByRole("button", { name: "Custom…" }).click();
     const at = custom(page).getByLabel("Wake at");

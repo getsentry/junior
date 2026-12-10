@@ -7,7 +7,7 @@ prerequisites:
   - /extend/
 related:
   - /concepts/skills-and-plugins/
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
   - /extend/workload-identity/
   - /cli/check/
 ---
@@ -504,6 +504,8 @@ The output schema describes the tool's successful value directly. Do not wrap
 it in generic `ok`, `status`, or `data` fields. Throw `PluginToolInputError` for
 model-repairable failures; Junior projects successful values and thrown errors
 onto the agent runtime's separate result channels.
+Pass `{ reason: "snake_case_code" }` to count a failure in telemetry. The code
+must hold no input or message text.
 
 Guardian reviews each call of a plugin tool before it runs. Only a tool
 with `readOnlyHint: true` and no `destructiveHint: true` runs without review.
@@ -533,7 +535,7 @@ async guardian(input, ctx) {
   Guardian's check that somebody asked for this exact step, such as an
   update of the text of Junior's own pull request. Every other check still
   applies, so Guardian still asks or refuses for a restriction, for private
-  data, or for planted instructions.
+  data, or for a search for credentials.
 - `reason` is a short, stable label, such as `own-pr-text`. The decision
   record keeps it.
 - `ctx.codeChanges.list(...)` reads Junior's own code records, and

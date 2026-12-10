@@ -1,7 +1,12 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ThreadImpl, type Message, type StateAdapter, type Thread } from "chat";
+import {
+  ThreadImpl as SlackThreadImpl,
+  type Message,
+  type StateAdapter,
+  type Thread as SlackThread,
+} from "chat";
 import {
   CooperativeTurnYieldError,
   TurnInputDeferredError,
@@ -181,7 +186,7 @@ describe("Slack conversation work execution", () => {
     const slackAdapter = createSlackAdapterFixture();
     const message = createTestMessage({
       id: "1712345.0002",
-      threadId: CONVERSATION_ID,
+      slackThreadId: CONVERSATION_ID,
       text: "",
       dateSent: new Date(1_000),
       isMention: true,
@@ -234,7 +239,7 @@ describe("Slack conversation work execution", () => {
         isMe: false,
       },
     });
-    const thread = new ThreadImpl({
+    const slackThread = new SlackThreadImpl({
       adapter: slackAdapter,
       stateAdapter: state,
       id: CONVERSATION_ID,
@@ -251,13 +256,13 @@ describe("Slack conversation work execution", () => {
     });
 
     await appendAndEnqueueInboundMessage(testApp(), {
-      message: buildSlackInboundMessage({
+      message: buildSlackInboundMessage(testApp(), {
         conversationId: CONVERSATION_ID,
         installation: { teamId: "T123" },
         message,
         receivedAtMs: 1_100,
         route: "mention",
-        thread,
+        slackThread,
       }),
       nowMs: 1_100,
       queue,
@@ -462,7 +467,7 @@ describe("Slack conversation work execution", () => {
       destination: unknown;
       message: Message;
       skipped: Message[];
-      thread: Thread;
+      slackThread: SlackThread;
       telemetry?: TurnInputTelemetry | undefined;
     }> = [];
 
@@ -499,11 +504,11 @@ describe("Slack conversation work execution", () => {
     });
 
     const runtime: SlackWorkerOptions["runtime"] = {
-      handleNewMention: async (thread, message, hooks) => {
+      handleNewMention: async (slackThread, message, hooks) => {
         await hooks.ack?.();
         calls.push({
           destination: hooks.destination,
-          thread,
+          slackThread,
           message,
           skipped: hooks.messageContext?.skipped ?? [],
           telemetry: hooks.telemetry,
@@ -537,7 +542,7 @@ describe("Slack conversation work execution", () => {
       traceContexts: [],
     });
     expect(calls[0]?.destination).toEqual(SLACK_DESTINATION);
-    expect(calls[0]?.thread.id).toBe(CONVERSATION_ID);
+    expect(calls[0]?.slackThread.id).toBe(CONVERSATION_ID);
     expect(calls[0]?.message.id).toBe("1712345.0002");
     expect(calls[0]?.message.text).toContain("second");
     expect(calls[0]?.skipped.map((message) => message.id)).toEqual([
@@ -632,7 +637,7 @@ describe("Slack conversation work execution", () => {
     const calls: Array<{
       message: Message;
       skipped: Message[];
-      thread: Thread;
+      slackThread: SlackThread;
     }> = [];
     const subscribedValues: boolean[] = [];
     const ingressServices = {
@@ -677,20 +682,20 @@ describe("Slack conversation work execution", () => {
     await state.unsubscribe(CONVERSATION_ID);
 
     const runtime: SlackWorkerOptions["runtime"] = {
-      handleNewMention: async (thread, message, hooks) => {
+      handleNewMention: async (slackThread, message, hooks) => {
         await hooks.ack?.();
-        subscribedValues.push(await thread.isSubscribed());
+        subscribedValues.push(await slackThread.isSubscribed());
         calls.push({
-          thread,
+          slackThread,
           message,
           skipped: hooks.messageContext?.skipped ?? [],
         });
       },
-      handleSubscribedMessage: async (thread, message, hooks) => {
+      handleSubscribedMessage: async (slackThread, message, hooks) => {
         await hooks.ack?.();
-        subscribedValues.push(await thread.isSubscribed());
+        subscribedValues.push(await slackThread.isSubscribed());
         calls.push({
-          thread,
+          slackThread,
           message,
           skipped: hooks.messageContext?.skipped ?? [],
         });
@@ -1125,7 +1130,7 @@ describe("Slack conversation work execution", () => {
         await hooks.ack?.();
         const followUp = createTestMessage({
           id: "1712345.1002",
-          threadId: conversationId,
+          slackThreadId: conversationId,
           text: "steer this assistant thread",
           attachments: [],
           dateSent: new Date(1_000),
@@ -1145,7 +1150,7 @@ describe("Slack conversation work execution", () => {
             isMe: false,
           },
         });
-        const thread = new ThreadImpl({
+        const slackThread = new SlackThreadImpl({
           adapter: slackAdapter,
           stateAdapter: state,
           id: conversationId,
@@ -1156,13 +1161,13 @@ describe("Slack conversation work execution", () => {
           isSubscribedContext: true,
         });
         await appendInboundMessage(testApp(), {
-          message: buildSlackInboundMessage({
+          message: buildSlackInboundMessage(testApp(), {
             conversationId,
             installation: { teamId: "T123" },
             message: followUp,
             receivedAtMs: 1_100,
             route: "mention",
-            thread,
+            slackThread,
           }),
           state,
         });

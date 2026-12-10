@@ -2,9 +2,8 @@
 
 A Space is a named home for a body of related work, such as "Junior iOS" or
 "Billing migration". A Space is its root Conversation and nothing more: a
-root of any kind, with a Space row that Junior creates with it. A new Space
-gets a `thread` root. Every other Conversation in the Space is a child of
-the root. People create a Space, share it, and talk to its root. Work that
+root with Space metadata on it. Every other Conversation in the Space is a
+child of the root. People share a Space and talk to its root. Work that
 does not need a home stays a one-off Conversation.
 
 ## Intent
@@ -37,6 +36,10 @@ does not need a home stays a one-off Conversation.
 **Tree**
 
 - Each Space has exactly one root Conversation, of any kind.
+- A root `thread` becomes a Space when a person adds Space metadata to it,
+  and stops being one when a person removes it. Only the metadata changes:
+  the tree, its Participants, and its visibility stay, and everything in it
+  keeps working.
 - Each Conversation in a Space is a child of the root, and the root is the
   root of its tree. This is true when the root starts it, when a person
   starts it in the Space, and when a person moves it in.
@@ -62,13 +65,15 @@ Only these sit on top of the tree:
 - Metadata: the Space row's name and instructions, which the root shares.
   The root's Threads are its plan. Each Conversation in the Space follows the
   instructions in every Turn, like a person's saved customization. They do
-  not give approval. Members edit them.
+  not give approval. Members edit them, also through the agent's
+  `updateSpace`.
 - Configuration: the keys that a Slack channel can set, such as a default
   repository or Sentry organization, can also be set on a Space. They apply
   to every Conversation in it. They resolve in this order: an explicit target
   in the request, the Space, the Slack channel, then the install-wide
   defaults.
-- Moves: `moveConversationToSpace` and `listSpaces`.
+- Moves: `moveConversationToSpace`, `setConversationSpaceRoot`, and
+  `listSpaces`.
 
 **Access**
 

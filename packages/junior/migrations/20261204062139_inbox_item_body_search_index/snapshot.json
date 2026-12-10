@@ -1,0 +1,106 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "accbb980-6e9d-4eda-9380-5df2d3d90761",
+  "prevIds": ["af27aa6f-c5be-42e8-8b65-3dca62d37152"],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_inbox_items",
+        "junior_inbox_items_search_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_inbox_items_search_idx",
+        "n|idx|public.junior_inbox_items_search_idx",
+        "e|idx|public.junior_inbox_items_search_idx",
+        "n|rel|public.junior_inbox_items_search_idx"
+      ],
+      "reads": ["e|tbl|public.junior_inbox_items", "n|sch|public"],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_inbox_items",
+        "junior_inbox_items_title_trgm_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_inbox_items_title_trgm_idx",
+        "n|idx|public.junior_inbox_items_title_trgm_idx",
+        "e|idx|public.junior_inbox_items_title_trgm_idx",
+        "n|rel|public.junior_inbox_items_title_trgm_idx"
+      ],
+      "reads": ["e|tbl|public.junior_inbox_items", "n|sch|public"],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "junior_inbox_items", "title"],
+      "writes": [
+        "s|col|public.junior_inbox_items.title",
+        "n|col|public.junior_inbox_items.title",
+        "e|col|public.junior_inbox_items.title"
+      ],
+      "reads": ["n|tbl|public.junior_inbox_items", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_inbox_items",
+        "junior_inbox_items_body_search_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_inbox_items_body_search_idx",
+        "n|idx|public.junior_inbox_items_body_search_idx",
+        "e|idx|public.junior_inbox_items_body_search_idx",
+        "n|rel|public.junior_inbox_items_body_search_idx"
+      ],
+      "reads": ["n|tbl|public.junior_inbox_items", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_inbox_items",
+        "name": "junior_inbox_items_body_search_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "setweight(to_tsvector('simple', \"body\"), 'B')",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "gin",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"junior_inbox_items\",\"title\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"junior_inbox_items_search_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"junior_inbox_items_title_trgm_idx\"]"
+    }
+  ]
+}

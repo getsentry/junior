@@ -1,21 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { createSqlStore } from "@/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { getSpaceRoot } from "@/chat/spaces/root";
-import { createSpace } from "@/chat/spaces/store";
+import { getSpaceRoot } from "@/spaces/root";
+import { createSpace } from "@/spaces/store";
 import {
   connectMcpTools,
   MCP_TEST_ORIGIN,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpConversation } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 describe("searchConversations MCP tool", () => {
   it("returns only the Conversations that the viewer takes part in", async () => {

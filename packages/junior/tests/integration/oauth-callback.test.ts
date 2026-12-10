@@ -48,6 +48,7 @@ describe("oauth callback integration", () => {
   it("publishes the App Home of the Slack person after the callback", async () => {
     await app.state.set("oauth-state:eval-oauth-state", {
       userId: "U123",
+      actor: { platform: "slack", teamId: "T123", userId: "U123" },
       provider: "eval-oauth",
     });
 
@@ -60,7 +61,7 @@ describe("oauth callback integration", () => {
       "eval-oauth",
       testWaitUntil,
       {
-        botName: app.config.bot.userName,
+        botName: app.config.bot.name,
         catalog: app.catalog,
       },
     );
@@ -107,6 +108,7 @@ describe("oauth callback integration", () => {
       const authorizationUrl = `https://example.com/authorize?state=${encodeURIComponent(state)}`;
       await app.state.set(`oauth-state:${state}`, {
         userId: "local-cli",
+        actor: { platform: "local", userId: "local-cli" },
         provider: "eval-oauth",
         destination: {
           platform: "local",
@@ -173,6 +175,7 @@ describe("oauth callback integration", () => {
       const conversationId = "local:oauth:loopback";
       await app.state.set(`oauth-state:${state}`, {
         userId: "local-cli",
+        actor: { platform: "local", userId: "local-cli" },
         provider: "eval-oauth",
         destination: { platform: "local", conversationId },
         source: createLocalSource(conversationId),

@@ -1,12 +1,11 @@
 // Main's work after a Turn, for a core Turn: its Conversation title, its
-// session tasks, such as memory capture, its event search, and its
-// Conversation metadata. Its own
-// consumer group of the Turn-ended messages runs it, so its wait for the
-// Turn's end event does not hold up the other steps after a Turn.
+// session tasks, such as memory capture, and its Conversation metadata. Its
+// own consumer group of the Turn-settled messages runs it, after main's end
+// event of the Turn, so its model calls do not hold up the next Turn.
 import type { AppContext } from "@/app/context-types";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
-import type { QueueConsumer } from "@/chat/queue/provider";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import type { QueueConsumer } from "@/queue/contract";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import {
   scheduleConversationTitle,
   settleConversationTitleWork,
@@ -14,16 +13,19 @@ import {
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { runTurnEndTasks } from "@/chat/task-execution/turn-end-tasks";
 import type { EngineContext } from "@/core/engine-context";
-import { readTurnEndedMessages } from "@/core/turn/ended";
-import { findTurn } from "@/core/turn/state";
+import { findTurn, type TurnRecord } from "@/core/turn/state";
+import { withLogContext } from "@/chat/logging";
 import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
+import { findReplyFailure } from "@/delivery/reply-failed";
 import {
   retryWhileRepliesPending,
   TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
 import type { HostEngineContext } from "./engine-context";
-import { findTurnRequesterSource } from "./requester";
+import { findTurnRequester, findTurnRequesterSource } from "./requester";
+import { findRootConversationId, requesterLogContext } from "./step-telemetry";
 import { readTurnConversation } from "./turn-behavior";
+import { readTurnSettledMessages } from "./turn-settled";
 
 /**
  * The queue consumer that runs the work after each core Turn, once main's end
@@ -37,7 +39,7 @@ export function turnEndTasksConsumer(
   sendPluginTask?: SendPluginTask,
 ): QueueConsumer {
   return retryWhileRepliesPending(
-    readTurnEndedMessages(engineCtx, async ({ turnId }) => {
+    readTurnSettledMessages(engineCtx, async ({ turnId }) => {
       await runCoreTurnEndTasks(app, engineCtx, turnId, sendPluginTask);
     }),
   );
@@ -54,11 +56,38 @@ async function runCoreTurnEndTasks(
   if (!turn?.startedAt) {
     return;
   }
-  // The end event follows the Turn's replies, and a run's answer, so this
-  // tries again until another consumer writes it.
+  // The Turn-settled message follows the end event, so this retries only if
+  // the end is missing.
   if (!(await compat__hasWrittenTurnEnd(ctx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
+  // Main runs this work in its run's log context. Telemetry must not stop
+  // the work.
+  const [found, rootConversationId] = await Promise.all([
+    findTurnRequester({ app, executor: ctx.executor }, turn).catch(
+      () => undefined,
+    ),
+    findRootConversationId(ctx.executor, turn.conversationId).catch(
+      () => undefined,
+    ),
+  ]);
+  await withLogContext(
+    {
+      conversationId: turn.conversationId,
+      rootConversationId,
+      turnEngine: "core",
+      ...requesterLogContext(found),
+    },
+    () => runEndedTurnTasks(app, ctx, turn, send),
+  );
+}
+
+async function runEndedTurnTasks(
+  app: AppContext,
+  ctx: Pick<EngineContext, "executor">,
+  turn: TurnRecord,
+  send: SendPluginTask | undefined,
+): Promise<void> {
   // Main starts the title once a Turn's messages are stored, before its
   // session tasks run, so a reply notice can show it.
   await writeConversationTitle(app, turn.conversationId);
@@ -67,7 +96,9 @@ async function runCoreTurnEndTasks(
   await runTurnEndTasks({
     app,
     behavior,
-    completed: turn.state === "completed",
+    // As main, a Turn whose reply Slack refused did not complete.
+    completed:
+      turn.state === "completed" && !(await findReplyFailure(ctx, turn)),
     conversationId: turn.conversationId,
     ...(send ? { send } : undefined),
     turnId: turn.turnId,
