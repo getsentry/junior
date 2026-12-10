@@ -47,6 +47,7 @@ import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/con
 import { createSlackPublicSearchTool } from "@/chat/slack/tools/public-search";
 import {
   getSlackToolContext,
+  type SlackPostTarget,
   type SlackToolContext,
 } from "@/chat/slack/tool-support/context";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
@@ -218,6 +219,12 @@ function forkRunBuiltTool(
 ): AnyToolDefinition | undefined {
   const listed = build(forkRun);
   return listed && (build(run) ?? forkSlackTool(listed));
+}
+
+function postsNothingReason(post: SlackPostTarget): string | undefined {
+  return post.answersInConversation
+    ? "This Turn answers in its Conversation and posts nothing to Slack."
+    : undefined;
 }
 
 function withDisabledReason(
@@ -517,7 +524,7 @@ const TURN_TOOL_LIMITS: Partial<
   [NO_REPLY_TOOL_NAME]: (turnTools) =>
     turnTools.noReply
       ? undefined
-      : "An agent's Turn in a Thread reports to its parent with its final text.",
+      : "An agent's Turn reports to its parent with its final text.",
   updateUserCustomization: (turnTools) =>
     turnTools.userCustomization
       ? undefined
@@ -737,12 +744,16 @@ const RUN_BUILT_TOOL_BUILDERS = {
     return manager ? createCallMcpToolTool(manager, run.state) : undefined;
   },
   // The Slack write tools that post to the Turn's own place get only its
-  // post target, which a Turn that posts nothing to its Location lacks.
+  // post target, which a Conversation that posts nothing to its Location
+  // lacks. A Turn that answers in its Conversation lists them disabled.
   slackCanvasCreate: (run) => {
     const post = run.slack?.post;
     if (!post) return undefined;
     return resolveChannelCapabilities(post.destinationChannelId).canCreateCanvas
-      ? createSlackCanvasCreateTool(run.context.app, post, run.state)
+      ? withDisabledReason(
+          createSlackCanvasCreateTool(run.context.app, post, run.state),
+          postsNothingReason(post),
+        )
       : undefined;
   },
   sendFiles: (run) => {
@@ -766,9 +777,10 @@ const RUN_BUILT_TOOL_BUILDERS = {
       return undefined;
     return withDisabledReason(
       createSlackMessageAddReactionTool(run.context.app, post, run.state),
-      post.messageTs
-        ? undefined
-        : "It needs a Slack message in this Turn to react to.",
+      postsNothingReason(post) ??
+        (post.messageTs
+          ? undefined
+          : "It needs a Slack message in this Turn to react to."),
     );
   },
 } satisfies Record<RunBuiltToolSlot, ToolBinder>;

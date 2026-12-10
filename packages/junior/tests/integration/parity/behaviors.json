@@ -471,7 +471,7 @@
     "id": "agent-teams:child-turn-tool-list",
     "domain": "agent-teams",
     "area": "child turn rules",
-    "behavior": "A child agent's Turn lists startAgent, messageAgent (to reach the parent), and reportBlocked, has no noReply and no reply, and has the Inbox, subscription, settings, and user customization tools disabled with a reason; a Thread lists the tools of both senders with the other sender's disabled.",
+    "behavior": "A child agent's Turn lists startAgent, messageAgent (to reach the parent), and reportBlocked, and no reply. A root, a Thread, and a child agent list the same tools, so a fork sends its parent's tool list; a child has noReply and the Inbox, subscription, settings, and user customization tools disabled with a reason.",
     "sources": [
       "src/conversations/kind-behavior.ts:CHILD_AGENT_TURN, AGENT_IN_THREAD, THREAD_TOOLS",
       "src/chat/tool-support/create-tools.ts:TURN_TOOL_LIMITS, INBOX_LIMIT",
@@ -3258,7 +3258,7 @@
     "id": "delivery:child-final-text-stays-in-conversation",
     "domain": "delivery",
     "area": "reply-semantics",
-    "behavior": "A child agent's final text and the files it sends stay in its own Conversation (and go to its parent as its update); they never post to its root's Slack Location. It keeps the Slack read tools but lists no Slack tool that posts to that Location.",
+    "behavior": "A child agent's final text and the files it sends stay in its own Conversation (and go to its parent as its update); they never post to its root's Slack Location. It keeps the Slack read tools, and lists the Slack tools that post to that Location disabled.",
     "sources": [
       "packages/junior/src/conversations/kind-behavior.ts (CHILD_AGENT_TURN.delivery=conversation)",
       "packages/junior/src/conversations/kind-behavior.ts (CHILD_AGENT_TURN.tools.postsToLocation)",
@@ -16235,7 +16235,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-list.test.ts",
-        "line": 83,
+        "line": 95,
         "name": "lists no MCP tools when the deployment has no MCP provider",
         "path": "switchable"
       }
