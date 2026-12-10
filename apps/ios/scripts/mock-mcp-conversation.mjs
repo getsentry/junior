@@ -89,3 +89,29 @@ export function mcpMessages(events, authors) {
     ];
   });
 }
+
+/**
+ * The latest reasoning of the running Turn: after the newest Message and the
+ * newest Turn start.
+ */
+export function latestTurnReasoning(events) {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const data = events[index].data;
+    if (data.type === "message") return undefined;
+    if (data.type === "turn_lifecycle" && data.state === "started") {
+      return undefined;
+    }
+    const parts =
+      data.type === "assistant_message"
+        ? data.parts
+        : data.type === "tool_calls"
+          ? (data.assistant?.parts ?? [])
+          : [];
+    for (let part = parts.length - 1; part >= 0; part -= 1) {
+      const text =
+        parts[part].type === "reasoning" ? parts[part].text?.trim() : "";
+      if (text) return text;
+    }
+  }
+  return undefined;
+}
