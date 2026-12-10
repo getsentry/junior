@@ -9,6 +9,8 @@ import type {
 import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
 import * as z from "zod";
 import { nestedArgumentsErrorMap } from "@/chat/tool-support/dispatcher-envelope";
+import { mcpSchemaDisclosureKey } from "@/chat/tool-support/skill/mcp-tool-summary";
+import type { ToolState } from "@/chat/tool-support/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 const MISSING_TOOL_NAME_ERROR = "callMcpTool requires an MCP tool_name";
@@ -104,7 +106,10 @@ async function activateNamedProvider(
  *
  * @runBuilt callMcpTool
  */
-export function createCallMcpToolTool(mcpToolManager: CallMcpToolManager) {
+export function createCallMcpToolTool(
+  mcpToolManager: CallMcpToolManager,
+  state: Pick<ToolState, "getOperationResult">,
+) {
   return zodTool({
     approvalMode: "auto",
     annotations: {
@@ -220,6 +225,14 @@ export function createCallMcpToolTool(mcpToolManager: CallMcpToolManager) {
           ),
         );
       }
+      // 1 when no search in this Turn returned the tool's full schema, such
+      // as a call from a `params` preview. A number, so `avg` is the share.
+      setSpanAttributes({
+        "app.mcp.call.schema_missing":
+          state.getOperationResult(mcpSchemaDisclosureKey(tool_name)) === true
+            ? 0
+            : 1,
+      });
       const args = input.arguments ?? {};
       const result = await mcpTool
         .execute(args, {

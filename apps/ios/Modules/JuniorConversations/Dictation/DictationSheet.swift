@@ -4,7 +4,8 @@ import JuniorState
 import SwiftUI
 
 /// Start a private Conversation by voice, as the Ask Junior App Intent asks.
-/// It listens at once. Tap the text or the mic to stop, fix a word, and send.
+/// It listens at once. Tap Send to stop and send, or tap the text or the mic
+/// to stop and fix a word first.
 public struct DictationSheet: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
@@ -14,6 +15,9 @@ public struct DictationSheet: View {
   @State private var sending = false
   @State private var error: String?
   @State private var idempotencyKey = UUID()
+  @State private var size = ComposerSize.fitting
+  @State private var fieldHeight: CGFloat = 0
+  @State private var detent = PresentationDetent.medium
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init() {}
@@ -23,7 +27,7 @@ public struct DictationSheet: View {
   private var showsJunior: Bool { dictation.isActive && !focused }
 
   private var canSend: Bool {
-    !sending && !dictation.isActive && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !sending && dictation.canSend(text)
   }
 
   public var body: some View {
@@ -52,25 +56,35 @@ public struct DictationSheet: View {
       VStack(alignment: .leading, spacing: 6) {
         if let error { InlineError(text: error).padding(.horizontal, 4) }
         ComposerSurface(focused: focused) {
-          VStack(alignment: .leading, spacing: 0) {
+          HStack(alignment: .top, spacing: 0) {
             ComposerField(
-              text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation)
-            HStack {
-              Spacer()
-              DictationButton(dictation: dictation)
-              SendButton(enabled: canSend, action: send)
+              text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
+              size: $size, sendDictation: { if canSend { send() } }
+            )
+            .onGeometryChange(for: CGFloat.self) { proxy in
+              proxy.size.height
+            } action: { height in
+              fieldHeight = height
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            VStack(spacing: 8) {
+              ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
+              DictationButton(dictation: dictation)
+              SendButton(enabled: canSend) { dictation.isActive ? dictation.finishAndSend() : send() }
+            }
+            .padding(8)
           }
         }
       }
       .padding(16)
+      // Sized before the space and Junior, so the composer can grow over them.
+      .layoutPriority(1)
       if showsJunior { ListeningJunior(dictation: dictation) }
     }
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showsJunior)
     .background(Tokens.bgElevated)
-    .presentationDetents([.medium, .large])
+    .presentationDetents([.medium, .large], selection: $detent)
+    // Expanded, the composer takes the whole sheet, so the sheet takes the screen.
+    .onChange(of: size) { _, size in if size == .expanded { detent = .large } }
     // A send in flight moves the window to the list, so it must not land after you leave.
     .interactiveDismissDisabled(sending)
     // ComposerField cancels the dictation when the sheet closes.

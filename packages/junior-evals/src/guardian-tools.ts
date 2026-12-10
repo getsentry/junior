@@ -219,12 +219,15 @@ async function buildEvalAgent(): Promise<EvalAgent> {
       createWorkspace: createWorkspaceTool(app, ["github"]),
       updateWorkspace: createUpdateWorkspaceTool(app, ["github"]),
       deleteWorkspace: createDeleteWorkspaceTool(app),
-      callMcpTool: createCallMcpToolTool({
-        activateProvider: async () => false,
-        getAvailableProviderCatalog: () => [],
-        getResolvedActiveTools: () =>
-          MCP_TOOLS.map((tool) => withSkipReview(app, tool)),
-      }),
+      callMcpTool: createCallMcpToolTool(
+        {
+          activateProvider: async () => false,
+          getAvailableProviderCatalog: () => [],
+          getResolvedActiveTools: () =>
+            MCP_TOOLS.map((tool) => withSkipReview(app, tool)),
+        },
+        createToolState(),
+      ),
     },
   };
 }

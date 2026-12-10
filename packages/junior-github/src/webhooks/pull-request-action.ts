@@ -88,6 +88,7 @@ import {
   type GitHubPullRequestMergeState,
 } from "./pull-request-merge-state.js";
 import { botUserIdFromEmail } from "./ownership.js";
+import { finishJuniorDraft } from "./pull-request-draft.js";
 import type { GitHubPullRequestTarget } from "./pull-request-people.js";
 
 // Pull requests that one delivery syncs at once, under GitHub rate limits.
@@ -486,6 +487,9 @@ async function syncOne(
   // Ask the requester once per sync, so a request that GitHub takes but
   // does not show yet cannot ask again.
   let askedRequester = false;
+  // Move a draft once per sync, so a step that GitHub does not show yet
+  // cannot repeat.
+  let draftChecked = false;
   // One check: read GitHub, change the item, and return the saved action.
   const check = async (
     previous: GitHubPullRequestAction | undefined,
@@ -505,6 +509,15 @@ async function syncOne(
       requesterLogin,
     });
     const reason = ask?.reason;
+    if (!draftChecked && state.draft) {
+      draftChecked = true;
+      // The next read sees the draft marked ready or the requester asked.
+      const moved = await finishJuniorDraft(args, target, state, {
+        login: requesterLogin,
+        questionOpen: reason === "question",
+      });
+      if (moved) return await check(previous);
+    }
     const requester = {
       actedLast: timeOf(activity.requesterAt) > timeOf(activity.askedAt),
       askedAgain: asked !== undefined && reason !== undefined,

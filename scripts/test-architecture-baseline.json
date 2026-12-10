@@ -50,16 +50,7 @@
     "packages/junior/tests/unit/services/provider-retry.test.ts": 3,
     "packages/junior/tests/unit/services/short-title.test.ts": 5
   },
-  "runtime-config-mutation": {
-    "packages/junior/tests/integration/agent-continue-slack.test.ts": 1,
-    "packages/junior/tests/integration/dashboard-reporting.test.ts": 2,
-    "packages/junior/tests/integration/local-credential-sync.test.ts": 1,
-    "packages/junior/tests/integration/reporting-support.test.ts": 2,
-    "packages/junior/tests/integration/sandbox-egress-signals.test.ts": 1,
-    "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts": 2,
-    "packages/junior/tests/integration/slack/bot-image-hydration.test.ts": 2,
-    "packages/junior/tests/integration/state-adapter.test.ts": 2
-  },
+  "runtime-config-mutation": {},
   "junior-module-mocks": {},
   "runtime-composition": {
     "packages/junior/tests/component/task-execution/conversation-work.test.ts": 2,

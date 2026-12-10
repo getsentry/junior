@@ -3,7 +3,12 @@
 // real tool in `packages/junior/src/api/mcp/tools` or the operation in
 // `packages/junior/src/<feature>/operations`.
 import { randomUUID } from "node:crypto";
-import { isEventMessage } from "../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/api/schema.js";
+import {
+  mcpAttachments,
+  mcpAuthor,
+  mcpLinkedWork,
+  mcpMessages,
+} from "./mock-mcp-conversation.mjs";
 import {
   conversationId,
   conversationTitle,
@@ -173,42 +178,6 @@ export function createMockMcpTools({ app, origin }) {
     };
   }
 
-  function mcpAttachments(attachments) {
-    return attachments?.length
-      ? attachments.map(({ bytes, contentType, filename }) => ({
-          bytes,
-          contentType,
-          filename,
-        }))
-      : undefined;
-  }
-
-  function mcpAuthor(identity) {
-    return identity?.fullName ?? identity?.slackUserName ?? identity?.email;
-  }
-
-  function mcpMessages(events) {
-    return events.flatMap((event) => {
-      const data = event.data;
-      if (data.type !== "message" || data.role === "system") return [];
-      const text = data.text ?? "";
-      const attachments = mcpAttachments(data.attachments);
-      if (!text && !attachments) return [];
-      return [
-        {
-          seq: event.seq,
-          messageId: data.messageId,
-          createdAt: event.createdAt,
-          role: data.role,
-          author: mcpAuthor(data.actorIdentity),
-          text,
-          attachments,
-          events: isEventMessage(data) ? data.events?.length || 1 : undefined,
-        },
-      ];
-    });
-  }
-
   async function readPendingWork(id) {
     const result = await api(
       "GET",
@@ -355,7 +324,7 @@ export function createMockMcpTools({ app, origin }) {
       scope: "conversations:read",
       title: "Get conversation",
       description:
-        "Get one conversation: its metadata, including its summary, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
+        "Get one conversation: its metadata, including its summary, its linked work, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
       annotations: READ_ONLY,
       input: {
         conversationId,
@@ -382,11 +351,13 @@ export function createMockMcpTools({ app, origin }) {
           : mcpMessages(detail.events)
               .filter((message) => message.role === "assistant")
               .at(-1);
+        const linkedWork = mcpLinkedWork(detail);
         return {
           conversation: mcpConversation(detail),
           lastReply,
           messages: newer?.messages,
           hasMore: newer?.hasMore ? true : undefined,
+          linkedWork: linkedWork.length > 0 ? linkedWork : undefined,
           ...(await readPendingWork(id)),
           cursor: encodeCursor(
             id,
