@@ -849,7 +849,7 @@ export function bindTurnTools(
         : undefined),
     },
     listedTools,
-    ...bindAgentTools(run, listedTools.agents, maxAgentDepth),
+    ...bindAgentTools(run, behavior.tools.agents, maxAgentDepth),
   };
 }
 

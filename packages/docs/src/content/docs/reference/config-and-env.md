@@ -156,6 +156,15 @@ See [Dashboard](/operate/dashboard/#configure-push-notifications).
 | `JUNIOR_WEB_PUSH_PRIVATE_KEY` | Conditional | VAPID private key. Required for push notifications.                                                                                     |
 | `JUNIOR_WEB_PUSH_SUBJECT`     | No          | `mailto:` or `https:` contact for push services. Defaults to the public base URL (`JUNIOR_BASE_URL`, else the Vercel URL) when it is `https:`. Notifications stay off with an `http:` URL. |
 
+## Artifacts
+
+Set a domain to serve artifacts at `<slug>.<domain>` behind dashboard sign-in. Point a wildcard DNS record and the wildcard domain at the app. Needs the dashboard and a public base URL. Set a repository too, to give the agent the tools that create and publish artifacts.
+
+| Variable                  | Required | Purpose                                                                          |
+| ------------------------- | -------- | -------------------------------------------------------------------------------- |
+| `JUNIOR_ARTIFACTS_DOMAIN` | No       | Domain whose subdomains serve artifacts, such as `junior-artifacts.dev`. Unset turns artifact hosting off. |
+| `JUNIOR_ARTIFACTS_REPOSITORY` | No | https git URL of the repository that holds artifact source, one branch per artifact. Unset turns the artifact tools off. |
+
 ## Build-time snapshot warmup
 
 The scaffolded build runs `junior snapshot create` on every deploy, so:

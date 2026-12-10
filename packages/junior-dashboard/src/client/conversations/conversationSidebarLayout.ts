@@ -19,15 +19,30 @@ const DETAILS_WIDTH_KEY = "junior:conversation:details-width-rem";
 export const PANE_WIDTH = { default: 18, max: 30, min: 13 } as const;
 const PANE_WIDTH_KEY = "junior:pane-width-rem";
 
-/** Rem limits for the details panel beside the transcript. */
-export const DETAILS_WIDTH = { max: 60, min: 20 } as const;
-
 /**
- * Until the reader resizes it, the details panel takes a share of its
- * column, so it grows on wide screens. The rem limits keep it as wide as
- * before on a laptop, and stop it from taking over a very wide column.
+ * Width rules of each kind of side panel beside the transcript, in rem.
+ * Until the reader resizes it, a panel takes a share of its column, so it
+ * grows on wide screens, within its default limits. Details hold short text,
+ * so they start slim. A dev preview shows a page, so it starts wider than
+ * the transcript. Each kind saves its own width.
  */
-const DETAILS_DEFAULT = { max: 50, min: 25, share: 0.35 } as const;
+export const SIDE_PANEL_WIDTHS = {
+  details: {
+    default: { max: 50, min: 25, share: 0.35 },
+    key: DETAILS_WIDTH_KEY,
+    max: 60,
+    min: 20,
+  },
+  preview: {
+    default: { max: 90, min: 30, share: 0.6 },
+    key: "junior:conversation:preview-width-rem",
+    max: 120,
+    min: 20,
+  },
+} as const;
+
+/** A kind of side panel beside the transcript. */
+export type SidePanelWidthKind = keyof typeof SIDE_PANEL_WIDTHS;
 
 type WidthLimits = { default: number; max: number; min: number };
 
@@ -68,24 +83,33 @@ export function savePaneWidth(px: number) {
 }
 
 /**
- * Read the details panel width saved in this browser, or its default share
- * of a column `columnPx` wide. With no column width yet, the share alone.
+ * Read the width of a side panel saved in this browser, or its default
+ * share of a column `columnPx` wide. With no column width yet, the share
+ * alone.
  */
-export function readDetailsWidth(columnPx: number): PanelSize {
-  const saved = readSavedWidth(DETAILS_WIDTH_KEY);
-  if (saved !== undefined) return clampRem(saved, DETAILS_WIDTH);
-  if (columnPx <= 0) return `${DETAILS_DEFAULT.share * 100}%`;
-  return defaultDetailsWidth(columnPx / rootFontPx());
+export function readSidePanelWidth(
+  kind: SidePanelWidthKind,
+  columnPx: number,
+): PanelSize {
+  const width = SIDE_PANEL_WIDTHS[kind];
+  const saved = readSavedWidth(width.key);
+  if (saved !== undefined) return clampRem(saved, width);
+  if (columnPx <= 0) return `${width.default.share * 100}%`;
+  return defaultSidePanelWidth(kind, columnPx / rootFontPx());
 }
 
-/** Give the details panel width, in rem, for a column `columnRem` wide. */
-export function defaultDetailsWidth(columnRem: number): RemSize {
-  return clampRem(columnRem * DETAILS_DEFAULT.share, DETAILS_DEFAULT);
+/** Give a side panel's width, in rem, for a column `columnRem` wide. */
+export function defaultSidePanelWidth(
+  kind: SidePanelWidthKind,
+  columnRem: number,
+): RemSize {
+  const { default: limits } = SIDE_PANEL_WIDTHS[kind];
+  return clampRem(columnRem * limits.share, limits);
 }
 
-/** Save the details panel width in px without a React render per drag step. */
-export function saveDetailsWidth(px: number) {
-  writeWidth(DETAILS_WIDTH_KEY, px);
+/** Save a side panel's width in px without a React render per drag step. */
+export function saveSidePanelWidth(kind: SidePanelWidthKind, px: number) {
+  writeWidth(SIDE_PANEL_WIDTHS[kind].key, px);
 }
 
 function readWidth(key: string, limits: WidthLimits): RemSize {

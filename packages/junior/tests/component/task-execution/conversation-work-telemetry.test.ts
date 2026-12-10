@@ -81,8 +81,7 @@ describe("conversation work telemetry", () => {
         flush: async () => true,
       }),
     });
-    client?.on("spanEnd", (span) => {
-      const json = Sentry.spanToJSON(span);
+    client?.on("processSpan", (json) => {
       const op = json.attributes?.["sentry.op"];
       if (
         op === "queue.publish" ||

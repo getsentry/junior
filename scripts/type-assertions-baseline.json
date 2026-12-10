@@ -93,7 +93,6 @@
   "packages/junior/src/chat/identities/slack-mention-text.ts": 2,
   "packages/junior/src/chat/ingress/message-router.ts": 1,
   "packages/junior/src/chat/local/oauth-callback-server.ts": 1,
-  "packages/junior/src/chat/log-context.ts": 1,
   "packages/junior/src/chat/logging.ts": 1,
   "packages/junior/src/chat/mcp/auth-store.ts": 1,
   "packages/junior/src/chat/mcp/errors.ts": 1,

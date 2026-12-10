@@ -21,6 +21,10 @@ public actor MCPClient {
   private var credentials: OAuthCredentials?
   private var refreshing: Task<OAuthCredentials, Error>?
   private var nextID = 0
+  /// The server version from the last response that sent one, such as
+  /// `0.314.0`. Every MCP response carries it, so a deploy shows on the next
+  /// call.
+  public private(set) var serverVersion: String?
 
   public init(
     server: JuniorServer, store: CredentialStore, session: URLSession = .shared, transport: HTTPTransport? = nil,
@@ -63,6 +67,55 @@ public actor MCPClient {
       }
       return value
     }
+  }
+
+  /// The bytes of a profile photo that a tool result names by path. Only a
+  /// path on this server gets the bearer token.
+  public func photo(_ path: String) async throws -> Data {
+    let base = server.baseURL
+    guard let url = server.page(path), url.scheme == base.scheme, url.host() == base.host(), url.port == base.port,
+      url.path().hasPrefix("/api/mcp/")
+    else { throw JuniorAPIError.decoding("Not a photo path on this server.") }
+    var token = try await accessToken()
+    for attempt in 0..<2 {
+      var request = URLRequest(url: url)
+      request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+      let (data, response) = try await load(request)
+      if response.statusCode == 401, attempt == 0 {
+        token = try await refreshedToken(replacing: token)
+        continue
+      }
+      guard (200..<300).contains(response.statusCode) else {
+        throw JuniorAPIError.server(status: response.statusCode, message: nil)
+      }
+      return data
+    }
+    throw JuniorAPIError.server(status: 401, message: nil)
+  }
+
+  /// Upload one file for the message with `idempotencyKey`
+  /// (`createAttachmentUpload`), then write its bytes. Returns the id that
+  /// the message passes in `uploadIds`. The bytes go to signed storage, not
+  /// to Junior, so that request has no access token.
+  public func upload(_ file: AttachmentFile, conversationId: String?, idempotencyKey: String) async throws -> String {
+    var arguments: [String: JSONValue] = [
+      "filename": .string(file.filename), "contentType": .string(file.contentType),
+      "bytes": .number(Double(file.data.count)), "idempotencyKey": .string(idempotencyKey),
+    ]
+    if let conversationId { arguments["conversationId"] = .string(conversationId) }
+    let upload = try await call("createAttachmentUpload", arguments, as: AttachmentUpload.self)
+    try await logged("upload") {
+      var request = URLRequest(url: upload.target.url)
+      request.httpMethod = upload.target.method
+      request.httpBody = file.data
+      for (name, value) in upload.target.headers { request.setValue(value, forHTTPHeaderField: name) }
+      let (_, response) = try await load(request)
+      guard (200..<300).contains(response.statusCode) else {
+        throw JuniorAPIError.server(
+          status: response.statusCode, message: "Could not upload \(file.filename). Try again.")
+      }
+    }
+    return upload.uploadId
   }
 
   public struct ServerInfo: Decodable, Sendable {
@@ -143,6 +196,7 @@ public actor MCPClient {
         )
         throw JuniorAPIError.server(status: response.statusCode, message: nil)
       }
+      if let version = response.value(forHTTPHeaderField: "x-junior-version") { serverVersion = version }
       return data
     }
     Log.oauth.notice("Signed out: Junior rejected the refreshed token")

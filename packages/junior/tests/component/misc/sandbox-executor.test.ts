@@ -1745,19 +1745,19 @@ describe("createTestSandbox", () => {
 
     const invocation = sandbox.runCommand.mock.calls[0]?.[0];
     expect(invocation).toMatchObject({
-      cmd: "bash",
+      cmd: "setsid",
       cwd: "/vercel/sandbox",
     });
-    expect(invocation.args?.[0]).toBe("-c");
-    expect(invocation.args?.[1]).toContain(
+    expect(invocation.args?.slice(-3, -1)).toEqual(["bash", "-c"]);
+    expect(invocation.args?.at(-1)).toContain(
       'export PATH="$PATH:/vercel/sandbox/.junior/bin"',
     );
-    expect(invocation.args?.[1]).toContain("export CI='1'");
-    expect(invocation.args?.[1]).toContain("export TERM='dumb'");
-    expect(invocation.args?.[1]).toContain("export GH_PROMPT_DISABLED='1'");
-    expect(invocation.args?.[1]).toContain("export GIT_TERMINAL_PROMPT='0'");
-    expect(invocation.args?.[1]).toContain("exec </dev/null");
-    expect(invocation.args?.[1]).toContain("echo ok");
+    expect(invocation.args?.at(-1)).toContain("export CI='1'");
+    expect(invocation.args?.at(-1)).toContain("export TERM='dumb'");
+    expect(invocation.args?.at(-1)).toContain("export GH_PROMPT_DISABLED='1'");
+    expect(invocation.args?.at(-1)).toContain("export GIT_TERMINAL_PROMPT='0'");
+    expect(invocation.args?.at(-1)).toContain("exec </dev/null");
+    expect(invocation.args?.at(-1)).toContain("echo ok");
   });
 
   it("runs bash in an explicit workspace cwd", async () => {
@@ -1778,7 +1778,7 @@ describe("createTestSandbox", () => {
     });
 
     expect(sandbox.runCommand.mock.calls[0]?.[0]).toMatchObject({
-      cmd: "bash",
+      cmd: "setsid",
       cwd: "/vercel/sandbox/repo/packages/api",
     });
     expect(response.result.details).toMatchObject({
@@ -1819,6 +1819,18 @@ describe("createTestSandbox", () => {
       timed_out: true,
       stderr: "Command timed out after 300000ms",
     });
+    // The command runs in its own session under the sandbox's own limit, and
+    // the timeout kills that session, so its child processes end too.
+    const command = sandbox.runCommand.mock.calls[0]?.[0];
+    const kill = sandbox.runCommand.mock.calls[1]?.[0];
+    expect(command.args).toEqual(
+      expect.arrayContaining(["timeout", "-k", "5", "330s", "bash"]),
+    );
+    const sessionFile = command.args?.[4];
+    expect(sessionFile).toMatch(/^\/tmp\/junior-command-.+\.sid$/);
+    expect(kill).toMatchObject({ cmd: "sh", sudo: true });
+    expect(kill.args?.at(-1)).toBe(sessionFile);
+    expect(kill.args?.[1]).toContain('pkill -KILL -s "$s"');
   });
 
   it("aborts bash commands when the agent turn is cancelled", async () => {
@@ -1893,6 +1905,23 @@ describe("createTestSandbox", () => {
     }
   });
 
+  it("stops an AGENTS.md read that waits on a hung sandbox when its caller aborts", async () => {
+    // Injected fault: the sandbox API never answers the resume.
+    sandboxGetMock.mockImplementation(async () => await new Promise(() => {}));
+    const access = createSandbox(testApp(), {
+      sandboxRef: { id: "sbx_agents_acquire_hang" },
+      skills: [],
+      referenceFiles: [],
+    });
+    const loader = new AbortController();
+
+    const read = access.captureRepositoryInstructions(loader.signal);
+    await vi.waitFor(() => expect(sandboxGetMock).toHaveBeenCalledOnce());
+    loader.abort(new Error("loader timed out"));
+
+    await expect(read).rejects.toThrow("loader timed out");
+  });
+
   it("marks an aborted mutation with completed side effects as outcome unknown", async () => {
     let remoteMutationApplied = false;
     const sandbox = makeSandbox("sbx_bash_ambiguous_mutation");
@@ -1962,10 +1991,10 @@ describe("createTestSandbox", () => {
     await bash({ command: "git commit --allow-empty -m second" });
 
     expect(commandEnv).toHaveBeenCalledTimes(2);
-    expect(sandbox.runCommand.mock.calls[0]?.[0].args?.[1]).toContain(
+    expect(sandbox.runCommand.mock.calls[0]?.[0].args?.at(-1)).toContain(
       "export GIT_AUTHOR_NAME='first-bot'",
     );
-    expect(sandbox.runCommand.mock.calls[1]?.[0].args?.[1]).toContain(
+    expect(sandbox.runCommand.mock.calls[1]?.[0].args?.at(-1)).toContain(
       "export GIT_AUTHOR_NAME='second-bot'",
     );
   });
@@ -2016,10 +2045,10 @@ describe("createTestSandbox", () => {
       ),
     ).toBeTruthy();
     const invocation = sandbox.runCommand.mock.calls[0]?.[0];
-    expect(invocation.args?.[1]).toContain(
+    expect(invocation.args?.at(-1)).toContain(
       "export SENTRY_AUTH_TOKEN='host_managed_credential'",
     );
-    expect(invocation.args?.[1]).toContain("sentry-cli issues list");
+    expect(invocation.args?.at(-1)).toContain("sentry-cli issues list");
   });
 
   it("clears stale sandbox egress signals before running bash commands", async () => {
@@ -2178,7 +2207,7 @@ describe("createTestSandbox", () => {
       firstEntered = resolve;
     });
     sandbox.runCommand.mockImplementation(async (input) => {
-      if (String(input.args?.[1]).includes("gh issue create")) {
+      if (String(input.args?.at(-1)).includes("gh issue create")) {
         await setSandboxEgressAuthRequiredSignal(
           testApp(),
           {
@@ -2250,14 +2279,14 @@ describe("createTestSandbox", () => {
       firstEntered = resolve;
     });
     initialSandbox.runCommand.mockImplementation(async (input) => {
-      if (String(input.args?.[1]).includes("first")) {
+      if (String(input.args?.at(-1)).includes("first")) {
         firstEntered();
         await firstHolds;
       }
       return { exitCode: 0, stdout: async () => "", stderr: async () => "" };
     });
     nextSandbox.runCommand.mockImplementation(async (input) => {
-      if (String(input.args?.[1]).includes("echo second")) {
+      if (String(input.args?.at(-1)).includes("echo second")) {
         await setSandboxEgressAuthRequiredSignal(
           testApp(),
           {
@@ -2301,7 +2330,7 @@ describe("createTestSandbox", () => {
     ).not.toHaveProperty("sandbox_notice");
     const ranOn = (target: MockSandbox) =>
       target.runCommand.mock.calls.some(([input]) =>
-        String(input.args?.[1]).includes("echo second"),
+        String(input.args?.at(-1)).includes("echo second"),
       );
     expect(ranOn(nextSandbox)).toBe(true);
     expect(ranOn(initialSandbox)).toBe(false);
@@ -2521,10 +2550,10 @@ describe("createTestSandbox", () => {
 
     expect(sandbox.update).toHaveBeenCalledTimes(1);
     const invocation = sandbox.runCommand.mock.calls[0]?.[0];
-    expect(invocation.args?.[1]).toContain(
+    expect(invocation.args?.at(-1)).toContain(
       "export SENTRY_AUTH_TOKEN='host_managed_credential'",
     );
-    expect(invocation.args?.[1]).toContain("sentry-cli issues list");
+    expect(invocation.args?.at(-1)).toContain("sentry-cli issues list");
   });
 
   it("makes registered provider placeholders available to sandbox commands", async () => {
@@ -2555,10 +2584,10 @@ describe("createTestSandbox", () => {
       ),
     ).toBeTruthy();
     const invocation = sandbox.runCommand.mock.calls[0]?.[0];
-    expect(invocation.args?.[1]).toContain(
+    expect(invocation.args?.at(-1)).toContain(
       "export SENTRY_AUTH_TOKEN='host_managed_credential'",
     );
-    expect(invocation.args?.[1]).toContain("echo local-only");
+    expect(invocation.args?.at(-1)).toContain("echo local-only");
   });
 
   it("returns a tool error when the bash command stream ends without a status", async () => {

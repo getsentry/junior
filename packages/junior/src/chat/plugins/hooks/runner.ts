@@ -169,6 +169,7 @@ export function createPluginHookRunner(
         async () =>
           await hook({
             ...basePluginContext(app, plugin),
+            agentName: app.config.bot.name,
             ...(conversationUrl
               ? { conversationLink: { url: conversationUrl } }
               : undefined),
@@ -378,8 +379,10 @@ export function createPluginHookRunner(
                 deny(reason) {
                   blocked = new PluginToolDeniedError(reason);
                 },
-                redirect(message) {
-                  blocked = new ToolInputError(message);
+                redirect(message, options) {
+                  blocked = new ToolInputError(message, {
+                    reason: options?.reason ?? "plugin_redirect",
+                  });
                 },
                 replaceInput(input) {
                   replacement = input;

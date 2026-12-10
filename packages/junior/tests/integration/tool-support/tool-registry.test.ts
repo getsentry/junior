@@ -59,6 +59,7 @@ function fullContext(
     egress: { fetch: unavailable },
     turnTools: promptModeTurnTools(mode),
     workspace: {
+      activeSandboxId: unavailable,
       createPreview: unavailable,
       readFileToBuffer: unavailable,
       runCommand: unavailable,
@@ -230,6 +231,13 @@ describe("static tool registry", () => {
   let app: AppContext;
 
   beforeEach(async () => {
+    // An install that hosts artifacts builds the artifact tools.
+    vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
+    vi.stubEnv("JUNIOR_ARTIFACTS_DOMAIN", "artifacts.test");
+    vi.stubEnv(
+      "JUNIOR_ARTIFACTS_REPOSITORY",
+      "https://git.example.com/acme/artifacts",
+    );
     ({ context: app } = await createTestApp({ plugins: plugins() }));
   });
 

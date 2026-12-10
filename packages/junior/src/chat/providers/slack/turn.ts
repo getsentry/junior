@@ -100,6 +100,7 @@ import { lookupSlackUser } from "@/chat/slack/user";
 import { parseActorUserId, type Actor } from "@/chat/actor";
 import { ensureSlackMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import type { PausedTurns } from "@/chat/task-execution/turn-wake";
+import { sourceTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
 import {
   ConversationTurnBoundaryError,
   CooperativeTurnYieldError,
@@ -359,6 +360,8 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         runId,
         assistantUserName: bot.name,
         modelId: bot.modelId,
+        // A dispatch run has no `chat.turn`, so its spans get the trigger here.
+        ...sourceTriggerLogContext(source),
       },
       async () => {
         // Save Location and visibility before the agent reads the Conversation.

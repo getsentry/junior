@@ -12,7 +12,6 @@ import type {
 } from "@earendil-works/pi-ai/compat";
 import * as Sentry from "@/chat/sentry";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
-import { getLogContextAttributesForSpan } from "@/chat/logging";
 import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
 import {
@@ -163,12 +162,11 @@ function traceRequestHooks(
 }
 
 /**
- * `piAiIntegration` hook that adds the log context, the privacy, and the
- * caller's attributes to the `gen_ai.chat` span of each pi-ai request.
+ * `piAiIntegration` hook that adds the privacy and the caller's attributes to
+ * the `gen_ai.chat` span of each pi-ai request.
  */
 export function setChatSpanStartAttributes(span: Sentry.Span): void {
   span.setAttributes({
-    ...getLogContextAttributesForSpan("gen_ai.chat"),
     "app.conversation.privacy": getCurrentConversationPrivacy() ?? "private",
     ...chatRequestStorage.getStore()?.attributes,
   });
