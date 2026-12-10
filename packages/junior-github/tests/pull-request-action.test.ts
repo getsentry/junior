@@ -7,19 +7,21 @@ import { createPluginHarness } from "./plugin-harness";
 import {
   SUBJECT,
   PULL_URL,
-  checkSuiteCompleted,
-  commented,
   mockGitHub,
-  pullRequestAction,
   requesterUsers,
-  reviewRequested,
-  reviewSubmitted,
   route,
   seedJuniorPullRequest,
   stubGitHubAppEnv,
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+import {
+  checkSuiteCompleted,
+  commented,
+  pullRequestAction,
+  reviewRequested,
+  reviewSubmitted,
+} from "./pull-request-webhooks";
 
 describe("next action item", () => {
   beforeEach(() => {
@@ -556,6 +558,8 @@ describe("next action item", () => {
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
     const github: GitHubState = {
+      // The repo leaves drafts for a person to mark ready.
+      agentsMd: "A person marks drafts ready.",
       draft: true,
       mergeableStates: ["draft"],
       merged: false,
@@ -585,9 +589,8 @@ describe("next action item", () => {
         upsert("#946 is a draft. Review it, then mark it ready for review."),
       ]);
 
-      // The requester approves it, but it stays a draft, such as when the
-      // repo's AGENTS.md leaves it for a person to mark ready. The same item
-      // now gives the one step left.
+      // The requester approves it, but AGENTS.md keeps it a draft. The same
+      // item now gives the one step left.
       github.requestedReviewers = [];
       github.reviews = [{ state: "APPROVED", user: { login: "requester" } }];
       await webhook.handler(

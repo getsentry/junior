@@ -36,7 +36,8 @@ public struct HomeScreen: View {
       .refreshable { await model.load(app) }
       .overlay(alignment: .bottom) { toast }
       // Beside the list, the open pane has the composer.
-      if column != .list { NewConversationComposer() }
+      // Sized before the list, so the composer can grow over it.
+      if column != .list { NewConversationComposer().layoutPriority(1) }
     }
     .background(Tokens.bg)
     .toolbar(.hidden, for: .navigationBar)

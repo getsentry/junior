@@ -4,7 +4,7 @@
 // sign-in there, on each engine.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { conversationChildAgentsReportSchema } from "@/api/schema/child-agent";
 import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -270,6 +270,13 @@ describe.each(ENGINES)(
           "TASK-NOTED",
         );
 
+        // A stop that a Turn's poll sees first aborts the call, often in its
+        // action review, and sends nothing. Here only the call's own stop
+        // check sees the stop, as when it lands between two polls.
+        vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+        onTestFinished(() => {
+          vi.useRealTimers();
+        });
         await fixture.mention({
           text: "ASK-FOR-MORE",
           ts: ASK_TS,

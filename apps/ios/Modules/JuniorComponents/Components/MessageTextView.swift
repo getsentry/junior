@@ -17,13 +17,21 @@ struct MessageTextView: UIViewRepresentable {
   var keyboardReplacement: AnyView?
   let placeholder: String
   let onSubmit: (() -> Void)?
+  var size = ComposerSize.fitting
 
   /// 16pt Inter with the dashboard's `leading-relaxed` (1.625) line height.
   /// Computed so it follows Dynamic Type.
   private static var font: UIFont { Typography.uiFont(.sans, .base, weight: .regular) }
   static var lineHeight: CGFloat { (font.pointSize * 1.625).rounded() }
-  /// Lines before the view scrolls.
-  static let maxLines: CGFloat = 4
+  /// Lines a collapsed composer shows before it scrolls.
+  static let collapsedLines: CGFloat = 4
+
+  /// The height `text` takes at `width`, as this view lays it out.
+  static func height(of text: String, width: CGFloat) -> CGFloat {
+    let bounds = NSAttributedString(string: text, attributes: attributes).boundingRect(
+      with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], context: nil)
+    return max(bounds.height.rounded(.up), lineHeight)
+  }
 
   private static var attributes: [NSAttributedString.Key: Any] {
     let font = font
@@ -101,8 +109,14 @@ struct MessageTextView: UIViewRepresentable {
     guard let width = proposal.width, width.isFinite else { return nil }
     let fitting = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
     let lineHeight = Self.lineHeight
-    let height = min(max(fitting, lineHeight), lineHeight * Self.maxLines)
-    view.isScrollEnabled = fitting > height
+    let proposed = proposal.height.flatMap { $0.isFinite ? max($0, lineHeight) : nil }
+    let natural = max(fitting, lineHeight)
+    let height =
+      switch size {
+      case .expanded: proposed ?? natural
+      case .collapsed: min(natural, lineHeight * Self.collapsedLines, proposed ?? natural)
+      case .fitting, .grown: min(natural, proposed ?? natural)
+      }
     return CGSize(width: width, height: height)
   }
 
@@ -156,6 +170,8 @@ struct MessageTextView: UIViewRepresentable {
 
     func textViewDidChange(_ textView: UITextView) {
       if parent.text != textView.text { parent.text = textView.text }
+      // A text view that scrolls does not report its new size itself.
+      textView.invalidateIntrinsicContentSize()
     }
 
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {

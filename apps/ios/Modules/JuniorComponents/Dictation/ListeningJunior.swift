@@ -1,15 +1,20 @@
 import SwiftUI
 
-/// Shown in place of the keyboard while dictation runs: Junior with a chat
-/// bubble whose bars move with the microphone level.
-struct ListeningJunior: View {
+/// Shown while dictation runs, in place of the keyboard or under the Ask
+/// Junior sheet's field: Junior with a chat bubble whose bars move with the
+/// microphone level.
+public struct ListeningJunior: View {
   let dictation: Dictation
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public init(dictation: Dictation) {
+    self.dictation = dictation
+  }
 
   /// A quiet room still shows some motion, so the microphone reads as on.
   private static let floor = 0.08
 
-  var body: some View {
+  public var body: some View {
     let level = dictation.phase == .listening ? max(Double(dictation.level), Self.floor) : 0
     // The crop cuts Junior at its bottom and left edges, so it sits in the
     // bottom-leading corner, where those cuts meet the edges of the view.
