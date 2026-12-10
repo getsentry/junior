@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
@@ -13,7 +14,7 @@ import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { readConversationDetail } from "@/conversations/detail";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import { usersInfoOk } from "../../../fixtures/slack/factories/api";
-import { juniorIdentities } from "@/db/schema";
+import { juniorIdentities, juniorTurnInbox } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import {
   getCapturedSlackApiCalls,
@@ -367,6 +368,25 @@ describe("conversation detail API", () => {
     await expect(
       readConversationDetail(testApp(), conversationId),
     ).resolves.toMatchObject({ displayTitle: "API" });
+
+    // Before a Turn reads the input, such as just after a dashboard create,
+    // only the inbox row has the message.
+    await testApp()
+      .sql.db()
+      .insert(juniorTurnInbox)
+      .values({
+        id: randomUUID(),
+        conversationId,
+        groupKey: `group:${conversationId}`,
+        source: { kind: "web" },
+        payload: { text: "Waiting message title" },
+        idempotencyKey: `web:${conversationId}`,
+        delivery: "defer",
+        sentAt: new Date(1),
+      });
+    await expect(
+      readConversationDetail(testApp(), conversationId),
+    ).resolves.toMatchObject({ displayTitle: "Waiting message title" });
 
     await testApp().stores.events.append(conversationId, [
       {
