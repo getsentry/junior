@@ -1,17 +1,11 @@
 import SwiftUI
 
 /// Shown while dictation runs, in place of the keyboard or under the Ask
-/// Junior sheet's field: Junior with a chat bubble that move with the
-/// microphone level. Each new word flies from Junior's mouth up toward the
-/// composer, and Junior pops as it goes.
+/// Junior sheet's field: Junior with a chat bubble whose bars move with the
+/// microphone level. Junior pops each time new words come in.
 public struct ListeningJunior: View {
   let dictation: Dictation
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var flights: [Flight] = []
-  /// Words of the preview that already flew.
-  @State private var flown = 0
-  /// Counts the bursts of new words, so each one pops Junior.
-  @State private var bursts = 0
 
   public init(dictation: Dictation) {
     self.dictation = dictation
@@ -19,143 +13,68 @@ public struct ListeningJunior: View {
 
   /// A quiet room still shows some motion, so the microphone reads as on.
   private static let floor = 0.08
-  private static let size: CGFloat = 160
-  /// Junior's mouth in the art, as a share of its width and height.
-  private static let mouth = UnitPoint(x: 0.59, y: 0.64)
-  /// A long guess at once flies only its last words, so they stay readable.
-  private static let maxBurst = 4
+  /// Junior's share of the view's height. The rest is headroom for the lean
+  /// and the pop.
+  private static let heightShare: CGFloat = 0.8
+  /// Junior's largest share of the view's width, so the bubble still fits.
+  private static let widthShare: CGFloat = 0.6
 
   public var body: some View {
     let level = dictation.phase == .listening ? max(Double(dictation.level), Self.floor) : 0
+    let words = dictation.preview.split(whereSeparator: \.isWhitespace).count
     TimelineView(.animation(paused: reduceMotion)) { timeline in
       let time = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
-      // The crop cuts Junior at its bottom and left edges, so it sits in the
-      // bottom-leading corner, where those cuts meet the edges of the view.
-      ZStack(alignment: .bottomLeading) {
-        Color.clear
-        HStack(alignment: .top, spacing: 0) {
-          junior(level: level, time: time)
-          Bubble(level: level, time: time)
-            .padding(.top, 8)
-        }
-        GeometryReader { proxy in
-          let mouth = CGPoint(
-            x: Self.size * Self.mouth.x, y: proxy.size.height - Self.size * (1 - Self.mouth.y))
-          ForEach(flights) { flight in
-            FlyingWord(flight: flight, date: timeline.date, from: mouth, width: proxy.size.width)
+      GeometryReader { proxy in
+        let size = min(proxy.size.height * Self.heightShare, proxy.size.width * Self.widthShare)
+        // The crop cuts Junior at its bottom and left edges, so it sits in the
+        // bottom-leading corner, where those cuts meet the edges of the view.
+        ZStack(alignment: .bottomLeading) {
+          Color.clear
+          HStack(alignment: .top, spacing: 0) {
+            junior(size: size, level: level, time: time, pops: reduceMotion ? 0 : words)
+            Bubble(level: level, time: time)
+              .padding(.top, 8)
           }
         }
       }
     }
     .animation(.easeOut(duration: 0.12), value: level)
-    .onAppear { flown = Self.words(in: dictation.preview).count }
-    .onChange(of: dictation.preview) { _, preview in launch(preview) }
     .ignoresSafeArea()
     .accessibilityHidden(true)
   }
 
   /// Junior leans into loud speech, sways while it listens, and pops when
-  /// words fly.
-  private func junior(level: Double, time: Double) -> some View {
-    let sway = reduceMotion ? 0 : 1.5 * sin(time * 1.7) + 3 * level * sin(time * 8.3)
+  /// `pops` changes.
+  private func junior(size: CGFloat, level: Double, time: Double, pops: Int) -> some View {
+    let sway = reduceMotion ? 0 : 3 * sin(time * 1.7) + 6 * level * sin(time * 8.3)
     return Image("JuniorCutout")
       .resizable()
       .interpolation(.high)
       .scaledToFit()
-      .frame(width: Self.size, height: Self.size)
+      .frame(width: size, height: size)
       .scaleEffect(reduceMotion ? 1 : 1 + 0.1 * level, anchor: .bottom)
       .rotationEffect(.degrees(sway), anchor: .bottom)
-      .keyframeAnimator(initialValue: Pop(), trigger: bursts) { content, pop in
+      .keyframeAnimator(initialValue: Pop(), trigger: pops) { content, pop in
         content
-          .scaleEffect(x: pop.stretch, y: 2 - pop.stretch, anchor: .bottom)
+          .scaleEffect(pop.scale, anchor: .bottom)
           .rotationEffect(.degrees(pop.tilt), anchor: .bottom)
       } keyframes: { _ in
-        KeyframeTrack(\.stretch) {
-          CubicKeyframe(1.06, duration: 0.07)
-          SpringKeyframe(1, duration: 0.4, spring: .bouncy)
+        KeyframeTrack(\.scale) {
+          CubicKeyframe(1.12, duration: 0.08)
+          SpringKeyframe(1, duration: 0.45, spring: .bouncy)
         }
         KeyframeTrack(\.tilt) {
-          CubicKeyframe(-4, duration: 0.07)
-          SpringKeyframe(0, duration: 0.4, spring: .bouncy)
+          CubicKeyframe(-8, duration: 0.08)
+          SpringKeyframe(0, duration: 0.5, spring: .bouncy)
         }
       }
   }
-
-  /// Flies the words that `preview` adds. A guess that drops words only
-  /// moves the count back, so the words that replace them fly.
-  private func launch(_ preview: String) {
-    let words = Self.words(in: preview)
-    defer { flown = words.count }
-    guard !reduceMotion, words.count > flown else { return }
-    let now = Date()
-    flights.removeAll { now.timeIntervalSince($0.start) > Flight.duration }
-    let nextID = (flights.last?.id ?? 0) + 1
-    for (offset, word) in words[flown...].suffix(Self.maxBurst).enumerated() {
-      flights.append(
-        Flight(id: nextID + offset, word: String(word), start: now.addingTimeInterval(Double(offset) * 0.09)))
-    }
-    bursts += 1
-  }
-
-  private static func words(in text: String) -> [Substring] {
-    text.split(whereSeparator: \.isWhitespace)
-  }
 }
 
-/// Junior's squash and stretch for one burst of words.
+/// Junior's zoom and tilt for one pop.
 private struct Pop {
-  var stretch = 1.0
+  var scale = 1.0
   var tilt = 0.0
-}
-
-/// One word on its way from Junior's mouth to the composer.
-private struct Flight: Identifiable {
-  static let duration = 1.2
-  let id: Int
-  let word: String
-  let start: Date
-
-  /// From -1 to 1: where along the top the word lands, and its tilt. Fixed
-  /// by `id`, so neighboring words spread out.
-  var spread: Double { Double((id * 7) % 9) / 4 - 1 }
-}
-
-/// Draws `flight` at `date`: it bursts out of the mouth at `from`, arcs
-/// right, and rises past the top of the view, fading as it reaches the
-/// composer.
-private struct FlyingWord: View {
-  let flight: Flight
-  let date: Date
-  let from: CGPoint
-  let width: CGFloat
-
-  var body: some View {
-    let t = date.timeIntervalSince(flight.start) / Flight.duration
-    if t > 0, t < 1 {
-      let eased = t * t * (3 - 2 * t)
-      let reach = max(width - from.x - 60, 80)
-      let end = CGPoint(x: from.x + reach * (0.35 + 0.25 * flight.spread), y: -12)
-      let control = CGPoint(x: from.x + 70 + 30 * flight.spread, y: from.y - 10)
-      let point = Self.curve(from, control, end, eased)
-      let grow = min(1, t / 0.2)
-      Text(verbatim: flight.word)
-        .font(.dashboard(.base, .semibold))
-        .foregroundStyle(Tokens.text)
-        .fixedSize()
-        .scaleEffect(0.3 + 0.7 * grow - 0.15 * eased)
-        .rotationEffect(.degrees(10 * flight.spread * (1 - eased)))
-        .opacity(min(1, t / 0.1) * min(1, (1 - t) / 0.35))
-        .position(point)
-    }
-  }
-
-  /// The point at `t` on the quadratic curve from `a` through `b` to `c`.
-  private static func curve(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ t: CGFloat) -> CGPoint {
-    let u = 1 - t
-    return CGPoint(
-      x: u * u * a.x + 2 * u * t * b.x + t * t * c.x,
-      y: u * u * a.y + 2 * u * t * b.y + t * t * c.y)
-  }
 }
 
 /// A chat bubble with its tail toward Junior, holding level bars. It swells
