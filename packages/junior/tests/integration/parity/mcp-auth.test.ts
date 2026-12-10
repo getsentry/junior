@@ -196,6 +196,27 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
     });
 
+    it("parks the Turn for a sign-in that callMcpTool needs with no search, and resumes it after the person approves", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow", "allow"]);
+      fixture.model.reply(callBudget, callBudget, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(links()).toHaveLength(1);
+      expect(fixture.model.agentPrompts()).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
+
+      await approveLatest();
+
+      expect(
+        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages.at(-1)),
+      ).toContain("$150,000");
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+      expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
+    });
+
     it("parks the Turn again when the provider rejects its grant during a call", async () => {
       const { fixture, links, approveLatest } = await budgetFixture(engine);
       mockGuardianModel(["allow", "allow"]);

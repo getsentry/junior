@@ -220,6 +220,8 @@ async function buildEvalAgent(): Promise<EvalAgent> {
       updateWorkspace: createUpdateWorkspaceTool(app, ["github"]),
       deleteWorkspace: createDeleteWorkspaceTool(app),
       callMcpTool: createCallMcpToolTool({
+        activateProvider: async () => false,
+        getAvailableProviderCatalog: () => [],
         getResolvedActiveTools: () =>
           MCP_TOOLS.map((tool) => withSkipReview(app, tool)),
       }),

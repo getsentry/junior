@@ -46,6 +46,7 @@ import {
   getMcpProviderErrorAttributes,
   McpServiceAccountRequiredError,
   McpToolError,
+  McpToolResultError,
 } from "./errors";
 import {
   boundMcpContent,
@@ -583,7 +584,7 @@ export class McpToolManager {
                 options?.signal,
               );
               if ("isError" in result && result.isError) {
-                throw new McpToolError(extractMcpErrorMessage(result));
+                throw new McpToolResultError(extractMcpErrorMessage(result));
               }
               this.logToolCallAudit(plugin, tool.name, {
                 "gen_ai.tool.name": managedToolName,

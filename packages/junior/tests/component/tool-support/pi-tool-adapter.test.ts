@@ -428,6 +428,8 @@ describe("Pi tool adapter", () => {
       reason: "The user explicitly requested this deletion.",
     }));
     const callMcpTool = createCallMcpToolTool({
+      activateProvider: async () => false,
+      getAvailableProviderCatalog: () => [],
       getResolvedActiveTools: () => activeTools,
     });
     const tools = createPiAgentTools(testApp(), { callMcpTool }, sandbox, {
