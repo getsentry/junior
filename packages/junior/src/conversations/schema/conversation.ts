@@ -1,3 +1,4 @@
+import { artifactCommentsSchema } from "@/artifacts/comments";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
 import { messageCardRefSchema } from "@/conversations/cards";
 import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
@@ -363,6 +364,8 @@ const conversationReportMessageEventDataSchema = z
     cards: z.array(messageCardRefSchema).optional(),
     /** Person changes to Inbox items that this message records. */
     reviewItemChanges: z.array(inboxItemChangeRecordSchema).min(1).optional(),
+    /** Comments on selections in an artifact's dev preview. */
+    artifactComments: artifactCommentsSchema.optional(),
     text: z.string().optional(),
     attachments: z.array(messageAttachmentSchema).optional(),
     redacted: z.literal(true).optional(),
@@ -378,6 +381,7 @@ const conversationReportMessageEventDataSchema = z
     if (
       data.redacted &&
       (data.actorIdentity ||
+        data.artifactComments ||
         data.cards ||
         data.attachments ||
         data.events ||
@@ -386,7 +390,7 @@ const conversationReportMessageEventDataSchema = z
       context.addIssue({
         code: "custom",
         message:
-          "redacted messages must not expose actor identity, cards, attachments, events, or inbox item changes",
+          "redacted messages must not expose actor identity, comments, cards, attachments, events, or inbox item changes",
       });
     }
   });

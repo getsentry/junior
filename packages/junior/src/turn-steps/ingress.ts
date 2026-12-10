@@ -120,6 +120,7 @@ type InputFacts = {
   slackChannel?: TurnInputPayload["slackChannel"];
   slackFiles?: TurnInputPayload["slackFiles"];
   storedAttachments?: TurnInputPayload["storedAttachments"];
+  artifactComments?: TurnInputPayload["artifactComments"];
   slackReceipt?: true | undefined;
   slackActionToken?: string | undefined;
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
@@ -377,6 +378,9 @@ async function webFacts(
       await webVisibility(conversationStore, message.conversationId),
     ),
     ...(storedAttachments.length ? { storedAttachments } : undefined),
+    ...(message.input.artifactComments
+      ? { artifactComments: message.input.artifactComments }
+      : undefined),
     text: message.input.text,
   };
 }
@@ -614,6 +618,9 @@ async function coreInput(
         : undefined),
       ...(facts.storedAttachments
         ? { storedAttachments: facts.storedAttachments }
+        : undefined),
+      ...(facts.artifactComments
+        ? { artifactComments: facts.artifactComments }
         : undefined),
       ...(facts.watch ? { watch: facts.watch } : undefined),
       ...(facts.eventTask ? { eventTask: facts.eventTask } : undefined),

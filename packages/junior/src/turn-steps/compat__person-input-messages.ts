@@ -29,7 +29,7 @@ export function compat__personInputMessages(
     if (kind !== "web" && kind !== "slack") {
       return [];
     }
-    const { text, actor, receivedAtMs, storedAttachments } =
+    const { text, actor, receivedAtMs, storedAttachments, artifactComments } =
       turnInputPayloadSchema.parse(input.payload);
     const shownText =
       kind === "slack"
@@ -45,6 +45,7 @@ export function compat__personInputMessages(
         authorIdentityId: input.actorIdentityId ?? undefined,
         text: shownText,
         ...(storedAttachments ? { attachments: storedAttachments } : undefined),
+        ...(artifactComments ? { artifactComments } : undefined),
       },
       // Ingress saves main's receive time; other inputs have only the row's.
       receivedAtMs: receivedAtMs ?? input.receivedAt.getTime(),

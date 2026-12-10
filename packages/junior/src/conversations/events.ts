@@ -1,3 +1,7 @@
+import {
+  artifactCommentsSchema,
+  type ArtifactComments,
+} from "@/artifacts/comments";
 import type { AppContext } from "@/app/context-types";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import { legacyIsInheritedForkHistory } from "@/chat/child-agents/fork-history";
@@ -349,6 +353,14 @@ function reportInboxItemChanges(
   return parsed.success ? { reviewItemChanges: parsed.data } : undefined;
 }
 
+/** Read the artifact comments that a web message carries. */
+function reportArtifactComments(
+  meta: Record<string, unknown> | undefined,
+): { artifactComments: ArtifactComments } | undefined {
+  const parsed = artifactCommentsSchema.safeParse(meta?.["artifactComments"]);
+  return parsed.success ? { artifactComments: parsed.data } : undefined;
+}
+
 // The report has no `cancelled` state. A cancelled Turn has no reply.
 const TURN_COMPLETED_STATES = {
   success: "succeeded",
@@ -415,6 +427,9 @@ function reportEventData(
         ...parentInput,
         ...(args.canExposePayload
           ? reportInboxItemChanges(data.meta)
+          : undefined),
+        ...(args.canExposePayload
+          ? reportArtifactComments(data.meta)
           : undefined),
         eventObjectType: objectTypeSchema.safeParse(
           data.meta?.["eventObjectType"],

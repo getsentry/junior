@@ -102,7 +102,8 @@ async function projectPendingMessage(
     if (!metadata.success) return undefined;
     const text = message.input.text.trim();
     const attachments = readMessageAttachments(message.input.attachments);
-    if (!text && !attachments.length) return undefined;
+    const { artifactComments } = message.input;
+    if (!text && !attachments.length && !artifactComments) return undefined;
     return {
       createdAt: isoFromMs(message.createdAtMs),
       delivery: message.delivery,
@@ -116,6 +117,7 @@ async function projectPendingMessage(
             actorIdentity: actorIdentityFromWebMetadata(metadata.data),
             text,
             ...(attachments.length ? { attachments } : undefined),
+            ...(artifactComments ? { artifactComments } : undefined),
             ...(message.input.reviewItemChange
               ? { reviewItemChange: message.input.reviewItemChange }
               : undefined),

@@ -152,6 +152,7 @@ export async function createConversationForViewer(
         actor: actorFromViewer(viewer),
         idempotencyKey: body.idempotencyKey,
         message: body.message,
+        artifactComments: body.artifactComments,
         uploads,
         ...(body.title ? { title: body.title } : undefined),
         ...(visibility ? { visibility } : undefined),
@@ -212,6 +213,7 @@ export async function appendConversationMessageForViewer(
         delivery,
         idempotencyKey: body.idempotencyKey,
         message: body.message,
+        artifactComments: body.artifactComments,
         uploads,
       },
       {

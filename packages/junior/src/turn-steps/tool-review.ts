@@ -3,6 +3,7 @@
 // inputs and history, so a rejection that one step saved reaches the next.
 import { and, eq, gte, sql } from "drizzle-orm";
 import * as z from "zod";
+import { artifactCommentsInput } from "@/artifacts/comments";
 import {
   EMPTY_USER_INTENT,
   requesterIntentParts,
@@ -117,7 +118,14 @@ export async function createTurnToolReview(
   const userIntent =
     requesterIntentParts(
       inputs.map((input) => ({
-        text: input.payload.runtimeInput?.text ?? input.payload.text,
+        text: [
+          input.payload.runtimeInput?.text ?? input.payload.text,
+          input.payload.artifactComments
+            ? artifactCommentsInput(input.payload.artifactComments).text
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
         provenance: inputProvenance(input),
       })),
       requesterActor,

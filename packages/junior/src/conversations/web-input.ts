@@ -34,6 +34,7 @@ import {
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { resolveConversationDestination } from "@/conversations/destination";
 import { sameDestination } from "@/chat/destination";
+import type { ArtifactComments } from "@/artifacts/comments";
 import { webMessageId } from "./web-message-id";
 import { isThread, isTopLevel } from "@/conversations/kind-behavior";
 
@@ -48,6 +49,8 @@ type EnqueueOptions = {
 /** Input for a new Conversation from web input. */
 export interface CreateConversationInput {
   actor: WebActor;
+  /** Comments on selections in an artifact's dev preview. */
+  artifactComments?: ArtifactComments | undefined;
   message: string;
   /** Checked uploads of the first message. */
   uploads?: VerifiedAttachmentUpload[];
@@ -67,6 +70,8 @@ export interface CreateConversationInput {
 /** Input for one web Message. */
 export interface AppendWebMessageInput {
   actor: WebActor;
+  /** Comments on selections in an artifact's dev preview. */
+  artifactComments?: ArtifactComments | undefined;
   /** Identity of `actor`, when the caller already resolved it. */
   authorIdentityId?: string | undefined;
   /** The Conversation as the caller just read it, so it is not read again. */
@@ -183,6 +188,7 @@ export function webActorFromUser(
 /** Build one web mailbox entry. */
 export function buildWebInboundMessage(args: {
   actor: WebActor;
+  artifactComments?: ArtifactComments | undefined;
   /** Identity of the web Actor, resolved at ingress. */
   authorIdentityId?: string | undefined;
   conversationId: string;
@@ -197,7 +203,7 @@ export function buildWebInboundMessage(args: {
   reviewItemChange?: InboxItemChangeRecord;
 }): InboundMessage {
   const text = args.message.trim();
-  if (!text && !args.attachments?.length) {
+  if (!text && !args.attachments?.length && !args.artifactComments) {
     throw new Error("Web Message must not be empty");
   }
   if (!args.actor.email) {
@@ -222,6 +228,9 @@ export function buildWebInboundMessage(args: {
       text,
       ...(args.attachments?.length
         ? { attachments: args.attachments }
+        : undefined),
+      ...(args.artifactComments
+        ? { artifactComments: args.artifactComments }
         : undefined),
       ...(args.reviewItemChange
         ? { reviewItemChange: args.reviewItemChange }
@@ -338,6 +347,7 @@ export async function createAndEnqueueConversation(
       conversationId,
       idempotencyKey: input.idempotencyKey,
       message: input.message,
+      artifactComments: input.artifactComments,
       uploads: input.uploads,
       ...(input.title ? { rootTitle: input.title } : undefined),
       rootVisibility: input.visibility === "private" ? "private" : "public",
@@ -375,7 +385,7 @@ export async function appendAndEnqueueWebMessage(
   options: EnqueueOptions & { exclusive?: boolean },
 ): Promise<WebMessageResult> {
   const text = input.message.trim();
-  if (!text && !input.uploads?.length) {
+  if (!text && !input.uploads?.length && !input.artifactComments) {
     throw new Error("Web Message must not be empty");
   }
   if (!input.actor.email) {
@@ -427,6 +437,7 @@ export async function appendAndEnqueueWebMessage(
         destination,
         message: text,
         attachments,
+        artifactComments: input.artifactComments,
         messageId,
         nowMs,
         ...(input.reviewItemChange && {

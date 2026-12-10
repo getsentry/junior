@@ -3,6 +3,7 @@
 // the inputs and turns each unread input into a user message with authority
 // for its Actor, and the Turn's model settings. The host gives the database
 // and the bot settings, so this file reads no globals.
+import { artifactCommentsInput } from "@/artifacts/comments";
 import type { BotNames } from "@/chat/bot-name";
 import type { Platform, Source } from "@sentry/junior-plugin-api";
 import type { BotConfig } from "@/chat/config";
@@ -87,12 +88,16 @@ function inputText(
   return renderCurrentInstruction(text, author);
 }
 
-function promptText(input: UnreadInput, steered: boolean): string {
+// An input's prompt text parts. A web message's artifact comments are their
+// own part after its text, as main renders them, and a message with only
+// comments has no `<current-instruction>`.
+function promptTexts(input: UnreadInput, steered: boolean): string[] {
   const payload = turnInputPayloadSchema.parse(input.payload);
-  return (
-    payload.runtimeInput?.text ??
-    inputText(payload, inputSource(input.source), steered)
-  );
+  if (payload.runtimeInput) return [payload.runtimeInput.text];
+  const text = () => inputText(payload, inputSource(input.source), steered);
+  if (!payload.artifactComments) return [text()];
+  const comments = artifactCommentsInput(payload.artifactComments).text;
+  return payload.text.trim() ? [text(), comments] : [comments];
 }
 
 function promptProvenance(input: UnreadInput) {
@@ -111,7 +116,10 @@ function formatInput(
     message: {
       role: "user",
       content: [
-        { type: "text", text: promptText(input, steered) },
+        ...promptTexts(input, steered).map((text) => ({
+          type: "text" as const,
+          text,
+        })),
         ...(files.get(input.inputId) ?? []),
       ],
     },
@@ -168,12 +176,12 @@ const inputBatch: InputBatch<StepInputs> = {
     const events = group.filter(isEventTask);
     const texts =
       events.length < 2
-        ? group.map((input) => promptText(input, steered))
+        ? group.flatMap((input) => promptTexts(input, steered))
         : [
             eventTaskText(events),
             ...group
               .filter((input) => !events.includes(input))
-              .map((input) => promptText(input, steered)),
+              .flatMap((input) => promptTexts(input, steered)),
           ];
     return {
       message: {

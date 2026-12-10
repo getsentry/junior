@@ -16,6 +16,7 @@ import * as z from "zod";
 import { toOptionalString } from "@/chat/coerce";
 import { parseDestination, sameDestination } from "@/chat/destination";
 import { parseStoredSlackActor, type StoredSlackActor } from "@/chat/actor";
+import { artifactCommentsSchema } from "@/artifacts/comments";
 import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
 import { connectedRedisState, getStateValues } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
@@ -91,6 +92,8 @@ export type ExecutionStatus =
 
 const agentInputSchema = z
   .object({
+    /** Comments on selections in an artifact's dev preview, from the web. */
+    artifactComments: artifactCommentsSchema.optional(),
     attachments: z.array(z.unknown()).optional(),
     authorId: z.string().min(1).optional(),
     /** Identity of the input author, resolved at ingress. */
@@ -101,9 +104,11 @@ const agentInputSchema = z
     text: z.string(),
   })
   .strict()
-  .refine((input) => input.text.trim() || input.attachments?.length, {
-    message: "agent input requires text or attachments",
-  });
+  .refine(
+    (input) =>
+      input.text.trim() || input.attachments?.length || input.artifactComments,
+    { message: "agent input requires text, attachments, or comments" },
+  );
 
 export type AgentInput = z.output<typeof agentInputSchema>;
 

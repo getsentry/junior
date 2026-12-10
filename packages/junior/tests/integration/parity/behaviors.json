@@ -9477,6 +9477,19 @@
     "note": "Covered on both engines in model-prompt-context.test.ts: escaped Slack text that tries to close the tag, with author and slack_ts, and a dashboard message with its author. Parity case: parity/model-prompt-context.test.ts:121, with shared asserts on both engines. A steering message that arrives in a step the time limit cuts off names its author on both engines: main reads it at the start of its next slice, and core reads it in the step that runs again (src/turn-steps/steered-inputs.ts). Parity case: parity/continuation.test.ts, model-prompt:person-words-in-current-instruction."
   },
   {
+    "id": "model-prompt:web-artifact-comments",
+    "domain": "model-prompt",
+    "area": "input-rendering",
+    "behavior": "A web message's artifact comments follow its text as their own <artifact-comments> part, with each selection's element, source, quoted text and escaped comment. A message with only comments has no <current-instruction>. The dashboard reads the comments on the message.",
+    "sources": [
+      "packages/junior/src/artifacts/comments.ts:artifactCommentsInput",
+      "packages/junior/src/chat/task-execution/mailbox-input.ts:webTurnInputs, webConversationMessage",
+      "packages/junior/src/turn-steps/prompt.ts:promptTexts",
+      "packages/junior/src/conversations/events.ts:reportArtifactComments"
+    ],
+    "entryPoints": ["web message"]
+  },
+  {
     "id": "model-prompt:platform-prompt-choice",
     "domain": "model-prompt",
     "area": "system-prompt",
