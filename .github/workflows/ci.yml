@@ -249,7 +249,7 @@ jobs:
       - run: node --test packages/junior-evals/scripts/report.test.mjs packages/junior-evals/scripts/eval-tunnel.test.mjs
 
   junior-tests:
-    name: test / junior ${{ matrix.suite }}
+    name: test / junior ${{ matrix.suite }}${{ matrix.shard != '1/1' && format(' ({0})', matrix.shard) || '' }}
     runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
@@ -260,12 +260,29 @@ jobs:
       matrix:
         include:
           - suite: unit
+            shard: 1/1
             max_workers: 4
             test_timeout: 5000
           - suite: component
+            shard: 1/1
             max_workers: 4
             test_timeout: 5000
+          # The tests are CPU-bound, and four workers fill a 4 vCPU runner.
+          # To cut job time, add shards, not workers.
           - suite: integration
+            shard: 1/4
+            max_workers: 4
+            test_timeout: 20000
+          - suite: integration
+            shard: 2/4
+            max_workers: 4
+            test_timeout: 20000
+          - suite: integration
+            shard: 3/4
+            max_workers: 4
+            test_timeout: 20000
+          - suite: integration
+            shard: 4/4
             max_workers: 4
             test_timeout: 20000
     env:
@@ -328,11 +345,13 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 # zizmor: ignore[cache-poisoning]
         with:
           path: packages/junior/node_modules/.vite/vitest
-          key: vitest-integration-results-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: vitest-integration-results-
-      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT"
+          # A shard always runs the same files, so it keeps its own durations.
+          key: vitest-integration-results-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vitest-integration-results-${{ matrix.shard }}-
+      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --shard="$SHARD" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT"
         env:
           SUITE: ${{ matrix.suite }}
+          SHARD: ${{ matrix.shard }}
           MAX_WORKERS: ${{ matrix.max_workers }}
           TEST_TIMEOUT: ${{ matrix.test_timeout }}
 
