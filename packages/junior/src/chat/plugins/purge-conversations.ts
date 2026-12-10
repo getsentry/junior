@@ -1,6 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import { createPluginLogger } from "@/chat/plugins/logging";
+import { createPluginState } from "@/chat/plugins/state";
 
 /**
  * Run the `purgeConversations` hooks in the purge transaction `db`, one
@@ -25,6 +26,7 @@ export async function purgePluginConversationContent(
       db,
       log: createPluginLogger(name),
       plugin: { name },
+      state: createPluginState(app, name),
     });
   }
 }

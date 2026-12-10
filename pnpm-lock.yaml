@@ -351,6 +351,9 @@ importers:
       '@sentry/junior-datadog':
         specifier: workspace:*
         version: link:../../packages/junior-datadog
+      '@sentry/junior-exposure-scan':
+        specifier: workspace:*
+        version: link:../../packages/junior-exposure-scan
       '@sentry/junior-github':
         specifier: workspace:*
         version: file:packages/junior-github
@@ -877,6 +880,25 @@ importers:
         version: 4.6.7
 
   packages/junior-excalidraw: {}
+
+  packages/junior-exposure-scan:
+    dependencies:
+      '@sentry/junior-plugin-api':
+        specifier: workspace:*
+        version: link:../junior-plugin-api
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.7(publint@0.3.21)(tsx@4.22.3)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@types/node@24.19.2)(tsx@4.22.3)(yaml@2.9.1)
 
   packages/junior-figma: {}
 

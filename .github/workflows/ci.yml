@@ -114,6 +114,7 @@ jobs:
               - packages/junior-excalidraw/**
               - packages/junior-figma/**
               - packages/junior-tts/**
+              - packages/junior-exposure-scan/**
               - packages/junior-github/**
               - packages/junior-google/**
               - packages/junior-hex/**

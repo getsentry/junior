@@ -75,6 +75,7 @@ export async function withPluginHookSpan<T>(
   pluginName: string,
   hookName:
     | "afterToolExecute"
+    | "beforeEgress"
     | "beforeMcpTool"
     | "beforeToolExecute"
     | "sandboxPrepare"

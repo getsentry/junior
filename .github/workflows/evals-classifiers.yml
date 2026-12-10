@@ -42,6 +42,7 @@ jobs:
               - 'packages/junior-evals/src/fetch-setup.ts'
               - 'packages/junior-evals/src/proxy-dispatcher.ts'
               - 'packages/junior-evals/evals/classifiers/**'
+              - 'packages/junior-evals/src/exposure-scan-harness.ts'
               - 'packages/junior-evals/src/inbox-item-reply-harness.ts'
               - 'packages/junior-evals/src/injection-scan-harness.ts'
               - 'packages/junior-evals/src/pr-description-check-harness.ts'
