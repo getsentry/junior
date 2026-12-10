@@ -294,7 +294,7 @@ export async function selectExpiredRoots(
  * with the transcript.
  * Non-public content also loses its summary, Conversation embedding, legacy
  * Briefs, and the Inbox items that it added. The metadata rows themselves
- * survive.
+ * survive. A tree that a Quick question still reads is not purged.
  */
 export async function purgeConversationTree(
   app: Pick<
@@ -395,12 +395,14 @@ export async function purgeConversationTree(
                 conversation.lastActivityAt.getTime(),
               ),
             );
-            if (
-              effectiveLastActivityAt >= args.nowMs - windowMs ||
-              (await forkReadsConversations(app.sql, ids))
-            ) {
+            if (effectiveLastActivityAt >= args.nowMs - windowMs) {
               return { purged: false, conversations: 0 };
             }
+          }
+          // A source goes only after the Quick questions that read it. The
+          // event locks above keep a new one from forking it now.
+          if (await forkReadsConversations(app.sql, ids)) {
+            return { purged: false, conversations: 0 };
           }
           // The outbox rows go with their events.
           await app.sql
