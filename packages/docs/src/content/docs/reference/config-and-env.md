@@ -158,11 +158,12 @@ See [Dashboard](/operate/dashboard/#configure-push-notifications).
 
 ## Artifacts
 
-Set a domain to serve artifacts at `<slug>.<domain>` behind dashboard sign-in. Point a wildcard DNS record and the wildcard domain at the app. Needs the dashboard and a public base URL.
+Set a domain to serve artifacts at `<slug>.<domain>` behind dashboard sign-in. Point a wildcard DNS record and the wildcard domain at the app. Needs the dashboard and a public base URL. Set a repository too, to give the agent the tools that create and publish artifacts.
 
 | Variable                  | Required | Purpose                                                                          |
 | ------------------------- | -------- | -------------------------------------------------------------------------------- |
 | `JUNIOR_ARTIFACTS_DOMAIN` | No       | Domain whose subdomains serve artifacts, such as `junior-artifacts.dev`. Unset turns artifact hosting off. |
+| `JUNIOR_ARTIFACTS_REPOSITORY` | No | https git URL of the repository that holds artifact source, one branch per artifact. Unset turns the artifact tools off. |
 
 ## Build-time snapshot warmup
 

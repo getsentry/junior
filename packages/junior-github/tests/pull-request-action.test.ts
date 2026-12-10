@@ -739,6 +739,8 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const h = createPluginHarness(fixture, requesterUsers);
+      // No Watch wants conflicts, so only the sync starts a task.
+      h.watches.conflicts = false;
 
       await h.deliver(
         reviewRequested(github, "Requester", "2026-07-02T12:00:00.000Z"),
@@ -777,7 +779,7 @@ describe("next action item", () => {
     }
   });
 
-  it("syncs a burst of check suites on one pull request once, 5 s after the first", async () => {
+  it("syncs a burst of check suites on one pull request once, 5 s after its window", async () => {
     const fixture = await createGitHubFixture();
     const requests: string[] = [];
     const github: GitHubState = {
@@ -803,9 +805,10 @@ describe("next action item", () => {
       const syncs = h.startedTasks.filter(
         (task) => task.name === GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,
       );
+      // Each suite of the window waits at least 5 s for the sync.
       expect(syncs).toEqual([
         {
-          delaySeconds: 5,
+          delaySeconds: 10,
           key: expect.stringMatching(
             /^pull-request-action-sync:getsentry\/junior#946:checks:\d+$/,
           ),
@@ -816,7 +819,7 @@ describe("next action item", () => {
             restarts: 0,
           },
         },
-        expect.objectContaining({ key: syncs[0]?.key }),
+        expect.objectContaining({ delaySeconds: 6, key: syncs[0]?.key }),
       ]);
 
       // The queue keeps one task per key.
@@ -884,6 +887,8 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const h = createPluginHarness(fixture, requesterUsers);
+      // No Watch wants conflicts, so only the sync starts a task.
+      h.watches.conflicts = false;
 
       await h.deliver(
         reviewRequested(github, "Requester", "2026-07-02T12:00:00.000Z"),

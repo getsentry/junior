@@ -6,11 +6,13 @@
 import { and, asc, eq, inArray, lte } from "drizzle-orm";
 import {
   AGENT_HISTORY_ITEM_TYPES,
+  agentHistoryItemSchema,
   HISTORY_BASE_TYPE,
   HISTORY_REPLACEMENT_TYPES,
   historyBaseDataSchema,
   type HistoryBase,
 } from "./items";
+import { encodeAgentHistoryPayload } from "./rows";
 import {
   insertEventRows,
   readEventCursor,
@@ -95,15 +97,33 @@ export async function withHistoryBaseRows(
 ): Promise<EventRow[]> {
   const baseRow = rows.find((row) => row.type === HISTORY_BASE_TYPE);
   if (!baseRow) return rows;
-  const inherited = (
-    await loadBaseRows(executor, historyBaseFromRow(baseRow), hostTypes)
-  ).map((source): EventRow => ({
-    ...source,
-    conversationId: baseRow.conversationId,
-    historyVersion: baseRow.historyVersion,
-    turnId: null,
+  const base = historyBaseFromRow(baseRow);
+  const inherited = (await loadBaseRows(executor, base, hostTypes)).map(
+    (source): EventRow => ({
+      ...source,
+      conversationId: baseRow.conversationId,
+      historyVersion: baseRow.historyVersion,
+      turnId: null,
+    }),
+  );
+  // They take the base row's seq, which readers skip, so they come right
+  // after the inherited history and before the fork's own rows.
+  const toolResults = (base.toolResults ?? []).map((result): EventRow => ({
+    ...baseRow,
+    idempotencyKey: null,
+    type: "tool_result",
+    ...encodeAgentHistoryPayload(
+      agentHistoryItemSchema.parse({
+        type: "tool_result",
+        toolCallId: result.toolCallId,
+        toolName: result.toolName,
+        content: [{ type: "text", text: result.text }],
+        isError: false,
+        timestamp: baseRow.createdAt.getTime(),
+      }),
+    ),
   }));
-  return [...rows, ...inherited].sort((a, b) => a.seq - b.seq);
+  return [...rows, ...inherited, ...toolResults].sort((a, b) => a.seq - b.seq);
 }
 
 /** The source rows of `types` that one base stands for, oldest first. */

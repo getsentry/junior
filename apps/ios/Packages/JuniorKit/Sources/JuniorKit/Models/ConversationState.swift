@@ -8,6 +8,9 @@ public struct ConversationState: Decodable, Sendable {
   /// Messages after `after`, oldest first. Set only with `after`.
   public var messages: [MCPMessage]?
   public var hasMore: Bool?
+  /// The latest reasoning of the running Turn. Set only with
+  /// `includeReasoning`, and absent from servers older than this field.
+  public var reasoning: String?
   /// Outside work that it created or changed, newest first. Absent when there
   /// is none, and from servers older than this field.
   public var linkedWork: [LinkedWork]?

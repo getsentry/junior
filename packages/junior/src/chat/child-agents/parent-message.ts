@@ -18,7 +18,7 @@ import {
   releaseInboundMessage,
   type InboundMessage,
 } from "@/chat/task-execution/store";
-import { commitForkHistory, FORK_INSTRUCTIONS } from "./fork-history";
+import { FORK_INSTRUCTIONS } from "./fork-history";
 import { getParentMessageId } from "./ids";
 import { readAgentConfig } from "@/conversations/agent-config";
 import { renderParentAgentTask } from "@/chat/input-tags";
@@ -281,29 +281,6 @@ export function isParentMessageAuthor(
     typeof author?.userId === "string" &&
     author.userId.startsWith(PARENT_MESSAGE_AUTHOR_PREFIX)
   );
-}
-
-/**
- * Commit the parent's history for the first Turn of a fork child, before the
- * Turn starts. `inputs` passed the sender check.
- */
-export async function commitParentMessageFork(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
-  args: {
-    conversationId: string;
-    inputs: readonly InboundMessage[];
-  },
-): Promise<void> {
-  const parentMessage = args.inputs
-    .map(readParentMessage)
-    .find((input) => input !== undefined);
-  if (parentMessage?.fork) {
-    await commitForkHistory(app, {
-      childConversationId: args.conversationId,
-      parentConversationId: parentMessage.parentConversationId,
-      parentToolCallId: parentMessage.parentToolCallId,
-    });
-  }
 }
 
 /**

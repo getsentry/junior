@@ -40,6 +40,7 @@ import {
   wantsCommitCheckSuites,
 } from "./check-suite.js";
 import { checkSuitePullRequestFactsNeed } from "./check-suite-pull-requests.js";
+import { startGitHubCommitChecks } from "./commit-checks-task.js";
 import { normalizeGitHubEvents } from "./events.js";
 import {
   loadGitHubMergeConflictEvents,
@@ -192,8 +193,6 @@ export function createGitHubWebhookRoute(args: {
   ): Promise<GitHubCommitPageLoader>;
   /** Read open and recent GitHub incidents for failed check suites. */
   loadGitHubIncidents?(): Promise<GitHubStatusIncident[]>;
-  /** Read one pull request for its mergeability. */
-  loadPullRequest?(pullRequest: GitHubPullRequestRef): Promise<unknown>;
   /** Read one pull request's history for the merge conflict policy. */
   loadPullRequestConflictHistory?(
     pullRequest: GitHubPullRequestRef,
@@ -391,12 +390,6 @@ export function createGitHubWebhookRoute(args: {
               appIdEnv: args.appIdEnv,
               body,
               installationIdEnv: args.installationIdEnv,
-              loadCheckSuites: await wantsCommitCheckSuites({
-                body,
-                deliveryId,
-                hasMatch: args.events.hasMatch,
-                matchKeys: checkSuiteMatchKeys,
-              }),
               ...(args.loadGitHubIncidents
                 ? { loadGitHubIncidents: args.loadGitHubIncidents }
                 : undefined),
@@ -484,12 +477,12 @@ export function createGitHubWebhookRoute(args: {
           events,
           hasMatch,
           loadConflictHistory: args.loadPullRequestConflictHistory,
-          loadPullRequest: args.loadPullRequest,
           log: args.log,
           pullRequestPayload: eventName === "pull_request" ? body : undefined,
           inboxItems: args.inboxItems,
           publisher: args.events,
           state: args.state,
+          tasks: args.tasks,
         })),
       );
       for (const event of events) {
@@ -530,6 +523,23 @@ export function createGitHubWebhookRoute(args: {
         state: args.state,
       });
       if (eventName === "check_suite") {
+        if (
+          await wantsCommitCheckSuites({
+            body,
+            deliveryId,
+            hasMatch,
+            matchKeys: checkSuiteMatchKeys,
+          })
+        ) {
+          await startGitHubCommitChecks({
+            body,
+            deliveryId,
+            matchKeys: checkSuiteMatchKeys,
+            nowMs: Date.now(),
+            pullRequestFactsByNumber: checkSuiteFacts?.pullRequestFactsByNumber,
+            tasks: args.tasks,
+          });
+        }
         await startCheckSuitePullRequestActionSyncs({
           body,
           db: args.db,

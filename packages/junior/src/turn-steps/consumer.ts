@@ -44,7 +44,6 @@ import {
   compat__writeTurnStarted,
 } from "./compat__inputs-read";
 import { refreshEventDestinations } from "./event-location";
-import { commitTurnForkHistory } from "./fork-history";
 import { createTurnPlacementRules } from "./placement-rules";
 import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
 import { queueAssistantThreadTitle } from "./assistant-thread-title";
@@ -273,14 +272,11 @@ export async function turnWakeConsumer(
           onCompactionStart: (turn) =>
             statuses.get(turn)?.show("Compacting context"),
         }),
-        // A fork's History base goes first, so its own events never share a
-        // seq with the inherited history (`appendHistoryBase`).
         beforeInputsRead: async (turn, inputs) => {
           await recordSlackActivity(
             { executor: engineCtx.executor, app },
             turn,
           );
-          await commitTurnForkHistory(app, turn.conversationId, inputs);
           await refreshEventDestinations(app, engineCtx, turn, inputs);
           // Vision and the thread-context loader read the seeded Messages,
           // and `turn_started`'s thread-context cursor goes after them. As

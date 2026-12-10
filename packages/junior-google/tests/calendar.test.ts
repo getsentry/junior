@@ -620,6 +620,7 @@ describe("Google Calendar tools", () => {
         { email: "bob@example.com" },
         { email: "dana@example.com", optional: true },
       ],
+      guestsCanModify: true,
       location: "Bug Tracer",
       recurrence: ["RRULE:FREQ=WEEKLY"],
       conferenceData: {

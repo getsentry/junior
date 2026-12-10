@@ -129,20 +129,73 @@ function batchedHistories(
   };
 }
 
-/** Apply the conflict policy to conflicted pull requests, and publish. */
+/** The arguments of one conflict check. */
+type ConflictArgs = Pick<
+  CheckArgs,
+  "codeChanges" | "db" | "events" | "inboxItems" | "log" | "now"
+> & {
+  /** Read the pull request's `PULL_REQUEST_CONFLICT_HISTORY` from GitHub. */
+  loadHistory(ref: GitHubPullRequestRef): Promise<unknown>;
+};
+
+/** Return a conflict's events when a Watch or event automation wants them. */
+async function wantedConflictEvents(
+  args: Pick<CheckArgs, "events">,
+  input: Conflict,
+): Promise<EventInput[] | undefined> {
+  const events = gitHubMergeConflictEvents({
+    ...input.ref,
+    conflict: input.conflict,
+  });
+  // Conflict events match only `repo` and `pullRequest`.
+  return (await args.events.hasMatch?.(events)) ? events : undefined;
+}
+
+/** Apply the conflict policy to one wanted conflict and publish its events. */
+async function publishConflict(
+  args: ConflictArgs,
+  input: Conflict & { draft: boolean; events: EventInput[] },
+): Promise<void> {
+  for (const event of await applyGitHubConflictPolicy({
+    codeChanges: args.codeChanges,
+    conflict: input.conflict,
+    db: args.db,
+    draft: input.draft,
+    events: input.events,
+    loadHistory: args.loadHistory,
+    log: args.log,
+    now: args.now,
+    ref: input.ref,
+    inboxItems: args.inboxItems,
+  })) {
+    // oxlint-disable-next-line no-await-in-loop -- Publish in order, so watchers see events in the order they happened.
+    await args.events.publish(event);
+  }
+}
+
+/**
+ * Apply the conflict policy to one conflicted pull request and publish its
+ * events, when a Watch or event automation wants them. The heartbeat and the
+ * pull request patch (`pull-request-patches.ts`) both read merge state.
+ */
+export async function checkGitHubConflict(
+  args: ConflictArgs,
+  input: Conflict & { draft: boolean },
+): Promise<void> {
+  const events = await wantedConflictEvents(args, input);
+  if (events) await publishConflict(args, { ...input, events });
+}
+
+/** Apply the conflict policy to a search page's conflicts, and publish. */
 async function checkConflicts(
   args: CheckArgs,
   conflicts: Conflict[],
 ): Promise<void> {
   const wanted: Array<Conflict & { events: EventInput[] }> = [];
   for (const input of conflicts) {
-    const events = gitHubMergeConflictEvents({
-      ...input.ref,
-      conflict: input.conflict,
-    });
-    // Conflict events match only `repo` and `pullRequest`.
     // oxlint-disable-next-line no-await-in-loop -- One match read per conflicted pull request.
-    if (await args.events.hasMatch?.(events)) wanted.push({ ...input, events });
+    const events = await wantedConflictEvents(args, input);
+    if (events) wanted.push({ ...input, events });
   }
   const loadHistory = batchedHistories(
     args,
@@ -150,22 +203,7 @@ async function checkConflicts(
   );
   for (const input of wanted) {
     // oxlint-disable-next-line no-await-in-loop -- Publish in order, so watchers see events in the order they happened.
-    const events = await applyGitHubConflictPolicy({
-      codeChanges: args.codeChanges,
-      conflict: input.conflict,
-      db: args.db,
-      draft: false,
-      events: input.events,
-      loadHistory,
-      log: args.log,
-      now: args.now,
-      ref: input.ref,
-      inboxItems: args.inboxItems,
-    });
-    for (const event of events) {
-      // oxlint-disable-next-line no-await-in-loop -- Publish in order, so watchers see events in the order they happened.
-      await args.events.publish(event);
-    }
+    await publishConflict({ ...args, loadHistory }, { ...input, draft: false });
   }
 }
 

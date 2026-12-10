@@ -111,7 +111,9 @@ public struct DictationButton: View {
   }
 }
 
-/// A touch from down to up, reported in the view's own coordinates.
+/// A touch from down to up, reported in window coordinates, so a composer
+/// that moves under the finger, such as when Junior shows under it, does not
+/// read as a drag.
 private struct Press: UIGestureRecognizerRepresentable {
   let action: (UIGestureRecognizer.State, CGPoint) -> Void
 
@@ -123,6 +125,6 @@ private struct Press: UIGestureRecognizerRepresentable {
   }
 
   func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-    action(recognizer.state, context.converter.localLocation)
+    action(recognizer.state, context.converter.location(in: .global))
   }
 }

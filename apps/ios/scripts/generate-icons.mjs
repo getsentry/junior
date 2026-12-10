@@ -71,6 +71,7 @@ const LUCIDE = [
   "hash",
   "history",
   "info",
+  "keyboard",
   "layers",
   "lightbulb",
   "link",

@@ -7,7 +7,7 @@ import {
   commentRequest,
   mockConflictGitHub,
   type ConflictGitHub,
-} from "./merge-conflict-github";
+} from "./merge-conflict-pull-request";
 import { mswServer } from "./msw";
 import {
   createPluginHarness,
@@ -20,10 +20,14 @@ describe("merge conflict check after a push to the default branch", () => {
   let h: PluginHarness;
   let github: ConflictGitHub;
 
+  // A webhook starts the merge state patch, and the queue runs it.
   const deliver = async (
     deliveryId: string,
     request: Request = commentRequest(deliveryId),
-  ) => await h.deliver(request);
+  ) => {
+    await h.deliver(request);
+    await h.runStartedTasks();
+  };
   const heartbeat = async (nowMs: number) => await h.heartbeat(nowMs);
 
   const conflicts = () =>
@@ -40,6 +44,7 @@ describe("merge conflict check after a push to the default branch", () => {
   afterEach(async () => {
     await fixture.close();
     vi.unstubAllEnvs();
+    vi.useRealTimers();
   });
 
   const pushedAt = Date.parse("2026-11-09T12:00:00.000Z");
@@ -105,7 +110,8 @@ describe("merge conflict check after a push to the default branch", () => {
         () => HttpResponse.json({ message: "Not Found" }, { status: 404 }),
       ),
       http.post("https://api.github.com/graphql", async ({ request }) => {
-        const { variables } = (await request.json()) as {
+        const { operationName, variables } = (await request.json()) as {
+          operationName?: string;
           variables: Record<string, unknown> & { query?: string };
         };
         const history = (number: unknown) => ({
@@ -126,7 +132,7 @@ describe("merge conflict check after a push to the default branch", () => {
           });
         }
         // The heartbeat reads histories in one aliased query.
-        if (variables["number0"] !== undefined) {
+        if (operationName === "PullRequestConflictHistory") {
           historyReads += 1;
           const data: Record<string, unknown> = {};
           for (let i = 0; variables[`number${i}`] !== undefined; i += 1) {

@@ -15,8 +15,11 @@ import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import type { AuthenticatedRoute } from "@/dashboard-routes";
 
-/** Dashboard route that sends a signed-in person to an artifact host. */
-export const ARTIFACT_OPEN_PATH = "/api/artifacts/open";
+/**
+ * Dashboard route that sends a signed-in person to an artifact host. It is
+ * outside `/api/`, so a signed-out browser goes to sign-in, not a JSON 401.
+ */
+export const ARTIFACT_OPEN_PATH = "/_junior/artifacts/open";
 const CALLBACK_PATH = "/_sign-in/callback";
 const COOKIE_NAME = "__Host-junior-artifact";
 const CODE_TTL_MS = 60 * 1000;
@@ -173,13 +176,14 @@ export function createArtifactOpenRoute(
 }
 
 /**
- * Answer one request to an artifact host. It never reaches the dashboard or
- * the API: only the sign-in routes and, with a valid session, the artifact.
+ * Answer the sign-in part of one request to an artifact host: the callback,
+ * or a request without a valid session. Return undefined when the request
+ * has a session, so the artifact serves.
  */
-export async function handleArtifactHostRequest(
+export async function handleArtifactSignIn(
   app: SignInApp,
   request: Request,
-): Promise<Response> {
+): Promise<Response | undefined> {
   const url = new URL(request.url);
   const host = url.host.toLowerCase();
   if (url.pathname === CALLBACK_PATH && request.method === "GET") {
@@ -214,7 +218,5 @@ export async function handleArtifactHostRequest(
           headers: { "cache-control": "no-store" },
         });
   }
-  // Serving the artifact comes next; until then a signed-in visit finds
-  // nothing.
-  return new Response("Not Found", { status: 404 });
+  return undefined;
 }
