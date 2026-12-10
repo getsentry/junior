@@ -9,7 +9,6 @@
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { getDeploymentServiceVersion } from "@/deployment";
 import { JUNIOR_VERSION } from "@/version";
 import { operations } from "../operations";
 import type { McpScope } from "./oauth/scopes";
@@ -55,19 +54,9 @@ function writeInstructions(agentName: string): string {
 
 /**
  * Each authenticated MCP response carries the server version, the same as
- * `initialize`, so a client sees a deploy on its next call without asking.
+ * `initialize`, so a client sees a new release on its next call.
  */
 const MCP_SERVER_VERSION_HEADER = "x-junior-version";
-
-/** `<version>+<commit>`, so clients can tell two deploys of a release apart. */
-function serverVersion(context: McpToolContext): string {
-  // Only the commit goes in, so SENTRY_RELEASE cannot change it.
-  return (
-    getDeploymentServiceVersion({
-      VERCEL_GIT_COMMIT_SHA: context.app.config.deployment.commitSha,
-    }) ?? JUNIOR_VERSION
-  );
-}
 
 /** Build the MCP server for one authenticated user and granted scopes. */
 function createMcpServer(
@@ -75,7 +64,7 @@ function createMcpServer(
   scopes: readonly McpScope[],
 ): McpServer {
   const server = new McpServer(
-    { name: "junior", version: serverVersion(context) },
+    { name: "junior", version: JUNIOR_VERSION },
     {
       instructions: scopes.includes("conversations:write")
         ? writeInstructions(context.app.config.bot.name)
@@ -107,7 +96,7 @@ export async function handleMcpServerRequest(
   await server.connect(transport);
   try {
     const response = await transport.handleRequest(request);
-    response.headers.set(MCP_SERVER_VERSION_HEADER, serverVersion(context));
+    response.headers.set(MCP_SERVER_VERSION_HEADER, JUNIOR_VERSION);
     return response;
   } finally {
     await server.close();

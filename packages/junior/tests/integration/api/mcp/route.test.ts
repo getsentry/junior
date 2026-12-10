@@ -98,7 +98,6 @@ function refresh(app: Hono, refreshToken: string): Promise<Response> {
 describe("remote MCP HTTP", () => {
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllEnvs();
   });
 
   it("connects a CIMD client and lists only the signed-in user's Conversations", async () => {
@@ -242,8 +241,6 @@ describe("remote MCP HTTP", () => {
   });
 
   it("signs in Junior's iOS app with no client document and its URL scheme redirect", async () => {
-    const commit = "0123456789abcdef0123456789abcdef01234567";
-    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", commit);
     const { app } = await createMcpTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
@@ -276,11 +273,7 @@ describe("remote MCP HTTP", () => {
       resource: MCP_TEST_URL,
     });
     const tokens = (await issued.json()) as McpTokenBody;
-    // The app shows the deployed release and commit from `initialize`, and
-    // sees a new deploy from the header on any later call.
-    const serverInfo = await withMcpClient(app, tokens.access_token, (client) =>
-      Promise.resolve(client.getServerVersion()),
-    );
+    // The app sees a new release from the header on any call.
     const listed = await listTools(app, tokens.access_token);
 
     expect(page.html).toContain("Connect iOS app");
@@ -296,13 +289,7 @@ describe("remote MCP HTTP", () => {
     );
     expect(callback.searchParams.get("state")).toBe("app-state");
     expect(issued.status).toBe(200);
-    expect(serverInfo).toMatchObject({
-      name: "junior",
-      version: `${JUNIOR_VERSION}+${commit}`,
-    });
-    expect(listed.headers.get("x-junior-version")).toBe(
-      `${JUNIOR_VERSION}+${commit}`,
-    );
+    expect(listed.headers.get("x-junior-version")).toBe(JUNIOR_VERSION);
   });
 
   it("sends a denial to the client callback through the redirect page", async () => {

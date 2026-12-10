@@ -22,8 +22,8 @@ public actor MCPClient {
   private var refreshing: Task<OAuthCredentials, Error>?
   private var nextID = 0
   /// The server version from the last response that sent one, such as
-  /// `0.314.0+<commit>`. Every MCP response carries it, so a deploy shows on
-  /// the next call.
+  /// `0.314.0`. Every MCP response carries it, so a deploy shows on the next
+  /// call.
   public private(set) var serverVersion: String?
 
   public init(

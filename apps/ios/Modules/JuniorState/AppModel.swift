@@ -19,9 +19,9 @@ public final class AppModel {
     didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
   }
 
-  /// The server's version and deployed commit, such as `0.314.0+<commit>`,
-  /// and when the app last read it: from `initialize` at launch, then from
-  /// each tool call's response, so a redeploy shows without a relaunch.
+  /// The server's version, such as `0.314.0`, and when the app last read it:
+  /// from `initialize` at launch, then from each tool call's response, so a
+  /// new release shows without a relaunch.
   public var serverVersion: String?
   public var serverVersionCheckedAt: Date?
   /// Nil until the shell loads, or when the server has no `getCurrentUser`.

@@ -86,8 +86,7 @@ const refreshTokens = new Map();
 const config = await (
   await app.fetch(new Request(`${baseURL}/api/config`))
 ).json();
-// A fixed commit, as a Vercel deploy adds, so screenshots show it.
-const serverVersion = `${config.version ?? "mock"}+4f2c9a1e0b7d3c5a`;
+const serverVersion = config.version ?? "mock";
 const agentName = "Junior";
 const mcpTools = createMockMcpTools({ app, origin: baseURL });
 

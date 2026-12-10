@@ -15,7 +15,7 @@ struct ServerFooter: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(host).type(.xs, .semibold).foregroundStyle(Tokens.text)
         if let version {
-          Text("junior version \(serverVersionLabel(version))").type(.xs).foregroundStyle(Tokens.textMuted)
+          Text("junior version \(version)").type(.xs).foregroundStyle(Tokens.textMuted)
         }
         if let checked {
           Text("checked \(checked)").type(.xs).foregroundStyle(Tokens.textMuted)

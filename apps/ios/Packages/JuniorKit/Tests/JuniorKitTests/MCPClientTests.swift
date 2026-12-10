@@ -41,7 +41,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
 
   @Test func keepsTheServerVersionFromTheLastResponse() async throws {
     // Keyed by JSON-RPC id, which counts up from 1.
-    let versions: [Int: String] = [1: "0.314.0+aaaa", 3: "0.315.0+bbbb"]
+    let versions: [Int: String] = [1: "0.314.0", 3: "0.315.0"]
     let client = MCPClient(
       server: server, store: MemoryStore(credentials()),
       transport: { request in
@@ -53,12 +53,12 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
         return (Data(emptyFeed.utf8), response)
       })
     _ = try await client.call("searchConversations", as: ConversationList.self)
-    #expect(await client.serverVersion == "0.314.0+aaaa")
+    #expect(await client.serverVersion == "0.314.0")
     // A response without the header, such as from an older deploy, keeps it.
     _ = try await client.call("searchConversations", as: ConversationList.self)
-    #expect(await client.serverVersion == "0.314.0+aaaa")
+    #expect(await client.serverVersion == "0.314.0")
     _ = try await client.call("searchConversations", as: ConversationList.self)
-    #expect(await client.serverVersion == "0.315.0+bbbb")
+    #expect(await client.serverVersion == "0.315.0")
   }
 
   @Test func toolErrorsCarryTheirMessage() async {
