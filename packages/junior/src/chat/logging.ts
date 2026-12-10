@@ -1261,14 +1261,16 @@ export function getLogContextAttributes(): LogAttributes {
   return getBoundLogAttributes();
 }
 
-/** Inherited log context, limited to attributes valid for the span op. */
-export function getLogContextAttributesForSpan(op: string): LogAttributes {
-  const attributes = { ...getLogContextAttributes() };
-  delete attributes["gen_ai.request.model"];
-  if (op !== "gen_ai.invoke_agent" && op !== "gen_ai.execute_tool") {
-    delete attributes["gen_ai.agent.name"];
-  }
-  return attributes;
+/**
+ * The bound agent name, for an agent or tool span. The Sentry scope gives
+ * spans the rest of the bound context.
+ */
+export function getAgentNameAttributesForSpan(op: string): LogAttributes {
+  const name = getLogContextAttributes()["gen_ai.agent.name"];
+  return name !== undefined &&
+    (op === "gen_ai.invoke_agent" || op === "gen_ai.execute_tool")
+    ? { "gen_ai.agent.name": name }
+    : {};
 }
 
 function createLogContextFromRequest(
@@ -1531,9 +1533,7 @@ export async function withSpan<T>(
         name,
         op,
         attributes: {
-          // Child spans inherit the active log context so nested GenAI spans
-          // keep conversation correlation when callers pass only delta context.
-          ...getLogContextAttributesForSpan(op),
+          ...getAgentNameAttributesForSpan(op),
           ...normalizeSpanAttributes(attributes),
         },
       },

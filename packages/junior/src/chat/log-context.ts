@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { normalizeIdentityEmail } from "@/chat/identities/identity";
+import * as Sentry from "@/chat/sentry";
 
 export type LogAttributeValue = string | number | boolean | string[];
 export type LogAttributes = Record<string, LogAttributeValue>;
@@ -98,6 +99,23 @@ export function logContextToAttributes(context: LogContext): LogAttributes {
   });
 }
 
+// OTel gives `gen_ai.agent.name` to agent and tool spans only, and each
+// model span sets its own `gen_ai.request.model`. Logs keep both.
+const LOG_ONLY_ATTRIBUTE_KEYS = ["gen_ai.agent.name", "gen_ai.request.model"];
+
+// The Sentry SDK adds scope attributes to each span, log, and metric that
+// starts in the scope, including automatic ones such as db and http.client.
+function setScopeAttributes(
+  scope: Sentry.Scope,
+  attributes: LogAttributes,
+): void {
+  const scoped = { ...attributes };
+  for (const key of LOG_ONLY_ATTRIBUTE_KEYS) {
+    delete scoped[key];
+  }
+  scope.setAttributes(scoped);
+}
+
 /** Run an operation with merged context, restoring its parent on completion. */
 export function runWithLogContext<T>(
   context: LogContext,
@@ -109,11 +127,7 @@ export function runWithLogContext<T>(
       ...typedLogContextStorage.getStore(),
       ...definedLogContext(context),
     },
-    () =>
-      logContextStorage.run(
-        { ...logContextStorage.getStore(), ...attributes },
-        callback,
-      ),
+    () => runWithLogAttributes(attributes, callback),
   );
 }
 
@@ -122,10 +136,13 @@ export function runWithLogAttributes<T>(
   attributes: LogAttributes,
   callback: () => T,
 ): T {
-  return logContextStorage.run(
-    { ...logContextStorage.getStore(), ...attributes },
-    callback,
-  );
+  return Sentry.withScope((scope) => {
+    setScopeAttributes(scope, attributes);
+    return logContextStorage.run(
+      { ...logContextStorage.getStore(), ...attributes },
+      callback,
+    );
+  });
 }
 
 /** Merge raw attributes into the current scoped operation. */
@@ -148,6 +165,7 @@ export function updateLogContext(
   const currentAttributes = logContextStorage.getStore();
   if (currentAttributes) {
     Object.assign(currentAttributes, attributes);
+    setScopeAttributes(Sentry.getCurrentScope(), attributes);
   }
 }
 
