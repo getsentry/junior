@@ -681,3 +681,14 @@ export function pullRequestCards(count: number): GitHubGraphqlOperation {
 export function pullRequestHeadFacts(count: number): GitHubGraphqlOperation {
   return aliasedPullRequests(PULL_REQUEST_HEAD_FACT, count);
 }
+
+/**
+ * Return the query that reads the `PULL_REQUEST_CONFLICT_HISTORY` of
+ * `count` pull requests, with the aliases and variables of
+ * `pullRequestCards`.
+ */
+export function pullRequestConflictHistories(
+  count: number,
+): GitHubGraphqlOperation {
+  return aliasedPullRequests(PULL_REQUEST_CONFLICT_HISTORY, count);
+}
