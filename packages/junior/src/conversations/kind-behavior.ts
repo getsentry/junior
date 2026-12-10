@@ -346,10 +346,10 @@ export type ListedConversationKind = Exclude<
 >;
 
 /**
- * Return whether people can ask a Quick question about the replies of a
- * Conversation: only a root. A child agent's replies go to its parent.
+ * Return whether a Conversation can be forked at one of its replies, such as
+ * for a Quick question: only a root. A child agent's replies go to its parent.
  */
-export function canAskQuickQuestion(conversation: {
+export function isForkable(conversation: {
   parentConversationId?: string | null;
 }): boolean {
   return !conversation.parentConversationId;

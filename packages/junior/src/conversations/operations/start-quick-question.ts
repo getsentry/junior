@@ -3,7 +3,7 @@ import {
   startQuickQuestionBodySchema,
   startQuickQuestionResponseSchema,
 } from "../schema/quick-question";
-import { startQuickQuestionForViewer } from "../quick-question";
+import { startQuickQuestion } from "../quick-question";
 import { conversationIdInput } from "./inputs";
 
 /** Start a Quick question about one reply of a Conversation. */
@@ -15,7 +15,7 @@ export const startQuickQuestionOperation = defineOperation({
   output: startQuickQuestionResponseSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
   run: (viewer, { conversationId, ...body }, services) =>
-    startQuickQuestionForViewer(services.app, viewer, conversationId, body),
+    startQuickQuestion(services.app, viewer, conversationId, body),
   api: {
     method: "POST",
     path: "/api/conversations/:conversationId/quick-questions",

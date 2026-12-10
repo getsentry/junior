@@ -6,7 +6,7 @@ type ConversationForkLinks = {
   forkIds: string[];
   /** The source of this fork, when it still exists. */
   forkedFrom?: { conversationId: string; title: string | null };
-  canAskQuickQuestion: boolean;
+  forkable: boolean;
 };
 
 /**
@@ -33,7 +33,7 @@ export async function readConversationForks(
     return { canAskQuickQuestion: false, forks: [] };
   }
   return {
-    canAskQuickQuestion: links.canAskQuickQuestion,
+    canAskQuickQuestion: links.forkable,
     forks: forkIds.filter(canOpen),
     ...(forkedFrom && canOpen(forkedFrom.conversationId)
       ? {

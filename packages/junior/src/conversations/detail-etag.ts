@@ -21,7 +21,7 @@ import { JUNIOR_VERSION } from "@/version";
 import type { SpaceRef } from "@/spaces/conversations";
 import type { ConversationAccess, ConversationAccessReader } from "./access";
 import { readConversationForks } from "./fork-links";
-import { canAskQuickQuestion } from "./kind-behavior";
+import { isForkable } from "./kind-behavior";
 import {
   viewerMarksFromParticipant,
   type ConversationViewerMarks,
@@ -358,9 +358,7 @@ async function readDetailState(
                 },
               }
             : undefined),
-          canAskQuickQuestion: stored
-            ? canAskQuickQuestion(stored.conversation)
-            : false,
+          forkable: stored ? isForkable(stored.conversation) : false,
         },
         readAccess,
       ),
