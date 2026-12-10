@@ -7,7 +7,7 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { mapBounded } from "@/fan-out";
-import { publishArtifactVersion } from "../store";
+import { publishArtifactVersion, readPublishedCommit } from "../store";
 import {
   ARTIFACTS_TOOL_SOURCE,
   artifactBranch,
@@ -31,6 +31,13 @@ const outputSchema = juniorToolOutputSchema.extend({
 
 function logTail(result: SandboxCommandResult): string {
   return `${result.stdout}\n${result.stderr}`.trim().slice(-MAX_LOG_CHARS);
+}
+
+function stalePublish(branch: string) {
+  return new ToolInputError(
+    `A newer commit of ${branch} is published. Fetch and merge origin/${branch}, push, then publish again.`,
+    { reason: "artifact_publish_stale" },
+  );
 }
 
 /**
@@ -181,12 +188,30 @@ export function createPublishArtifactTool(
           return { body, path: filePath };
         },
       );
+      // The published version only moves forward through the branch's
+      // history, so a slow publish cannot undo a newer one.
+      const published = await readPublishedCommit(args.db, slug);
+      if (published && published !== commitSha) {
+        const ancestor = await run(
+          cwd,
+          "git",
+          ["merge-base", "--is-ancestor", published, commitSha],
+          GIT_TIMEOUT_MS,
+        );
+        if (ancestor.exitCode !== 0) throw stalePublish(branch);
+      }
       const manifest = await uploadArtifactFiles({
         files,
         slug,
         storage: args.storage,
       });
-      await publishArtifactVersion(args.db, { commitSha, manifest, slug });
+      const updated = await publishArtifactVersion(args.db, {
+        commitSha,
+        expectedCommitSha: published,
+        manifest,
+        slug,
+      });
+      if (!updated) throw stalePublish(branch);
       return {
         commit_sha: commitSha,
         files: files.length,
