@@ -22,6 +22,8 @@ import {
   gitHubMergeConflictEvents,
   type GitHubMergeConflict,
   type GitHubPullRequestRef,
+  type LoadGitHubPullRequestStacks,
+  withGitHubConflictStack,
 } from "../webhooks/merge-conflict.js";
 import {
   applyGitHubConflictPolicy,
@@ -98,6 +100,13 @@ interface Conflict {
   ref: GitHubPullRequestRef;
 }
 
+/** A conflict with what the policy needs about the pull request. */
+type ConflictInput = Conflict & {
+  draft: boolean;
+  /** When Junior's own push left the conflict, as in the patch. */
+  pushedAtMs?: number | undefined;
+};
+
 /**
  * Return a `loadHistory` that reads the histories of all `refs` in aliased
  * queries when the policy first asks for one.
@@ -132,7 +141,7 @@ function batchedHistories(
 /** The arguments of one conflict check. */
 type ConflictArgs = Pick<
   CheckArgs,
-  "codeChanges" | "db" | "events" | "inboxItems" | "log" | "now"
+  "codeChanges" | "db" | "events" | "inboxItems" | "loadStacks" | "log" | "now"
 > & {
   /** Read the pull request's `PULL_REQUEST_CONFLICT_HISTORY` from GitHub. */
   loadHistory(ref: GitHubPullRequestRef): Promise<unknown>;
@@ -151,12 +160,15 @@ async function wantedConflictEvents(
   return (await args.events.hasMatch?.(events)) ? events : undefined;
 }
 
-/** Apply the conflict policy to one wanted conflict and publish its events. */
+/**
+ * Apply the conflict policy to one wanted conflict and publish its events,
+ * with its stack.
+ */
 async function publishConflict(
   args: ConflictArgs,
-  input: Conflict & { draft: boolean; events: EventInput[] },
+  input: ConflictInput & { events: EventInput[] },
 ): Promise<void> {
-  for (const event of await applyGitHubConflictPolicy({
+  const allowed = await applyGitHubConflictPolicy({
     codeChanges: args.codeChanges,
     conflict: input.conflict,
     db: args.db,
@@ -165,8 +177,14 @@ async function publishConflict(
     loadHistory: args.loadHistory,
     log: args.log,
     now: args.now,
+    pushedAtMs: input.pushedAtMs,
     ref: input.ref,
     inboxItems: args.inboxItems,
+  });
+  for (const event of await withGitHubConflictStack(allowed, {
+    loadStacks: args.loadStacks,
+    log: args.log,
+    ref: input.ref,
   })) {
     // oxlint-disable-next-line no-await-in-loop -- Publish in order, so watchers see events in the order they happened.
     await args.events.publish(event);
@@ -180,7 +198,7 @@ async function publishConflict(
  */
 export async function checkGitHubConflict(
   args: ConflictArgs,
-  input: Conflict & { draft: boolean },
+  input: ConflictInput,
 ): Promise<void> {
   const events = await wantedConflictEvents(args, input);
   if (events) await publishConflict(args, { ...input, events });
@@ -284,6 +302,7 @@ interface CheckArgs {
   events: EventPublisher;
   /** Read the histories of pull requests in one aliased query. */
   loadHistories(refs: GitHubPullRequestRef[]): Promise<unknown>;
+  loadStacks: LoadGitHubPullRequestStacks;
   log: Pick<PluginLogger, "error" | "warn">;
   now: Date;
   inboxItems: PluginConversationInboxItems;

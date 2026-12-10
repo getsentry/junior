@@ -36,10 +36,10 @@ export type GitHubPullRequestEvent =
 /**
  * A stack merges only with a linear history, so a stacked pull request is
  * rebased, never merged with its base. GitHub rebases the next pull request
- * after a merge, but it stops at a conflict and sends no event for it.
+ * after a merge, but it stops at a conflict and sends no event for it. The
+ * conflict event gives `stack`. `gh stack checkout` reads a bare number as a
+ * stack number first, so it gets the stack number.
  */
-const STACK_CHECK =
-  "Check if the pull request is in a stack: `gh api 'repos/OWNER/REPO/stacks?pull_request=NUMBER'`.";
 const STACK_CONFLICT_STEPS =
   "run `gh stack rebase`, resolve each conflict so that both changes stay intact, stage the files, and run `gh stack rebase --continue`. Run the checks again, run `gh stack push`, and confirm that each open pull request in the stack can merge.";
 
@@ -66,7 +66,7 @@ const GITHUB_PULL_REQUEST_EVENT_GUIDANCE: Partial<
   "pull_request.review.commented": PULL_REQUEST_FEEDBACK,
   "pull_request.comment.created": PULL_REQUEST_FEEDBACK,
   "pull_request.review_comment.created": `${PULL_REQUEST_FEEDBACK} Then resolve the thread with github_resolvePullRequestReviewThread.`,
-  "pull_request.merge_conflict": `${STACK_CHECK} If it is, run \`gh stack checkout NUMBER\`, then ${STACK_CONFLICT_STEPS} If it is not, fetch base_branch from Verified details and merge it into the pull request branch. Do not rebase. Resolve each conflict so that both the pull request change and the base branch change stay intact. Run the checks again, push, and confirm that the pull request can merge.`,
+  "pull_request.merge_conflict": `\`stack\` in Verified details is the number of the GitHub stack that holds the pull request, or false when none does. With no \`stack\`, read it first: \`gh api 'repos/OWNER/REPO/stacks?pull_request=NUMBER'\`. In a stack, run \`gh stack checkout STACK\` with the stack number, then ${STACK_CONFLICT_STEPS} Not in a stack, fetch base_branch from Verified details and merge it into the pull request branch. Do not rebase. Resolve each conflict so that both the pull request change and the base branch change stay intact. Run the checks again, push, and confirm that the pull request can merge.`,
 };
 
 /** Combine provider defaults with app guidance for pull request events. */

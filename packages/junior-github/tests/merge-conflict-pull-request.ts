@@ -184,6 +184,10 @@ export function mockConflictGitHub(): ConflictGitHub {
       "https://api.github.com/repos/getsentry/junior/pulls/946/commits",
       () => HttpResponse.json([]),
     ),
+    // 946 is in no stack.
+    http.get("https://api.github.com/repos/getsentry/junior/stacks", () =>
+      HttpResponse.json([]),
+    ),
   );
   return github;
 }

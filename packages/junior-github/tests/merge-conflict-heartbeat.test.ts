@@ -231,6 +231,7 @@ describe("merge conflict check after a push to the default branch", () => {
           headSha: "1111111111111111111111111111111111111111",
           pullRequest: 946,
           repo: "getsentry/junior",
+          stack: false,
           url: "https://github.com/getsentry/junior/pull/946",
         },
         identifier: "getsentry/junior#946",

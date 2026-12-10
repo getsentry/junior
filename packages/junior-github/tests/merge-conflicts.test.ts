@@ -62,6 +62,7 @@ describe("merge conflict check on webhook events", () => {
           headSha: "1111111111111111111111111111111111111111",
           pullRequest: 946,
           repo: "getsentry/junior",
+          stack: false,
           url: "https://github.com/getsentry/junior/pull/946",
         },
       }),

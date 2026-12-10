@@ -35,7 +35,10 @@ import {
   markGitHubConflict,
   publishGitHubConflictResolved,
 } from "./merge-conflict-checks/resolved.js";
-import type { GitHubPullRequestRef } from "./webhooks/merge-conflict.js";
+import type {
+  GitHubPullRequestRef,
+  LoadGitHubPullRequestStacks,
+} from "./webhooks/merge-conflict.js";
 import {
   aliasedPullRequests,
   githubApprovers,
@@ -61,6 +64,8 @@ const payloadSchema = z
      * entry and no head commit in its webhook has none, and stores the card.
      */
     sha: z.string().min(1).optional(),
+    /** When Junior pushed `sha`, for the patch of its own push. */
+    juniorPushedAtMs: z.number().int().positive().optional(),
   })
   .strict();
 
@@ -70,6 +75,7 @@ interface PatchLoaders {
   /** Read `PULL_REQUEST_CONFLICT_HISTORY` for the conflict policy. */
   loadConflictHistory: (ref: GitHubPullRequestRef) => Promise<unknown>;
   loadHeadFacts: (refs: PullRequestRef[]) => Promise<unknown>;
+  loadStacks: LoadGitHubPullRequestStacks;
 }
 
 /**
@@ -92,15 +98,25 @@ class GitHubPullRequestPatchPendingError extends Error {
  * because each event can start a new computation.
  */
 export async function startGitHubPullRequestPatch(args: {
+  juniorPushedAtMs?: number;
   key: string;
   nowMs: number;
   sha: string | undefined;
   tasks: PluginTaskStarter;
 }): Promise<void> {
+  const { juniorPushedAtMs } = args;
   await args.tasks.start({
-    ...gitHubTaskWindow(`${args.key}:${args.sha ?? ""}`, args.nowMs),
+    // Another event's patch must not take the place of Junior's push.
+    ...gitHubTaskWindow(
+      `${args.key}:${args.sha ?? ""}${juniorPushedAtMs ? ":push" : ""}`,
+      args.nowMs,
+    ),
     name: GITHUB_PULL_REQUEST_PATCH_TASK,
-    payload: { key: args.key, ...(args.sha && { sha: args.sha }) },
+    payload: {
+      key: args.key,
+      ...(args.sha && { sha: args.sha }),
+      ...(juniorPushedAtMs && { juniorPushedAtMs }),
+    },
   });
 }
 
@@ -178,7 +194,7 @@ interface ConflictFields {
 // for the next read.
 async function observeMergeState(
   ctx: PatchContext,
-  loadHistory: (ref: GitHubPullRequestRef) => Promise<unknown>,
+  loaders: PatchLoaders,
   ref: PullRequestRef,
   node: Pick<HeadFactsNode, "headRefOid" | "mergeable">,
   fields: ConflictFields,
@@ -198,7 +214,8 @@ async function observeMergeState(
             db: gitHubDbSchema.parse(ctx.db),
             events: ctx.events,
             inboxItems: ctx.inboxItems,
-            loadHistory,
+            loadHistory: loaders.loadConflictHistory,
+            loadStacks: loaders.loadStacks,
             log: ctx.log,
             now: new Date(),
           },
@@ -209,6 +226,7 @@ async function observeMergeState(
               ...(fields.url && { url: fields.url }),
             },
             draft: fields.draft === true,
+            pushedAtMs: ctx.payload.juniorPushedAtMs,
             ref: pullRequest,
           },
         );
@@ -262,7 +280,7 @@ async function storeCard(
   );
   // A newer entry rejects a stale read, whose merge state must not mark.
   if (stored && node.state === "OPEN") {
-    await observeMergeState(ctx, loaders.loadConflictHistory, ref, node, {
+    await observeMergeState(ctx, loaders, ref, node, {
       baseBranch: node.baseRefName,
       draft: node.isDraft,
       url: node.url,
@@ -328,7 +346,7 @@ export function githubPullRequestPatchTask(
           review: githubPullRequestReview(node),
           startedAtMs,
         });
-        await observeMergeState(ctx, loaders.loadConflictHistory, ref, node, {
+        await observeMergeState(ctx, loaders, ref, node, {
           baseBranch: cached?.base?.ref,
           draft: cached?.draft,
           url: cached?.html_url,
