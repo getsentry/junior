@@ -143,6 +143,7 @@ import {
   OpenArtifactPreviewContext,
   type ArtifactPreviewCard,
 } from "../../conversations/ArtifactPreviewPanel";
+import { useAutoOpenArtifactPreview } from "../../conversations/useAutoOpenArtifactPreview";
 import { useSubagentDrawer } from "./useSubagentDrawer";
 
 export { liveModelId } from "../../conversations/ConversationMeta";
@@ -268,6 +269,11 @@ export function ConversationPage(props: {
     () => readConversationLink(searchParams, location.hash) !== undefined,
   );
   const detail = props.detail;
+  useAutoOpenArtifactPreview({
+    conversationId,
+    detail: detail.data,
+    open: setPreview,
+  });
   const answerAwaitsTurn = useAnswerAwaitsTurn(conversationId, detail.snapshot);
   // Jump to latest, a send, or the mobile keyboard skips the newer pages for
   // the rest of the visit. It can come before the unread page loads.
