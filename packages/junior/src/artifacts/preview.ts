@@ -237,6 +237,7 @@ export async function serveArtifactPreview(args: {
   if (!preview) return notFound();
   const notRunning = () =>
     notRunningPage({
+      botName: app.config.bot.name,
       conversationUrl: getDashboardConversationLink(
         app,
         preview.conversationId,

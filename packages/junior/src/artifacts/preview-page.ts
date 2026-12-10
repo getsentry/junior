@@ -7,6 +7,7 @@ import { escapeHtml, renderHtmlPage } from "@/api/html";
  * X-Frame-Options, says where it may show.
  */
 export function notRunningPage(args: {
+  botName: string;
   conversationUrl: string | undefined;
   dashboardOrigin: string;
 }): Response {
@@ -14,7 +15,7 @@ export function notRunningPage(args: {
     ? `<a href="${escapeHtml(args.conversationUrl)}" target="_top">its Conversation</a>`
     : "its Conversation";
   const response = renderHtmlPage({
-    bodyHtml: `    <p>Its dev server stopped. Ask Junior in ${conversation} to open it again.</p>`,
+    bodyHtml: `    <p>Its dev server stopped. Ask ${escapeHtml(args.botName)} in ${conversation} to open it again.</p>`,
     headers: {
       "content-security-policy": `frame-ancestors 'self' ${args.dashboardOrigin}`,
     },
