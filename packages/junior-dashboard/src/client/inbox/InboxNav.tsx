@@ -1,4 +1,4 @@
-import { Ellipsis, Pin, PinOff } from "lucide-react";
+import { Ellipsis, Pin, PinOff, Zap } from "lucide-react";
 import { useCallback, useId } from "react";
 import { Link } from "react-router";
 
@@ -29,14 +29,34 @@ import {
 } from "../conversations/sidebarRowActions";
 import { useInboxRowActions } from "../conversations/useInboxRowActions";
 import { useReorderPinnedConversations } from "../conversations/useReorderPinnedConversations";
+import { SlackMark } from "../conversations/SlackMark";
 import { cn, dashboardCountClass } from "../styles";
 import type { Conversation } from "../types";
 import { useInboxData } from "./inboxData";
 import { useInboxReturnHere, useInFlightExpanded } from "./inboxListState";
 import { inboxViewPath } from "./inboxModel";
-import { paneEntryClass, PaneDestinations } from "./PaneDestinations";
+import {
+  paneEntryClass,
+  PaneDestinations,
+  paneSectionHeadingClass,
+} from "./PaneDestinations";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { SpacesNav } from "../spaces/SpacesNav";
+
+/**
+ * Where an In flight Conversation started, when that is not the dashboard:
+ * an Automation, scheduled or event, or Slack.
+ */
+function OriginMark(props: { conversation: Conversation }) {
+  const className = "size-4 text-dashboard-text-faint";
+  if (props.conversation.kind === "automation")
+    return (
+      <Zap aria-label="Automation" className={className} strokeWidth={1.9} />
+    );
+  if (props.conversation.surface === "slack")
+    return <SlackMark className={cn(className, "p-px")} />;
+  return <span aria-hidden="true" className="size-4" />;
+}
 
 function InFlightRow(props: {
   conversation: Conversation;
@@ -70,13 +90,9 @@ function InFlightRow(props: {
           aria-current={props.selected ? "page" : undefined}
           aria-keyshortcuts={drag ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
           className={cn(
-            // A pin leads the row, where a Space row shows its icon. A row
-            // without one gives its title that column.
-            paneEntryClass(
-              props.selected ? "page" : undefined,
-              props.phone,
-              pinned,
-            ),
+            // A pin or the origin mark leads the row, where a Space row
+            // shows its icon.
+            paneEntryClass(props.selected ? "page" : undefined, props.phone),
             // Phones always show the `⋯`, so the title stops before it.
             "max-sm:pr-10",
             // The row shows which Conversation its open menu acts on. The
@@ -91,9 +107,13 @@ function InFlightRow(props: {
           draggable={drag ? false : undefined}
           to={conversationPath(conversation.id)}
         >
-          {/* The pin fills the icon column the way a Space tile does. Its
-              Unpin button sits over this cell, outside the link. */}
-          {pinned ? <span aria-hidden="true" className="size-4" /> : null}
+          {/* The pin takes the origin's place. Its Unpin button sits over
+              this cell, outside the link. */}
+          {pinned ? (
+            <span aria-hidden="true" className="size-4" />
+          ) : (
+            <OriginMark conversation={conversation} />
+          )}
           <span
             className={cn(fadeOverflowClass, "text-dashboard-text")}
             ref={fadeWhenOverflowing}
@@ -221,7 +241,7 @@ export function InboxNav(props: {
       />
       {data.inFlight.length > 0 ? (
         <>
-          <h2 className="m-0 flex items-baseline justify-between px-3 pt-5 pb-1 font-sans text-xs font-medium text-dashboard-text-muted">
+          <h2 className={paneSectionHeadingClass}>
             In flight
             <span className={dashboardCountClass}>{data.inFlight.length}</span>
           </h2>
@@ -248,13 +268,13 @@ export function InboxNav(props: {
             </ul>
           </PinnedConversationOrder>
           {data.idleRows.length > 0 ? (
-            // A row of its own, so its text starts where an unpinned
-            // title does.
+            // A row of its own, so its text starts where a title does,
+            // after the icon column and its gap.
             <button
               aria-controls={inFlightId}
               aria-expanded={expanded}
               className={cn(
-                "mt-0.5 flex w-full cursor-pointer items-center rounded-lg border-0 bg-transparent px-3 text-left font-sans text-sm text-dashboard-text-muted transition-colors hover:bg-dashboard-fill-hover hover:text-dashboard-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dashboard-focus",
+                "mt-0.5 flex w-full cursor-pointer items-center rounded-lg border-0 bg-transparent pr-3 pl-9 text-left font-sans text-sm text-dashboard-text-muted transition-colors hover:bg-dashboard-fill-hover hover:text-dashboard-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dashboard-focus",
                 props.phone ? "h-11" : "h-8",
               )}
               onClick={() => setExpanded(!expanded)}

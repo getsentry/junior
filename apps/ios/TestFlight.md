@@ -2,10 +2,10 @@
 
 ## Betas
 
-Each change to `apps/ios` that lands on `main` runs
-`.github/workflows/ios-beta.yml`. It uploads a signed build to TestFlight for
-the internal group. To make a beta of a branch, add the `trigger-ios-beta`
-label to its pull request.
+Each server release runs `.github/workflows/ios-beta.yml` on the release
+tag. Prereleases do not. It uploads a signed build to TestFlight for the
+internal group. To make a beta of a branch, add the `trigger-ios-beta` label
+to its pull request, or run the workflow from the Actions tab.
 
 - **Version:** the latest server release tag, such as `0.333.0`. TestFlight
   sets the build number. Betas keep the same version until the next server

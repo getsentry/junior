@@ -9,8 +9,16 @@ import { idempotencyKeySchema } from "./create";
  */
 export const createAttachmentUploadBodySchema = inputFileSchema
   .safeExtend({
-    conversationId: z.string().min(1).optional(),
-    idempotencyKey: idempotencyKeySchema,
+    conversationId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Conversation that the message goes to. Omit it for the first message of a new conversation.",
+      ),
+    idempotencyKey: idempotencyKeySchema.describe(
+      "`idempotencyKey` of the message that attaches the file. Send the message with the same key.",
+    ),
   })
   .strict();
 

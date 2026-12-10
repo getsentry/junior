@@ -47,6 +47,7 @@ import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/con
 import { createSlackPublicSearchTool } from "@/chat/slack/tools/public-search";
 import {
   getSlackToolContext,
+  type SlackPostTarget,
   type SlackToolContext,
 } from "@/chat/slack/tool-support/context";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
@@ -101,6 +102,14 @@ import { createStopWatchingResourcesTool } from "@/chat/tools/stop-watches";
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
 import { createWatchEventsTool } from "@/chat/tools/watch-events";
 import { createPublishImageTool } from "@/chat/tools/publish-image";
+import { createCreateArtifactTool } from "@/artifacts/tools/create-artifact";
+import { createOpenArtifactPreviewTool } from "@/artifacts/tools/open-artifact-preview";
+import { createPublishArtifactTool } from "@/artifacts/tools/publish-artifact";
+import { createUnpublishArtifactTool } from "@/artifacts/tools/unpublish-artifact";
+import {
+  artifactToolConfig,
+  type ArtifactToolArgs,
+} from "@/artifacts/tool-support";
 import { createUnpublishImageTool } from "@/chat/tools/unpublish-image";
 import { createLoadAttachmentTool } from "@/chat/tools/load-attachment";
 import { createReadConversationEventTool } from "@/chat/tools/read-conversation-event";
@@ -211,6 +220,12 @@ function forkRunBuiltTool(
 ): AnyToolDefinition | undefined {
   const listed = build(forkRun);
   return listed && (build(run) ?? forkSlackTool(listed));
+}
+
+function postsNothingReason(post: SlackPostTarget): string | undefined {
+  return post.answersInConversation
+    ? "This Turn answers in its Conversation and posts nothing to Slack."
+    : undefined;
 }
 
 function withDisabledReason(
@@ -510,7 +525,7 @@ const TURN_TOOL_LIMITS: Partial<
   [NO_REPLY_TOOL_NAME]: (turnTools) =>
     turnTools.noReply
       ? undefined
-      : "An agent's Turn in a Thread reports to its parent with its final text.",
+      : "An agent's Turn reports to its parent with its final text.",
   updateUserCustomization: (turnTools) =>
     turnTools.userCustomization
       ? undefined
@@ -541,6 +556,22 @@ const TURN_TOOL_LIMITS: Partial<
   searchInboxItems: INBOX_LIMIT,
   updateInboxItem: INBOX_LIMIT,
 };
+
+// Artifact tools are core tools, not a core registration, because publish
+// needs the app's attachment storage, which plugin tools cannot reach.
+function artifactToolArgs(run: ToolRun): ArtifactToolArgs | undefined {
+  const config = artifactToolConfig(run.context.app);
+  const { resolveActorIdentity } = run.context;
+  return config
+    ? {
+        app: run.context.app,
+        conversationId: run.context.conversationId,
+        ...config,
+        resolveUserId: async () => (await resolveActorIdentity?.())?.user?.id,
+        workspace: run.context.workspace,
+      }
+    : undefined;
+}
 
 function attachmentStore(run: ToolRun) {
   const storage = run.context.attachmentStorage;
@@ -663,6 +694,34 @@ const RUN_BUILT_TOOL_BUILDERS = {
         })
       : undefined;
   },
+  createArtifact: (run) => {
+    const artifacts = artifactToolArgs(run);
+    return artifacts ? createCreateArtifactTool(artifacts) : undefined;
+  },
+  publishArtifact: (run) => {
+    const artifacts = artifactToolArgs(run);
+    const storage = run.context.attachmentStorage;
+    return artifacts && storage
+      ? createPublishArtifactTool({ ...artifacts, storage })
+      : undefined;
+  },
+  openArtifactPreview: (run) => {
+    const artifacts = artifactToolArgs(run);
+    const { workspace } = run.context;
+    const createPreview = workspace.createPreview?.bind(workspace);
+    const activeSandboxId = workspace.activeSandboxId?.bind(workspace);
+    return artifacts && createPreview && activeSandboxId
+      ? createOpenArtifactPreviewTool({
+          ...artifacts,
+          activeSandboxId,
+          createPreview,
+        })
+      : undefined;
+  },
+  unpublishArtifact: (run) => {
+    const artifacts = artifactToolArgs(run);
+    return artifacts ? createUnpublishArtifactTool(artifacts) : undefined;
+  },
   unpublishImage: (run) =>
     run.context.attachmentStorage
       ? createUnpublishImageTool({
@@ -693,19 +752,23 @@ const RUN_BUILT_TOOL_BUILDERS = {
   },
   searchMcpTools: (run) => {
     const manager = configuredMcpToolManager(run);
-    return manager ? createSearchMcpToolsTool(manager) : undefined;
+    return manager ? createSearchMcpToolsTool(manager, run.state) : undefined;
   },
   callMcpTool: (run) => {
     const manager = configuredMcpToolManager(run);
-    return manager ? createCallMcpToolTool(manager) : undefined;
+    return manager ? createCallMcpToolTool(manager, run.state) : undefined;
   },
   // The Slack write tools that post to the Turn's own place get only its
-  // post target, which a Turn that posts nothing to its Location lacks.
+  // post target, which a Conversation that posts nothing to its Location
+  // lacks. A Turn that answers in its Conversation lists them disabled.
   slackCanvasCreate: (run) => {
     const post = run.slack?.post;
     if (!post) return undefined;
     return resolveChannelCapabilities(post.destinationChannelId).canCreateCanvas
-      ? createSlackCanvasCreateTool(run.context.app, post, run.state)
+      ? withDisabledReason(
+          createSlackCanvasCreateTool(run.context.app, post, run.state),
+          postsNothingReason(post),
+        )
       : undefined;
   },
   sendFiles: (run) => {
@@ -729,9 +792,10 @@ const RUN_BUILT_TOOL_BUILDERS = {
       return undefined;
     return withDisabledReason(
       createSlackMessageAddReactionTool(run.context.app, post, run.state),
-      post.messageTs
-        ? undefined
-        : "It needs a Slack message in this Turn to react to.",
+      postsNothingReason(post) ??
+        (post.messageTs
+          ? undefined
+          : "It needs a Slack message in this Turn to react to."),
     );
   },
 } satisfies Record<RunBuiltToolSlot, ToolBinder>;

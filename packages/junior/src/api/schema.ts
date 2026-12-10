@@ -22,6 +22,7 @@ export {
   userInputQuestionText,
 } from "../inbox/user-input-request";
 export { ASK_TOOL_NAMES, inboxItemQuestion } from "../inbox/request";
+export { artifactOpenPath } from "../artifacts/open-path";
 export type {
   UserInputAnswer,
   UserInputField,

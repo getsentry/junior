@@ -2,11 +2,12 @@
  * The heartbeat part of merge conflict checks. For each due repository, a
  * GraphQL search reads the open Junior pull requests with their
  * mergeability. Only a conflicted Junior pull request also reads its
- * history. Only a conflict that a Watch or event automation wants, and that
- * `policy.ts` allows, publishes `pull_request.merge_conflict`. No agent runs
- * for the check.
+ * history, in one query per search page. Only a conflict that a Watch or
+ * event automation wants, and that `policy.ts` allows, publishes
+ * `pull_request.merge_conflict`. No agent runs for the check.
  */
 import type {
+  EventInput,
   EventPublisher,
   PluginCache,
   PluginCodeChanges,
@@ -28,6 +29,10 @@ import {
   GITHUB_CONFLICT_GONE_REASON,
 } from "./policy.js";
 import { writeGitHubCachedMergeable } from "../object-cache.js";
+import {
+  aliasedPullRequests,
+  pullRequestChunks,
+} from "../pull-request-graphql.js";
 import {
   markGitHubConflict,
   publishGitHubConflictResolved,
@@ -88,28 +93,75 @@ type SearchOpenPullRequests = (input: {
   repositoryFullName: string;
 }) => Promise<unknown>;
 
-/** Return whether any open pull request still has an unknown answer. */
-/** Apply the conflict policy to one pull request and publish its events. */
-async function checkConflict(
+interface Conflict {
+  conflict: GitHubMergeConflict;
+  ref: GitHubPullRequestRef;
+}
+
+/**
+ * Return a `loadHistory` that reads the histories of all `refs` in aliased
+ * queries when the policy first asks for one.
+ */
+function batchedHistories(
   args: CheckArgs,
-  input: {
-    conflict: GitHubMergeConflict;
-    draft: boolean;
-    ref: { number: number; repositoryFullName: string };
-  },
-): Promise<void> {
+  refs: GitHubPullRequestRef[],
+): (ref: GitHubPullRequestRef) => Promise<unknown> {
+  let read: Promise<Map<GitHubPullRequestRef, unknown>> | undefined;
+  const readAll = async () => {
+    const histories = new Map<GitHubPullRequestRef, unknown>();
+    for (const chunk of pullRequestChunks(refs)) {
+      const pullRequests = aliasedPullRequests(
+        // oxlint-disable-next-line no-await-in-loop -- One query at a time, under GitHub rate limits.
+        await args.loadHistories(chunk),
+        chunk.length,
+        z.unknown(),
+      );
+      for (const [index, ref] of chunk.entries()) {
+        histories.set(ref, pullRequests[index]);
+      }
+    }
+    return histories;
+  };
+  return async (ref) => {
+    read ??= readAll();
+    // The policy reads the answer of the one pull request query.
+    return { data: { repository: { pullRequest: (await read).get(ref) } } };
+  };
+}
+
+/** The arguments of one conflict check. */
+type ConflictArgs = Pick<
+  CheckArgs,
+  "codeChanges" | "db" | "events" | "inboxItems" | "log" | "now"
+> & {
+  /** Read the pull request's `PULL_REQUEST_CONFLICT_HISTORY` from GitHub. */
+  loadHistory(ref: GitHubPullRequestRef): Promise<unknown>;
+};
+
+/** Return a conflict's events when a Watch or event automation wants them. */
+async function wantedConflictEvents(
+  args: Pick<CheckArgs, "events">,
+  input: Conflict,
+): Promise<EventInput[] | undefined> {
   const events = gitHubMergeConflictEvents({
     ...input.ref,
     conflict: input.conflict,
   });
   // Conflict events match only `repo` and `pullRequest`.
-  if (!(await args.events.hasMatch?.(events))) return;
+  return (await args.events.hasMatch?.(events)) ? events : undefined;
+}
+
+/** Apply the conflict policy to one wanted conflict and publish its events. */
+async function publishConflict(
+  args: ConflictArgs,
+  input: Conflict & { draft: boolean; events: EventInput[] },
+): Promise<void> {
   for (const event of await applyGitHubConflictPolicy({
     codeChanges: args.codeChanges,
     conflict: input.conflict,
     db: args.db,
     draft: input.draft,
-    events,
+    events: input.events,
     loadHistory: args.loadHistory,
     log: args.log,
     now: args.now,
@@ -118,6 +170,40 @@ async function checkConflict(
   })) {
     // oxlint-disable-next-line no-await-in-loop -- Publish in order, so watchers see events in the order they happened.
     await args.events.publish(event);
+  }
+}
+
+/**
+ * Apply the conflict policy to one conflicted pull request and publish its
+ * events, when a Watch or event automation wants them. The heartbeat and the
+ * pull request patch (`pull-request-patches.ts`) both read merge state.
+ */
+export async function checkGitHubConflict(
+  args: ConflictArgs,
+  input: Conflict & { draft: boolean },
+): Promise<void> {
+  const events = await wantedConflictEvents(args, input);
+  if (events) await publishConflict(args, { ...input, events });
+}
+
+/** Apply the conflict policy to a search page's conflicts, and publish. */
+async function checkConflicts(
+  args: CheckArgs,
+  conflicts: Conflict[],
+): Promise<void> {
+  const wanted: Array<Conflict & { events: EventInput[] }> = [];
+  for (const input of conflicts) {
+    // oxlint-disable-next-line no-await-in-loop -- One match read per conflicted pull request.
+    const events = await wantedConflictEvents(args, input);
+    if (events) wanted.push({ ...input, events });
+  }
+  const loadHistory = batchedHistories(
+    args,
+    wanted.map((input) => input.ref),
+  );
+  for (const input of wanted) {
+    // oxlint-disable-next-line no-await-in-loop -- Publish in order, so watchers see events in the order they happened.
+    await publishConflict({ ...args, loadHistory }, { ...input, draft: false });
   }
 }
 
@@ -133,6 +219,7 @@ async function checkRepository(
       await args.search({ after, repositoryFullName }),
     ).data;
     const mergeable: number[] = [];
+    const conflicts: Conflict[] = [];
     for (const node of search.nodes) {
       if (!node || !("number" in node) || node.state !== "OPEN") continue;
       const ref = { number: node.number, repositoryFullName };
@@ -158,18 +245,19 @@ async function checkRepository(
       if (node.mergeable !== "CONFLICTING") continue;
       // oxlint-disable-next-line no-await-in-loop -- One state write per conflicted pull request.
       await markGitHubConflict(args.state, ref);
-      const conflict: GitHubMergeConflict = {
-        baseBranch: node.baseRefName,
-        headSha: node.headRefOid,
-        url: node.url,
-      };
-      // oxlint-disable-next-line no-await-in-loop -- The sweep checks one pull request at a time, under GitHub rate limits.
-      await checkConflict(args, {
-        conflict,
-        draft: node.isDraft,
+      // The policy publishes nothing for a draft.
+      if (node.isDraft) continue;
+      conflicts.push({
+        conflict: {
+          baseBranch: node.baseRefName,
+          headSha: node.headRefOid,
+          url: node.url,
+        },
         ref,
       });
     }
+    // oxlint-disable-next-line no-await-in-loop -- Each page needs the cursor from the page before.
+    await checkConflicts(args, conflicts);
     // oxlint-disable-next-line no-await-in-loop -- Each page needs the cursor from the page before.
     await closeGitHubConflictItems({
       codeChanges: args.codeChanges,
@@ -194,7 +282,8 @@ interface CheckArgs {
   conversationChanges: PluginConversationChanges;
   db: GitHubDb;
   events: EventPublisher;
-  loadHistory(ref: GitHubPullRequestRef): Promise<unknown>;
+  /** Read the histories of pull requests in one aliased query. */
+  loadHistories(refs: GitHubPullRequestRef[]): Promise<unknown>;
   log: Pick<PluginLogger, "error" | "warn">;
   now: Date;
   inboxItems: PluginConversationInboxItems;

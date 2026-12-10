@@ -5,6 +5,7 @@ import {
   encodeConversationCursor,
 } from "@/conversations/cursor";
 import { readConversationEventPage } from "@/conversations/event-page";
+import { readConversationAuthors } from "@/conversations/participants";
 import { readConversationRecordFromSql } from "@/conversations/record";
 import {
   mcpConversationIdSchema,
@@ -92,7 +93,10 @@ export function registerListConversationMessagesTool(
         conversationId,
         limit: EVENT_SCAN_LIMIT,
       });
-      const scanned = mcpMessages(page.events);
+      const scanned = mcpMessages(
+        page.events,
+        (await readConversationAuthors(app.sql.db(), conversationId)).authors,
+      );
       const messages = scanned.slice(-limit);
       const olderSeq =
         scanned.length > messages.length ? messages[0]?.seq : page.previousSeq;
