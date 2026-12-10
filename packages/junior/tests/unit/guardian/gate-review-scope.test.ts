@@ -165,6 +165,31 @@ describe("which tool actions Guardian reviews", () => {
     expect(review).not.toHaveBeenCalled();
   });
 
+  it("skips review of a read-only shell command and reviews any other", async () => {
+    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
+      decision: "allow",
+      reason: "Builds in the Sandbox.",
+    }));
+    const context = reviewContext(testApp(), { review });
+
+    await reviewToolAction(
+      "read-call",
+      "bash",
+      definition(),
+      { command: "rg -n mayReviewCall src | head" },
+      context,
+    );
+    await reviewToolAction(
+      "build-call",
+      "bash",
+      definition(),
+      { command: "pnpm build" },
+      context,
+    );
+
+    expect(review).toHaveBeenCalledTimes(1);
+  });
+
   it("reviews a remote MCP tool that its server marks read-only", async () => {
     const review = vi.fn<ProposalReviewer["review"]>(async () => ({
       decision: "allow",

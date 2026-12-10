@@ -51,6 +51,7 @@ import {
 } from "@/chat/plugins/mcp-call-guardian";
 import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
 import { guardianContext } from "@/chat/guardian/call-facts";
+import { isReadOnlyBashCall } from "@/chat/guardian/read-only-command";
 import * as z from "zod";
 import { mapBounded } from "@/fan-out";
 import { logException, withSpan } from "@/chat/logging";
@@ -493,9 +494,9 @@ interface PreparedReview {
 
 /**
  * Tools with no approval mode that Guardian always reviews: each shell
- * command (getsentry/junior#4550), setting a Watch or messaging another
- * agent, which hands work on (`handoff-check`), and configuration changes
- * and maintainer reports.
+ * command that is not read-only (getsentry/junior#4550), setting a Watch or
+ * messaging another agent, which hands work on (`handoff-check`), and
+ * configuration changes and maintainer reports.
  */
 export const ALWAYS_REVIEWED_TOOLS: ReadonlySet<string> = new Set([
   "bash",
@@ -506,8 +507,14 @@ export const ALWAYS_REVIEWED_TOOLS: ReadonlySet<string> = new Set([
   "watchTimer",
 ]);
 
-/** Whether the gate reviews this call, before its metadata resolves. */
+/**
+ * Whether the gate reviews this call, before its metadata resolves. A `bash`
+ * command that code proves read-only skips review (`sandbox-boundary`).
+ */
 function mayReviewCall(action: ToolAction): boolean {
+  if (action.toolName === "bash" && isReadOnlyBashCall(action.input)) {
+    return false;
+  }
   return (
     ALWAYS_REVIEWED_TOOLS.has(action.toolName) || mayNeedReview(action.tool)
   );

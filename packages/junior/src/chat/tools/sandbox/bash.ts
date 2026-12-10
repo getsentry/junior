@@ -9,10 +9,8 @@ export const bashToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
-  // No approvalMode, so Guardian does not review bash commands. Review of
-  // every command (getsentry/junior#3602) asked too often on routine
-  // Sandbox work. Restore `approvalMode: "auto"` once
-  // evals/guardian/sandbox-commands.eval.ts allows that work reliably.
+  // No approvalMode: the gate reviews each command that is not read-only
+  // (`ALWAYS_REVIEWED_TOOLS`, `isReadOnlyBashCall`).
   description:
     "Run a bash command inside the isolated sandbox workspace. Use this for repository inspection/execution tasks that need shell access. Do not use for network-sensitive or destructive actions unless explicitly required.",
   inputSchema: z.object({
