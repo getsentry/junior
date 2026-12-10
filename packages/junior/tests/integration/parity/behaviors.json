@@ -3370,7 +3370,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 394,
+        "line": 395,
         "name": "when a watched PR merges after an Automation run, post with reply",
         "path": "switchable"
       }
@@ -20073,7 +20073,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 423,
+        "line": 424,
         "name": "when directly mentioned during a watch delivery, answer the mention in its own turn",
         "path": "switchable"
       },

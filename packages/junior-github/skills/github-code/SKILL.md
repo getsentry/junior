@@ -38,6 +38,7 @@ Use `git` and `gh` for repository work.
 - Stop for an unclear target, missing access, destructive work, or a GitHub permission failure.
 - Code changes always end in a pushed branch and a PR. Do not ask whether to open one. Skip it only when the user opts out or asks for investigation only.
 - Open the PR as a draft, unless the requester asks for a ready PR. A scope or follow-up question is not a reason to stop: open the PR, and name the question in the PR body and in one line of the reply. Name each open decision of a draft in its PR body: when the required checks pass, the Watch marks a draft with no open decision ready for review. It checks the changed files against CODEOWNERS first: a draft that would ask code owners to review, or whose repo's `AGENTS.md` asks for drafts, stays a draft, and the Watch asks only the requester to review it, which adds their Inbox item. When the requester approves that draft, the Watch marks it ready.
+- When a step waits for a PR to merge, such as a follow-up PR or a release, add it as a To-do assigned to yourself before the Turn ends.
 - Link the PR. Mention checks only when they failed or were skipped.
 
 Do not install or repair the GitHub plugin from this skill.
