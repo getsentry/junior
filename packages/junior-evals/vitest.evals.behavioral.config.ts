@@ -33,7 +33,7 @@ process.env["JUNIOR_SECRET"] = "junior-test-secret";
 // Run agent Turns on Luna at high reasoning to keep eval cost down. Prod
 // defaults to Opus; set AI_MODEL to eval another model. `||=` because
 // apps/example/.env.example sets both to an empty string.
-process.env["AI_MODEL"] ||= "openai/gpt-6-luna";
+process.env["AI_MODEL"] ||= "google/gemini-4-neon";
 process.env["AI_REASONING_LEVEL"] ||= "high";
 // Embed with the model that production configures, so meaning search ranks
 // as it does there.

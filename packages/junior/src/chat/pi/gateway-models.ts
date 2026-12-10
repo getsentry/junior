@@ -36,6 +36,27 @@ const GATEWAY_MODEL_OVERRIDES: Readonly<Record<string, Model<Api>>> = {
       supportsTemperature: false,
     },
   },
+  // Metadata from https://ai-gateway.vercel.sh/v1/models.
+  "google/gemini-4-neon": {
+    id: "google/gemini-4-neon",
+    name: "Gemini 4 Neon",
+    api: "anthropic-messages",
+    provider: GATEWAY_PROVIDER,
+    baseUrl: GATEWAY_BASE_URL,
+    reasoning: true,
+    input: ["text", "image"],
+    cost: {
+      input: 3,
+      output: 15,
+      cacheRead: 0.15,
+      cacheWrite: 0,
+    },
+    contextWindow: 1_000_000,
+    maxTokens: 1_000_000,
+    compat: {
+      allowEmptySignature: true,
+    },
+  },
   "xai/grok-4.5": {
     id: "xai/grok-4.5",
     name: "Grok 4.5",
