@@ -72,24 +72,32 @@ struct RootView: View {
   }
 
   /// The place's list beside the open item, with the drawer as a side
-  /// panel over both.
+  /// panel over both. A swipe from the leading edge, over the list, opens it.
   private var splitShell: some View {
     ZStack {
-      SplitShell { placeRoot }.tint(Tokens.accent)
+      SplitShell { placeRoot }
+        .tint(Tokens.accent)
+        .background(
+          DrawerEdgeSwipe(edge: .leading, width: splitDrawerWidth, changed: dragDrawer, ended: settleDrawer)
+            .frame(width: 0, height: 0))
 
       if window.drawerOpen {
         Tokens.overlay.ignoresSafeArea()
+          .opacity(drawerDepth)
           .onTapGesture { withAnimation(.snappy(duration: 0.25)) { window.drawerOpen = false } }
           .transition(.opacity)
           .zIndex(1)
         Drawer(split: true)
-          .frame(maxWidth: 360)
+          .frame(maxWidth: splitDrawerWidth)
+          .offset(x: drawerDrag.map { -(1 - $0) * splitDrawerWidth } ?? 0)
           .frame(maxWidth: .infinity, alignment: .leading)
           .transition(.move(edge: .leading))
           .zIndex(2)
       }
     }
   }
+
+  private let splitDrawerWidth: CGFloat = 360
 
   /// One stack, with the drawer over the whole screen. Both fill the screen,
   /// so they round at its corners, and take the safe areas back inside.
