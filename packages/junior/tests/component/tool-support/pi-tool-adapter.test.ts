@@ -19,8 +19,10 @@ import type { Skill } from "@/chat/skills";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { useAppContext } from "../../fixtures/app-context";
 import { createToolState } from "@/chat/tool-support/create-tools";
+import { useSentryCapture } from "../../fixtures/sentry";
 
 const testApp = useAppContext();
+const sentry = useSentryCapture();
 
 const githubSkill: Skill = {
   name: "github",
@@ -884,6 +886,15 @@ describe("Pi tool adapter", () => {
         auth_required: authRequired,
       }),
     );
+    // A failed call's span has a reason, also when the call pauses for auth.
+    expect(
+      sentry.spans.find(
+        (span) => span.attributes?.["sentry.op"] === "gen_ai.execute_tool",
+      )?.attributes,
+    ).toMatchObject({
+      "app.tool_error.reason": "unspecified",
+      "error.type": "PluginAuthorizationPauseError",
+    });
   });
 
   it("rethrows disabled authorization errors", async () => {

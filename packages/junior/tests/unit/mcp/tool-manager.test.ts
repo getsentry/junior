@@ -515,11 +515,16 @@ describe("McpToolManager", () => {
         "gen_ai.tool.call.id": "call-1",
       },
     });
-    // A provider-side failure is a warning with the same run facts.
+    // A provider-side failure is a warning with the same run facts and the
+    // tool span's error attributes.
     expect(
       records.find((record) => record.eventName === "mcp.tool_call.failed")
         ?.attributes,
-    ).toMatchObject({ "app.task.run.id": "run-1" });
+    ).toMatchObject({
+      "app.task.run.id": "run-1",
+      "app.tool_error.reason": "unspecified",
+      "error.type": "tool_error",
+    });
   });
 
   it("hides wrapped tools from discovery but keeps them callable", async () => {

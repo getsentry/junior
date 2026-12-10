@@ -651,14 +651,21 @@ export function githubPlugin(
           return;
         }
         const command = ctx.tool.input["command"];
-        const commandRedirect =
-          typeof command === "string"
-            ? (await githubCloneCommandRedirect(command, ctx)) ||
-              gitHooksPathOverrideRedirect(command)
-            : undefined;
-        if (commandRedirect) {
-          ctx.decision.redirect(commandRedirect);
-          return;
+        if (typeof command === "string") {
+          const cloneRedirect = await githubCloneCommandRedirect(command, ctx);
+          if (cloneRedirect) {
+            ctx.decision.redirect(cloneRedirect, {
+              reason: "github_clone_in_bash",
+            });
+            return;
+          }
+          const hooksPathRedirect = gitHooksPathOverrideRedirect(command);
+          if (hooksPathRedirect) {
+            ctx.decision.redirect(hooksPathRedirect, {
+              reason: "git_hooks_path_override",
+            });
+            return;
+          }
         }
         const botName = requireEnv(botNameEnv);
         const botEmail = requireEnv(botEmailEnv);

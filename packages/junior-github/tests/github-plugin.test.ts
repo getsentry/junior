@@ -117,7 +117,9 @@ function beforeToolContext(
   },
 ) {
   const env: Record<string, string> = {};
-  let blocked: { kind: "deny" | "redirect"; message: string } | undefined;
+  let blocked:
+    | { kind: "deny" | "redirect"; message: string; reason?: string }
+    | undefined;
 
   return {
     ctx: {
@@ -125,8 +127,8 @@ function beforeToolContext(
         deny(message: string) {
           blocked = { kind: "deny", message };
         },
-        redirect(message: string) {
-          blocked = { kind: "redirect", message };
+        redirect(message: string, options?: { reason?: string }) {
+          blocked = { kind: "redirect", message, reason: options?.reason };
         },
         replaceInput() {},
       },
@@ -4779,6 +4781,14 @@ via **Pat Requester**.
       expect(
         before.blocked?.message.includes(redirectMessage ?? "") ?? false,
       ).toBe(Boolean(redirectMessage));
+      // The hooks path redirect names `--no-verify`; the others are clones.
+      expect(before.blocked?.reason).toBe(
+        redirectMessage === undefined
+          ? undefined
+          : redirectMessage === "--no-verify"
+            ? "git_hooks_path_override"
+            : "github_clone_in_bash",
+      );
     },
   );
 
@@ -4822,6 +4832,7 @@ via **Pat Requester**.
       expect(before.blocked).toEqual({
         kind: "redirect",
         message: expect.stringContaining(expected),
+        reason: "github_clone_in_bash",
       });
     },
   );
