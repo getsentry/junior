@@ -191,14 +191,24 @@ public final class AppModel {
 
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
   /// `for: viewer` hides snoozed rows and `waiting` lists these items first,
-  /// so one page counts them, or shows "50+" when the page ends inside them.
+  /// so the count follows the cursor only while a page ends inside them. It
+  /// stops after `badgePages` pages and shows "+".
   func refreshInboxCount() async {
-    let arguments: [String: JSONValue] = ["limit": 50, "sort": "waiting", "for": "viewer"]
-    if let list = try? await call("searchInboxItems", arguments, as: InboxItemList.self) {
-      inboxCount = list.items.filter(\.needsViewer).count
-      inboxCountCapped = list.nextCursor != nil && list.items.last?.needsViewer == true
+    var count = 0
+    var cursor: String?
+    for _ in 0..<Self.badgePages {
+      var arguments: [String: JSONValue] = ["limit": 100, "sort": "waiting", "for": "viewer"]
+      if let cursor { arguments["cursor"] = .string(cursor) }
+      guard let list = try? await call("searchInboxItems", arguments, as: InboxItemList.self) else { return }
+      count += list.items.filter(\.needsViewer).count
+      cursor = list.items.last?.needsViewer == true ? list.nextCursor : nil
+      if cursor == nil { break }
     }
+    inboxCount = count
+    inboxCountCapped = cursor != nil
   }
+
+  private static let badgePages = 5
 
   /// Reload lists every 15s (60s after 5 minutes without input) while the
   /// app is in front. The public API has no change feed to poll.

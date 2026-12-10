@@ -35,7 +35,7 @@ struct ConversationComposer: View {
       }
       QueuedStack(messages: model.queued) { Task { await model.cancelQueued(app) } }
     } content: {
-      ComposerSurface(focused: focused) {
+      ComposerSurface(focused: $focused, dictation: dictation) {
         if !images.isEmpty { ComposerImageStrip(images: $images, disabled: model.sending) }
         HStack(alignment: .top, spacing: 0) {
           ComposerField(
@@ -87,6 +87,7 @@ struct ConversationComposer: View {
         }
       }
     }
+    .listeningJuniorBelow(dictation: dictation, focused: focused)
   }
 
   private func submit() {

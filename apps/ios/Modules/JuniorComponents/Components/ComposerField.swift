@@ -8,7 +8,10 @@ import UIKit
 /// draft changes, and ends `collapsed` once the draft fits. With `onSubmit`,
 /// Return on a hardware keyboard calls it, and it sends when the composer
 /// can. While `dictation` runs, it shows the dictation preview, then puts
-/// the final text at the cursor or in place of the selection. After
+/// the final text at the cursor or in place of the selection. While the
+/// person types during dictation, it shows what dictation hears faint at the
+/// cursor, and puts the final text there. A cursor move keeps the words
+/// heard so far where they are, and dictation goes on at the cursor. After
 /// `dictation.finishAndSend()`, it calls `sendDictation` once the final
 /// text is in. With `onPasteImages`, a paste of images goes to it.
 public struct ComposerField: View {
@@ -36,6 +39,15 @@ public struct ComposerField: View {
     self.onSubmit = onSubmit
     self.onPasteImages = onPasteImages
     self.sendDictation = sendDictation
+  }
+
+  /// Whether the dictation preview shows in place of the text view.
+  private var previewing: Bool { dictation.isActive && !dictation.typing }
+
+  /// What the text view shows at the cursor while the person types.
+  private var dictating: String? {
+    guard dictation.isActive, dictation.typing else { return nil }
+    return dictation.preview.isEmpty ? "Listening…" : dictation.preview
   }
 
   /// Whether the draft, with a running dictation, needs more than the
@@ -67,6 +79,18 @@ public struct ComposerField: View {
     }
   #endif
 
+  private var slot: DictationSlot { DictationSlot(text: text, selection: selection) }
+
+  /// Puts `dictated` at the cursor, or in place of the selection.
+  private func insert(_ dictated: String, send: Bool) {
+    // A send with nothing heard: filling the slot would space the text apart.
+    if dictated.isEmpty { return send ? sendDictation() : () }
+    let filled = slot.filled(with: dictated)
+    text = filled.text
+    selection = NSRange(location: filled.cursor, length: 0)
+    if send { sendDictation() }
+  }
+
   public var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       ZStack(alignment: .topLeading) {
@@ -75,11 +99,14 @@ public struct ComposerField: View {
         // microphone does not move under a hold.
         MessageTextView(
           text: $text, selection: $selection, focused: $focused,
-          keyboardReplacement: dictation.isActive ? AnyView(ListeningJunior(dictation: dictation)) : nil,
-          placeholder: placeholder, onSubmit: onSubmit, onPasteImages: onPasteImages, size: size
+          keyboardReplacement: previewing
+            // Opaque, so the keyboard's own background does not show through.
+            ? AnyView(ListeningJunior(dictation: dictation).background(Tokens.bg.ignoresSafeArea())) : nil,
+          dictating: dictating, cutDictation: dictation.cut, placeholder: placeholder, onSubmit: onSubmit,
+          onPasteImages: onPasteImages, size: size
         )
         .overlay(alignment: .topLeading) {
-          if text.isEmpty {
+          if text.isEmpty, dictating == nil {
             Text(placeholder)
               .type(.base, lineHeight: 1.625)
               .foregroundStyle(Tokens.textFaint)
@@ -87,20 +114,14 @@ public struct ComposerField: View {
               .accessibilityHidden(true)
           }
         }
-        .opacity(dictation.isActive ? 0 : 1)
-        .allowsHitTesting(!dictation.isActive)
-        .accessibilityHidden(dictation.isActive)
-        if dictation.isActive {
-          let slot = DictationSlot(text: text, selection: selection)
-          DictationPreview(slot: slot, dictation: dictation, size: size) { dictated, send in
-            let filled = slot.filled(with: dictated)
-            text = filled.text
-            selection = NSRange(location: filled.cursor, length: 0)
-            if send { sendDictation() }
-          }
-          // Tap the text to stop and fix a word.
-          .contentShape(Rectangle())
-          .onTapGesture { dictation.finish() }
+        .opacity(previewing ? 0 : 1)
+        .allowsHitTesting(!previewing)
+        .accessibilityHidden(previewing)
+        if previewing {
+          DictationPreview(slot: slot, dictation: dictation, size: size, onRevealed: insert)
+            // Tap the text to stop and fix a word.
+            .contentShape(Rectangle())
+            .onTapGesture { dictation.finish() }
         }
       }
       .onGeometryChange(for: CGFloat.self) { proxy in
@@ -114,6 +135,15 @@ public struct ComposerField: View {
     .padding(.vertical, 12)
     .frame(minHeight: 48, maxHeight: size == .expanded ? .infinity : nil, alignment: .topLeading)
     .onChange(of: text) { dictation.error = nil }
+    .onChange(of: dictation.typing) { _, typing in if typing { focused = true } }
+    // Without the keyboard, Junior shows again, with its keyboard button.
+    .onChange(of: focused) { _, focused in if !focused { dictation.typing = false } }
+    // The preview reveals the final text; while typing, the text view shows it.
+    .onChange(of: dictation.phase) { _, phase in
+      guard phase == .revealing, dictation.typing else { return }
+      let taken = dictation.take()
+      insert(taken.text, send: taken.send)
+    }
     .onChange(of: overflows, initial: true) { resize() }
     // A collapse of a draft that already fits ends at once.
     .onChange(of: size) { resize() }

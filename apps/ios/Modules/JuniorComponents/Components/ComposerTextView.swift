@@ -45,4 +45,32 @@ final class ComposerTextView: UITextView {
   }
 
   @objc private func submit() { onSubmit?() }
+
+  /// The dictation run that `MessageTextView` shows at the cursor, if any.
+  var dictationRange: NSRange? {
+    var found: NSRange?
+    textStorage.enumerateAttribute(
+      MessageTextView.dictationKey, in: NSRange(location: 0, length: textStorage.length)
+    ) { value, range, stop in
+      guard value != nil else { return }
+      found = range
+      stop.pointee = true
+    }
+    return found
+  }
+
+  /// The person's text, without the dictation run.
+  var draft: String {
+    guard let run = dictationRange else { return text }
+    return (text as NSString).replacingCharacters(in: run, with: "")
+  }
+
+  /// `range` in the draft: offsets past the run move back by its length, and
+  /// offsets in it move to its start.
+  func draftRange(of range: NSRange) -> NSRange {
+    guard let run = dictationRange else { return range }
+    func map(_ offset: Int) -> Int { offset <= run.location ? offset : max(run.location, offset - run.length) }
+    let start = map(range.location)
+    return NSRange(location: start, length: map(NSMaxRange(range)) - start)
+  }
 }

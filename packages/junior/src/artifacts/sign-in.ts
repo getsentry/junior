@@ -15,8 +15,11 @@ import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import type { AuthenticatedRoute } from "@/dashboard-routes";
 
-/** Dashboard route that sends a signed-in person to an artifact host. */
-export const ARTIFACT_OPEN_PATH = "/api/artifacts/open";
+/**
+ * Dashboard route that sends a signed-in person to an artifact host. It is
+ * outside `/api/`, so a signed-out browser goes to sign-in, not a JSON 401.
+ */
+export const ARTIFACT_OPEN_PATH = "/_junior/artifacts/open";
 const CALLBACK_PATH = "/_sign-in/callback";
 const COOKIE_NAME = "__Host-junior-artifact";
 const CODE_TTL_MS = 60 * 1000;
