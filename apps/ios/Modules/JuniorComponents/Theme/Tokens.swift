@@ -8,7 +8,7 @@ public enum Tokens {
   public static let bg = dynamic(dark: 0x060607, light: 0xFFFFFF)
   public static let bgElevated = dynamic(dark: 0x09090B, light: 0xFFFFFF)
   public static let surfacePanel = dynamic(dark: 0x0C0C0E, light: 0xF9F9FA)
-  static let surfaceActive = dynamic(dark: 0x1C1C20, light: 0xE9E9EC)
+  public static let surfaceActive = dynamic(dark: 0x1C1C20, light: 0xE9E9EC)
   public static let surfaceRaised = dynamic(dark: 0x101013, light: 0xFFFFFF)
   static let surfaceHover = dynamic(dark: 0x17171A, light: 0xF1F1F3)
   static let control = dynamic(dark: 0x121215, light: 0xFFFFFF)
@@ -24,6 +24,10 @@ public enum Tokens {
   public static let accent = dynamic(dark: 0xBEAAFF, light: 0x7553FF)
   public static let accentText = dynamic(dark: 0xDDD3FF, light: 0x5B3BD9)
   public static let focus = accent
+  /// The status indicator's amber dot: it waits on the viewer.
+  static let needsYou = dynamic(dark: 0xF6B62B, light: 0xE39B00)
+  /// The status indicator's red dot: a Turn failed.
+  static let failed = dynamic(dark: 0xF87171, light: 0xDC2626)
 
   public static let borderSubtle = hairline(dark: 0.06, light: 0.06)
   public static let border = hairline(dark: 0.08, light: 0.09)

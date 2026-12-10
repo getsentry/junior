@@ -8,8 +8,8 @@ apps/ios/scripts/sim.sh shots /tmp/junior-shots "home|/|dark" "inbox|/inbox|ligh
 ```
 
 A shot is `name|dashboard path|theme`. The app opens the path like the web
-router does. `?drawer=1` opens the drawer; `?details=1` and `?rename=1` open a
-Conversation's details and rename prompt. `scripts/screenshots.sh` takes the
+router does. `?drawer=1` opens the drawer, `?details=1` and `?rename=1` a
+Conversation's details and rename prompt, and `?q=` searches the list. `scripts/screenshots.sh` takes the
 set of main screens that CI saves.
 
 CI takes screenshots only on a manual run of the `iOS` workflow. For a change

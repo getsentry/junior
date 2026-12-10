@@ -9,6 +9,9 @@ struct DemoConversation {
   var pending: [JSONValue]
   var authorization: JSONValue?
   var listed: Bool
+  /// Its Threads as `{ conversationId, threads }`, for `includeThreads`.
+  var threads: [JSONValue] = []
+  var omittedThreadCount: JSONValue?
   var replyAt: Date?
 
   var id: String { summary["conversationId"]?.string ?? "" }

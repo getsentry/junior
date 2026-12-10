@@ -23,6 +23,7 @@ people="/conversations/slack:CQA456:1770025200.000700"
 set -- \
   "conversations__dark|/|dark" \
   "conversations__light|/|light" \
+  "conversations-threads__dark|/?q=Dashboard%20QA|dark" \
   "conversation__dark|$conversation|dark" \
   "conversation-details__dark|$conversation?details=1|dark" \
   "conversation-rename__dark|$conversation?rename=1|dark" \

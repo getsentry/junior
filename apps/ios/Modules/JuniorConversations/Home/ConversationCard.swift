@@ -4,16 +4,34 @@ import JuniorState
 import SwiftUI
 
 /// One home card (`ConversationHomeList.tsx`): title, state, time, and where
-/// the Conversation lives.
+/// the Conversation lives, then its Threads.
 struct ConversationCard: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
   let row: MCPConversation
+  let threadsExpanded: Bool
   let onArchive: () -> Void
   let onPin: () -> Void
   let onRename: () -> Void
+  let onToggleThreads: () -> Void
 
   var body: some View {
+    let threads = threadRows(row, expanded: threadsExpanded, selectedId: openId)
+    VStack(spacing: 0) {
+      card
+      if !threads.rows.isEmpty {
+        ConversationThreadList(threads: threads, expanded: threadsExpanded, onToggle: onToggleThreads)
+      }
+    }
+    .listCard(selected: window.path.first == route)
+  }
+
+  private var openId: String? {
+    guard case .conversation(let id)? = window.path.first else { return nil }
+    return id
+  }
+
+  private var card: some View {
     Button {
       window.path = [route]
     } label: {
@@ -36,7 +54,6 @@ struct ConversationCard: View {
       }
       .padding(.horizontal, 12)
       .padding(.vertical, 10)
-      .listCard(selected: window.path.first == route)
       .contentShape(RoundedRectangle(cornerRadius: 8))
     }
     .buttonStyle(PressableStyle(pressedFill: Tokens.fillSoft, scale: 0.99))
@@ -122,16 +139,8 @@ struct ConversationCard: View {
     if hasBody {
       HStack(spacing: 6) {
         if let stateLabel {
-          TagChip(label: stateLabel) {
-            if row.treeState == .working {
-              Spinner(size: 12).foregroundStyle(Tokens.textMuted)
-            } else if row.treeState == .failed {
-              Icon("circle-x", size: 12, stroke: 2.2).foregroundStyle(Color.palette(.rose, 400))
-            } else {
-              Icon("circle-question-mark", size: 12, stroke: 2.2).foregroundStyle(Tokens.accent)
-            }
-          }
-          .layoutPriority(1)
+          TagChip(label: stateLabel) { StatusIndicator(state: row.treeState) }
+            .layoutPriority(1)
         }
         if let location {
           TagChip(label: location, outbound: row.locationUrl != nil) {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createSqlStore } from "@/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { getSpaceRoot } from "@/spaces/root";
 import { createSpace } from "@/spaces/store";
@@ -126,5 +127,67 @@ describe("searchConversations MCP tool", () => {
         },
       ]),
     );
+  });
+
+  it("nests visible Threads only when asked", async () => {
+    const rootId = "slack:C123:1700000000.000600";
+    const otherRootId = "slack:C123:1700000000.000700";
+    await seedMcpConversation(testApp(), {
+      conversationId: rootId,
+      email: MCP_TEST_VIEWER,
+      title: "Deploy triage",
+    });
+    await seedMcpConversation(testApp(), {
+      conversationId: otherRootId,
+      email: MCP_TEST_OTHER_VIEWER,
+      title: "Other person's triage",
+    });
+    const store = createSqlStore(testApp().sql, testApp().state);
+    const child = (
+      childConversationId: string,
+      parentConversationId: string,
+      kind: "task" | "thread",
+      title: string,
+    ) =>
+      store.createChild({
+        childConversationId,
+        kind,
+        parentConversationId,
+        title,
+      });
+    await child("agent:thread", rootId, "thread", "Read the agent logs");
+    await child("agent:nested", "agent:thread", "thread", "Recheck one log");
+    await child("agent:task", rootId, "task", "Count failed runs");
+    await child("agent:other", otherRootId, "thread", "Other person's Thread");
+    const call = await connectMcpTools();
+
+    const plain = await call("searchConversations");
+    const nested = await call("searchConversations", { includeThreads: true });
+
+    expect(plain.structuredContent).toEqual({
+      conversations: [
+        expect.not.objectContaining({ threads: expect.anything() }),
+      ],
+    });
+    // Tasks never show, and a root's access decides its Threads.
+    expect(nested.structuredContent).toEqual({
+      conversations: [
+        expect.objectContaining({
+          conversationId: rootId,
+          threads: [
+            expect.objectContaining({
+              conversationId: "agent:thread",
+              title: "Read the agent logs",
+              threads: [
+                expect.objectContaining({
+                  conversationId: "agent:nested",
+                  title: "Recheck one log",
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
   });
 });

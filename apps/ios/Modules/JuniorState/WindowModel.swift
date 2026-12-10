@@ -15,6 +15,8 @@ public final class WindowModel {
   public var demoWebNotice = false
   /// Focus the home search field ("Go to conversation").
   public var focusSearch = false
+  /// Search the home list on arrival (`/?q=…`).
+  public var searchQuery: String?
   /// Open the Conversation's details on arrival (`?details=1`).
   public var openDetails = false
   /// Open the rename prompt on arrival (`?rename=1`).
@@ -65,6 +67,7 @@ public final class WindowModel {
     openRename = components.queryItems?.contains { $0.name == "rename" } == true
     // `/settings?changelog=1` opens the full changelog (screenshots).
     changelogOpen = components.queryItems?.contains { $0.name == "changelog" } == true
+    searchQuery = components.queryItems?.first { $0.name == "q" }?.value
   }
 
   public func go(_ place: Place) {

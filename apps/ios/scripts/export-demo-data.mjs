@@ -57,7 +57,7 @@ async function allMessages(conversationId) {
   return messages;
 }
 
-async function conversation(conversationId, listed) {
+async function conversation(conversationId, listed, row) {
   const state = await call("getConversation", { conversationId });
   if (!state) return undefined;
   return {
@@ -67,12 +67,39 @@ async function conversation(conversationId, listed) {
     pendingMessages: state.pendingMessages,
     authorization: state.authorization,
     listed,
+    ...(row?.threads
+      ? {
+          threads: threadTree(row.threads),
+          omittedThreadCount: row.omittedThreadCount,
+        }
+      : undefined),
   };
 }
 
+// A root's Threads as ids, so the demo shows their current state.
+function threadTree(threads) {
+  return threads.map(({ conversationId, threads: nested }) => ({
+    conversationId,
+    ...(nested ? { threads: threadTree(nested) } : undefined),
+  }));
+}
+
+function threadIds(threads = []) {
+  return threads.flatMap(({ conversationId, threads: nested }) => [
+    conversationId,
+    ...threadIds(nested),
+  ]);
+}
+
 const feed = [
-  ...(await call("searchConversations", {})).conversations,
-  ...(await call("searchConversations", { status: "archived" })).conversations,
+  ...(await call("searchConversations", { includeThreads: true }))
+    .conversations,
+  ...(
+    await call("searchConversations", {
+      status: "archived",
+      includeThreads: true,
+    })
+  ).conversations,
 ]
   // Filler rows that only test paging in the UI tests.
   .filter(
@@ -91,6 +118,7 @@ for (let page = 1; ; page++) {
 // Inbox items and runs can open Conversations that the feed does not list.
 const listed = new Set(feed.map(({ conversationId }) => conversationId));
 const linked = new Set([
+  ...feed.flatMap(({ threads }) => threadIds(threads)),
   ...inboxItems.flatMap(({ conversationIds }) => conversationIds),
   ...automations.flatMap(({ automation, runs }) => [
     automation.lastConversationId,
@@ -98,7 +126,8 @@ const linked = new Set([
   ]),
 ]);
 const conversations = [];
-for (const id of listed) conversations.push(await conversation(id, true));
+for (const row of feed)
+  conversations.push(await conversation(row.conversationId, true, row));
 for (const id of linked) {
   if (!id || listed.has(id)) continue;
   const found = await conversation(id, false);

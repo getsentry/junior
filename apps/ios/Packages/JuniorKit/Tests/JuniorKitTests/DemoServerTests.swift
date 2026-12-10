@@ -33,6 +33,12 @@ import Testing
     let found = try await client.call("searchConversations", ["q": "serializer"], as: ConversationList.self)
     #expect(!found.conversations.isEmpty)
     #expect(found.conversations.allSatisfy { $0.summary?.contains("serializer") == true })
+    #expect(active.conversations.allSatisfy { $0.threads == nil })
+    let nested = try await client.call("searchConversations", ["includeThreads": true], as: ConversationList.self)
+    let qa = try #require(nested.conversations.first { $0.conversationId == "internal:dashboard-qa" })
+    let thread = try #require(qa.threads?.first)
+    #expect(thread.threads?.isEmpty == false)
+    _ = try await client.call("getConversation", id(thread.conversationId), as: ConversationState.self)
     for row in active.conversations + archived.conversations {
       let state = try await client.call("getConversation", id(row.conversationId), as: ConversationState.self)
       #expect(state.conversation.conversationId == row.conversationId)

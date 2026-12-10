@@ -13,6 +13,8 @@ public struct MCPConversation: Decodable, Sendable, Hashable, Identifiable {
   /// The roll-up over this Conversation and its child agents. Lists show
   /// this, not `status`.
   public var treeState: ConversationStatus
+  /// One of its tree has an active Watch or a pending Timer. It is not work.
+  public var watching: Bool
   /// `slack`, `api` (the dashboard or MCP), `scheduler`, or `internal`.
   public var surface: String
   public var channelName: String?
@@ -23,12 +25,17 @@ public struct MCPConversation: Decodable, Sendable, Hashable, Identifiable {
   public var archivedAt: Timestamp?
   public var pinnedAt: Timestamp?
   public var url: String?
+  /// Visible Threads under it, each with its own. Only `searchConversations`
+  /// with `includeThreads` sets them; Tasks never show.
+  public var threads: [MCPConversation]?
+  /// Threads that the server's cap left out of a root's `threads`.
+  public var omittedThreadCount: Int?
 
   public var id: String { conversationId }
 
   private enum CodingKeys: String, CodingKey {
-    case conversationId, title, summary, status, turnActive, treeState, surface, channelName, locationUrl, startedAt
-    case lastSeenAt, archivedAt, pinnedAt, url
+    case conversationId, title, summary, status, turnActive, treeState, watching, surface, channelName, locationUrl
+    case startedAt, lastSeenAt, archivedAt, pinnedAt, url, threads, omittedThreadCount
   }
 
   public init(from decoder: Decoder) throws {
@@ -47,6 +54,7 @@ public struct MCPConversation: Decodable, Sendable, Hashable, Identifiable {
     treeState =
       try container.decodeIfPresent(ConversationStatus.self, forKey: .treeState)
       ?? (status == .needsInput ? .needsInput : turnActive ? .working : .done)
+    watching = try container.decodeIfPresent(Bool.self, forKey: .watching) ?? false
     surface = try container.decode(String.self, forKey: .surface)
     channelName = try container.decodeIfPresent(String.self, forKey: .channelName)
     locationUrl = try container.decodeIfPresent(String.self, forKey: .locationUrl)
@@ -55,6 +63,8 @@ public struct MCPConversation: Decodable, Sendable, Hashable, Identifiable {
     archivedAt = try container.decodeIfPresent(Timestamp.self, forKey: .archivedAt)
     pinnedAt = try container.decodeIfPresent(Timestamp.self, forKey: .pinnedAt)
     url = try container.decodeIfPresent(String.self, forKey: .url)
+    threads = try container.decodeIfPresent([MCPConversation].self, forKey: .threads)
+    omittedThreadCount = try container.decodeIfPresent(Int.self, forKey: .omittedThreadCount)
   }
 
   /// Where it lives, as the dashboard labels it.

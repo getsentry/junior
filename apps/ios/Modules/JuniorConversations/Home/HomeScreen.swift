@@ -48,6 +48,12 @@ public struct HomeScreen: View {
       try? await Task.sleep(for: .milliseconds(250))
       if !Task.isCancelled { await model.load(app) }
     }
+    .onChange(of: window.searchQuery, initial: true) { _, query in
+      if let query {
+        model.query = query
+        window.searchQuery = nil
+      }
+    }
     .onChange(of: window.focusSearch, initial: true) { _, focus in
       if focus {
         searchFocused = true
@@ -77,7 +83,9 @@ public struct HomeScreen: View {
             VStack(spacing: 8) {
               ForEach(section.rows) { row in
                 ConversationCard(
-                  row: row, onArchive: { archive(row) }, onPin: { pin(row) }, onRename: { renaming = row })
+                  row: row, threadsExpanded: model.expandedThreads.contains(row.conversationId),
+                  onArchive: { archive(row) }, onPin: { pin(row) }, onRename: { renaming = row },
+                  onToggleThreads: { toggleThreads(row) })
               }
             }
           }
@@ -158,6 +166,10 @@ public struct HomeScreen: View {
 }
 
 extension HomeScreen {
+  private func toggleThreads(_ row: MCPConversation) {
+    if model.expandedThreads.remove(row.conversationId) == nil { model.expandedThreads.insert(row.conversationId) }
+  }
+
   private func pin(_ row: MCPConversation) {
     Task {
       do {

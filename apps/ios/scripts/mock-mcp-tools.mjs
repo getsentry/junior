@@ -26,6 +26,7 @@ import {
   SEND,
   uploadIds,
 } from "./mock-mcp-inputs.mjs";
+import { mcpInboxItem } from "./mock-mcp-inbox-item.mjs";
 
 /** Every MCP scope, in canonical order. */
 export const MCP_SCOPES = [
@@ -236,41 +237,6 @@ export function createMockMcpTools({ app, origin }) {
     };
   }
 
-  function mcpInboxItem(item) {
-    return {
-      id: item.id,
-      kind: item.kind,
-      status: item.status,
-      title: item.title,
-      body: item.body,
-      question: item.request?.question,
-      assignees: item.assignedToEveryone
-        ? []
-        : item.assignees.map((person) => person.displayName ?? person.email),
-      canAct: item.canAct,
-      // Like `mcpInboxItem`. Each mock item that is not for Everyone names
-      // the viewer, so each such open action needs them until they snooze it.
-      needsViewer:
-        item.status === "open" &&
-        item.kind === "action" &&
-        !item.assignedToEveryone &&
-        !item.snoozedByViewer,
-      conversationIds: item.conversationIds,
-      // Like `mcpInboxItem`: a subject shows only when it has a web link,
-      // and its title comes from the viewer's card of the link.
-      subject: item.subject?.url
-        ? {
-            id: item.subject.id,
-            title: item.subject.object?.title,
-            url: item.subject.url,
-          }
-        : undefined,
-      createdAt: item.createdAt,
-      updatedAt: item.updatedAt,
-      url: `${origin}/inbox?item=${enc(item.id)}`,
-    };
-  }
-
   function triggerText(automation) {
     if (automation.kind === "scheduled") {
       return `${automation.schedule} (${automation.timezone})`;
@@ -327,12 +293,30 @@ export function createMockMcpTools({ app, origin }) {
           description:
             "Return conversations that are not archived (default) or that are archived. A search ignores this filter.",
         },
+        includeThreads: {
+          type: "boolean",
+          optional: true,
+          description:
+            "True nests the visible Threads of each conversation under it in `threads`.",
+        },
       },
-      async run({ q, status }) {
+      async run({ includeThreads, q, status }) {
         const query = new URLSearchParams({ status });
         if (q) query.set("q", q);
         const feed = await apiJson("GET", `/conversations?${query}`);
-        return { conversations: feed.conversations.map(mcpConversation) };
+        const thread = (item) => ({
+          ...mcpConversation(item),
+          ...(item.threads?.length
+            ? { threads: item.threads.map(thread) }
+            : undefined),
+        });
+        return {
+          conversations: feed.conversations.map((item) =>
+            includeThreads && item.threads?.length
+              ? { ...thread(item), omittedThreadCount: item.omittedThreadCount }
+              : mcpConversation(item),
+          ),
+        };
       },
     },
     {
@@ -860,7 +844,11 @@ export function createMockMcpTools({ app, origin }) {
         // The cursor is the offset of the next page.
         const offset = Math.max(Number(cursor ?? 0) || 0, 0);
         const end = offset + limit;
-        const page = { items: items.slice(offset, end).map(mcpInboxItem) };
+        const page = {
+          items: items
+            .slice(offset, end)
+            .map((item) => mcpInboxItem(item, origin)),
+        };
         if (end < items.length) page.nextCursor = String(end);
         return page;
       },
@@ -879,13 +867,14 @@ export function createMockMcpTools({ app, origin }) {
         },
       },
       async run({ id }) {
-        if (id === REPLY_NOTICE.id) return { item: mcpInboxItem(REPLY_NOTICE) };
+        if (id === REPLY_NOTICE.id)
+          return { item: mcpInboxItem(REPLY_NOTICE, origin) };
         const result = await api("GET", `/inbox-items/${enc(id)}`);
         if (result.status === 404) {
           throw new ToolError("Inbox item not found.");
         }
         if (!result.ok) throw apiFailure(result);
-        return { item: mcpInboxItem(result.json) };
+        return { item: mcpInboxItem(result.json, origin) };
       },
     },
     {
