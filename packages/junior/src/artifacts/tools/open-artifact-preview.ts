@@ -121,9 +121,15 @@ export function createOpenArtifactPreviewTool(
       const secret = artifactPreviewSecret(args.app, { sandboxId, slug });
       const host = new URL(artifactPreviewUrl(args.domain, slug)).host;
       await sh(cwd, STOP_SCRIPT, {});
+      // The page's comment script talks only to the dashboard that frames
+      // it, and dev:preview takes only an https origin.
+      const dashboard = URL.parse(args.app.config.deployment.baseUrl ?? "");
       await sh(cwd, START_SCRIPT, {
         JUNIOR_PREVIEW_HOST: host,
         JUNIOR_PREVIEW_SECRET: secret,
+        ...(dashboard?.protocol === "https:"
+          ? { JUNIOR_DASHBOARD_ORIGIN: dashboard.origin }
+          : undefined),
       });
       const pollEnv = {
         PORT: String(DEV_SERVER_PORT),
