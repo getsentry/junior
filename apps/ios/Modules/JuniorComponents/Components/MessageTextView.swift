@@ -17,6 +17,7 @@ struct MessageTextView: UIViewRepresentable {
   var keyboardReplacement: AnyView?
   let placeholder: String
   let onSubmit: (() -> Void)?
+  var onPasteImages: (([UIImage]) -> Void)?
   var size = ComposerSize.fitting
 
   /// 16pt Inter with the dashboard's `leading-relaxed` (1.625) line height.
@@ -57,6 +58,7 @@ struct MessageTextView: UIViewRepresentable {
     view.font = Self.font
     view.adjustsFontForContentSizeCategory = true
     view.onSubmit = onSubmit
+    view.onPasteImages = onPasteImages
     view.tintColor = UIColor(Tokens.accent)
     view.typingAttributes = Self.attributes
     // The text carries its own font, so `adjustsFontForContentSizeCategory`
@@ -77,6 +79,7 @@ struct MessageTextView: UIViewRepresentable {
   func updateUIView(_ view: ComposerTextView, context: Context) {
     context.coordinator.parent = self
     view.onSubmit = onSubmit
+    view.onPasteImages = onPasteImages
     view.accessibilityLabel = placeholder
     // Changes made here are not the person's, so the delegate ignores them.
     context.coordinator.updating = true

@@ -69,6 +69,28 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     }
   }
 
+  @Test func uploadsAFileToItsSignedTargetWithoutTheToken() async throws {
+    let reserved =
+      #"{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":{"uploadId":"u1","target":{"method":"PUT","url":"https://blob.example.com/u1?sig=s","headers":{"x-content-type":"image/jpeg"}}}}}"#
+    let session = StubServer.serve { request in
+      request.url.host == "blob.example.com" ? (200, "") : (200, reserved)
+    }
+    let client = MCPClient(server: server, store: MemoryStore(credentials()), session: session)
+    let file = AttachmentFile(data: Data("jpeg".utf8), filename: "image-1.jpg", contentType: "image/jpeg")
+    let id = try await client.upload(file, conversationId: "c1", idempotencyKey: "k1")
+    #expect(id == "u1")
+    let reserve = try JSONDecoder().decode(JSONValue.self, from: StubServer.requests[0].body)
+    #expect(reserve["params"]?["name"]?.string == "createAttachmentUpload")
+    #expect(reserve["params"]?["arguments"]?["bytes"]?.number == 4)
+    #expect(reserve["params"]?["arguments"]?["conversationId"]?.string == "c1")
+    #expect(reserve["params"]?["arguments"]?["idempotencyKey"]?.string == "k1")
+    let put = StubServer.requests[1]
+    #expect(put.url.absoluteString == "https://blob.example.com/u1?sig=s")
+    #expect(put.headers["x-content-type"] == "image/jpeg")
+    #expect(put.headers["Authorization"] == nil)
+    #expect(put.body == file.data)
+  }
+
   @Test func reportsOnlyFailuresThatPointToABug() async {
     let session = StubServer.serve { request in
       let body = try? JSONDecoder().decode(JSONValue.self, from: request.body)

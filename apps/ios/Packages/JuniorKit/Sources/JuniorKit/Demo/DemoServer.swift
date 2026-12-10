@@ -76,6 +76,7 @@ public actor DemoServer {
     case "listConversationMessages": return try listMessages(arguments)
     case "createConversation": return try createConversation(arguments)
     case "sendMessage": return try sendMessage(arguments)
+    case "createAttachmentUpload": throw DemoToolError("The demo cannot send images.")
     case "archiveConversations": return try archive(arguments)
     case "pinConversation": return try pin(arguments)
     case "updateConversation": return try update(arguments)

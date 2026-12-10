@@ -9,7 +9,10 @@ import {
   type ConversationReportEvent,
   type ConversationSummaryReport,
 } from "@/conversations/schema/conversation";
-import type { MessageAttachment } from "@/chat/attachments/input";
+import {
+  MAX_INPUT_ATTACHMENTS,
+  type MessageAttachment,
+} from "@/chat/attachments/input";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { logException } from "@/chat/logging";
 import { objectTypeSchema, type User } from "@sentry/junior-plugin-api";
@@ -263,9 +266,31 @@ export function mcpMessages(
 export const mcpMessageTextSchema = z
   .string()
   .trim()
-  .min(1)
   .max(32_000)
-  .describe("Message text.");
+  .describe("Message text. It can be empty when the message attaches files.");
+
+/** Upload ids param shared by the tools that send a message. */
+export const mcpUploadIdsSchema = z
+  .array(z.string().min(1).max(64))
+  .max(MAX_INPUT_ATTACHMENTS)
+  .describe(
+    "Files to attach: each `uploadId` from createAttachmentUpload, reserved with the same `idempotencyKey`.",
+  );
+
+/** Return why a send cannot form one Message, or nothing when it can. */
+export function mcpSendInputError(input: {
+  idempotencyKey?: string;
+  message: string;
+  uploadIds?: readonly string[];
+}): string | undefined {
+  if (!input.uploadIds?.length) {
+    return input.message ? undefined : "Add a message or a file.";
+  }
+  // Uploads belong to one Message key, so a new random key cannot use them.
+  return input.idempotencyKey
+    ? undefined
+    : "Pass the `idempotencyKey` that reserved the uploads.";
+}
 
 /**
  * Idempotency key param shared by the tools that send a message. A retry

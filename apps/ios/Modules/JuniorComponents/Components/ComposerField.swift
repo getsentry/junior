@@ -1,5 +1,6 @@
 import JuniorKit
 import SwiftUI
+import UIKit
 
 /// The message field: 16pt text, 1.625 line height, at least 48pt tall, as
 /// tall as `size` says. It moves `size` between `fitting` and `grown` as the
@@ -8,7 +9,7 @@ import SwiftUI
 /// can. While `dictation` runs, it shows the dictation preview, then puts
 /// the final text at the cursor or in place of the selection. After
 /// `dictation.finishAndSend()`, it calls `sendDictation` once the final
-/// text is in.
+/// text is in. With `onPasteImages`, a paste of images goes to it.
 public struct ComposerField: View {
   @Binding public var text: String
   public let placeholder: String
@@ -16,13 +17,15 @@ public struct ComposerField: View {
   public let dictation: Dictation
   @Binding public var size: ComposerSize
   public var onSubmit: (() -> Void)?
+  public var onPasteImages: (([UIImage]) -> Void)?
   public var sendDictation: () -> Void
   @State private var selection = NSRange(location: 0, length: 0)
   @State private var width: CGFloat = 0
 
   public init(
     text: Binding<String>, placeholder: String, focused: Binding<Bool>, dictation: Dictation,
-    size: Binding<ComposerSize>, onSubmit: (() -> Void)? = nil, sendDictation: @escaping () -> Void
+    size: Binding<ComposerSize>, onSubmit: (() -> Void)? = nil, onPasteImages: (([UIImage]) -> Void)? = nil,
+    sendDictation: @escaping () -> Void
   ) {
     self._text = text
     self.placeholder = placeholder
@@ -30,6 +33,7 @@ public struct ComposerField: View {
     self.dictation = dictation
     self._size = size
     self.onSubmit = onSubmit
+    self.onPasteImages = onPasteImages
     self.sendDictation = sendDictation
   }
 
@@ -60,7 +64,7 @@ public struct ComposerField: View {
         MessageTextView(
           text: $text, selection: $selection, focused: $focused,
           keyboardReplacement: dictation.isActive ? AnyView(ListeningJunior(dictation: dictation)) : nil,
-          placeholder: placeholder, onSubmit: onSubmit, size: size
+          placeholder: placeholder, onSubmit: onSubmit, onPasteImages: onPasteImages, size: size
         )
         .overlay(alignment: .topLeading) {
           if text.isEmpty {

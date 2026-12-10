@@ -3,9 +3,24 @@ import UIKit
 
 /// Takes Return and Shift-Return from a hardware keyboard with key commands,
 /// before the text system inserts a newline. The software keyboard's Return
-/// has no key event, so it inserts a newline.
+/// has no key event, so it inserts a newline. With `onPasteImages`, a paste
+/// that holds images gives them to it, and the text stays as it was.
 final class ComposerTextView: UITextView {
   var onSubmit: (() -> Void)?
+  var onPasteImages: (([UIImage]) -> Void)?
+
+  override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+    if action == #selector(paste(_:)), onPasteImages != nil, UIPasteboard.general.hasImages { return true }
+    return super.canPerformAction(action, withSender: sender)
+  }
+
+  override func paste(_ sender: Any?) {
+    if let onPasteImages, let images = UIPasteboard.general.images, !images.isEmpty {
+      onPasteImages(images)
+    } else {
+      super.paste(sender)
+    }
+  }
 
   // Here and not in `sizeThatFits`: SwiftUI also calls that with trial
   // sizes, and a trial too short for the text would turn scrolling on.

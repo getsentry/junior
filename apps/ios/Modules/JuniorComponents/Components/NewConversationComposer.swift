@@ -3,8 +3,8 @@ import JuniorState
 import SwiftUI
 
 /// The home composer: start a new Conversation (`createConversation`).
-/// Attachments are not part of the public API. `docked` puts it at the
-/// bottom of the screen, under the list.
+/// Pasted images show above the field and send with the message. `docked`
+/// puts it at the bottom of the screen, under the list.
 public struct NewConversationComposer: View {
   @Environment(AppModel.self) private var app
   public var docked = true
@@ -13,6 +13,7 @@ public struct NewConversationComposer: View {
     self.docked = docked
   }
   @State private var text = ""
+  @State private var images: [ComposerImage] = []
   @State private var visibility: ConversationVisibility = .private
   @State private var sending = false
   @State private var error: String?
@@ -23,7 +24,7 @@ public struct NewConversationComposer: View {
   @State private var fieldHeight: CGFloat = 0
 
   private var canSend: Bool {
-    !sending && dictation.canSend(text)
+    !sending && (dictation.canSend(text) || (!images.isEmpty && !dictation.isActive))
   }
 
   public var body: some View {
@@ -38,11 +39,13 @@ public struct NewConversationComposer: View {
     VStack(alignment: .leading, spacing: 6) {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
       ComposerSurface(focused: focused) {
+        if !images.isEmpty { ComposerImageStrip(images: $images, disabled: sending) }
         HStack(alignment: .top, spacing: 0) {
           // The bottom padding keeps the text clear of the visibility menu.
           ComposerField(
             text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
-            size: $size, sendDictation: { if canSend { send() } }
+            size: $size, onPasteImages: { images = ComposerImage.adding($0, to: images) },
+            sendDictation: { if canSend { send() } }
           )
           .padding(.bottom, 44)
           .onGeometryChange(for: CGFloat.self) { proxy in
@@ -75,8 +78,9 @@ public struct NewConversationComposer: View {
         // Stay on the list: the app does not stream the Turn, so the new
         // Conversation would open on an empty transcript.
         _ = try await app.startConversation(
-          message, visibility: visibility, idempotencyKey: idempotencyKey)
+          message, files: ComposerImage.files(images), visibility: visibility, idempotencyKey: idempotencyKey)
         text = ""
+        images = []
         size = .fitting
         idempotencyKey = UUID()
         focused = false
