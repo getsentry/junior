@@ -41,8 +41,7 @@ describe("automated turn limit", () => {
       await expect(
         countAutomatedTurn(testApp(), {
           conversationId,
-          maxTurns: 3,
-          windowMs: HOUR_MS,
+          limit: { maxTurns: 3, windowMs: HOUR_MS },
           nowMs: 1_000 + i,
         }),
       ).resolves.toEqual({
@@ -58,9 +57,8 @@ describe("automated turn limit", () => {
     const count = (nowMs: number) =>
       countAutomatedTurn(testApp(), {
         conversationId,
-        maxTurns: 3,
+        limit: { maxTurns: 3, windowMs: HOUR_MS },
         nowMs,
-        windowMs: HOUR_MS,
       });
 
     // Steady work, two Turns an hour, never reaches the limit: the Turn at
@@ -95,8 +93,7 @@ describe("automated turn limit", () => {
     await expect(
       countAutomatedTurn(testApp(), {
         conversationId,
-        maxTurns: 3,
-        windowMs: HOUR_MS,
+        limit: { maxTurns: 3, windowMs: HOUR_MS },
         nowMs: 2_000,
       }),
     ).resolves.toEqual({ automatedTurns: 3, reached: true });
@@ -107,15 +104,12 @@ describe("automated turn limit", () => {
 
     await countAutomatedTurn(testApp(), {
       conversationId,
-      maxTurns: 2,
-      windowMs: HOUR_MS,
+      limit: { maxTurns: 2, windowMs: HOUR_MS },
       nowMs: 1,
     });
 
     await recordFinishedTurnForAutomatedLimit(testApp(), {
       conversationId,
-      maxTurns: 2,
-      windowMs: HOUR_MS,
       nowMs: 3,
       source: {
         kind: "slack",
@@ -136,8 +130,6 @@ describe("automated turn limit", () => {
     await expect(
       recordFinishedTurnForAutomatedLimit(testApp(), {
         conversationId,
-        maxTurns: 10,
-        windowMs: HOUR_MS,
         nowMs: 10,
         source: { kind: "event_automation" },
       }),
@@ -155,8 +147,6 @@ describe("automated turn limit", () => {
     await expect(
       recordFinishedTurnForAutomatedLimit(testApp(), {
         conversationId,
-        maxTurns: 10,
-        windowMs: HOUR_MS,
         nowMs: 1,
         source: {
           kind: "event",
@@ -181,8 +171,7 @@ describe("automated turn limit", () => {
     for (let i = 0; i < 3; i += 1) {
       await countAutomatedTurn(testApp(), {
         conversationId: first,
-        maxTurns: 3,
-        windowMs: HOUR_MS,
+        limit: { maxTurns: 3, windowMs: HOUR_MS },
         nowMs: 1_000 + i,
       });
     }

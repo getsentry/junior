@@ -917,13 +917,12 @@ describe("child Turns on the Conversation loop", () => {
         },
         { state: harness.state },
       );
-      const maxTurns = testApp().config.bot.maxAutomatedTurns;
+      const { maxTurns } = testApp().config.bot.automatedTurnLimit;
       // The Turn that reached the limit holds the child's automated input.
       await expect(
         holdAtAutomatedTurnLimit({
           app: testApp(),
           conversationId: childId,
-          maxTurns,
           turnId: "child-turn-at-limit",
           update: { automatedTurns: maxTurns, reached: true },
         }),

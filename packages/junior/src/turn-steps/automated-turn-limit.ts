@@ -43,9 +43,7 @@ export async function countTowardAutomatedTurnLimit(
   }
   const update = await recordFinishedTurnForAutomatedLimit(app, {
     conversationId: turn.conversationId,
-    maxTurns: app.config.bot.maxAutomatedTurns,
     source: await findTurnRequesterSource(ctx, turn),
-    windowMs: app.config.bot.automatedTurnWindowMs,
   });
   if (!update?.reached) {
     return;

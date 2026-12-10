@@ -192,9 +192,8 @@ describe("child agents", () => {
       // Watch Event Turns already counted toward the limit.
       await countAutomatedTurn(testApp(), {
         conversationId: childId,
-        maxTurns: 10,
+        limit: testApp().config.bot.automatedTurnLimit,
         state: harness.state,
-        windowMs: testApp().config.bot.automatedTurnWindowMs,
       });
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(childId);

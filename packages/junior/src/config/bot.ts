@@ -195,8 +195,12 @@ export const botSchema = z.strictObject({
   maxSlicesPerTurn: positiveInt.default(MAX_SLICES_PER_TURN),
   maxToolCallsPerTurn: positiveInt.default(MAX_TOOL_CALLS_PER_TURN),
   maxTurnCostUsd: positiveInt.default(MAX_TURN_COST_USD),
-  maxAutomatedTurns: positiveInt.default(MAX_AUTOMATED_TURNS),
-  automatedTurnWindowMs: positiveInt.default(AUTOMATED_TURN_WINDOW_MS),
+  automatedTurnLimit: z
+    .strictObject({
+      maxTurns: positiveInt.default(MAX_AUTOMATED_TURNS),
+      windowMs: positiveInt.default(AUTOMATED_TURN_WINDOW_MS),
+    })
+    .prefault({}),
   maxEventAutomationRuns: positiveInt.default(MAX_EVENT_AUTOMATION_RUNS),
   eventAutomationRunWindowMs: positiveInt.default(
     EVENT_AUTOMATION_RUN_WINDOW_MS,
@@ -327,10 +331,12 @@ export function deriveBot(
     slackUserName: bot.slackUserName ?? bot.name,
     contextWindowTokens: limits.contextWindowTokens ?? bot.contextWindowTokens,
     maxAgentDepth: limits.maxAgentDepth ?? bot.maxAgentDepth,
-    maxAutomatedTurns:
-      limits.automatedTurnLimit?.maxTurns ?? bot.maxAutomatedTurns,
-    automatedTurnWindowMs:
-      limits.automatedTurnLimit?.windowMs ?? bot.automatedTurnWindowMs,
+    automatedTurnLimit: {
+      maxTurns:
+        limits.automatedTurnLimit?.maxTurns ?? bot.automatedTurnLimit.maxTurns,
+      windowMs:
+        limits.automatedTurnLimit?.windowMs ?? bot.automatedTurnLimit.windowMs,
+    },
     maxEventAutomationRuns:
       limits.eventAutomationRunLimit?.maxRuns ?? bot.maxEventAutomationRuns,
     eventAutomationRunWindowMs:
