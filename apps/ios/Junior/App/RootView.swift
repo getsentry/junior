@@ -14,6 +14,10 @@ struct RootView: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var window: WindowModel
   @State private var inbox = InboxModel()
+  /// How open the drawer is while a finger drags it, from 0 to 1.
+  @State private var drawerDrag: CGFloat?
+  /// The corner radius of the screen, for the stack as it falls back.
+  @State private var screenCornerRadius: CGFloat = 0
 
   init(app: AppModel) {
     _window = State(initialValue: WindowModel(app: app))
@@ -28,11 +32,16 @@ struct RootView: View {
         // Half-screen Split View and Stage Manager windows can be regular
         // but too narrow for the list beside the open item.
         GeometryReader {
-          shell(split: sizeClass == .regular && ($0.size.width >= splitMinWidth || $0.bookFold != nil))
+          if sizeClass == .regular && ($0.size.width >= splitMinWidth || $0.bookFold != nil) {
+            splitShell
+          } else {
+            phoneShell(safeArea: $0.safeAreaInsets)
+          }
         }
       }
     }
     .background(Tokens.bg.ignoresSafeArea())
+    .background(ScreenCornerReader { screenCornerRadius = $0 }.frame(width: 0, height: 0))
     .simultaneousGesture(TapGesture().onEnded { app.noteInput() })
     .sheet(isPresented: $window.changelogOpen) { ChangelogSheet { window.changelogOpen = false } }
     .fullScreenCover(isPresented: $window.dictating) { DictationSheet() }
@@ -62,35 +71,95 @@ struct RootView: View {
     window.dictating = true
   }
 
-  private func shell(split: Bool) -> some View {
-    @Bindable var window = window
-    return ZStack {
-      Group {
-        if split {
-          SplitShell { placeRoot }
-        } else {
-          NavigationStack(path: $window.path) {
-            placeRoot
-              .background(SwipeBackEnabler().frame(width: 0, height: 0))
-              .navigationDestination(for: Route.self) { RouteScreen(route: $0) }
-          }
-        }
-      }
-      .tint(Tokens.accent)
+  /// The place's list beside the open item, with the drawer as a side
+  /// panel over both.
+  private var splitShell: some View {
+    ZStack {
+      SplitShell { placeRoot }.tint(Tokens.accent)
 
       if window.drawerOpen {
-        if split {
-          Tokens.overlay.ignoresSafeArea()
-            .onTapGesture { withAnimation(.snappy(duration: 0.25)) { window.drawerOpen = false } }
-            .transition(.opacity)
-            .zIndex(1)
-        }
-        // A side panel over a wide screen; the whole screen on a phone.
-        Drawer(split: split)
-          .frame(maxWidth: split ? 360 : .infinity)
+        Tokens.overlay.ignoresSafeArea()
+          .onTapGesture { withAnimation(.snappy(duration: 0.25)) { window.drawerOpen = false } }
+          .transition(.opacity)
+          .zIndex(1)
+        Drawer(split: true)
+          .frame(maxWidth: 360)
           .frame(maxWidth: .infinity, alignment: .leading)
           .transition(.move(edge: .leading))
           .zIndex(2)
+      }
+    }
+  }
+
+  /// One stack, with the drawer over the whole screen. Both fill the screen,
+  /// so they round at its corners, and take the safe areas back inside.
+  /// A reader past the safe areas reports none, so `safeArea` comes from one
+  /// inside them.
+  private func phoneShell(safeArea: EdgeInsets) -> some View {
+    GeometryReader { phoneShell(width: $0.size.width, safeArea: safeArea) }
+      .ignoresSafeArea(.container)
+  }
+
+  private func phoneShell(width: CGFloat, safeArea: EdgeInsets) -> some View {
+    @Bindable var window = window
+    return ZStack {
+      // The stack falls back behind the drawer as the drawer opens. UIKit works
+      // out the stack's safe areas from its frame on screen, which shrinks as
+      // it falls back, so each screen keeps the screen's.
+      NavigationStack(path: $window.path) {
+        placeRoot
+          .safeAreaPadding(safeArea)
+          .ignoresSafeArea(.container)
+          .background(SwipeBackEnabler().frame(width: 0, height: 0))
+          .background(
+            StackFallback(depth: drawerDepth, cornerRadius: screenCornerRadius).frame(width: 0, height: 0))
+          .background(
+            DrawerEdgeSwipe(edge: .leading, changed: dragDrawer, ended: settleDrawer)
+              .frame(width: 0, height: 0))
+          .navigationDestination(for: Route.self) {
+            RouteScreen(route: $0).safeAreaPadding(safeArea).ignoresSafeArea(.container)
+          }
+      }
+      .tint(Tokens.accent)
+      .background(.black)
+
+      if window.drawerOpen {
+        Drawer(safeArea: safeArea)
+          .clipShape(.rect(cornerRadius: screenCornerRadius))
+          .offset(x: drawerDrag.map { -(1 - $0) * width } ?? 0)
+          .background(
+            DrawerEdgeSwipe(edge: .trailing, changed: { dragDrawer(1 - $0) }, ended: { settleDrawer(!$0) })
+              .frame(width: 0, height: 0))
+          .transition(.move(edge: .leading))
+          .zIndex(2)
+      }
+    }
+  }
+
+  /// How open the drawer is, from 0 to 1, during a drag or the open and
+  /// close animations.
+  private var drawerDepth: CGFloat { drawerDrag ?? (window.drawerOpen ? 1 : 0) }
+
+  private func dragDrawer(_ open: CGFloat) {
+    // In one update, so the drawer never shows fully open for a frame.
+    var instant = Transaction()
+    instant.disablesAnimations = true
+    withTransaction(instant) {
+      drawerDrag = open
+      window.drawerOpen = true
+    }
+  }
+
+  /// Finish a drag: slide the drawer the rest of the way open or closed.
+  private func settleDrawer(_ open: Bool) {
+    withAnimation(.snappy(duration: 0.25)) {
+      drawerDrag = open ? 1 : 0
+    } completion: {
+      var instant = Transaction()
+      instant.disablesAnimations = true
+      withTransaction(instant) {
+        if !open { window.drawerOpen = false }
+        drawerDrag = nil
       }
     }
   }
@@ -103,3 +172,4 @@ struct RootView: View {
     }
   }
 }
+
