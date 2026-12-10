@@ -270,15 +270,19 @@ jobs:
           # The tests are CPU-bound, and four workers fill a 4 vCPU runner.
           # To cut job time, add shards, not workers.
           - suite: integration
-            shard: 1/3
+            shard: 1/4
             max_workers: 4
             test_timeout: 20000
           - suite: integration
-            shard: 2/3
+            shard: 2/4
             max_workers: 4
             test_timeout: 20000
           - suite: integration
-            shard: 3/3
+            shard: 3/4
+            max_workers: 4
+            test_timeout: 20000
+          - suite: integration
+            shard: 4/4
             max_workers: 4
             test_timeout: 20000
     env:
