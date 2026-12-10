@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Clock3,
   FileText,
+  MessageSquare,
   Pencil,
   SkipForward,
   Trash2,
@@ -263,10 +264,19 @@ function PendingAttachmentThumbnails(props: {
     "block size-6 flex-none overflow-hidden rounded border border-dashboard-border bg-dashboard-fill-faint transition-colors hover:border-dashboard-border-interactive focus-visible:outline-2 focus-visible:outline-dashboard-focus";
   const localFiles = props.message.files ?? [];
   const attachments = props.message.attachments ?? [];
-  if (localFiles.length === 0 && attachments.length === 0) return null;
+  const comments = props.message.artifactComments?.comments.length ?? 0;
+  if (localFiles.length === 0 && attachments.length === 0 && !comments)
+    return null;
 
   return (
     <span className="flex flex-none items-center gap-1">
+      {comments ? (
+        <PendingMetaIcon
+          label={`${comments} ${comments === 1 ? "comment" : "comments"} on the preview`}
+        >
+          <MessageSquare aria-hidden="true" size={14} />
+        </PendingMetaIcon>
+      ) : null}
       {localFiles.map((file, index) =>
         isImageFile(file) ? (
           <PendingLocalImage
@@ -577,7 +587,8 @@ export const PendingMailboxStack = memo(function PendingMailboxStack(props: {
           props.cancelPending &&
           props.cancelTargetInboundMessageId === message.inboundMessageId,
         )}
-        canEdit={ownWebRow}
+        // Edit puts only the text back, so it would drop the comments.
+        canEdit={ownWebRow && !message.artifactComments}
         canSteer={ownWebRow && message.delivery === "defer"}
         className={
           collapsed

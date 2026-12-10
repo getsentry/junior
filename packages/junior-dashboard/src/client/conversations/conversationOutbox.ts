@@ -5,6 +5,7 @@ import type {
   ConversationReportEvent,
 } from "@sentry/junior/api/schema";
 import type { DashboardCoreData } from "../types";
+import type { ArtifactComments } from "@sentry/junior/api/schema";
 
 /** Client-owned mailbox row waiting on accept, server visibility, or retry. */
 export type ConversationOutboxMessage = {
@@ -20,6 +21,7 @@ export type ConversationOutboxMessage = {
   acceptedAtMs?: number;
   message: string;
   files?: File[];
+  artifactComments?: ArtifactComments;
   messageId: string;
   status: "accepted" | "failed" | "sending";
 };
@@ -59,6 +61,7 @@ export function conversationOutboxMessageForSubmit(input: {
   inline?: boolean;
   message: string;
   files?: File[] | undefined;
+  artifactComments?: ArtifactComments | undefined;
   messageId: string;
   now?: string;
 }): ConversationOutboxMessage {
@@ -70,6 +73,9 @@ export function conversationOutboxMessageForSubmit(input: {
     ...(input.inline ? { inline: true } : undefined),
     message: input.message,
     ...(input.files?.length ? { files: input.files } : undefined),
+    ...(input.artifactComments
+      ? { artifactComments: input.artifactComments }
+      : undefined),
     messageId: input.messageId,
     status: "sending",
   };
@@ -92,6 +98,9 @@ export function mailboxMessageFromOutbox(
     source: "web",
     text: message.message,
     ...(message.files?.length ? { files: message.files } : undefined),
+    ...(message.artifactComments
+      ? { artifactComments: message.artifactComments }
+      : undefined),
   };
 }
 
@@ -154,6 +163,8 @@ function sameMailboxMessage(
     left.text === right.text &&
     left.files === right.files &&
     JSON.stringify(left.attachments) === JSON.stringify(right.attachments) &&
+    JSON.stringify(left.artifactComments) ===
+      JSON.stringify(right.artifactComments) &&
     left.redacted === right.redacted &&
     left.source === right.source &&
     left.role === right.role &&

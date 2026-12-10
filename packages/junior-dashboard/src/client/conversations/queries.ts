@@ -28,6 +28,7 @@ import {
 } from "@sentry/junior/api/schema";
 
 import { postWebMessage } from "./attachmentUploads";
+import type { ArtifactComments } from "@sentry/junior/api/schema";
 import {
   conversationFeedCacheRows,
   mapConversationFeedCache,
@@ -259,6 +260,7 @@ export function useAppendConversationMessage(conversationId: string) {
       inline?: boolean;
       message: string;
       files?: File[] | undefined;
+      artifactComments?: ArtifactComments | undefined;
     }) =>
       postWebMessage(
         `/api/conversations/${encodeURIComponent(conversationId)}/messages`,

@@ -20,9 +20,10 @@ import {
   ConversationComposer,
   restoreStoredDraftText,
   takeStoredDraftText,
-  touchKeyboardMatches,
   type ConversationComposerHandle,
 } from "./ConversationComposer";
+import { touchKeyboardMatches } from "./touchKeyboard";
+import type { ArtifactComments } from "@sentry/junior/api/schema";
 import type { ComposerConversation } from "./ComposerMention";
 import type { ConversationMailboxMessage } from "./conversationOutbox";
 import { PendingAuthorization } from "./ConversationMeta";
@@ -147,8 +148,14 @@ function ReplyFooter(props: {
       (message) => !committedIds.has(message.messageId),
     );
   const onSubmit = useCallback(
-    async (message: string, idempotencyKey: string, files?: File[]) => {
+    async (
+      message: string,
+      idempotencyKey: string,
+      files?: File[],
+      artifactComments?: ArtifactComments,
+    ) => {
       await appendMessageRef.current.mutateAsync({
+        artifactComments,
         idempotencyKey,
         inline: sendInlineRef.current,
         message,
@@ -158,9 +165,13 @@ function ReplyFooter(props: {
     [],
   );
   const onRetry = useCallback((message: ConversationMailboxMessage) => {
-    if (!message.idempotencyKey || (!message.text && !message.files?.length))
+    if (
+      !message.idempotencyKey ||
+      (!message.text && !message.files?.length && !message.artifactComments)
+    )
       return;
     void appendMessageRef.current.mutateAsync({
+      artifactComments: message.artifactComments,
       idempotencyKey: message.idempotencyKey,
       message: message.text ?? "",
       files: message.files,

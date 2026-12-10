@@ -1,12 +1,27 @@
 import { resolveMessageCards } from "@sentry/junior/api/schema";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { hasPanelSpace } from "../components/DetailsPanel";
 import {
   isArtifactPreviewCard,
   type ArtifactPreviewCard,
 } from "./ArtifactPreviewPanel";
+import { useArtifactCommentsStore } from "./artifactComments";
 import type { ConversationSnapshot } from "./queries";
+
+/**
+ * The dev preview open beside a Conversation, the setter that opens or
+ * closes it, and its comments. A preview that a reply posts opens itself.
+ */
+export function useArtifactPreview(
+  conversationId: string,
+  detail: ConversationSnapshot | undefined,
+) {
+  const [preview, setPreview] = useState<ArtifactPreviewCard>();
+  const comments = useArtifactCommentsStore(preview);
+  useAutoOpenArtifactPreview({ conversationId, detail, open: setPreview });
+  return [preview, setPreview, comments] as const;
+}
 
 /**
  * Open a dev preview beside the transcript when a reply posts its card
@@ -14,7 +29,7 @@ import type { ConversationSnapshot } from "./queries";
  * that an older page loads, stay closed. On a narrow screen the preview is
  * a sheet over the transcript, so only a click opens it there.
  */
-export function useAutoOpenArtifactPreview(props: {
+function useAutoOpenArtifactPreview(props: {
   conversationId: string;
   /** The latest events, which grow as the Conversation goes on. */
   detail: ConversationSnapshot | undefined;

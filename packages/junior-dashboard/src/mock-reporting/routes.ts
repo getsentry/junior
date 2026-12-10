@@ -65,6 +65,7 @@ import {
   updateConversationBodySchema,
   updateConversationResponseSchema,
   type UpdateConversationResponse,
+  type ArtifactComments,
 } from "@sentry/junior/api/schema";
 import { mockChartPng } from "./chart-png";
 import { errorResponse } from "./errors";
@@ -136,7 +137,11 @@ function viewerIdentity(viewer: User) {
 /** Add one web message to a mock Conversation and answer like the API. */
 async function acceptMockSend(
   conversationId: string,
-  body: { idempotencyKey: string; message: string },
+  body: {
+    artifactComments?: ArtifactComments | undefined;
+    idempotencyKey: string;
+    message: string;
+  },
   viewer: User,
 ): Promise<Response> {
   const messageId = await webMessageId({
@@ -145,6 +150,7 @@ async function acceptMockSend(
   });
   const status = recordMockSend(conversationId, {
     actorIdentity: viewerIdentity(viewer),
+    artifactComments: body.artifactComments,
     messageId,
     text: body.message,
   });

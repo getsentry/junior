@@ -24,9 +24,9 @@ import { useConversationActionToasts } from "../../conversations/conversationAct
 import { useConversationPageArchiveResult } from "../../conversations/conversationArchive";
 import {
   ConversationComposer,
-  touchKeyboardMatches,
   type ConversationComposerHandle,
 } from "../../conversations/ConversationComposer";
+import { touchKeyboardMatches } from "../../conversations/touchKeyboard";
 import { useInboxConversations } from "../../conversations/useInboxConversations";
 import {
   useCreateConversation,

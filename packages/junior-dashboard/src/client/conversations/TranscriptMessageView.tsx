@@ -33,6 +33,7 @@ import { TranscriptTimestamp } from "./TranscriptTimestamp";
 import { transcriptMessageSource } from "./transcriptSource";
 import { formatMessageTimestamp } from "../time";
 import { conversationPath } from "./conversationRoutes";
+import { TranscriptArtifactComments } from "./artifactComments";
 
 /** Render one chat message with its saved cards and attached turn context. */
 export const TranscriptMessageView = memo(
@@ -101,6 +102,11 @@ export const TranscriptMessageView = memo(
               />
             ))
           : text}
+        {props.message.artifactComments ? (
+          <TranscriptArtifactComments
+            comments={props.message.artifactComments}
+          />
+        ) : null}
         {props.message.attachments?.length ? (
           <TranscriptAttachments
             attachments={props.message.attachments}
