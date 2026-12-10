@@ -22,6 +22,7 @@ import {
 } from "@/chat/tool-support/result-cap";
 import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
+import { createToolState } from "@/chat/tool-support/create-tools";
 
 const testApp = useAppContext();
 
@@ -148,7 +149,7 @@ async function bigMcpTool(): Promise<{
   ]);
   expect(await manager.activateProvider("docs")).toBe(true);
   return {
-    callMcpTool: createCallMcpToolTool(manager),
+    callMcpTool: createCallMcpToolTool(manager, createToolState()),
     close: () => manager.close(),
   };
 }

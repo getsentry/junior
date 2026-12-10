@@ -14,6 +14,7 @@ import { mswServer } from "../msw/server";
 import * as z from "zod";
 import { createTestAppContext } from "../fixtures/app-context";
 import { useDatabase } from "../fixtures/sql";
+import { createToolState } from "@/chat/tool-support/create-tools";
 
 useDatabase();
 
@@ -209,7 +210,10 @@ describe("Linear MCP create annotations", () => {
             },
           ],
         });
-        const updateResult = await createCallMcpToolTool(manager).execute!(
+        const updateResult = await createCallMcpToolTool(
+          manager,
+          createToolState(),
+        ).execute!(
           {
             tool_name: saveIssue.name,
             arguments: { id: "ENG-123", state: "In Progress" },
