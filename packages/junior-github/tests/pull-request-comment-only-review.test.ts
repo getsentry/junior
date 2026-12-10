@@ -5,19 +5,21 @@ import { memoryState } from "./plugin-harness";
 import {
   SUBJECT,
   PULL_URL,
-  checkSuiteCompleted,
-  commented,
   markFeedback,
   mockGitHub,
-  pullRequestAction,
-  reviewRequested,
-  reviewSubmitted,
   route,
   seedJuniorPullRequest,
   stubGitHubAppEnv,
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+import {
+  checkSuiteCompleted,
+  commented,
+  pullRequestAction,
+  reviewRequested,
+  reviewSubmitted,
+} from "./pull-request-webhooks";
 
 // The requester's comment-only review, which Junior handles like a change
 // request (`src/webhooks/pull-request-next-action.ts`).

@@ -693,11 +693,11 @@ const RUN_BUILT_TOOL_BUILDERS = {
   },
   searchMcpTools: (run) => {
     const manager = configuredMcpToolManager(run);
-    return manager ? createSearchMcpToolsTool(manager) : undefined;
+    return manager ? createSearchMcpToolsTool(manager, run.state) : undefined;
   },
   callMcpTool: (run) => {
     const manager = configuredMcpToolManager(run);
-    return manager ? createCallMcpToolTool(manager) : undefined;
+    return manager ? createCallMcpToolTool(manager, run.state) : undefined;
   },
   // The Slack write tools that post to the Turn's own place get only its
   // post target, which a Turn that posts nothing to its Location lacks.

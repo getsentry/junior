@@ -19,6 +19,8 @@ public struct NewConversationComposer: View {
   @State private var idempotencyKey = UUID()
   @State private var focused = false
   @State private var dictation = Dictation()
+  @State private var size = ComposerSize.fitting
+  @State private var fieldHeight: CGFloat = 0
 
   private var canSend: Bool {
     !sending && !dictation.isActive && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -36,16 +38,27 @@ public struct NewConversationComposer: View {
     VStack(alignment: .leading, spacing: 6) {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
       ComposerSurface(focused: focused) {
-        VStack(alignment: .leading, spacing: 0) {
-          ComposerField(text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation)
-          HStack(spacing: 12) {
-            VisibilityMenu(visibility: $visibility)
-            Spacer()
+        HStack(alignment: .top, spacing: 0) {
+          // The bottom padding keeps the text clear of the visibility menu.
+          ComposerField(
+            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
+            size: $size
+          )
+          .padding(.bottom, 44)
+          .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+          } action: { height in
+            fieldHeight = height
+          }
+          VStack(spacing: 8) {
+            ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
             DictationButton(dictation: dictation)
             SendButton(enabled: canSend, action: send)
           }
-          .padding(.horizontal, 8)
-          .padding(.vertical, 6)
+          .padding(8)
+        }
+        .overlay(alignment: .bottomLeading) {
+          VisibilityMenu(visibility: $visibility).padding(8)
         }
       }
     }
@@ -63,6 +76,7 @@ public struct NewConversationComposer: View {
         _ = try await app.startConversation(
           message, visibility: visibility, idempotencyKey: idempotencyKey)
         text = ""
+        size = .fitting
         idempotencyKey = UUID()
         focused = false
       } catch {

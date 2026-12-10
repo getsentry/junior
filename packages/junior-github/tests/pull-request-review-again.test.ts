@@ -5,21 +5,23 @@ import { memoryState } from "./plugin-harness";
 import {
   SUBJECT,
   PULL_URL,
-  checkSuiteCompleted,
-  commented,
   markFeedback,
   mockGitHub,
-  pullRequestAction,
-  reviewRequested,
-  repository,
-  reviewSubmitted,
   route,
   seedJuniorPullRequest,
-  signedRequest,
   stubGitHubAppEnv,
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+import {
+  checkSuiteCompleted,
+  commented,
+  pullRequestAction,
+  reviewRequested,
+  repository,
+  reviewSubmitted,
+  signedRequest,
+} from "./pull-request-webhooks";
 
 describe("review again after a change request", () => {
   beforeEach(() => {
