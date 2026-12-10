@@ -4,7 +4,7 @@ import JuniorState
 import SwiftUI
 
 /// One home card (`ConversationHomeList.tsx`): title, state, time, and where
-/// the Conversation lives.
+/// the Conversation lives. Swipe it left to archive or restore it.
 struct ConversationCard: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
@@ -46,6 +46,7 @@ struct ConversationCard: View {
       Button("Rename", systemImage: "pencil", action: onRename)
       Button(row.archivedAt == nil ? "Archive" : "Restore", systemImage: "archivebox", action: onArchive)
     }
+    .swipeToArchive(archived: row.archivedAt != nil, action: onArchive)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityText)
     .accessibilityAddTraits(.isButton)
@@ -105,15 +106,6 @@ struct ConversationCard: View {
         .fixedSize()
         .frame(minWidth: 56, alignment: .trailing)
     }
-    Button(action: onArchive) {
-      Icon(row.archivedAt == nil ? "archive" : "archive-restore", size: 15)
-        .foregroundStyle(Tokens.textMuted)
-        .padding(8)
-        .hitArea()
-    }
-    .buttonStyle(.plain)
-    .padding(-8)
-    .accessibilityLabel(row.archivedAt == nil ? "Archive" : "Restore")
   }
 
   // The state sits in a tag next to the location, so the title line keeps
