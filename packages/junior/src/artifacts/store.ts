@@ -70,19 +70,47 @@ export async function readArtifact(
   return row;
 }
 
+/** The commit of an artifact's published version, or null when none is. */
+export async function readPublishedCommit(
+  db: JuniorSqlDatabase,
+  slug: string,
+): Promise<string | null> {
+  const [row] = await db
+    .db()
+    .select({ commitSha: juniorArtifactVersions.commitSha })
+    .from(juniorArtifactVersions)
+    .where(
+      and(
+        eq(juniorArtifactVersions.slug, slug),
+        eq(juniorArtifactVersions.published, true),
+      ),
+    );
+  return row?.commitSha ?? null;
+}
+
 /**
- * Record a built commit of an artifact and make it the published version.
- * Publishing a commit again keeps its first manifest: a commit always
- * builds the same files.
+ * Record a built commit of an artifact and make it the published version,
+ * when the published commit is still `expectedCommitSha`. Returns false,
+ * and changes nothing, when another publish got there first. Publishing a
+ * commit again keeps its first manifest: a commit always builds the same
+ * files.
  */
 export async function publishArtifactVersion(
   db: JuniorSqlDatabase,
-  args: { commitSha: string; manifest: ArtifactManifest; slug: string },
-): Promise<void> {
+  args: {
+    commitSha: string;
+    expectedCommitSha: string | null;
+    manifest: ArtifactManifest;
+    slug: string;
+  },
+): Promise<boolean> {
   const { commitSha, manifest, slug } = args;
   // One transaction, locked per artifact: two publishes at once would both
   // try to be the published version.
-  await db.withLock(`junior:artifacts:publish:${slug}`, async () => {
+  return await db.withLock(`junior:artifacts:publish:${slug}`, async () => {
+    if ((await readPublishedCommit(db, slug)) !== args.expectedCommitSha) {
+      return false;
+    }
     const tx = db.db();
     // At most one version is published, so the old one goes first.
     await tx
@@ -107,6 +135,7 @@ export async function publishArtifactVersion(
         target: [juniorArtifactVersions.slug, juniorArtifactVersions.commitSha],
         set: { published: true },
       });
+    return true;
   });
 }
 

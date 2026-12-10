@@ -162,6 +162,48 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     );
   });
 
+  it("refuses a commit older than the published one", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    // Publish a second commit, then move the branch back to the first.
+    const rollBack = () =>
+      [
+        `cd ${CHECKOUT}`,
+        "git reset -q --hard HEAD~1",
+        `git push -q -f origin HEAD:artifact/${created}`,
+      ].join(" && ");
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return {
+          command: [
+            checkoutScript(created, true),
+            `echo two > artifacts/${created}/main.tsx`,
+            `git commit -qam two && git push -q origin HEAD:artifact/${created}`,
+          ].join("\n"),
+        };
+      }),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      call("bash", () => ({ command: rollBack() })),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts());
+    expect(String(results.at(-1))).toBe(
+      `A newer commit of artifact/${created} is published. Fetch and merge origin/artifact/${created}, push, then publish again.`,
+    );
+    const versions = await testApp()
+      .sql.db()
+      .select({ published: juniorArtifactVersions.published })
+      .from(juniorArtifactVersions)
+      .where(eq(juniorArtifactVersions.slug, created));
+    expect(versions).toEqual([{ published: true }]);
+  });
+
   it("lets only the owner unpublish", async () => {
     const fixture = await createFixture();
     // An imported artifact, whose owner nobody verified.
