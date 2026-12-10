@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Shown while dictation runs, in place of the keyboard or under the Ask
-/// Junior sheet's field: Junior with a chat bubble whose bars move with the
+/// Junior composer: Junior with a chat bubble whose bars move with the
 /// microphone level.
 public struct ListeningJunior: View {
   let dictation: Dictation
