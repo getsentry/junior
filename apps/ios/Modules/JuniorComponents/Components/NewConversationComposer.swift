@@ -4,13 +4,19 @@ import SwiftUI
 
 /// The home composer: start a new Conversation (`createConversation`).
 /// Pasted images show above the field and send with the message. `docked`
-/// puts it at the bottom of the screen, under the list.
+/// puts it at the bottom of the screen, under the list. Ask Junior passes
+/// `listens`, to listen at once with Junior under the composer, and
+/// `onSent`, to leave after a send.
 public struct NewConversationComposer: View {
   @Environment(AppModel.self) private var app
   public var docked = true
+  var listens = false
+  var onSent: () -> Void = {}
 
-  public init(docked: Bool = true) {
+  public init(docked: Bool = true, listens: Bool = false, onSent: @escaping () -> Void = {}) {
     self.docked = docked
+    self.listens = listens
+    self.onSent = onSent
   }
   @State private var text = ""
   @State private var images: [ComposerImage] = []
@@ -22,14 +28,28 @@ public struct NewConversationComposer: View {
   @State private var dictation = Dictation()
   @State private var size = ComposerSize.fitting
   @State private var fieldHeight: CGFloat = 0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var canSend: Bool {
     !sending && (dictation.canSend(text) || (!images.isEmpty && !dictation.isActive))
   }
 
+  /// With the keyboard up, ComposerField shows Junior in its place.
+  private var showsJunior: Bool { listens && dictation.isActive && !focused }
+
   public var body: some View {
     if docked {
       ComposerDock { form }
+    } else if listens {
+      // Junior is not inset, so it sits on the screen's bottom and left edges.
+      VStack(spacing: 0) {
+        form.padding(16)
+        if showsJunior {
+          // Junior takes a share of this height, so it is about 160pt.
+          ListeningJunior(dictation: dictation).frame(height: 200)
+        }
+      }
+      .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showsJunior)
     } else {
       form
     }
@@ -66,6 +86,8 @@ public struct NewConversationComposer: View {
         }
       }
     }
+    // Without focus, so no keyboard shows.
+    .onAppear { if listens { dictation.start() } }
   }
 
   private func send() {
@@ -84,6 +106,7 @@ public struct NewConversationComposer: View {
         size = .fitting
         idempotencyKey = UUID()
         focused = false
+        onSent()
       } catch {
         self.error = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."
       }

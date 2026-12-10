@@ -35,7 +35,7 @@ struct RootView: View {
     .background(Tokens.bg.ignoresSafeArea())
     .simultaneousGesture(TapGesture().onEnded { app.noteInput() })
     .sheet(isPresented: $window.changelogOpen) { ChangelogSheet { window.changelogOpen = false } }
-    .sheet(isPresented: $window.dictating) { DictationSheet() }
+    .fullScreenCover(isPresented: $window.dictating) { DictationSheet() }
     .sheet(isPresented: $window.voiceOnboarding, onDismiss: openDictationIfRequested) { VoiceOnboarding() }
     .alert("The demo has no web dashboard", isPresented: $window.demoWebNotice) {
       Button("OK", role: .cancel) {}

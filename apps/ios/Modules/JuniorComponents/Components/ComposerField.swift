@@ -1,4 +1,5 @@
 import JuniorKit
+import JuniorState
 import SwiftUI
 import UIKit
 
@@ -55,6 +56,17 @@ public struct ComposerField: View {
     }
   }
 
+  #if DEBUG
+    /// `LaunchArgument.typeDraft`.
+    private func typeDraft() async {
+      guard LaunchArgument.typeDraft.isOn else { return }
+      for word in 0..<300 {
+        do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
+        text += (text.isEmpty ? "" : " ") + "word\(word)"
+      }
+    }
+  #endif
+
   public var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       ZStack(alignment: .topLeading) {
@@ -107,5 +119,8 @@ public struct ComposerField: View {
     .onChange(of: size) { resize() }
     // Leaving the screen stops the microphone.
     .onDisappear { dictation.cancel() }
+    #if DEBUG
+      .task { await typeDraft() }
+    #endif
   }
 }

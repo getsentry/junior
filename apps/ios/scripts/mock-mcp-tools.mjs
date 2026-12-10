@@ -244,6 +244,13 @@ export function createMockMcpTools({ app, origin }) {
         ? []
         : item.assignees.map((person) => person.displayName ?? person.email),
       canAct: item.canAct,
+      // Like `mcpInboxItem`. Each mock item that is not for Everyone names
+      // the viewer, so each such open action needs them until they snooze it.
+      needsViewer:
+        item.status === "open" &&
+        item.kind === "action" &&
+        !item.assignedToEveryone &&
+        !item.snoozedByViewer,
       conversationIds: item.conversationIds,
       // Like `mcpInboxItem`: a subject shows only when it has a web link,
       // and its title comes from the viewer's card of the link.
