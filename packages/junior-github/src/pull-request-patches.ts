@@ -6,11 +6,11 @@
  * GitHub computes mergeability shortly after a push, so a webhook often
  * says `mergeable: null`, and check events carry no counts. The entry then
  * shows both as `pending` until a patch reads them. A patch is a plugin
- * task that starts 5 s after its event, so the wait survives the end of
- * the webhook request. Events for one head commit inside one 5 s window
- * share one task. A patch names its pull request by the repository and
- * number of its cache key, and reads like the cards of a page
- * (`pull-request-prefetch.ts`).
+ * task that runs 5 s after the 5 s window of its event (`task-windows.ts`),
+ * so the wait survives the end of the webhook request. Events for one head
+ * commit in one window share one task. A patch names its pull request by
+ * the repository and number of its cache key, and reads like the cards of
+ * a page (`pull-request-prefetch.ts`).
  */
 import type {
   PluginCache,
@@ -29,6 +29,7 @@ import {
 } from "./object-cache.js";
 import { gitHubDbSchema } from "./db/database.js";
 import { GITHUB_INBOX_SUBJECTS } from "./inbox-subjects.js";
+import { gitHubTaskWindow } from "./task-windows.js";
 import { checkGitHubConflict } from "./merge-conflict-checks/heartbeat.js";
 import {
   markGitHubConflict,
@@ -50,9 +51,6 @@ import {
 } from "./pull-request-graphql.js";
 
 export const GITHUB_PULL_REQUEST_PATCH_TASK = "patchPullRequest";
-
-// Time from an event to its patch, and the window of events that share it.
-const PATCH_DELAY_SECONDS = 5;
 
 const payloadSchema = z
   .object({
@@ -89,7 +87,7 @@ class GitHubPullRequestPatchPendingError extends Error {
 
 /**
  * Start the patch of the pull request in cache entry `key`. A second event
- * for the same head commit in the same 5 s window does nothing, so a burst
+ * for the same head commit in the same window does nothing, so a burst
  * makes one query. A later event starts a new patch with its own retries,
  * because each event can start a new computation.
  */
@@ -99,10 +97,8 @@ export async function startGitHubPullRequestPatch(args: {
   sha: string | undefined;
   tasks: PluginTaskStarter;
 }): Promise<void> {
-  const window = Math.floor(args.nowMs / (PATCH_DELAY_SECONDS * 1000));
   await args.tasks.start({
-    delaySeconds: PATCH_DELAY_SECONDS,
-    key: `${args.key}:${args.sha ?? ""}:${window}`,
+    ...gitHubTaskWindow(`${args.key}:${args.sha ?? ""}`, args.nowMs),
     name: GITHUB_PULL_REQUEST_PATCH_TASK,
     payload: { key: args.key, ...(args.sha && { sha: args.sha }) },
   });

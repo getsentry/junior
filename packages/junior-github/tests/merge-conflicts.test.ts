@@ -184,9 +184,10 @@ describe("merge conflict check on webhook events", () => {
     const patches = h.startedTasks.filter(
       (task) => task.name === "patchPullRequest",
     );
+    // The patch runs 5 s after its window ends.
     expect(patches).toEqual([
       {
-        delaySeconds: 5,
+        delaySeconds: 9,
         key: expect.stringMatching(/^pulls:getsentry\/junior#946::\d+$/),
         name: "patchPullRequest",
         payload: { key: "pulls:getsentry/junior#946" },

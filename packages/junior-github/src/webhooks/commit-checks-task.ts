@@ -1,7 +1,7 @@
 /**
  * Commit check events for a burst of check suites. The suite webhooks of one
- * commit in a 5 s window share one read of its suites, 5 s after the window
- * ends, so each suite of the window shows as finished. A suite that GitHub
+ * commit in one window (`task-windows.ts`) share one read of its suites, so
+ * each suite of the window shows as finished. A suite that GitHub
  * still shows running publishes nothing here: its own webhook starts a task.
  */
 import type {
@@ -11,6 +11,7 @@ import type {
 import * as z from "zod";
 import { issueInstallationToken } from "../credential-support.js";
 import { gitHubDbSchema } from "../db/database.js";
+import { gitHubTaskWindow } from "../task-windows.js";
 import type { GitHubCheckSuitePullRequestFacts } from "./check-suite-pull-requests.js";
 import {
   checkSuiteWebhookSchema,
@@ -31,8 +32,6 @@ import {
 
 /** Plugin task that publishes the commit check events of one commit. */
 export const GITHUB_COMMIT_CHECKS_TASK = "publishCommitChecks";
-
-const WINDOW_SECONDS = 5;
 
 const payloadSchema = z
   .object({
@@ -70,12 +69,11 @@ export async function startGitHubCommitChecks(args: {
   if (!parsed.success) return;
   const { action, check_suite: suite, repository } = parsed.data;
   if (!suite.head_sha) return;
-  const windowMs = WINDOW_SECONDS * 1000;
-  const window = Math.floor(args.nowMs / windowMs);
-  const untilWindowEndMs = (window + 1) * windowMs - args.nowMs;
   await args.tasks.start({
-    delaySeconds: Math.ceil(untilWindowEndMs / 1000) + WINDOW_SECONDS,
-    key: `commit-checks:${repository.full_name}:${suite.head_sha}:${window}`,
+    ...gitHubTaskWindow(
+      `commit-checks:${repository.full_name}:${suite.head_sha}`,
+      args.nowMs,
+    ),
     name: GITHUB_COMMIT_CHECKS_TASK,
     payload: {
       // The queue message keeps only what the events read.
