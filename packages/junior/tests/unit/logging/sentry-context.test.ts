@@ -18,10 +18,7 @@ function capturedEvent() {
 }
 
 describe("Sentry context", () => {
-  it("extends only the active sanitized log context", async () => {
-    setTags({ runId: "outside" });
-    expect(getLogContextAttributes()).toEqual({});
-
+  it("extends the active log context with sanitized values", async () => {
     await withLogContext({ conversationId: "conversation" }, async () => {
       setTags({
         destinationName: "Bearer abcdefghijklmnopqrstuvwxyz",

@@ -86,15 +86,6 @@ export function logContextToAttributes(context: LogContext): LogAttributes {
   });
 }
 
-// Marks a scope that an operation bound. The SDK never sends processing
-// metadata.
-const BOUND_METADATA_KEY = "juniorLogContext";
-
-function bindAttributes(scope: Sentry.Scope, attributes: LogAttributes): void {
-  scope.setAttributes(attributes);
-  scope.setSDKProcessingMetadata({ [BOUND_METADATA_KEY]: true });
-}
-
 /**
  * Run an operation in a forked Sentry scope that holds the attributes. The
  * SDK adds them to each span, log, and metric that starts in the scope.
@@ -104,20 +95,17 @@ export function runWithLogAttributes<T>(
   callback: () => T,
 ): T {
   return Sentry.withScope((scope) => {
-    bindAttributes(scope, attributes);
+    scope.setAttributes(attributes);
     return callback();
   });
 }
 
 /**
- * Add attributes to the current scope, when an operation bound one. Inside
- * a span, the current scope is the span's own, so they end with the span.
+ * Add attributes to the current scope. Inside a span, the current scope is
+ * the span's own, so they end with the span.
  */
 export function updateLogAttributes(attributes: LogAttributes): void {
-  const scope = Sentry.getCurrentScope();
-  if (scope.getScopeData().sdkProcessingMetadata[BOUND_METADATA_KEY]) {
-    bindAttributes(scope, attributes);
-  }
+  Sentry.getCurrentScope().setAttributes(attributes);
 }
 
 function isLogAttributeValue(value: unknown): value is LogAttributeValue {
@@ -141,8 +129,5 @@ function toLogAttributes(values: unknown): LogAttributes {
 
 /** Read the attributes bound to the current operation. */
 export function getBoundLogAttributes(): LogAttributes {
-  const data = Sentry.getCurrentScope().getScopeData();
-  return data.sdkProcessingMetadata[BOUND_METADATA_KEY]
-    ? toLogAttributes(data.attributes)
-    : {};
+  return toLogAttributes(Sentry.getCurrentScope().getScopeData().attributes);
 }

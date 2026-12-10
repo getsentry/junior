@@ -53,10 +53,7 @@ describe("log context", () => {
     expect(getBoundLogAttributes()).toEqual({});
   });
 
-  it("updates only an existing scoped operation", async () => {
-    updateLogAttributes({ "app.run.id": "ignored" });
-    expect(getBoundLogAttributes()).toEqual({});
-
+  it("updates the current operation, and the update ends with it", async () => {
     await runWithLogAttributes({ "app.request.id": "request" }, async () => {
       updateLogAttributes({ "app.run.id": "run" });
       expect(getBoundLogAttributes()).toEqual({
