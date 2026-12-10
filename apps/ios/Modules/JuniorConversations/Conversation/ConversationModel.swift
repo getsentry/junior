@@ -13,7 +13,6 @@ final class ConversationModel {
   var messages: [MCPMessage] = []
   /// `nextCursor` for older messages, when there are any.
   var olderCursor: String?
-  var loadingEarlier = false
   var error: JuniorAPIError?
   var actionError: String?
   var sending = false
@@ -93,11 +92,9 @@ final class ConversationModel {
     }
   }
 
-  /// "Show earlier messages".
+  /// The page of messages before the oldest one loaded.
   func loadEarlier(_ app: AppModel) async {
-    guard let before = olderCursor, !loadingEarlier else { return }
-    loadingEarlier = true
-    defer { loadingEarlier = false }
+    guard let before = olderCursor else { return }
     do {
       let page = try await app.call(
         "listConversationMessages", ["conversationId": id, "before": .string(before), "limit": 30],
@@ -106,7 +103,8 @@ final class ConversationModel {
       olderCursor = page.nextCursor
       rebuild()
     } catch {
-      actionError = "Could not load earlier messages."
+      // Scrolling away from the top cancels the load; that is no failure.
+      if !Task.isCancelled { actionError = "Could not load earlier messages." }
     }
   }
 
