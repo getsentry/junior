@@ -1,4 +1,10 @@
+import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import {
+  ANNOTATION_SUBJECT_KINDS,
+  CORE_ANNOTATION_PLUGIN,
+} from "@/chat/plugins/annotations";
+import { saveObjectAnnotations } from "@/conversations/annotation-results";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -13,7 +19,9 @@ export const ARTIFACTS_TOOL_SOURCE = {
 
 /** What the artifact tools need from their run. */
 export interface ArtifactToolArgs {
-  db: JuniorSqlDatabase;
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
+  /** The Conversation that the tools annotate. */
+  conversationId: string;
   /** Domain whose subdomains serve artifacts. */
   domain: string;
   /** Git URL of the repository that holds artifact source. */
@@ -82,4 +90,30 @@ export async function requireArtifact(
     );
   }
   return artifact;
+}
+
+/**
+ * Record that the Conversation published an artifact, by its slug, so it
+ * shows as a card and in Linked work. Returns the cards for the result.
+ */
+export async function annotateArtifact(
+  args: Pick<ArtifactToolArgs, "app" | "conversationId" | "domain">,
+  artifact: { action: AnnotatedObject["action"]; slug: string; title: string },
+) {
+  return await saveObjectAnnotations(
+    args.app,
+    args.conversationId,
+    CORE_ANNOTATION_PLUGIN,
+    [
+      {
+        action: artifact.action,
+        key: `artifact:${artifact.slug}`,
+        kind: "object",
+        objectType: "web_page",
+        subject: { id: artifact.slug, kind: ANNOTATION_SUBJECT_KINDS.artifact },
+        title: artifact.title,
+        url: artifactUrl(args.domain, artifact.slug),
+      },
+    ],
+  );
 }
