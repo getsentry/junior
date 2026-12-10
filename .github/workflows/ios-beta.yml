@@ -74,8 +74,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # A release run restores only caches that its tag or main saved, and
-      # pull requests cannot write those.
+      # zizmor flags a cache in a workflow that a release starts: a poisoned
+      # gem cache would put an attacker's code in the signed build. GitHub
+      # scopes caches by ref. A run on a release tag restores only caches
+      # that its tag or main saved. A pull request saves its caches to its
+      # own refs/pull/<n>/merge ref, so it cannot write those. Main holds only
+      # merged code, and its pushes started this workflow before the release
+      # trigger. To remove the risk fully, set bundler-cache to false and run
+      # `bundle install`, which makes each build slower.
       - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0 # zizmor: ignore[cache-poisoning]
         with:
           working-directory: apps/ios
