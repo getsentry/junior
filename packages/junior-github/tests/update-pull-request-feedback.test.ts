@@ -29,6 +29,29 @@ function pullRequestLookup(
   return [response({ user: { id: authorId } }), response(parentUrl)];
 }
 
+/** One page of review threads, each named by the id of its first comment. */
+function reviewThreadsPage(
+  threads: Array<{ id: string; isResolved?: boolean; rootId: number }>,
+  endCursor: string | null = null,
+) {
+  return response({
+    data: {
+      repository: {
+        pullRequest: {
+          reviewThreads: {
+            pageInfo: { endCursor, hasNextPage: endCursor !== null },
+            nodes: threads.map((thread) => ({
+              id: thread.id,
+              isResolved: thread.isResolved ?? false,
+              comments: { nodes: [{ databaseId: thread.rootId }] },
+            })),
+          },
+        },
+      },
+    },
+  });
+}
+
 function toolContext(responses: Response[]) {
   const pending = [...responses];
   const fetch = vi.fn(async () => {
@@ -36,14 +59,24 @@ function toolContext(responses: Response[]) {
     if (!next) throw new Error("unexpected GitHub request");
     return next;
   });
+  const warn = vi.fn();
   return {
     fetch,
     tool: bindPluginTool(createGitHubUpdatePullRequestFeedbackTool(BOT_EMAIL), {
       egress: { fetch },
-      log: { warn() {} },
+      log: { warn },
     }),
+    warn,
   };
 }
+
+const ADDRESSED_REPLY = {
+  repo: "getsentry/junior",
+  comment_kind: "review",
+  comment_id: 78,
+  pull_request: 7,
+  status: "addressed",
+} as const;
 
 describe("updatePullRequestFeedback", () => {
   it("is directly available to event turns", () => {
@@ -123,6 +156,88 @@ describe("updatePullRequestFeedback", () => {
     const listRequest = fetch.mock.calls[2]?.[0]?.request as Request;
     expect(listRequest.url).toContain(
       "/repos/getsentry/junior/pulls/comments/77/reactions",
+    );
+    // A declined comment keeps its thread open.
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("resolves the thread of an inline review comment it marks addressed", async () => {
+    const { fetch, tool, warn } = toolContext([
+      response({ user: { id: BOT_USER_ID } }),
+      // The marked comment is a reply in the thread that comment 70 starts.
+      response({
+        in_reply_to_id: 70,
+        pull_request_url:
+          "https://api.github.com/repos/getsentry/junior/pulls/7",
+      }),
+      response([]),
+      response({ id: 12, content: "+1", user: { id: BOT_USER_ID } }, 201),
+      reviewThreadsPage([{ id: "PRRT_other", rootId: 60 }], "cursor-1"),
+      reviewThreadsPage([{ id: "PRRT_70", rootId: 70 }]),
+      response({
+        data: {
+          resolveReviewThread: { thread: { id: "PRRT_70", isResolved: true } },
+        },
+      }),
+    ]);
+
+    await expect(
+      tool.execute?.(ADDRESSED_REPLY, { toolCallId: "mark-addressed" }),
+    ).resolves.toMatchObject({ status: "addressed" });
+
+    expect(fetch).toHaveBeenCalledTimes(7);
+    const secondPage = fetch.mock.calls[5]?.[0]?.request as Request;
+    await expect(secondPage.json()).resolves.toMatchObject({
+      operationName: "PullRequestReviewThreads",
+      variables: {
+        owner: "getsentry",
+        name: "junior",
+        number: 7,
+        after: "cursor-1",
+      },
+    });
+    expect(fetch.mock.calls[6]?.[0]).toMatchObject({
+      operation: "github.pull.review-thread.resolve:getsentry/junior",
+    });
+    const resolveRequest = fetch.mock.calls[6]?.[0]?.request as Request;
+    await expect(resolveRequest.json()).resolves.toMatchObject({
+      operationName: "ResolveReviewThread",
+      variables: { threadId: "PRRT_70" },
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("skips a thread that is already resolved", async () => {
+    const { fetch, tool } = toolContext([
+      ...pullRequestLookup("review"),
+      response([]),
+      response({ id: 12, content: "+1", user: { id: BOT_USER_ID } }, 201),
+      reviewThreadsPage([{ id: "PRRT_78", isResolved: true, rootId: 78 }]),
+    ]);
+
+    await expect(
+      tool.execute?.(ADDRESSED_REPLY, { toolCallId: "mark-addressed" }),
+    ).resolves.toMatchObject({ status: "addressed" });
+
+    expect(fetch).toHaveBeenCalledTimes(5);
+  });
+
+  it("keeps the mark when GitHub does not resolve the thread", async () => {
+    const { tool, warn } = toolContext([
+      ...pullRequestLookup("review"),
+      response([]),
+      response({ id: 12, content: "+1", user: { id: BOT_USER_ID } }, 201),
+      reviewThreadsPage([{ id: "PRRT_78", rootId: 78 }]),
+      response({ message: "Resource not accessible by integration" }, 403),
+    ]);
+
+    await expect(
+      tool.execute?.(ADDRESSED_REPLY, { toolCallId: "mark-addressed" }),
+    ).resolves.toMatchObject({ status: "addressed" });
+
+    expect(warn).toHaveBeenCalledWith(
+      "github.pull_request.resolve_thread_after_feedback.failed",
+      { errorType: "Error", number: 7, repo: "getsentry/junior" },
     );
   });
 

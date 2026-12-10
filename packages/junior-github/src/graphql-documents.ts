@@ -108,6 +108,28 @@ export const REVIEW_THREAD_OWNERSHIP = githubGraphql(`
   }
 `);
 
+/**
+ * Read one page of the review threads of a pull request, each with the id
+ * of its first comment. A review comment has no thread field, so this is
+ * how a comment finds its thread.
+ */
+export const PULL_REQUEST_REVIEW_THREADS = githubGraphql(`
+  query PullRequestReviewThreads($owner: String!, $name: String!, $number: Int!, $after: String) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        reviewThreads(first: 100, after: $after) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            id
+            isResolved
+            comments(first: 1) { nodes { databaseId } }
+          }
+        }
+      }
+    }
+  }
+`);
+
 /** Resolve a review thread. */
 export const RESOLVE_REVIEW_THREAD = githubGraphql(`
   mutation ResolveReviewThread($threadId: ID!) {

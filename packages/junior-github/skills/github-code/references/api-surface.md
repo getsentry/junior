@@ -41,7 +41,7 @@ If the user omits `owner/repo`, run `jr-rpc config get github.repo`. Then pass `
 | Restack                 | `gh stack rebase` then `gh stack push`, or `gh stack sync`                                      |
 | Unstack                 | `gh stack unstack STACK_NUMBER`                                                                 |
 | Submit review           | `github_submitPullRequestReview`                                                                |
-| Set feedback status     | `github_updatePullRequestFeedback`                                                              |
+| Set feedback status     | `github_updatePullRequestFeedback` (`addressed` on an inline comment also resolves its thread)  |
 | PR comment / reply      | `github_commentOnPullRequest` (`in_reply_to` for a thread reply)                                |
 | Resolve review thread   | `github_resolvePullRequestReviewThread`                                                         |
 | Inline review comment   | `gh api repos/owner/repo/pulls/NUMBER/comments --method POST --input comment.json`              |

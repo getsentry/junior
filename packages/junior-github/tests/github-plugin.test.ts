@@ -739,11 +739,6 @@ describe("github plugin", () => {
           "exact repo, pull_request, comment_id, and comment_kind from Verified details",
         ),
       },
-      "pull_request.review_comment.created": {
-        guidance: expect.stringContaining(
-          "github_resolvePullRequestReviewThread",
-        ),
-      },
       "deployment.failed": { reach: "all" },
     });
     expect(pullRequest?.matchFields).toMatchObject({
