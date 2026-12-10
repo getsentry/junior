@@ -150,6 +150,7 @@ import { loadTurnStart } from "@/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import {
   discoverRunSkills,
+  loadInvokedSkills,
   restoreActiveSkill,
   skillInvocationText,
 } from "@/chat/agent/skills";
@@ -672,9 +673,16 @@ async function executeAgentRunInPrivacyContext(
       conversationId,
     );
 
-    // A new turn starts with no active skill. A resumed turn recovers the
-    // skill loaded last in this Turn, never skill state from older turns.
-    // Invoked skills wait for the model to call `loadSkill`.
+    // A new turn starts with its invoked skills loaded, and the last one
+    // active. A resumed turn recovers the skill loaded last in this Turn,
+    // never skill state from older turns.
+    const invokedSkills = await loadInvokedSkills(app, {
+      availableSkills,
+      conversationId,
+      invokedSkillNames,
+      resumed: resumedFromSessionRecord,
+      skillSandbox,
+    });
     await restoreActiveSkill(app, {
       currentTurnMessages,
       resumed: resumedFromSessionRecord,
@@ -683,6 +691,7 @@ async function executeAgentRunInPrivacyContext(
     // ── Prompt input ─────────────────────────────────────────────────
     const { contextContentParts, userContentParts } = buildPromptInput({
       instruction: run.instruction,
+      invokedSkills,
     });
     const preAgentPromptMessages = (): PiMessage[] =>
       existingSessionRecord?.piMessages ?? [...(input.piMessages ?? [])];

@@ -26,6 +26,9 @@
     "plugin-contribution": ["id", "plugin"],
     "tool": ["name"]
   },
+  "packages/junior/src/chat/skill-load.ts": {
+    "invoked-skill": ["name"]
+  },
   "packages/junior/src/inbox/prompt-input.ts": {
     "question-answer": ["tool_use_id"]
   },
