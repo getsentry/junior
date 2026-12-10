@@ -173,13 +173,14 @@ export function createArtifactOpenRoute(
 }
 
 /**
- * Answer one request to an artifact host. It never reaches the dashboard or
- * the API: only the sign-in routes and, with a valid session, the artifact.
+ * Answer the sign-in part of one request to an artifact host: the callback,
+ * or a request without a valid session. Return undefined when the request
+ * has a session, so the artifact serves.
  */
-export async function handleArtifactHostRequest(
+export async function handleArtifactSignIn(
   app: SignInApp,
   request: Request,
-): Promise<Response> {
+): Promise<Response | undefined> {
   const url = new URL(request.url);
   const host = url.host.toLowerCase();
   if (url.pathname === CALLBACK_PATH && request.method === "GET") {
@@ -214,7 +215,5 @@ export async function handleArtifactHostRequest(
           headers: { "cache-control": "no-store" },
         });
   }
-  // Serving the artifact comes next; until then a signed-in visit finds
-  // nothing.
-  return new Response("Not Found", { status: 404 });
+  return undefined;
 }

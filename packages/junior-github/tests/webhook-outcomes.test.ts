@@ -1451,10 +1451,7 @@ describe("GitHub webhook events", () => {
         },
       }),
     ).toEqual({
-      checkSuiteConclusion: "failure",
       checkSuiteId: 89021857045,
-      headSha: "8105236768dd1da43379152ee11900be8983ae03",
-      loadCheckSuites: false,
       loadFailingChecks: true,
       loadPullRequestFacts: false,
       owner: "getsentry",
@@ -1489,10 +1486,7 @@ describe("GitHub webhook events", () => {
         { loadPullRequestFacts: true },
       ),
     ).toEqual({
-      checkSuiteConclusion: "success",
       checkSuiteId: 7,
-      headSha: "abcdef1234567890",
-      loadCheckSuites: false,
       loadFailingChecks: false,
       loadPullRequestFacts: true,
       owner: "getsentry",

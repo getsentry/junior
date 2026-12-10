@@ -10,7 +10,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 649,
+        "line": 667,
         "name": "refuses an ancestor's timer grant on input that is not a parent message",
         "path": "main-only"
       },
@@ -471,7 +471,7 @@
     "id": "agent-teams:child-turn-tool-list",
     "domain": "agent-teams",
     "area": "child turn rules",
-    "behavior": "A child agent's Turn lists startAgent, messageAgent (to reach the parent), and reportBlocked, has no noReply and no reply, and has the Inbox, subscription, settings, and user customization tools disabled with a reason; a Thread lists the tools of both senders with the other sender's disabled.",
+    "behavior": "A child agent's Turn lists startAgent, messageAgent (to reach the parent), and reportBlocked, and no reply. A root, a Thread, and a child agent list the same tools, so a fork sends its parent's tool list; a child has noReply and the Inbox, subscription, settings, and user customization tools disabled with a reason.",
     "sources": [
       "src/conversations/kind-behavior.ts:CHILD_AGENT_TURN, AGENT_IN_THREAD, THREAD_TOOLS",
       "src/chat/tool-support/create-tools.ts:TURN_TOOL_LIMITS, INBOX_LIMIT",
@@ -482,7 +482,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 268,
+        "line": 271,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -755,7 +755,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 396,
+        "line": 399,
         "name": "sends a Lead only the tools that steer work",
         "path": "main-only"
       }
@@ -912,7 +912,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 700,
+        "line": 718,
         "name": "accepts a parent message while five already wait",
         "path": "main-only"
       },
@@ -2205,14 +2205,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/child-agents.test.ts",
-        "line": 66,
+        "line": 84,
         "name": "returns child agent state from each child's Conversation",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/child-agents.test.ts",
-        "line": 214,
+        "line": 232,
         "name": "returns the agent tree of a nested child Conversation",
         "path": "main-only"
       }
@@ -2266,10 +2266,11 @@
     "id": "agent-teams:spawn-fork-history",
     "domain": "agent-teams",
     "area": "spawn",
-    "behavior": "fork: true starts the child with the parent's history up to the spawn call (cut at the last complete tool round), which it reads through a History base and does not copy, and fork instructions; sandbox, approvals, and credentials do not carry over.",
+    "behavior": "fork: true starts the child with the parent's history at the spawn call, which it reads through a History base stored with the spawn and does not copy, and fork instructions; sandbox, approvals, and credentials do not carry over.",
     "sources": [
-      "src/chat/child-agents/fork-history.ts:commitForkHistory, forkHistoryFrom, FORK_INSTRUCTIONS",
-      "src/chat/child-agents/parent-message.ts:commitParentMessageFork"
+      "src/chat/child-agents/fork-history.ts:commitForkHistory, forkHistoryBase, FORK_INSTRUCTIONS",
+      "src/chat/child-agents/create.ts:spawnChildAgent",
+      "src/core/history/base.ts:withHistoryBaseRows"
     ],
     "entryPoints": ["startAgent tool"],
     "mainCases": [
@@ -2281,7 +2282,8 @@
         "path": "main-only"
       }
     ],
-    "note": "Core binds main's startAgent (src/turn-steps/tool-context.ts) and stores the fork's History base before the child's first Turn in src/turn-steps/fork-history.ts (commitForkHistory). Parity case: parity/agent-teams.test.ts:187. That the sandbox, approvals and credentials do not carry over has no parity case."
+    "note": "Intended difference. Core stores the calling assistant message before its tool batch runs, so the fork reads it, and the History base gives a result for each of its tool calls, the fork's own call too. Main stores a step only after its tool batch, so the fork ends at the last complete tool round. parity/agent-teams.test.ts:188 asserts each engine's side. That the sandbox, approvals and credentials do not carry over has no parity case.",
+    "coreFlag": "intended-difference"
   },
   {
     "id": "agent-teams:spawn-fresh-unnamed",
@@ -2573,14 +2575,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 566,
+        "line": 584,
         "name": "refuses a spawn from a child agent whose run sees its stop late",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 725,
+        "line": 743,
         "name": "gives no work to child agents while the child is stopped",
         "path": "main-only"
       },
@@ -2868,14 +2870,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 519,
+        "line": 537,
         "name": "drops a parent message that names another parent",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 632,
+        "line": 650,
         "name": "drops a parent message with another author id",
         "path": "main-only"
       },
@@ -3256,7 +3258,7 @@
     "id": "delivery:child-final-text-stays-in-conversation",
     "domain": "delivery",
     "area": "reply-semantics",
-    "behavior": "A child agent's final text and the files it sends stay in its own Conversation (and go to its parent as its update); they never post to its root's Slack Location. It keeps the Slack read tools but lists no Slack tool that posts to that Location.",
+    "behavior": "A child agent's final text and the files it sends stay in its own Conversation (and go to its parent as its update); they never post to its root's Slack Location. It keeps the Slack read tools, and lists the Slack tools that post to that Location disabled.",
     "sources": [
       "packages/junior/src/conversations/kind-behavior.ts (CHILD_AGENT_TURN.delivery=conversation)",
       "packages/junior/src/conversations/kind-behavior.ts (CHILD_AGENT_TURN.tools.postsToLocation)",
@@ -5473,21 +5475,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 519,
+        "line": 537,
         "name": "drops a parent message that names another parent",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 632,
+        "line": 650,
         "name": "drops a parent message with another author id",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 700,
+        "line": 718,
         "name": "accepts a parent message while five already wait",
         "path": "main-only"
       },
@@ -5738,28 +5740,28 @@
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 1963,
+        "line": 1957,
         "name": "does not mark pull request comments without an event consumer",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2070,
+        "line": 2064,
         "name": "does not mark a review without a body",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2109,
+        "line": 2103,
         "name": "ignores comments and reviews written by the Junior bot",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2169,
+        "line": 2163,
         "name": "publishes comment events when the reviewing reaction fails",
         "path": "engine-neutral"
       }
@@ -5780,14 +5782,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2208,
+        "line": 2202,
         "name": "rejects unsigned deliveries before touching storage",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2229,
+        "line": 2223,
         "name": "ignores signed deliveries from another installation",
         "path": "engine-neutral"
       }
@@ -7453,7 +7455,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 649,
+        "line": 667,
         "name": "refuses an ancestor's timer grant on input that is not a parent message",
         "path": "main-only"
       },
@@ -9678,14 +9680,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 268,
+        "line": 271,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 339,
+        "line": 342,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       },
@@ -10307,14 +10309,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 268,
+        "line": 271,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 339,
+        "line": 342,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -10474,14 +10476,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 268,
+        "line": 271,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 339,
+        "line": 342,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -12717,7 +12719,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 268,
+        "line": 271,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -14446,7 +14448,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 587,
+        "line": 605,
         "name": "resumes a parent task as the instruction that Guardian reads",
         "path": "main-only"
       },
@@ -15181,7 +15183,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 268,
+        "line": 271,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -16233,7 +16235,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-list.test.ts",
-        "line": 83,
+        "line": 95,
         "name": "lists no MCP tools when the deployment has no MCP provider",
         "path": "switchable"
       }
@@ -17107,7 +17109,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 474,
+        "line": 477,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
@@ -21482,7 +21484,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 537,
+        "line": 555,
         "name": "stops a helper that a child agent spawned before its run saw its stop",
         "path": "main-only"
       },

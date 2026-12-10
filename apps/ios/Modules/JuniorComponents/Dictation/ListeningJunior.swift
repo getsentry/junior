@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Shown while dictation runs, in place of the keyboard or under the Ask
 /// Junior sheet's field: Junior with a chat bubble whose bars move with the
-/// microphone level.
+/// microphone level. Junior pops each time new words come in.
 public struct ListeningJunior: View {
   let dictation: Dictation
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -13,34 +13,75 @@ public struct ListeningJunior: View {
 
   /// A quiet room still shows some motion, so the microphone reads as on.
   private static let floor = 0.08
+  /// Junior's share of the view's height. The rest is headroom for the lean
+  /// and the pop.
+  private static let heightShare: CGFloat = 0.8
+  /// Junior's largest share of the view's width, so the bubble still fits.
+  private static let widthShare: CGFloat = 0.6
 
   public var body: some View {
     let level = dictation.phase == .listening ? max(Double(dictation.level), Self.floor) : 0
-    // The crop cuts Junior at its bottom and left edges, so it sits in the
-    // bottom-leading corner, where those cuts meet the edges of the view.
-    ZStack(alignment: .bottomLeading) {
-      Color.clear
-      HStack(alignment: .top, spacing: 0) {
-        Image("JuniorCutout")
-          .resizable()
-          .interpolation(.high)
-          .scaledToFit()
-          .frame(width: 160, height: 160)
-          .scaleEffect(reduceMotion ? 1 : 1 + 0.05 * level, anchor: .bottom)
-        Bubble(level: level, reduceMotion: reduceMotion)
-          .padding(.top, 8)
+    let words = dictation.preview.split(whereSeparator: \.isWhitespace).count
+    TimelineView(.animation(paused: reduceMotion)) { timeline in
+      let time = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+      GeometryReader { proxy in
+        let size = min(proxy.size.height * Self.heightShare, proxy.size.width * Self.widthShare)
+        // The crop cuts Junior at its bottom and left edges, so it sits in the
+        // bottom-leading corner, where those cuts meet the edges of the view.
+        ZStack(alignment: .bottomLeading) {
+          Color.clear
+          HStack(alignment: .top, spacing: 0) {
+            junior(size: size, level: level, time: time, pops: reduceMotion ? 0 : words)
+            Bubble(level: level, time: time)
+              .padding(.top, 8)
+          }
+        }
       }
     }
     .animation(.easeOut(duration: 0.12), value: level)
     .ignoresSafeArea()
     .accessibilityHidden(true)
   }
+
+  /// Junior leans into loud speech, sways while it listens, and pops when
+  /// `pops` changes.
+  private func junior(size: CGFloat, level: Double, time: Double, pops: Int) -> some View {
+    let sway = reduceMotion ? 0 : 3 * sin(time * 1.7) + 6 * level * sin(time * 8.3)
+    return Image("JuniorCutout")
+      .resizable()
+      .interpolation(.high)
+      .scaledToFit()
+      .frame(width: size, height: size)
+      .scaleEffect(reduceMotion ? 1 : 1 + 0.1 * level, anchor: .bottom)
+      .rotationEffect(.degrees(sway), anchor: .bottom)
+      .keyframeAnimator(initialValue: Pop(), trigger: pops) { content, pop in
+        content
+          .scaleEffect(pop.scale, anchor: .bottom)
+          .rotationEffect(.degrees(pop.tilt), anchor: .bottom)
+      } keyframes: { _ in
+        KeyframeTrack(\.scale) {
+          CubicKeyframe(1.12, duration: 0.08)
+          SpringKeyframe(1, duration: 0.45, spring: .bouncy)
+        }
+        KeyframeTrack(\.tilt) {
+          CubicKeyframe(-8, duration: 0.08)
+          SpringKeyframe(0, duration: 0.5, spring: .bouncy)
+        }
+      }
+  }
 }
 
-/// A chat bubble with its tail toward Junior, holding level bars.
+/// Junior's zoom and tilt for one pop.
+private struct Pop {
+  var scale = 1.0
+  var tilt = 0.0
+}
+
+/// A chat bubble with its tail toward Junior, holding level bars. It swells
+/// with the level and floats while Junior listens.
 private struct Bubble: View {
   let level: Double
-  let reduceMotion: Bool
+  let time: Double
 
   /// Each bar's share of the level and its speed, so the bars move apart.
   private static let bars: [(weight: Double, speed: Double)] = [
@@ -48,19 +89,16 @@ private struct Bubble: View {
   ]
 
   var body: some View {
-    TimelineView(.animation(paused: reduceMotion)) { timeline in
-      let time = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
-      HStack(spacing: 4) {
-        ForEach(Self.bars.indices, id: \.self) { index in
-          let bar = Self.bars[index]
-          let wobble = 0.7 + 0.3 * sin(time * bar.speed)
-          Capsule()
-            .fill(Color.palette(.rose, 500))
-            .frame(width: 4, height: 4 + 24 * level * bar.weight * wobble)
-        }
+    HStack(spacing: 4) {
+      ForEach(Self.bars.indices, id: \.self) { index in
+        let bar = Self.bars[index]
+        let wobble = 0.6 + 0.4 * sin(time * bar.speed)
+        Capsule()
+          .fill(Color.palette(.rose, 500))
+          .frame(width: 4, height: 4 + 32 * level * bar.weight * wobble)
       }
-      .frame(height: 28)
     }
+    .frame(height: 36)
     .padding(.horizontal, 16)
     .padding(.vertical, 12)
     .background(alignment: .bottomLeading) {
@@ -69,6 +107,9 @@ private struct Bubble: View {
         Tail().fill(Tokens.surfaceRaised).frame(width: 12, height: 12).offset(x: -6, y: 2)
       }
     }
+    .scaleEffect(1 + 0.15 * level, anchor: .bottomLeading)
+    .rotationEffect(.degrees(2 * level * sin(time * 5.1)), anchor: .bottomLeading)
+    .offset(y: 3 * sin(time * 2.2))
   }
 }
 
