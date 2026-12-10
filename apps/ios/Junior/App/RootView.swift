@@ -32,11 +32,11 @@ struct RootView: View {
         // Half-screen Split View and Stage Manager windows can be regular
         // but too narrow for the list beside the open item.
         GeometryReader {
-          shell(
-            split: sizeClass == .regular && ($0.size.width >= splitMinWidth || $0.bookFold != nil),
-            width: $0.size.width,
-            height: $0.size.height,
-            safeArea: $0.safeAreaInsets)
+          if sizeClass == .regular && ($0.size.width >= splitMinWidth || $0.bookFold != nil) {
+            splitShell
+          } else {
+            phoneShell(safeArea: $0.safeAreaInsets)
+          }
         }
       }
     }
@@ -71,62 +71,65 @@ struct RootView: View {
     window.dictating = true
   }
 
-  private func shell(split: Bool, width: CGFloat, height: CGFloat, safeArea: EdgeInsets) -> some View {
-    @Bindable var window = window
-    return ZStack {
-      Group {
-        if split {
-          SplitShell { placeRoot }
-        } else {
-          // The stack falls back behind the drawer as the drawer opens. Its
-          // frame stops at the safe areas, so the card under it reaches past
-          // them to the screen's edges.
-          let scale = 1 - 0.1 * drawerDepth
-          // Scaling shrinks the corners too, so they keep the screen's radius.
-          let cardRadius = screenCornerRadius / scale
-          let screen = EdgeInsets(
-            top: -safeArea.top, leading: -safeArea.leading, bottom: -safeArea.bottom, trailing: -safeArea.trailing)
-          ZStack {
-            RoundedRectangle(cornerRadius: cardRadius).fill(Tokens.bg).padding(screen)
-            NavigationStack(path: $window.path) {
-              placeRoot
-                .background(SwipeBackEnabler().frame(width: 0, height: 0))
-                .background(
-                  DrawerEdgeSwipe(edge: .leading, changed: dragDrawer, ended: settleDrawer)
-                    .frame(width: 0, height: 0))
-                .navigationDestination(for: Route.self) { RouteScreen(route: $0) }
-            }
-          }
-          .overlay {
-            RoundedRectangle(cornerRadius: cardRadius).fill(.black.opacity(0.3 * drawerDepth)).padding(screen)
-              .allowsHitTesting(false)
-          }
-          .scaleEffect(
-            scale,
-            anchor: UnitPoint(x: 0.5, y: 0.5 + (safeArea.bottom - safeArea.top) / (2 * max(height, 1))))
-          .background(Color.black.padding(screen))
-        }
-      }
-      .tint(Tokens.accent)
+  /// The place's list beside the open item, with the drawer as a side
+  /// panel over both.
+  private var splitShell: some View {
+    ZStack {
+      SplitShell { placeRoot }.tint(Tokens.accent)
 
       if window.drawerOpen {
-        if split {
-          Tokens.overlay.ignoresSafeArea()
-            .onTapGesture { withAnimation(.snappy(duration: 0.25)) { window.drawerOpen = false } }
-            .transition(.opacity)
-            .zIndex(1)
-        }
-        // A side panel over a wide screen; the whole screen on a phone.
-        Drawer(split: split)
-          .frame(maxWidth: split ? 360 : .infinity)
+        Tokens.overlay.ignoresSafeArea()
+          .onTapGesture { withAnimation(.snappy(duration: 0.25)) { window.drawerOpen = false } }
+          .transition(.opacity)
+          .zIndex(1)
+        Drawer(split: true)
+          .frame(maxWidth: 360)
           .frame(maxWidth: .infinity, alignment: .leading)
+          .transition(.move(edge: .leading))
+          .zIndex(2)
+      }
+    }
+  }
+
+  /// One stack, with the drawer over the whole screen. Both fill the screen,
+  /// so they round at its corners, and take the safe areas back inside.
+  /// A reader past the safe areas reports none, so `safeArea` comes from one
+  /// inside them.
+  private func phoneShell(safeArea: EdgeInsets) -> some View {
+    GeometryReader { phoneShell(width: $0.size.width, safeArea: safeArea) }
+      .ignoresSafeArea(.container)
+  }
+
+  private func phoneShell(width: CGFloat, safeArea: EdgeInsets) -> some View {
+    @Bindable var window = window
+    // The stack falls back behind the drawer as the drawer opens.
+    let scale = 1 - 0.1 * drawerDepth
+    // Scaling shrinks the corners too, so they keep the screen's radius.
+    let cardRadius = screenCornerRadius / scale
+    return ZStack {
+      NavigationStack(path: $window.path) {
+        placeRoot
+          .background(SwipeBackEnabler().frame(width: 0, height: 0))
+          .background(
+            DrawerEdgeSwipe(edge: .leading, changed: dragDrawer, ended: settleDrawer)
+              .frame(width: 0, height: 0))
+          .navigationDestination(for: Route.self) { RouteScreen(route: $0) }
+      }
+      .safeAreaPadding(safeArea)
+      .tint(Tokens.accent)
+      .background(Tokens.bg)
+      .overlay { Color.black.opacity(0.3 * drawerDepth).allowsHitTesting(false) }
+      .clipShape(.rect(cornerRadius: cardRadius))
+      .scaleEffect(scale)
+      .background(.black)
+
+      if window.drawerOpen {
+        Drawer(safeArea: safeArea)
+          .clipShape(.rect(cornerRadius: screenCornerRadius))
           .offset(x: drawerDrag.map { -(1 - $0) * width } ?? 0)
-          .background {
-            if !split {
-              DrawerEdgeSwipe(edge: .trailing, changed: { dragDrawer(1 - $0) }, ended: { settleDrawer(!$0) })
-                .frame(width: 0, height: 0)
-            }
-          }
+          .background(
+            DrawerEdgeSwipe(edge: .trailing, changed: { dragDrawer(1 - $0) }, ended: { settleDrawer(!$0) })
+              .frame(width: 0, height: 0))
           .transition(.move(edge: .leading))
           .zIndex(2)
       }
@@ -168,3 +171,4 @@ struct RootView: View {
     }
   }
 }
+
