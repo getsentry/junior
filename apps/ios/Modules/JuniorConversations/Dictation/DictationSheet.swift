@@ -17,9 +17,9 @@ public struct DictationSheet: View {
   @State private var idempotencyKey = UUID()
   @State private var size = ComposerSize.fitting
   @State private var fieldHeight: CGFloat = 0
-  @State private var detent = PresentationDetent.medium
   @State private var headerHeight: CGFloat = 0
   @State private var composerHeight: CGFloat = 0
+  @State private var juniorHeight: CGFloat = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init() {}
@@ -28,18 +28,20 @@ public struct DictationSheet: View {
   /// ComposerField to swap for Junior. With focus, the swap shows it.
   private var showsJunior: Bool { dictation.isActive && !focused }
 
-  /// Without Junior, a taller sheet leaves a gap between the header and the
-  /// composer. A sheet that is only as tall as its content keeps them
-  /// together, on the keyboard or at the bottom of the screen.
-  private var fitsContent: Bool {
-    !showsJunior && (size == .fitting || size == .collapsed) && composerHeight > 0
+  /// A composer past its collapsed lines takes the whole screen, under the
+  /// header.
+  private var takesScreen: Bool { size == .expanded || size == .grown }
+
+  /// A sheet taller than its content leaves a gap between the header and the
+  /// composer, or between the composer and Junior. So it is only as tall as
+  /// its content, on the keyboard or at the bottom of the screen.
+  private var fitsContent: Bool { !takesScreen && composerHeight > 0 }
+
+  private var detent: PresentationDetent {
+    if takesScreen { return .large }
+    guard composerHeight > 0 else { return .medium }
+    return .height(headerHeight + composerHeight + (showsJunior ? juniorHeight : 0))
   }
-
-  private var fittedDetent: PresentationDetent { .height(headerHeight + composerHeight) }
-
-  /// A grown composer with the keyboard up, or an expanded one, takes the
-  /// whole screen.
-  private var takesScreen: Bool { size == .expanded || (focused && size == .grown) }
 
   private var canSend: Bool {
     !sending && dictation.canSend(text)
@@ -71,9 +73,9 @@ public struct DictationSheet: View {
         headerHeight = height
       }
 
-      // With no keyboard and no Junior, the composer sits at the bottom of
-      // the sheet. With the keyboard, it sits under the header.
-      if !focused && !dictation.isActive { Spacer(minLength: 0) }
+      // Without the keyboard, the composer sits at the bottom, on Junior, and
+      // grows up. With the keyboard, it sits under the header.
+      if !focused { Spacer(minLength: 0) }
       VStack(alignment: .leading, spacing: 6) {
         if let error { InlineError(text: error).padding(.horizontal, 4) }
         ComposerSurface(focused: focused) {
@@ -109,19 +111,19 @@ public struct DictationSheet: View {
       .layoutPriority(1)
       if showsJunior {
         ListeningJunior(dictation: dictation)
+          .fixedSize(horizontal: false, vertical: true)
+          .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+          } action: { height in
+            juniorHeight = height
+          }
       } else if focused {
         Spacer(minLength: 0)
       }
     }
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showsJunior)
     .background(Tokens.bgElevated)
-    .presentationDetents(
-      fitsContent ? [fittedDetent] : [.medium, .large],
-      selection: Binding(
-        get: { fitsContent ? fittedDetent : detent },
-        set: { if !fitsContent { detent = $0 } })
-    )
-    .onChange(of: takesScreen) { _, takesScreen in if takesScreen { detent = .large } }
+    .presentationDetents([detent])
     // A send in flight moves the window to the list, so it must not land after you leave.
     .interactiveDismissDisabled(sending)
     // ComposerField cancels the dictation when the sheet closes.
