@@ -75,8 +75,22 @@ export function readLinearIssue(result: {
   content?: PluginMcpContent[] | undefined;
   structuredContent?: unknown;
 }) {
+  return readLinearResult(result, issueResultSchema);
+}
+
+/**
+ * Parse a Linear MCP result with `schema`: its structured content, else the
+ * first text part that is JSON and matches.
+ */
+export function readLinearResult<T extends z.ZodType>(
+  result: {
+    content?: PluginMcpContent[] | undefined;
+    structuredContent?: unknown;
+  },
+  schema: T,
+): z.ZodSafeParseResult<z.output<T>> {
   if (result.structuredContent !== undefined) {
-    return issueResultSchema.safeParse(result.structuredContent);
+    return schema.safeParse(result.structuredContent);
   }
   for (const part of result.content ?? []) {
     if (part.type !== "text") continue;
@@ -87,10 +101,10 @@ export function readLinearIssue(result: {
       if (error instanceof SyntaxError) continue;
       throw error;
     }
-    const parsed = issueResultSchema.safeParse(value);
+    const parsed = schema.safeParse(value);
     if (parsed.success) return parsed;
   }
-  return issueResultSchema.safeParse(undefined);
+  return schema.safeParse(undefined);
 }
 
 /** Return what Junior saves for a Linear issue: subject, title, and link. */
