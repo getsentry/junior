@@ -3,57 +3,48 @@ import SwiftUI
 /// Shown while dictation runs, in place of the keyboard or, without one,
 /// under the composer: Junior with a chat bubble whose bars move with the
 /// microphone level. Junior pops each time new words come in. The keyboard
-/// button brings the keyboard back, so the person can type while dictation
-/// listens.
+/// button, in the top-trailing corner, brings the keyboard back, so the
+/// person can type while dictation listens. `sendInset` is the distance from
+/// this view's trailing edge to the composer's Send button, so the keyboard
+/// button lines up under it.
 public struct ListeningJunior: View {
   let dictation: Dictation
+  let sendInset: CGFloat
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  public init(dictation: Dictation) {
+  /// The default fits a docked composer: the dock's 8pt and the buttons' 8pt.
+  public init(dictation: Dictation, sendInset: CGFloat = 16) {
     self.dictation = dictation
+    self.sendInset = sendInset
   }
 
   /// A quiet room still shows some motion, so the microphone reads as on.
   private static let floor = 0.08
-  /// Junior's share of the view's height. The rest is headroom for the lean
-  /// and the pop.
-  private static let heightShare: CGFloat = 0.8
-  /// Junior's largest share of the view's width, so the bubble still fits.
-  private static let widthShare: CGFloat = 0.6
+  /// One size in every place Junior listens, in place of the keyboard or
+  /// under a composer.
+  private static let size: CGFloat = 160
 
   public var body: some View {
     let level = dictation.phase == .listening ? max(Double(dictation.level), Self.floor) : 0
     let words = dictation.preview.split(whereSeparator: \.isWhitespace).count
     TimelineView(.animation(paused: reduceMotion)) { timeline in
       let time = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
-      GeometryReader { proxy in
-        let size = min(proxy.size.height * Self.heightShare, proxy.size.width * Self.widthShare)
-        // The crop cuts Junior at its bottom and left edges, so it sits in the
-        // bottom-leading corner, where those cuts meet the edges of the view.
-        ZStack(alignment: .bottomLeading) {
-          Color.clear
-          HStack(alignment: .top, spacing: 0) {
-            junior(size: size, level: level, time: time, pops: reduceMotion ? 0 : words)
-              .accessibilityHidden(true)
-            Bubble(level: level, time: time)
-              .padding(.top, 8)
-              .accessibilityHidden(true)
-            Spacer(minLength: 8)
-            if dictation.phase == .listening {
-              Button { dictation.typing = true } label: {
-                Icon("keyboard", size: 16)
-                  .foregroundStyle(Tokens.text)
-                  .frame(width: 36, height: 36)
-                  .background(Tokens.surfaceRaised, in: RoundedRectangle(cornerRadius: 6))
-                  .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Tokens.borderEmphasis))
-                  .hitArea()
-              }
-              .buttonStyle(.plain)
-              .padding(.top, 8)
-              .padding(.trailing, 16)
-              .accessibilityLabel("Show keyboard")
-            }
-          }
+      // The crop cuts Junior at its bottom and left edges, so it sits in the
+      // bottom-leading corner, where those cuts meet the edges of the view.
+      ZStack(alignment: .bottomLeading) {
+        Color.clear
+        HStack(alignment: .top, spacing: 0) {
+          junior(level: level, time: time, pops: reduceMotion ? 0 : words)
+            .accessibilityHidden(true)
+          Bubble(level: level, time: time)
+            .padding(.top, 8)
+            .accessibilityHidden(true)
+        }
+        if dictation.phase == .listening {
+          keyboardButton
+            .padding(.top, 8)
+            .padding(.trailing, sendInset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
       }
     }
@@ -61,15 +52,31 @@ public struct ListeningJunior: View {
     .ignoresSafeArea()
   }
 
+  /// The size of `SendButton`, so their edges line up.
+  private var keyboardButton: some View {
+    Button {
+      dictation.typing = true
+    } label: {
+      Icon("keyboard", size: 16)
+        .foregroundStyle(Tokens.text)
+        .frame(width: 40, height: 36)
+        .background(Tokens.surfaceRaised, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Tokens.borderEmphasis))
+        .hitArea()
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Show keyboard")
+  }
+
   /// Junior leans into loud speech, sways while it listens, and pops when
   /// `pops` changes.
-  private func junior(size: CGFloat, level: Double, time: Double, pops: Int) -> some View {
+  private func junior(level: Double, time: Double, pops: Int) -> some View {
     let sway = reduceMotion ? 0 : 3 * sin(time * 1.7) + 6 * level * sin(time * 8.3)
     return Image("JuniorCutout")
       .resizable()
       .interpolation(.high)
       .scaledToFit()
-      .frame(width: size, height: size)
+      .frame(width: Self.size, height: Self.size)
       .scaleEffect(reduceMotion ? 1 : 1 + 0.1 * level, anchor: .bottom)
       .rotationEffect(.degrees(sway), anchor: .bottom)
       .keyframeAnimator(initialValue: Pop(), trigger: pops) { content, pop in

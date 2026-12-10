@@ -86,7 +86,9 @@ public struct ComposerField: View {
         // microphone does not move under a hold.
         MessageTextView(
           text: $text, selection: $selection, focused: $focused,
-          keyboardReplacement: previewing ? AnyView(ListeningJunior(dictation: dictation)) : nil,
+          keyboardReplacement: previewing
+            // Opaque, so the keyboard's own background does not show through.
+            ? AnyView(ListeningJunior(dictation: dictation).background(Tokens.bg.ignoresSafeArea())) : nil,
           placeholder: placeholder, onSubmit: onSubmit, size: size
         )
         .overlay(alignment: .topLeading) {

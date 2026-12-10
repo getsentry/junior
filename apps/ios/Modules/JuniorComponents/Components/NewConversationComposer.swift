@@ -44,8 +44,9 @@ public struct NewConversationComposer: View {
       VStack(spacing: 0) {
         form.padding(16)
         if showsJunior {
-          // Junior takes a share of this height, so it is about 160pt.
-          ListeningJunior(dictation: dictation).frame(height: 200)
+          // Room over Junior's 160pt for the lean and the pop.
+          // The form's 16pt and the buttons' 8pt.
+          ListeningJunior(dictation: dictation, sendInset: 24).frame(height: 200)
         }
       }
       .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showsJunior)
