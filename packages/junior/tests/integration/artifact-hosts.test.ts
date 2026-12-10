@@ -302,6 +302,15 @@ describe("artifact hosts", () => {
     );
     expect(sent.get("cookie")).toBeNull();
 
+    // Hot reload sockets are not proxied yet.
+    const socket = await app.fetch(
+      new Request(`https://${devHost}/?token=t`, {
+        headers: { cookie, connection: "Upgrade", upgrade: "websocket" },
+      }),
+    );
+    expect(socket.status).toBe(404);
+    expect(devServer).toHaveBeenCalledTimes(1);
+
     // A preview in a Conversation that Ada cannot read is not found.
     await db
       .update(juniorArtifactPreviews)
