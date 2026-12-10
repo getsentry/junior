@@ -18,6 +18,8 @@ public struct DictationSheet: View {
   @State private var size = ComposerSize.fitting
   @State private var fieldHeight: CGFloat = 0
   @State private var detent = PresentationDetent.medium
+  @State private var headerHeight: CGFloat = 0
+  @State private var composerHeight: CGFloat = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init() {}
@@ -25,6 +27,19 @@ public struct DictationSheet: View {
   /// The sheet listens before the field has focus, so no keyboard shows for
   /// ComposerField to swap for Junior. With focus, the swap shows it.
   private var showsJunior: Bool { dictation.isActive && !focused }
+
+  /// With the keyboard up, a sheet that can be large grows to the whole
+  /// screen and leaves a gap between the header and the composer. A sheet
+  /// that is only as tall as its content sits on the keyboard instead.
+  private var fitsContent: Bool {
+    focused && (size == .fitting || size == .collapsed) && composerHeight > 0
+  }
+
+  private var fittedDetent: PresentationDetent { .height(headerHeight + composerHeight) }
+
+  /// A grown composer with the keyboard up, or an expanded one, takes the
+  /// whole screen.
+  private var takesScreen: Bool { size == .expanded || (focused && size == .grown) }
 
   private var canSend: Bool {
     !sending && dictation.canSend(text)
@@ -40,6 +55,7 @@ public struct DictationSheet: View {
         Spacer()
         Button { window.dictating = false } label: {
           Icon("x", size: 16).foregroundStyle(Tokens.textMuted).frame(width: 36, height: 36)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle(radius: 6))
         .disabled(sending)
@@ -49,10 +65,15 @@ public struct DictationSheet: View {
       .padding(.trailing, 8)
       .padding(.vertical, 10)
       .hairline(.bottom, Tokens.borderSubtle)
+      .onGeometryChange(for: CGFloat.self) { proxy in
+        proxy.size.height
+      } action: { height in
+        headerHeight = height
+      }
 
-      // Without Junior, the composer sits at the bottom, so the keyboard
-      // lifts it to just above itself.
-      if !showsJunior { Spacer(minLength: 0) }
+      // With no keyboard and no Junior, the composer sits at the bottom of
+      // the sheet. With the keyboard, it sits under the header.
+      if !focused && !dictation.isActive { Spacer(minLength: 0) }
       VStack(alignment: .leading, spacing: 6) {
         if let error { InlineError(text: error).padding(.horizontal, 4) }
         ComposerSurface(focused: focused) {
@@ -76,15 +97,31 @@ public struct DictationSheet: View {
         }
       }
       .padding(16)
+      // At its natural height while the sheet fits it, so the sheet can grow
+      // with the draft.
+      .fixedSize(horizontal: false, vertical: fitsContent)
+      .onGeometryChange(for: CGFloat.self) { proxy in
+        proxy.size.height
+      } action: { height in
+        composerHeight = height
+      }
       // Sized before the space and Junior, so the composer can grow over them.
       .layoutPriority(1)
-      if showsJunior { ListeningJunior(dictation: dictation) }
+      if showsJunior {
+        ListeningJunior(dictation: dictation)
+      } else if focused {
+        Spacer(minLength: 0)
+      }
     }
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showsJunior)
     .background(Tokens.bgElevated)
-    .presentationDetents([.medium, .large], selection: $detent)
-    // Expanded, the composer takes the whole sheet, so the sheet takes the screen.
-    .onChange(of: size) { _, size in if size == .expanded { detent = .large } }
+    .presentationDetents(
+      fitsContent ? [fittedDetent] : [.medium, .large],
+      selection: Binding(
+        get: { fitsContent ? fittedDetent : detent },
+        set: { if !fitsContent { detent = $0 } })
+    )
+    .onChange(of: takesScreen) { _, takesScreen in if takesScreen { detent = .large } }
     // A send in flight moves the window to the list, so it must not land after you leave.
     .interactiveDismissDisabled(sending)
     // ComposerField cancels the dictation when the sheet closes.
