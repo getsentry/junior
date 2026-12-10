@@ -300,6 +300,16 @@ export function isProviderRetryError(error: unknown): error is ProviderError {
   return error instanceof ProviderError && error.retryable;
 }
 
+/**
+ * Return whether the provider rejected the request for its input, so the same
+ * request fails on each retry. A 4xx other than 401, 403, 408, and 429 is
+ * `invalid_request`. Auth, permission, and quota failures are about the
+ * setup, so they stay out.
+ */
+export function isProviderInputRejection(error: ProviderError): boolean {
+  return error.kind === "invalid_request" || error.kind === "content_policy";
+}
+
 /** Find the provider failure preserved inside a domain error cause chain. */
 export function findProviderError(error: unknown): ProviderError | undefined {
   const visited = new Set<unknown>();

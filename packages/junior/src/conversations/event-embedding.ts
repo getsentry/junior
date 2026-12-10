@@ -20,7 +20,7 @@ import {
 } from "@/db/schema";
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
-import { logInfo, withSpan } from "@/chat/logging";
+import { logInfo, logWarn, withSpan } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
 import {
   advanceSearchWatermark,
@@ -50,9 +50,20 @@ export function eventIndexLockKey(conversationId: string): string {
   return `junior:event-search:index:${conversationId}`;
 }
 
+// A new model's vector, or its rejection, replaces an older model's row.
+const replaceModelRowSet = {
+  dimensions: sql`excluded.dimensions`,
+  embedding: sql`excluded.embedding`,
+  model: sql`excluded.model`,
+  provider: sql`excluded.provider`,
+  createdAt: sql`now()`,
+};
+
 /**
  * Embed the newest events of one Conversation that have lexemes with text and
- * no vector of the embedder's model. Return how many it stored.
+ * no row of the embedder's model. An event that the provider rejects for its
+ * input gets a row with no vector, so no later run sends it again. Return how
+ * many vectors it stored.
  */
 export async function embedConversationEvents(
   db: JuniorDatabase,
@@ -119,6 +130,29 @@ export async function embedConversationEvents(
         text: textBySeq.get(seq) ?? "",
       }));
     },
+    reject: async (item, error) => {
+      await db
+        .insert(embeddings)
+        .values({
+          conversationId,
+          dimensions: 0,
+          embedding: null,
+          model: embedder.model,
+          provider: embedder.provider,
+          seq: item.seq,
+        })
+        .onConflictDoUpdate({
+          target: [embeddings.conversationId, embeddings.seq],
+          set: replaceModelRowSet,
+        });
+      logWarn("event_search.index.event_rejected", {
+        "app.event_search.event.seq": item.seq,
+        "app.ai.provider_error.kind": error.kind,
+        ...(error.status !== undefined
+          ? { "app.ai.provider_error.status": error.status }
+          : undefined),
+      });
+    },
     write: async (rows, batch) => {
       await db
         .insert(embeddings)
@@ -134,13 +168,7 @@ export async function embedConversationEvents(
         )
         .onConflictDoUpdate({
           target: [embeddings.conversationId, embeddings.seq],
-          set: {
-            dimensions: sql`excluded.dimensions`,
-            embedding: sql`excluded.embedding`,
-            model: sql`excluded.model`,
-            provider: sql`excluded.provider`,
-            createdAt: sql`now()`,
-          },
+          set: replaceModelRowSet,
         });
     },
   });

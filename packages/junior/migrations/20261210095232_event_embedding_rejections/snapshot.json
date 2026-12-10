@@ -1,0 +1,36 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "bee84bec-2b6d-4b1a-adf1-27c7e86988fe",
+  "prevIds": ["5a4145c0-ad23-4ebe-90a9-355706e5b3cb"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_conversation_event_embeddings",
+        "embedding"
+      ],
+      "writes": [
+        "s|colprop|public.junior_conversation_event_embeddings.embedding.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.junior_conversation_event_embeddings",
+        "n|sch|public",
+        "n|col|public.junior_conversation_event_embeddings.embedding"
+      ],
+      "sqlHash": "e8c12e627d564525"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"junior_conversation_event_embeddings\",\"embedding\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}
