@@ -4,7 +4,8 @@ import SwiftUI
 
 /// The Conversation composer: field, Stop while a Turn runs, and a column
 /// of expand, dictation, and Send. While a Turn runs, Send queues the
-/// message; "Send now" joins the running Turn.
+/// message; "Send now" joins the running Turn. During dictation, Send and
+/// Return stop it and send the final text.
 struct ConversationComposer: View {
   @Environment(AppModel.self) private var app
   let model: ConversationModel
@@ -16,9 +17,11 @@ struct ConversationComposer: View {
 
   private var canSend: Bool {
     // Not before the page loads: the send's refresh needs the cursor.
-    model.state != nil && !model.sending && !dictation.isActive
-      && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    model.state != nil && !model.sending && dictation.canSend(text)
   }
+
+  /// "Send now" needs the final text, so it waits for the dictation to end.
+  private var canSendNow: Bool { working && canSend && !dictation.isActive }
 
   private var working: Bool { model.conversation?.turnActive == true }
 
@@ -33,10 +36,10 @@ struct ConversationComposer: View {
         HStack(alignment: .top, spacing: 0) {
           ComposerField(
             text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
-            size: $size
-          ) {
-            if canSend { send(interrupt: false) }
-          }
+            size: $size,
+            onSubmit: { if canSend { submit() } },
+            sendDictation: { if canSend { send(interrupt: false) } }
+          )
           .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
           } action: { height in
@@ -66,19 +69,23 @@ struct ConversationComposer: View {
             VStack(spacing: 8) {
               ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
               DictationButton(dictation: dictation)
-              SendButton(enabled: canSend) { send(interrupt: false) }
+              SendButton(enabled: canSend, action: submit)
                 .contextMenu {
-                  if working, canSend {
+                  if canSendNow {
                     Button("Send now", systemImage: "bolt") { send(interrupt: true) }
                   }
                 }
-                .accessibilityAction(named: "Send now") { if working, canSend { send(interrupt: true) } }
+                .accessibilityAction(named: "Send now") { if canSendNow { send(interrupt: true) } }
             }
           }
           .padding(8)
         }
       }
     }
+  }
+
+  private func submit() {
+    if dictation.isActive { dictation.finishAndSend() } else { send(interrupt: false) }
   }
 
   private func send(interrupt: Bool) {

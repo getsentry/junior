@@ -6,7 +6,9 @@ import SwiftUI
 /// draft changes, and ends `collapsed` once the draft fits. With `onSubmit`,
 /// Return on a hardware keyboard calls it, and it sends when the composer
 /// can. While `dictation` runs, it shows the dictation preview, then puts
-/// the final text at the cursor or in place of the selection.
+/// the final text at the cursor or in place of the selection. After
+/// `dictation.finishAndSend()`, it calls `sendDictation` once the final
+/// text is in.
 public struct ComposerField: View {
   @Binding public var text: String
   public let placeholder: String
@@ -14,12 +16,13 @@ public struct ComposerField: View {
   public let dictation: Dictation
   @Binding public var size: ComposerSize
   public var onSubmit: (() -> Void)?
+  public var sendDictation: () -> Void
   @State private var selection = NSRange(location: 0, length: 0)
   @State private var width: CGFloat = 0
 
   public init(
     text: Binding<String>, placeholder: String, focused: Binding<Bool>, dictation: Dictation,
-    size: Binding<ComposerSize>, onSubmit: (() -> Void)? = nil
+    size: Binding<ComposerSize>, onSubmit: (() -> Void)? = nil, sendDictation: @escaping () -> Void
   ) {
     self._text = text
     self.placeholder = placeholder
@@ -27,6 +30,7 @@ public struct ComposerField: View {
     self.dictation = dictation
     self._size = size
     self.onSubmit = onSubmit
+    self.sendDictation = sendDictation
   }
 
   /// Whether the draft, with a running dictation, needs more than the
@@ -72,10 +76,11 @@ public struct ComposerField: View {
         .accessibilityHidden(dictation.isActive)
         if dictation.isActive {
           let slot = DictationSlot(text: text, selection: selection)
-          DictationPreview(slot: slot, dictation: dictation, size: size) { dictated in
+          DictationPreview(slot: slot, dictation: dictation, size: size) { dictated, send in
             let filled = slot.filled(with: dictated)
             text = filled.text
             selection = NSRange(location: filled.cursor, length: 0)
+            if send { sendDictation() }
           }
           // Tap the text to stop and fix a word.
           .contentShape(Rectangle())

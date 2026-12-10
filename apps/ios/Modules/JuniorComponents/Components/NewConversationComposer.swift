@@ -23,7 +23,7 @@ public struct NewConversationComposer: View {
   @State private var fieldHeight: CGFloat = 0
 
   private var canSend: Bool {
-    !sending && !dictation.isActive && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !sending && dictation.canSend(text)
   }
 
   public var body: some View {
@@ -42,7 +42,7 @@ public struct NewConversationComposer: View {
           // The bottom padding keeps the text clear of the visibility menu.
           ComposerField(
             text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
-            size: $size
+            size: $size, sendDictation: { if canSend { send() } }
           )
           .padding(.bottom, 44)
           .onGeometryChange(for: CGFloat.self) { proxy in
@@ -53,7 +53,8 @@ public struct NewConversationComposer: View {
           VStack(spacing: 8) {
             ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
             DictationButton(dictation: dictation)
-            SendButton(enabled: canSend, action: send)
+            // During dictation, Send stops it and sends the final text.
+            SendButton(enabled: canSend) { dictation.isActive ? dictation.finishAndSend() : send() }
           }
           .padding(8)
         }

@@ -4,7 +4,8 @@ import JuniorState
 import SwiftUI
 
 /// Start a private Conversation by voice, as the Ask Junior App Intent asks.
-/// It listens at once. Tap the text or the mic to stop, fix a word, and send.
+/// It listens at once. Tap Send to stop and send, or tap the text or the mic
+/// to stop and fix a word first.
 public struct DictationSheet: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
@@ -26,7 +27,7 @@ public struct DictationSheet: View {
   private var showsJunior: Bool { dictation.isActive && !focused }
 
   private var canSend: Bool {
-    !sending && !dictation.isActive && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !sending && dictation.canSend(text)
   }
 
   public var body: some View {
@@ -58,7 +59,7 @@ public struct DictationSheet: View {
           HStack(alignment: .top, spacing: 0) {
             ComposerField(
               text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
-              size: $size
+              size: $size, sendDictation: { if canSend { send() } }
             )
             .onGeometryChange(for: CGFloat.self) { proxy in
               proxy.size.height
@@ -68,7 +69,7 @@ public struct DictationSheet: View {
             VStack(spacing: 8) {
               ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
               DictationButton(dictation: dictation)
-              SendButton(enabled: canSend, action: send)
+              SendButton(enabled: canSend) { dictation.isActive ? dictation.finishAndSend() : send() }
             }
             .padding(8)
           }
