@@ -3,6 +3,8 @@ export interface OAuthAuthorizationRequest {
   authorizationUrl: string;
   completionText: string;
   label: string;
+  /** How long the link works. The web prompt expires with it. */
+  expiresInMs: number;
 }
 
 /** Surface-owned capabilities for creating and presenting OAuth authorization. */

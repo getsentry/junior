@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { getDashboardSpaceLink } from "@/chat/dashboard-link";
-import { listSpaces, type Space } from "@/chat/spaces/store";
-import { SPACES_TOOL_SOURCE } from "@/chat/spaces/tool-source";
+import { listSpaces, type Space } from "@/spaces/store";
+import { SPACES_TOOL_SOURCE } from "@/spaces/tool-source";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";

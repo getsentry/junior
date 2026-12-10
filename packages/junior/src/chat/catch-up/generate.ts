@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { TranscriptEntry } from "@/chat/conversations/transcript-entries";
+import type { TranscriptEntry } from "@/conversations/transcript-entries";
 import type { completeText, ConversationModelCost } from "@/chat/core-model";
 
 /** Bound the request so a long unread range keeps a fixed cost. */
@@ -83,7 +83,10 @@ function parseCatchUp(reply: string): CatchUp | undefined {
 
 /** Summarize the rows a reader has not read with the fast model. */
 export async function generateCatchUp(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   args: {
     completeText: typeof completeText;
     conversationId: string;

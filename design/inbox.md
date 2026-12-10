@@ -70,9 +70,8 @@ groups and acts on its rows.
   closed it and when.
 - A dismiss closes the item for everyone, unless its subject gives each
   assignee their own place, such as a GitHub assignee or reviewer. Then a
-  dismiss removes only the person who dismissed it, in the subject too. A
-  dismiss is not a decision, so it does not continue the work.
-- A plugin item's Dismiss says what else it changes on the provider.
+  dismiss removes only the person who dismissed it, and changes nothing in
+  the subject. A dismiss is not a decision, so it does not continue the work.
 - A person who wants someone else to act snoozes it until it closes.
   Snooze is per person. The item then waits in their Snoozed view, where
   they can still answer it, dismiss it, or wake it.
@@ -173,11 +172,9 @@ groups and acts on its rows.
 
 ## Gaps
 
-- An agent in any public Conversation can change, reassign, or close a
-  public item that an agent added, and a new item with the same key
-  overwrites it. This breaks "only the Conversation or the plugin that added
-  an item can change it" and lets a person reassign an item to themselves
-  and answer it.
+- An agent in any public Conversation can change or close a public item
+  that an agent added. This breaks "only the Conversation or the plugin that
+  added an item can change it".
 - An alert for a blocked Automation, or for a trigger that is not
   available, is an action that asks no question, not a notice. It counts
   as needing the creator. This breaks "a notice tells a person about
@@ -208,6 +205,5 @@ groups and acts on its rows.
 - When an item closes, its push stays on a device until the next push to
   that User. This breaks "when the item closes, its push goes away on every
   device".
-- An item from a private Conversation cannot go to Everyone yet.
 - In Slack, a picked single choice cannot be cleared; the person closes and
   reopens the modal.

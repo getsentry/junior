@@ -386,7 +386,7 @@ describe("sendSlackReply", () => {
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);
   });
 
-  it("formats plugin references with the Location config and known people", async () => {
+  it("maps known GitHub logins to Slack mentions and leaves references unlinked", async () => {
     const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
@@ -424,7 +424,7 @@ describe("sendSlackReply", () => {
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([
       expect.objectContaining({
         params: expect.objectContaining({
-          text: "<@U123> fixed [getsentry/junior#12](https://github.com/getsentry/junior/issues/12). Thanks @octocat.",
+          text: "<@U123> fixed #12. Thanks @octocat.",
         }),
       }),
     ]);
@@ -442,7 +442,7 @@ describe("sendSlackReply", () => {
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([
       expect.objectContaining({
         params: expect.objectContaining({
-          text: "<@U012ABCDEF> reviewed [getsentry/junior#13](https://github.com/getsentry/junior/issues/13) with [@octocat](https://github.com/octocat).",
+          text: "<@U012ABCDEF> reviewed getsentry/junior#13 with @octocat.",
         }),
       }),
     ]);

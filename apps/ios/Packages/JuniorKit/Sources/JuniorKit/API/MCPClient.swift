@@ -1,15 +1,12 @@
 import Foundation
 
-/// Where sign-in credentials live between launches. The app keeps them in the
-/// Keychain.
-public protocol CredentialStore: Sendable {
-  func load() -> OAuthCredentials?
-  func save(_ credentials: OAuthCredentials?)
-}
-
 /// Sends one HTTP request. `URLSession` by default; the demo answers in
 /// process.
 public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
+/// Receives a failed call that points to a bug, with the tool or method it
+/// called. The app sends it to Sentry, so JuniorKit does not depend on Sentry.
+public typealias ErrorReporter = @Sendable (JuniorAPIError, _ call: String) -> Void
 
 /// Client for Junior's MCP server (`/api/mcp`), the public API. Each tool call
 /// is one JSON-RPC POST, which Junior answers with JSON. The client refreshes
@@ -20,17 +17,20 @@ public actor MCPClient {
   private let store: CredentialStore
   private let session: URLSession
   private let transport: HTTPTransport
+  private let reportError: ErrorReporter?
   private var credentials: OAuthCredentials?
   private var refreshing: Task<OAuthCredentials, Error>?
   private var nextID = 0
 
   public init(
-    server: JuniorServer, store: CredentialStore, session: URLSession = .shared, transport: HTTPTransport? = nil
+    server: JuniorServer, store: CredentialStore, session: URLSession = .shared, transport: HTTPTransport? = nil,
+    reportError: ErrorReporter? = nil
   ) {
     self.server = server
     self.store = store
     self.session = session
     self.transport = transport ?? { request in try await session.data(for: request) }
+    self.reportError = reportError
     credentials = store.load().flatMap { $0.server == server ? $0 : nil }
   }
 
@@ -89,7 +89,8 @@ public actor MCPClient {
   }
 
   /// Run one call and log its outcome and duration. Every failure gets one
-  /// error line, so a bug report needs only the copied logs.
+  /// error line, so a bug report needs only the copied logs. A failure that
+  /// points to a bug also goes to `reportError`.
   private func logged<Value: Sendable>(_ name: String, _ work: () async throws -> Value) async throws -> Value {
     let started = ContinuousClock.now
     func milliseconds() -> Int { Int(started.duration(to: .now) / .milliseconds(1)) }
@@ -101,6 +102,13 @@ public actor MCPClient {
       Log.api.error(
         "\(name, privacy: .public) failed in \(milliseconds(), privacy: .public)ms: \(String(describing: error), privacy: .public)"
       )
+      // Offline, signed out, and tool refusals are expected; the UI shows them.
+      if let error = error as? JuniorAPIError {
+        switch error {
+        case .decoding, .server: reportError?(error, name)
+        case .signedOut, .signIn, .tool, .offline: break
+        }
+      }
       throw error
     }
   }
@@ -203,21 +211,4 @@ public actor MCPClient {
 /// The start of a response body, for logs.
 private func excerpt(_ data: Data) -> String {
   String(decoding: data.prefix(4096), as: UTF8.self)
-}
-
-struct RPCEnvelope<Result: Decodable>: Decodable {
-  var result: Result?
-  var error: RPCError?
-}
-
-struct RPCError: Decodable {
-  var code: Int
-  var message: String
-}
-
-struct ToolResult<Value: Decodable>: Decodable {
-  struct Content: Decodable { var text: String? }
-  var content: [Content]?
-  var structuredContent: Value?
-  var isError: Bool?
 }

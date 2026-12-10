@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "../src/index";
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
 import { mswServer } from "./msw";
-import { passThroughHttpCache } from "./plugin-harness";
+import { memoryCache, passThroughHttpCache } from "./plugin-harness";
 
 const HEAD_SHA = "abcdef1234567890abcdef1234567890abcdef12";
 
@@ -28,6 +28,7 @@ function suiteCompleted(
   deliveryId: string,
   suiteId: number,
   conclusion = "success",
+  pullRequestHeadSha = HEAD_SHA,
 ): Request {
   const body = JSON.stringify({
     action: "completed",
@@ -45,7 +46,7 @@ function suiteCompleted(
           head: {
             ref: "feat/green",
             repo: { id: 2001, name: "junior", url: "u" },
-            sha: HEAD_SHA,
+            sha: pullRequestHeadSha,
           },
           number: 946,
         },
@@ -71,8 +72,57 @@ function suiteCompleted(
   });
 }
 
-describe("pull_request.checks.passed on check suite webhooks", () => {
+/** A signed `pull_request` delivery for pull request 946. */
+function pullRequestChanged(
+  deliveryId: string,
+  action: string,
+  draft: boolean,
+  updatedAt: string,
+): Request {
+  const body = JSON.stringify({
+    action,
+    installation: { id: 456 },
+    number: 946,
+    pull_request: {
+      base: { ref: "main" },
+      body: "",
+      created_at: "2026-01-01T00:00:00Z",
+      draft,
+      head: { ref: "feat/green", sha: HEAD_SHA },
+      html_url: "https://github.com/getsentry/junior/pull/946",
+      id: 946_000,
+      merged: false,
+      number: 946,
+      state: "open",
+      title: "Green",
+      updated_at: updatedAt,
+      user: { login: "octocat" },
+    },
+    repository: {
+      full_name: "getsentry/junior",
+      id: 2001,
+      name: "junior",
+      owner: { login: "getsentry" },
+    },
+    sender: { login: "octocat" },
+  });
+  return new Request("https://example.test/api/webhooks/github", {
+    method: "POST",
+    headers: {
+      "x-github-delivery": deliveryId,
+      "x-github-event": "pull_request",
+      "x-hub-signature-256": `sha256=${createHmac("sha256", "test-secret")
+        .update(body)
+        .digest("hex")}`,
+    },
+    body,
+  });
+}
+
+describe("commit check events on check suite webhooks", () => {
   let fixture: GitHubFixture;
+  /** Cached pull request entries, which pull request webhooks write. */
+  let cache: ReturnType<typeof memoryCache>;
   let suites: Suite[];
   let suiteReads: number;
   let pullRequestReads: number;
@@ -108,11 +158,7 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
     },
   };
 
-  async function deliver(
-    deliveryId: string,
-    suiteId: number,
-    conclusion?: string,
-  ): Promise<void> {
+  async function handle(request: Request): Promise<void> {
     const [route] = githubPlugin().hooks!.routes!({
       httpCache: passThroughHttpCache,
       annotations: {
@@ -125,31 +171,35 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
             },
           };
         },
+        async objectChanged() {},
       },
-      cache: {
-        async get() {
-          return undefined;
-        },
-        async getOrLoad(_key, load) {
-          return (await load()).value;
-        },
-        async update() {},
-      },
+      cache,
       codeChanges: fixture.codeIndex.codeChanges,
       db: fixture.db(),
       events,
       log: { error() {}, info() {}, warn() {} },
       plugin: { name: "github" },
+      // Patches read GitHub later, outside the webhook.
+      tasks: { async start() {} },
       users: {
         async readIdentity() {
           return undefined;
         },
       },
     });
-    const response = await route.handler(
-      suiteCompleted(deliveryId, suiteId, conclusion),
-    );
+    const response = await route.handler(request);
     expect(response.status).toBe(202);
+  }
+
+  async function deliver(
+    deliveryId: string,
+    suiteId: number,
+    conclusion?: string,
+    pullRequestHeadSha?: string,
+  ): Promise<void> {
+    await handle(
+      suiteCompleted(deliveryId, suiteId, conclusion, pullRequestHeadSha),
+    );
   }
 
   const publishedTypes = () => published.map((event) => event.eventType);
@@ -160,6 +210,7 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
 
   beforeEach(async () => {
     fixture = await createGitHubFixture();
+    cache = memoryCache();
     suiteReads = 0;
     pullRequestReads = 0;
     matchKeyReads = 0;
@@ -207,6 +258,10 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
     vi.stubEnv("GITHUB_INSTALLATION_ID", "456");
     vi.stubEnv("GITHUB_APP_PRIVATE_KEY", privateKey);
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
+    vi.stubEnv(
+      "GITHUB_APP_BOT_EMAIL",
+      "123+sentry-junior[bot]@users.noreply.github.com",
+    );
     mswServer.use(
       http.post(
         "https://api.github.com/app/installations/456/access_tokens",
@@ -240,6 +295,10 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
         "https://api.github.com/repos/getsentry/junior/pulls/946/commits",
         () => HttpResponse.json([]),
       ),
+      http.get(
+        "https://api.github.com/repos/getsentry/junior/check-suites/:suiteId/check-runs",
+        () => HttpResponse.json({ check_runs: [] }),
+      ),
     );
   });
 
@@ -258,10 +317,12 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
       "pull_request.checks.recovered",
       "pull_request.checks.passed",
       "pull_request.checks.passed",
+      "pull_request.checks.completed",
+      "pull_request.checks.completed",
     ]);
     expect(passed()).toEqual([
       expect.objectContaining({
-        eventKey: `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}`,
+        eventKey: `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}:3`,
         identifier: "getsentry/junior#946",
         objectType: "code_change",
         trustedSummary: `GitHub PR getsentry/junior#946 all check suites passed for ${HEAD_SHA.slice(0, 12)} on feat/green.`,
@@ -283,11 +344,11 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
     ).toEqual([
       [
         "getsentry/junior#946",
-        `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}`,
+        `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}:3`,
       ],
       [
         "getsentry/junior",
-        `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}`,
+        `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}:3`,
       ],
     ]);
   });
@@ -311,6 +372,8 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
     expect(publishedTypes()).toEqual([
       "pull_request.checks.passed",
       "pull_request.checks.passed",
+      "pull_request.checks.completed",
+      "pull_request.checks.completed",
     ]);
   });
 
@@ -375,6 +438,55 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
     ]);
   });
 
+  it("takes the draft state of check suite events from pull request webhooks", async () => {
+    // The Watch that Junior adds to its own draft.
+    watch = {
+      events: ["pull_request.checks.completed"],
+      match: { isDraft: true },
+    };
+    const completedDrafts = () =>
+      published
+        .filter(
+          (event) =>
+            event.eventType === "pull_request.checks.completed" &&
+            event.identifier === "getsentry/junior#946",
+        )
+        .map((event) => event.data?.["isDraft"]);
+
+    await handle(
+      pullRequestChanged("pr-opened", "opened", true, "2026-01-01T00:00:00Z"),
+    );
+    await deliver("suite-draft", 1);
+    expect(completedDrafts()).toEqual([true]);
+    expect(delivered.size).toBe(1);
+
+    await handle(
+      pullRequestChanged(
+        "pr-ready",
+        "ready_for_review",
+        false,
+        "2026-01-01T00:01:00Z",
+      ),
+    );
+    await deliver("suite-ready", 2);
+    expect(completedDrafts()).toEqual([true, false]);
+    expect(delivered.size).toBe(1);
+
+    await handle(
+      pullRequestChanged(
+        "pr-draft-again",
+        "converted_to_draft",
+        true,
+        "2026-01-01T00:02:00Z",
+      ),
+    );
+    await deliver("suite-draft-again", 3);
+    expect(completedDrafts()).toEqual([true, false, true]);
+
+    // Each check suite took the draft state from the webhook's entry.
+    expect(pullRequestReads).toBe(0);
+  });
+
   it("delivers checks.passed once per head commit when two suites finish green", async () => {
     await deliver("delivery-first", 1);
     await deliver("delivery-second", 2);
@@ -389,5 +501,96 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
         (event) => event.eventType === "pull_request.checks.recovered",
       ),
     ).toHaveLength(2);
+  });
+
+  it("delivers checks.passed again when GitHub adds a suite after an early green", async () => {
+    // Only the first suite exists yet, such as an app that finishes before
+    // the required workflows start.
+    const later = suites.slice(1);
+    suites = suites.slice(0, 1);
+    await deliver("delivery-early", 1);
+
+    suites = [suites[0]!, ...later];
+    await deliver("delivery-later", 2);
+
+    expect(passed().map((event) => event.eventKey)).toEqual([
+      `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}:1`,
+      `github:pull_request.checks.passed:getsentry/junior#946:${HEAD_SHA}:3`,
+    ]);
+  });
+
+  it("publishes checks.completed when the last suite finishes and another failed", async () => {
+    watch = { events: ["pull_request.checks.completed"] };
+    suites[2] = { ...suites[2], conclusion: "failure" };
+
+    await deliver("delivery-completed", 1);
+
+    expect(publishedTypes()).not.toContain("pull_request.checks.passed");
+    expect([...delivered.values()]).toEqual([
+      expect.objectContaining({
+        eventKey: `github:pull_request.checks.completed:getsentry/junior#946:${HEAD_SHA}:3:2`,
+        eventType: "pull_request.checks.completed",
+        trustedSummary: `GitHub PR getsentry/junior#946 all check suites finished for ${HEAD_SHA.slice(0, 12)} on feat/green: 2 of 3 passed.`,
+      }),
+    ]);
+
+    // The failed suite finishing last also completes the commit.
+    await deliver("delivery-completed-failed", 3, "failure");
+
+    expect(delivered.size).toBe(1);
+
+    // A rerun of the failed suite that passes makes a new set.
+    suites[2] = { ...suites[2], conclusion: "success" };
+    await deliver("delivery-rerun", 3, "success");
+
+    expect([...delivered.values()].map((event) => event.eventKey)).toEqual([
+      `github:pull_request.checks.completed:getsentry/junior#946:${HEAD_SHA}:3:2`,
+      `github:pull_request.checks.completed:getsentry/junior#946:${HEAD_SHA}:3:3`,
+    ]);
+  });
+
+  it("does not publish checks.completed while another suite runs", async () => {
+    watch = { events: ["pull_request.checks.completed"] };
+    suites[1] = { ...suites[1], conclusion: null, status: "in_progress" };
+
+    await deliver("delivery-running", 3, "failure");
+
+    expect(suiteReads).toBe(1);
+    expect(publishedTypes()).toEqual([
+      "pull_request.checks.failed",
+      "pull_request.checks.failed",
+    ]);
+  });
+
+  it("sends a passing suite of an old commit only to the repository", async () => {
+    const newerHead = "1234567890abcdef1234567890abcdef12345678";
+    watch = {
+      events: [
+        "pull_request.checks.completed",
+        "pull_request.checks.failed",
+        "pull_request.checks.passed",
+        "pull_request.checks.recovered",
+      ],
+    };
+
+    await deliver("delivery-stale-pass", 1, "success", newerHead);
+
+    // No Watch on the pull request wants it, so the other suites stay unread.
+    expect(suiteReads).toBe(0);
+    expect(delivered.size).toBe(0);
+    expect(
+      published.map((event) => [event.eventType, event.identifier]),
+    ).toEqual([["pull_request.checks.recovered", "getsentry/junior"]]);
+
+    // A failed suite of an old commit still reaches the pull request, but
+    // the old commit's checks.completed does not.
+    await deliver("delivery-stale-fail", 1, "failure", newerHead);
+
+    expect([...delivered.values()]).toEqual([
+      expect.objectContaining({
+        eventType: "pull_request.checks.failed",
+        identifier: "getsentry/junior#946",
+      }),
+    ]);
   });
 });

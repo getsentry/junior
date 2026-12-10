@@ -8,7 +8,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { FileUpload } from "chat";
 import type { PluginSandbox } from "@sentry/junior-plugin-api";
-import { withArtifactNote, type ArtifactSync } from "@/chat/artifacts/sync";
+import { withFileNote, type FileSync } from "@/chat/files/sync";
 import { maybeExecuteJrRpcCustomCommand } from "@/chat/capabilities/jr-rpc-command";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { CredentialAuditSource } from "@/chat/credentials/audit";
@@ -25,7 +25,7 @@ import type { RepositoryInstructions } from "@/chat/repository-instructions";
 import { createSandbox, type SandboxTools } from "@/chat/sandbox/sandbox";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { SkillMetadata } from "@/chat/skills";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { Workspace } from "@/workspaces/types";
 import { writeSandboxGeneratedFiles } from "@/chat/sandbox/generated-files";
 import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
@@ -42,8 +42,8 @@ export interface AgentSandboxOptions {
   conversationId?: string;
   credentialEgress?: CredentialContext | undefined;
   credentialAuditSource?: CredentialAuditSource;
-  /** Saves and restores the Conversation's artifacts. Unset without attachment storage. */
-  artifacts?: ArtifactSync | undefined;
+  /** Saves and restores the Conversation's files. Unset without attachment storage. */
+  files?: FileSync | undefined;
   locationConfiguration?: LocationConfigurationService | undefined;
   prepareSandbox(workspace: SandboxWorkspace): void | Promise<void>;
   prepareWorkspace?(
@@ -189,7 +189,7 @@ export function createAgentSandbox(
     credentialAuditSource: options.credentialAuditSource,
     prepare: async (workspace) => {
       await options.prepareSandbox(workspace);
-      await options.artifacts?.restore(workspace);
+      await options.files?.restore(workspace);
     },
     prepareWorkspace: options.prepareWorkspace,
     onSandboxRefChanged: async (sandboxRef) => {
@@ -221,12 +221,12 @@ export function createAgentSandbox(
         const result = await sandbox.tools.execute(params);
         // Save even after an abort: the tool finished, and a later restore
         // would put the old saved copy back over its changes.
-        if (!options.artifacts) return result;
-        const note = await options.artifacts.afterToolCall(
+        if (!options.files) return result;
+        const note = await options.files.afterToolCall(
           params.toolName,
           sandbox.workspace,
         );
-        return note ? withArtifactNote(result, note) : result;
+        return note ? withFileNote(result, note) : result;
       },
     },
     async writeGeneratedFiles(files) {

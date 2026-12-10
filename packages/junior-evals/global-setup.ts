@@ -13,6 +13,7 @@ import { resolveAppPaths } from "@/chat/discovery";
 import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { loadConfig } from "@/config";
 import { createAppContext, type AppContext } from "@/app/context";
+import { runSnapshotCreate } from "@/cli/snapshot-create";
 import { warmSandboxSnapshot } from "./src/snapshot-warmup";
 import setupPostgres from "./postgres-global-setup";
 import { startEvalEgress } from "./src/eval-egress";
@@ -109,15 +110,16 @@ export default async function setup(
         ...authSuitePlugins,
       ]),
     );
+    // Config snapshots plugin env, so the egress OAuth broker needs the
+    // fixture client credentials before the app exists.
+    Object.assign(process.env, fixtureEnv);
     appContext = createAppContext({
       config: loadConfig({ env: process.env }),
-      env: process.env,
       paths: resolveAppPaths(),
       plugins: runtimePlugins,
       pluginConfig,
       sandboxProvider: createSandboxProvider,
     });
-    Object.assign(process.env, fixtureEnv);
     mswServer.listen({ onUnhandledRequest: "bypass" });
     mswListening = true;
     // The Vercel Sandbox client gives `fetch` its own agent.
@@ -156,7 +158,7 @@ export default async function setup(
       ["@sentry/junior-github"],
       ["@sentry/junior-sentry"],
     ]) {
-      await warmSandboxSnapshot(appContext, packages);
+      await warmSandboxSnapshot(appContext, packages, runSnapshotCreate);
     }
     project.provide("juniorEvalContext", {
       baseUrl: egress.baseUrl,

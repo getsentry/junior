@@ -6,7 +6,7 @@ import type {
   PluginTurnEventReader,
 } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
-import { readConversationAccessFromSql } from "@/api/conversations/access";
+import { readConversationAccessFromSql } from "@/conversations/access";
 import { juniorConversationEvents } from "@/db/schema";
 
 function registeredEventName(

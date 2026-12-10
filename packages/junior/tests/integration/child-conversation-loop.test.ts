@@ -1,4 +1,4 @@
-import { readConversationTreeStates } from "@/api/conversations/tree-state";
+import { readConversationTreeStates } from "@/conversations/tree-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messageChildAgent, spawnChildAgent } from "@/chat/child-agents/create";
 import { listUnreportedSiblingAgents } from "@/chat/child-agents/list";
@@ -10,8 +10,8 @@ import type { Actor } from "@/chat/actor";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { ingestEvent } from "@/chat/events/ingest";
 import { createWatch, listWatches } from "@/chat/events/store";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import { holdAtAutomatedTurnLimit } from "@/chat/conversations/automated-turn-limit";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
+import { holdAtAutomatedTurnLimit } from "@/conversations/automated-turn-limit";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { juniorConversations } from "@/db/schema";

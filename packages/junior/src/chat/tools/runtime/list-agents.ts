@@ -4,19 +4,19 @@ import {
   subscribableResourceSchema,
   type PluginEmbedder,
 } from "@sentry/junior-plugin-api";
-import { readConversationAutomationRun } from "@/chat/automations/conversation-run";
+import { readConversationAutomationRun } from "@/automations/conversation-run";
 import { listAgentRelatives } from "@/chat/child-agents/list";
 import {
   searchConversations,
   type ConversationSearchChannelPort,
   type ConversationSearchResult,
-} from "@/chat/conversations/search";
-import { resolveAnnotationFilter } from "@/chat/conversations/sql/annotation-filter";
-import { conversationReportStatusSchema } from "@/api/schema/conversation-status";
-import { agentWatch } from "@/chat/conversations/watch-events";
+} from "@/conversations/search";
+import { resolveAnnotationFilter } from "@/conversations/sql/annotation-filter";
+import { conversationReportStatusSchema } from "@/conversations/schema/status";
+import { agentWatch } from "@/conversations/watch-events";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import type { JuniorDatabase } from "@/db/db";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   loadParentAgentFields,
   parentAgentFields,
@@ -539,6 +539,8 @@ async function listTeam(
         parentConversationId: parent.conversationId,
       })
     : {};
+  const parentUrl =
+    parent && getDashboardConversationLink(app, parent.conversationId);
   return [
     ...(self ? [listedChildAgent(app, "self", self)] : []),
     ...(parent
@@ -547,6 +549,7 @@ async function listTeam(
             relation: "parent" as const,
             conversation_id: parent.conversationId,
             status: parent.status,
+            ...(parentUrl ? { url: parentUrl } : undefined),
             updated_at: new Date(parent.updatedAtMs).toISOString(),
             ...details,
           },

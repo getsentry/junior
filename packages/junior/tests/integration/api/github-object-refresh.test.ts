@@ -582,6 +582,7 @@ describe("GitHub pull request cache refresh", () => {
       headRefName: "feat/object-cache",
       headRefOid: "ddd444",
       isDraft: false,
+      isInMergeQueue: false,
       mergeable,
       merged: false,
       number: 34,
@@ -866,6 +867,7 @@ describe("GitHub pull request cache refresh", () => {
       review: "approved",
     });
   });
+
   it("keeps known checks and patches the merge state after a base retarget", async () => {
     stubGitHubApp();
     const queries = stubGraphql({

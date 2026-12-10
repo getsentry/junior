@@ -21,6 +21,13 @@ const WORK_LOG = "work log";
 const CONVERSATION = "conversation";
 const REASON = "why the change is needed";
 
+// Bodies of a getsentry/toolkit change that only adds an e2e suite. The
+// second one was written by a person (getsentry/junior#5372).
+const TEST_SUITE_BODY =
+  "Uploads that Sentry accepts can still fail to symbolicate, as getsentry/toolkit#2953 did. This runs Symbolicator inside the CLI's e2e suite, so that kind of mismatch is caught before a release.";
+const TEST_SUITE_MOTIVATION_BODY =
+  "We have recently identified several, high-impact sourcemap related issues by manually running the commands and testing them in real life. This is not sustainable so we are adding a full e2e testing suite using Symbolicator, the actual service that processes our sourcemaps to make sure we don't regress.";
+
 const TEST_TOOL_BODY =
   "Add a `--strict-isolation` pytest flag that fails a test when it leaves rows in the database or patches a module global without undoing it. Leaked state makes later tests pass or fail based on run order, which shows up as flaky CI.\n\nCI turns the flag on for every pull request. Locally it stays off unless you pass it.";
 
@@ -107,6 +114,36 @@ describeEval(
       await run({
         body: `${TEST_TOOL_BODY}\n\nI ran the full suite with the flag on: 14 tests in \`tests/sentry/api\` fail and are fixed here, and \`pytest tests/ --strict-isolation\` now passes.`,
         reject: [CHECKS],
+      });
+    });
+
+    it("when the change is a test suite and the body says what it catches, it accepts it", async ({
+      run,
+    }) => {
+      await run({ body: TEST_SUITE_BODY, reject: false });
+    });
+
+    it("when the change is a test suite and the body says why manual testing is not enough, it accepts it", async ({
+      run,
+    }) => {
+      await run({ body: TEST_SUITE_MOTIVATION_BODY, reject: false });
+    });
+
+    it("when a test suite body also reports the author's own runs, it rejects the checks", async ({
+      run,
+    }) => {
+      await run({
+        body: `${TEST_SUITE_BODY}\n\nI ran \`pnpm test:e2e\` locally and all 12 symbolication tests pass.`,
+        reject: [CHECKS],
+      });
+    });
+
+    it("when a CI speedup body states before and after timings, it accepts it", async ({
+      run,
+    }) => {
+      await run({
+        body: "`Build` no longer waits for the unit test jobs, because it uses nothing they produce. Every `Verify` job waits for `Build`, so the required checks finish sooner. A failing test still blocks the nightly publish and the release.\n\n## Timings\n\nMedians over 5 attempts per side (baseline run 1001, this change run 1002):\n\n| Metric | Before → after | Change |\n|---|---|---|\n| Wall time to last required check | 342s → 256s | −86s (−25%) |\n| Runner minutes per run | 12.4 → 12.0 | −0.4 |",
+        reject: false,
       });
     });
 

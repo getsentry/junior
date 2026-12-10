@@ -15,7 +15,7 @@ each rule, so new code cannot drift from it.
 - Bound fan-out over a list. Read many rows in one batched call first, such as
   one SQL query with `inArray` or `getStateValues` for state. When each item
   needs its own call, use `mapBounded(list, work)` from
-  `packages/junior/src/chat/fan-out.ts`. It runs `FAN_OUT_CONCURRENCY` calls
+  `packages/junior/src/fan-out.ts`. It runs `FAN_OUT_CONCURRENCY` calls
   at once. Plugins use `pLimit(N).map(list, work)`. Share one `pLimit`
   limiter only when several lists must use one cap. Use a lower cap only for
   a provider rate limit, and name its reason. A list whose length the code

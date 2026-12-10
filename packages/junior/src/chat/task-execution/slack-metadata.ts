@@ -1,8 +1,12 @@
 // The Slack message and thread that the mailbox stores for a Slack input,
 // as the Chat SDK serializes them. Main's Slack worker and core's Slack
 // ingress both read it.
-import { type SerializedMessage, type SerializedThread } from "chat";
+import {
+  type SerializedMessage,
+  type SerializedThread as SerializedSlackThread,
+} from "chat";
 import * as z from "zod";
+import { isEncryptedSecret } from "@/chat/encryption/secret";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import type { AgentInput } from "@/chat/task-execution/store";
@@ -322,7 +326,7 @@ const serializedMessageSchema = z
   })
   .strict() satisfies z.ZodType<SerializedMessage>;
 
-export const serializedThreadSchema = z
+export const serializedSlackThreadSchema = z
   .object({
     _type: z.literal("chat:Thread"),
     adapterName: z.literal("slack"),
@@ -334,7 +338,7 @@ export const serializedThreadSchema = z
     id: z.string().min(1),
     isDM: z.boolean(),
   })
-  .strict() satisfies z.ZodType<SerializedThread>;
+  .strict() satisfies z.ZodType<SerializedSlackThread>;
 
 const slackInstallationSchema = z
   .object({
@@ -345,11 +349,19 @@ const slackInstallationSchema = z
   .strict() satisfies z.ZodType<SlackInstallationContext>;
 
 const slackConversationMessageMetadataBaseSchema = z.object({
+  // Ingress found the author on the allowed domains.
+  authorTrusted: z.literal(true).optional(),
   installation: slackInstallationSchema.optional(),
   message: serializedMessageSchema,
   platform: z.literal("slack"),
   route: slackConversationRouteSchema,
-  thread: serializedThreadSchema,
+  // The message's `action_token`, sealed for it (`chat/slack/action-token.ts`).
+  // `message` and `thread` never hold the token itself.
+  sealedActionToken: z
+    .string()
+    .refine(isEncryptedSecret, "must be an encryption envelope")
+    .optional(),
+  thread: serializedSlackThreadSchema,
 });
 
 const slackConversationMessageMetadataSchema = z.union([

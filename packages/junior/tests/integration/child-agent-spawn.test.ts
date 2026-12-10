@@ -9,7 +9,7 @@ import {
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
-import { openConversationProjection } from "@/chat/conversations/projection";
+import { openConversationProjection } from "@/conversations/projection";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import {
   appendAndEnqueueInboundMessage,
@@ -23,10 +23,10 @@ import {
   createEventSource,
   type SavedObjectAnnotation,
 } from "@sentry/junior-plugin-api";
-import { readConversationFeedFromSql } from "@/api/conversations/list";
-import { saveObjectAnnotations } from "@/chat/conversations/annotation-results";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
-import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
+import { readConversationFeedFromSql } from "@/conversations/list";
+import { saveObjectAnnotations } from "@/conversations/annotation-results";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
+import { ConversationTurnLifecycleService } from "@/conversations/turn-lifecycle";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversations } from "@/db/schema";
 import {
@@ -328,26 +328,6 @@ describe("child agent spawn and result delivery", () => {
           ?.sidebarAnnotations?.map((annotation) => annotation.key)
           .sort(),
       ).toEqual(keys);
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("names a running sibling whose result has not reached the parent", async () => {
-    const { fixture, queue, spawn, state } = await prepareSlackParent();
-    try {
-      const first = await spawn("fan-out-first");
-      // The sibling's task still waits, so it still runs.
-      await spawn("fan-out-sibling", "analyst");
-      await createPublishChildTurn(testApp(), { queue, state })({
-        actor: slackSpawnInput.actor,
-        conversationId: first,
-        update: { status: "done", text: "First finding." },
-        turnId: taskTurnId("fan-out-first"),
-      });
-
-      const [result] = await parentMessages(state);
-      expect(result?.input.text).toContain(' waiting_on="analyst"');
     } finally {
       await fixture.close();
     }

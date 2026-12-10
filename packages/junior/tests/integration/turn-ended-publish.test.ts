@@ -1,16 +1,17 @@
 import { eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readConversationRunMetrics } from "@/chat/conversations/metrics";
-import type { QueueProvider } from "@/chat/queue/provider";
+import { readConversationRunMetrics } from "@/conversations/metrics";
+import type { EngineQueue } from "@/core/engine-context";
 import { stopTurns } from "@/core/turn/schedule";
 import { sweepTurns } from "@/core/turn/sweep";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
+import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema";
 import { sweepDeliveries } from "@/delivery/sweep";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { resetTestEnv } from "../fixtures/stub-env";
-import { messageTurnId } from "../fixtures/turn-engine";
+import { messageTurnId, MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
 import type { TurnHarness } from "../fixtures/turn-harness";
 import {
   bashCallReply,
@@ -76,8 +77,9 @@ function failNextTurnEnded(turnId: string): void {
  * work.
  */
 function sweepContext() {
-  const queue: QueueProvider = {
+  const queue: EngineQueue = {
     messagingSystem: harness.queue.messagingSystem,
+    wakeTopic: harness.engineCtx.queue.wakeTopic,
     createCallback: (consumer) => harness.queue.createCallback(consumer),
     send: async (topic, payload, options) => {
       const parsed = conversationMessageSchema.safeParse(payload);
@@ -142,7 +144,11 @@ describe("a Turn-ended message whose send fails", () => {
     const turnId = await waitOnSignIn();
     failNextTurnEnded(turnId);
 
-    const stopped = await stopTurns(harness.engineCtx, harness.conversationId);
+    const stopped = await stopTurns(
+      harness.engineCtx,
+      harness.conversationId,
+      MOVE_EVERY_INPUT,
+    );
     expect(stopped.turnIds).toEqual([turnId]);
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "cancelled",
@@ -175,12 +181,18 @@ describe("a Turn-ended message whose send fails", () => {
   });
 
   // A wake that fails is delivered again, and the redelivery sends each
-  // Turn-ended message that no send recorded.
+  // Turn-ended message that no send recorded. A sign-in wait has no end now,
+  // so this is a wait from before that, whose wake was already sent.
   it("still runs the Turn-ended work of a wait that its wake expires", async () => {
     const turnId = await waitOnSignIn();
+    await harness.engineCtx.executor
+      .db()
+      .update(juniorTurns)
+      .set({ waitUntil: sql`now() - make_interval(mins => 1)` })
+      .where(eq(juniorTurns.id, turnId));
     failNextTurnEnded(turnId);
 
-    await harness.advanceTime(LINK_TTL_MS / 1000 + 1);
+    await publishWake(harness.engineCtx, harness.conversationId);
     await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({

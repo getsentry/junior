@@ -1,37 +1,69 @@
 // One Junior app for one parity test, on the Turn engine that it names. The
-// test sends input only as signed Slack webhooks to the app's routes, and
-// reads only what people see: Slack posts and the Conversation's events.
+// test sends input only as signed Slack webhooks or dashboard API requests,
+// and reads only what people see: Slack posts and the Conversation's events.
 // Only `drain()` differs: main runs Turns from the in-process work queue, and
 // core runs them from the local Vercel Queues server.
+import * as z from "zod";
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
-import { asc, eq, sql } from "drizzle-orm";
-import { bypass, http, HttpResponse, passthrough } from "msw";
-import { onTestFinished, vi, type TestOptions } from "vitest";
+import { eq } from "drizzle-orm";
+import { http, HttpResponse } from "msw";
+import { onTestFinished, vi } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
+import type { ConversationWorkQueue } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
+import { attachmentUploadSchema } from "@/conversations/schema/attachment-upload";
+import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
+import { spaceSchema } from "@/spaces/schema/space";
 import type { RuntimeLimits } from "@/chat/config";
-import { createTimerWatch } from "@/chat/events/store";
-import { upsertIdentity } from "@/chat/identities/sql";
 import {
-  readScheduledAutomation,
-  saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import { WAIT_WAKE_KEY_PREFIX } from "@/core/turn/wait";
-import { juniorConversationEvents, juniorTurnInbox } from "@/db/schema";
-import { juniorAutomationRuns } from "@/db/schema/automation-runs";
+  createTimerWatch,
+  createWatch,
+  type CreateWatchInput,
+} from "@/chat/events/store";
+import { resolveAppPaths } from "@/chat/discovery";
+import { buildSystemPrompts } from "@/chat/system-prompt-table";
+import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
+import { juniorConversations } from "@/db/schema";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
+import { watchCoreQueueDelays } from "./core-queue-delays";
+import { engineStores } from "./engine-stores";
 import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
+import { engineAutomations } from "./engine-automations";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
+import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
+import { createPluginTaskDedupe } from "./plugin-task-queue";
+import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
+import { createDashboardRequest } from "./engine-dashboard-api";
+import { createEngineHolds } from "./engine-holds";
+import {
+  createBackgroundTasks,
+  describePendingWork,
+} from "./engine-pending-work";
+import { createLostReplies } from "./engine-lost-replies";
+import { createLostWorkers, type FixtureWorker } from "./engine-lost-workers";
+import { createSlackButtons } from "./engine-slack-buttons";
+import { createSlackHistory } from "./engine-slack-history";
+import { testAppPaths, writeTestSkill, type TestSkill } from "./skill-dirs";
 import { slackApiOutbox } from "./slack-api-outbox";
-import { authTestOk, conversationsRepliesPage } from "./slack/factories/api";
+import { linkSlackUser } from "./slack-user";
+import {
+  callMcpTool,
+  connectMcpClient,
+  createCookieSignInDashboardApp,
+} from "./mcp-http";
+import { createSlackTsLabels } from "./slack-ts-labels";
+import { resetAssistantTitleProjectionForTests } from "@/chat/slack/assistant-thread/title";
+import { authTestOk } from "./slack/factories/api";
 import {
   TEST_BOT_USER_ID,
   TEST_CHANNEL_ID,
@@ -40,25 +72,25 @@ import {
 } from "./slack/factories/ids";
 import { createSlackWebhookTestClient } from "./slack/webhook-client";
 
+// The CloudEvent body of a push from core's local queue server.
+const pushSchema = z.object({
+  data: z.object({ consumerGroup: z.string(), messageId: z.string() }),
+});
+
 export type Engine = "main" | "core";
+
+const ADMIN_EMAIL = "admin@example.com";
 
 /** The engines that each parity test runs on. */
 export const ENGINES: Engine[] = ["main", "core"];
 
 const SLACK_TEAM_ID = "T123";
 const SCHEDULER_SECRET = "parity-scheduler-secret";
+const WEB_VIEWER_EMAIL = "alice@example.com";
+/** A second web viewer, so a test can have two Actors. */
+export const OTHER_WEB_VIEWER_EMAIL = "bob@example.com";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
 const IDLE_TIMEOUT_MS = 10_000;
-// Marks the fixture's own call that brings a retried message back.
-const RETRY_NOW = "x-fixture-retry-now";
-
-/**
- * Test options for a test of a known core gap: the core run must fail. When
- * core closes the gap, that run fails, so the marker must go.
- */
-export function coreGap(engine: Engine): TestOptions {
-  return { fails: engine === "core" };
-}
 
 /** One stored Conversation event, as the dashboard transcript reads it. */
 export interface ConversationEvent {
@@ -67,151 +99,212 @@ export interface ConversationEvent {
 }
 
 /**
- * Start the app on `engine` for the current test, with its `plugins` and
- * `limits`. The app and its queues close when the test ends.
+ * Start the app on `engine` for the current test, with its `plugins`,
+ * `skills` and `limits`. The app and its queues close when the test ends.
  */
 export async function createEngineFixture({
+  allowedBotUserIds,
+  allowedDomains,
+  cachedPrefixTokens,
+  dashboardUrl,
   engine,
+  experimental,
+  flippable,
   limits,
+  memory = { disableRecall: true, disableExtraction: true },
   plugins,
+  referenceFiles,
+  skills,
 }: {
+  /** Other Slack apps' bot users whose messages get a Turn. */
+  allowedBotUserIds?: string[];
+  /** Only Slack authors with a verified email on these domains get a Turn. */
+  allowedDomains?: string[];
+  /**
+   * The prefix tokens that the model reports read from the cache, so idle
+   * periods warm. Core's queue server then runs on main too, and pushes the
+   * warmups that come due as `advanceTime` passes.
+   */
+  cachedPrefixTokens?: number;
+  /**
+   * Where the dashboard is served, so Junior builds dashboard links. Its
+   * only routes are the authenticated ones, such as MCP consent, with the
+   * cookie sign-in of `mcp-http.ts`. Not with `plugins`.
+   */
+  dashboardUrl?: string;
   engine: Engine;
+  /** Experimental features to turn on, such as `passive-routing`. */
+  experimental?: Partial<Record<ExperimentalFeature, boolean>>;
+  /**
+   * Runs core's queue on main too, so `flipEngine` can switch the engine
+   * that new inputs go to while the other engine's work runs on.
+   */
+  flippable?: true;
   limits?: RuntimeLimits;
+  /**
+   * Memory settings. Recall and extraction are off by default, because they
+   * call the model on their own.
+   */
+  memory?: { disableRecall: boolean; disableExtraction: boolean };
   plugins?: PluginRegistration[];
+  /** Reference documents in the app's home, by file name. */
+  referenceFiles?: Record<string, string>;
+  /** Skills that the app's skill directory holds, besides the built-in ones. */
+  skills?: TestSkill[];
 }) {
   vi.stubEnv("JUNIOR_SCHEDULER_SECRET", SCHEDULER_SECRET);
   // The last test's teardown lets its held Turns finish after the Slack mock
   // reset, so their posts would count here.
   resetSlackApiMockState();
+  // A process titles each assistant thread once, and every case starts at
+  // one clock time, so a fixture starts as a new process: no titles set.
+  resetAssistantTitleProjectionForTests();
   mswServer.use(
     http.post("https://slack.com/api/auth.test", () =>
       HttpResponse.json(authTestOk({ userId: TEST_BOT_USER_ID })),
     ),
   );
-  const model = await installGateway();
-  const workQueue = createInProcessWorkQueue();
-  const background = new Set<Promise<unknown>>();
-  const errors: unknown[] = [];
-  const track = (task: Promise<unknown>) => {
-    const tracked = task.catch((error: unknown) => {
-      errors.push(error);
+  // A worker dies at a `lostWorker` model request: its delivery ends with
+  // `done`, as a killed process's message, and its run never comes back,
+  // unless it only stalled: then its run goes on when `returns` resolves.
+  const workers = new AsyncLocalStorage<FixtureWorker>();
+  const deadRuns: Promise<unknown>[] = [];
+  const lostWorkers = createLostWorkers(workers);
+  const runAsWorker = <T>(done: T, run: () => Promise<T>) =>
+    new Promise<T>((resolve, reject) => {
+      const running: Promise<T> = workers.run(
+        {
+          lose: (returns) => {
+            if (returns) {
+              void returns.then(() => track(running, "stalled worker run"));
+            } else {
+              deadRuns.push(running);
+            }
+            resolve(done);
+          },
+        },
+        run,
+      );
+      running.then(resolve, reject);
     });
-    background.add(tracked);
-    void tracked.finally(() => background.delete(tracked));
-  };
-  // Sandboxes are temp directories on this host, on both engines.
-  const sandbox = createLocalSandboxProvider();
+  const model = await installGateway({
+    cachedPrefixTokens,
+    loseWorker: (returns) => {
+      const worker = workers.getStore();
+      if (!worker) throw new Error("The lost request ran in no worker");
+      worker.lose(returns);
+    },
+  });
+  const workQueue = createInProcessWorkQueue();
+  const backgroundTasks = createBackgroundTasks();
+  const { errors, tasks: background, track } = backgroundTasks;
+  let appWorkQueue: ConversationWorkQueue | undefined;
+  const runsCoreQueue =
+    engine === "core" || flippable === true || cachedPrefixTokens !== undefined;
+  // Sandboxes are temp directories on this host, on both engines. Their
+  // credentialed requests go through the app's sandbox egress.
+  let egressApp: Parameters<typeof executeSandboxEgressRequest>[0] | undefined;
+  const sandbox = createLocalSandboxProvider({
+    egress: async (request) => {
+      if (!egressApp) throw new Error("The app is not deployed yet");
+      return await executeSandboxEgressRequest(egressApp, request);
+    },
+  });
+  const paths =
+    skills || referenceFiles
+      ? await testAppPaths({ skills, referenceFiles })
+      : undefined;
   const deployed = await createApp({
+    allowedDomains,
+    paths,
+    ...(dashboardUrl
+      ? {
+          build: {
+            botName: "junior",
+            botSlackName: "junior",
+            createDashboardApp: createCookieSignInDashboardApp,
+            pluginRuntimeRegistrations: [],
+            systemPrompts: await buildSystemPrompts(
+              [],
+              { name: "junior", slackUserName: "junior" },
+              resolveAppPaths().home,
+            ),
+          },
+          dashboard: { baseURL: dashboardUrl },
+        }
+      : undefined),
     turnEngine: engine,
+    slack: { allowedBotUserIds },
+    experimental,
     // Core's Turn queue is a local queue server on this port.
     queue: {
-      apiUrl:
-        engine === "core"
-          ? `http://127.0.0.1:${await freeLocalPort()}`
-          : undefined,
+      apiUrl: runsCoreQueue
+        ? `http://127.0.0.1:${await freeLocalPort()}`
+        : undefined,
     },
-    // Recall and extraction call the model on their own; no parity test
-    // covers them yet.
-    memory: { disableRecall: true, disableExtraction: true },
+    memory,
     limits,
     sandbox: { provider: sandbox },
     plugins: plugins && defineJuniorPlugins(plugins),
-    conversationWorkQueue: (consume) => workQueue.connect(consume),
-    pluginTaskQueue: (consume) => ({
-      send: async (message) => track(consume(message)),
-    }),
+    conversationWorkQueue: (consume) =>
+      (appWorkQueue = workQueue.connect((message, delivery) =>
+        runAsWorker(undefined, () => consume(message, delivery)),
+      )),
+    // A core Turn's end tasks can run twice for one Turn, and the queue
+    // drops the second send of each task, as the real sender keys it.
+    pluginTaskQueue: (consume) => {
+      const firstSend = createPluginTaskDedupe();
+      return {
+        send: async (message, options) => {
+          if (firstSend(message, options)) {
+            track(consume(message), `task ${message.plugin}/${message.name}`);
+          }
+        },
+      };
+    },
     backgroundCompactionQueue: (consume) => ({
-      send: async (message) => track(consume(message)),
+      send: async (message) => track(consume(message), "compaction"),
     }),
-    waitUntil: (task) => track(typeof task === "function" ? task() : task),
+    waitUntil: (task) =>
+      track(typeof task === "function" ? task() : task, "waitUntil"),
   });
+  egressApp = deployed.context;
   // While set, core's queue holds its pushes, as main's queue holds its
   // deliveries, so inputs that arrive meanwhile wait together.
   let corePushGate: Promise<void> | undefined;
+  const holds = createEngineHolds({ core: engine === "core" });
+  const lostReplies = createLostReplies({
+    core: engine === "core",
+    loseWorker: lostWorkers.loseWorker,
+  });
   const turnQueue = await startCoreTurnQueue(deployed.context, {
-    fetch: async (request) => {
-      await corePushGate;
-      return await deployed.app.request(request);
-    },
-    track,
-  });
-  // A held input's wake, such as at the end of an Event's wait, waits here
-  // until `advanceTime` makes it due, and then goes to the queue server.
-  // `placeInputs` in `src/core/turn/schedule.ts` keys it `hold:`.
-  const heldWakes = new Set<{ dueAtMs: number; request: Request }>();
-  const delaySeconds = (request: Request) =>
-    Number(request.headers.get("vqs-delay-seconds") ?? 0);
-  const isHoldWake = (request: Request) =>
-    request.headers.get("vqs-idempotency-key")?.startsWith("hold:") === true &&
-    delaySeconds(request) > 0;
-  if (turnQueue) {
-    mswServer.use(
-      http.post(`${turnQueue.url.origin}/*`, ({ request }) => {
-        if (!isHoldWake(request)) return passthrough();
-        heldWakes.add({
-          dueAtMs: Date.now() + delaySeconds(request) * 1000,
-          request: request.clone(),
-        });
-        // Vercel Queues' reply to a message that it accepted with no id.
-        return new HttpResponse(null, { status: 202 });
+    run: runsCoreQueue,
+    cacheWarmups: cachedPrefixTokens !== undefined,
+    // A dead worker's push gets no retry: the sweep finds its Turn.
+    // A push whose handler threw holds its message until the lease ends,
+    // and the real queue then redelivers it, so the drain brings it back.
+    fetch: (request) =>
+      runAsWorker(new Response(null, { status: 200 }), async () => {
+        await corePushGate;
+        return await holds.push(request, () =>
+          lostReplies.push(request, async () => {
+            const pushed = pushSchema.parse(await request.clone().json());
+            const response = await deployed.app.request(request);
+            if (response.status >= 500) {
+              await coreDelays?.pushFailed(pushed.data);
+            }
+            return response;
+          }),
+        );
       }),
-    );
-  }
-  const sendDueWakes = async () => {
-    for (const wake of heldWakes) {
-      if (wake.dueAtMs > Date.now()) continue;
-      heldWakes.delete(wake);
-      const headers = new Headers(wake.request.headers);
-      headers.delete("vqs-delay-seconds");
-      const response = await fetch(
-        bypass(wake.request.url, {
-          method: "POST",
-          headers,
-          body: await wake.request.arrayBuffer(),
-        }),
-      );
-      if (!response.ok) {
-        throw new Error(`The queue server returned ${response.status}`);
-      }
-    }
-  };
-  // Core's queue server holds other delayed wakes, such as a retry's, unseen.
-  let coreWakeDueAtMs = 0;
-  // A message whose consumer asked to retry it, such as a Slack receipt
-  // that waits for its Turn's replies, comes back when its lease ends. The
-  // app sets a lease's end with PATCH and acks its message with DELETE.
-  const retryLeases = new Set<string>();
-  const noteDelayedWake = ({ request }: { request: Request }) => {
-    if (!turnQueue || !request.url.startsWith(turnQueue.url.origin)) return;
-    if (isHoldWake(request)) return;
-    const lease = new URL(request.url).pathname.match(/^.*\/lease\/[^/]+/)?.[0];
-    if (
-      lease &&
-      request.method === "PATCH" &&
-      !request.headers.has(RETRY_NOW)
-    ) {
-      retryLeases.add(lease);
-    }
-    if (lease && request.method === "DELETE") retryLeases.delete(lease);
-    if (lease) return;
-    // A wake at the end of a wait, such as a sign-in's, comes after the
-    // test.
-    if (
-      request.headers
-        .get("vqs-idempotency-key")
-        ?.startsWith(WAIT_WAKE_KEY_PREFIX)
-    ) {
-      return;
-    }
-    coreWakeDueAtMs = Math.max(
-      coreWakeDueAtMs,
-      Date.now() + delaySeconds(request) * 1000,
-    );
-  };
-  mswServer.events.on("request:start", noteDelayedWake);
-  onTestFinished(() => {
-    mswServer.events.removeListener("request:start", noteDelayedWake);
+    track: (push, request) =>
+      track(push, `core push ${new URL(request.url).pathname}`),
   });
+  const coreWakes = holdCoreWakes(turnQueue?.url.origin);
+  // Core's queue server holds other delayed wakes, such as a retry's, unseen.
+  const coreDelays =
+    turnQueue && watchCoreQueueDelays(turnQueue, { ignore: coreWakes.isHeld });
+  onTestFinished(() => coreDelays?.stop());
   // Settled work can start more work, such as core's delivery after its
   // wake, so wait until none is left.
   const settle = async () => {
@@ -224,6 +317,11 @@ export async function createEngineFixture({
   // No reply of this test may reach a later one.
   onTestFinished(async () => {
     model.releaseHeld();
+    // A dead worker's run ends before the queue server closes, so the queue
+    // SDK's lease extension of its core push stops with it.
+    model.failLostRequests();
+    lostWorkers.failWaits();
+    for (const run of deadRuns.splice(0)) track(run, "dead worker run");
     workQueue.close();
     await settle();
     // Closing waits for running pushes, and their work may still post.
@@ -237,61 +335,23 @@ export async function createEngineFixture({
     signingSecret: process.env["SLACK_SIGNING_SECRET"] ?? "",
   });
   let eventSequence = 0;
-  // A Slack ts that a test names is a label. Its first use gives it the
-  // fixture clock's time, so a message sent later has a later ts, as in Slack.
-  const slackTsByLabel = new Map<string, string>();
-  let lastSlackTsMicros = 0;
-  const slackTs = (label: string): string => {
-    const known = slackTsByLabel.get(label);
-    if (known) return known;
-    lastSlackTsMicros = Math.max(Date.now() * 1000, lastSlackTsMicros + 1);
-    const seconds = Math.floor(lastSlackTsMicros / 1_000_000);
-    const micros = String(lastSlackTsMicros % 1_000_000).padStart(6, "0");
-    const ts = `${seconds}.${micros}`;
-    slackTsByLabel.set(label, ts);
-    return ts;
-  };
+  let externallyShared = false;
+  const slackTsLabels = createSlackTsLabels();
+  const slackTs = slackTsLabels.ts;
 
-  // Slack answers a thread's history with the messages people sent in it.
-  const sentMessages: Array<Record<string, unknown>> = [];
-  mswServer.use(
-    http.post(
-      "https://slack.com/api/conversations.replies",
-      async ({ request }) => {
-        const params = new URLSearchParams(await request.text());
-        const threadTs = params.get("ts") ?? undefined;
-        return HttpResponse.json(
-          conversationsRepliesPage({
-            messages: sentMessages.filter(
-              (message) =>
-                message["channel"] === params.get("channel") &&
-                message["thread_ts"] === threadTs,
-            ),
-            threadTs,
-          }),
-        );
-      },
-    ),
-  );
+  const slackHistory = createSlackHistory();
+  const slackButtons = createSlackButtons({
+    request: (request) => deployed.app.request(request),
+    slack,
+    slackTeamId: SLACK_TEAM_ID,
+    slackTs,
+  });
 
   const postSlackEvent = async (
     event: Record<string, unknown>,
     delivery: { eventId?: string; retryNum?: number } = {},
   ): Promise<string> => {
-    const { channel, text, ts } = event;
-    const sentBefore = sentMessages.some(
-      (message) => message["ts"] === ts && message["channel"] === channel,
-    );
-    if (typeof text === "string" && typeof ts === "string" && !sentBefore) {
-      sentMessages.push({
-        type: "message",
-        channel,
-        user: event["user"],
-        text,
-        ts,
-        thread_ts: event["thread_ts"] ?? ts,
-      });
-    }
+    slackHistory.record(event);
     eventSequence += 1;
     const eventId = delivery.eventId ?? `EvPARITY${eventSequence}`;
     const signed = slack.event({
@@ -301,6 +361,7 @@ export async function createEngineFixture({
       type: "event_callback",
       event_id: eventId,
       event_time: Math.floor(Date.now() / 1000),
+      ...(externallyShared ? { is_ext_shared_channel: true } : undefined),
       event,
     });
     const headers = new Headers(signed.headers);
@@ -320,32 +381,16 @@ export async function createEngineFixture({
     text: string;
     ts: string;
     threadTs?: string | undefined;
+    /** The author's Slack user id; the test user when unset. */
+    user?: string | undefined;
   }) => ({
-    user: TEST_USER_ID,
+    user: args.user ?? TEST_USER_ID,
     text: args.text,
     channel: TEST_CHANNEL_ID,
     ts: slackTs(args.ts),
     event_ts: slackTs(args.ts),
     ...(args.threadTs ? { thread_ts: slackTs(args.threadTs) } : undefined),
   });
-
-  const retryNow = async () => {
-    if (!turnQueue) return;
-    const leases = [...retryLeases];
-    retryLeases.clear();
-    for (const lease of leases) {
-      // A lease that ended meanwhile answers 409, and has nothing to retry.
-      await fetch(new URL(`${lease}/visibility`, turnQueue.url.origin), {
-        method: "PATCH",
-        headers: {
-          authorization: "Bearer fixture",
-          [RETRY_NOW]: "1",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ visibilityTimeoutSeconds: 0 }),
-      });
-    }
-  };
 
   const drain = async (): Promise<void> => {
     const startedAtMs = Date.now();
@@ -359,10 +404,11 @@ export async function createEngineFixture({
         const idle = workQueue.running().length === 0 && background.size === 0;
         // With no push running, each lease left is a retry's backoff, which
         // is not behavior, so its message comes back now.
-        if (idle && retryLeases.size > 0) {
-          await retryNow();
+        if (idle && coreDelays?.hasRetries()) {
+          await coreDelays.retryNow();
           continue;
         }
+        const coreWakeDueAtMs = coreDelays?.dueAtMs() ?? 0;
         if (idle && Date.now() >= coreWakeDueAtMs) break;
         if (idle) {
           // The server pushes a due wake on its own timer.
@@ -377,11 +423,21 @@ export async function createEngineFixture({
       // for more time.
       if (background.size === 0 && workQueue.startDelayedDelivery()) continue;
       const deadline =
-        Math.max(startedAtMs, workQueue.latestStartAtMs(), coreWakeDueAtMs) +
-        IDLE_TIMEOUT_MS;
+        Math.max(
+          startedAtMs,
+          workQueue.latestStartAtMs(),
+          coreDelays?.dueAtMs() ?? 0,
+        ) + IDLE_TIMEOUT_MS;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
-        throw new Error(`Not idle within ${IDLE_TIMEOUT_MS / 1000} seconds`);
+        const pending = describePendingWork({
+          background: backgroundTasks,
+          coreDelays,
+          workQueue,
+        });
+        throw new Error(
+          `Not idle within ${IDLE_TIMEOUT_MS / 1000} seconds. Pending: ${pending}`,
+        );
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
       // Check again when any work ends, since a delayed wake can start early
@@ -408,23 +464,17 @@ export async function createEngineFixture({
     }
   };
 
-  // Time passes: `Date` moves forward, and the inbox rows, which Postgres
-  // dated, move back. Main's wakes and core's held wakes that are now due
-  // start.
+  // Time passes: `Date` moves forward, and core's times move back. Main's
+  // wakes and core's held wakes that are now due start.
   const advanceTime = async (seconds: number) => {
     // The sends of running work reach the queue first.
     while (background.size > 0) {
       await Promise.allSettled(background);
     }
     installTestClock().set(Date.now() + seconds * 1000);
-    await deployed.context.sql
-      .db()
-      .update(juniorTurnInbox)
-      .set({
-        createdAt: sql`${juniorTurnInbox.createdAt} - ${seconds}::integer * interval '1 second'`,
-      });
+    await moveCoreTimesBack(deployed.context, seconds);
     workQueue.startDueDeliveries();
-    await sendDueWakes();
+    await coreWakes.sendDue();
   };
 
   const heartbeat = async () => {
@@ -438,6 +488,48 @@ export async function createEngineFixture({
     }
   };
 
+  const dashboardRequest = createDashboardRequest({
+    app: deployed.context,
+    conversationWorkQueue: appWorkQueue,
+    waitUntil: (task) =>
+      track(typeof task === "function" ? task() : task, "waitUntil"),
+  });
+  const webRequest = async (
+    path: string,
+    init: RequestInit,
+    viewerEmail = WEB_VIEWER_EMAIL,
+  ) => await dashboardRequest(viewerEmail, path, init);
+  const postJson = async (
+    path: string,
+    body: unknown,
+    viewerEmail = WEB_VIEWER_EMAIL,
+  ) =>
+    await webRequest(
+      path,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      viewerEmail,
+    );
+  let adminSignedIn = false;
+  const adminRequest = async (url: string | URL, init?: RequestInit) => {
+    if (!adminSignedIn) {
+      await resolveViewerUser(deployed.context, ADMIN_EMAIL);
+      await setUserAdminFromSql(
+        deployed.context,
+        deployed.context.sql.db(),
+        ADMIN_EMAIL,
+        true,
+      );
+      adminSignedIn = true;
+    }
+    return await dashboardRequest(ADMIN_EMAIL, url, init);
+  };
+  const serviceAccountPath = (provider: string) =>
+    `/api/service-accounts/${encodeURIComponent(provider)}`;
+
   return {
     model,
     drain,
@@ -448,9 +540,104 @@ export async function createEngineFixture({
     advanceTime,
     /** The heartbeat route runs, as its cron calls it. */
     heartbeat,
-    /** The queue refuses the next wake that the app sends. */
+    /** The worker that runs the caller, such as a plugin hook, dies here. */
+    loseWorker: lostWorkers.loseWorker,
+    /** The send of the next reply of `text` is lost. */
+    loseNextReplySend: lostReplies.loseNextReplySend,
+    /**
+     * The deploy flips `JUNIOR_TURN_ENGINE`: new inputs go to the other
+     * engine, and work that the old one has runs on, as queue sends stay on
+     * the deployment that sent them. Needs `flippable` on main.
+     */
+    flipEngine: () => {
+      if (!turnQueue) throw new Error("flipEngine needs `flippable`");
+      const config = deployed.context.config;
+      config.turnEngine = config.turnEngine === "core" ? "main" : "core";
+    },
+    /** A deploy turns cache warming off. Warmups queued before reach it. */
+    turnOffCacheWarming: () => {
+      deployed.context.config.cacheWarmingEnabled = false;
+    },
+    /**
+     * How many core wakes threw, so the real queue delivers them again only
+     * after their visibility timeout. A main delivery that throws fails
+     * `drain()` instead.
+     */
+    wakesRetriedByQueue: () => coreDelays?.failedPushes() ?? 0,
+    /**
+     * How many core queue deliveries a consumer handed back to retry, such
+     * as a Turn-end step that ran before what it reads was written.
+     */
+    coreQueueRetries: () => coreDelays?.retries() ?? 0,
+    /**
+     * The person opens an authorization link and approves, so the provider
+     * sends them to the app's OAuth callback route.
+     */
+    approve: async (link: string) => {
+      const approval = await fetch(link, { redirect: "manual" });
+      const location = approval.headers.get("location");
+      if (!location) {
+        throw new Error(`The authorization link returned ${approval.status}`);
+      }
+      const response = await deployed.app.request(location);
+      if (!response.ok) {
+        throw new Error(`The OAuth callback returned ${response.status}`);
+      }
+    },
+    /** A dashboard request as the viewer with this email. */
+    dashboardRequest,
+    /** Any other request reaches the app, such as a webhook. */
+    request: async (path: string, init?: RequestInit) =>
+      await deployed.app.request(path, init),
+    /**
+     * The person with `email` connects an MCP client over OAuth, with every
+     * scope. Calls each tool as them. Needs `dashboardUrl` at the MCP origin.
+     */
+    mcpClient: async (email: string) => {
+      const token = await connectMcpClient(deployed.app, email);
+      return (name: string, args: Record<string, unknown> = {}) =>
+        callMcpTool(deployed.app, token, name, args);
+    },
+    /**
+     * An Admin connects `provider`'s service account in the dashboard: the
+     * provider approves the sign-in with `code`, and its callback returns.
+     */
+    connectServiceAccount: async (provider: string, code: string) => {
+      const started = await adminRequest(serviceAccountPath(provider), {
+        body: "{}",
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      const { authorizationUrl } = (await started.json()) as {
+        authorizationUrl: string;
+      };
+      const authorization = new URL(authorizationUrl);
+      const callback = new URL(
+        authorization.searchParams.get("redirect_uri") ?? "",
+      );
+      callback.searchParams.set("code", code);
+      callback.searchParams.set(
+        "state",
+        authorization.searchParams.get("state") ?? "",
+      );
+      await adminRequest(callback);
+    },
+    /** An Admin disconnects `provider`'s service account in the dashboard. */
+    disconnectServiceAccount: async (provider: string) => {
+      await adminRequest(serviceAccountPath(provider), { method: "DELETE" });
+    },
+    /** The app's home, where a deploy changes `SOUL.md` and `WORLD.md`. */
+    home: paths?.home,
+    /** A deploy adds `skill`, so the next instance discovers it. */
+    deploySkill: async (skill: TestSkill) => {
+      const root = paths?.skillRoots[0];
+      if (!root) throw new Error("deploySkill needs `skills`");
+      await writeTestSkill(root, skill);
+      delete deployed.context.skillDiscovery.entry;
+    },
+    /** The configured engine's queue refuses the next wake the app sends. */
     failNextWake: () => {
-      if (!turnQueue) {
+      if (!turnQueue || deployed.context.config.turnEngine === "main") {
         workQueue.rejectNextSend();
         return;
       }
@@ -467,11 +654,20 @@ export async function createEngineFixture({
      * `app_mention` and as `message`, with one `ts`. Returns the event id of
      * the `app_mention`.
      */
-    mention: async (args: { text: string; ts: string; threadTs?: string }) => {
-      const message = slackMessage({
-        ...args,
-        text: `<@${TEST_BOT_USER_ID}> ${args.text}`,
-      });
+    mention: async (args: {
+      text: string;
+      ts: string;
+      threadTs?: string;
+      /** The `action_token` that Slack gives this interaction. */
+      actionToken?: string;
+    }) => {
+      const message = {
+        ...slackMessage({
+          ...args,
+          text: `<@${TEST_BOT_USER_ID}> ${args.text}`,
+        }),
+        ...(args.actionToken ? { action_token: args.actionToken } : undefined),
+      };
       const eventId = await postSlackEvent({ ...message, type: "app_mention" });
       await postSlackEvent({
         ...message,
@@ -480,14 +676,104 @@ export async function createEngineFixture({
       });
       return { eventId, event: { ...message, type: "app_mention" } };
     },
-    /** A person sends Junior a direct message, with no mention. */
-    directMessage: async (args: { text: string; ts: string }) =>
+    /**
+     * A person sends Junior a direct message, with no mention. With
+     * `threadTs`, it is a reply in that DM thread, as in an assistant thread.
+     */
+    directMessage: async (args: {
+      text: string;
+      ts: string;
+      threadTs?: string;
+    }) =>
       await postSlackEvent({
         ...slackMessage(args),
         channel: TEST_DM_CHANNEL_ID,
         type: "message",
         channel_type: "im",
       }),
+    /**
+     * The web viewer sends a dashboard message. Each file is uploaded first,
+     * as the dashboard does. Without `conversationId`, the message starts a
+     * Conversation. Returns the Conversation id.
+     */
+    webMessage: async (args: {
+      text: string;
+      conversationId?: string;
+      /** The viewer who sends it; `WEB_VIEWER_EMAIL` when unset. */
+      viewerEmail?: string;
+      files?: Array<{
+        filename: string;
+        contentType: string;
+        body: string | Uint8Array;
+      }>;
+    }): Promise<string> => {
+      const idempotencyKey = randomUUID();
+      const uploadIds: string[] = [];
+      for (const file of args.files ?? []) {
+        const bytes = Buffer.from(file.body);
+        const upload = attachmentUploadSchema.parse(
+          await (
+            await postJson(
+              "/api/attachment-uploads",
+              {
+                bytes: bytes.byteLength,
+                contentType: file.contentType,
+                conversationId: args.conversationId,
+                filename: file.filename,
+                idempotencyKey,
+              },
+              args.viewerEmail,
+            )
+          ).json(),
+        );
+        await webRequest(
+          upload.target.url,
+          { method: "PUT", headers: upload.target.headers, body: bytes },
+          args.viewerEmail,
+        );
+        uploadIds.push(upload.uploadId);
+      }
+      const body = {
+        idempotencyKey,
+        message: args.text,
+        uploadIds,
+      };
+      const response = args.conversationId
+        ? await postJson(
+            `/api/conversations/${encodeURIComponent(args.conversationId)}/messages`,
+            body,
+            args.viewerEmail,
+          )
+        : await postJson("/api/conversations", body, args.viewerEmail);
+      return acceptedConversationMessageSchema.parse(await response.json())
+        .conversationId;
+    },
+    /**
+     * The web viewer creates a Space, so they are its member, and its root
+     * becomes a Lead. Nothing in the product creates a Lead yet, so the row
+     * changes as an operator's would.
+     */
+    createLead: async (args: { name: string }) => {
+      const space = spaceSchema.parse(
+        await (await postJson("/api/spaces", { name: args.name })).json(),
+      );
+      await deployed.context.sql
+        .db()
+        .update(juniorConversations)
+        .set({ kind: "lead" })
+        .where(
+          eq(juniorConversations.conversationId, space.rootConversationId),
+        );
+      return { spaceId: space.id, leadId: space.rootConversationId };
+    },
+    /** The web viewer joins a public root Conversation, as Join does. */
+    webJoin: async (conversationId: string, viewerEmail?: string) => {
+      await webRequest(
+        `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+        { method: "PUT" },
+        viewerEmail,
+      );
+    },
     /** Slack sends any other event, such as `reaction_added`. */
     slackEvent: async (event: Record<string, unknown>) =>
       await postSlackEvent(event),
@@ -500,13 +786,32 @@ export async function createEngineFixture({
       text: string;
       ts: string;
       threadTs: string;
+      user?: string;
+      /** The `action_token` that Slack gives this interaction. */
+      actionToken?: string;
+      /** The Slack files of the message, as Slack sends them. */
+      files?: Array<Record<string, unknown>>;
     }) =>
       await postSlackEvent({
         ...slackMessage(args),
+        ...(args.actionToken ? { action_token: args.actionToken } : undefined),
+        ...(args.files ? { files: args.files } : undefined),
         type: "message",
         channel_type: "channel",
       }),
+    /** Another app posts `text` in the channel, with no event to Junior. */
+    appMessage: (args: { text: string; ts: string }) =>
+      slackHistory.appMessage({ text: args.text, ts: slackTs(args.ts) }),
+    ...slackButtons,
+    /** The Slack test user signs in to the dashboard as the web viewer. */
+    linkSlackUser: async () => {
+      await linkSlackUser(deployed.context, WEB_VIEWER_EMAIL, TEST_USER_ID);
+    },
     /** A person presses Slack's native stop button in a thread. */
+    /** The test channel is now shared with another organization. */
+    shareChannelExternally: () => {
+      externallyShared = true;
+    },
     stopButton: async (args: { eventTs: string; threadTs: string }) =>
       await postSlackEvent({
         type: "agent_session_stopped",
@@ -516,6 +821,22 @@ export async function createEngineFixture({
         thread_ts: slackTs(args.threadTs),
         user: TEST_USER_ID,
       }),
+    /** A Watch on a provider resource, as `watchEvents` creates it. */
+    watch: async (input: CreateWatchInput) =>
+      await createWatch(deployed.context, input),
+    /** A provider calls a plugin's route, such as its webhook. */
+    pluginRoute: async (path: string, body: unknown) => {
+      const response = await deployed.app.request(
+        new Request(`http://fixture.localhost${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+      if (!response.ok) {
+        throw new Error(`Plugin route returned ${response.status}`);
+      }
+    },
     /** A timer Watch that the person set fires on the heartbeat route. */
     timerFires: async (args: { conversationId: string; intent: string }) => {
       await createTimerWatch(deployed.context, {
@@ -533,57 +854,11 @@ export async function createEngineFixture({
       });
       await heartbeat();
     },
-    /**
-     * The person's one-off Scheduled automation, which posts to the
-     * fixture's channel, comes due on the heartbeat route. Returns its id.
-     */
-    scheduledRunDue: async (instruction: string): Promise<string> => {
-      const app = deployed.context;
-      const creator = await upsertIdentity(app, app.sql, {
-        kind: "user",
-        provider: "slack",
-        providerTenantId: SLACK_TEAM_ID,
-        providerSubjectId: TEST_USER_ID,
-      });
-      const destination = {
-        platform: "slack",
-        teamId: SLACK_TEAM_ID,
-        channelId: TEST_CHANNEL_ID,
-      } as const;
-      const dueAtMs = Date.now() - 1000;
-      const id = `sched_parity_${randomUUID()}`;
-      await saveScheduledAutomation(app, app.sql.db(), {
-        id,
-        conversationAccess: { audience: "channel", visibility: "public" },
-        createdAtMs: dueAtMs,
-        createdBy: { slackUserId: TEST_USER_ID },
-        creatorIdentityId: creator.id,
-        credentialMode: "system",
-        destination,
-        outcomes: [{ action: "send_message", destination }],
-        nextRunAtMs: dueAtMs,
-        schedule: { description: "Once", kind: "one_off", timezone: "UTC" },
-        status: "active",
-        task: { kind: "instruction", instruction },
-        updatedAtMs: dueAtMs,
-      });
-      await heartbeat();
-      return id;
-    },
-    /** An Automation's status, as its dashboard page shows it. */
-    automationStatus: async (id: string) =>
-      (await readScheduledAutomation(deployed.context.sql.db(), id))?.status,
-    /** An Automation's runs, as its dashboard page lists them. */
-    automationRuns: async (automationId: string) =>
-      await deployed.context.sql
-        .db()
-        .select({
-          status: juniorAutomationRuns.status,
-          resultMessageTs: juniorAutomationRuns.resultMessageTs,
-          errorMessage: juniorAutomationRuns.errorMessage,
-        })
-        .from(juniorAutomationRuns)
-        .where(eq(juniorAutomationRuns.automationId, automationId)),
+    ...engineAutomations({
+      app: deployed.context,
+      heartbeat,
+      slackTeamId: SLACK_TEAM_ID,
+    }),
     /**
      * Send inputs that wait together: no Turn starts until `send` finishes,
      * as when they reach a busy worker at once.
@@ -602,8 +877,42 @@ export async function createEngineFixture({
         open();
       }
     },
-    /** Read a file at a sandbox path from the latest Sandbox. */
-    sandbox: { readFile: sandbox.readFile },
+    /**
+     * Runs `send`, then waits for the work that it starts, while work that
+     * was running before, such as a Turn at a held model request, goes on.
+     */
+    settleNewWork: async (send: () => Promise<unknown>) => {
+      const before = new Set([...workQueue.started(), ...background]);
+      await send();
+      for (;;) {
+        // Let work that a finished delivery started reach a queue. A wake
+        // that waits for its delay is not work yet.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const started = [...workQueue.started(), ...background].filter(
+          (work) => !before.has(work),
+        );
+        if (started.length === 0) break;
+        await Promise.allSettled(started);
+      }
+    },
+    /** Core's Turn wakes wait while `send` runs and the passive route runs. */
+    wakesWait: holds.wakes,
+    /** Junior's Slack posts wait while `send` runs and the route runs. */
+    postsWait: holds.posts,
+    /**
+     * Read or delete a path of the latest Sandbox, and count the Sandboxes
+     * made and the sessions stopped.
+     */
+    sandbox: {
+      readFile: sandbox.readFile,
+      removePath: sandbox.removePath,
+      created: sandbox.created,
+      stopped: sandbox.stopped,
+    },
+    /** The app's real state store, for a test that makes one call fail. */
+    state: deployed.context.state,
+    /** The app's real attachment storage, for a test that fails a write. */
+    attachmentStorage: deployed.context.attachmentStorage,
     /** Text of each message that Junior posted in a thread, oldest first. */
     slackPosts: (threadTs: string) =>
       slackApiOutbox
@@ -638,6 +947,8 @@ export async function createEngineFixture({
      * A label's first use sets its time, so naming it early sends it early.
      */
     slackTs,
+    /** Give a label an exact Slack ts, such as one far from the clock. */
+    pinSlackTs: slackTsLabels.pin,
     /** The Conversation of a Slack thread in the fixture's channel or DM. */
     conversationId: (
       threadTs: string,
@@ -646,28 +957,8 @@ export async function createEngineFixture({
       const channelId = channel === "dm" ? TEST_DM_CHANNEL_ID : TEST_CHANNEL_ID;
       return `slack:${channelId}:${slackTs(threadTs)}`;
     },
-    /** A Conversation's core Turn inputs, oldest first. */
-    turnInputs: async (conversationId: string) =>
-      await deployed.context.sql
-        .db()
-        .select({
-          actorIdentityId: juniorTurnInbox.actorIdentityId,
-          groupKey: juniorTurnInbox.groupKey,
-          payload: juniorTurnInbox.payload,
-        })
-        .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.conversationId, conversationId))
-        .orderBy(asc(juniorTurnInbox.createdAt)),
-    /** The stored events of a Conversation, oldest first. */
-    events: async (conversationId: string): Promise<ConversationEvent[]> =>
-      await deployed.context.sql
-        .db()
-        .select({
-          type: juniorConversationEvents.type,
-          payload: juniorConversationEvents.payload,
-        })
-        .from(juniorConversationEvents)
-        .where(eq(juniorConversationEvents.conversationId, conversationId))
-        .orderBy(asc(juniorConversationEvents.seq)),
+    /** A dashboard API request from the web viewer, who sends web messages. */
+    webRequest,
+    ...engineStores(deployed.context),
   };
 }

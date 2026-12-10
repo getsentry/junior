@@ -4,15 +4,17 @@ import * as z from "zod";
 import {
   decodeConversationCursor,
   encodeConversationCursor,
-} from "@/api/conversations/cursor";
-import { readConversationDetail } from "@/api/conversations/detail";
-import { readConversationEventPageAfter } from "@/api/conversations/event-page";
+} from "@/conversations/cursor";
+import { readConversationDetail } from "@/conversations/detail";
+import { readConversationEventPageAfter } from "@/conversations/event-page";
 import {
   mcpConversation,
   mcpConversationIdSchema,
   mcpCursorSchema,
   mcpConversationSchema,
   mcpAuthorizationSchema,
+  mcpLinkedWork,
+  mcpLinkedWorkSchema,
   mcpMessages,
   mcpMessageSchema,
   type McpMessage,
@@ -78,7 +80,7 @@ export function registerGetConversationTool(
     {
       title: "Get conversation",
       description:
-        "Get one conversation: its metadata, including its summary, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
+        "Get one conversation: its metadata, including its summary, its linked work, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
       inputSchema: {
         conversationId: mcpConversationIdSchema,
         after: z
@@ -109,6 +111,7 @@ export function registerGetConversationTool(
           .describe(
             "True when more messages already follow `cursor`. Call again now, also when `turnActive` is false.",
           ),
+        linkedWork: mcpLinkedWorkSchema.optional(),
         pendingMessages: mcpPendingMessagesSchema,
         authorization: mcpAuthorizationSchema.optional(),
         cursor: mcpCursorSchema,
@@ -153,12 +156,14 @@ export function registerGetConversationTool(
         : mcpMessages(detail.events)
             .filter((message) => message.role === "assistant")
             .at(-1);
+      const linkedWork = mcpLinkedWork(detail);
       const cursorSeq = newer?.seq ?? detail.events.at(-1)?.seq ?? -1;
       return mcpToolResult({
         conversation: mcpConversation(app, detail),
         ...(lastReply ? { lastReply } : undefined),
         ...(newer ? { messages: newer.messages } : undefined),
         ...(newer?.hasMore ? { hasMore: true } : undefined),
+        ...(linkedWork.length > 0 ? { linkedWork } : undefined),
         ...(await readMcpPendingWork(app, user, conversationId)),
         cursor: encodeConversationCursor(app, {
           conversationId: conversationId,

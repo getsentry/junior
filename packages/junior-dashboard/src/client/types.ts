@@ -9,6 +9,7 @@ import type {
 } from "@sentry/junior/api/schema";
 import type {
   ActorIdentity,
+  AgentMessagePeer,
   ConversationReportMessageEvent,
   ConversationFeedItem,
   ConversationSummaryReport,
@@ -112,6 +113,8 @@ export type TranscriptViewTurnContext = {
 };
 
 export type TranscriptViewMessage = {
+  /** The other Conversation of each agent message, resolved by the API. */
+  agentMessagePeers?: AgentMessagePeer[];
   cards?: MessageCard[];
   actorIdentity?: ActorIdentity;
   /** Set on input that a parent agent wrote, not a person. */
@@ -183,6 +186,11 @@ export type Conversation = {
   channel?: string | undefined;
   channelName?: string | undefined;
   channelNameRedacted?: boolean | undefined;
+  canContinueInSlack?: true | undefined;
+  /** Set for a root with a Location when the viewer can change it. */
+  deliveryPaused?: boolean | undefined;
+  leaveEndsAccess?: true | undefined;
+  joined?: boolean | undefined;
   childAgentTotals?: ConversationSummaryReport["childAgentTotals"] | undefined;
   cumulativeDurationMs: number;
   cumulativeUsage?: ConversationSummaryReport["cumulativeUsage"] | undefined;

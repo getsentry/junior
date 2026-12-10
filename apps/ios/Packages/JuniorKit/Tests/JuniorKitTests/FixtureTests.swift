@@ -19,6 +19,9 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(state.conversation.summary?.isEmpty == false)
     #expect(state.lastReply?.isAssistant == true)
     #expect(state.messages == nil)
+    let pullRequest = try #require(state.linkedWork?.first)
+    #expect(pullRequest.objectType == "code_change" && pullRequest.isPending)
+    #expect(pullRequest.reference == "getsentry/payments#42")
     let after = try fixture("getConversation-after", as: ConversationState.self)
     #expect(after.lastReply == nil)
     #expect(after.messages != nil)
@@ -44,6 +47,24 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(automations.total >= automations.automations.count)
     let automation = try fixture("getAutomation", as: AutomationDetail.self)
     #expect(!automation.automation.task.text.isEmpty)
+  }
+
+  @Test func leadsLinkedWorkWithWorkThatCanNeedTheReader() throws {
+    func link(_ json: String) throws -> LinkedWork {
+      try JSONDecoder.junior.decode(LinkedWork.self, from: Data(json.utf8))
+    }
+    let merged = try link(
+      #"{"plugin":"github","key":"k","objectType":"code_change","label":"getsentry/junior#35","title":"Fix it","status":"merged","url":"https://github.com/getsentry/junior/pull/35"}"#
+    )
+    #expect(!merged.isPending && merged.iconName == "git-merge" && merged.statusLabel == "Merged")
+    // A link that no plugin read has only its label.
+    let bare = try link(
+      #"{"plugin":"github","key":"k","objectType":"item","label":"github.com","url":"https://github.com/x"}"#)
+    #expect(!bare.isPending && bare.reference == nil && bare.displayTitle == "github.com")
+    let failed = try link(
+      #"{"plugin":"github","key":"k","objectType":"deployment","label":"web","title":"Deploy web","status":"failed","url":"https://vercel.com/x"}"#
+    )
+    #expect(failed.isPending && failed.iconName == "rocket")
   }
 
   @Test func labelsAnInboxItemSubjectWithoutItsOpaqueId() {
@@ -94,6 +115,14 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
       let dates = section.rows.compactMap(\.lastSeenAt.date)
       #expect(dates == dates.sorted(by: >))
     }
+  }
+
+  @Test func foldsEventRunsIntoOneRow() throws {
+    let state = try fixture("getConversation-after", as: ConversationState.self)
+    let messages = try #require(state.messages)
+    let rows = transcriptRows(messages)
+    #expect(rows.map(\.id) == [12, 16, 17, 19, 20])
+    #expect(rows.last == .events(seq: 20, count: 2))
   }
 
   @Test func mergesPagesAndDropsReadPending() throws {

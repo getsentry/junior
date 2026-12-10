@@ -1,77 +1,6 @@
 import Foundation
 import Testing
-
 @testable import JuniorKit
-
-/// Serves scripted responses to one URLSession and records the requests.
-final class StubServer: URLProtocol, @unchecked Sendable {
-  struct Request: Sendable {
-    var url: URL
-    var headers: [String: String]
-    var body: Data
-    var form: [String: String] {
-      let text = String(decoding: body, as: UTF8.self)
-      return Dictionary(
-        uniqueKeysWithValues: text.split(separator: "&").map { pair in
-          let parts = pair.split(separator: "=", maxSplits: 1).map { String($0).removingPercentEncoding ?? "" }
-          return (parts[0], parts.count > 1 ? parts[1] : "")
-        })
-    }
-  }
-
-  private static let lock = NSLock()
-  nonisolated(unsafe) private static var handler: (@Sendable (Request) -> (Int, String))?
-  nonisolated(unsafe) private static var recorded: [Request] = []
-
-  static func serve(_ handler: @escaping @Sendable (Request) -> (Int, String)) -> URLSession {
-    lock.withLock {
-      self.handler = handler
-      recorded = []
-    }
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.protocolClasses = [StubServer.self]
-    return URLSession(configuration: configuration)
-  }
-
-  static var requests: [Request] { lock.withLock { recorded } }
-
-  override class func canInit(with request: URLRequest) -> Bool { true }
-  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-  override func stopLoading() {}
-
-  override func startLoading() {
-    var body = request.httpBody ?? Data()
-    if let stream = request.httpBodyStream {
-      stream.open()
-      var buffer = [UInt8](repeating: 0, count: 4096)
-      while stream.hasBytesAvailable {
-        let count = stream.read(&buffer, maxLength: buffer.count)
-        if count <= 0 { break }
-        body.append(buffer, count: count)
-      }
-      stream.close()
-    }
-    let recordedRequest = Request(
-      url: request.url!, headers: request.allHTTPHeaderFields ?? [:], body: body)
-    let handler = Self.lock.withLock {
-      Self.recorded.append(recordedRequest)
-      return Self.handler
-    }
-    let (status, text) = handler?(recordedRequest) ?? (500, "")
-    let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
-    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-    client?.urlProtocol(self, didLoad: Data(text.utf8))
-    client?.urlProtocolDidFinishLoading(self)
-  }
-}
-
-final class MemoryStore: CredentialStore, @unchecked Sendable {
-  private let lock = NSLock()
-  private var value: OAuthCredentials?
-  init(_ value: OAuthCredentials?) { self.value = value }
-  func load() -> OAuthCredentials? { lock.withLock { value } }
-  func save(_ credentials: OAuthCredentials?) { lock.withLock { value = credentials } }
-}
 
 let server = JuniorServer(baseURL: URL(string: "https://junior.example.com")!)
 
@@ -83,6 +12,10 @@ func credentials(access: String = "a1", refresh: String? = "r1", expiresIn: Time
 }
 
 let emptyFeed = #"{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":{"conversations":[]}}}"#
+
+let notFound =
+  #"{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Conversation not found."}],"isError":true}}"#
+
 let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"refresh_token":"r2"}"#
 
 @Suite(.serialized) struct MCPClientTests {
@@ -107,16 +40,28 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
   }
 
   @Test func toolErrorsCarryTheirMessage() async {
-    let session = StubServer.serve { _ in
-      (
-        200,
-        #"{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Conversation not found."}],"isError":true}}"#
-      )
-    }
+    let session = StubServer.serve { _ in (200, notFound) }
     let client = MCPClient(server: server, store: MemoryStore(credentials()), session: session)
     await #expect(throws: JuniorAPIError.tool("Conversation not found.")) {
       try await client.call("getConversation", ["conversationId": "x"], as: ConversationState.self)
     }
+  }
+
+  @Test func reportsOnlyFailuresThatPointToABug() async {
+    let session = StubServer.serve { request in
+      let body = try? JSONDecoder().decode(JSONValue.self, from: request.body)
+      return body?["params"]?["name"]?.string == "getConversation"
+        ? (200, notFound)
+        : (200, #"{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":{}}}"#)
+    }
+    let reports = Reports()
+    let client = MCPClient(
+      server: server, store: MemoryStore(credentials()), session: session,
+      reportError: { error, call in reports.append(error, call: call) })
+    _ = try? await client.call("getConversation", ["conversationId": "x"], as: ConversationState.self)
+    #expect(reports.calls.isEmpty)
+    _ = try? await client.call("searchConversations", as: ConversationList.self)
+    #expect(reports.calls == ["searchConversations"])
   }
 
   @Test func refreshesOnceAfter401() async throws {
@@ -196,4 +141,12 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     #expect(exchange.form["code_verifier"].map(codeChallenge) == value("code_challenge"))
     #expect(exchange.form["redirect_uri"] == "http://127.0.0.1:5555/callback")
   }
+}
+
+/// The calls that an `MCPClient` reported.
+final class Reports: @unchecked Sendable {
+  private let lock = NSLock()
+  private var recorded: [String] = []
+  var calls: [String] { lock.withLock { recorded } }
+  func append(_ error: JuniorAPIError, call: String) { lock.withLock { recorded.append(call) } }
 }

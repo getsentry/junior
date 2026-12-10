@@ -17,8 +17,8 @@ import { createPluginLogger } from "@/chat/plugins/logging";
 import { createPluginEmbedder } from "@/chat/plugins/model";
 import { createPluginState } from "@/chat/plugins/state";
 import { createPluginUsers } from "@/chat/plugins/viewer";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
-import { createPluginInboxItems } from "@/chat/inbox-items/plugin";
+import type { ShowInboxItem } from "@/inbox/changes";
+import { createPluginInboxItems } from "@/inbox/plugin";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { createPluginTaskStarter } from "@/chat/plugins/task-start";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -140,7 +140,7 @@ export function createHeartbeatContext(args: {
     }),
     nowMs: args.nowMs,
     db: args.app.sql.db(),
-    embedder: createPluginEmbedder(args.app.config.bot, pluginName),
+    embedder: createPluginEmbedder(args.app.config, pluginName),
     events: args.events,
     inboxItems: {
       forConversation: (conversationId) =>

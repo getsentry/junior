@@ -20,9 +20,28 @@ export interface SandboxCommandOutcome {
   permission_denied?: SandboxEgressPermissionDeniedSignal;
 }
 
-/** Format one shell command outcome as Junior's structured tool result. */
+/**
+ * The model already has the command in its own tool call, and a null or false
+ * field says only that nothing happened, so the model text leaves both out.
+ */
+function modelFields(details: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(details).filter(
+      ([key, value]) =>
+        key !== "command" &&
+        key !== "target" &&
+        value !== null &&
+        value !== false,
+    ),
+  );
+}
+
+/**
+ * Format one shell command outcome as Junior's structured tool result.
+ * `details` keeps every field for telemetry and the transcript.
+ */
 export function formatSandboxCommandResult(params: SandboxCommandOutcome) {
-  return makeStructuredToolOutput({
+  const details = {
     target: params.command,
     truncated: params.stdout_truncated || params.stderr_truncated,
     command: params.command,
@@ -41,5 +60,6 @@ export function formatSandboxCommandResult(params: SandboxCommandOutcome) {
     ...(params.permission_denied
       ? { permission_denied: params.permission_denied }
       : undefined),
-  });
+  };
+  return { ...makeStructuredToolOutput(modelFields(details)), details };
 }

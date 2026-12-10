@@ -96,6 +96,9 @@ Give each rule one home. Use the first one that works:
   form, the tool that finds the right value, or that no change can work in
   this Turn. This covers invalid arguments, missing context, unsupported
   values, absent targets, ownership denials, and provider lookup misses.
+  To count one failure in telemetry, pass `{ reason: "snake_case_code" }`.
+  The code goes on the tool span as `app.tool_error.reason`, so it must
+  hold no input or message text.
 - A plain `Error` is a system failure and goes to Sentry. Add it to
   `tool-error-classification-baseline.txt` only for a true system, config,
   or integrity failure. Do not return `{ ok: false, error }` from a

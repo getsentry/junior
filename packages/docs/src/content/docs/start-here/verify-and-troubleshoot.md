@@ -10,8 +10,9 @@ related:
   - /start-here/deploy-to-vercel/
   - /operate/observability/
   - /operate/reliability-runbooks/
-  - /concepts/execution-model/
+  - /concepts/conversations/execution-model/
   - /concepts/security-and-authority/
+next: "Conversations"
 ---
 
 ## Verification sequence
@@ -35,7 +36,8 @@ related:
 - `webhook.handler.failed`
 - `conversation.work.failed`
 - `conversation.work.pending.requeued`
-- `agent.turn.failed`
+- `agent.turn.execution.failed`
+- `conversation.work.dead_lettered`
 - `sandbox.egress.credential.unavailable`
 
 ## Recovery order
@@ -47,4 +49,4 @@ related:
 
 ## Next step
 
-For runtime internals, read [Execution Model](/concepts/execution-model/).
+For runtime internals, read [Execution Model](/concepts/conversations/execution-model/).

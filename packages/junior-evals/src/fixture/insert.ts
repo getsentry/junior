@@ -10,30 +10,30 @@ import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { onTestFinished } from "vitest";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
-import { createSlackSource } from "@sentry/junior-plugin-api";
+import { createSlackSource, type EventMatch } from "@sentry/junior-plugin-api";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { createSlackDestination } from "@/chat/destination";
-import { createEventAutomation } from "@/chat/event-automations/store";
+import { createEventAutomation } from "@/automations/events/store";
 import { createWatch } from "@/chat/events/store";
 import {
   gitHubPullRequestCreateWatch,
   gitHubPullRequestSubscription,
 } from "../../../junior-github/src/events/pull-request";
-import type { AutomationTask } from "@/chat/automations/task";
-import type { EventAutomation } from "@/chat/event-automations/types";
+import type { AutomationTask } from "@/automations/task";
+import type { EventAutomation } from "@/automations/events/types";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { createPluginEmbedder } from "@/chat/plugins/model";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import {
   insertInboxItem as insertStoredInboxItem,
   type InboxItemContent,
-} from "@/chat/inbox-items/store";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+} from "@/inbox/store";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import {
   SCHEDULED_AUTOMATION_SYSTEM_ACTOR,
   type ScheduledAutomation,
-} from "@/chat/scheduled-automations/types";
-import { createWorkspace, deleteWorkspace } from "@/chat/workspaces/store";
+} from "@/automations/schedules/types";
+import { createWorkspace, deleteWorkspace } from "@/workspaces/store";
 import { juniorAutomationRuns } from "@/db/schema";
 import { fixtureId } from "./ids";
 import type { InboxItem, SlackAuthor } from "./inputs";
@@ -380,6 +380,7 @@ export async function insertWatch(
     identifier: string;
     intent: string;
     label: string;
+    match?: EventMatch;
     namespace?: string;
     quietEvents?: string[];
     resourceType: string;
@@ -396,6 +397,7 @@ export async function insertWatch(
       identifier: args.identifier,
       intent: args.intent,
       label: args.label,
+      match: args.match,
       namespace: args.namespace ?? "github",
       quietEvents: args.quietEvents,
       resourceType: args.resourceType,
@@ -407,7 +409,7 @@ export async function insertWatch(
 
 /**
  * Add the Watch that the GitHub plugin adds after Junior opens a pull
- * request, with the default intent. A draft also gets the draft guidance.
+ * request, with the default intent.
  */
 export async function insertGitHubPullRequestWatch(
   app: AppContext,
@@ -416,14 +418,12 @@ export async function insertGitHubPullRequestWatch(
     draft: boolean;
     pullRequest: string;
   },
-): Promise<{ id: string }> {
-  const watch = gitHubPullRequestCreateWatch(
-    gitHubPullRequestSubscription(undefined)!,
-    { draft: args.draft },
-  );
-  return await insertWatch(app, {
+): Promise<void> {
+  await insertWatch(app, {
     conversation: args.conversation,
-    ...watch,
+    ...gitHubPullRequestCreateWatch(gitHubPullRequestSubscription(undefined)!, {
+      draft: args.draft,
+    }),
     identifier: args.pullRequest,
     label: `GitHub PR ${args.pullRequest}`,
     resourceType: "pull_request",
@@ -472,7 +472,7 @@ export async function insertMemory(
       userId: identity.userId,
     },
     {
-      embedder: createPluginEmbedder(app.config.bot, "memory"),
+      embedder: createPluginEmbedder(app.config, "memory"),
       now: nextMemoryMs,
     },
   );

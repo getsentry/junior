@@ -7,16 +7,16 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import {
   pauseConversationDelivery,
   resumeConversationDelivery,
-} from "@/chat/conversations/delivery-pause";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+} from "@/conversations/delivery-pause";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
+} from "@/automations/schedules/tasks";
 import {
   juniorConversations,
   juniorTurnInbox,
@@ -57,10 +57,10 @@ async function fireTimer(harness: TurnHarness, intent: string) {
     .db()
     .update(juniorTurnInbox)
     .set({
-      createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
+      createdAt: sql`${juniorTurnInbox.createdAt} - ${DEFAULT_EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
     })
     .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
-  await harness.advanceTime(EVENT_WAIT_MS / 1000);
+  await harness.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await harness.runUntilIdle();
 }
 

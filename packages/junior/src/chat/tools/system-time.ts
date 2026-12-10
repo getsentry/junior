@@ -2,7 +2,7 @@ import * as z from "zod";
 import {
   getZonedDateTimeParts,
   isValidTimeZone,
-} from "@/chat/scheduled-automations/cadence";
+} from "@/automations/schedules/cadence";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

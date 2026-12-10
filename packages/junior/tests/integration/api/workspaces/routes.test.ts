@@ -19,8 +19,8 @@ import {
   getWorkspace,
   getWorkspaceByName,
   updateWorkspace,
-} from "@/chat/workspaces/store";
-import type { WorkspaceSnapshot } from "@/chat/workspaces/types";
+} from "@/workspaces/store";
+import type { WorkspaceSnapshot } from "@/workspaces/types";
 import { juniorSnapshots } from "@/db/schema";
 import { useConfig } from "../../../fixtures/config";
 import { useAppContext } from "../../../fixtures/app-context";

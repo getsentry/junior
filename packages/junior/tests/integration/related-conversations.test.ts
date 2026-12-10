@@ -1,5 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
+import { githubPlugin } from "@sentry/junior-github";
+import { recordCodeChange } from "@/chat/code/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants, juniorIdentities } from "@/db/schema";
 import { createAgent } from "../fixtures/agent";
@@ -8,10 +10,9 @@ import { storeConversationMetadataFixture } from "../fixtures/conversation-metad
 import { mockRetrievalModels } from "../fixtures/retrieval-models";
 import { useAppContext } from "../fixtures/app-context";
 
-const testApp = useAppContext();
+// GitHub builds the links of code changes.
+const testApp = useAppContext({ plugins: [githubPlugin()] });
 
-const KAFKA_CONVERSATION_ID = "slack:CKAFKA:1700000000.100000";
-const LUNCH_CONVERSATION_ID = "slack:CLUNCH:1700000000.200000";
 const INBOX_CONVERSATION_ID = "slack:CINBOX:1700000000.300000";
 const LINKS_THREAD_ID = "agent:links-thread";
 
@@ -45,50 +46,11 @@ async function recordOpenConversation(
   });
 }
 
-const RELATED_CONTEXT = "These open conversations may be about the same work";
-
 function modelInputText(agent: { snapshot(): { messages: unknown[] } }) {
   return JSON.stringify(agent.snapshot().messages);
 }
 
 describe("related conversations", () => {
-  it("shows open work on the same topic on a person's first Turn only", async () => {
-    await recordOpenConversation(testApp(), {
-      channelId: "CKAFKA",
-      conversationId: KAFKA_CONVERSATION_ID,
-      summary: "Someone is fixing the Kafka consumer lag in the ingest worker.",
-      title: "Kafka consumer lag",
-    });
-    await recordOpenConversation(testApp(), {
-      channelId: "CLUNCH",
-      conversationId: LUNCH_CONVERSATION_ID,
-      summary: "The team lunch moved to Friday.",
-      title: "Kafka lunch and learn",
-    });
-    // The reranker keeps only the Conversation about the same work.
-    const rerankRequests = await mockRetrievalModels({
-      rerank: (_query, document) =>
-        /consumer lag/i.test(document) ? 0.9 : 0.1,
-    });
-    const agent = await createAgent(testApp());
-
-    await agent.run("Can you fix the Kafka consumer lag?");
-
-    const first = modelInputText(agent);
-    expect(first).toContain(RELATED_CONTEXT);
-    expect(first).toContain(`- conversation_id: ${KAFKA_CONVERSATION_ID}`);
-    expect(first).toContain("title: Kafka consumer lag");
-    expect(first).not.toContain(LUNCH_CONVERSATION_ID);
-    expect(rerankRequests).toHaveLength(1);
-
-    await agent.run("Also check the retry settings for Kafka.");
-
-    // The second Turn does not search again. Only the first Turn's context
-    // in history has the block.
-    expect(rerankRequests).toHaveLength(1);
-    expect(modelInputText(agent).split(RELATED_CONTEXT)).toHaveLength(2);
-  });
-
   it("shows a Thread with its root, by title before its first summary", async () => {
     await recordOpenConversation(testApp(), {
       channelId: "CINBOX",
@@ -128,6 +90,17 @@ describe("related conversations", () => {
           userId: user.id,
         })),
       );
+    // The root opened a pull request for the Thread's work.
+    await recordCodeChange(testApp().sql.db(), "github", {
+      conversationIds: [INBOX_CONVERSATION_ID],
+      number: 5401,
+      openedAt: new Date(),
+      providerId: "5401",
+      repository: { name: "getsentry/junior", providerId: "1" },
+      state: "open",
+      title: "feat(dashboard): Open external links in new tabs",
+      updatedAt: new Date(),
+    });
     await mockRetrievalModels({
       rerank: (_query, document) => (/new tabs/i.test(document) ? 0.9 : 0.1),
     });
@@ -140,24 +113,13 @@ describe("related conversations", () => {
     expect(input).toContain(`root_conversation_id: ${INBOX_CONVERSATION_ID}`);
     expect(input).toContain("root_title: New Inbox");
     expect(input).toContain("participants: you, Bob Example");
+    expect(input).toContain("ref: getsentry/junior#5401");
+    expect(input).toContain(
+      "title: feat(dashboard): Open external links in new tabs",
+    );
+    expect(input).toContain(
+      "url: https://github.com/getsentry/junior/pull/5401",
+    );
     expect(input).not.toContain(`- conversation_id: ${INBOX_CONVERSATION_ID}`);
-  });
-
-  it("runs the Turn without related conversations when reranking fails", async () => {
-    await recordOpenConversation(testApp(), {
-      channelId: "CKAFKA",
-      conversationId: KAFKA_CONVERSATION_ID,
-      summary: "Someone is fixing the Kafka consumer lag in the ingest worker.",
-      title: "Kafka consumer lag",
-    });
-    const rerankRequests = await mockRetrievalModels({
-      rerank: () => undefined,
-    });
-    const agent = await createAgent(testApp());
-
-    await agent.run("Can you fix the Kafka consumer lag?");
-
-    expect(rerankRequests.length).toBeGreaterThan(0);
-    expect(modelInputText(agent)).not.toContain(RELATED_CONTEXT);
   });
 });

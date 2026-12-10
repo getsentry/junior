@@ -10,12 +10,21 @@ import { placeInputs } from "@/core/turn/schedule";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
+import type { Delivery } from "@/delivery/deliver";
 import { patchConfig } from "../fixtures/config";
 import { createConversationFixture } from "../fixtures/conversation";
 import { fakeModelClient } from "../fixtures/model-stream";
-import { staticTools } from "../fixtures/turn-engine";
+import { staticTools, withStepClient } from "../fixtures/turn-engine";
 import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+
+const NO_DESTINATION: Delivery = {
+  send: async () => {
+    throw new Error("An ACP Turn has no Destination");
+  },
+};
 
 const testApp = useAppContext();
 
@@ -74,34 +83,36 @@ describe("ACP prompts on the core Turn engine", () => {
     });
 
     const engineCtx = createEngineContext(configured);
+    const model = fakeModelClient([
+      { type: "text", text: "The deploy is green." },
+    ]);
     const consumers = new Map([
       [
         TURN_WAKE_TOPIC,
         await turnWakeConsumer(engineCtx, {
           app: configured,
-          client: fakeModelClient([
-            { type: "text", text: "The deploy is green." },
-          ]),
+          client: () => model,
           bot: configured.config.bot,
-          tools: staticTools([]),
+          tools: withStepClient(staticTools([])),
+          delivery: NO_DESTINATION,
+          compat__mainWorkQueue: createVercelConversationWorkQueue(configured),
         }),
       ],
       [
         TURN_ENDED_TOPIC,
         turnEndedConsumer(
           engineCtx,
-          {
-            send: async () => {
-              throw new Error("An ACP Turn has no Destination");
-            },
-          },
+          NO_DESTINATION,
           configured,
+          createVercelConversationWorkQueue(configured),
         ),
       ],
     ]);
     // Run each message that core sends, in order, as its consumer would.
     for (let sent = 0; sent < send.mock.calls.length; sent += 1) {
       const [topic, message] = send.mock.calls[sent]!;
+      // Only the steps after the Turn read it, and ACP reads none of them.
+      if (topic === TURN_SETTLED_TOPIC) continue;
       await consumers.get(topic)!.handler(message, {
         consumerGroup: "test",
         createdAt: new Date(),

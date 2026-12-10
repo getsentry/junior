@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   commitMessages,
   loadConversationProjection,
-} from "@/chat/conversations/projection";
-import type { PiMessage } from "@/chat/pi/messages";
+} from "@/conversations/projection";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
 import {

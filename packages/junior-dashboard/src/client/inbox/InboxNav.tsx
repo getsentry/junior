@@ -1,4 +1,4 @@
-import { Ellipsis, Pin } from "lucide-react";
+import { Ellipsis, Pin, PinOff } from "lucide-react";
 import { useCallback, useId } from "react";
 import { Link } from "react-router";
 
@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
 import { useConversationActionToasts } from "../conversations/conversationActionToasts";
+import { usePrefetchConversation } from "../conversations/conversationPrefetch";
 import { conversationPath } from "../conversations/conversationRoutes";
 import {
   StatusIndicator,
@@ -49,9 +50,12 @@ function InFlightRow(props: {
     move: drag?.move,
     selected: props.selected,
   });
+  // A resting pointer reads the detail, so the row menu opens with it.
+  const prefetch = usePrefetchConversation(conversation.id);
   return (
     <ContextMenu onOpenChange={actions.onMenuOpenChange}>
       <ContextMenuTrigger
+        {...prefetch}
         {...browserMenuOnLinks}
         className={cn(
           "group relative list-none",
@@ -75,9 +79,11 @@ function InFlightRow(props: {
             ),
             // Phones always show the `⋯`, so the title stops before it.
             "max-sm:pr-10",
-            // The row shows which Conversation its open menu acts on.
+            // The row shows which Conversation its open menu acts on. The
+            // row stays lit while the pointer is on its pin or `⋯`, which
+            // sit beside the link, not in it.
             !props.selected &&
-              "group-data-popup-open:bg-dashboard-fill-hover group-has-data-popup-open:bg-dashboard-fill-hover",
+              "group-hover:bg-dashboard-fill-hover group-data-popup-open:bg-dashboard-fill-hover group-has-data-popup-open:bg-dashboard-fill-hover",
             // A long press opens the row menu, not the iOS link callout.
             "[-webkit-touch-callout:none]",
           )}
@@ -85,14 +91,9 @@ function InFlightRow(props: {
           draggable={drag ? false : undefined}
           to={conversationPath(conversation.id)}
         >
-          {/* The pin fills the icon column the way a Space tile does. */}
-          {pinned ? (
-            <Pin
-              aria-label="Pinned"
-              className="size-4 justify-self-center text-dashboard-text-muted"
-              role="img"
-            />
-          ) : null}
+          {/* The pin fills the icon column the way a Space tile does. Its
+              Unpin button sits over this cell, outside the link. */}
+          {pinned ? <span aria-hidden="true" className="size-4" /> : null}
           <span
             className={cn(fadeOverflowClass, "text-dashboard-text")}
             ref={fadeWhenOverflowing}
@@ -106,6 +107,13 @@ function InFlightRow(props: {
             state={statusIndicatorState(conversation)}
           />
         </Link>
+        {pinned ? (
+          <UnpinButton
+            disabled={actions.pending.pin}
+            onUnpin={() => actions.setPinned(false)}
+            title={actions.title}
+          />
+        ) : null}
         <DropdownMenu modal={false} onOpenChange={actions.onMenuOpenChange}>
           <DropdownMenuTrigger
             render={
@@ -136,6 +144,38 @@ function InFlightRow(props: {
 }
 
 /**
+ * The pin that leads an In flight row. A pointer on it shows Unpin, and a
+ * click unpins. A touch passes through to the row, so a tap opens the
+ * Conversation and does not unpin by accident; the row menu unpins there.
+ */
+function UnpinButton(props: {
+  disabled: boolean;
+  onUnpin(): void;
+  title: string;
+}) {
+  return (
+    <button
+      aria-label={`Unpin ${props.title}`}
+      className="group/pin absolute top-1/2 left-2 z-10 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-dashboard-text-muted transition-colors hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-dashboard-focus disabled:cursor-not-allowed pointer-coarse:pointer-events-none"
+      disabled={props.disabled}
+      onClick={props.onUnpin}
+      type="button"
+    >
+      <Pin
+        aria-hidden="true"
+        className="group-hover/pin:hidden group-focus-visible/pin:hidden"
+        size={16}
+      />
+      <PinOff
+        aria-hidden="true"
+        className="hidden group-hover/pin:block group-focus-visible/pin:block"
+        size={16}
+      />
+    </button>
+  );
+}
+
+/**
  * The pane, like Google Inbox: no list of Conversations, only the
  * destinations that open a list in the main area, then the viewer's
  * Spaces, then the Conversations in flight, running or pinned, each one
@@ -162,8 +202,7 @@ export function InboxNav(props: {
   );
   const [expanded, setExpanded] = useInFlightExpanded();
   const inFlightId = useId();
-  const hidden = data.inFlight.length > data.inFlightCollapsed.length;
-  const rows = expanded ? data.inFlight : data.inFlightCollapsed;
+  const rows = expanded ? [...data.inFlight, ...data.idleRows] : data.inFlight;
   return (
     <nav
       aria-label="Primary"
@@ -208,15 +247,20 @@ export function InboxNav(props: {
               ))}
             </ul>
           </PinnedConversationOrder>
-          {hidden ? (
+          {data.idleRows.length > 0 ? (
+            // A row of its own, so its text starts where an unpinned
+            // title does.
             <button
               aria-controls={inFlightId}
               aria-expanded={expanded}
-              className="mt-1 ml-10 cursor-pointer border-0 bg-transparent p-0 font-sans text-xs text-dashboard-text-muted hover:text-dashboard-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus"
+              className={cn(
+                "mt-0.5 flex w-full cursor-pointer items-center rounded-lg border-0 bg-transparent px-3 text-left font-sans text-sm text-dashboard-text-muted transition-colors hover:bg-dashboard-fill-hover hover:text-dashboard-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dashboard-focus",
+                props.phone ? "h-11" : "h-8",
+              )}
               onClick={() => setExpanded(!expanded)}
               type="button"
             >
-              {expanded ? "Show fewer" : "Show all"}
+              {expanded ? "Show fewer" : "Show more"}
             </button>
           ) : null}
         </>

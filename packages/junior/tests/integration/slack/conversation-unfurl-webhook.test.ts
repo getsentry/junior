@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
+import { createAndEnqueueConversation } from "@/conversations/web-input";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import {
   ackMessages,

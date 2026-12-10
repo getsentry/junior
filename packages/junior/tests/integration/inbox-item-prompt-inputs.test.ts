@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import type { User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -12,13 +12,13 @@ import type { AgentInstructionInput } from "@/chat/agent/types";
 import {
   appendAndEnqueueWebMessage,
   recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { renderEventBatchInputs } from "@/chat/events/notification";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import { sendInboxItemMessages } from "@/chat/inbox-items/messages";
-import { eventInboxItemInputs } from "@/chat/inbox-items/prompt-input";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { actOnInboxItem } from "@/inbox/actions";
+import { sendInboxItemMessages } from "@/inbox/messages";
+import { eventInboxItemInputs } from "@/inbox/prompt-input";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { webTurnInputs } from "@/chat/task-execution/mailbox-input";
 import {
@@ -28,7 +28,7 @@ import {
 import { getConversation } from "@/chat/task-execution/store";
 import { juniorTurnInbox } from "@/db/schema";
 import { patchConfig } from "../fixtures/config";
-import { ask } from "../fixtures/questions";
+import { actorAs, ask } from "../fixtures/questions";
 import {
   createConversationFixture,
   type ConversationFixture,
@@ -50,7 +50,8 @@ async function addItem(
     {
       app: appContext,
       conversationId: WEB_CONVERSATION_ID,
-      resolveActorIdentity: async () => undefined,
+      // Alice asks, so each question goes to her.
+      resolveActorIdentity: actorAs(appContext, "alice@example.com"),
       source: { kind: "scheduled_automation" },
     },
     createSlackInboxItemToolServices(appContext, () => fixture.queue),
@@ -104,7 +105,6 @@ describe("inbox item prompt inputs", () => {
       testApp(),
       fixture,
       {
-        assignees: ["alice@example.com"],
         questions: [
           {
             question: "Deploy release 42 to <prod> & canary?",
@@ -123,7 +123,6 @@ describe("inbox item prompt inputs", () => {
       testApp(),
       fixture,
       {
-        assignees: ["alice@example.com"],
         questions: [
           {
             question: "Who should own the login bug?",
@@ -147,7 +146,6 @@ describe("inbox item prompt inputs", () => {
       "toolu_owner",
     );
     const cleanupId = await addItem(testApp(), fixture, {
-      assignees: ["alice@example.com"],
       questions: ask("Delete the stale staging branches?"),
     });
     // Stored before askUserQuestion. Its `ask:` id names no tool call.
@@ -323,7 +321,6 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
       testApp(),
       fixture,
       {
-        assignees: ["alice@example.com"],
         questions: ask("Deploy release 42?"),
       },
       "toolu_deploy",

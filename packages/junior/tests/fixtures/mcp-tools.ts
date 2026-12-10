@@ -1,8 +1,9 @@
 import { type AppContext } from "@/app/context";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import type { ConversationMessageMeta } from "@/chat/state/conversation";
+import { createSqlStore } from "@/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { insertInboxItem, type InboxItem } from "@/chat/inbox-items/store";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { insertInboxItem, type InboxItem } from "@/inbox/store";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorConversationParticipants } from "@/db/schema";
 
 const DESTINATION = {
@@ -52,17 +53,19 @@ export async function appendMcpMessages(
     messageId?: string;
     role: "assistant" | "user";
     text: string;
+    meta?: ConversationMessageMeta;
   }[],
 ): Promise<void> {
   const nowMs = Date.now();
   await app.stores.events.append(
     conversationId,
-    messages.map(({ messageId, role, text }, index) => ({
+    messages.map(({ messageId, role, text, meta }, index) => ({
       data: {
         type: "message" as const,
         messageId: messageId ?? `message-${index}`,
         role,
         text,
+        ...(meta ? { meta: { ...meta } } : undefined),
       },
       createdAtMs: nowMs + index,
     })),
@@ -103,6 +106,24 @@ export async function seedMcpInboxItem(
   });
   if (!item) throw new Error(`Inbox item ${args.title} was not stored`);
   return item;
+}
+
+/** Link a Slack identity in `T123` to the named viewer. */
+export async function linkMcpSlackIdentity(
+  app: AppContext,
+  args: { email: string; slackUserId: string },
+): Promise<void> {
+  await createSqlStore(app.sql, app.state).recordActivity({
+    actor: {
+      email: args.email,
+      platform: "slack",
+      slackUserId: args.slackUserId,
+      teamId: DESTINATION.teamId,
+    },
+    conversationId: `slack:${DESTINATION.channelId}:${args.slackUserId}:link`,
+    destination: DESTINATION,
+    visibility: "public",
+  });
 }
 
 /**

@@ -1,13 +1,14 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
+import type { McpMessage } from "@/api/mcp/conversation";
+import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { setConversationStatus } from "@/conversations/sql/stored-status";
 import { juniorConversations } from "@/db/schema";
 import { storeConversationMetadataFixture } from "../../../../fixtures/conversation-metadata";
 import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import {
   appendMcpMessages,
@@ -16,8 +17,6 @@ import {
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 const CONVERSATION_ID = "slack:C123:1700000000.000300";
 
@@ -57,6 +56,72 @@ describe("getConversation MCP tool", () => {
       }),
       pendingMessages: [],
       cursor: expect.any(String),
+    });
+  });
+
+  it("returns the linked work that has a link and the cards that name it", async () => {
+    await seedMcpConversation(testApp(), {
+      conversationId: CONVERSATION_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Viewer incident",
+    });
+    const annotations = createPluginAnnotations({
+      conversationId: CONVERSATION_ID,
+      db: testApp().sql.db(),
+      plugin: "github",
+    });
+    await annotations.upsert({
+      kind: "object",
+      objectType: "code_change",
+      key: "getsentry/junior#35",
+      title: "Roll back the relay deploy",
+      url: "https://github.com/getsentry/junior/pull/35",
+    });
+    await annotations.upsert({
+      kind: "resource_link",
+      key: "getsentry/junior#36",
+      url: "https://github.com/getsentry/junior/issues/36",
+    });
+    await appendMcpMessages(testApp(), CONVERSATION_ID, [
+      {
+        role: "assistant",
+        text: "I opened the rollback.",
+        meta: {
+          objectCards: [
+            { kind: "object", plugin: "github", key: "getsentry/junior#35" },
+          ],
+        },
+      },
+    ]);
+    const call = await connectMcpTools();
+
+    const result = await call("getConversation", {
+      conversationId: CONVERSATION_ID,
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      lastReply: {
+        text: "I opened the rollback.",
+        cards: [{ plugin: "github", key: "getsentry/junior#35" }],
+      },
+      linkedWork: expect.arrayContaining([
+        {
+          plugin: "github",
+          key: "getsentry/junior#35",
+          objectType: "code_change",
+          label: expect.any(String),
+          title: "Roll back the relay deploy",
+          url: "https://github.com/getsentry/junior/pull/35",
+        },
+        {
+          // No plugin reads the link, so it has no type or title.
+          plugin: "github",
+          key: "getsentry/junior#36",
+          objectType: "item",
+          label: "github.com",
+          url: "https://github.com/getsentry/junior/issues/36",
+        },
+      ]),
     });
   });
 
@@ -122,7 +187,7 @@ describe("getConversation MCP tool", () => {
     });
   });
 
-  it("returns the messages after a cursor and a cursor to continue from", async () => {
+  it("marks Event messages in live updates and in history", async () => {
     await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
@@ -137,7 +202,39 @@ describe("getConversation MCP tool", () => {
       await call("getConversation", { conversationId: CONVERSATION_ID })
     ).structuredContent as { cursor: string };
     await appendMcpMessages(testApp(), CONVERSATION_ID, [
-      { role: "user", text: "Roll it back." },
+      {
+        role: "user",
+        text: "Check output: the relay is down.",
+        meta: {
+          eventType: "alert.triggered",
+          trustedSummary: "Relay alert triggered",
+        },
+      },
+      {
+        role: "user",
+        text: "Two checks completed.",
+        meta: {
+          eventType: "checks.failed",
+          trustedSummary: "Checks failed",
+          events: [
+            { eventType: "checks.failed", trustedSummary: "Checks failed" },
+            { eventType: "checks.passed" },
+          ],
+        },
+      },
+      {
+        role: "user",
+        text: "I found the bad deploy.",
+        meta: { eventType: "agent.message" },
+      },
+      {
+        role: "user",
+        text: "Roll it back.",
+        meta: {
+          eventType: "inbox_item.submitted",
+          reviewItemChanges: [{ kind: "submitted", reviewItemId: "rollback" }],
+        },
+      },
       { role: "assistant", text: "The rollback is done." },
     ]);
 
@@ -155,12 +252,19 @@ describe("getConversation MCP tool", () => {
       after: "not-a-cursor",
     });
 
-    expect(newer.structuredContent).toMatchObject({
-      messages: [
-        { role: "user", text: "Roll it back." },
-        { role: "assistant", text: "The rollback is done." },
-      ],
+    const history = await call("listConversationMessages", {
+      conversationId: CONVERSATION_ID,
+      limit: 5,
     });
+    const { messages } = newer.structuredContent as { messages: McpMessage[] };
+    expect(messages.map(({ text, events }) => [text, events])).toEqual([
+      ["Check output: the relay is down.", 1],
+      ["Two checks completed.", 2],
+      ["I found the bad deploy.", undefined],
+      ["Roll it back.", undefined],
+      ["The rollback is done.", undefined],
+    ]);
+    expect(history.structuredContent).toMatchObject({ messages });
     expect(newer.structuredContent).not.toHaveProperty("lastReply");
     expect(caughtUp.structuredContent).toMatchObject({
       cursor: next,

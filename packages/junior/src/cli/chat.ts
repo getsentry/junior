@@ -158,7 +158,7 @@ async function withLocalChatContext<T>(
     },
   };
   return await withCliAppContext(
-    { config, pluginSet: resolvedPluginSet },
+    { config, env: process.env, pluginSet: resolvedPluginSet },
     async (context) => {
       if (resolvedPluginSet || pluginCatalogConfigFromEnv()) {
         const registrations = resolvedPluginSet?.registrations ?? [];
@@ -230,8 +230,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
     await import("@/chat/task-execution/run-conversation");
   const { createConversationTurnWorker } =
     await import("@/chat/task-execution/conversation-turn");
-  const { resumeForPersonInput } =
-    await import("@/chat/conversations/session-stop");
+  const { resumeForPersonInput } = await import("@/conversations/session-stop");
   const { createLocalConversationWork } =
     await import("@/chat/local/conversation-work");
   const { processConversationWork } =
@@ -353,11 +352,16 @@ async function runCorePrompt(
   io: ChatIo,
   pluginSet: JuniorPluginSet | null | undefined,
 ): Promise<number> {
-  return await withLocalChatContext(pluginSet, {}, async (context) => {
+  const config: ConfigInput = { turnEngine: "core" };
+  return await withLocalChatContext(pluginSet, config, async (context) => {
     const { runCoreEnginePrompt } = await import("./chat-core-engine");
+    const { createLocalSandboxEgressSignalTransport } =
+      await import("@/chat/local/sandbox-egress-signals");
     const result = await runCoreEnginePrompt(context, {
       conversationId: newRunConversationId(),
       message: options.message,
+      sandboxEgressSignals:
+        createLocalSandboxEgressSignalTransport(localDevServerUrl()),
     });
     if (result.outcome !== "completed") {
       await reportStatus(io, `Turn ${result.outcome}: ${result.reason}`);

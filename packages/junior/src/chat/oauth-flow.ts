@@ -9,6 +9,7 @@ import {
   type Source,
 } from "@sentry/junior-plugin-api";
 import { logInfo, logWarn } from "@/chat/logging";
+import { pluginEnvValue } from "@/chat/plugins/plugin-env";
 import {
   getSlackClient,
   isDmChannel,
@@ -32,7 +33,7 @@ type PrivateDeliveryResult = "in_context" | "fallback_dm" | false;
 export type OAuthStatePayload = {
   userId: string;
   provider: string;
-  actor?: Actor;
+  actor: Actor;
   channelId?: string | undefined;
   destination?: Destination;
   source?: Source;
@@ -52,7 +53,8 @@ export type CoreTurnLink = { conversationId: string; turnId: string };
 
 type OAuthFlowInput = {
   actorId: string;
-  actor?: Actor;
+  /** The person who connects. The callback links the account to them. */
+  actor: Actor;
   channelId?: string | undefined;
   destination?: Destination | undefined;
   source?: Source | undefined;
@@ -73,7 +75,7 @@ const optionalStateStringSchema = z.string().min(1).optional().catch(undefined);
 const oauthStatePayloadSchema = z.object({
   userId: z.string(),
   provider: z.string(),
-  actor: actorSchema.optional(),
+  actor: actorSchema,
   channelId: optionalStateStringSchema,
   destination: destinationSchema.optional(),
   source: sourceSchema.optional(),
@@ -230,7 +232,7 @@ export async function startOAuthFlow(
     };
   }
 
-  const clientId = process.env[providerConfig.clientIdEnv]?.trim();
+  const clientId = pluginEnvValue(app, providerConfig.clientIdEnv);
   if (!clientId) {
     return {
       ok: false,
@@ -257,7 +259,7 @@ export async function startOAuthFlow(
     {
       userId: input.actorId,
       provider,
-      ...(input.actor ? { actor: input.actor } : undefined),
+      actor: input.actor,
       ...(input.channelId ? { channelId: input.channelId } : undefined),
       ...(input.destination ? { destination: input.destination } : undefined),
       ...(input.source ? { source: input.source } : undefined),
@@ -304,6 +306,7 @@ export async function startOAuthFlow(
       input.resumeSessionId || input.coreTurn
         ? "Once you've authorized, I'll continue automatically."
         : "Once you've authorized, you'll see a confirmation in Slack.",
+    expiresInMs: OAUTH_STATE_TTL_MS,
   };
   return {
     ok: true,

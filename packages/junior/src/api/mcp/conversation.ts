@@ -1,19 +1,21 @@
 /** Own the MCP view of one Conversation, shared by the conversation tools. */
 import * as z from "zod";
-import { conversationReportStatusSchema } from "@/api/schema/conversation-status";
+import { conversationReportStatusSchema } from "@/conversations/schema/status";
 import {
   conversationSurfaceSchema,
+  isEventMessage,
   type ActorIdentity,
+  type ConversationDetailReport,
   type ConversationReportEvent,
   type ConversationSummaryReport,
-} from "@/api/schema/conversation";
+} from "@/conversations/schema/conversation";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { logException } from "@/chat/logging";
-import type { User } from "@sentry/junior-plugin-api";
+import { objectTypeSchema, type User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { readConversationPendingMessages } from "@/api/conversations/pending-messages";
-import { conversationPendingMessageDeliverySchema } from "@/api/schema/conversation-pending-messages";
+import { readConversationPendingMessages } from "@/conversations/pending-messages";
+import { conversationPendingMessageDeliverySchema } from "@/conversations/schema/pending-messages";
 
 /** MCP view of one Conversation. It omits dashboard-only fields. */
 export const mcpConversationSchema = z
@@ -52,7 +54,7 @@ export const mcpConversationSchema = z
     lastSeenAt: z
       .string()
       .describe(
-        "Time of the newest activity. archiveConversation takes this value.",
+        "Time of the newest activity. archiveConversations takes this value.",
       ),
     archivedAt: z
       .string()
@@ -87,6 +89,67 @@ export function mcpConversation(
     pinnedAt: summary.pinnedAt ?? undefined,
     url: getDashboardConversationLink(app, summary.conversationId),
   };
+}
+
+/** The outside work that one Conversation links to, such as pull requests. */
+export const mcpLinkedWorkSchema = z
+  .array(
+    z
+      .object({
+        plugin: z.string(),
+        key: z
+          .string()
+          .describe("With `plugin`, names this entry in a message's `cards`."),
+        objectType: objectTypeSchema,
+        label: z
+          .string()
+          .describe("Short reference, such as `getsentry/junior#35`."),
+        title: z.string().optional(),
+        status: z
+          .string()
+          .optional()
+          .describe("Provider state, such as `open` or `merged`."),
+        url: z.string(),
+      })
+      .strict(),
+  )
+  .describe(
+    "Outside work that the conversation created or changed, newest first.",
+  );
+
+/**
+ * Map the Annotations of a Conversation detail to its linked work. An
+ * Annotation without a link is left out. A link saved without an object type
+ * takes the type of its sidebar Annotation, as the dashboard does.
+ */
+export function mcpLinkedWork(
+  detail: Pick<ConversationDetailReport, "annotations" | "sidebarAnnotations">,
+): z.output<typeof mcpLinkedWorkSchema> {
+  return (detail.annotations ?? []).flatMap((annotation) => {
+    if (!annotation.url) return [];
+    const objectType =
+      annotation.objectType ??
+      detail.sidebarAnnotations?.find(
+        (candidate) => candidate.key === annotation.key,
+      )?.objectType ??
+      "item";
+    const title =
+      annotation.kind === "object" && annotation.title !== annotation.label
+        ? annotation.title
+        : undefined;
+    const status = annotation.kind === "object" ? annotation.status : undefined;
+    return [
+      {
+        plugin: annotation.plugin,
+        key: annotation.key,
+        objectType,
+        label: annotation.label,
+        ...(title ? { title } : undefined),
+        ...(status ? { status } : undefined),
+        url: annotation.url,
+      },
+    ];
+  });
 }
 
 /** Conversation id param shared by the conversation tools. */
@@ -142,6 +205,20 @@ export const mcpMessageSchema = z
     author: z.string().optional(),
     text: z.string(),
     attachments: mcpAttachmentsSchema,
+    cards: z
+      .array(z.object({ plugin: z.string(), key: z.string() }).strict())
+      .optional()
+      .describe(
+        "Objects that the message shows as cards, by the `plugin` and `key` of a `linkedWork` entry from getConversation.",
+      ),
+    events: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "How many Events delivered this Message, such as Watch Events. Its text is input for the agent, not chat. Omitted for chat messages.",
+      ),
   })
   .strict();
 
@@ -150,7 +227,7 @@ export type McpMessage = z.output<typeof mcpMessageSchema>;
 
 /**
  * Keep the user and assistant Messages of a report event page, in order.
- * System Messages and Messages with no text or attachment are left out.
+ * System Messages and Messages with no text, attachment, or card are left out.
  */
 export function mcpMessages(
   events: readonly ConversationReportEvent[],
@@ -160,7 +237,7 @@ export function mcpMessages(
     if (data.type !== "message" || data.role === "system") return [];
     const text = data.text ?? "";
     const attachments = mcpAttachments(data.attachments);
-    if (!text && !attachments) return [];
+    if (!text && !attachments && !data.cards?.length) return [];
     const author = mcpAuthor(data.actorIdentity);
     return [
       {
@@ -171,6 +248,12 @@ export function mcpMessages(
         ...(author ? { author } : undefined),
         text,
         ...(attachments ? { attachments } : undefined),
+        ...(data.cards?.length
+          ? { cards: data.cards.map(({ key, plugin }) => ({ key, plugin })) }
+          : undefined),
+        ...(isEventMessage(data)
+          ? { events: data.events?.length || 1 }
+          : undefined),
       },
     ];
   });

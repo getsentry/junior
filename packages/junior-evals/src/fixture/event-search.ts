@@ -13,11 +13,11 @@ import * as z from "zod";
 import {
   DEFAULT_EVENT_SEARCH_LIMIT,
   searchConversationEventText,
-} from "@/chat/conversations/event-search";
+} from "@/conversations/event-search";
 import {
   KNOWN_CONVERSATION_EVENT_TYPES,
   type ConversationEvent,
-} from "@/chat/conversations/history";
+} from "@/conversations/history";
 
 // The fields of the tool input that change what the search returns.
 const searchInputSchema = z.object({

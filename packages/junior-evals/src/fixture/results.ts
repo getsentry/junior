@@ -304,7 +304,7 @@ export interface AuthorizationPrompt {
 
 /**
  * Read the connect prompt of one Conversation through
- * `GET /api/conversations/:id/pending-messages`, as the dashboard does.
+ * `GET /api/conversations/:id/queued-messages`, as the dashboard does.
  */
 export async function readAuthorizationPrompt(
   api: RequestApp,
@@ -312,7 +312,7 @@ export async function readAuthorizationPrompt(
   viewerEmail: string,
 ): Promise<AuthorizationPrompt | undefined> {
   const response = await api.request(
-    `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+    `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {
@@ -514,7 +514,7 @@ export function slackThreadEffects(
  * Use Slack thread posts as the replies of a Slack call. Delivery splits a
  * long reply into several posts; consecutive posts that make up one stored
  * reply are one reply. A matched reply keeps the stored message id, so
- * `fork()` can use it.
+ * `quickQuestion()` can use it.
  */
 export function slackCallReplies(args: {
   conversationId: string;
@@ -602,9 +602,11 @@ function toTranscriptEvents(
   ];
 }
 
-/** Model spend the fixture can see: agent cost and AI Gateway requests. */
+/**
+ * AI Gateway requests the fixture saw. `model-spans.ts` adds model usage
+ * from the spans of the test.
+ */
 export interface FixtureUsage {
-  agentCostUsd: number;
   gatewayRequests: Record<string, number>;
 }
 
@@ -633,10 +635,7 @@ export function toHarnessRun(args: {
     },
     usage: {
       toolCalls: args.toolCalls.length,
-      metadata: {
-        costUsd: args.usage.agentCostUsd,
-        gatewayRequests: args.usage.gatewayRequests,
-      },
+      metadata: { gatewayRequests: args.usage.gatewayRequests },
     },
     timings: { totalMs: Date.now() - args.startedAtMs },
     errors: [],
@@ -656,9 +655,10 @@ export function combinedRun(
   usage: FixtureUsage,
   startedAtMs: number,
 ): HarnessRun {
+  const events = calls.flatMap((entry) => entry.events);
   return {
     session: {
-      events: calls.flatMap((entry) => entry.events),
+      events,
       metadata: {
         conversation_ids: [
           ...new Set(calls.map((entry) => entry.conversationId)),
@@ -666,10 +666,8 @@ export function combinedRun(
       },
     },
     usage: {
-      metadata: {
-        costUsd: usage.agentCostUsd,
-        gatewayRequests: usage.gatewayRequests,
-      },
+      toolCalls: events.filter((event) => event.type === "tool_call").length,
+      metadata: { gatewayRequests: usage.gatewayRequests },
     },
     timings: {
       totalMs: Date.now() - startedAtMs,

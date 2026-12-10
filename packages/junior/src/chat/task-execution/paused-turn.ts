@@ -8,21 +8,22 @@
  */
 import type { AppContext } from "@/app/context-types";
 import { instructionActorFor } from "@/chat/agent/prompt";
-import { withHeldInput } from "@/chat/conversations/held-input";
-import { savedInputInstruction } from "@/chat/inbox-items/prompt-input";
-import { logException, logWarn, withLogContext } from "@/chat/logging";
+import { withHeldInput } from "@/conversations/held-input";
+import { savedInputInstruction } from "@/inbox/prompt-input";
+import { logException, logWarn, setTags, withLogContext } from "@/chat/logging";
+import { turnTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
 import { resumeSlackTurn } from "@/chat/providers/slack/resume";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import {
   loadConversationProjection,
   recordAuthorizationCompleted,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import { getTurnAuthorization } from "./authorized-turn";
 import {
   createTurnLifecycle,
   loadTurnStart,
-} from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import {
   completeTurnRecord,
@@ -76,7 +77,7 @@ import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
 import type { ReplyAttribution } from "@sentry/junior-plugin-api";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { buildDispatchRoutingContext } from "@/chat/agent-dispatch/work";
-import { postsRunNotices } from "@/chat/conversations/kind-behavior";
+import { postsRunNotices } from "@/conversations/kind-behavior";
 import {
   buildTurnFailureResponse,
   requireTurnFailureEventId,
@@ -373,6 +374,13 @@ async function runPausedTurnInContext(
     location: routing?.location,
     source: pausedTurn?.source,
   });
+  const source = pausedTurn?.source;
+  setTags(
+    turnTriggerLogContext(
+      source?.kind,
+      source?.kind === "event" ? [source.eventType] : [],
+    ),
+  );
 
   return await resumeSlackTurn({
     app: options.app,

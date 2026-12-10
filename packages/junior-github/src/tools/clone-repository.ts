@@ -39,6 +39,7 @@ const inputSchema = z
 const cloneSchema = z.object({
   path: z.string(),
   repo: z.string(),
+  url: z.string(),
   note: z.string().optional(),
 });
 type Clone = z.output<typeof cloneSchema>;
@@ -72,10 +73,12 @@ function workspaceRequiredError(
   if (workspaces.length === 1) {
     return new PluginToolInputError(
       `Repository ${repoId} is part of Workspace ${names}. Call switchWorkspace with that name; the checkout is already present after the switch. Pass allow_ad_hoc=true only for an intentional ad-hoc checkout.`,
+      { reason: "workspace_required" },
     );
   }
   return new PluginToolInputError(
     `Repository ${repoId} is part of Workspaces ${names}. Call switchWorkspace with one of those names; the checkout is already present after the switch. Pass allow_ad_hoc=true only for an intentional ad-hoc checkout.`,
+    { reason: "workspace_required" },
   );
 }
 
@@ -239,6 +242,7 @@ export const gitHubCloneRepositoryTool = definePluginTool({
     if (exists.exitCode === 0) {
       throw new PluginToolInputError(
         `${path} already exists. Use that checkout, or set directory to a new path.`,
+        { reason: "clone_path_exists" },
       );
     }
     // Git smart HTTP uses git-upload-pack for clone, fetch, pull, deepen, and
@@ -273,6 +277,7 @@ export const gitHubCloneRepositoryTool = definePluginTool({
     return {
       target: "cloneRepository",
       repo: repoId,
+      url: `https://github.com/${repo.owner}/${repo.name}`,
       path,
       ...(note ? { note } : undefined),
     };

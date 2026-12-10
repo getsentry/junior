@@ -1,7 +1,6 @@
 import type { Page } from "@playwright/test";
 
 import {
-  conversationId,
   expandRow,
   mockInboxItems,
   rollout,
@@ -59,25 +58,6 @@ test.describe("new UI", () => {
     await expect(inboxTab(page)).toHaveAccessibleName("Inbox");
   });
 
-  test("Dismiss drops a To-do", async ({ dashboard, page }) => {
-    const actions = await mockInboxItems(page, {
-      automations: () => 0,
-      open: [todoForYou],
-    });
-    await page.goto(`${dashboard.baseURL}/inbox?view=inbox`);
-    await expandRow(rowHead(todo(page), checkout));
-    await rowOf(page)
-      .getByRole("region", { name: todoForYou.title })
-      .getByRole("button", { exact: true, name: "Dismiss" })
-      .click();
-
-    await expect(rowOf(page)).toHaveCount(0);
-    expect(actions).toEqual([
-      { body: { action: "dismiss" }, id: todoForYou.id },
-    ]);
-    await expect(inboxTab(page)).toHaveAccessibleName("Inbox");
-  });
-
   test("a To-do row's quick actions are Dismiss, Snooze, and Mark done", async ({
     dashboard,
     page,
@@ -102,44 +82,6 @@ test.describe("new UI", () => {
       .click();
     await expect(rowOf(page)).toHaveCount(0);
     expect(actions).toEqual([{ body: { action: "done" }, id: todoForYou.id }]);
-  });
-
-  test("Open on a To-do row goes to its Conversation", async ({
-    dashboard,
-    page,
-  }) => {
-    await mockInboxItems(page, { open: [todoForYou] });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    await expandRow(rowHead(todo(page), checkout));
-    await rowOf(page)
-      .getByRole("link", { name: "Open conversation" })
-      .first()
-      .click();
-    await expect(page).toHaveURL(
-      new RegExp(`/conversations/${encodeURIComponent(conversationId)}`),
-    );
-  });
-
-  test("Snooze puts a To-do away", async ({ dashboard, page }) => {
-    await mockInboxItems(page, { automations: () => 0, open: [todoForYou] });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    await expandRow(rowHead(todo(page), checkout));
-    await rowOf(page)
-      .getByRole("button", { exact: true, name: "Snooze" })
-      .click();
-    const created = page.waitForRequest(
-      (request) =>
-        request.method() === "POST" &&
-        new URL(request.url()).pathname.endsWith("/api/inbox/snoozes"),
-    );
-    await page.getByRole("button", { name: "Tomorrow" }).click();
-    expect((await created).postDataJSON()).toEqual({
-      conversationId,
-      inboxItemId: todoForYou.id,
-      wakeAt: expect.any(String),
-    });
-    await expect(rowOf(page)).toHaveCount(0);
-    await expect(inboxTab(page)).toHaveAccessibleName("Inbox");
   });
 
   test("a To-do stacks with its Conversation's asks, and the stack's Dismiss leaves it", async ({

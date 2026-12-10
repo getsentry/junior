@@ -1,9 +1,9 @@
 // The automated-Turn limit cases of core Turns that main has no match for:
 // main retries a whole run whose reply fails, and has no placement pass.
 import { and, eq, isNotNull, sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
-import { conversationNoteEvent } from "@/chat/conversations/structured-events";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { describe, expect, it, vi } from "vitest";
+import { conversationNoteEvent } from "@/conversations/structured-events";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorTurnInbox } from "@/db/schema";
 import { heldReply } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
@@ -49,7 +49,7 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
       conversationId: fixture.conversationId(THREAD_TS),
       intent: "Check the deploy.",
     });
-    await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     await fixture.drain();
 
     const posts = fixture.slackPosts(THREAD_TS);
@@ -65,7 +65,7 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
       conversationId: fixture.conversationId(THREAD_TS),
       intent: "Check the deploy.",
     });
-    await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     const running = fixture.drain();
     await reply.requested;
 
@@ -75,11 +75,17 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
       conversationId: fixture.conversationId(THREAD_TS),
       intent: "Check it again.",
     });
+    // The heartbeat writes the Event's input after it returns.
+    await vi.waitFor(async () => {
+      expect(
+        await fixture.turnInputs(fixture.conversationId(THREAD_TS)),
+      ).toHaveLength(3);
+    });
     await testApp()
       .sql.db()
       .update(juniorTurnInbox)
       .set({
-        createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_WAIT_MS / 1000 + 1}::integer * interval '1 second'`,
+        createdAt: sql`${juniorTurnInbox.createdAt} - ${DEFAULT_EVENT_WAIT_MS / 1000 + 1}::integer * interval '1 second'`,
       })
       .where(
         eq(juniorTurnInbox.conversationId, fixture.conversationId(THREAD_TS)),

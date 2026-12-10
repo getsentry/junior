@@ -8,22 +8,22 @@ import {
   automationListSchema,
   automationRunListSchema,
   automationSummarySchema,
-} from "@/api/schema/automation";
+} from "@/automations/schema";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import {
   createEventAutomation,
   getEventAutomation,
-} from "@/chat/event-automations/store";
+} from "@/automations/events/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,
 } from "@/chat/plugins/viewer";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorIdentities } from "@/db/schema/identities";
 import { juniorConversations } from "@/db/schema/conversations";
@@ -934,7 +934,7 @@ describe("Automations API", () => {
       ).request("http://localhost/api/automations/sched_tasks_api", {
         method: "DELETE",
       });
-      expect(deletedScheduled.status).toBe(204);
+      expect(deletedScheduled.status).toBe(200);
       const [deletedScheduledAutomation] = await fixture.sql.query<{
         status: string;
       }>("SELECT status FROM junior_automations WHERE id = $1", [
@@ -946,7 +946,7 @@ describe("Automations API", () => {
         "http://localhost/api/automations/event_automations_api",
         { method: "DELETE" },
       );
-      expect(deletedEvent.status).toBe(204);
+      expect(deletedEvent.status).toBe(200);
       await expect(
         getEventAutomation(fixture.sql.db(), "event_automations_api"),
       ).resolves.toMatchObject({

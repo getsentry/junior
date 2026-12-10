@@ -8,9 +8,9 @@ import {
 import { parseMarkdown, type MarkdownNode } from "@sentry/junior-plugin-api";
 
 /**
- * What one line of the draft is. List and quote markers show only when the
- * caret is on their line. Code fences always show. Lines in a code block
- * are code.
+ * What one line of the draft is. List, quote, and rule markers show only
+ * when the caret is on their line. Code fences always show. Lines in a code
+ * block are code.
  */
 export type MarkdownLineKind =
   | "bullet"
@@ -18,6 +18,7 @@ export type MarkdownLineKind =
   | "fence"
   | "ordered"
   | "quote"
+  | "rule"
   | "text";
 
 /**
@@ -52,6 +53,7 @@ type Marker = NonNullable<MarkdownSegment["marker"]>;
 
 const LINE_MARKER: Marker = { edge: "line", span: -1 };
 const QUOTE_MARKER: Marker = { edge: "line", line: "quote", span: -1 };
+const RULE_MARKER: Marker = { edge: "line", line: "rule", span: -1 };
 const SPAN_FORMATS: Partial<Record<MarkdownNode["type"], number>> = {
   delete: IS_STRIKETHROUGH,
   emphasis: IS_ITALIC,
@@ -152,6 +154,15 @@ export function parseMarkdownLines(lines: string[]): MarkdownLine[] {
       if (list?.ordered) numbers.set(firstLine, list.number);
     },
     strong: spanMarkers,
+    // `---`, `***`, or `___`. A `---` right under text is a heading
+    // underline, which the parser does not call a break. A rule in a list
+    // item stays a list item.
+    thematicBreak: (_, { start, firstLine }) => {
+      mark(start, lineEnd(starts, text, firstLine), RULE_MARKER);
+      if (kinds[firstLine] === "text" || kinds[firstLine] === "quote") {
+        kinds[firstLine] = "rule";
+      }
+    },
   };
 
   const visit = (node: MarkdownNode, list: NodeAt["list"]) => {

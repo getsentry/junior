@@ -95,9 +95,7 @@ export async function resumeGitHubConflictFixes(args: {
     }))
   ) {
     await args.watches.subscribe({
-      ...gitHubPullRequestCreateWatch(args.subscription, {
-        draft: false,
-      }),
+      ...gitHubPullRequestCreateWatch(args.subscription, { draft: false }),
       resource,
     });
   }

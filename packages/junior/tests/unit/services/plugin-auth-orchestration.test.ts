@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createLocalSource,
   createSlackSource,
@@ -16,6 +16,7 @@ import {
   upsertTurnRecord,
 } from "@/chat/task-execution/turn-cursor";
 import { useAppContext } from "../../fixtures/app-context";
+import { patchConfig } from "../../fixtures/config";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { useDatabase } from "../../fixtures/sql";
 import { queueSlackApiError } from "../../msw/handlers/slack-api";
@@ -82,6 +83,11 @@ const githubWriteSignal = {
 };
 
 const CONVERSATION_ID = "local:cli:conversation-1";
+const TEST_ACTOR = {
+  platform: "slack",
+  teamId: "T123",
+  userId: "U123",
+} as const;
 
 const slackSource = createSlackSource({
   teamId: "T123",
@@ -93,7 +99,11 @@ const slackSource = createSlackSource({
 
 describe("createPluginAuthOrchestration", () => {
   const testApp = useAppContext({
-    env: { JUNIOR_BASE_URL: "https://junior.example.com" },
+    env: {
+      GITHUB_CLIENT_ID: "github-client-id",
+      JUNIOR_BASE_URL: "https://junior.example.com",
+      SENTRY_CLIENT_ID: "sentry-client-id",
+    },
     pluginConfig: {
       inlineManifests: [
         oauthPlugin("sentry", "sentry.io"),
@@ -102,12 +112,6 @@ describe("createPluginAuthOrchestration", () => {
       ],
     },
   });
-  beforeEach(() => {
-    // `startOAuthFlow` reads the client id from `process.env`.
-    vi.stubEnv("SENTRY_CLIENT_ID", "sentry-client-id");
-    vi.stubEnv("GITHUB_CLIENT_ID", "github-client-id");
-  });
-
   /** Authorization links that Junior sent by direct message, oldest first. */
   function directAuthorizationLinks(): URL[] {
     return slackApiOutbox.messages().flatMap((call) => {
@@ -149,6 +153,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       source: slackSource,
       userTokenStore: tokens,
     });
@@ -180,6 +185,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokens,
     });
 
@@ -200,6 +206,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent,
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
       interactiveAuthEnabled: false,
     });
@@ -232,6 +239,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent,
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokens,
     });
 
@@ -256,6 +264,7 @@ describe("createPluginAuthOrchestration", () => {
       conversationId: CONVERSATION_ID,
       sessionId: "run_new",
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokens,
     });
 
@@ -271,12 +280,13 @@ describe("createPluginAuthOrchestration", () => {
   });
 
   it("keeps the stored token when oauth start fails", async () => {
-    vi.stubEnv("SENTRY_CLIENT_ID", "");
     const tokens = tokenStore();
+    const app = patchConfig(testApp(), { pluginEnv: {} });
 
-    const orchestration = createPluginAuthOrchestration(testApp(), {
+    const orchestration = createPluginAuthOrchestration(app, {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokens,
     });
 
@@ -291,6 +301,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userMessage: "Create the requested issue",
       userTokenStore: tokenStore(),
     });
@@ -313,6 +324,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokens,
     });
 
@@ -352,6 +364,7 @@ describe("createPluginAuthOrchestration", () => {
       conversationId: CONVERSATION_ID,
       sessionId: "run_new",
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
       pendingAuth: {
         kind: "plugin",
@@ -394,6 +407,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
     });
 
@@ -426,6 +440,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
     });
 
@@ -460,6 +475,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent,
       actorId: "U123",
+      actor: TEST_ACTOR,
       source: slackSource,
       userTokenStore: tokenStore(),
     });
@@ -478,6 +494,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
     });
 
@@ -500,6 +517,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
     });
 
@@ -544,6 +562,7 @@ describe("createPluginAuthOrchestration", () => {
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
       actorId: "U123",
+      actor: TEST_ACTOR,
       userTokenStore: tokenStore(),
     });
 

@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 
 /**
  * Return the Conversation bound to one Slack thread, such as an Automation

@@ -8,6 +8,7 @@ import {
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { Button } from "../components/ui/button";
+import { StableLabel } from "../components/ui/stable-label";
 import { Checkbox } from "../components/ui/checkbox";
 import {
   Field,
@@ -196,7 +197,9 @@ function DeviceSection({ settings }: { settings: NotificationSettings }) {
               onClick={() => disable.mutate()}
               type="button"
             >
-              {disable.isPending ? "Turning off…" : "Turn off on this device"}
+              <StableLabel labels={["Turning off…", "Turn off on this device"]}>
+                {disable.isPending ? "Turning off…" : "Turn off on this device"}
+              </StableLabel>
             </Button>
             <Button
               variant="outline"
@@ -204,7 +207,9 @@ function DeviceSection({ settings }: { settings: NotificationSettings }) {
               onClick={() => test.mutate()}
               type="button"
             >
-              {test.isPending ? "Sending…" : "Send a test"}
+              <StableLabel labels={["Sending…", "Send a test"]}>
+                {test.isPending ? "Sending…" : "Send a test"}
+              </StableLabel>
             </Button>
           </>
         ) : (
@@ -216,7 +221,9 @@ function DeviceSection({ settings }: { settings: NotificationSettings }) {
             type="button"
             variant="default"
           >
-            {enable.isPending ? "Turning on…" : "Turn on for this device"}
+            <StableLabel labels={["Turning on…", "Turn on for this device"]}>
+              {enable.isPending ? "Turning on…" : "Turn on for this device"}
+            </StableLabel>
           </Button>
         )}
       </div>
@@ -401,7 +408,9 @@ function ScheduleForm({ settings }: { settings: NotificationSettings }) {
           disabled={!changed || !valid || save.isPending}
           type="submit"
         >
-          {save.isPending ? "Saving…" : "Save hours"}
+          <StableLabel labels={["Saving…", "Save hours"]}>
+            {save.isPending ? "Saving…" : "Save hours"}
+          </StableLabel>
         </Button>
         {save.isSuccess ? (
           <p className="m-0 text-sm text-emerald-300">Hours saved.</p>

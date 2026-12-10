@@ -1,4 +1,4 @@
-// Write Junior/Theme/IconPaths.swift from the dashboard's own icon sources:
+// Write Modules/JuniorComponents/Theme/IconPaths.swift from the dashboard's own icon sources:
 // the Lucide icons it imports, the Octicons in junior-plugin-api, and the
 // Slack and GitHub marks. Run after those sources change or when the app
 // needs another icon: `node apps/ios/scripts/generate-icons.mjs`.
@@ -51,7 +51,6 @@ const LUCIDE = [
   "calendar-clock",
   "check",
   "chevron-down",
-  "chevron-left",
   "chevron-right",
   "circle",
   "circle-alert",
@@ -77,9 +76,12 @@ const LUCIDE = [
   "link",
   "loader-circle",
   "lock-keyhole",
+  "maximize-2",
   "menu",
   "message-square",
   "message-square-text",
+  "mic",
+  "minimize-2",
   "monitor",
   "moon",
   "panel-right",
@@ -97,6 +99,8 @@ const LUCIDE = [
   "square",
   "square-terminal",
   "sun",
+  "thumbs-down",
+  "thumbs-up",
   "trash-2",
   "user",
   "wrench",
@@ -182,7 +186,10 @@ ${Object.entries(marks)
   .join("\n\n")}
 }
 `;
-writeFileSync(path.join(root, "apps/ios/Junior/Theme/IconPaths.swift"), swift);
+writeFileSync(
+  path.join(root, "apps/ios/Modules/JuniorComponents/Theme/IconPaths.swift"),
+  swift,
+);
 console.log(
   `Wrote ${Object.keys(lucide).length} Lucide icons, ${Object.keys(icons).length} octicons and ${Object.keys(marks).length} marks.`,
 );

@@ -35,6 +35,7 @@ const LINE_MARKER_CLASS: Partial<Record<MarkdownLineKind, string>> = {
     "relative data-hidden:text-transparent data-hidden:before:absolute data-hidden:before:right-[0.25em] data-hidden:before:whitespace-nowrap data-hidden:before:text-dashboard-text-muted data-hidden:before:content-[attr(data-number)]",
   quote:
     "relative data-hidden:text-transparent data-hidden:before:absolute data-hidden:before:left-0 data-hidden:before:text-dashboard-text-faint data-hidden:before:content-['│']",
+  rule: "text-dashboard-text-faint data-hidden:inline-block data-hidden:h-0 data-hidden:w-full data-hidden:border-t data-hidden:border-dashboard-border data-hidden:align-middle data-hidden:text-[0em]",
 };
 
 /**

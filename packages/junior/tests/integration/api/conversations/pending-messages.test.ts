@@ -9,7 +9,7 @@ import {
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { juniorIdentities } from "@/db/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { appendInboundMessage } from "@/chat/task-execution/store";
@@ -17,6 +17,7 @@ import { createConversationFixture } from "../../../fixtures/conversation";
 import { usersInfoOk } from "../../../fixtures/slack/factories/api";
 import { testViewer } from "../../../fixtures/user";
 import { queueSlackApiResponse } from "../../../msw/handlers/slack-api";
+import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -48,9 +49,9 @@ describe("conversation pending messages API", () => {
       )
       .limit(1);
 
-    const app = createJuniorApi({ app: testApp() });
+    const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/queued-messages`,
     );
     expect(response.status).toBe(200);
     const report = conversationPendingMessagesReportSchema.parse(
@@ -177,9 +178,9 @@ describe("conversation pending messages API", () => {
       state,
     });
 
-    const app = createJuniorApi({ app: testApp() });
+    const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
     );
     expect(response.status).toBe(200);
     const report = conversationPendingMessagesReportSchema.parse(
@@ -235,7 +236,7 @@ describe("conversation pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/queued-messages`,
     );
     expect(response.status).toBe(200);
     const report = conversationPendingMessagesReportSchema.parse(
@@ -266,9 +267,9 @@ describe("conversation pending messages API", () => {
 
   it("returns 404 for unknown conversations", async () => {
     await createConversationFixture(testApp());
-    const app = createJuniorApi({ app: testApp() });
+    const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      "http://localhost/api/conversations/missing/pending-messages",
+      "http://localhost/api/conversations/missing/queued-messages",
     );
     expect(response.status).toBe(404);
   });
@@ -296,9 +297,9 @@ describe("conversation pending messages API", () => {
       { conversationStore, queue, state },
     );
 
-    const app = createJuniorApi({ app: testApp() });
+    const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
+      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
     );
     const report = conversationPendingMessagesReportSchema.parse(
       await response.json(),

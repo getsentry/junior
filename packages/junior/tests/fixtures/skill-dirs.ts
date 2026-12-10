@@ -1,9 +1,13 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { onTestFinished } from "vitest";
 import type { AppContext } from "@/app/context";
+import type { JuniorAppPaths } from "@/app/context-types";
+import { resolveAppContentPaths } from "@/chat/discovery";
 
-type TestSkill = {
+/** One skill that a test writes into a skill root. */
+export type TestSkill = {
   name: string;
   description: string;
   body: string;
@@ -57,4 +61,33 @@ export async function installTestSkills(
       await fs.rm(root, { recursive: true, force: true });
     },
   };
+}
+
+/**
+ * App paths whose only skill directory holds `skills`, besides the built-in
+ * ones, and whose home holds `referenceFiles`, by file name. The
+ * directories are removed when the test ends.
+ */
+export async function testAppPaths({
+  skills = [],
+  referenceFiles = {},
+}: {
+  skills?: TestSkill[] | undefined;
+  referenceFiles?: Record<string, string> | undefined;
+}): Promise<JuniorAppPaths> {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "junior-test-skills-"));
+  onTestFinished(() => fs.rm(root, { recursive: true, force: true }));
+  for (const skill of skills) await writeTestSkill(root, skill);
+  const paths = {
+    ...resolveAppContentPaths(process.cwd()),
+    skillRoots: [root],
+  };
+  const files = Object.entries(referenceFiles);
+  if (files.length === 0) return paths;
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "junior-test-home-"));
+  onTestFinished(() => fs.rm(home, { recursive: true, force: true }));
+  for (const [name, text] of files) {
+    await fs.writeFile(path.join(home, name), text);
+  }
+  return { ...paths, home };
 }

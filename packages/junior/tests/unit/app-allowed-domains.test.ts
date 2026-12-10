@@ -1,12 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { buildSlackReplyFooter } from "@/chat/slack/footer";
 import { createTestBuild } from "../fixtures/build";
 import { createTestApp } from "../fixtures/test-app";
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe("createApp allowed domains", () => {
   it("passes top-level allowedDomains to the dashboard", async () => {
@@ -45,14 +41,6 @@ describe("createApp allowed domains", () => {
         plugins: defineJuniorPlugins([]),
       }),
     ).rejects.toThrow("dashboard.allowedGoogleDomains was removed");
-  });
-
-  it("rejects the removed JUNIOR_DASHBOARD_GOOGLE_DOMAINS variable", async () => {
-    vi.stubEnv("JUNIOR_DASHBOARD_GOOGLE_DOMAINS", "sentry.io");
-
-    await expect(
-      createTestApp({ plugins: defineJuniorPlugins([]) }),
-    ).rejects.toThrow("JUNIOR_DASHBOARD_GOOGLE_DOMAINS was removed");
   });
 });
 

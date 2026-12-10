@@ -5,7 +5,7 @@
 // the thread-context loader reads the cache.
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import {
   hasPendingImageHydration,
   type VisionContextService,

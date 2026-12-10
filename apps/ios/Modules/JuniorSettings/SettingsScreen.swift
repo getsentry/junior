@@ -1,0 +1,132 @@
+import JuniorComponents
+import JuniorKit
+import JuniorState
+import SwiftUI
+import UIKit
+
+/// Settings (`SettingsPage.tsx` General): the theme, done Conversations, and
+/// the Junior this app is signed in to.
+public struct SettingsScreen: View {
+  @Environment(AppModel.self) private var app
+  @Environment(\.splitColumn) private var column
+  @State private var archiving = false
+  @State private var archiveResult: String?
+  @State private var logsResult: String?
+  @State private var debugMenu = false
+
+  public init() {}
+
+  public var body: some View {
+    @Bindable var app = app
+    VStack(spacing: 0) {
+      // Beside the list, the list's header has the menu.
+      if column != .detailRoot { AppHeader(title: app.agentName) }
+      ScrollView {
+        VStack(alignment: .leading, spacing: 24) {
+          PageTitle(title: "Settings")
+          ThemeRow(theme: $app.theme)
+            .padding(.horizontal, 8)
+            .panelCard(radius: 10)
+          card(
+            "Done conversations",
+            description: "Archive your completed conversations now. Archive applies to everyone in them."
+          ) {
+            Button(archiving ? "Archiving…" : "Archive done now", action: archiveDone)
+              .buttonStyle(.dashboard(.outline))
+              .disabled(archiving)
+            if let archiveResult {
+              Text(archiveResult).type(.xs).foregroundStyle(Tokens.textMuted)
+            }
+          }
+          card(
+            "Connection",
+            description: app.server.isDemo
+              ? "The demo shows sample data on this device. Sign out to connect to your \(app.agentName)."
+              : "Signed in through \(app.agentName)'s MCP server."
+          ) {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(app.server.isDemo ? "Demo" : app.server.baseURL.absoluteString)
+                .type(.sm, .medium).foregroundStyle(Tokens.text)
+              if let version = app.serverVersion {
+                Text("junior version \(serverVersionLabel(version))").type(.xs).foregroundStyle(Tokens.textMuted)
+              }
+            }
+            if let error = app.shellError { InlineError(text: error.localizedDescription) }
+            Button("Sign out", action: app.signOut)
+              .buttonStyle(.dashboard(.outline))
+              .accessibilityIdentifier("sign-out")
+          }
+          card("Logs", description: "Copy this launch's logs for a bug report. Message text is left out.") {
+            Button("Copy logs", action: copyLogs)
+              .buttonStyle(.dashboard(.outline))
+            if let logsResult {
+              Text(logsResult).type(.xs).foregroundStyle(Tokens.textMuted)
+            }
+          }
+          #if DEBUG
+            card("Debug", description: "Change launch arguments while the app runs.") {
+              Button("Debug menu") { debugMenu = true }
+                .buttonStyle(.dashboard(.outline))
+            }
+          #endif
+        }
+        .padding(16)
+        .readableWidth()
+      }
+    }
+    .background(Tokens.bg)
+    #if DEBUG
+      .sheet(isPresented: $debugMenu) { DebugMenu() }
+    #endif
+  }
+
+  private func archiveDone() {
+    struct Archived: Decodable, Sendable { var conversations: [JSONValue] }
+    archiving = true
+    archiveResult = nil
+    Task {
+      defer { archiving = false }
+      do {
+        let result = try await app.call("archiveConversations", ["filter": "done"], as: Archived.self)
+        let count = result.conversations.count
+        archiveResult = count == 1 ? "Archived 1 conversation." : "Archived \(count) conversations."
+        app.didWrite()
+      } catch {
+        archiveResult = (error as? JuniorAPIError)?.localizedDescription ?? "Could not archive."
+      }
+    }
+  }
+
+  private func copyLogs() {
+    do {
+      let lines = try recentLogLines()
+      let header = [
+        "Junior iOS \(AppBuild.current.label)",
+        "Server \(app.server.baseURL.absoluteString), junior \(app.serverVersion ?? "unknown")",
+      ]
+      UIPasteboard.general.string = (header + lines).joined(separator: "\n")
+      logsResult = lines.count == 1 ? "Copied 1 line." : "Copied \(lines.count) lines."
+    } catch {
+      logsResult = "Could not read the logs. \(error.localizedDescription)"
+    }
+  }
+
+  /// A raised card: `text-lg font-bold` title, `text-sm` description.
+  private func card<Content: View>(
+    _ title: String, description: String? = nil, @ViewBuilder content: () -> Content
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 16) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title).type(.lg, .bold).foregroundStyle(Tokens.text).accessibilityAddTraits(.isHeader)
+        if let description {
+          Text(description).type(.sm).foregroundStyle(Tokens.textMuted)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      content()
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(20)
+    .panelCard(radius: 10)
+  }
+}

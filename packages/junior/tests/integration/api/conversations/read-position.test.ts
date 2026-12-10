@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   CONVERSATION_DETAIL_VERSION_HEADER,
@@ -246,11 +246,12 @@ describe("conversation read position API", () => {
       "other-reader@example.com",
     );
     // Each reader also writes from Slack, with an Identity linked to them.
+    // The viewer has a second Identity, in another workspace.
     const identities = await testApp()
       .sql.db()
       .insert(juniorIdentities)
       .values(
-        [viewer, otherViewer].map((user, index) => ({
+        [viewer, otherViewer, viewer].map((user, index) => ({
           id: `identity-slack-${index}`,
           createdAt: new Date(1_000),
           kind: "user" as const,
@@ -262,6 +263,7 @@ describe("conversation read position API", () => {
       )
       .returning({ id: juniorIdentities.id });
     const authorBySeq = new Map([
+      [2, identities[2]!.id],
       [3, identities[0]!.id],
       [5, identities[1]!.id],
     ]);
@@ -283,8 +285,9 @@ describe("conversation read position API", () => {
       }),
     );
 
-    // The viewer wrote Message 3 after reading Message 1, so it and the rows
-    // before it are not new. Message 5 is from someone else, so it is new.
+    // The viewer wrote Messages 2 and 3 after reading Message 1, so they and
+    // the rows before them are not new. Message 5 is from someone else, so
+    // it is new.
     const reported = await putReadPosition(app, conversationId, 1);
     expect(
       conversationReadPositionSchema.parse(await reported.json()),

@@ -3,12 +3,12 @@
  * waits for sign-in with no worker.
  */
 import type { AppContext } from "@/app/context-types";
-import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
+import { deleteWebAuthorization } from "@/conversations/web-authorization";
 import {
   hydrateConversationMessages,
   persistConversationMessages,
-} from "@/chat/conversations/messages";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/messages";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 
 import {
   getPersistedThreadState,

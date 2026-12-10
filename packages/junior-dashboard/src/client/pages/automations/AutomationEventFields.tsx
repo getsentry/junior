@@ -85,6 +85,7 @@ export function AutomationEventFields(props: {
         "/api/automations/event-catalog",
         signal,
       ),
+    select: (data) => data.namespaces,
     retry: false,
   });
   const entry = catalog.data?.find(

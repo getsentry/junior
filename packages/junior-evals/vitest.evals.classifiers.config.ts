@@ -16,6 +16,7 @@ const evalReportPath = path.resolve(
 );
 
 loadJuniorTestEnvFiles({
+  env: process.env,
   workspaceRoot,
   packageRoots: [juniorPackageRoot, evalsPackageRoot],
 });
@@ -43,6 +44,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Sentry's runtime hook injects the pi-ai tracing channels, which the
+    // spans that `model-spans.ts` reads come from.
+    execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
     fileParallelism: false,
     // Cases only need AI Gateway access through Roach (`roach.json`).
     globalSetup: ["@sentry/roach/vitest"],
@@ -53,6 +57,7 @@ export default defineConfig({
     setupFiles: [
       path.resolve(__dirname, "src/stable-setup.ts"),
       path.resolve(juniorPackageRoot, "tests/fixtures/logging.ts"),
+      path.resolve(__dirname, "src/model-spans.ts"),
       path.resolve(
         juniorPackageRoot,
         "tests/fixtures/integration-database-setup.ts",

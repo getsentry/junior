@@ -1,11 +1,11 @@
-import JuniorKit
+import ChangelogFormat
 import Testing
 
 @testable import junior_changelog
 
 @Suite struct BetaTests {
-  private let rename = IOSCommit(subject: "feat(ios): Rename a conversation (#4044)")!
-  private let fix = IOSCommit(subject: "fix(ios,dashboard): Keep the drawer open (#4050)")!
+  private let rename = IOSCommit(subject: "feat(ios): Rename a conversation (#4044)")
+  private let fix = IOSCommit(subject: "fix(ios,dashboard): Keep the drawer open (#4050)")
 
   @Test func picksTheHighestReleaseTag() {
     #expect(latestRelease(tags: ["0.99.0", "0.313.0", "0.312.1", "v2.0.0", "1.0.0-rc.1", "ios/1.0.0"]) == "0.313.0")
@@ -19,28 +19,93 @@ import Testing
     #expect(betaCommit(notes: "") == nil)
   }
 
-  @Test func keepsOnlyIOSScopedSubjects() {
+  @Test func sortsSubjectsOfAnyScopeIntoCraftCategories() {
     #expect(rename.title == "Rename a conversation (#4044)")
     #expect(rename.category == "New Features ✨")
     #expect(fix.category == "Bug Fixes 🐛")
-    #expect(IOSCommit(subject: "feat(ios)!: Drop iOS 17 (#4060)")?.category == "Breaking Changes 🛠")
-    #expect(IOSCommit(subject: "ref(ios): Split the shell (#4061)")?.category == "Internal Changes 🔧")
-    #expect(IOSCommit(subject: "feat(dashboard): Not iOS (#4062)") == nil)
-    #expect(IOSCommit(subject: "Merge main into ios-changelog") == nil)
+    #expect(IOSCommit(subject: "feat(ios)!: Drop iOS 17 (#4060)").category == "Breaking Changes 🛠")
+    #expect(IOSCommit(subject: "ref(ios): Split the shell (#4061)").category == "Internal Changes 🔧")
+    let conversations = IOSCommit(subject: "fix(conversations): Keep the title (#4062)")
+    #expect(conversations.title == "Keep the title (#4062)")
+    #expect(conversations.category == "Bug Fixes 🐛")
+    #expect(IOSCommit(subject: "feat: Add a thing (#4063)").title == "Add a thing (#4063)")
+    let merge = IOSCommit(subject: "Merge main into ios-changelog")
+    #expect(merge.title == "Merge main into ios-changelog")
+    #expect(merge.category == "Internal Changes 🔧")
   }
 
-  @Test func notesEndWithTheCommit() {
-    let notes = betaNotes(commits: [rename, fix], commit: "abc1234")
-    #expect(notes == "\(rename.subject)\n\(fix.subject)\n\nCommit abc1234")
-    #expect(betaNotes(commits: [], commit: "abc1234") == "No iOS changes since the last beta.\n\nCommit abc1234")
+  @Test func notesListWhatTheAppShowsAfterAnUpdate() {
+    let markdown = """
+      # Changelog
+
+      ## 0.314.0
+
+      ### Bug Fixes 🐛
+
+      - (ios) Keep the title by @a in [#4062](https://x/4062)
+
+      ## 0.313.0
+
+      ### New Features ✨
+
+      - (ios) Old by @a in [#4000](https://x/4000)
+      """
+    let releases = ChangelogParser.parse(from: changelog(markdown, upcoming: [rename, fix]))
+    let update = ChangelogParser.whatsNew(in: releases, since: "0.313.0", upTo: "0.314.0")
+    #expect(
+      testerNotes(releases: update, since: "0.313.0", commit: nil) == """
+        Upcoming
+
+        New Features
+        - Rename a conversation (#4044)
+
+        Bug Fixes
+        - Keep the drawer open (#4050)
+
+        0.314.0
+
+        Bug Fixes
+        - Keep the title (#4062)
+        """)
+    let empty = testerNotes(releases: [], since: "0.313.0", commit: "abc1234")
+    #expect(empty == "No iOS changes since 0.313.0.\n\nCommit abc1234")
   }
 
   @Test func notesStayUnderTheTestFlightLimit() {
-    let commits = Array(repeating: rename, count: 200)
-    let notes = betaNotes(commits: commits, commit: "abc1234")
+    let upcoming = changelog("# Changelog\n", upcoming: Array(repeating: rename, count: 200))
+    let releases = ChangelogParser.parse(from: upcoming)
+    let notes = testerNotes(releases: releases, since: "0.313.0", commit: "abc1234")
     #expect(notes.utf16.count <= whatToTestLimit)
+    #expect(notes.hasPrefix("Upcoming\n\nNew Features\n- Rename a conversation (#4044)\n"))
     #expect(notes.hasSuffix("more.\n\nCommit abc1234"))
     #expect(betaCommit(notes: notes) == "abc1234")
+  }
+
+  @Test func keepsOnlyReleasedEntriesOfIOSPullRequests() {
+    let subjects = ["feat(ios): Rename a conversation (#4044)", "Merge main", "ref(core): B (#12) (#13)"]
+    #expect(pullRequestNumbers(subjects: subjects) == [4044, 13])
+    let markdown = """
+      ## 0.313.0
+
+      ### Bug Fixes 🐛
+
+      #### Conversations
+
+      - Keep the title by @a in [#4062](https://x/4062)
+
+      #### Other
+
+      - (conversations) Keep the drawer by @a in [#4063](https://x/4063)
+      - (core) Not iOS by @a in [#4064](https://x/4064)
+      - (ios) Only a workflow by @a in [#4065](https://x/4065)
+      """
+    let marked = keepingIOSEntries(markdown, pullRequests: [4062, 4063])
+    #expect(marked.contains("- (ios) Keep the title by @a in [#4062](https://x/4062)"))
+    #expect(marked.contains("- (ios) Keep the drawer by @a in [#4063](https://x/4063)"))
+    #expect(!marked.contains("#4064"))
+    #expect(!marked.contains("#4065"))
+    let entries = ChangelogParser.parse(from: marked).flatMap(\.groups).flatMap(\.entries)
+    #expect(entries == ["Keep the title ([#4062](https://x/4062))", "Keep the drawer ([#4063](https://x/4063))"])
   }
 
   @Test func addsAnUpcomingSectionThatTheAppReads() {

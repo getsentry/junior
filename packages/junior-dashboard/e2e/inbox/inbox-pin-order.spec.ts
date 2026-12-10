@@ -48,62 +48,6 @@ async function servePins(page: Page) {
 // pins drag, and a drag, Alt+ArrowUp or Alt+ArrowDown, or the row menu
 // saves that order.
 test.describe("new UI", () => {
-  test("a drag in In flight moves only that pin in the stored order", async ({
-    dashboard,
-    page,
-  }) => {
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
-      const feed = await mockFeedPage(route);
-      const pin = (index: number, displayTitle: string, status: string) => ({
-        ...feed.conversations[0],
-        conversationId: `slack:CPINS:${1770000000 + index}.000100`,
-        displayTitle,
-        isParticipant: true,
-        pinnedAt: "2026-08-07T10:00:00.000Z",
-        pinPosition: index,
-        status,
-        turnActive: status === "working",
-      });
-      return route.fulfill({
-        json: {
-          ...feed,
-          // Stored order Alpha, Bravo, Charlie. Charlie runs, and still
-          // keeps its place.
-          conversations: [
-            pin(0, "Alpha pin", "done"),
-            pin(1, "Bravo pin", "done"),
-            pin(2, "Charlie pin", "working"),
-          ],
-          nextCursor: undefined,
-        },
-      });
-    });
-    await mockInboxItems(page, { open: [] });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const inFlight = page.getByRole("list", { name: "In flight" });
-    await expect(inFlight.getByRole("listitem")).toHaveText([
-      /Alpha pin/,
-      /Bravo pin/,
-      /Charlie pin/,
-    ]);
-    // Every row shows, so there is nothing to expand.
-    await expect(page.getByRole("button", { name: "Show all" })).toHaveCount(0);
-    const save = page.waitForResponse(
-      (response) =>
-        response.request().method() === "PUT" &&
-        response.url().includes("/api/conversations/pin-order"),
-    );
-    await inFlight.getByRole("link", { name: /Bravo pin/ }).focus();
-    await page.keyboard.press("Alt+ArrowUp");
-    expect((await save).request().postDataJSON()).toEqual({
-      conversationIds: [
-        "slack:CPINS:1770000001.000100",
-        "slack:CPINS:1770000000.000100",
-        "slack:CPINS:1770000002.000100",
-      ],
-    });
-  });
-
   test("every pin shows on the first feed page, and a reorder saves them all", async ({
     dashboard,
     page,

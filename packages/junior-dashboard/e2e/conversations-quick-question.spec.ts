@@ -1,11 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { screenshot } from "./screenshot";
-import { waitForOutlineRead, waitForReadPosition } from "./harness";
-import {
-  mockConversationDetail,
-  mockConversationOutline,
-} from "./mock-reports";
+import { waitForReadPosition } from "./harness";
+import { mockConversationDetail } from "./mock-reports";
 
 const conversationId = "slack:CQA123:1770003600.000200";
 
@@ -84,12 +81,6 @@ async function serveQuickQuestionFork(
     async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const url = new URL(route.request().url());
-      // The fork's page waits for its outline: answer it at the fork's URL.
-      if (url.pathname === `${fork}/outline`) {
-        return route.fulfill({
-          json: await mockConversationOutline(conversationId),
-        });
-      }
       // The source answers the fork's other reads.
       if (url.pathname !== fork) {
         return route.fallback({ url: url.toString().replace(fork, source) });
@@ -189,22 +180,25 @@ test("asks a quick question about selected reply text", async ({
   await expect(
     panel.getByRole("button", { name: "Explain this", exact: true }),
   ).toBeVisible();
-  await expect(
-    panel.getByRole("button", { name: "Keep as fork", exact: true }),
-  ).toBeDisabled();
   await screenshot(page, "conversation-quick-question");
 
   await panel
     .getByRole("button", { name: "Explain this", exact: true })
     .click();
-  await expect(panel.getByText("The model is busy.")).toBeVisible();
+  // The failed question stays in the thread, with a retry.
+  const failed = panel.getByRole("alert");
+  await expect(failed).toContainText("The model is busy.");
+  await expect(failed.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(panel.getByText("Explain this", { exact: true })).toBeVisible();
   const composer = panel.getByRole("textbox", { name: "Quick question" });
   await composer.fill("Why?");
   await composer.press("Enter");
-  // The held question stays in the composer. Thinking waits for it.
+  // A new question replaces the failed one, and shows before it is accepted.
   await expect.poll(() => asks).toBe(1);
-  await expect(composer).toHaveText("Why?", { useInnerText: true });
-  await expect(panel.getByText("Thinking…")).toBeHidden();
+  await expect(composer).toHaveText("", { useInnerText: true });
+  await expect(panel.getByText("Why?", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Thinking…")).toBeVisible();
+  await expect(failed).toBeHidden();
   acceptFirstAsk();
   await expect(panel.getByText("Answer 1.")).toBeVisible();
   await expect(composer).toHaveAttribute(
@@ -242,29 +236,19 @@ test("asks a quick question about selected reply text", async ({
     },
   ]);
   await screenshot(page, "conversation-quick-question-answered");
-
-  let kept = 0;
-  await page.route(
-    `**/api/conversations/${encodeURIComponent(forkId)}/quick-question/keep`,
-    async (route) => {
-      kept += 1;
-      await route.fulfill({ json: { conversationId: forkId } });
-    },
-  );
-  // The fork's page reads its outline.
-  const outlineRead = waitForOutlineRead(page, forkId);
-  await panel
-    .getByRole("button", { name: "Keep as fork", exact: true })
-    .click();
-  await expect(page).toHaveURL(/qq-fork/);
-  expect(kept).toBe(1);
-  await outlineRead;
 });
 
-test("closes a quick question and shows details again", async ({
+test("a quick question finds this workspace's people, and closing it shows details again", async ({
   page,
   dashboard,
 }) => {
+  const searches: (string | null)[] = [];
+  await page.route("**/api/people/search?*", async (route) => {
+    searches.push(
+      new URL(route.request().url()).searchParams.get("conversationId"),
+    );
+    await route.fallback();
+  });
   await page.goto(
     `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
   );
@@ -285,35 +269,8 @@ test("closes a quick question and shows details again", async ({
   });
   await expect(panel).toBeVisible();
   await expect(details).toBeHidden();
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeHidden();
-  await expect(details).toBeVisible();
-});
 
-test("finds people of this Conversation's workspace in a quick question", async ({
-  page,
-  dashboard,
-}) => {
-  const searches: (string | null)[] = [];
-  await page.route("**/api/people/search?*", async (route) => {
-    searches.push(
-      new URL(route.request().url()).searchParams.get("conversationId"),
-    );
-    await route.fallback();
-  });
-  await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-  );
-  await expect(
-    page.locator("[data-quick-question-message-id]").first(),
-  ).toBeVisible();
-  await selectReplyText(page);
-  await page
-    .getByRole("button", { name: "Quick question", exact: true })
-    .click();
-  const composer = page
-    .getByRole("complementary", { name: "Quick question", exact: true })
-    .getByRole("textbox", { name: "Quick question" });
+  const composer = panel.getByRole("textbox", { name: "Quick question" });
   await composer.pressSequentially(" @c");
   await expect(
     page
@@ -324,6 +281,13 @@ test("finds people of this Conversation's workspace in a quick question", async 
   ).toBeVisible();
   expect(searches.length).toBeGreaterThan(0);
   expect(new Set(searches)).toEqual(new Set([conversationId]));
+
+  // The first Escape closes the mention menu, the next the quick question.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox", { name: "Mentions" })).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(details).toBeVisible();
 });
 
 test("quotes selected reply text in the message box", async ({
@@ -341,9 +305,9 @@ test("quotes selected reply text in the message box", async ({
     name: "Continue this conversation",
   });
 
-  // One word is a double-click or a lookup, not a quote.
+  // One word is enough: people ask what a term means.
   await selectReplyText(page, { word: true });
-  await expect(respond).toBeHidden();
+  await expect(respond).toBeVisible();
 
   await composer.fill("Thanks.");
   const first = await selectReplyText(page);

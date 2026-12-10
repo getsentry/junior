@@ -10,12 +10,14 @@ export async function createTestBuild(
   build: Partial<JuniorBuild> = {},
 ): Promise<JuniorBuild> {
   const botName = build.botName ?? "junior";
+  const botSlackName = build.botSlackName ?? botName;
   return {
     botName,
+    botSlackName,
     pluginRuntimeRegistrations: [],
     systemPrompts: await buildSystemPrompts(
       [],
-      botName,
+      { name: botName, slackUserName: botSlackName },
       resolveAppPaths().home,
     ),
     ...build,

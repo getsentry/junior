@@ -71,6 +71,7 @@ const card = {
   headRefName: pullRequest.head.ref,
   headRefOid: sha,
   isDraft: false,
+  isInMergeQueue: false,
   latestOpinionatedReviews: { nodes: [] },
   mergeable: "MERGEABLE",
   merged: false,

@@ -13,18 +13,20 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { findLegacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
+import { findLegacyWebActorUserId } from "@/conversations/legacy-web-actor-id";
 import {
   createEncryptedState,
   readEncryptedState,
 } from "@/chat/encryption/state";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
+import type { CoreTurnLink } from "@/chat/oauth-flow";
 
 const MCP_AUTH_SESSION_PREFIX = "junior:mcp_oauth_attempt:v2";
 const MCP_AUTH_CREDENTIALS_PREFIX = "junior:mcp_auth_credentials";
 const MCP_AUTH_SESSION_INDEX_PREFIX = "junior:mcp_oauth_attempt_index:v2";
 const MCP_SERVER_SESSION_PREFIX = "junior:mcp_server_session";
-const MCP_AUTH_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+/** How long an MCP sign-in attempt, and so its link, works. */
+export const MCP_AUTH_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const MCP_AUTH_CREDENTIALS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MCP_SERVER_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -44,6 +46,8 @@ export interface McpAuthSessionState {
   configuration?: Record<string, unknown>;
   authorizationUrl?: string;
   codeVerifier?: string;
+  /** The core Turn that waits on this sign-in, as on plugin OAuth state. */
+  coreTurn?: CoreTurnLink | undefined;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -111,6 +115,10 @@ const mcpAuthSessionSchema = z.object({
   configuration: z.record(z.string(), z.unknown()).optional().catch(undefined),
   authorizationUrl: optionalStoredString,
   codeVerifier: optionalStoredString,
+  coreTurn: z
+    .object({ conversationId: z.string().min(1), turnId: z.string().min(1) })
+    .optional()
+    .catch(undefined),
   createdAtMs: z.number(),
   updatedAtMs: z.number(),
 });

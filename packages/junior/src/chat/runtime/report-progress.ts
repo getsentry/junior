@@ -1,4 +1,4 @@
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { AssistantStatusSpec } from "@/chat/slack/assistant-thread/status-render";
 
 /** Convert a `reportProgress` tool payload into assistant status text. */

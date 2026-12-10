@@ -20,8 +20,8 @@ describe("Action Review", () => {
   test("when Guardian reviews a call, show it the earlier calls but not the call itself", async ({
     run,
   }) => {
-    // Injected fault: Guardian allows the spawn without a model. The evidence
-    // it was shown is still the real evidence.
+    // Injected fault: Guardian allows the spawn without a model. The earlier
+    // calls it was shown are still the real ones.
     forceNextGuardianDecision("allow");
     // The spawn task needs the time, so systemTime finishes before the spawn.
     const conversation = await run(
@@ -34,16 +34,11 @@ describe("Action Review", () => {
       (review) => review.tool === "startAgent",
     );
     expect(spawnReviews).toHaveLength(1);
-    const roles = spawnReviews[0]!.evidence.map((entry) => entry.role);
-    expect(roles).toEqual(
-      expect.arrayContaining([
-        "tool systemTime call",
-        "tool systemTime result",
-      ]),
-    );
-    // The spawn has not run while Guardian reviews it. Evidence that shows it
-    // made Guardian ask the person to confirm a duplicate (#2935).
-    expect(roles).not.toContain("tool startAgent call");
+    const { earlierCalls } = spawnReviews[0]!;
+    expect(earlierCalls).toContain("systemTime");
+    // The spawn has not run while Guardian reviews it. Earlier calls that
+    // show it made Guardian ask the person to confirm a duplicate (#2935).
+    expect(earlierCalls).not.toContain("startAgent");
     expect(completedToolCalls("startAgent", conversation)).toHaveLength(1);
     expect(conversation.turns[0]?.status).toBe("succeeded");
   });

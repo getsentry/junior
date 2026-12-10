@@ -103,10 +103,10 @@ export function isWorkloadIdentityProvider(
  * Add a workload identity plugin's static `api-headers` to its lease.
  *
  * The shared lease in host state holds only the minted token. Static values,
- * such as an app API key, resolve from env on each request instead.
+ * such as an app API key, resolve from the app's env on each request instead.
  */
 function withStaticApiHeaders(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<AppContext, "catalog" | "config">,
   lease: SandboxEgressCredentialLease,
 ): SandboxEgressCredentialLease {
   const manifest = app.catalog.getDefinition(lease.provider)?.manifest;
@@ -116,7 +116,7 @@ function withStaticApiHeaders(
   return {
     ...lease,
     headerTransforms: mergeHeaderTransforms([
-      ...resolveApiHeaderTransforms(manifest),
+      ...resolveApiHeaderTransforms(app, manifest),
       ...lease.headerTransforms,
     ]),
   };

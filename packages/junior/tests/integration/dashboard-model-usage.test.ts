@@ -1,9 +1,9 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, max, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { readConversationFeedFromSql } from "@/api/conversations/list";
-import { purgeConversation } from "@/chat/conversations/retention";
+import { readConversationFeedFromSql } from "@/conversations/list";
+import { purgeConversation } from "@/conversations/retention";
 import { historyItemFromPiMessage } from "@/core/history/items";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import {
   appendVisibleHistory,
@@ -271,10 +271,17 @@ describe("dashboard model usage reporting", () => {
     ]);
 
     // A purge of the child restarts its seq and changes its first event, so
-    // its watermark no longer matches. A read rebuilds only the child's
-    // entry. The root's watermark still matches, so the root read does not
-    // read the root's calls again.
+    // its watermark no longer matches, even after the reopened child reaches
+    // its old seq. A read rebuilds only the child's entry. The root's
+    // watermark still matches, so the root read does not read the root's
+    // calls again.
     await changeStoredCallInput(rootConversationId);
+    const [childBeforePurge] = await testApp()
+      .sql.db()
+      .select({ seq: max(juniorConversationEvents.seq) })
+      .from(juniorConversationEvents)
+      .where(eq(juniorConversationEvents.conversationId, childConversationId));
+    const reopenedCalls = (childBeforePurge?.seq ?? -1) + 1;
     await purgeConversation(testApp(), childConversationId, {
       nowMs: 50,
     });
@@ -289,23 +296,24 @@ describe("dashboard model usage reporting", () => {
       timestamp: 60,
       usage: { input: 5, output: 1 },
     } as PiMessage;
-    await testApp().stores.events.append(childConversationId, [
-      {
+    await testApp().stores.events.append(
+      childConversationId,
+      Array.from({ length: reopenedCalls }, (_, index) => ({
         data: historyItemFromPiMessage(laterChildMessage, {
           authority: "context",
         }),
-        createdAtMs: 60,
-      },
-    ]);
+        createdAtMs: 60 + index,
+      })),
+    );
     expect(
       (await requireDetail(testApp(), rootConversationId)).modelUsage,
     ).toEqual([
       {
         modelId: "openai/gpt-5",
         usage: expect.objectContaining({
-          inputTokens: 15,
-          outputTokens: 3,
-          totalTokens: 21,
+          inputTokens: 10 + 5 * reopenedCalls,
+          outputTokens: 2 + reopenedCalls,
+          totalTokens: 15 + 6 * reopenedCalls,
         }),
       },
     ]);
