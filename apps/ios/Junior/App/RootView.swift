@@ -32,7 +32,9 @@ struct RootView: View {
         GeometryReader {
           shell(
             split: sizeClass == .regular && ($0.size.width >= splitMinWidth || $0.bookFold != nil),
-            width: $0.size.width)
+            width: $0.size.width,
+            height: $0.size.height,
+            safeArea: $0.safeAreaInsets)
         }
       }
     }
@@ -66,21 +68,37 @@ struct RootView: View {
     window.dictating = true
   }
 
-  private func shell(split: Bool, width: CGFloat) -> some View {
+  private func shell(split: Bool, width: CGFloat, height: CGFloat, safeArea: EdgeInsets) -> some View {
     @Bindable var window = window
     return ZStack {
       Group {
         if split {
           SplitShell { placeRoot }
         } else {
-          NavigationStack(path: $window.path) {
-            placeRoot
-              .background(SwipeBackEnabler().frame(width: 0, height: 0))
-              .background(
-                DrawerEdgeSwipe(edge: .leading, changed: dragDrawer, ended: settleDrawer)
-                  .frame(width: 0, height: 0))
-              .navigationDestination(for: Route.self) { RouteScreen(route: $0) }
+          // The stack falls back behind the drawer as the drawer opens. Its
+          // frame stops at the safe areas, so the card under it reaches past
+          // them to the screen's edges.
+          let screen = EdgeInsets(
+            top: -safeArea.top, leading: -safeArea.leading, bottom: -safeArea.bottom, trailing: -safeArea.trailing)
+          ZStack {
+            RoundedRectangle(cornerRadius: 48 * drawerDepth).fill(Tokens.bg).padding(screen)
+            NavigationStack(path: $window.path) {
+              placeRoot
+                .background(SwipeBackEnabler().frame(width: 0, height: 0))
+                .background(
+                  DrawerEdgeSwipe(edge: .leading, changed: dragDrawer, ended: settleDrawer)
+                    .frame(width: 0, height: 0))
+                .navigationDestination(for: Route.self) { RouteScreen(route: $0) }
+            }
           }
+          .overlay {
+            RoundedRectangle(cornerRadius: 48 * drawerDepth).fill(.black.opacity(0.3 * drawerDepth)).padding(screen)
+              .allowsHitTesting(false)
+          }
+          .scaleEffect(
+            1 - 0.1 * drawerDepth,
+            anchor: UnitPoint(x: 0.5, y: 0.5 + (safeArea.bottom - safeArea.top) / (2 * max(height, 1))))
+          .background(Color.black.padding(screen))
         }
       }
       .tint(Tokens.accent)
@@ -108,6 +126,10 @@ struct RootView: View {
       }
     }
   }
+
+  /// How open the drawer is, from 0 to 1, during a drag or the open and
+  /// close animations.
+  private var drawerDepth: CGFloat { drawerDrag ?? (window.drawerOpen ? 1 : 0) }
 
   private func dragDrawer(_ open: CGFloat) {
     if !window.drawerOpen {
