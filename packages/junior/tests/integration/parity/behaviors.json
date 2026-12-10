@@ -66,7 +66,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 332,
+        "line": 333,
         "name": "archives a Thread with its children only when asked to",
         "path": "main-only"
       }
@@ -87,7 +87,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 271,
+        "line": 272,
         "name": "archives a child agent of this conversation, and stops it while it works",
         "path": "main-only"
       },
@@ -1017,14 +1017,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 787,
+        "line": 788,
         "name": "counts a parent as stopped when a stop sent before its Turn arrives during it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 833,
+        "line": 834,
         "name": "counts a parent as stopped while its run has a stop request, after a person resumes it",
         "path": "main-only"
       },
@@ -1237,7 +1237,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 876,
+        "line": 877,
         "name": "keeps a Thread that a person resumed running when its parent's late stop runs",
         "path": "main-only"
       }
@@ -1457,7 +1457,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 233,
+        "line": 238,
         "name": "delivers the cards of the child Turn that replied with the parent's reply and shows them on the root",
         "path": "main-only"
       }
@@ -1912,14 +1912,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 342,
+        "line": 347,
         "name": "does not wait for a running sibling that already replied %s",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 472,
+        "line": 477,
         "name": "names a sibling that replies at the same moment in only one reply",
         "path": "main-only"
       }
@@ -2023,7 +2023,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 234,
+        "line": 235,
         "name": "counts a Thread toward the cap only while it has open work",
         "path": "main-only"
       },
@@ -2418,7 +2418,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 738,
+        "line": 739,
         "name": "lets a parent give work in a Turn that started after its stop",
         "path": "main-only"
       }
@@ -2500,7 +2500,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 507,
+        "line": 512,
         "name": "keeps a child's visibility when its root's channel goes private",
         "path": "main-only"
       },
@@ -2559,14 +2559,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 787,
+        "line": 788,
         "name": "counts a parent as stopped when a stop sent before its Turn arrives during it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 833,
+        "line": 834,
         "name": "counts a parent as stopped while its run has a stop request, after a person resumes it",
         "path": "main-only"
       },
@@ -2600,6 +2600,19 @@
       }
     ],
     "note": "Core binds main's startAgent and messageAgent for the Turn's requester (src/turn-steps/tool-context.ts:agentToolsFor), with a core inbox for the child's input (src/turn-steps/ingress.ts:writeCoreParentMessage). On both engines a stop aborts the parent's model request, so its spawn never runs, and the parity test checks that no child starts. A spawn that runs after a stop that was sent before the parent's Turn started, but arrives while it runs, is refused on both engines too (parity/child-agent-stop-trees.test.ts, with a beforeToolExecute gate): main sees the stop request on its run, and core, whose stop writes no run stop request, sees that the stop cancelled the Turn (src/core/turn/cancel.ts:isStopCancelled)."
+  },
+  {
+    "id": "agent-teams:spawn-thread-card",
+    "domain": "agent-teams",
+    "area": "spawn",
+    "behavior": "startAgent with kind thread saves a card of the new Thread on the parent and returns it in objectCards, so it posts with the parent's next reply; a Task gets no card.",
+    "sources": [
+      "src/chat/tools/runtime/start-agent.ts:createStartAgentTool (saveObjectAnnotations)",
+      "packages/junior/src/conversations/pending-cards.ts:selectTurnCards"
+    ],
+    "entryPoints": ["startAgent tool", "parent reply"],
+    "mainCases": [],
+    "note": "Both engines run the same startAgent tool and select a reply's cards from its Turn's tool results. Parity test: tests/integration/parity/reply-cards.test.ts."
   },
   {
     "id": "agent-teams:spawn-title",
@@ -21475,7 +21488,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 712,
+        "line": 713,
         "name": "stops every child of a parent whose run sees its stop late",
         "path": "main-only"
       },

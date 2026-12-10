@@ -2,6 +2,7 @@
 // tool's and an MCP hook's cards post with the next Slack reply as Work
 // Objects, and the stored reply Message keeps their references. A child
 // agent's cards post with the reply of the parent Turn that its result starts.
+// A Thread that startAgent starts posts its card with the next reply.
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -9,7 +10,12 @@ import { http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import { SPARE_STEPS, startAgent } from "../../fixtures/agent-teams";
+import {
+  PERSON_TEXT,
+  SPARE_STEPS,
+  rootResults,
+  startAgent,
+} from "../../fixtures/agent-teams";
 import {
   createEngineFixture,
   type ConversationEvent,
@@ -27,6 +33,7 @@ import {
 import { mswServer } from "../../msw/server";
 
 const THREAD_TS = "1712345.000100";
+const DASHBOARD_URL = "https://junior.example.test";
 const DONE = "All set.";
 // The reply's text, with each card's text for clients without Work Objects.
 const CARD_POST = `${DONE}\n\nTicket\n<https://tickets.example.test/TICKET-1|Rerun filestore>\nTICKET-1`;
@@ -190,6 +197,56 @@ describe.each(ENGINES)("Reply cards on %s", { timeout: 60_000 }, (engine) => {
       expect(
         replyCardRefs(await fixture.events(fixture.conversationId(THREAD_TS))),
       ).toEqual([undefined, [ticketRef]]);
+    });
+  });
+
+  describe("agent-teams:spawn-thread-card", () => {
+    it("posts a started Thread's card with the next reply, and no card for a Task", async () => {
+      mockGuardianModel(["allow", "allow"]);
+      const fixture = await createEngineFixture({
+        dashboardUrl: DASHBOARD_URL,
+        engine,
+      });
+      fixture.model.reply(
+        {
+          text: "",
+          toolCalls: [
+            startAgent({
+              kind: "thread",
+              task: "Own TASK-THREAD.",
+              title: "Rollout plan",
+            }),
+            startAgent({ task: "Check TASK-BACKGROUND.", title: "Checks" }),
+          ],
+        },
+        "Started.",
+        ...SPARE_STEPS,
+      );
+      fixture.model.replyIn("TASK-THREAD", "Owned.", ...SPARE_STEPS);
+      fixture.model.replyIn("TASK-BACKGROUND", "Checked.", ...SPARE_STEPS);
+      await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
+      await fixture.drain();
+
+      const [thread, task] = rootResults(fixture.model.agentPrompts(), 1).map(
+        (text) => JSON.parse(text),
+      );
+      expect(task).not.toHaveProperty("objectCards");
+      const threadUrl = `${DASHBOARD_URL}/conversations/${encodeURIComponent(thread.conversation_id)}`;
+      expect(thread).toMatchObject({
+        url: threadUrl,
+        objectCards: [{ objectType: "conversation", url: threadUrl }],
+      });
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        `Started.\n\nConversation\n<${threadUrl}|Rollout plan>\nRollout plan`,
+      ]);
+      expect(lastPostEntities()).toEqual([
+        expect.objectContaining({ url: threadUrl }),
+      ]);
+      expect(
+        replyCardRefs(await fixture.events(fixture.conversationId(THREAD_TS))),
+      ).toEqual([
+        [{ kind: "object", plugin: "junior", key: thread.conversation_id }],
+      ]);
     });
   });
 

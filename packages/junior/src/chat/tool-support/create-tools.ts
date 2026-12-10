@@ -384,10 +384,15 @@ const STATIC_TOOL_BINDERS = {
   readConversationEvent: (run) => createReadConversationEventTool(run.context),
   startAgent: (run) =>
     run.context.spawnAgent
-      ? createStartAgentTool(run.context.app, run.context.spawnAgent, {
-          cost: run.modelCost,
-          modelId: run.context.app.config.bot.fastModelId,
-        })
+      ? createStartAgentTool(
+          run.context.app,
+          run.context.conversationId,
+          run.context.spawnAgent,
+          {
+            cost: run.modelCost,
+            modelId: run.context.app.config.bot.fastModelId,
+          },
+        )
       : undefined,
   stopAgent: (run) =>
     run.context.spawnAgent

@@ -184,10 +184,15 @@ describe("child agent spawn and result delivery", () => {
           },
           { conversationStore, maxAgentDepth: 1, queue, state },
         );
-        const tool = createStartAgentTool(testApp(), spawnAgent!, {
-          cost: { owner: "none" },
-          modelId: testApp().config.bot.fastModelId,
-        });
+        const tool = createStartAgentTool(
+          testApp(),
+          conversationId,
+          spawnAgent!,
+          {
+            cost: { owner: "none" },
+            modelId: testApp().config.bot.fastModelId,
+          },
+        );
         return tool.execute!(
           tool.prepareArguments({
             task: "Inspect the failing checks.",

@@ -497,6 +497,14 @@ export function isThread(
 }
 
 /**
+ * Return whether a new child agent posts its card with its parent's next
+ * reply. People open and message a Thread; only its parent messages a Task.
+ */
+export function postsStartCard(kind: ConversationKind | undefined): boolean {
+  return kind === "thread";
+}
+
+/**
  * Return whether the watcher started this Conversation, so it already has
  * the Watch that its parent edge makes and a second one would repeat it.
  */
