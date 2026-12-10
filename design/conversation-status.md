@@ -42,7 +42,9 @@ failed, or still runs, without opening each Conversation.
     stays `idle`.
 - `turn-limit` When automated input reaches the automated-turn limit,
   automated input starts no Turn until a person sends input or the parent
-  gives new work. The limit never stops a Conversation.
+  gives new work. The limit never stops a Conversation. The limit only
+  stops runaway loops. It counts automated Turns in one window, so steady
+  work never reaches it.
 - `failed` When the latest Turn failed and no later Turn started, the status
   is `failed`. A reply that says the agent could not do the task is not a
   failure.
