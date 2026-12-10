@@ -27,6 +27,8 @@ public final class AppModel {
   /// Nil until the shell loads, or when the server has no `getCurrentUser`.
   public private(set) var currentUser: CurrentUser?
   public var inboxCount = 0
+  /// More items wait on the viewer than the one page that `inboxCount` read.
+  public var inboxCountCapped = false
   public var shellError: JuniorAPIError?
 
   /// The app is in front; refreshes stop otherwise.
@@ -140,6 +142,7 @@ public final class AppModel {
     Task { await client.signOut() }
     signedIn = false
     inboxCount = 0
+    inboxCountCapped = false
     serverVersion = nil
     serverVersionCheckedAt = nil
     currentUser = nil
@@ -169,9 +172,13 @@ public final class AppModel {
   }
 
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
+  /// `for: viewer` hides snoozed rows and `waiting` lists these items first,
+  /// so one page counts them, or shows "50+" when the page ends inside them.
   func refreshInboxCount() async {
-    if let list = try? await call("searchInboxItems", ["limit": 50, "sort": "waiting"], as: InboxItemList.self) {
+    let arguments: [String: JSONValue] = ["limit": 50, "sort": "waiting", "for": "viewer"]
+    if let list = try? await call("searchInboxItems", arguments, as: InboxItemList.self) {
       inboxCount = list.items.filter(\.needsViewer).count
+      inboxCountCapped = list.nextCursor != nil && list.items.last?.needsViewer == true
     }
   }
 

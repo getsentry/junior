@@ -235,8 +235,8 @@ export const searchInboxItemsOperation = defineOperation({
             .describe("Set when more items follow. Pass it as `cursor`."),
         })
         .strict(),
-      toOutput: ({ items, nextCursor }, { app }) => ({
-        items: items.map((item) => mcpInboxItem(app, item)),
+      toOutput: ({ items, nextCursor }, { app }, viewer) => ({
+        items: items.map((item) => mcpInboxItem(app, item, viewer)),
         ...(nextCursor ? { nextCursor } : undefined),
       }),
     },
