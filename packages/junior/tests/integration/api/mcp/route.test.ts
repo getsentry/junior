@@ -276,10 +276,12 @@ describe("remote MCP HTTP", () => {
       resource: MCP_TEST_URL,
     });
     const tokens = (await issued.json()) as McpTokenBody;
-    // The app shows the deployed release and commit from `initialize`.
+    // The app shows the deployed release and commit from `initialize`, and
+    // sees a new deploy from the header on any later call.
     const serverInfo = await withMcpClient(app, tokens.access_token, (client) =>
       Promise.resolve(client.getServerVersion()),
     );
+    const listed = await listTools(app, tokens.access_token);
 
     expect(page.html).toContain("Connect iOS app");
     expect(page.html).toContain("junior.sentry.dev");
@@ -298,6 +300,9 @@ describe("remote MCP HTTP", () => {
       name: "junior",
       version: `${JUNIOR_VERSION}+${commit}`,
     });
+    expect(listed.headers.get("x-junior-version")).toBe(
+      `${JUNIOR_VERSION}+${commit}`,
+    );
   });
 
   it("sends a denial to the client callback through the redirect page", async () => {

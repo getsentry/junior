@@ -41,12 +41,9 @@ struct JuniorApp: App {
           }
         #endif
         .task { await app.refreshShell() }
-        .onChange(of: scenePhase, initial: true) { old, phase in
+        .onChange(of: scenePhase, initial: true) { _, phase in
           app.isActive = phase == .active
           if phase == .active { app.startTicking() } else { app.stopTicking() }
-          // Back in front: the server may have deployed since. The launch
-          // load above covers the first activation.
-          if phase == .active, old != .active { Task { await app.refreshShell() } }
         }
     }
   }

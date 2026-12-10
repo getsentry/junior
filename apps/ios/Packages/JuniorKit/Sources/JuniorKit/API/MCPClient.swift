@@ -21,6 +21,10 @@ public actor MCPClient {
   private var credentials: OAuthCredentials?
   private var refreshing: Task<OAuthCredentials, Error>?
   private var nextID = 0
+  /// The server version from the last response that sent one, such as
+  /// `0.314.0+<commit>`. Every MCP response carries it, so a deploy shows on
+  /// the next call.
+  public private(set) var serverVersion: String?
 
   public init(
     server: JuniorServer, store: CredentialStore, session: URLSession = .shared, transport: HTTPTransport? = nil,
@@ -143,6 +147,7 @@ public actor MCPClient {
         )
         throw JuniorAPIError.server(status: response.statusCode, message: nil)
       }
+      if let version = response.value(forHTTPHeaderField: "x-junior-version") { serverVersion = version }
       return data
     }
     Log.oauth.notice("Signed out: Junior rejected the refreshed token")

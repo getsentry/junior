@@ -20,8 +20,8 @@ public final class AppModel {
   }
 
   /// The server's version and deployed commit, such as `0.314.0+<commit>`,
-  /// and when the app last read it. It refreshes on the tick, so a redeploy
-  /// shows without a relaunch.
+  /// and when the app last read it: from `initialize` at launch, then from
+  /// each tool call's response, so a redeploy shows without a relaunch.
   public var serverVersion: String?
   public var serverVersionCheckedAt: Date?
   /// Nil until the shell loads, or when the server has no `getCurrentUser`.
@@ -88,7 +88,9 @@ public final class AppModel {
     _ tool: String, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
     do {
-      return try await client.call(tool, arguments, as: type)
+      let result = try await client.call(tool, arguments, as: type)
+      await noteServerVersion()
+      return result
     } catch JuniorAPIError.signedOut {
       signedIn = false
       throw JuniorAPIError.signedOut
@@ -158,6 +160,14 @@ public final class AppModel {
     await refreshInboxCount()
   }
 
+  /// Take the version that the last response sent, so a deploy shows
+  /// without another request.
+  private func noteServerVersion() async {
+    guard let version = await client.serverVersion else { return }
+    serverVersion = version
+    serverVersionCheckedAt = clock.now
+  }
+
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
   func refreshInboxCount() async {
     if let list = try? await call("searchInboxItems", ["limit": 50, "sort": "waiting"], as: InboxItemList.self) {
@@ -165,9 +175,8 @@ public final class AppModel {
     }
   }
 
-  /// Reload lists and the server version every 15s (60s after 5 minutes
-  /// without input) while the app is in front. The public API has no change
-  /// feed to poll.
+  /// Reload lists every 15s (60s after 5 minutes without input) while the
+  /// app is in front. The public API has no change feed to poll.
   public func startTicking() {
     ticking?.cancel()
     ticking = Task { [weak self] in
@@ -177,7 +186,7 @@ public final class AppModel {
         guard let self, !Task.isCancelled, self.signedIn else { continue }
         self.conversationsVersion += 1
         self.inboxItemsVersion += 1
-        await self.refreshShell()
+        await self.refreshInboxCount()
       }
     }
   }
