@@ -30,6 +30,7 @@ import { Input } from "../components/ui/input";
 import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
 import { Textarea } from "../components/ui/textarea";
 import { useSheet } from "../components/ui/useSheet";
+import { getDashboardAgentName } from "../agentName";
 import { DashboardApiError } from "../http";
 import { useCreateSpace, useUpdateSpace } from "./queries";
 import { spacePath } from "./spaceRoutes";
@@ -52,15 +53,26 @@ const VISIBILITIES: [SpaceVisibilityReport, string, string][] = [
   ["private", "Private", "Only members can find and read it."],
 ];
 
-const ROOT_KINDS: [SpaceRootKind, string, string][] = [
-  ["thread", "Thread", "Does the work itself."],
-  ["lead", "Lead", "Hands work to Threads and checks what comes back."],
-];
+/** How the agent can work in a new Space, by its root's kind. */
+function rootKinds(agent: string): [SpaceRootKind, string, string][] {
+  return [
+    [
+      "thread",
+      "Does the work",
+      `${agent} does each task you ask for. Best when you want to steer each step.`,
+    ],
+    [
+      "lead",
+      "Leads the work",
+      `Give ${agent} a goal. It runs the work in Threads, checks the results, and asks you only when it needs you.`,
+    ],
+  ];
+}
 
 /**
  * Create a Space and open it, or edit `space`. Both ask for a name and
- * optional instructions. Only a new Space asks who can read it and what kind
- * its root is, because a Space keeps both from when it was created.
+ * optional instructions. Only a new Space asks how Junior works in it (its
+ * root's kind) and who can read it, because a Space keeps both.
  */
 export function SpaceFormDialog(props: {
   onClose(): void;
@@ -151,6 +163,16 @@ export function SpaceFormDialog(props: {
               value={name}
             />
           </Field>
+          {space ? null : (
+            <ChoiceSet<SpaceRootKind>
+              choices={rootKinds(getDashboardAgentName())}
+              disabled={save.isPending}
+              id={rootKindId}
+              legend={`How ${getDashboardAgentName()} works`}
+              onChange={setRootKind}
+              value={rootKind}
+            />
+          )}
           <Field>
             <FieldLabel htmlFor={instructionsId}>Instructions</FieldLabel>
             <Textarea
@@ -168,24 +190,14 @@ export function SpaceFormDialog(props: {
             </FieldDescription>
           </Field>
           {space ? null : (
-            <>
-              <ChoiceSet<SpaceVisibilityReport>
-                choices={VISIBILITIES}
-                disabled={save.isPending}
-                id={visibilityId}
-                legend="Visibility"
-                onChange={setVisibility}
-                value={visibility}
-              />
-              <ChoiceSet<SpaceRootKind>
-                choices={ROOT_KINDS}
-                disabled={save.isPending}
-                id={rootKindId}
-                legend="Root"
-                onChange={setRootKind}
-                value={rootKind}
-              />
-            </>
+            <ChoiceSet<SpaceVisibilityReport>
+              choices={VISIBILITIES}
+              disabled={save.isPending}
+              id={visibilityId}
+              legend="Visibility"
+              onChange={setVisibility}
+              value={visibility}
+            />
           )}
           <FieldError id={errorId}>{error}</FieldError>
           <DialogFooter>

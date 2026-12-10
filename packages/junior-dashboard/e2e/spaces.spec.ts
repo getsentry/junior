@@ -320,8 +320,8 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
   await dialog
     .getByRole("textbox", { name: "Instructions" })
     .fill("Keep checkout fast and error-free.");
-  const thread = dialog.getByRole("radio", { name: /^Thread/ });
-  const lead = dialog.getByRole("radio", { name: /^Lead/ });
+  const thread = dialog.getByRole("radio", { name: /^Does the work/ });
+  const lead = dialog.getByRole("radio", { name: /^Leads the work/ });
   // A new Space gets a Thread root unless the person picks a Lead.
   await expect(thread).toBeChecked();
   await lead.click();

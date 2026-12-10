@@ -54,7 +54,7 @@ export const createSpaceBodySchema = z
     rootKind: spaceRootKindSchema
       .default("thread")
       .describe(
-        "Kind of the Space's root. `lead` hands each piece of work to a Thread and checks what comes back. It cannot change later.",
+        "How the agent works in the Space. `thread` does each task that people ask for. `lead` takes a goal, runs the work in Threads, checks the results, and asks people only when it needs them. It cannot change later.",
       ),
   })
   .strict();
