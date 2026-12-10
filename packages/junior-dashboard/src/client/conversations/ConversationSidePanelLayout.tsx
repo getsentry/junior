@@ -9,9 +9,10 @@ import {
   ResizablePanelGroup,
 } from "../components/ui/resizable";
 import {
-  DETAILS_WIDTH,
-  readDetailsWidth,
-  saveDetailsWidth,
+  readSidePanelWidth,
+  saveSidePanelWidth,
+  SIDE_PANEL_WIDTHS,
+  type SidePanelWidthKind,
 } from "./conversationSidebarLayout";
 
 const SIDE_PANEL_ID = "conversation-side-panel";
@@ -20,9 +21,13 @@ const TRANSCRIPT_MIN_WIDTH = "28rem";
 /** Show the transcript with its open side panel in a resizable column. */
 export function ConversationSidePanelLayout(props: {
   children: ReactNode;
-  /** Details, event details, turn context, or a Quick question. */
+  /** Details, event details, turn context, a Quick question, or a preview. */
   side?: ReactNode;
+  /** The width rules of the side panel. Details when unset. */
+  sideWidth?: SidePanelWidthKind;
 }) {
+  const widthKind = props.sideWidth ?? "details";
+  const width = SIDE_PANEL_WIDTHS[widthKind];
   const panelFits = useDetailsPanel();
   const groupRef = useRef<HTMLDivElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
@@ -50,7 +55,8 @@ export function ConversationSidePanelLayout(props: {
     setWasResizable(resizable);
     if (resizable) setPanelOpens((count) => count + 1);
   }
-  const sidePanelId = `${SIDE_PANEL_ID}-${panelOpens}`;
+  // Another kind is another panel, so it opens at its own width.
+  const sidePanelId = `${SIDE_PANEL_ID}-${widthKind}-${panelOpens}`;
   useLayoutEffect(() => {
     const slot = resizable ? columnRef.current : sheetSlotRef.current;
     if (host && slot && host.parentNode !== slot) slot.append(host);
@@ -69,13 +75,15 @@ export function ConversationSidePanelLayout(props: {
             // chosen width to a share of that column, rounded, so it can end
             // a fraction of a px off. Size it again against the new column.
             sidePanel.current?.resize(
-              readDetailsWidth(groupRef.current?.offsetWidth ?? 0),
+              readSidePanelWidth(widthKind, groupRef.current?.offsetWidth ?? 0),
             );
             return;
           }
           const percent = layout[sidePanelId] ?? 0;
           const groupWidth = groupRef.current?.offsetWidth ?? 0;
-          if (percent > 0) saveDetailsWidth((percent / 100) * groupWidth);
+          if (percent > 0) {
+            saveSidePanelWidth(widthKind, (percent / 100) * groupWidth);
+          }
         }}
       >
         {/* Keep the transcript mounted when the side panel opens or closes. */}
@@ -95,12 +103,15 @@ export function ConversationSidePanelLayout(props: {
             <ResizablePanel
               className="grid min-h-0"
               data-testid={SIDE_PANEL_ID}
-              defaultSize={readDetailsWidth(groupRef.current?.offsetWidth ?? 0)}
+              defaultSize={readSidePanelWidth(
+                widthKind,
+                groupRef.current?.offsetWidth ?? 0,
+              )}
               groupResizeBehavior="preserve-pixel-size"
               id={sidePanelId}
               panelRef={sidePanel}
-              maxSize={`${DETAILS_WIDTH.max}rem`}
-              minSize={`${DETAILS_WIDTH.min}rem`}
+              maxSize={`${width.max}rem`}
+              minSize={`${width.min}rem`}
             >
               <div className="grid h-full min-h-0" ref={columnRef} />
             </ResizablePanel>
