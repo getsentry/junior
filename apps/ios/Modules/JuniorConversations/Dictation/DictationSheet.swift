@@ -28,11 +28,11 @@ public struct DictationSheet: View {
   /// ComposerField to swap for Junior. With focus, the swap shows it.
   private var showsJunior: Bool { dictation.isActive && !focused }
 
-  /// With the keyboard up, a sheet that can be large grows to the whole
-  /// screen and leaves a gap between the header and the composer. A sheet
-  /// that is only as tall as its content sits on the keyboard instead.
+  /// Without Junior, a taller sheet leaves a gap between the header and the
+  /// composer. A sheet that is only as tall as its content keeps them
+  /// together, on the keyboard or at the bottom of the screen.
   private var fitsContent: Bool {
-    focused && (size == .fitting || size == .collapsed) && composerHeight > 0
+    !showsJunior && (size == .fitting || size == .collapsed) && composerHeight > 0
   }
 
   private var fittedDetent: PresentationDetent { .height(headerHeight + composerHeight) }
