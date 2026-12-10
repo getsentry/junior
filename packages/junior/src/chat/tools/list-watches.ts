@@ -21,7 +21,7 @@ const listedResourceWatchSchema = z
       .min(1)
       .optional()
       .describe(
-        "Events that start no Turn. The next Turn gets each one as a Conversation note.",
+        "Events that start no Turn, unless queued work may wait on them. The next Turn gets each one as a Conversation note.",
       ),
     match: z.record(z.string(), z.unknown()).optional(),
     intent: z.string().min(1),

@@ -9,6 +9,7 @@ import {
   enqueueEventNotification,
 } from "@/chat/events/notification";
 import { receivesQuietEvents } from "@/chat/events/quiet-events";
+import { quietEventStartsTurn } from "@/chat/plugins/quiet-event-turn";
 import { resolveEventMentions } from "@/chat/events/people";
 import {
   completeResourceWatches,
@@ -97,7 +98,7 @@ export async function ingestEvent(
   // delivery already gave the Turn this Event. A Watch that the
   // automated-turn limit pauses, or that fails, adds nothing.
   const turnConversations = new Set<string>();
-  const quietIn = await quietConversations(app, subscriptions, event.eventType);
+  const quietIn = await quietConversations(app, subscriptions, event);
   const isQuiet = (subscription: Watch) =>
     quietIn.has(subscription.conversationId) &&
     isQuietEvent(subscription, event.eventType);
@@ -161,23 +162,32 @@ export async function ingestEvent(
   return { enqueued };
 }
 
-/** Return the Conversations whose Watches may get this Event quietly. */
+/**
+ * Return the Conversations whose Watches may get this Event quietly: roots
+ * where no plugin needs a Turn for it.
+ */
 async function quietConversations(
-  app: Pick<AppContext, "sql">,
+  app: Parameters<typeof quietEventStartsTurn>[0],
   subscriptions: readonly Watch[],
-  eventType: string,
+  event: { eventType: string; terminal?: boolean | undefined },
 ): Promise<Set<string>> {
   const conversationIds = [
     ...new Set(
       subscriptions
-        .filter((subscription) => isQuietEvent(subscription, eventType))
+        .filter((subscription) => isQuietEvent(subscription, event.eventType))
         .map((subscription) => subscription.conversationId),
     ),
   ];
   const quiet = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Conversation with a Quiet Event, usually one.
-    conversationIds.map((conversationId) =>
-      receivesQuietEvents(app, conversationId),
+    conversationIds.map(
+      async (conversationId) =>
+        (await receivesQuietEvents(app, conversationId)) &&
+        !(await quietEventStartsTurn(app, {
+          conversationId,
+          eventType: event.eventType,
+          terminal: event.terminal === true,
+        })),
     ),
   );
   return new Set(conversationIds.filter((_, index) => quiet[index]));

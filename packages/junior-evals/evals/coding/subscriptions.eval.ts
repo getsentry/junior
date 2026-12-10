@@ -356,8 +356,9 @@ describe("Watches", () => {
       pullRequest,
     });
 
+    // No To-do waits on the merge, so it is a Quiet Event: no Turn runs.
     const merged = await conversation.continue(mergedWebhook());
-    expect(merged.turns).not.toHaveLength(0);
+    expect(merged.turns).toEqual([]);
     expect(merged.replies).toEqual([]);
   });
 
@@ -376,6 +377,8 @@ describe("Watches", () => {
       pullRequest,
     });
 
+    // Step 2 waits in a To-do or a Watch of its own, so the merge starts a
+    // Turn.
     const merged = await conversation.continue(mergedWebhook());
     await expect(merged).toSatisfyJudge(
       RubricJudge,

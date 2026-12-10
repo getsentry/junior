@@ -119,6 +119,17 @@ export type CompactionContextHookContext = Pick<
   conversationId: string;
 };
 
+/** One Quiet Event that a root Conversation's Watch is about to get. */
+export type QuietEventTurnHookContext = Pick<
+  PluginContext,
+  "db" | "log" | "plugin"
+> & {
+  conversationId: string;
+  eventType: string;
+  /** The Event ends the watched resource, such as a merge. */
+  terminal: boolean;
+};
+
 /**
  * Conversations whose transcripts Junior purges. `db` is the purge
  * transaction, so content that the hook deletes goes with the transcript.
@@ -264,6 +275,15 @@ export interface PluginHooks {
    * purges, such as text that came from the transcript.
    */
   purgeConversations?(ctx: PurgeConversationsHookContext): Promise<void>;
+  /**
+   * Return true when a Quiet Event must start a Turn in this Conversation,
+   * such as when it has queued work that the Event may unblock. Junior then
+   * delivers it like other Events. Junior asks only for root Conversations,
+   * because a child agent gets no Quiet Events.
+   */
+  quietEventStartsTurn?(
+    ctx: QuietEventTurnHookContext,
+  ): Promise<boolean> | boolean;
   /** Return the field that this plugin adds to a child agent's parent entry. */
   parentAgentField?(): ParentAgentField;
   heartbeat?(

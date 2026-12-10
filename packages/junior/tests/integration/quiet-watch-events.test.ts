@@ -14,6 +14,7 @@ import { ingestEvent } from "@/chat/events/ingest";
 import { createWatch, listWatches } from "@/chat/events/store";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { createPluginWatches } from "@/chat/plugins/watches";
+import { changeTodos } from "@/chat/todos/store";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { createListWatchesTool } from "@/chat/tools/list-watches";
@@ -215,6 +216,21 @@ async function nextTurnContext(
   );
 }
 
+/** Save the test Conversation, as its first Slack message does. */
+async function recordConversation(app: AppContext): Promise<void> {
+  await app.stores.conversations.recordActivity({
+    conversationId: CONVERSATION_ID,
+    destination: {
+      channelId: "C123",
+      platform: "slack",
+      teamId: "T123",
+      threadTs: "1712345.0001",
+    },
+    nowMs: Date.now(),
+    source: "slack",
+  });
+}
+
 function conversationWakes() {
   return queue
     .sentRecords()
@@ -294,6 +310,43 @@ describe("Quiet Events from GitHub", () => {
     await expect(
       nextTurnContext(appContext, "turn-after-that"),
     ).resolves.not.toContain("was merged");
+  });
+
+  it("starts a Turn for a merge when the agent has open To-dos", async () => {
+    await watchJuniorPullRequest(appContext);
+    await recordConversation(appContext);
+    // The agent queued the follow-up for after the merge.
+    await changeTodos(appContext, appContext.sql, {
+      conversationId: CONVERSATION_ID,
+      nowMs: Date.now(),
+      change: {
+        add: [
+          {
+            title: "Open the follow-up PR after #691 merges",
+            status: "open",
+            assignee: { conversationId: CONVERSATION_ID },
+          },
+        ],
+        update: [],
+        remove: [],
+      },
+    });
+
+    // An approval does not end the pull request, so it stays quiet.
+    await approve();
+    expect(conversationWakes()).toEqual([]);
+    await merge();
+
+    expect(conversationWakes()).toEqual([
+      expect.objectContaining({
+        idempotencyKey: expect.stringContaining(
+          "github:getsentry/junior#691:pull_request.merged",
+        ),
+      }),
+    ]);
+    await expect(
+      nextTurnContext(appContext, "turn-for-merge"),
+    ).resolves.not.toContain(`${LABEL}, pull_request.merged:`);
   });
 
   it("ends every Watch on the pull request when it merges", async () => {
@@ -448,17 +501,7 @@ describe("Quiet Events from GitHub", () => {
     });
     // A stopped Conversation holds the Event of the Watch that would start a
     // Turn.
-    await appContext.stores.conversations.recordActivity({
-      conversationId: CONVERSATION_ID,
-      destination: {
-        channelId: "C123",
-        platform: "slack",
-        teamId: "T123",
-        threadTs: "1712345.0001",
-      },
-      nowMs: Date.now(),
-      source: "slack",
-    });
+    await recordConversation(appContext);
     await stopConversationTree(appContext, [CONVERSATION_ID], {
       stoppedAtMs: Date.now(),
     });

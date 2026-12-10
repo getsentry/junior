@@ -7,7 +7,18 @@
  * show the model only the changes that it has not seen.
  */
 import type { AppContext } from "@/app/context-types";
-import { and, asc, eq, inArray, is, isNotNull, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  is,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { alias, PgAsyncDatabase } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import {
@@ -733,4 +744,30 @@ export async function deleteTodos(
   await db
     .delete(juniorTodos)
     .where(inArray(juniorTodos.conversationId, conversationIds));
+}
+
+/**
+ * Whether the Conversation's own agent has an open To-do: queued work that
+ * waits for a later Turn.
+ */
+export async function hasOpenSelfTodo(
+  db: JuniorDatabase,
+  conversationId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: juniorTodos.id })
+    .from(juniorTodos)
+    .where(
+      and(
+        eq(juniorTodos.conversationId, conversationId),
+        inArray(juniorTodos.status, [...OPEN_TODO_STATUSES]),
+        isNull(juniorTodos.assigneeUserId),
+        or(
+          isNull(juniorTodos.assigneeConversationId),
+          eq(juniorTodos.assigneeConversationId, conversationId),
+        ),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
