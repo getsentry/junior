@@ -4,6 +4,7 @@ import { type InboxItemPayload } from "@/inbox/schema";
 import {
   canActOnInboxItem,
   canAnswerInboxItem,
+  hasAssigneeRoles,
   isInboxItemForEveryone,
   isOnlyAssignee,
   type InboxItemReader,
@@ -15,7 +16,6 @@ import {
   subjectKindLabel,
   subjectTodo,
 } from "@/inbox/subjects";
-import { hasAssigneeRoles } from "@/inbox/plugin-dismiss";
 import { readRelatedReviewWork, type RelatedReviewWork } from "@/inbox/related";
 import { inboxItemHeadline } from "@/inbox/subject-heads";
 import { ownerConversationId, type InboxItem } from "@/inbox/store";
@@ -186,7 +186,7 @@ function inboxItemPayload(
     assignees: item.assignees,
     body: item.body,
     canAct: canActOnInboxItem(item, viewer.id),
-    canAnswer: canAnswerInboxItem(item, viewer.id),
+    canAnswer: canAnswerInboxItem(app, item, viewer.id),
     canTake:
       canActOnInboxItem(item, viewer.id) &&
       !isOnlyAssignee(item, viewer.id) &&

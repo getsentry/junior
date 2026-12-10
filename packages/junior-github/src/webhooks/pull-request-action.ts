@@ -524,6 +524,7 @@ async function syncOne(
       askedAgain: asked !== undefined && reason !== undefined,
       feedback: requesterFeedback(state, activity),
       login: requesterLogin,
+      readiedLast: timeOf(activity.readiedAt) > timeOf(activity.askedAt),
     };
     const decide = (mergeAccess: boolean) =>
       nextAction(state, { ...requester, mergeAccess }, previous);

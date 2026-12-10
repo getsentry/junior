@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { readConversationAccessFromSql } from "@/conversations/access";
-import { hasAssigneeRoles } from "@/inbox/plugin-dismiss";
+import { hasAssigneeRoles } from "@/inbox/access";
 import { ownerConversationId, type InboxItem } from "@/inbox/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAgentBindings, juniorConversations } from "@/db/schema";

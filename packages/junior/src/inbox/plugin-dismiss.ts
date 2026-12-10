@@ -2,28 +2,8 @@ import type { AppContext } from "@/app/context-types";
 import { and, eq, ne } from "drizzle-orm";
 import { touchConversationDetail } from "@/conversations/sql/detail-version";
 import { juniorInboxItemAssignees, juniorInboxItems } from "@/db/schema";
-import { inboxItemPlugin } from "./access";
 import { leaveInboxItem } from "./deliveries";
 import { ownerConversationId, type InboxItem } from "./store";
-
-/**
- * Return whether the item's assignees hold roles on its object: its plugin
- * registered the subject kind with `assigneeRoles`. A role puts a person on
- * the item outside the owner Conversation, and a dismiss removes only them.
- */
-export function hasAssigneeRoles(
-  app: Pick<AppContext, "plugins">,
-  item: Pick<InboxItem, "subject">,
-): boolean {
-  const pluginName = inboxItemPlugin(item);
-  if (!pluginName) return false;
-  const own = item.subject.kind.slice(pluginName.length + 1);
-  return Boolean(
-    app.plugins
-      .find((plugin) => plugin.manifest.name === pluginName)
-      ?.inboxSubjects?.find((subject) => subject.kind === own)?.assigneeRoles,
-  );
-}
 
 /**
  * Take one User off an open item that others stay on. Junior cancels their

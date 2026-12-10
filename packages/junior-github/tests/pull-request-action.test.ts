@@ -75,7 +75,8 @@ describe("next action item", () => {
           // The approval gives the requester the merge ask, so it pushes.
           askedIdentityIds: ["identity-requester"],
           assigneeIdentityIds: ["identity-requester"],
-          body: `#946 is approved, and GitHub says that it can merge.\n\n${PULL_URL}`,
+          // "Ready to merge" says all of it, so the text is only the link.
+          body: PULL_URL,
           subject: SUBJECT,
           // The Inbox reads the title of the pull request from GitHub.
           ask: "Ready to merge",
@@ -253,7 +254,7 @@ describe("next action item", () => {
           kind: "upsert",
           notice: {
             askedIdentityIds: [],
-            body: `#946 is approved, and GitHub says that it can merge.\n\n${PULL_URL}`,
+            body: PULL_URL,
             ask: "Ready to merge",
           },
         },
@@ -370,7 +371,7 @@ describe("next action item", () => {
         notice: {
           askedIdentityIds: ["identity-requester"],
           assigneeIdentityIds: ["identity-requester"],
-          body: `GitHub asks you to review #946.\n\n${PULL_URL}`,
+          body: PULL_URL,
           subject: SUBJECT,
           ask: "Review requested",
           waitsOnAssignees: true,
@@ -571,13 +572,13 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const webhook = route(fixture, calls);
-      const upsert = (body: string) => ({
+      const upsert = (body?: string) => ({
         conversationId: "slack:C123:1712345.0001",
         kind: "upsert",
         notice: {
           askedIdentityIds: ["identity-requester"],
           assigneeIdentityIds: ["identity-requester"],
-          body: `${body}\n\n${PULL_URL}`,
+          body: body ? `${body}\n\n${PULL_URL}` : PULL_URL,
           subject: SUBJECT,
           ask: "Review requested",
           waitsOnAssignees: true,
@@ -608,14 +609,50 @@ describe("next action item", () => {
       expect(calls).toHaveLength(count);
 
       // GitHub asks them again before they mark it ready. Once it is
-      // ready, the same item says only that GitHub asks for the review.
+      // ready, the review ask says it all, so the item has only the link.
       github.requestedReviewers = ["requester"];
       github.reviews = [];
       github.draft = false;
       github.mergeableStates = ["blocked"];
       await webhook.handler(pullRequestAction("ready_for_review"));
-      expect(calls.at(-1)).toEqual(upsert("GitHub asks you to review #946."));
+      expect(calls.at(-1)).toEqual(upsert());
       expect(calls).toHaveLength(3);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("drops the requester's review ask when they mark the draft ready", async () => {
+    const fixture = await createGitHubFixture();
+    const calls: InboxItemCall[] = [];
+    const github: GitHubState = {
+      draft: true,
+      mergeableStates: ["draft"],
+      merged: false,
+      requestedReviewers: ["requester"],
+      reviewRequests: [{ at: "2026-07-02T10:00:00Z", login: "requester" }],
+      reviews: [],
+      state: "open",
+    };
+    mockGitHub(github, []);
+    try {
+      await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
+      const webhook = route(fixture, calls);
+      await webhook.handler(pullRequestAction("review_requested"));
+      expect(calls).toMatchObject([
+        { kind: "upsert", notice: { ask: "Review requested" } },
+      ]);
+
+      // GitHub still asks for their review until Junior removes it.
+      github.draft = false;
+      github.mergeableStates = ["blocked"];
+      github.readiedForReview = [
+        { actor: "requester", at: "2026-07-02T11:00:00Z" },
+      ];
+      await webhook.handler(pullRequestAction("ready_for_review"));
+      expect(calls.slice(1)).toMatchObject([
+        { input: { reason: "The review request ended." }, kind: "close" },
+      ]);
     } finally {
       await fixture.close();
     }
