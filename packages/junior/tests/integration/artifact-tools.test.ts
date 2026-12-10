@@ -1,0 +1,183 @@
+import { eq } from "drizzle-orm";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { artifactFileKey } from "@/artifacts/upload";
+import { juniorArtifacts, juniorArtifactVersions } from "@/db/schema/artifacts";
+import type { AgentPrompt, AgentStep } from "../fixtures/ai-gateway";
+import { useAppContext } from "../fixtures/app-context";
+import { createEngineFixture } from "../fixtures/engine";
+
+// The artifact tools in a real Turn. The Sandbox is a temp directory, its
+// checkout pushes to a bare repository there, and `pnpm build:publish` is a
+// package script that writes two files.
+
+const testApp = useAppContext();
+
+const THREAD_TS = "1712345.000200";
+const CHECKOUT = "/vercel/sandbox/repos/junior-artifacts";
+
+type Args = Record<string, unknown>;
+
+/** A step that calls a tool, with arguments that can read the request. */
+function call(name: string, args: Args | ((prompt: AgentPrompt) => Args)) {
+  return {
+    text: "",
+    toolCalls: [{ name, arguments: args }],
+  } satisfies AgentStep;
+}
+
+/** A step that calls a catalog tool through `executeTool`. */
+function catalogCall(name: string, args: () => Args): AgentStep {
+  return call("executeTool", () => ({ tool_name: name, arguments: args() }));
+}
+
+/** The value that the newest tool result returned, as JSON. */
+function lastResult(prompt: AgentPrompt): Record<string, unknown> {
+  const content = prompt.messages.at(-1)?.content;
+  const block = Array.isArray(content)
+    ? content.find((part) => part["type"] === "tool_result")
+    : undefined;
+  return JSON.parse(String(block?.["content"]));
+}
+
+/** Tool results that the model read after the first step, in order. */
+function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
+  return prompts.slice(1).flatMap((prompt) => {
+    const content = prompt.messages.at(-1)?.content;
+    if (!Array.isArray(content)) return [];
+    return content.flatMap((block) =>
+      block["type"] === "tool_result" ? [block["content"]] : [],
+    );
+  });
+}
+
+// A checkout of artifact/<slug> with one commit, pushed or not.
+function checkoutScript(slug: string, push: boolean): string {
+  const branch = `artifact/${slug}`;
+  const build =
+    "mkdir -p dist/assets && echo '<h1>hi</h1>' > dist/index.html && echo 'run()' > dist/assets/index-1a2b.js";
+  return [
+    "set -e",
+    "git init -q --bare /vercel/sandbox/origin.git",
+    `git init -q -b ${branch} ${CHECKOUT}`,
+    `cd ${CHECKOUT}`,
+    "git config user.email ada@example.com && git config user.name Ada",
+    `mkdir -p artifacts/${slug} && echo page > artifacts/${slug}/main.tsx`,
+    "cat > package.json <<'JSON'",
+    JSON.stringify({ private: true, scripts: { "build:publish": build } }),
+    "JSON",
+    "echo dist > .gitignore",
+    "git add -A && git commit -qm init",
+    "git remote add origin /vercel/sandbox/origin.git",
+    ...(push ? [`git push -q origin HEAD:${branch}`] : []),
+  ].join("\n");
+}
+
+describe("artifact tools", { timeout: 60_000 }, () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  async function createFixture() {
+    vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
+    vi.stubEnv("JUNIOR_ARTIFACTS_DOMAIN", "artifacts.test");
+    return await createEngineFixture({ engine: "core" });
+  }
+
+  it("creates, publishes, and unpublishes an artifact", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency!" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return { command: checkoutScript(created, true) };
+      }),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      catalogCall("unpublishArtifact", () => ({ slug: created })),
+      "Done.",
+    );
+
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    expect(created).toMatch(/^ingest-latency-[a-z0-9]{4}$/);
+    const results = toolResults(fixture.model.agentPrompts()).map((result) =>
+      typeof result === "string" ? JSON.parse(result) : result,
+    );
+    const [first, , published, unpublished] = results;
+    expect(first).toEqual({
+      branch: `artifact/${created}`,
+      slug: created,
+      url: `https://${created}.artifacts.test/`,
+    });
+    expect(published).toEqual({
+      commit_sha: expect.stringMatching(/^[0-9a-f]{40}$/),
+      files: 2,
+      slug: created,
+      url: `https://${created}.artifacts.test/`,
+    });
+    expect(unpublished).toEqual({ published: false, slug: created });
+
+    const db = testApp().sql.db();
+    const [artifact] = await db
+      .select()
+      .from(juniorArtifacts)
+      .where(eq(juniorArtifacts.slug, created));
+    expect(artifact?.ownerUserId).toEqual(expect.any(String));
+    const versions = await db
+      .select()
+      .from(juniorArtifactVersions)
+      .where(eq(juniorArtifactVersions.slug, created));
+    expect(versions).toEqual([
+      expect.objectContaining({
+        commitSha: published.commit_sha,
+        published: false,
+      }),
+    ]);
+    const index = versions[0]!.manifest["index.html"]!;
+    const stored = await fixture.attachmentStorage.get(
+      artifactFileKey(created, index.sha256),
+    );
+    expect(await new Response(stored).text()).toBe("<h1>hi</h1>\n");
+  });
+
+  it("refuses a commit that is not pushed", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return { command: checkoutScript(created, false) };
+      }),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts());
+    expect(String(results[2])).toContain(
+      `artifact/${created} on origin is not at HEAD`,
+    );
+  });
+
+  it("lets only the owner unpublish", async () => {
+    const fixture = await createFixture();
+    // An imported artifact, whose owner nobody verified.
+    await testApp()
+      .sql.db()
+      .insert(juniorArtifacts)
+      .values({ createdAt: new Date(), slug: "imported-a1b2" });
+    fixture.model.reply(
+      catalogCall("unpublishArtifact", () => ({ slug: "imported-a1b2" })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Unpublish it.", ts: THREAD_TS });
+    await fixture.drain();
+
+    expect(toolResults(fixture.model.agentPrompts())).toEqual([
+      "Only the owner of artifact imported-a1b2 can unpublish it. Ask them to.",
+    ]);
+  });
+});

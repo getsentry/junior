@@ -101,6 +101,13 @@ import { createStopWatchingResourcesTool } from "@/chat/tools/stop-watches";
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
 import { createWatchEventsTool } from "@/chat/tools/watch-events";
 import { createPublishImageTool } from "@/chat/tools/publish-image";
+import { createCreateArtifactTool } from "@/artifacts/tools/create-artifact";
+import { createPublishArtifactTool } from "@/artifacts/tools/publish-artifact";
+import { createUnpublishArtifactTool } from "@/artifacts/tools/unpublish-artifact";
+import {
+  artifactsDomain,
+  type ArtifactToolArgs,
+} from "@/artifacts/tool-support";
 import { createUnpublishImageTool } from "@/chat/tools/unpublish-image";
 import { createLoadAttachmentTool } from "@/chat/tools/load-attachment";
 import { createReadConversationEventTool } from "@/chat/tools/read-conversation-event";
@@ -542,6 +549,21 @@ const TURN_TOOL_LIMITS: Partial<
   updateInboxItem: INBOX_LIMIT,
 };
 
+// Artifact tools are core tools, not a core registration, because publish
+// needs the app's attachment storage, which plugin tools cannot reach.
+function artifactToolArgs(run: ToolRun): ArtifactToolArgs | undefined {
+  const domain = artifactsDomain(run.context.app);
+  const { resolveActorIdentity } = run.context;
+  return domain
+    ? {
+        db: run.context.app.sql,
+        domain,
+        resolveUserId: async () => (await resolveActorIdentity?.())?.user?.id,
+        workspace: run.context.workspace,
+      }
+    : undefined;
+}
+
 function attachmentStore(run: ToolRun) {
   const storage = run.context.attachmentStorage;
   return storage
@@ -662,6 +684,21 @@ const RUN_BUILT_TOOL_BUILDERS = {
           workspace: run.context.workspace,
         })
       : undefined;
+  },
+  createArtifact: (run) => {
+    const artifacts = artifactToolArgs(run);
+    return artifacts ? createCreateArtifactTool(artifacts) : undefined;
+  },
+  publishArtifact: (run) => {
+    const artifacts = artifactToolArgs(run);
+    const storage = run.context.attachmentStorage;
+    return artifacts && storage
+      ? createPublishArtifactTool({ ...artifacts, storage })
+      : undefined;
+  },
+  unpublishArtifact: (run) => {
+    const artifacts = artifactToolArgs(run);
+    return artifacts ? createUnpublishArtifactTool(artifacts) : undefined;
   },
   unpublishImage: (run) =>
     run.context.attachmentStorage
