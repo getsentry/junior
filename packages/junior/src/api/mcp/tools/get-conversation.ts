@@ -7,6 +7,7 @@ import {
 } from "@/conversations/cursor";
 import { readConversationDetail } from "@/conversations/detail";
 import { readConversationEventPageAfter } from "@/conversations/event-page";
+import type { ConversationReportEvent } from "@/conversations/schema/conversation";
 import {
   mcpConversation,
   mcpConversationIdSchema,
@@ -70,6 +71,35 @@ async function readMessagesAfter(
 }
 
 /**
+ * Pick the latest reasoning of the running Turn, as the dashboard's live
+ * step does. It stops at the newest Message or Turn start, so a reasoning
+ * step that a Message or an earlier Turn closed does not show.
+ */
+function latestTurnReasoning(
+  events: readonly ConversationReportEvent[],
+): string | undefined {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const data = events[index]!.data;
+    if (data.type === "message") return undefined;
+    if (data.type === "turn_lifecycle" && data.state === "started") {
+      return undefined;
+    }
+    const parts =
+      data.type === "assistant_message"
+        ? data.parts
+        : data.type === "tool_calls"
+          ? (data.assistant?.parts ?? [])
+          : [];
+    for (let part = parts.length - 1; part >= 0; part -= 1) {
+      const entry = parts[part]!;
+      const text = entry.type === "reasoning" ? entry.text?.trim() : undefined;
+      if (text) return text;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Register `getConversation`. It returns metadata, the summary, and the last
  * Reply or the Messages after a cursor, not the whole transcript.
  */
@@ -93,6 +123,10 @@ export function registerGetConversationTool(
           .describe(
             "`cursor` from sendMessage, createConversation, or an earlier getConversation call.",
           ),
+        includeReasoning: z
+          .boolean()
+          .default(false)
+          .describe("Also return `reasoning` while a Turn runs."),
       },
       outputSchema: {
         conversation: mcpConversationSchema,
@@ -113,6 +147,12 @@ export function registerGetConversationTool(
           .describe(
             "True when more messages already follow `cursor`. Call again now, also when `turnActive` is false.",
           ),
+        reasoning: z
+          .string()
+          .optional()
+          .describe(
+            "The latest reasoning of the running Turn. Set only with `includeReasoning` while `turnActive` is true and the Turn has reasoning after its newest message.",
+          ),
         linkedWork: mcpLinkedWorkSchema.optional(),
         pendingMessages: mcpPendingMessagesSchema,
         authorization: mcpAuthorizationSchema.optional(),
@@ -125,7 +165,7 @@ export function registerGetConversationTool(
         readOnlyHint: true,
       },
     },
-    async ({ after, conversationId }) => {
+    async ({ after, conversationId, includeReasoning }) => {
       const afterSeq = after
         ? decodeConversationCursor(app, { conversationId, cursor: after })?.seq
         : undefined;
@@ -163,6 +203,10 @@ export function registerGetConversationTool(
         : mcpMessages(detail.events, detail.authors ?? {})
             .filter((message) => message.role === "assistant")
             .at(-1);
+      const reasoning =
+        includeReasoning && detail.turnActive
+          ? latestTurnReasoning(detail.events)
+          : undefined;
       const linkedWork = mcpLinkedWork(detail);
       const cursorSeq = newer?.seq ?? detail.events.at(-1)?.seq ?? -1;
       return mcpToolResult({
@@ -170,6 +214,7 @@ export function registerGetConversationTool(
         ...(lastReply ? { lastReply } : undefined),
         ...(newer ? { messages: newer.messages } : undefined),
         ...(newer?.hasMore ? { hasMore: true } : undefined),
+        ...(reasoning ? { reasoning } : undefined),
         ...(linkedWork.length > 0 ? { linkedWork } : undefined),
         ...(await readMcpPendingWork(app, user, conversationId)),
         cursor: encodeConversationCursor(app, {

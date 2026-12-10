@@ -1,4 +1,5 @@
 import path from "node:path";
+import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { normalizeSandboxPath } from "@/chat/sandbox/file-uploads";
@@ -10,6 +11,7 @@ import { mapBounded } from "@/fan-out";
 import { publishArtifactVersion, readPublishedCommit } from "../store";
 import {
   ARTIFACTS_TOOL_SOURCE,
+  annotateArtifact,
   artifactBranch,
   artifactDirectory,
   artifactUrl,
@@ -27,12 +29,23 @@ const MAX_LOG_CHARS = 4_000;
 const outputSchema = juniorToolOutputSchema.extend({
   commit_sha: z.string().min(1),
   files: z.number().int().positive(),
+  objectCards: z.array(ownedObjectAnnotationSchema),
   slug: z.string().min(1),
   url: z.string().url(),
 });
 
 function logTail(result: SandboxCommandResult): string {
   return `${result.stdout}\n${result.stderr}`.trim().slice(-MAX_LOG_CHARS);
+}
+
+// The page title names the artifact on its card, else the slug does.
+function pageTitle(html: Uint8Array | undefined): string | undefined {
+  if (!html) return undefined;
+  // oxlint-disable-next-line junior/no-prompt-tag-matching -- an HTML page
+  const match = /<title[^>]*>([^<]*)<\/title>/i.exec(
+    new TextDecoder().decode(html),
+  );
+  return match?.[1]?.trim() || undefined;
 }
 
 function stalePublish(branch: string) {
@@ -89,7 +102,7 @@ export function createPublishArtifactTool(
       .strict(),
     outputSchema,
     async execute({ slug, path: checkoutPath }) {
-      await requireArtifact(args.db, slug);
+      await requireArtifact(args.app.sql, slug);
       const cwd = normalizeSandboxPath(checkoutPath);
       const branch = artifactBranch(slug);
 
@@ -204,7 +217,7 @@ export function createPublishArtifactTool(
       );
       // The published version only moves forward through the branch's
       // history, so a slow publish cannot undo a newer one.
-      const published = await readPublishedCommit(args.db, slug);
+      const published = await readPublishedCommit(args.app.sql, slug);
       if (published && published !== commitSha) {
         const ancestor = await run(
           cwd,
@@ -219,16 +232,23 @@ export function createPublishArtifactTool(
         slug,
         storage: args.storage,
       });
-      const updated = await publishArtifactVersion(args.db, {
+      const updated = await publishArtifactVersion(args.app.sql, {
         commitSha,
         expectedCommitSha: published,
         manifest,
         slug,
       });
       if (!updated) throw stalePublish(branch);
+      const index = files.find((file) => file.path === "index.html");
+      const objectCards = await annotateArtifact(args, {
+        action: published ? "changed" : "created",
+        slug,
+        title: pageTitle(index?.body) ?? slug,
+      });
       return {
         commit_sha: commitSha,
         files: files.length,
+        objectCards,
         slug,
         url: artifactUrl(args.domain, slug),
       };

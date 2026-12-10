@@ -57,7 +57,7 @@ function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
 function checkoutScript(slug: string, push: boolean, origin = ORIGIN): string {
   const branch = `artifact/${slug}`;
   const build =
-    "mkdir -p dist/assets && echo '<h1>hi</h1>' > dist/index.html && echo 'run()' > dist/assets/index-1a2b.js";
+    "mkdir -p dist/assets && echo '<title>Ingest latency</title><h1>hi</h1>' > dist/index.html && echo 'run()' > dist/assets/index-1a2b.js";
   return [
     "set -e",
     "git init -q --bare /vercel/sandbox/origin.git",
@@ -122,6 +122,17 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(published).toEqual({
       commit_sha: expect.stringMatching(/^[0-9a-f]{40}$/),
       files: 2,
+      // The card takes its title from the page.
+      objectCards: [
+        expect.objectContaining({
+          key: `artifact:${created}`,
+          objectType: "web_page",
+          plugin: "junior",
+          subject: { id: created, kind: "artifact" },
+          title: "Ingest latency",
+          url: `https://${created}.artifacts.test/`,
+        }),
+      ],
       slug: created,
       url: `https://${created}.artifacts.test/`,
     });
@@ -147,7 +158,9 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     const stored = await fixture.attachmentStorage.get(
       artifactFileKey(created, index.sha256),
     );
-    expect(await new Response(stored).text()).toBe("<h1>hi</h1>\n");
+    expect(await new Response(stored).text()).toBe(
+      "<title>Ingest latency</title><h1>hi</h1>\n",
+    );
   });
 
   it("refuses a commit that is not pushed", async () => {

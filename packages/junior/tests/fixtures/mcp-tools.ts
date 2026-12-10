@@ -1,6 +1,7 @@
 import { type AppContext } from "@/app/context";
 import type { ConversationMessageMeta } from "@/chat/state/conversation";
 import { createSqlStore } from "@/conversations/sql/store";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { insertInboxItem, type InboxItem } from "@/inbox/store";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
@@ -70,6 +71,46 @@ export async function appendMcpMessages(
       createdAtMs: nowMs + index,
     })),
   );
+}
+
+/** Append one model step that holds only reasoning to one Conversation. */
+export async function appendMcpReasoning(
+  app: AppContext,
+  conversationId: string,
+  reasoning: string,
+): Promise<void> {
+  const nowMs = Date.now();
+  await app.stores.events.append(conversationId, [
+    {
+      data: historyItemFromPiMessage(
+        {
+          role: "assistant",
+          api: "anthropic-messages",
+          provider: "vercel-ai-gateway",
+          model: "test-model",
+          stopReason: "toolUse",
+          content: [{ type: "thinking", thinking: reasoning }],
+          timestamp: nowMs,
+          usage: {
+            input: 0,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 0,
+            cost: {
+              input: 0,
+              output: 0,
+              cacheRead: 0,
+              cacheWrite: 0,
+              total: 0,
+            },
+          },
+        },
+        { authority: "context" },
+      ),
+      createdAtMs: nowMs,
+    },
+  ]);
 }
 
 /** Store one open Inbox item assigned to the named viewer. */

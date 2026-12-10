@@ -12,6 +12,7 @@ import {
 } from "../../../../fixtures/mcp-http";
 import {
   appendMcpMessages,
+  appendMcpReasoning,
   seedMcpConversation,
 } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
@@ -125,15 +126,22 @@ describe("getConversation MCP tool", () => {
     });
   });
 
-  it("reports a running Turn apart from the status", async () => {
+  it("reports a running Turn apart from the status, with its latest reasoning", async () => {
     await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
+    await appendMcpReasoning(testApp(), CONVERSATION_ID, "Read the old step.");
+    await appendMcpMessages(testApp(), CONVERSATION_ID, [
+      { role: "user", text: "Roll it back." },
+    ]);
+    await appendMcpReasoning(testApp(), CONVERSATION_ID, "Find the deploy.");
+    await appendMcpReasoning(testApp(), CONVERSATION_ID, "Revert it.");
     const call = await connectMcpTools();
     const idle = await call("getConversation", {
       conversationId: CONVERSATION_ID,
+      includeReasoning: true,
     });
     await testApp()
       .sql.db()
@@ -142,14 +150,29 @@ describe("getConversation MCP tool", () => {
       .where(eq(juniorConversations.conversationId, CONVERSATION_ID));
     const running = await call("getConversation", {
       conversationId: CONVERSATION_ID,
+      includeReasoning: true,
+    });
+    const withoutReasoning = await call("getConversation", {
+      conversationId: CONVERSATION_ID,
+    });
+    await appendMcpMessages(testApp(), CONVERSATION_ID, [
+      { messageId: "message-progress", role: "assistant", text: "Reverting." },
+    ]);
+    const afterMessage = await call("getConversation", {
+      conversationId: CONVERSATION_ID,
+      includeReasoning: true,
     });
 
     expect(idle.structuredContent).toMatchObject({
       conversation: { turnActive: false },
     });
+    expect(idle.structuredContent).not.toHaveProperty("reasoning");
     expect(running.structuredContent).toMatchObject({
       conversation: { turnActive: true },
+      reasoning: "Revert it.",
     });
+    expect(withoutReasoning.structuredContent).not.toHaveProperty("reasoning");
+    expect(afterMessage.structuredContent).not.toHaveProperty("reasoning");
   });
 
   it("returns the tree roll-up apart from the status", async () => {

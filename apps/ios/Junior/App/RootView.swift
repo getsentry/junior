@@ -16,8 +16,8 @@ struct RootView: View {
   @State private var inbox = InboxModel()
   /// How open the drawer is while a finger drags it, from 0 to 1.
   @State private var drawerDrag: CGFloat?
-  /// The corner radius of the screen, for the stack as it falls back.
-  @State private var screenCornerRadius: CGFloat = 0
+  /// The corners of the screen, for the stack as it falls back and the drawer.
+  @State private var screenCorners = ScreenCorners()
 
   init(app: AppModel) {
     _window = State(initialValue: WindowModel(app: app))
@@ -41,7 +41,7 @@ struct RootView: View {
       }
     }
     .background(Tokens.bg.ignoresSafeArea())
-    .background(ScreenCornerReader { screenCornerRadius = $0 }.frame(width: 0, height: 0))
+    .background(ScreenCornerReader { screenCorners = $0 })
     .simultaneousGesture(TapGesture().onEnded { app.noteInput() })
     .sheet(isPresented: $window.changelogOpen) { ChangelogSheet { window.changelogOpen = false } }
     .fullScreenCover(isPresented: $window.dictating) { DictationSheet() }
@@ -113,7 +113,7 @@ struct RootView: View {
           .ignoresSafeArea()
           .background(SwipeBackEnabler().frame(width: 0, height: 0))
           .background(
-            StackFallback(depth: drawerDepth, cornerRadius: screenCornerRadius).frame(width: 0, height: 0))
+            StackFallback(depth: drawerDepth, corners: screenCorners).frame(width: 0, height: 0))
           .background(
             DrawerEdgeSwipe(edge: .leading, changed: dragDrawer, ended: settleDrawer)
               .frame(width: 0, height: 0))
@@ -126,7 +126,7 @@ struct RootView: View {
 
       if window.drawerOpen {
         Drawer(safeArea: safeArea)
-          .clipShape(.rect(cornerRadius: screenCornerRadius))
+          .clipShape(screenCorners)
           .offset(x: drawerDrag.map { -(1 - $0) * width } ?? 0)
           .background(
             DrawerEdgeSwipe(edge: .trailing, changed: { dragDrawer(1 - $0) }, ended: { settleDrawer(!$0) })
@@ -135,6 +135,9 @@ struct RootView: View {
           .zIndex(2)
       }
     }
+    // The swipe back and the drawer swipes start at the side edges. On iPhone
+    // Duo's inner display, the system takes a swipe there first.
+    .defersSystemGestures(on: .horizontal)
   }
 
   /// How open the drawer is, from 0 to 1, during a drag or the open and

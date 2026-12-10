@@ -178,6 +178,10 @@ public struct ConversationScreen: View {
           // Follow new messages only for a reader at the end, not one reading back.
           if old == nil || atBottom { scrollToBottom(proxy, animated: old != nil) }
         }
+        .onChange(of: model.state?.reasoning) {
+          // New reasoning grows the working row; keep a reader at the end there.
+          if atBottom { scrollToBottom(proxy, animated: true) }
+        }
       }
     }
   }
@@ -200,7 +204,7 @@ public struct ConversationScreen: View {
         }
       }
       if model.conversation?.turnActive == true {
-        WorkingRow()
+        WorkingRow(reasoning: model.state?.reasoning)
       }
       if let actionError = model.actionError {
         InlineError(text: actionError).padding(.leading, 32)
