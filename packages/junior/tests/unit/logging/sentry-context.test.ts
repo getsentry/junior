@@ -84,11 +84,11 @@ describe("Sentry context", () => {
     const scope = new Sentry.Scope();
 
     setSentryScopeContext(scope, {
-      conversationId: "thread_123",
-      userId: "U123",
-      userName: "alice",
-      userEmail: "Alice@Example.COM",
-      modelId: "openai/gpt-5.4",
+      "gen_ai.conversation.id": "thread_123",
+      "user.id": "U123",
+      "user.name": "alice",
+      "user.email": "alice@example.com",
+      "gen_ai.request.model": "openai/gpt-5.4",
     });
 
     const data = scope.getScopeData();
