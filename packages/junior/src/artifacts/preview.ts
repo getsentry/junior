@@ -9,6 +9,7 @@ import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { WebSocket } from "undici";
 import type { AppContext } from "@/app/context-types";
+import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { conversationVisibleTo } from "@/conversations/membership";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
@@ -19,6 +20,7 @@ import {
   type WebSocketHooks,
   type WebSocketPeer,
 } from "@/app/websocket-upgrades";
+import { notRunningPage } from "./preview-page";
 import { readArtifactSession } from "./sign-in";
 
 /** The request header that carries the preview's secret to the dev server. */
@@ -50,7 +52,23 @@ const DROPPED_RESPONSE_HEADERS = [
   "transfer-encoding",
 ];
 
-type PreviewApp = Pick<AppContext, "config" | "sql" | "state">;
+type PreviewApp = Pick<
+  AppContext,
+  "config" | "sandboxProvider" | "sql" | "state"
+>;
+
+type VisiblePreview = {
+  conversationId: string;
+  sandboxId: string;
+  slug: string;
+  updatedAt: Date;
+  upstreamUrl: string;
+};
+
+// A viewer keeps the sandbox running this long after their last request.
+const KEEP_RUNNING_MS = 10 * 60_000;
+// One sandbox check stands this long, so the many requests of a page share it.
+const SANDBOX_CHECK_TTL_MS = 60_000;
 
 /**
  * Return the secret of one preview. It changes with the sandbox, so a
@@ -74,14 +92,14 @@ export async function readVisibleArtifactPreview(
   db: JuniorSqlDatabase,
   slug: string,
   viewerUserId: string,
-): Promise<
-  { sandboxId: string; slug: string; upstreamUrl: string } | undefined
-> {
+): Promise<VisiblePreview | undefined> {
   const [row] = await db
     .db()
     .select({
+      conversationId: juniorArtifactPreviews.conversationId,
       sandboxId: juniorArtifactPreviews.sandboxId,
       slug: juniorArtifactPreviews.slug,
+      updatedAt: juniorArtifactPreviews.updatedAt,
       upstreamUrl: juniorArtifactPreviews.upstreamUrl,
     })
     .from(juniorArtifactPreviews)
@@ -166,6 +184,27 @@ function proxySocket(
   };
 }
 
+/**
+ * Report whether a preview's sandbox runs, and keep it running while people
+ * view the preview. A viewer never starts a stopped sandbox: only the
+ * Conversation's agent does, with openArtifactPreview, which also moves
+ * `updatedAt` and so starts a new check.
+ */
+async function previewSandboxRuns(
+  app: PreviewApp,
+  preview: VisiblePreview,
+): Promise<boolean> {
+  const key = `artifact-preview:runs:${preview.slug}:${preview.sandboxId}:${preview.updatedAt.getTime()}`;
+  const checked = await app.state.get(key);
+  if (typeof checked === "boolean") return checked;
+  const runs = await app.sandboxProvider.keepRunningUntil({
+    name: preview.sandboxId,
+    untilMs: Date.now() + KEEP_RUNNING_MS,
+  });
+  await app.state.set(key, runs, SANDBOX_CHECK_TTL_MS);
+  return runs;
+}
+
 function notFound(): Response {
   return new Response("Not Found", {
     status: 404,
@@ -196,6 +235,15 @@ export async function serveArtifactPreview(args: {
     session.userId,
   );
   if (!preview) return notFound();
+  const notRunning = () =>
+    notRunningPage({
+      conversationUrl: getDashboardConversationLink(
+        app,
+        preview.conversationId,
+      ),
+      dashboardOrigin: args.dashboardOrigin,
+    });
+  if (!(await previewSandboxRuns(app, preview))) return notRunning();
   if (isWebSocketUpgrade(request)) {
     const target = new URL(`${url.pathname}${url.search}`, preview.upstreamUrl);
     target.protocol = "wss:";
@@ -223,11 +271,13 @@ export async function serveArtifactPreview(args: {
     upstream = await fetch(target, init);
   } catch (error) {
     if (request.signal.aborted) throw error;
-    // A stopped sandbox drops the connection.
-    return new Response("The dev preview is not running.", {
-      status: 502,
-      headers: { "cache-control": "no-store" },
-    });
+    // The sandbox stopped since the check, or its dev server exited.
+    return notRunning();
+  }
+  // The sandbox's proxy answers 502 when nothing listens on the port.
+  if (upstream.status === 502) {
+    await upstream.body?.cancel();
+    return notRunning();
   }
   const responseHeaders = new Headers(upstream.headers);
   for (const name of DROPPED_RESPONSE_HEADERS) responseHeaders.delete(name);

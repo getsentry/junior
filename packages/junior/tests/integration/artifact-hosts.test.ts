@@ -13,7 +13,7 @@ import {
   setGlobalDispatcher,
   WebSocket as UndiciWebSocket,
 } from "undici";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ARTIFACT_OPEN_PATH } from "@/artifacts/open-path";
 import {
   artifactPreviewSecret,
@@ -31,6 +31,10 @@ import {
   issueLeafCertificate,
   loadEgressCa,
 } from "@/chat/sandbox/docker/certificates";
+import {
+  createLocalSandboxProvider,
+  type LocalSandboxProvider,
+} from "../fixtures/local-sandbox-provider";
 import { createTestApp } from "../fixtures/test-app";
 import { seedMcpConversation } from "../fixtures/mcp-tools";
 import { createTestBuild } from "../fixtures/test-build";
@@ -42,10 +46,11 @@ const HOST = `demo-x7k2.${DOMAIN}`;
 const SESSION_SECONDS = 8 * 60 * 60;
 const navigate = { "sec-fetch-mode": "navigate" };
 
-async function createArtifactApp() {
+async function createArtifactApp(sandbox?: LocalSandboxProvider) {
   vi.stubEnv("JUNIOR_BASE_URL", BASE_URL);
   vi.stubEnv("JUNIOR_ARTIFACTS_DOMAIN", DOMAIN);
   return await createTestApp({
+    ...(sandbox ? { sandbox: { provider: sandbox } } : undefined),
     build: await createTestBuild({
       createDashboardApp: () => ({
         fetch: () => new Response("dashboard", { status: 200 }),
@@ -293,7 +298,14 @@ describe("artifact hosts", () => {
   });
 
   it("proxies a dev host to the dev server of a preview whose Conversation the viewer can read", async () => {
-    const { app, context } = await createArtifactApp();
+    const sandbox = createLocalSandboxProvider();
+    onTestFinished(() => sandbox.close());
+    // The Conversation's sandbox, where the dev server runs.
+    const session = await sandbox.createSession({
+      name: "sbx-1",
+      timeoutMs: 60_000,
+    });
+    const { app, context } = await createArtifactApp(sandbox);
     const slug = "demo-x7k2";
     const devHost = `dev--${slug}.${DOMAIN}`;
     const db = context.sql.db();
@@ -335,9 +347,14 @@ describe("artifact hosts", () => {
         }),
       );
 
+    const viewedAt = Date.now();
     const page = await get();
     expect(page.status).toBe(200);
     expect(await page.text()).toBe("<h1>dev</h1>");
+    // Viewing keeps the sandbox running for 10 more minutes.
+    expect(sandbox.keptRunningUntil("sbx-1")).toBeGreaterThanOrEqual(
+      viewedAt + 10 * 60_000,
+    );
     expect(page.headers.get("set-cookie")).toBeNull();
     expect(page.headers.get("content-encoding")).toBeNull();
     // Only the dashboard may frame the preview.
@@ -363,17 +380,46 @@ describe("artifact hosts", () => {
     expect((await get()).status).toBe(404);
     expect(devServer).toHaveBeenCalledTimes(1);
 
-    // A stopped sandbox drops the connection.
     await db
       .update(juniorArtifactPreviews)
       .set({ conversationId: "c-ada" })
       .where(eq(juniorArtifactPreviews.slug, slug));
+    // A dev server that exited leaves nothing on the port. The page says
+    // how to start it again, and Vite's client keeps polling the 503.
+    devServer.mockResolvedValue(
+      new Response("This sandbox isn't listening", { status: 502 }),
+    );
+    const exited = await get();
+    expect(exited.status).toBe(503);
+    expect(await exited.text()).toContain(
+      `<a href="${BASE_URL}/conversations/c-ada" target="_top">`,
+    );
     devServer.mockRejectedValue(new TypeError("fetch failed"));
-    expect((await get()).status).toBe(502);
+    expect((await get()).status).toBe(503);
+
+    // A viewer never starts a stopped sandbox. A new openArtifactPreview
+    // moves updatedAt, so the next request checks the sandbox again.
+    await session.stop();
+    await db
+      .update(juniorArtifactPreviews)
+      .set({ updatedAt: new Date(Date.now() + 1000) })
+      .where(eq(juniorArtifactPreviews.slug, slug));
+    const calls = devServer.mock.calls.length;
+    const stopped = await get();
+    expect(stopped.status).toBe(503);
+    // The dashboard's panel frames it.
+    expect(stopped.headers.get("content-security-policy")).toBe(
+      `frame-ancestors 'self' ${BASE_URL}`,
+    );
+    expect(stopped.headers.get("x-frame-options")).toBeNull();
+    expect(devServer).toHaveBeenCalledTimes(calls);
   });
 
   it("relays a dev host's WebSocket to the dev server with the preview's secret", async () => {
-    const { app, context } = await createArtifactApp();
+    const sandbox = createLocalSandboxProvider();
+    onTestFinished(() => sandbox.close());
+    await sandbox.createSession({ name: "sbx-1", timeoutMs: 60_000 });
+    const { app, context } = await createArtifactApp(sandbox);
     const slug = "demo-x7k2";
     const devHost = `dev--${slug}.${DOMAIN}`;
     await context.sql
