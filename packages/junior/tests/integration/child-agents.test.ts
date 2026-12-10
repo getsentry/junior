@@ -205,7 +205,7 @@ describe("child agents", () => {
           conversationId: childId,
           state: harness.state,
         }),
-      ).resolves.toMatchObject({ consecutiveAutomatedTurns: 0 });
+      ).resolves.toMatchObject({ automatedTurns: 0 });
     } finally {
       await harness.close();
     }

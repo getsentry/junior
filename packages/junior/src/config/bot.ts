@@ -30,7 +30,7 @@ const MAX_TURN_COST_USD = 100;
  */
 const MAX_TOOL_CALLS_PER_TURN = 1000;
 /**
- * Max automated Turns in one window before automated input holds until a
+ * Max automated Turns in a sliding window before automated input holds until a
  * person writes, to stop runaway loops. In `chat.turn` spans of 2026-12-09
  * and 2026-12-10, loops on bursts of PR check and GoCD stage Events ran 25
  * Turns in 32 to 46 minutes. Child results to a parent took 85 or more.

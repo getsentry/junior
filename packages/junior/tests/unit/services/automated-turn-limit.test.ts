@@ -46,13 +46,14 @@ describe("automated turn limit", () => {
           nowMs: 1_000 + i,
         }),
       ).resolves.toEqual({
-        consecutiveAutomatedTurns: i + 1,
+        // It keeps only the latest Turns that the limit needs.
+        automatedTurns: Math.min(i + 1, 3),
         reached: i + 1 >= 3,
       });
     }
   });
 
-  it("starts a new count when a Turn ends after its window", async () => {
+  it("counts only the Turns that ended in the last window", async () => {
     const conversationId = "slack:C1:window";
     const count = (nowMs: number) =>
       countAutomatedTurn(testApp(), {
@@ -62,20 +63,17 @@ describe("automated turn limit", () => {
         windowMs: HOUR_MS,
       });
 
-    // Steady work, two Turns an hour, never reaches the limit.
+    // Steady work, two Turns an hour, never reaches the limit: the Turn at
+    // 0 leaves the window as the Turn at one hour ends.
     await count(0);
-    await expect(count(HOUR_MS / 2)).resolves.toEqual({
-      consecutiveAutomatedTurns: 2,
-      reached: false,
-    });
+    await count(HOUR_MS / 2);
     await expect(count(HOUR_MS)).resolves.toEqual({
-      consecutiveAutomatedTurns: 1,
+      automatedTurns: 2,
       reached: false,
     });
-    // A burst in one window does.
-    await count(HOUR_MS + 1);
-    await expect(count(HOUR_MS + 2)).resolves.toEqual({
-      consecutiveAutomatedTurns: 3,
+    // Three Turns within one hour reach it, also across the hour mark.
+    await expect(count(HOUR_MS + 1)).resolves.toEqual({
+      automatedTurns: 3,
       reached: true,
     });
   });
@@ -101,7 +99,7 @@ describe("automated turn limit", () => {
         windowMs: HOUR_MS,
         nowMs: 2_000,
       }),
-    ).resolves.toEqual({ consecutiveAutomatedTurns: 4, reached: true });
+    ).resolves.toEqual({ automatedTurns: 3, reached: true });
   });
 
   it("resets after a user turn", async () => {
@@ -128,8 +126,8 @@ describe("automated turn limit", () => {
     });
 
     await expect(
-      getAutomatedTurnLimitState(testApp(), { conversationId, nowMs: 4 }),
-    ).resolves.toEqual({ consecutiveAutomatedTurns: 0, updatedAtMs: 4 });
+      getAutomatedTurnLimitState(testApp(), { conversationId }),
+    ).resolves.toEqual({ automatedTurns: 0 });
   });
 
   it("counts automated finishes on the conversation", async () => {
@@ -143,11 +141,11 @@ describe("automated turn limit", () => {
         nowMs: 10,
         source: { kind: "event_automation" },
       }),
-    ).resolves.toEqual({ consecutiveAutomatedTurns: 1, reached: false });
+    ).resolves.toEqual({ automatedTurns: 1, reached: false });
 
     await expect(
       getAutomatedTurnLimitState(testApp(), { conversationId }),
-    ).resolves.toMatchObject({ consecutiveAutomatedTurns: 1 });
+    ).resolves.toMatchObject({ automatedTurns: 1 });
 
     await resetAutomatedTurnLimit(testApp(), { conversationId });
   });
@@ -169,11 +167,11 @@ describe("automated turn limit", () => {
         },
       }),
     ).resolves.toMatchObject({
-      consecutiveAutomatedTurns: 1,
+      automatedTurns: 1,
     });
     await expect(
       getAutomatedTurnLimitState(testApp(), { conversationId }),
-    ).resolves.toMatchObject({ consecutiveAutomatedTurns: 1 });
+    ).resolves.toMatchObject({ automatedTurns: 1 });
   });
 
   it("keeps separate conversations independent", async () => {
@@ -191,12 +189,9 @@ describe("automated turn limit", () => {
 
     await expect(
       getAutomatedTurnLimitState(testApp(), { conversationId: first }),
-    ).resolves.toMatchObject({ consecutiveAutomatedTurns: 3 });
+    ).resolves.toMatchObject({ automatedTurns: 3 });
     await expect(
-      getAutomatedTurnLimitState(testApp(), {
-        conversationId: second,
-        nowMs: 2_001,
-      }),
-    ).resolves.toEqual({ consecutiveAutomatedTurns: 0, updatedAtMs: 2_001 });
+      getAutomatedTurnLimitState(testApp(), { conversationId: second }),
+    ).resolves.toEqual({ automatedTurns: 0 });
   });
 });

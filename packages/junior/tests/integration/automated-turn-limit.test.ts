@@ -83,7 +83,7 @@ describe("automated-turn limit", () => {
             state,
             windowMs: testApp().config.bot.automatedTurnWindowMs,
           })
-        ).consecutiveAutomatedTurns <
+        ).automatedTurns <
         maxTurns - 1
       );
       const readDetail = async (id: string) =>
@@ -161,7 +161,7 @@ describe("automated-turn limit", () => {
       expect((await readDetail(conversationId)).status).not.toBe("needs_input");
       await expect(
         getAutomatedTurnLimitState(testApp(), { conversationId, state }),
-      ).resolves.toMatchObject({ consecutiveAutomatedTurns: 0 });
+      ).resolves.toMatchObject({ automatedTurns: 0 });
     } finally {
       await harness.close();
     }
@@ -184,7 +184,7 @@ describe("automated-turn limit", () => {
     });
     await pauseConversationDelivery(testApp(), conversationId);
 
-    const reached = { consecutiveAutomatedTurns: 3, reached: true };
+    const reached = { automatedTurns: 3, reached: true };
     const notice = await holdAtAutomatedTurnLimit({
       app: testApp(),
       conversationId,

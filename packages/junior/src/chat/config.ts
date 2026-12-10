@@ -48,8 +48,8 @@ export interface RuntimeLimits {
    */
   maxAgentDepth?: number;
   /**
-   * Automated Turns in one window before a Conversation holds its automated
-   * input until a person writes. It stops runaway loops.
+   * Automated Turns in a sliding window before a Conversation holds its
+   * automated input until a person writes. It stops runaway loops.
    */
   automatedTurnLimit?: {
     /** Turns allowed in one window. The default is 25. */

@@ -925,7 +925,7 @@ describe("child Turns on the Conversation loop", () => {
           conversationId: childId,
           maxTurns,
           turnId: "child-turn-at-limit",
-          update: { consecutiveAutomatedTurns: maxTurns, reached: true },
+          update: { automatedTurns: maxTurns, reached: true },
         }),
       ).resolves.toEqual({ childAgent: true, maxTurns });
       await expect(
