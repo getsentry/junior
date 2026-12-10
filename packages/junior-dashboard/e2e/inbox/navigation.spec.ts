@@ -282,7 +282,7 @@ test.describe("new UI", () => {
     );
   });
 
-  test("C opens New conversation unless the reader types or a menu is open", async ({
+  test("N opens New conversation unless the reader types or a menu is open", async ({
     page,
     dashboard,
   }) => {
@@ -295,25 +295,25 @@ test.describe("new UI", () => {
     const palette = page.getByRole("dialog", { name: "Go to conversation" });
     const search = palette.getByRole("combobox");
     await expect(search).toBeFocused();
-    await page.keyboard.press("c");
-    await expect(search).toHaveValue("c");
+    await page.keyboard.press("n");
+    await expect(search).toHaveValue("n");
     await page.keyboard.press("Escape");
     await expect(palette).toBeHidden();
 
-    await page.keyboard.press("c");
+    await page.keyboard.press("n");
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
     await expect(composer).toBeFocused();
-    // In the composer, C is text.
-    await page.keyboard.press("c");
-    await expect(composer).toHaveText("c", { useInnerText: true });
+    // In the composer, N is text.
+    await page.keyboard.press("n");
+    await expect(composer).toHaveText("n", { useInnerText: true });
 
     // The New button names the key.
     const newButton = page.getByRole("button", { name: "New conversation" });
-    await expect(newButton).toHaveAttribute("aria-keyshortcuts", "C");
+    await expect(newButton).toHaveAttribute("aria-keyshortcuts", "N");
     await newButton.hover();
-    await expect(page.getByRole("tooltip")).toHaveText(/New conversation\s*C/);
+    await expect(page.getByRole("tooltip")).toHaveText(/New conversation\s*N/);
 
-    // C asks for a new message, so a failed send's error does not come back.
+    // N asks for a new message, so a failed send's error does not come back.
     await page.route("**/api/conversations", async (route) => {
       if (route.request().method() !== "POST") {
         await route.fallback();
@@ -332,11 +332,11 @@ test.describe("new UI", () => {
       .getByRole("link", { name: /^Inbox,/ })
       .click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
-    await page.keyboard.press("c");
+    await page.keyboard.press("n");
     await expect(composer).toBeFocused();
     await expect(failed).toBeHidden();
 
-    // Settings turns single-key shortcuts off: C does nothing, and the
+    // Settings turns single-key shortcuts off: N does nothing, and the
     // tooltip stops naming it.
     await page.goto(`${dashboard.baseURL}/settings`);
     const singleKeys = page.getByRole("checkbox", {
@@ -350,7 +350,7 @@ test.describe("new UI", () => {
       .getByRole("link", { name: /^Inbox,/ })
       .click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
-    await page.keyboard.press("c");
+    await page.keyboard.press("n");
     await expect(newButton).not.toHaveAttribute("aria-keyshortcuts");
     await newButton.hover();
     await expect(page.getByRole("tooltip")).toHaveText("New conversation");

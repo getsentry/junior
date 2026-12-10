@@ -287,7 +287,7 @@ function MessageBoxSetting() {
 }
 
 /**
- * Let the user turn off the shortcuts that are one letter, such as C for New
+ * Let the user turn off the shortcuts that are one letter, such as N for New
  * conversation, on this browser.
  */
 function KeyboardShortcutsSetting() {
@@ -310,7 +310,7 @@ function KeyboardShortcutsSetting() {
             Single-key shortcuts
           </FieldLabel>
           <FieldDescription id="single-key-shortcuts-help">
-            Press one letter when you are not typing, such as C for a new
+            Press one letter when you are not typing, such as N for a new
             conversation. Turn this off if you use speech input.
           </FieldDescription>
         </FieldContent>

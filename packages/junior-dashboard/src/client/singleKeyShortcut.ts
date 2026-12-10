@@ -41,7 +41,7 @@ export function useSingleKeyShortcut(key: string, run: () => void) {
 }
 
 /**
- * Shortcut text for `key`, such as `C`, for a tooltip. Undefined while this
+ * Shortcut text for `key`, such as `N`, for a tooltip. Undefined while this
  * browser turns single-key shortcuts off, so no tooltip names a dead key.
  */
 export function useSingleKeyShortcutText(key: string): string | undefined {

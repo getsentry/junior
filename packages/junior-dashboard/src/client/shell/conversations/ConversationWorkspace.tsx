@@ -141,7 +141,7 @@ export function ConversationWorkspace(props: {
       (!first || navigationType === NavigationType.Push) && !typeRequested;
     if (typeRequested) {
       // A request to type starts a new message, so an old failed send's
-      // error goes, whichever control asked: "+", C, or the palette.
+      // error goes, whichever control asked: "+", N, or the palette.
       resetCreate();
       void navigate(`${location.pathname}${location.search}`, {
         replace: true,

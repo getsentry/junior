@@ -7,10 +7,10 @@ import {
 } from "../singleKeyShortcut";
 import { COMPOSER_PATH, FOCUS_REPLY_STATE } from "./conversationRoutes";
 
-const NEW_CONVERSATION_KEY = "c";
+const NEW_CONVERSATION_KEY = "n";
 
 /**
- * Open the composer on C, as Linear and Gmail create on C. Every modifier
+ * Open the composer on N, the first letter of New conversation. Every modifier
  * chord for "new" is taken by a browser, the OS, or AltGr on some layouts,
  * and no browser or OS binds a bare letter on a page.
  */
