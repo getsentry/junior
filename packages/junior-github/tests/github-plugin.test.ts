@@ -1830,6 +1830,62 @@ Conversation: \`local:test:old-conversation\`
     });
   });
 
+  it("publishes a sandbox image in the pull request body", async () => {
+    const published: Uint8Array[] = [];
+    const ctx = {
+      ...githubToolsContext({
+        actor: {
+          fullName: "David Cramer",
+          platform: "slack",
+          teamId: "T1",
+          userId: "U1",
+        },
+        egressFetch: async () =>
+          new Response(
+            JSON.stringify({
+              number: 692,
+              html_url: "https://github.com/getsentry/junior/pull/692",
+            }),
+            { status: 201 },
+          ),
+      }),
+      publicImages: {
+        async publishImage({ body }: { body: Uint8Array }) {
+          published.push(body);
+          return { url: "https://junior.test/public/files/shot.png" };
+        },
+        async unpublishImage() {},
+      },
+      sandbox: {
+        readFile: async (path: string) =>
+          path === "/tmp/shot.png" ? new Uint8Array([1]) : null,
+      },
+    };
+    const tool = bindPluginTool(
+      githubPlugin().hooks?.tools?.()?.["createPullRequest"],
+      ctx as any,
+    );
+
+    await tool?.execute?.(
+      {
+        repo: "getsentry/junior",
+        title: "Typed PR",
+        head: "feature",
+        base: "main",
+        body: "![shot](/tmp/shot.png)",
+      },
+      { toolCallId: "call-create-pull-request-image" },
+    );
+
+    expect(published).toEqual([new Uint8Array([1])]);
+    const request = ctx.egressRequests()[0]?.request;
+    await expect(request?.json()).resolves.toMatchObject({
+      body: expect.stringMatching(
+        /^!\[shot\]\(https:\/\/junior\.test\/public\/files\/shot\.png\)/,
+      ),
+    });
+  });
+
   it("records a new pull request for this Conversation, so its upkeep counts before the webhook", async () => {
     const conversationId = "slack:C123:1712345.0771";
     const ctx = githubToolsContext({

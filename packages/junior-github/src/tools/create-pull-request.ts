@@ -26,6 +26,7 @@ import {
 } from "../tool-support/related-work.js";
 import * as z from "zod";
 import { appendGitHubFooter } from "../conversation-footer.js";
+import { publishSandboxImages } from "../tool-support/sandbox-images.js";
 import {
   gitHubPullRequestCreateWatches,
   gitHubPullRequestSubscribable,
@@ -749,10 +750,10 @@ export function createGitHubPullRequestTool(
         ctx.users.replaceSlackMentions(text, "github"),
         resolveNamedPeople(ctx, { assignees, reviewers }),
       ]);
-      const parsedInput = parseCreatePullRequestInput({
-        ...githubText,
-        ...people,
-      });
+      // After the people lookup, so an unknown person publishes no image.
+      const parsedInput = parseCreatePullRequestInput(
+        await publishSandboxImages(ctx, { ...githubText, ...people }),
+      );
       const conversationId = runtimeId(ctx.conversationId, "conversationId");
       const toolCallId = runtimeId(options?.toolCallId, "toolCallId");
       const key = `createPullRequest:${conversationId}:${toolCallId}`;
