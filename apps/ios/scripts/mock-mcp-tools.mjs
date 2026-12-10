@@ -8,6 +8,7 @@ import {
   requireSendInput,
 } from "./mock-mcp-uploads.mjs";
 import {
+  latestTurnReasoning,
   mcpAttachments,
   mcpAuthor,
   mcpLinkedWork,
@@ -346,8 +347,13 @@ export function createMockMcpTools({ app, origin }) {
         after: cursorParam(
           "`cursor` from sendMessage, createConversation, or an earlier getConversation call.",
         ),
+        includeReasoning: {
+          type: "boolean",
+          default: false,
+          description: "Also return `reasoning` while a Turn runs.",
+        },
       },
-      async run({ after, conversationId: id }) {
+      async run({ after, conversationId: id, includeReasoning }) {
         const afterSeq = after ? decodeCursor(id, after) : undefined;
         if (after && afterSeq === undefined) {
           throw new ToolError(
@@ -371,11 +377,16 @@ export function createMockMcpTools({ app, origin }) {
               .filter((message) => message.role === "assistant")
               .at(-1);
         const linkedWork = mcpLinkedWork(detail);
+        const conversation = mcpConversation(detail);
         return {
-          conversation: mcpConversation(detail),
+          conversation,
           lastReply,
           messages: newer?.messages,
           hasMore: newer?.hasMore ? true : undefined,
+          reasoning:
+            includeReasoning && conversation.turnActive
+              ? latestTurnReasoning(detail.events)
+              : undefined,
           linkedWork: linkedWork.length > 0 ? linkedWork : undefined,
           ...(await readPendingWork(id)),
           cursor: encodeCursor(

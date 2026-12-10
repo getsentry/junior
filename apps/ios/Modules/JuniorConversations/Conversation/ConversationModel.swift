@@ -45,7 +45,8 @@ final class ConversationModel {
   /// Open: the state, and the newest page of messages.
   func open(_ app: AppModel) async {
     do {
-      async let opened = app.call("getConversation", ["conversationId": id], as: ConversationState.self)
+      async let opened = app.call(
+        "getConversation", ["conversationId": id, "includeReasoning": true], as: ConversationState.self)
       async let page = app.call(
         "listConversationMessages", ["conversationId": id, "limit": 30], as: MessagePage.self)
       let (state, newest) = try await (opened, page)
@@ -72,7 +73,8 @@ final class ConversationModel {
     do {
       for _ in 0..<5 {
         let next = try await app.call(
-          "getConversation", ["conversationId": id, "after": .string(after)], as: ConversationState.self)
+          "getConversation", ["conversationId": id, "after": .string(after), "includeReasoning": true],
+          as: ConversationState.self)
         messages = mergeMessages(messages, next.messages ?? [])
         // The conversation and its summary come with every read.
         state = next
