@@ -73,6 +73,7 @@ struct Drawer: View {
       ServerFooter(
         host: app.server.isDemo ? "Demo" : app.server.baseURL.host() ?? app.server.baseURL.absoluteString,
         version: app.serverVersion,
+        checked: app.serverVersionCheckedAt.map(app.clock.clockTime),
         changelogBadge: app.changelogBadge
       ) {
         BundledChangelog.markSeen()

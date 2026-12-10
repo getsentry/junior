@@ -685,7 +685,9 @@ async function handleMcpRpc(request, scopes) {
   for (const message of requests) {
     responses.push(await answerRpc(message, scopes));
   }
-  return Response.json(responses.length === 1 ? responses[0] : responses);
+  return Response.json(responses.length === 1 ? responses[0] : responses, {
+    headers: { "x-junior-version": serverVersion },
+  });
 }
 
 function unauthorized(sentToken) {
