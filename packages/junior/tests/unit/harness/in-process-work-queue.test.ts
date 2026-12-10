@@ -93,11 +93,14 @@ describe("createInProcessWorkQueue", () => {
 
     await queue.send(message("c1"), { delayMs: 60_000 });
     expect(queue.waitingDueAtMs()).toBeUndefined();
+    // The delivery re-sends before `startDelayedDelivery` returns.
+    const beforeResendMs = Date.now();
     expect(queue.startDelayedDelivery()).toBe(true);
-    const resentAtMs = Date.now();
     while (queue.running().length > 0) await Promise.race(queue.running());
     expect(queue.pending()).toHaveLength(1);
-    expect(queue.waitingDueAtMs()).toBeGreaterThanOrEqual(resentAtMs + 30_000);
+    expect(queue.waitingDueAtMs()).toBeGreaterThanOrEqual(
+      beforeResendMs + 30_000,
+    );
     expect(queue.startDelayedDelivery()).toBe(false);
     queue.startDueDeliveries();
     expect(queue.running()).toEqual([]);

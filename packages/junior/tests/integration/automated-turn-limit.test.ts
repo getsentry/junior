@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readConversationDetail } from "@/api/conversations/detail";
-import { holdAtAutomatedTurnLimit } from "@/chat/conversations/automated-turn-limit";
+import { readConversationDetail } from "@/conversations/detail";
+import { holdAtAutomatedTurnLimit } from "@/conversations/automated-turn-limit";
 import {
   pauseConversationDelivery,
   resumeConversationDelivery,
-} from "@/chat/conversations/delivery-pause";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+} from "@/conversations/delivery-pause";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
-} from "@/chat/conversations/web-input";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
+} from "@/conversations/web-input";
+import { setConversationStatus } from "@/conversations/sql/stored-status";
 import { juniorConversations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";

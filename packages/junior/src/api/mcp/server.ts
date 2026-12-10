@@ -1,6 +1,6 @@
 /**
  * Own the MCP server behind `/api/mcp`. A tool that the REST API also serves
- * is an API operation, registered by `tools/api-operation.ts`; each other tool
+ * is an operation, registered by `tools/operation.ts`; each other tool
  * lives in its own file under `tools/`.
  *
  * Each request gets a new server and a stateless transport that answers with
@@ -10,26 +10,18 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { JUNIOR_VERSION } from "@/version";
-import { conversationOperations } from "../conversations/operations";
-import type { ApiOperation } from "../operation";
+import { operations } from "../operations";
 import type { McpScope } from "./oauth/scopes";
 import type { McpToolContext } from "./tool-context";
-import { registerApiOperationTool } from "./tools/api-operation";
+import { registerMcpOperationTool } from "./tools/operation";
 import { registerCreateConversationTool } from "./tools/create-conversation";
 import { registerGetAutomationTool } from "./tools/get-automation";
 import { registerGetConversationTool } from "./tools/get-conversation";
-import { registerGetInboxItemTool } from "./tools/get-inbox-item";
-import { registerSearchAutomationsTool } from "./tools/search-automations";
 import { registerListConversationMessagesTool } from "./tools/list-conversation-messages";
-import { registerMarkConversationReadTool } from "./tools/mark-conversation-read";
 import { registerSearchConversationsTool } from "./tools/search-conversations";
-import { registerSearchInboxItemsTool } from "./tools/search-inbox-items";
 import { registerSendMessageTool } from "./tools/send-message";
 
 type RegisterTool = (server: McpServer, context: McpToolContext) => void;
-
-/** Operations that the REST API also serves. Each names its own scope. */
-const OPERATIONS: readonly ApiOperation[] = [...conversationOperations];
 
 /**
  * The hand-written tools that each scope unlocks. A client sees only its
@@ -41,25 +33,30 @@ const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
     registerGetConversationTool,
     registerListConversationMessagesTool,
   ],
-  "conversations:manage": [registerMarkConversationReadTool],
+  "conversations:manage": [],
   "conversations:write": [
     registerCreateConversationTool,
     registerSendMessageTool,
   ],
-  "inbox_items:read": [registerSearchInboxItemsTool, registerGetInboxItemTool],
-  "automations:read": [
-    registerSearchAutomationsTool,
-    registerGetAutomationTool,
-  ],
+  "inbox_items:read": [],
+  "automations:read": [registerGetAutomationTool],
+  "automations:manage": [],
+  "automations:write": [],
 };
 
 function readInstructions(agentName: string): string {
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations, and read your inbox items and automations. They cannot send a message or start agent work. To ask ${agentName} for work or to answer an inbox item, use the Slack or dashboard link in a result.`;
+  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations and automations, and read your inbox items. They cannot send a message. To ask ${agentName} for work or to answer an inbox item, use the Slack or dashboard link in a result.`;
 }
 
 function writeInstructions(agentName: string): string {
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations, and read your inbox items and automations. createConversation and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getConversation with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
+  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations and automations, and read your inbox items. createConversation and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getConversation with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
 }
+
+/**
+ * Each authenticated MCP response carries the server version, the same as
+ * `initialize`, so a client sees a new release on its next call.
+ */
+const MCP_SERVER_VERSION_HEADER = "x-junior-version";
 
 /** Build the MCP server for one authenticated user and granted scopes. */
 function createMcpServer(
@@ -70,16 +67,16 @@ function createMcpServer(
     { name: "junior", version: JUNIOR_VERSION },
     {
       instructions: scopes.includes("conversations:write")
-        ? writeInstructions(context.app.config.bot.userName)
-        : readInstructions(context.app.config.bot.userName),
+        ? writeInstructions(context.app.config.bot.name)
+        : readInstructions(context.app.config.bot.name),
     },
   );
   for (const scope of scopes) {
     for (const register of TOOLS_BY_SCOPE[scope]) register(server, context);
   }
-  for (const operation of OPERATIONS) {
-    if (scopes.includes(operation.scope)) {
-      registerApiOperationTool(server, operation, context);
+  for (const operation of operations) {
+    if (operation.mcp && scopes.includes(operation.mcp.scope)) {
+      registerMcpOperationTool(server, operation, operation.mcp, context);
     }
   }
   return server;
@@ -98,7 +95,9 @@ export async function handleMcpServerRequest(
   });
   await server.connect(transport);
   try {
-    return await transport.handleRequest(request);
+    const response = await transport.handleRequest(request);
+    response.headers.set(MCP_SERVER_VERSION_HEADER, JUNIOR_VERSION);
+    return response;
   } finally {
     await server.close();
   }

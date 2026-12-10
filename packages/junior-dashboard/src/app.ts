@@ -18,7 +18,11 @@ import {
   type ConversationWorkQueue,
   type JuniorApiVariables,
 } from "@sentry/junior/api";
-import { apiErrorSchema } from "@sentry/junior/api/schema";
+import {
+  apiErrorSchema,
+  CONVERSATION_DETAIL_VERSION_HEADER,
+  CONVERSATION_VERSION_HEADER,
+} from "@sentry/junior/api/schema";
 import {
   getBrowserSentryConfig,
   nameRequestRoute,
@@ -27,6 +31,10 @@ import {
 import { JUNIOR_VERSION } from "@sentry/junior/version";
 import { DASHBOARD_VERSION_HEADER } from "./dashboard-version";
 import { revalidateConversation } from "./conversation-cache";
+import {
+  conversationOpenReadPath,
+  type ConversationOpenDetail,
+} from "./conversation-open";
 import type {
   PluginApiRouteRequestContext,
   PluginRouteApp,
@@ -98,6 +106,15 @@ const DEFAULT_BASE_PATH = "/";
 const DEFAULT_AUTH_PATH = "/api/auth";
 const LOGIN_NEXT_PARAM = "next";
 const LOCAL_VIEWER_EMAIL = "dev@example.com";
+// After this, the page reads the detail itself. A slow read would be as slow
+// again from the client, so this only ends a read that hangs.
+const CONVERSATION_OPEN_DETAIL_TIMEOUT_MS = 10_000;
+// The headers of a detail response that the client reads.
+const CONVERSATION_OPEN_DETAIL_HEADERS = [
+  CONVERSATION_DETAIL_VERSION_HEADER,
+  CONVERSATION_VERSION_HEADER,
+  DASHBOARD_VERSION_HEADER,
+];
 /** Process-local profile settings for mock reporting only. */
 const mockDisplayNamesByEmail = new Map<string, string>();
 const mockUserSettingsByEmail = new Map<string, UserSettings>();
@@ -140,7 +157,7 @@ export const mockReports = {
 };
 
 export interface JuniorDashboardOptions {
-  /** The configured bot name. Core passes `config.bot.userName`. */
+  /** The configured bot name. Core passes `config.bot.name`. */
   agentName: string;
   basePath?: string;
   baseURL?: string;
@@ -644,15 +661,84 @@ export function createDashboardApp(
       return undefined;
     }
   };
-  const renderPage = async (c: Context<{ Variables: Variables }>) =>
-    renderDashboard(basePath, agentName, {
+  // The first detail read of a Conversation page starts with the page, and
+  // its response ends the streamed document (`conversationOpenScript`). It
+  // goes through this app with the page's cookie, so it gets the auth, access
+  // check, and headers of the client's own read. Any other answer than 200 is
+  // left out, and the client then reads the detail itself and reports it.
+  const readConversationOpenDetail = async (
+    c: Context<{ Variables: Variables }>,
+    path: string,
+  ): Promise<ConversationOpenDetail | undefined> => {
+    const headers = new Headers();
+    const cookie = c.req.header("cookie");
+    if (cookie) headers.set("cookie", cookie);
+    const read = async () => {
+      // Let the page head go out before the read's synchronous work runs.
+      await new Promise((resolve) => setImmediate(resolve));
+      const pending = app.fetch(
+        new Request(new URL(path, c.req.url), { headers }),
+      );
+      // The read names the request span after the API route as it starts,
+      // and the span can end before the read does.
+      nameRequestRoute(c.req.method, routePath(c));
+      const response = await pending;
+      if (response.status !== 200) return undefined;
+      return {
+        body: await response.text(),
+        headers: CONVERSATION_OPEN_DETAIL_HEADERS.flatMap(
+          (name): Array<[string, string]> => {
+            const value = response.headers.get(name);
+            return value === null ? [] : [[name, value]];
+          },
+        ),
+        path,
+      };
+    };
+    const timeout = AbortSignal.timeout(CONVERSATION_OPEN_DETAIL_TIMEOUT_MS);
+    try {
+      return await Promise.race([
+        read(),
+        new Promise<undefined>((resolve) => {
+          timeout.addEventListener("abort", () => resolve(undefined));
+        }),
+      ]);
+    } catch {
+      return undefined;
+    }
+  };
+  const renderPage = async (
+    c: Context<{ Variables: Variables }>,
+    detailPath?: string,
+  ) => {
+    const conversationDetail =
+      detailPath && c.req.method === "GET"
+        ? readConversationOpenDetail(c, detailPath)
+        : undefined;
+    return renderDashboard(basePath, agentName, {
       bootstrap: await readPageBootstrap(c.get("authSession")),
+      conversationDetail,
       sentry: getBrowserSentryConfig(),
     });
+  };
+  // The client router's `/conversations/:conversationId` route, ahead of the
+  // nested `/conversations/*` page route. `new` is the composer.
+  app.get(
+    `${basePath === "/" ? "" : basePath}/conversations/:conversationId`,
+    (c) => {
+      const conversationId = c.req.param("conversationId");
+      return renderPage(
+        c,
+        conversationId === "new"
+          ? undefined
+          : conversationOpenReadPath(conversationId),
+      );
+    },
+  );
   for (const { nested, path } of dashboardPagePaths(basePath)) {
-    app.get(path, renderPage);
+    app.get(path, (c) => renderPage(c));
     if (nested) {
-      app.get(`${path}/*`, renderPage);
+      app.get(`${path}/*`, (c) => renderPage(c));
     }
   }
   for (const route of options.pluginRoutes ?? []) {

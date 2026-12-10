@@ -4,19 +4,19 @@ import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createConversationWork } from "@/chat/app/conversation-work";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
 import {
   commitAcceptedReply,
   loadConversationProjection,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import {
   getPersistedThreadState,
   persistThreadStateById,
 } from "@/chat/runtime/thread-state";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
   appendAndEnqueueInboundMessage,
@@ -64,7 +64,7 @@ import {
 import { createModelStream } from "../fixtures/model-stream";
 import { createModelAgentRunner } from "../fixtures/agent-runner";
 import { createEventInboundMessage } from "@/chat/events/notification";
-import { conversationTurnIdForMessage } from "@/chat/conversations/web-input";
+import { conversationTurnIdForMessage } from "@/conversations/web-input";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -394,7 +394,7 @@ describe("durable queue contract", () => {
       // Its resume must find the reply and answer in the same thread.
       await q.send({ threadTs: "1712345.0042", ts: "1712345.0050" });
       await expect(
-        q.next(almostSpentStartedAtMs(q.app, 10_000)),
+        q.next(almostSpentStartedAtMs(q.app, 2_500)),
       ).resolves.toEqual({
         status: "yielded",
       });
@@ -422,7 +422,7 @@ describe("durable queue contract", () => {
       // The failure notice must reach the same thread with the footer.
       await q.send({ threadTs: "1712345.0042", ts: "1712345.0060" });
       await expect(
-        q.next(almostSpentStartedAtMs(q.app, 10_000)),
+        q.next(almostSpentStartedAtMs(q.app, 2_500)),
       ).resolves.toEqual({
         status: "yielded",
       });

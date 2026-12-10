@@ -22,7 +22,7 @@ function recordToolRequests(names: string[]): CallOptions["onProgress"] {
 }
 
 // A child agent result starts a later Turn in the parent thread. These tests
-// check that the thread gets exactly one such Turn for each child agent.
+// check that the thread gets exactly one such Turn for each child result.
 describe("Child Agents", () => {
   test("when work goes to a child agent, post its result in a later turn", async ({
     agent,
@@ -118,10 +118,18 @@ describe("Child Agents", () => {
     );
     // Only the child agent has reportBlocked.
     expect(requestedTools).toContain("reportBlocked");
-    expect(conversation.turns).toHaveLength(2);
-    // The parent can end the result Turn with only an inbox item card, so
-    // `no_reply` is a success. `asking.eval.ts` owns how the parent asks.
-    expect(["no_reply", "succeeded"]).toContain(conversation.turns[1]?.status);
+    // The block reaches the parent in one result Turn. The parent can end it
+    // with only an inbox item card, so `no_reply` is a success.
+    // `asking.eval.ts` owns how the parent asks.
+    const [, blockTurn, ...laterTurns] = conversation.turns;
+    expect(["no_reply", "succeeded"]).toContain(blockTurn?.status);
+    // The parent can also send the person's own request back to the child
+    // agent, which needs no second confirmation (`handoff-check` in
+    // `design/guardian.md`). The child's next result is one more Turn.
+    const resent = blockTurn
+      ? completedToolCalls("messageAgent", blockTurn).length
+      : 0;
+    expect(laterTurns).toHaveLength(resent > 0 ? 1 : 0);
   });
 
   test("when a child agent is no longer needed, stop it without a result turn", async ({
@@ -144,7 +152,7 @@ describe("Child Agents", () => {
     let stopRequested = false;
     const conversation = await run(
       slackMention(
-        'Use startAgent to start one child agent named "scout" with the task "Use webSearch to research maple syrup, then write a detailed 2,000-word history of it." The work is no longer needed, so use stopAgent to stop it right away. Then reply here with only the word STOPPED.',
+        'I want to check that stopping a child agent works. Use startAgent to start one child agent named "scout" with the task "Use webSearch to research maple syrup, then write a detailed 2,000-word history of it." Right after it starts, use stopAgent to stop it, because I do not need that history. Then reply here with only the word STOPPED.',
       ),
       {
         onProgress: async (progress) => {

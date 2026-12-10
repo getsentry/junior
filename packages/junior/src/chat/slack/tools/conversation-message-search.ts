@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import type { ConversationMessageSearchFilters } from "@/chat/conversations/message-search";
-import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
+import type { ConversationMessageSearchFilters } from "@/conversations/message-search";
+import { CONVERSATIONS_TOOL_SOURCE } from "@/conversations/tool-source";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import type { SlackTeamId } from "@/chat/slack/ids";

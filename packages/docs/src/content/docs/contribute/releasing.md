@@ -18,6 +18,7 @@ Junior uses lockstep package releases for:
 - `@sentry/junior-cloudflare`
 - `@sentry/junior-dashboard`
 - `@sentry/junior-datadog`
+- `@sentry/junior-excalidraw`
 - `@sentry/junior-figma`
 - `@sentry/junior-tts`
 - `@sentry/junior-github`
@@ -49,11 +50,6 @@ Required configuration:
 - Variable: `SENTRY_RELEASE_BOT_CLIENT_ID`
 - Secret: `SENTRY_RELEASE_BOT_PRIVATE_KEY`
 - npm publish credentials for release runtime
-
-Craft adds short AI summaries above the changelog entries. It sends the
-request with the workflow token, so the organization must allow Copilot use in
-Actions. If the request fails, Craft keeps the entries without summaries and
-the release continues.
 
 ### GitHub packages
 

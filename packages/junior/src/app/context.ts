@@ -1,6 +1,7 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext, AppPaths } from "@/app/context-types";
+import { createAttachmentStorage } from "@/chat/attachments/storage";
 import type { ChatConfig } from "@/chat/config";
 import { createAppSql, createAppStores } from "@/chat/db";
 import { createGatewayProviderCopies } from "@/chat/gateway-providers/routing";
@@ -15,7 +16,6 @@ import type {
   SandboxProviderServices,
 } from "@/chat/sandbox/provider";
 import { createAppState } from "@/chat/state/adapter";
-import type { Env } from "@/config/fields";
 
 export type { AppContext, AppPaths } from "@/app/context-types";
 
@@ -23,7 +23,6 @@ export type { AppContext, AppPaths } from "@/app/context-types";
 export interface AppContextInput {
   builtSystemPrompts?: BuiltSystemPrompts | undefined;
   config: ChatConfig;
-  env: Env;
   paths: AppPaths;
   plugins?: PluginRegistration[] | undefined;
   pluginConfig?: PluginCatalogConfig | undefined;
@@ -59,12 +58,12 @@ export function createAppContext(input: AppContextInput): AppContext {
   return {
     builtSystemPrompts: input.builtSystemPrompts,
     config: input.config,
-    env: input.env,
     paths: input.paths,
     sql,
     stores: createAppStores(sql, state, sortedPlugins),
     state,
     queue: createQueueProvider(input.config),
+    attachmentStorage: createAttachmentStorage(input.config.attachmentStorage),
     sandboxProvider,
     plugins: sortedPlugins,
     catalog,

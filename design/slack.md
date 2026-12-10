@@ -28,9 +28,9 @@ public channels for context.
 ## Gaps
 
 - Work that starts somewhere else can post in a shared channel, such
-  as an Automation whose Destination is that channel. Guardian treats every
-  Slack channel of the organization as inside it, so it does not stop
-  private data there. This breaks "never exposes internal data to people
+  as an Automation whose Destination is that channel. Guardian does not
+  review replies, so it does not stop private data in what the run posts
+  there. This breaks "never exposes internal data to people
   outside the organization" ([Guardian](./guardian.md)).
 - In a channel shared with another organization, a click on an Inbox card
   counts as the person's answer and starts a Turn, and the reply goes to

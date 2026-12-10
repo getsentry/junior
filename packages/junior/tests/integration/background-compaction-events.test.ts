@@ -1,4 +1,4 @@
-import { type HistoryReplacement } from "@/core/history/items";
+import type { CompactionReplacement } from "@/chat/services/compaction-event";
 import { Agent } from "@earendil-works/pi-agent-core";
 import {
   createAssistantMessageEventStream,
@@ -19,10 +19,10 @@ import {
 } from "@/chat/services/background-compaction";
 import type { BackgroundCompactionMessage } from "@/chat/services/background-compaction-queue";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
-import { openConversationProjection } from "@/chat/conversations/projection";
-import { contextProvenance } from "@/chat/conversations/provenance";
+import { openConversationProjection } from "@/conversations/projection";
+import { contextProvenance } from "@/conversations/provenance";
 import { historyItemFromPiMessage } from "@/core/history/items";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   readAgentHistory,
   writeAgentHistory,
@@ -43,7 +43,7 @@ function userMessage(text: string, timestamp: number) {
   };
 }
 
-function compaction(summary: string): HistoryReplacement {
+function compaction(summary: string): CompactionReplacement {
   return {
     createdAtMs: 10,
     data: {

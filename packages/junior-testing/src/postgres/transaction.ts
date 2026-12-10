@@ -3,9 +3,13 @@ import pg, { type PoolClient } from "pg";
 import {
   createEmptyPostgresTestDatabase,
   createPostgresTestDatabaseFromTemplate,
-  dropPostgresTestDatabase,
+  postgresTestDatabaseExists,
+  terminatePostgresTestConnections,
 } from "./admin";
-import type { PostgresHarnessConfig } from "./config";
+import {
+  createPostgresDatabaseUrl,
+  type PostgresHarnessConfig,
+} from "./config";
 
 const { Pool } = pg;
 
@@ -50,11 +54,20 @@ async function createWorkerDatabase(
   config: PostgresHarnessConfig,
 ): Promise<PostgresWorkerDatabase> {
   const databaseName = `${config.databasePrefix}_w${workerId()}`;
-  const connectionString = await createPostgresTestDatabaseFromTemplate(
+  // With file isolation, each file runs in a new process that gets the pool
+  // id of an earlier one. That file left the database migrated, and
+  // `useDatabase()` empties it before each test, so reuse it instead of
+  // cloning the template again.
+  const connectionString = (await postgresTestDatabaseExists(
     config,
     databaseName,
-    config.templateDatabaseName,
-  );
+  ))
+    ? createPostgresDatabaseUrl(config.adminConnectionString, databaseName)
+    : await createPostgresTestDatabaseFromTemplate(
+        config,
+        databaseName,
+        config.templateDatabaseName,
+      );
   const pool = new Pool({
     application_name: config.applicationName,
     connectionString,
@@ -133,8 +146,11 @@ export async function createEmptyPostgresDatabase(
   return {
     connectionString,
     databaseName,
+    // DROP DATABASE waits for an immediate checkpoint of the whole server,
+    // which flushes what every other worker wrote and can take seconds. The
+    // global teardown drops the database, so a test does not wait for it.
     close: async () => {
-      await dropPostgresTestDatabase(config, databaseName);
+      await terminatePostgresTestConnections(config, databaseName);
     },
   };
 }

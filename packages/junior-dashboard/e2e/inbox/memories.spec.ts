@@ -132,25 +132,6 @@ test.describe("new UI", () => {
     await expect(memory).toBeFocused();
   });
 
-  test("renders an empty registered plugin page", async ({
-    page,
-    dashboard,
-  }) => {
-    await page.route("**/api/user-pages/memory/memories", async (route) => {
-      await route.fulfill({
-        json: {
-          type: "list",
-          emptyText: "No memories yet.",
-          records: [],
-        },
-      });
-    });
-
-    await page.goto(`${dashboard.baseURL}/memories/library`);
-
-    await expect(page.getByText("No memories yet.")).toBeVisible();
-  });
-
   test("opens an old library search link as the plain library", async ({
     page,
     dashboard,

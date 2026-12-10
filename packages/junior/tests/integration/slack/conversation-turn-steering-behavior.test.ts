@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
-} from "@/chat/conversations/stop-state";
+} from "@/conversations/stop-state";
 import {
   SLACK_BOT_USER_ID,
   createConversationWorkQueueTestAdapter,
@@ -23,12 +23,12 @@ import {
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../../msw/handlers/slack-api";
 import { createSlackRuntime } from "@/chat/app/factory";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import {
   isConversationDeliveryPaused,
   pauseConversationDelivery,
-} from "@/chat/conversations/delivery-pause";
+} from "@/conversations/delivery-pause";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { hasConversationStop } from "@/chat/task-execution/state";
 import type { StateAdapter } from "chat";

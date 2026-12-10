@@ -37,6 +37,8 @@ export interface InProcessWorkQueue extends ConversationWorkQueue {
   pending(): Promise<void>[];
   /** Pending deliveries, except those that wait for the clock to move. */
   running(): Promise<void>[];
+  /** Deliveries that run or are about to, not ones that wait for a delay. */
+  started(): Promise<void>[];
   /** When the last delivery was due to start, or 0 before the first one. */
   latestStartAtMs(): number;
   /**
@@ -85,6 +87,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
   const waiting: Array<() => void> = [];
   const pending = new Set<Promise<void>>();
   const waitingForTime = new Set<Promise<void>>();
+  const waitingForDelay = new Set<Promise<void>>();
   const errors: unknown[] = [];
   const sentConversationIds: string[] = [];
   // Set while the worker runs a delivery. `early` is true when the delivery
@@ -136,6 +139,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
             clearTimeout(timer);
             delayed.delete(wait);
             waitingForTime.delete(delivery);
+            waitingForDelay.delete(delivery);
             startAndSettle(early);
           },
         };
@@ -152,6 +156,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     });
     pending.add(delivery);
     if (waitsForTime) waitingForTime.add(delivery);
+    if (delayMs > 0) waitingForDelay.add(delivery);
     void delivery.finally(() => pending.delete(delivery));
   };
 
@@ -194,6 +199,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     },
     pending: () => [...pending],
     running: () => [...pending].filter((each) => !waitingForTime.has(each)),
+    started: () => [...pending].filter((each) => !waitingForDelay.has(each)),
     latestStartAtMs: () => latestStartAtMs,
     startDelayedDelivery() {
       // A pending delivery that does not wait for its delay runs or is held.

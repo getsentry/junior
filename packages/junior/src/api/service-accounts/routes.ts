@@ -1,27 +1,22 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
 import { Hono } from "hono";
 import {
-  disconnectServiceAccount,
   finishServiceAccountSignIn,
-  getServiceAccountStatus,
-  serviceAccountPlugins,
   startServiceAccountSignIn,
 } from "@/chat/credentials/service-account";
 import { logInfo } from "@/chat/logging";
-import type { PluginDefinition } from "@/chat/plugins/types";
 import { escapeHtml } from "@/api/html";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
-import { jsonResponse, throwApiError } from "../http";
+import { jsonResponse } from "../http";
+import type { OperationServices } from "../operation";
 import type { JuniorApiEnv } from "../route";
 import {
-  disconnectServiceAccountResponseSchema,
-  serviceAccountListSchema,
   serviceAccountParamsSchema,
   startServiceAccountSignInResponseSchema,
 } from "../schema/service-account";
 import { validateRequest } from "../validation";
 import { requireAdmin } from "../viewer";
+import { requirePlugin } from "./operations";
 
 /**
  * Public URL of the OAuth callback for one plugin's service account.
@@ -44,17 +39,6 @@ function callbackUrl(
   ).toString();
 }
 
-function requirePlugin(
-  app: Pick<AppContext, "catalog">,
-  provider: string,
-): PluginDefinition {
-  const plugin = app.catalog.getDefinition(provider);
-  if (!plugin?.manifest.accounts?.serviceAccount) {
-    throwApiError(404, "Service account not found.");
-  }
-  return plugin;
-}
-
 function callbackPage(
   botName: string,
   title: string,
@@ -67,29 +51,19 @@ function callbackPage(
   });
 }
 
-/**
- * Create admin-only routes that list, connect, and disconnect plugin service
- * accounts.
- *
- * Whoever signs in decides which account everyone falls back to, so every
- * route, including the OAuth callback, requires a Junior admin. The callback
- * also accepts only a sign-in that the same Admin started.
- */
-export function createServiceAccountRoutes(options: {
-  app: Pick<AppContext, "catalog" | "config" | "state">;
-  botName: string;
-}): Hono<JuniorApiEnv> {
-  const { botName } = options;
-  const app = new Hono<JuniorApiEnv>();
+/** Where the API mounts these routes. */
+export const SERVICE_ACCOUNTS_API_PATH = "/api/service-accounts";
 
-  app.get("/", requireAdmin, async () =>
-    jsonResponse(serviceAccountListSchema, {
-      serviceAccounts: await mapBounded(
-        serviceAccountPlugins(options.app.catalog.getProviders()),
-        (plugin) => getServiceAccountStatus(options.app, plugin),
-      ),
-    }),
-  );
+/**
+ * Create admin-only routes for plugin service accounts. Sign-in reads the
+ * request origin and answers with HTML, so it is not an operation. The
+ * callback accepts only a sign-in that the same Admin started.
+ */
+export function createServiceAccountRoutes(
+  services: OperationServices,
+): Hono<JuniorApiEnv> {
+  const botName = services.app.config.bot.name;
+  const app = new Hono<JuniorApiEnv>();
 
   app.post(
     "/:provider",
@@ -98,10 +72,10 @@ export function createServiceAccountRoutes(options: {
     async (context) => {
       const { provider } = context.req.valid("param");
       const { authorizationUrl } = await startServiceAccountSignIn(
-        options.app,
+        services.app,
         {
-          plugin: requirePlugin(options.app, provider),
-          redirectUrl: callbackUrl(options.app, context.req.raw, provider),
+          plugin: requirePlugin(services.app, provider),
+          redirectUrl: callbackUrl(services.app, context.req.raw, provider),
           startedBy: context.get("viewer").email,
         },
       );
@@ -117,9 +91,9 @@ export function createServiceAccountRoutes(options: {
     validateRequest("param", serviceAccountParamsSchema, "Invalid provider."),
     async (context) => {
       const { provider } = context.req.valid("param");
-      const plugin = requirePlugin(options.app, provider);
+      const plugin = requirePlugin(services.app, provider);
       const viewer = context.get("viewer");
-      const result = await finishServiceAccountSignIn(options.app, {
+      const result = await finishServiceAccountSignIn(services.app, {
         callback: new URL(context.req.url).searchParams,
         connectedBy: viewer.email,
         plugin,
@@ -136,25 +110,6 @@ export function createServiceAccountRoutes(options: {
         `People who have not connected ${plugin.manifest.displayName} now use this account for what its policy allows.`,
         200,
       );
-    },
-  );
-
-  app.delete(
-    "/:provider",
-    requireAdmin,
-    validateRequest("param", serviceAccountParamsSchema, "Invalid provider."),
-    async (context) => {
-      const { provider } = context.req.valid("param");
-      await disconnectServiceAccount(
-        options.app,
-        requirePlugin(options.app, provider),
-      );
-      logInfo("dashboard.service_account.disconnected", {
-        "app.credential.provider": provider,
-      });
-      return jsonResponse(disconnectServiceAccountResponseSchema, {
-        disconnected: true as const,
-      });
     },
   );
 

@@ -1,5 +1,23 @@
 import Foundation
 
+/// The transcript rows, oldest first. Event messages are Turn input, like
+/// tool calls, so each run of them is one row that links to the dashboard.
+public func transcriptRows(_ messages: [MCPMessage]) -> [TranscriptRow] {
+  var rows: [TranscriptRow] = []
+  for message in messages {
+    guard let events = message.events else {
+      rows.append(.message(message))
+      continue
+    }
+    if case .events(let seq, let count)? = rows.last {
+      rows[rows.count - 1] = .events(seq: seq, count: count + events)
+    } else {
+      rows.append(.events(seq: message.seq, count: events))
+    }
+  }
+  return rows
+}
+
 /// Merge pages of messages into one transcript, oldest first. Pages overlap
 /// when a follow-up read starts at an earlier cursor; a later copy wins.
 public func mergeMessages(_ current: [MCPMessage], _ incoming: [MCPMessage]) -> [MCPMessage] {

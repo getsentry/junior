@@ -11,4 +11,4 @@ invalid:
   - "await appendConversationMessages(store, { conversation, conversationId });"
   - "await commitAcceptedReply({ conversation, conversationId });"
   - "await claimProviderConversation(executor, { conversationId, provider });"
-  - "await startLocationThread(executor, { conversationId, threadTs });"
+  - "await startLocationSlackThread(executor, { conversationId, threadTs });"

@@ -29,7 +29,7 @@ jobs:
   start:
     name: Report start
     if: inputs.pull_request
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: write
@@ -48,8 +48,17 @@ jobs:
             const { reportBeta } = await import(`${process.env.GITHUB_WORKSPACE}/apps/ios/scripts/ios-beta.mjs`);
             await reportBeta({ github, context, pullRequest: process.env.PULL_REQUEST, state: "building" });
 
+  # The same module builds as the iOS workflow, so the TestFlight build links
+  # them and compiles only the app target (apps/ios/Modules/README.md).
+  modules:
+    name: modules
+    uses: ./.github/workflows/ios.yml
+    with:
+      modules_only: true
+
   testflight:
     name: Upload to TestFlight
+    needs: modules
     runs-on: xcode-27
     timeout-minutes: 60
     outputs:
@@ -61,7 +70,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # The beta's version is the latest release tag, and its notes list
-          # the commits since the last beta.
+          # the commits since it.
           fetch-depth: 0
           persist-credentials: false
 
@@ -72,6 +81,19 @@ jobs:
 
       - name: Install the CI tools
         run: brew bundle --file=Brewfile.ci
+
+      - name: Download the modules
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ios-module-*
+          path: ${{ needs.modules.outputs.modules_dir }}
+          merge-multiple: true
+
+      - name: Download the spec that links them
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-app-spec
+          path: apps/ios
 
       - name: Get codesigning repo token
         id: codesign-token
@@ -88,6 +110,8 @@ jobs:
         id: upload
         run: scripts/testflight.sh
         env:
+          # The Makefile's xcodegen target, which the beta lane runs, reads it.
+          JUNIOR_IOS_SPEC: project.prebuilt.json
           CODESIGN_TOKEN: ${{ steps.codesign-token.outputs.token }}
           MATCH_PASSWORD: ${{ secrets.IOS_MATCH_PASSWORD }}
           APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.IOS_APP_STORE_CONNECT_API_KEY_BASE64 }}
@@ -112,7 +136,7 @@ jobs:
     # After start too, so a late "building" cannot replace the result.
     needs: [start, testflight]
     if: always() && inputs.pull_request
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: write

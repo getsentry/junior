@@ -66,21 +66,4 @@ test.describe("new UI", () => {
       expect((await answered).ok()).toBe(true);
     });
   }
-
-  test("a failed answer shows its failure toast with Retry", async ({
-    dashboard,
-    page,
-  }) => {
-    await page.route(/\/api\/inbox-items\/[^/]+\/actions$/, (route) =>
-      route.fulfill({ json: { error: "Down." }, status: 503 }),
-    );
-    await page.goto(`${dashboard.baseURL}/inbox?view=inbox`);
-    await answerHold(page, false);
-    const failure = toasts(page).filter({
-      hasText: "Could not send your answer",
-    });
-    await expect(failure).toBeVisible();
-    await expect(failure.getByRole("button", { name: "Retry" })).toBeVisible();
-    await expect(toasts(page)).toHaveCount(1);
-  });
 });

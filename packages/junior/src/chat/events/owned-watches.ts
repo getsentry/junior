@@ -6,12 +6,12 @@
  * that created it.
  */
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   listDescendantAgents,
   type DescendantAgent,
 } from "@/chat/child-agents/list";
-import { addConversationNote } from "@/chat/conversations/notes";
+import { addConversationNote } from "@/conversations/notes";
 import {
   cancelWatch,
   getWatch,

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context";
 import path from "node:path";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   getMcpAuthSession,
   getMcpStoredOAuthCredentials,
@@ -33,8 +33,6 @@ const CLIENT_ID = "pre-registered-client";
 const CLIENT_SECRET = "pre-registered-secret";
 const AUTHORIZATION_CODE = "authorization-code";
 const ACCESS_TOKEN = "access-token";
-
-const ORIGINAL_ENV = { ...process.env };
 
 /**
  * Serve an MCP server whose authorization server has no registration endpoint
@@ -133,18 +131,14 @@ describe("pre-registered MCP OAuth client", () => {
   let app: AppContext;
 
   beforeEach(() => {
-    // Plugin credential brokers read the client from `process.env`.
-    process.env = {
-      ...ORIGINAL_ENV,
-      JUNIOR_BASE_URL: "https://junior.example.com",
-      OAUTH_CLIENT_MCP_CLIENT_ID: CLIENT_ID,
-      OAUTH_CLIENT_MCP_CLIENT_SECRET: CLIENT_SECRET,
-    };
-    app = createTestAppContext({ paths: { pluginRoots: [PLUGIN_ROOT] } });
-  });
-
-  afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
+    app = createTestAppContext({
+      env: {
+        JUNIOR_BASE_URL: "https://junior.example.com",
+        OAUTH_CLIENT_MCP_CLIENT_ID: CLIENT_ID,
+        OAUTH_CLIENT_MCP_CLIENT_SECRET: CLIENT_SECRET,
+      },
+      paths: { pluginRoots: [PLUGIN_ROOT] },
+    });
   });
 
   it("authorizes and refreshes with the configured client and a separate authorization server", async () => {

@@ -5,11 +5,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { crc32, deflateSync } from "node:zlib";
-import {
-  MCP_AVATAR_PREFIX,
-  MCP_SCOPES,
-  createMockMcpTools,
-} from "./mock-mcp-tools.mjs";
+import { MCP_AVATAR_PREFIX } from "./mock-mcp-conversation.mjs";
+import { MCP_SCOPES, createMockMcpTools } from "./mock-mcp-tools.mjs";
 
 process.env["DATABASE_URL"] ??= "postgres://localhost/junior-ios-mock";
 process.env["JUNIOR_ENCRYPTION_KEYS"] ??=
@@ -19,7 +16,7 @@ const port = Number(process.env["PORT"] ?? 4317);
 // The built dashboard: run `pnpm --filter "@sentry/junior-dashboard..." build`
 // first. The paths are literal so that `bundle-mock-server.mjs` can follow
 // them.
-const { createDashboardApp, resetMockDashboardState } =
+const { createDashboardApp } =
   await import("../../../packages/junior-dashboard/dist/app.js");
 // The real API routes that the mocks do not replace read the app context, so
 // build one with the Junior package that the built dashboard imports.
@@ -83,7 +80,6 @@ const CODE_VERIFIER_PATTERN = /^[A-Za-z0-9._~-]{43,128}$/;
 const STATE_MAX_LENGTH = 1_000;
 const TOKEN_HEADERS = { "cache-control": "no-store", pragma: "no-cache" };
 
-// OAuth state outlives `/__reset`, so a signed-in app stays signed in.
 const codes = new Map();
 const grants = new Map();
 const accessTokens = new Map();
@@ -425,6 +421,18 @@ function argumentIssue(field, value) {
       ? undefined
       : `Invalid option: expected one of ${quoteOptions(field.enum)}`;
   }
+  if (field.type === "array") {
+    if (!Array.isArray(value)) {
+      return `Invalid input: expected array, received ${typeName(value)}`;
+    }
+    if (field.min !== undefined && value.length < field.min) {
+      return `Too small: expected array to have >=${field.min} items`;
+    }
+    if (field.max !== undefined && value.length > field.max) {
+      return `Too big: expected array to have <=${field.max} items`;
+    }
+    return undefined;
+  }
   const expected = field.type === "integer" ? "number" : field.type;
   if (typeof value !== expected) {
     return `Invalid input: expected ${expected}, received ${typeName(value)}`;
@@ -487,12 +495,14 @@ function inputJsonSchema(fields) {
   for (const [name, field] of Object.entries(fields)) {
     const property = { type: field.enum ? "string" : field.type };
     if (field.enum) property.enum = field.enum;
+    const bound = { array: "Items", string: "Length" }[field.type];
     if (field.min !== undefined) {
-      property[field.type === "string" ? "minLength" : "minimum"] = field.min;
+      property[bound ? `min${bound}` : "minimum"] = field.min;
     }
     if (field.max !== undefined) {
-      property[field.type === "string" ? "maxLength" : "maximum"] = field.max;
+      property[bound ? `max${bound}` : "maximum"] = field.max;
     }
+    if (field.items) property.items = field.items;
     if (field.datetime) property.format = "date-time";
     if (field.pattern) property.pattern = field.pattern.source;
     if (field.default !== undefined) property.default = field.default;
@@ -677,7 +687,9 @@ async function handleMcpRpc(request, scopes) {
   for (const message of requests) {
     responses.push(await answerRpc(message, scopes));
   }
-  return Response.json(responses.length === 1 ? responses[0] : responses);
+  return Response.json(responses.length === 1 ? responses[0] : responses, {
+    headers: { "x-junior-version": serverVersion },
+  });
 }
 
 function unauthorized(sentToken) {
@@ -779,14 +791,6 @@ function routeMcp(request) {
 }
 
 createServer((req, res) => {
-  // UI tests call this before each journey so earlier writes do not leak.
-  if (req.method === "POST" && req.url === "/__reset") {
-    resetMockDashboardState();
-    mcpTools.reset();
-    res.statusCode = 204;
-    res.end();
-    return;
-  }
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) {
     if (Array.isArray(value)) {

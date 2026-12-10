@@ -9,6 +9,11 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, labeled]
+  # Product changes run evals only with a trigger label, so a daily run on
+  # main catches the regressions that pull requests skip.
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: evals-behavioral-${{ github.event.pull_request.number || github.ref }}
@@ -21,13 +26,16 @@ env:
 jobs:
   select:
     name: behavioral / select
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     outputs:
       should_run: ${{ steps.decision.outputs.should_run }}
     steps:
+      # The path filter diffs the pull request against its base. That needs
+      # the commits and trees back to the merge base, but no file contents.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - uses: getsentry/action-filter-paths@98a158469c63115591d1c2952d34450838ab3bc1 # v0.1.0
@@ -45,34 +53,18 @@ jobs:
               - 'packages/junior-evals/evals/skills/**'
               - '.github/workflows/evals-behavioral.yml'
               - '.github/actions/setup-node-pnpm/**'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
               - 'packages/junior-evals/src/**'
               - 'packages/junior-evals/fixtures/**'
               - 'packages/junior-evals/package.json'
               - 'packages/junior-evals/roach.json'
               - 'packages/junior-evals/scripts/report.mjs'
               - 'packages/junior-evals/scripts/network-jail.sh'
+              - 'packages/junior-evals/scripts/eval-tunnel.mjs'
               - 'packages/junior-evals/global-setup.ts'
               - 'packages/junior-evals/postgres-global-setup.ts'
               - 'packages/junior-evals/tests/**'
               - 'packages/junior-evals/vitest.evals.config.ts'
               - 'packages/junior-evals/vitest.evals.behavioral.config.ts'
-              - 'packages/junior/src/chat/prompt.ts'
-              - 'packages/junior/src/chat/system-prompt-rules.ts'
-              - 'packages/junior/src/chat/discovery.ts'
-              - 'packages/junior/src/chat/services/context-compaction.ts'
-              - 'packages/junior/src/chat/tools/**'
-              - 'packages/junior/src/chat/tool-support/**'
-              - 'packages/junior/src/chat/inbox-items/tools/**'
-              - 'packages/junior/src/chat/inbox-items/tool-support.ts'
-              - 'packages/junior/src/chat/inbox-items/user-input-request.ts'
-              - 'packages/junior/src/chat/sandbox/edit-file.ts'
-              - 'packages/junior/src/chat/sandbox/file-uploads.ts'
-              - 'packages/junior/src/chat/sandbox/file-utils.ts'
-              - 'packages/junior/src/chat/sandbox/generated-files.ts'
-              - 'packages/junior/src/chat/sandbox/image-files.ts'
-              - 'packages/junior/src/chat/identities/lookup-providers.ts'
 
       - id: decision
         env:
@@ -111,20 +103,34 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   behavioral:
-    name: behavioral / shard ${{ matrix.shard }}/4
+    # Main keeps its check names. Core runs the same cases next to it, and
+    # its results stay out of the report and the score.
+    name: ${{ matrix.engine == 'core' && 'core / ' || '' }}behavioral / shard ${{ matrix.shard }}/${{ matrix.shards }}
     needs: select
     if: needs.select.outputs.should_run == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: read
       actions: read
       checks: write
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.engine == 'core' && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        # Core runs every case in one job, so a run leases one more tunnel,
+        # not one per shard.
+        include:
+          - { engine: main, script: "evals:behavioral", shard: 1, shards: 4 }
+          - { engine: main, script: "evals:behavioral", shard: 2, shards: 4 }
+          - { engine: main, script: "evals:behavioral", shard: 3, shards: 4 }
+          - { engine: main, script: "evals:behavioral", shard: 4, shards: 4 }
+          - {
+              engine: core,
+              script: "evals:behavioral:core",
+              shard: 1,
+              shards: 1,
+            }
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -174,6 +180,19 @@ jobs:
           chmod +x "$RUNNER_TEMP/cloudflared"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/cloudflared" version
+      - name: Lease eval tunnel
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_TUNNEL_BASE_DOMAIN: ${{ vars.CLOUDFLARE_TUNNEL_BASE_DOMAIN }}
+          CLOUDFLARE_TUNNEL_SLOT_PREFIX: ${{ vars.CLOUDFLARE_TUNNEL_SLOT_PREFIX }}
+          JUNIOR_EVAL_TUNNEL_OWNER: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+        with:
+          script: |
+            const { acquireEvalTunnel } = await import(`${process.env.GITHUB_WORKSPACE}/packages/junior-evals/scripts/eval-tunnel.mjs`);
+            await acquireEvalTunnel({ core });
       # The evals build a sandbox snapshot only when this file does not have it.
       - name: Keep sandbox snapshot ids
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -185,11 +204,30 @@ jobs:
         id: run
         continue-on-error: true
         env:
+          # The script sets JUNIOR_TURN_ENGINE for its engine.
+          EVAL_SCRIPT: ${{ matrix.script }}
+          EVAL_SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
           VITEST_EVALS_OUTPUT_FILE: behavioral-results-${{ matrix.shard }}.json
           VITEST_EVALS_REPORT_LEVEL: info
           # The write token of Roach. With it, the run records new requests.
           ROACH_TOKEN: ${{ secrets.ROACH_TOKEN }}
-        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:behavioral --shard=${{ matrix.shard }}/4
+          # Sends model spans. See packages/junior-evals/evals/github-actions.md.
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals "$EVAL_SCRIPT" --shard="$EVAL_SHARD"
+      - name: Release eval tunnel
+        if: always()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_TUNNEL_BASE_DOMAIN: ${{ vars.CLOUDFLARE_TUNNEL_BASE_DOMAIN }}
+          CLOUDFLARE_TUNNEL_SLOT_PREFIX: ${{ vars.CLOUDFLARE_TUNNEL_SLOT_PREFIX }}
+          JUNIOR_EVAL_TUNNEL_OWNER: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+        with:
+          script: |
+            const { releaseEvalTunnel } = await import(`${process.env.GITHUB_WORKSPACE}/packages/junior-evals/scripts/eval-tunnel.mjs`);
+            await releaseEvalTunnel({ core });
       - name: Require behavioral eval results
         id: results
         if: steps.run.conclusion != 'skipped'
@@ -213,7 +251,7 @@ jobs:
         if: steps.results.conclusion == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: behavioral-evals-${{ matrix.shard }}
+          name: ${{ matrix.engine == 'core' && 'core-' || '' }}behavioral-evals-${{ matrix.shard }}
           path: packages/junior-evals/behavioral-results-${{ matrix.shard }}.json
           if-no-files-found: error
           retention-days: 7
@@ -222,7 +260,7 @@ jobs:
     name: behavioral / report
     needs: [select, behavioral]
     if: ${{ always() && !cancelled() && needs.select.outputs.should_run == 'true' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: read

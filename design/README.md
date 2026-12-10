@@ -53,6 +53,7 @@ Do not list behaviors. The verification map in
 - [Inbox](./inbox.md): work that waits for a person.
 - [Inbox stacks](./inbox-stacks.md): the Inbox rows in the dashboard, one
   stack for each root Conversation.
+- [Mobile](./mobile.md): the Junior app for iPhone and iPad.
 - [Prompts](./prompts.md): what the model reads in each Turn, and who wrote
   each part.
 - [Sandbox credentials](./sandbox-credentials.md): provider access for

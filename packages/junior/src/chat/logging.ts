@@ -40,7 +40,7 @@ import {
   withScope,
 } from "@/chat/sentry";
 import type { LogEventName } from "@/chat/log-event-name";
-import { extractGenAiUsageSummary } from "@/chat/usage";
+import { extractGenAiUsageSummary } from "@/usage";
 import { getDeploymentTelemetryAttributes } from "@/deployment";
 
 type Primitive = string | number | boolean;
@@ -180,28 +180,22 @@ const SENTRY_TAG_ATTRIBUTE_KEYS = new Set([
   "url.path",
 ]);
 
-function getSentryEnvironment(): string {
-  return (
-    process.env["SENTRY_ENVIRONMENT"] ??
-    process.env["VERCEL_ENV"] ??
-    process.env["NODE_ENV"] ??
-    ""
-  )
-    .trim()
-    .toLowerCase();
+function isProductionEnv(env: NodeJS.ProcessEnv): boolean {
+  const environment =
+    env["SENTRY_ENVIRONMENT"] ?? env["VERCEL_ENV"] ?? env["NODE_ENV"] ?? "";
+  return environment.trim().toLowerCase() === "production";
 }
 
 /** Marks an audit event. Sentry keeps it in production. */
 const AUDIT_LOG_ATTRIBUTE = "app.log.audit";
 
 function shouldSuppressInfoLog(
+  production: boolean,
   level: LogLevel,
   attributes: LogAttributes,
 ): boolean {
   return (
-    getSentryEnvironment() === "production" &&
-    level === "info" &&
-    attributes[AUDIT_LOG_ATTRIBUTE] !== true
+    production && level === "info" && attributes[AUDIT_LOG_ATTRIBUTE] !== true
   );
 }
 
@@ -548,6 +542,7 @@ export function createLogConfig(
   const deploymentAttributes = mergeAttributes(
     getDeploymentTelemetryAttributes(env),
   );
+  const production = isProductionEnv(env);
   const allWriters: Record<string, LogRecordWriter> = {
     console: (record) =>
       emitConsole(
@@ -557,7 +552,7 @@ export function createLogConfig(
         record.attributes,
       ),
     sentry: (record) =>
-      emitSentry(record.level, record.body, record.attributes),
+      emitSentry(production, record.level, record.body, record.attributes),
     ...writers,
   };
   const sinks: Record<string, LogTapeSink> = {};
@@ -603,11 +598,12 @@ export function assertLoggingConfigured(): void {
 }
 
 function emitSentry(
+  production: boolean,
   level: LogLevel,
   body: string,
   attributes: LogAttributes,
 ): void {
-  if (shouldSuppressInfoLog(level, attributes)) {
+  if (shouldSuppressInfoLog(production, level, attributes)) {
     return;
   }
   sentryLogger[level](body, attributes);

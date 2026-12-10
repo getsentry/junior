@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { readConversationSpaceConfiguration } from "@/chat/spaces/configuration";
+import { readConversationSpaceConfiguration } from "@/spaces/configuration";
 
 /**
  * Resolve the configuration of a Conversation's Turn. Later layers win: the

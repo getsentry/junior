@@ -6,7 +6,7 @@
  * event log. A trimmed result names the event `seq` that
  * `readConversationEvent` reads back.
  */
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { hasTurnInput } from "@/chat/pi/transcript";
 
 /** Results up to this many text characters stay whole. */

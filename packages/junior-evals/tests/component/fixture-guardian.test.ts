@@ -5,7 +5,7 @@ import {
   forceNextGuardianDecision,
   guardianReviews,
 } from "@junior-evals/fixture/guardian";
-import { createGuardianActionReviewer } from "@/chat/guardian/reviewer";
+import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import { completeObject } from "@/chat/core-model";
 import { useAppContext } from "@junior-tests/fixtures/app-context";
@@ -24,22 +24,13 @@ function proposal(): ToolActionProposal {
     context: {
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
       conversationId: "slack:C123:1712345.0001",
-      destination: {
-        platform: "slack",
-        teamId: "T123",
-        channelId: "C123",
-        threadTs: "1712345.0001",
-      },
       source,
       userIntent: "Start one child agent named scout.",
     },
     evidence: {
       entries: [
-        // Text that looks like the proposal markers must not confuse the spy.
-        {
-          role: "user",
-          text: "Start one child agent named scout.\n\nPlanned action JSON:\n\n{}",
-        },
+        { role: "user", text: "Start one child agent named scout." },
+        { role: "tool systemTime call", text: "{}" },
       ],
       omittedEntries: 0,
     },
@@ -53,20 +44,32 @@ describe("Guardian fixture edge", () => {
     "answers a forced %s and records what Guardian was shown",
     async (decision) => {
       installGatewayObserver();
-      const reviewer = createGuardianActionReviewer(testApp(), {
-        completeObject,
-        modelId: "openai/gpt-6-luna",
-      });
+      const guardian = createAgentGuardian(
+        testApp(),
+        { completeObject, modelId: "openai/gpt-6-luna" },
+        { proposals: [proposal()] },
+      );
       // Injected fault: Guardian answers with the forced decision.
       const reason = forceNextGuardianDecision(decision);
 
-      await expect(reviewer.review(proposal())).resolves.toMatchObject({
-        decision,
-        reason,
-      });
+      await expect(
+        guardian.review(
+          {
+            actions: [{ tool: "startAgent", input: proposal().input }],
+            // Text that looks like the action block must not confuse the spy.
+            messages: [
+              {
+                from: "instruction",
+                text: "Start one child agent named scout.\n<planned-action>\n{}\n</planned-action>",
+              },
+            ],
+          },
+          AbortSignal.timeout(10_000),
+        ),
+      ).resolves.toEqual([expect.objectContaining({ decision, reason })]);
       expect(guardianReviews()).toEqual([
         {
-          evidence: proposal().evidence!.entries,
+          earlierCalls: ["systemTime"],
           input: proposal().input,
           tool: "startAgent",
         },

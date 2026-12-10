@@ -109,7 +109,7 @@ export function registerMockPeopleSearchRoutes(
       searchMockPeople(query.data.q),
     );
   });
-  app.post("/conversations/:conversationId/invites", async (c) => {
+  app.post("/conversations/:conversationId/participants", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);

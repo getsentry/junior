@@ -34,26 +34,25 @@ export async function repositoryCall(
 
 /**
  * What a call on one pull request touches, for Guardian. The call gets
- * `allow` only when it sets nothing but the fields in `textFields`, such as
- * text or a review marker, on a pull request that this work created, as
- * core's code-change records say. Any other field, such as a new state or a
- * review request, changes what the pull request waits on.
+ * `allow` only when it sets nothing but the fields in `ownFields`, the
+ * upkeep that the tool may do on Junior's own PR, on a pull request that
+ * this work created, as core's code-change records say.
  */
 export async function pullRequestCall(
   input: { repo: string; pull_request: number } & Record<string, unknown>,
   ctx: GuardianContext,
-  textFields: readonly string[],
+  ownFields: readonly string[],
 ): Promise<GuardianResult> {
   const result = await repositoryCall(input.repo, ctx, input.pull_request);
-  const allowed = new Set(["repo", "pull_request", ...textFields]);
-  const textOnly = Object.entries(input).every(
+  const allowed = new Set(["repo", "pull_request", ...ownFields]);
+  const ownOnly = Object.entries(input).every(
     ([field, value]) => value === undefined || allowed.has(field),
   );
   const repo = result.target.slice(0, -`#${input.pull_request}`.length);
   // An empty repository has nothing to look up; the tool call reports it.
   if (
     !repo ||
-    !textOnly ||
+    !ownOnly ||
     !(await isOwnPullRequest(repo, input.pull_request, ctx))
   ) {
     return result;
@@ -61,7 +60,7 @@ export async function pullRequestCall(
   return {
     ...result,
     decision: "allow",
-    reason: "own-pr-text",
+    reason: "own-pr",
   };
 }
 
@@ -77,4 +76,32 @@ async function isOwnPullRequest(
     repository: { name: repo, numbers: [number] },
   });
   return changes.length > 0;
+}
+
+/**
+ * What a new pull request touches, for Guardian. A pull request from a
+ * branch of the same repository gets `allow` as Junior's own work: it only
+ * proposes code that is already in that repository, and Guardian still
+ * checks its text for exposed data. A head in another owner's fork does
+ * not, and neither do named assignees or reviewers, who get pinged.
+ */
+export async function createPullRequestCall(
+  input: {
+    repo: string;
+    head: string;
+    assignees?: string[] | undefined;
+    reviewers?: string[] | undefined;
+  },
+  ctx: GuardianContext,
+): Promise<GuardianResult> {
+  const result = await repositoryCall(input.repo, ctx);
+  if (input.assignees?.length || input.reviewers?.length) return result;
+  const [owner, branch] = input.head.includes(":")
+    ? input.head.split(":", 2)
+    : [undefined, input.head];
+  const repoOwner = result.target.split("/")[0];
+  if (!branch || (owner && owner.toLowerCase() !== repoOwner?.toLowerCase())) {
+    return result;
+  }
+  return { ...result, decision: "allow", reason: "own-pr-create" };
 }

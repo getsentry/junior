@@ -1,15 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { createTestBuild } from "../fixtures/build";
 import { createTestApp } from "../fixtures/test-app";
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe("createApp bot name", () => {
   it("uses the bot name of the juniorNitro() build over JUNIOR_BOT_NAME", async () => {
-    vi.stubEnv("JUNIOR_BOT_NAME", "junior");
     const build = await createTestBuild({
       botName: "jr",
     });
@@ -19,15 +14,37 @@ describe("createApp bot name", () => {
       plugins: defineJuniorPlugins([]),
     });
 
-    expect(created.context.config.bot.userName).toBe("jr");
+    expect(created.context.config.bot).toMatchObject({
+      name: "jr",
+      slackUserName: "jr",
+    });
+  });
+
+  it("uses the build's Slack name for Slack and its bot name elsewhere", async () => {
+    const build = await createTestBuild({
+      botName: "Junior",
+      botSlackName: "jr",
+    });
+
+    const created = await createTestApp({
+      build,
+      plugins: defineJuniorPlugins([]),
+    });
+
+    expect(created.context.config.bot).toMatchObject({
+      name: "Junior",
+      slackUserName: "jr",
+    });
   });
 
   it("keeps JUNIOR_BOT_NAME without a juniorNitro() build", async () => {
-    vi.stubEnv("JUNIOR_BOT_NAME", "junior-example");
+    // createApp reads process.env. The test env sets JUNIOR_BOT_NAME from
+    // apps/example/.env.example.
+    expect(process.env["JUNIOR_BOT_NAME"]).toBe("junior-example");
 
     const created = await createTestApp({ plugins: defineJuniorPlugins([]) });
 
-    expect(created.context.config.bot.userName).toBe("junior-example");
+    expect(created.context.config.bot.name).toBe("junior-example");
   });
 
   it("rejects the removed botName option", async () => {

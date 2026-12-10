@@ -21,7 +21,7 @@ import type {
   QueueConsumer,
   QueueProvider,
   QueueSendOptions,
-} from "@/chat/queue/provider";
+} from "@/queue/contract";
 
 // The consumer group of a consumer mounted with no group name.
 const DEFAULT_GROUP = "in_process";
@@ -76,6 +76,8 @@ export interface InProcessQueue extends QueueProvider {
   ): Promise<number>;
   /** Moves the queue's clock forward, so delayed messages come due. */
   advanceTime(seconds: number): void;
+  /** Removes the topic's pending messages, as a queue that gives up on them. */
+  drop(topic: string): void;
 }
 
 interface StoredMessage {
@@ -262,6 +264,10 @@ export function createInProcessQueue(): InProcessQueue {
     },
     advanceTime: (seconds) => {
       nowSeconds += seconds;
+    },
+    drop: (topic) => {
+      const kept = pendingMessages.filter((message) => message.topic !== topic);
+      pendingMessages.splice(0, pendingMessages.length, ...kept);
     },
   };
 }

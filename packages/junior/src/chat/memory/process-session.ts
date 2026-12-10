@@ -6,7 +6,7 @@ import {
   type PluginTaskContext,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { isPersonSource } from "@/chat/conversations/kind-behavior";
+import { isPersonSource } from "@/conversations/kind-behavior";
 import {
   createMemoryStore,
   parseMemoryRow,

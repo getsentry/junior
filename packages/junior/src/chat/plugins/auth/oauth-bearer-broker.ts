@@ -25,6 +25,10 @@ import type {
   UserTokenStore,
 } from "@/chat/credentials/user-token-store";
 import { resolvePluginCommandEnv } from "@/chat/plugins/command-env";
+import {
+  pluginEnvValue,
+  type PluginEnvSource,
+} from "@/chat/plugins/plugin-env";
 import { resolveAuthTokenPlaceholder } from "./auth-token-placeholder";
 import { resolveApiHeaderTransforms } from "./api-headers-broker";
 import {
@@ -69,6 +73,7 @@ function parseRefreshError(text: string): string | undefined {
 }
 
 async function refreshAccessToken(
+  app: PluginEnvSource,
   provider: string,
   refreshToken: string,
   oauth: NonNullable<PluginManifest["oauth"]>,
@@ -80,8 +85,8 @@ async function refreshAccessToken(
   refreshTokenExpiresAt?: number | undefined;
   scope?: string | undefined;
 }> {
-  const clientId = process.env[oauth.clientIdEnv]?.trim();
-  const clientSecret = process.env[oauth.clientSecretEnv]?.trim();
+  const clientId = pluginEnvValue(app, oauth.clientIdEnv);
+  const clientSecret = pluginEnvValue(app, oauth.clientSecretEnv);
   if (!clientId || !clientSecret) {
     throw new Error(
       `Missing ${oauth.clientIdEnv} or ${oauth.clientSecretEnv} for token refresh`,
@@ -192,6 +197,7 @@ async function serviceAccountToken(
     let refreshed: Awaited<ReturnType<typeof refreshAccessToken>>;
     try {
       refreshed = await refreshAccessToken(
+        app,
         provider,
         latest.refreshToken,
         oauth,
@@ -225,14 +231,15 @@ export function createOAuthBearerBroker(
   const provider = manifest.name;
   const { domains, apiHeaders, authTokenEnv } = credentials;
   const authTokenPlaceholder = resolveAuthTokenPlaceholder(credentials);
-  const pluginHeaderTransforms = () => resolveApiHeaderTransforms(manifest);
+  const pluginHeaderTransforms = () =>
+    resolveApiHeaderTransforms(app, manifest);
 
   function buildLease(
     token: string,
     expiresAtMs: number,
     reason: string,
   ): CredentialLease {
-    const env = resolvePluginCommandEnv(manifest);
+    const env = resolvePluginCommandEnv(app, manifest);
     if (authTokenEnv) {
       env[authTokenEnv] = authTokenPlaceholder;
     }
@@ -255,7 +262,7 @@ export function createOAuthBearerBroker(
   return {
     async issue(input) {
       const envToken = authTokenEnv
-        ? process.env[authTokenEnv]?.trim()
+        ? pluginEnvValue(app, authTokenEnv)
         : undefined;
       const oauth = manifest.oauth;
       const userSubjectId = credentialUserSubjectId(input.context);
@@ -348,6 +355,7 @@ export function createOAuthBearerBroker(
                   }
 
                   const refreshed = await refreshAccessToken(
+                    app,
                     provider,
                     latest.refreshToken,
                     oauth,

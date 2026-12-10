@@ -34,7 +34,7 @@ import {
   runWithConversationPrivacy,
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
-import type { ConversationEvent } from "@/chat/conversations/history";
+import type { ConversationEvent } from "@/conversations/history";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { logWarn, setSpanAttributes, withLogContext } from "@/chat/logging";
 import {
@@ -44,9 +44,9 @@ import {
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import { modelStreamFor } from "@/chat/pi/model-streams";
-import { createTracedStreamFn } from "@/chat/pi/traced-stream";
-import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
+import { withChatStreamTelemetry } from "@/chat/pi/chat-span";
+import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/queue/sign";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { withCompactionSpan } from "@/chat/services/context-compaction-telemetry";
 import { findProviderError } from "@/chat/services/provider-error";
@@ -387,7 +387,10 @@ type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
  * `streamFn` replaces the model stream, for tests.
  */
 export async function processBackgroundCompaction(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   message: BackgroundCompactionMessage,
   options: { enqueuedAtMs?: number; streamFn?: AgentRequestStreamFn } = {},
 ): Promise<void> {
@@ -413,7 +416,10 @@ export async function processBackgroundCompaction(
 }
 
 async function prepareSummary(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   message: BackgroundCompactionMessage,
   streamFn: AgentRequestStreamFn | undefined,
 ): Promise<JobOutcome> {
@@ -506,11 +512,15 @@ async function prepareSummary(
     summary = await runWithConversationPrivacy(
       snapshot.conversationPrivacy,
       async () => {
-        const summaryStreamFn = createTracedStreamFn({
-          conversationPrivacy: snapshot.conversationPrivacy,
-          promptName: CONTEXT_COMPACTION_PROMPT_NAME,
-          base: streamFn ?? modelStreamFor(app),
-        });
+        const summaryStreamFn = withChatStreamTelemetry(
+          {
+            attributes: {
+              "gen_ai.agent.name": app.config.bot.name,
+              "gen_ai.prompt.name": CONTEXT_COMPACTION_PROMPT_NAME,
+            },
+          },
+          streamFn ?? tracedModelStreamFor(app),
+        );
         const tools = snapshot.tools.map((tool) => ({
           ...tool,
           execute: async () => {
@@ -520,7 +530,7 @@ async function prepareSummary(
         // The live agent sets only these request options. Keep them equal,
         // or the request prefix differs and the provider cache misses.
         const agent = new Agent({
-          getApiKey: getGatewayApiKey,
+          getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
           sessionId: message.conversationId,
           transformContext: createContextImageFitter(),
           streamFn: withAgentRequest(summaryStreamFn, {

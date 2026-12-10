@@ -13,7 +13,7 @@ import {
   isHistoryReplacementType,
 } from "./items";
 import * as z from "zod";
-import type { juniorConversationEvents } from "@/db/schema";
+import type { juniorConversationEvents } from "@/db/schema/conversation-events";
 
 type EventRow = typeof juniorConversationEvents.$inferSelect;
 

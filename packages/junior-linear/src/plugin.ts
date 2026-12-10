@@ -99,10 +99,7 @@ async function annotateSavedIssue(
   };
 }
 
-/**
- * Tell the current Guardian, which reads no call target, which teams sync to
- * public repositories.
- */
+/** Tell Guardian which teams sync to public repositories. */
 function publicTeamsReviewContext(keys: string[]): string | undefined {
   if (keys.length === 0) return undefined;
   const list =

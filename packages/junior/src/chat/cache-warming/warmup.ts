@@ -6,17 +6,19 @@
  * idle period (`generation`), so an old idle period cannot change a newer one.
  */
 import type { AppContext } from "@/app/context-types";
+import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import { randomUUID } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { logInfo, logWarn, withSpan } from "@/chat/logging";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
+import type { TurnEngine } from "@/chat/configuration/compat__turn-engine";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { metrics } from "@/chat/sentry";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import type { ThinkingLevel } from "@earendil-works/pi-ai/compat";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import { usdToMicroUsd } from "@/db/micro-usd";
 import {
@@ -49,7 +51,6 @@ import {
   cachedPrefixTokens,
   connectedState,
   KEY_PREFIX,
-  providerCacheTtlMs,
   sendWarmup,
   cacheTtlMs,
   warmupTiming,
@@ -139,6 +140,8 @@ interface WarmState {
 
 interface IdlePeriod {
   generation: string;
+  /** Engine of the Turn that started it. Unset in periods stored before. */
+  engine?: TurnEngine;
   /** Start of the request that ended the turn. */
   sinceMs: number;
   /** Only periods that could be warmed record gaps. */
@@ -302,6 +305,7 @@ async function startIdlePeriod(
   const idle: IdlePeriod = {
     generation: randomUUID(),
     sinceMs: request.startedAtMs,
+    engine: turn.engine,
   };
   // Every idle start publishes, also one that Junior cannot warm, so a new
   // deployment stops old idle periods soon.
@@ -431,6 +435,7 @@ async function recordSavings(
       warmed:
         idle.warm !== undefined && idle.warm.snapshotSkipReason === undefined,
       outcome: idlePeriodOutcome(gap, savings, warmups),
+      engine: idle.engine,
     },
   );
 }
@@ -566,6 +571,8 @@ export interface CacheWarmingTurn {
   userActor: boolean;
   /** From `turnBehavior`. */
   idleNeedsPendingWork: boolean;
+  /** Labels its warmups and savings, to compare the engines. */
+  engine: TurnEngine;
 }
 
 /**
@@ -638,7 +645,7 @@ export async function runCacheWarmup(
   await withSpan(
     "cache_warming.warmup",
     "cache_warming.warmup",
-    { conversationId, modelId: warm.modelId },
+    { conversationId, modelId: warm.modelId, turnEngine: idle.engine },
     async (setSpanAttributes) => {
       const setOutcome = (
         outcome: string,
@@ -662,11 +669,12 @@ export async function runCacheWarmup(
       // before the cache expires. The cache is gone, so this is not a miss.
       const late = warmupTooLate(message.cacheExpiresAtMs);
       const breaker = !late && (await breakerOpen(state, warm.modelId));
-      // A deploy can change the system prompt or tool definitions, and the
-      // queue pins this warmup to the old deployment, so only a fingerprint
-      // that a newer deployment published shows it (`definitions.ts`). Tool
-      // wait warming needs no check: it runs in the process of its run.
-      const promptChanged =
+      // The next request keeps its system prompt, so only changed tools miss
+      // this warmup. The queue pins it to the old deployment, so only a
+      // fingerprint that a newer deployment published shows them
+      // (`definitions.ts`). Tool wait warming runs in the process of its
+      // run, so it needs no check.
+      const toolsChanged =
         !late &&
         !breaker &&
         warm.definitions !== undefined &&
@@ -724,8 +732,8 @@ export async function runCacheWarmup(
             ...returns,
             compactedTokens,
             canWarm:
-              !warm.snapshotSkipReason && !late && !breaker && !promptChanged,
-            prefixChanged: promptChanged,
+              !warm.snapshotSkipReason && !late && !breaker && !toolsChanged,
+            prefixChanged: toolsChanged,
           }),
       });
       if (idleCompaction) {
@@ -768,8 +776,8 @@ export async function runCacheWarmup(
         await skip("breaker_open");
         return;
       }
-      if (promptChanged) {
-        await skip("prompt_changed");
+      if (toolsChanged) {
+        await skip("tools_changed");
         return;
       }
 

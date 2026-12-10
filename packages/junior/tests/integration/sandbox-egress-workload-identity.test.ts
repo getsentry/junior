@@ -25,6 +25,7 @@ import {
   VERCEL_DEPLOYMENT_OIDC_TOKEN,
   workloadIdentityRequests,
 } from "../msw/handlers/workload-identity";
+import { patchConfig } from "../fixtures/config";
 import { resetTestEnv } from "../fixtures/stub-env";
 import { useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
@@ -247,10 +248,15 @@ describe("sandbox egress workload identity credentials", () => {
     expect(JSON.stringify(stored)).not.toContain("redash-api-key");
 
     // The lease is shared until 5 minutes before the token expires. Static
-    // API headers resolve from env on each request.
-    vi.stubEnv("IAP_APP_API_KEY", "rotated-api-key");
+    // API headers resolve from the app's config on each request.
+    const rotated = patchConfig(appContext, {
+      pluginEnv: {
+        ...appContext.config.pluginEnv,
+        IAP_APP_API_KEY: "rotated-api-key",
+      },
+    });
     vi.setSystemTime(Date.now() + 54 * 60 * 1000);
-    expect((await sendFromSandbox(appContext, IAP_HOST)).status).toBe(200);
+    expect((await sendFromSandbox(rotated, IAP_HOST)).status).toBe(200);
     expect(workloadIdentityRequests()).toHaveLength(2);
     expect(upstreamHeaders[1]?.get("authorization")).toBe(
       "Key rotated-api-key",

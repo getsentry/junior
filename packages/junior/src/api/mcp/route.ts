@@ -6,7 +6,7 @@ import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import type { User } from "@sentry/junior-plugin-api";
 import { imageResponse } from "@/api/images/response";
-import { avatarParamsSchema } from "@/api/schema/person";
+import { avatarParamsSchema } from "@/people/schema/person";
 import { AVATAR_WIDTH } from "@/chat/identities/avatar";
 import { readImage } from "@/chat/images/read";
 import { resolveViewerUser } from "@/chat/plugins/viewer";

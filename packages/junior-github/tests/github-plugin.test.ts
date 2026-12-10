@@ -2,6 +2,7 @@ import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { generateKeyPairSync } from "node:crypto";
 import {
   EgressAuthRequired,
+  type RelatedWorkConversation,
   type PluginSandbox,
   type PluginStoredTokens,
   type SandboxPrepareHookContext,
@@ -110,6 +111,10 @@ function beforeToolContext(
   actor: TestActor,
   actors?: TestActor[],
   resolveActor?: ToolRegistrationHookContext["users"]["resolveActor"],
+  workspaces: ToolRegistrationHookContext["workspaces"] = {
+    active: async () => undefined,
+    findByRepository: async () => [],
+  },
 ) {
   const env: Record<string, string> = {};
   let blocked: { kind: "deny" | "redirect"; message: string } | undefined;
@@ -146,6 +151,7 @@ function beforeToolContext(
       users: {
         resolveActor: resolveActor ?? (async () => undefined),
       },
+      workspaces,
       tool: {
         input: { command: "git commit -m test" },
         name: "bash",
@@ -407,6 +413,11 @@ function githubToolsContext(input?: {
     provider: string;
     request: Request;
   }) => Promise<Response>;
+  /** Core's related-work search. By default it finds nothing. */
+  findRelated?: (search: {
+    query: string;
+    repository?: string;
+  }) => RelatedWorkConversation[];
   resolveActor?: ToolRegistrationHookContext["users"]["resolveActor"];
   findLinkedHandle?: ToolRegistrationHookContext["users"]["findLinkedHandle"];
   replaceSlackMentions?: ToolRegistrationHookContext["users"]["replaceSlackMentions"];
@@ -436,6 +447,14 @@ function githubToolsContext(input?: {
       return { kind: "person", actor, ...(await input?.resolveActor?.()) };
     },
     conversationId,
+    conversations: {
+      async findRelated(search: { query: string; repository?: string }) {
+        return input?.findRelated?.(search) ?? [];
+      },
+      async search() {
+        return [];
+      },
+    },
     destination: { platform: "local" as const, conversationId },
     source: input?.source ?? {
       kind: "local" as const,
@@ -1758,6 +1777,7 @@ Conversation: \`local:test:old-conversation\`
           "pull_request.merge_conflict",
         ],
         supported_events: [
+          "pull_request.checks.completed",
           "pull_request.checks.failed",
           "pull_request.checks.passed",
           "pull_request.checks.recovered",
@@ -1859,6 +1879,108 @@ Conversation: \`local:test:old-conversation\`
     ).resolves.toHaveLength(1);
   });
 
+  it("tells the agent about related work in the repository of the pull request", async () => {
+    const related: RelatedWorkConversation = {
+      code_changes: [
+        {
+          ref: "getsentry/related-work#9001",
+          title: "fix(tests): Update the redirectToProject spec",
+          url: "https://github.com/getsentry/related-work/pull/9001",
+        },
+      ],
+      conversation_id: "agent:related-thread",
+      participants: "Bob Example",
+      status: "working",
+      title: "Fix the redirectToProject spec",
+      updated_at: "2026-02-01T10:00:00.000Z",
+    };
+    const searches: { query: string; repository?: string }[] = [];
+    const created: string[] = [];
+    const ctx = githubToolsContext({
+      actor: PULL_REQUEST_REQUESTER,
+      findRelated: (search) => {
+        searches.push(search);
+        return [related];
+      },
+      egressFetch: async ({ request }) => {
+        created.push(new URL(request.url).pathname);
+        return Response.json(
+          {
+            html_url: "https://github.com/getsentry/related-work/pull/9002",
+            number: 9002,
+          },
+          { status: 201 },
+        );
+      },
+    });
+
+    const result = await bindPluginTool(
+      githubPlugin({
+        pullRequestEvents: { subscribeAfterCreate: false },
+      }).hooks?.tools?.()?.["createPullRequest"],
+      ctx as any,
+    )?.execute?.(
+      {
+        repo: "getsentry/related-work",
+        title: "Fix the spec",
+        body: "Updates the redirectToProject spec.",
+        head: "fix/spec",
+        base: "main",
+      },
+      { toolCallId: "call-create-related" },
+    );
+
+    // Related work can be different work, so the pull request still opens.
+    expect(created).toEqual(["/repos/getsentry/related-work/pulls"]);
+    expect(searches).toEqual([
+      {
+        query: "Fix the spec\nUpdates the redirectToProject spec.",
+        repository: "getsentry/related-work",
+      },
+    ]);
+    expect(result).toMatchObject({
+      related_work: { conversations: [related] },
+    });
+  });
+
+  it("returns the created pull request when the related work lookup fails", async () => {
+    const created: string[] = [];
+    const ctx = githubToolsContext({
+      actor: PULL_REQUEST_REQUESTER,
+      findRelated: () => {
+        throw new Error("search failed");
+      },
+      egressFetch: async ({ request }) => {
+        created.push(new URL(request.url).pathname);
+        return Response.json(
+          {
+            html_url: "https://github.com/getsentry/lookup-fails/pull/9201",
+            number: 9201,
+          },
+          { status: 201 },
+        );
+      },
+    });
+
+    const result = await bindPluginTool(
+      githubPlugin({
+        pullRequestEvents: { subscribeAfterCreate: false },
+      }).hooks?.tools?.()?.["createPullRequest"],
+      ctx as any,
+    )?.execute?.(
+      {
+        repo: "getsentry/lookup-fails",
+        title: "Fix",
+        head: "fix/x",
+        base: "main",
+      },
+      { toolCallId: "call-create-lookup-fails" },
+    );
+
+    expect(result).toMatchObject({ number: 9201 });
+    expect(result).not.toHaveProperty("related_work");
+  });
+
   it("subscribes configured events after creating a pull request", async () => {
     process.env["GITHUB_WEBHOOK_SECRET"] = "test-secret";
     // Like core, the result lists only the events that start a Turn.
@@ -1922,8 +2044,7 @@ Conversation: \`local:test:old-conversation\`
     );
     // Merge conflicts always reach the Watch, so Junior keeps its pull
     // request ready to merge. An approval and a close arrive as Quiet
-    // Events, so later Turns know them. The configured merge still starts a
-    // Turn.
+    // Events, so later Turns know them. A merge starts a Turn.
     expect(subscribe).toHaveBeenCalledWith({
       events: [
         "pull_request.checks.failed",
@@ -1933,6 +2054,9 @@ Conversation: \`local:test:old-conversation\`
         "pull_request.review.approved",
         "pull_request.closed_unmerged",
       ],
+      guidance: {
+        "pull_request.merged": expect.stringContaining("continue it now"),
+      },
       intent: "Report failed checks, requested changes, and merges.",
       quietEvents: [
         "pull_request.review.approved",
@@ -1945,7 +2069,7 @@ Conversation: \`local:test:old-conversation\`
     });
   });
 
-  it("gives the Watch of a draft its passing checks", async () => {
+  it("gives the Watch of a draft no passing checks or approval Turns", async () => {
     process.env["GITHUB_WEBHOOK_SECRET"] = "test-secret";
     const subscribe = vi.fn(async ({ events }) => ({
       events,
@@ -1970,31 +2094,22 @@ Conversation: \`local:test:old-conversation\`
       },
       { toolCallId: "call-create-draft-pull-request-watch" },
     );
-    // Junior marks its draft ready when the required checks pass, or when
-    // the requester approves a draft that it held. A person can mark it
-    // ready first, so later Turns learn that quietly.
-    expect(subscribe).toHaveBeenCalledWith(
-      expect.objectContaining({
-        events: expect.arrayContaining([
-          "pull_request.checks.recovered",
-          "pull_request.review.approved",
-          "pull_request.ready_for_review",
-        ]),
-        quietEvents: [
-          "pull_request.merged",
-          "pull_request.closed_unmerged",
-          "pull_request.ready_for_review",
-        ],
-        guidance: expect.objectContaining({
-          "pull_request.checks.recovered": expect.stringContaining(
-            "mark it ready with github_updatePullRequest and draft false",
-          ),
-          "pull_request.review.approved": expect.stringContaining(
-            "Mark it ready with github_updatePullRequest and draft false",
-          ),
-        }),
-      }),
-    );
+    // Code marks Junior's draft ready, so passing checks and the
+    // requester's approval start no Turn. Later Turns learn quietly that
+    // it became ready.
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    const watch = subscribe.mock.calls[0]?.[0];
+    expect(watch).toMatchObject({
+      quietEvents: [
+        "pull_request.review.approved",
+        "pull_request.closed_unmerged",
+        "pull_request.ready_for_review",
+      ],
+      guidance: {
+        "pull_request.merged": expect.stringContaining("continue it now"),
+      },
+    });
+    expect(watch?.events).not.toContain("pull_request.checks.completed");
   });
 
   it("subscribes the default maintenance Watch when the app configures none", async () => {
@@ -2021,7 +2136,8 @@ Conversation: \`local:test:old-conversation\`
       },
       { toolCallId: "call-create-pull-request-default-watch" },
     );
-    // Outcomes that GitHub already announces do not wake the Watch.
+    // An approval and a close, which GitHub already announces, do not wake
+    // the Watch. A merge does, so the rest of the request can go on.
     expect(subscribe).toHaveBeenCalledWith(
       expect.objectContaining({
         events: [
@@ -2031,15 +2147,17 @@ Conversation: \`local:test:old-conversation\`
           "pull_request.review.commented",
           "pull_request.review_comment.created",
           "pull_request.merge_conflict",
-          "pull_request.review.approved",
           "pull_request.merged",
+          "pull_request.review.approved",
           "pull_request.closed_unmerged",
         ],
         quietEvents: [
           "pull_request.review.approved",
-          "pull_request.merged",
           "pull_request.closed_unmerged",
         ],
+        guidance: {
+          "pull_request.merged": expect.stringContaining("continue it now"),
+        },
         intent: expect.stringContaining(
           "Reply on GitHub to review comments and questions",
         ),
@@ -4612,17 +4730,25 @@ via **Pat Requester**.
   it.each([
     [
       "git clone https://github.com/getsentry/junior.git",
-      "github_cloneRepository",
+      'arguments {"repo":"getsentry/junior"}',
     ],
     [
       "cd /tmp && git -C repos clone git@github.com:getsentry/junior.git",
-      "github_cloneRepository",
+      'arguments {"repo":"getsentry/junior"}',
     ],
     [
       "GIT_TERMINAL_PROMPT=0 gh repo clone getsentry/junior",
-      "github_cloneRepository",
+      'arguments {"repo":"getsentry/junior"}',
     ],
-    ["gh repo fork getsentry/junior --clone", "github_cloneRepository"],
+    [
+      "gh repo clone https://github.com/getsentry/junior repos/junior",
+      'arguments {"repo":"getsentry/junior"}',
+    ],
+    [
+      "gh repo fork getsentry/junior --clone",
+      'arguments {"repo":"getsentry/junior"}',
+    ],
+    ["gh repo clone junior", 'arguments {"repo":"owner/name"}'],
     ["git clone /vercel/sandbox/repos/junior /tmp/junior", undefined],
     ["git clone https://example.com/github.com/getsentry/junior", undefined],
     ["git fetch origin main", undefined],
@@ -4655,6 +4781,73 @@ via **Pat Requester**.
       ).toBe(Boolean(redirectMessage));
     },
   );
+
+  it.each([
+    [
+      "names switchWorkspace in the default Sandbox",
+      async () => undefined,
+      'Workspace "junior" includes getsentry/junior: call switchWorkspace with {"name":"junior"}.',
+    ],
+    [
+      "names github_cloneRepository inside another Workspace",
+      async () => ({ name: "sentry" }),
+      'Call executeTool with tool_name "github_cloneRepository" and arguments {"repo":"getsentry/junior"}.',
+    ],
+  ])(
+    "redirects a bash clone of a Workspace repository: %s",
+    async (_name, active, expected) => {
+      process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
+      process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
+      const lookups: unknown[] = [];
+      const before = beforeToolContext(
+        { fullName: "David Cramer", userId: "U039RR91S", userName: "dcramer" },
+        undefined,
+        undefined,
+        {
+          active,
+          findByRepository: async (input) => {
+            lookups.push(input);
+            return ["junior"];
+          },
+        },
+      );
+      before.ctx.tool.input.command =
+        "git clone --depth=1 https://github.com/getsentry/junior.git";
+
+      await githubPlugin().hooks?.beforeToolExecute?.(before.ctx as never);
+
+      expect(lookups).toEqual([
+        { provider: "github", repo: "getsentry/junior" },
+      ]);
+      expect(before.blocked).toEqual({
+        kind: "redirect",
+        message: expect.stringContaining(expected),
+      });
+    },
+  );
+
+  it("names github_cloneRepository when the Workspace lookup fails", async () => {
+    process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
+    process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
+    const before = beforeToolContext(
+      { fullName: "David Cramer", userId: "U039RR91S", userName: "dcramer" },
+      undefined,
+      undefined,
+      {
+        active: async () => undefined,
+        findByRepository: async () => {
+          throw new Error("database unavailable");
+        },
+      },
+    );
+    before.ctx.tool.input.command = "gh repo clone getsentry/junior";
+
+    await githubPlugin().hooks?.beforeToolExecute?.(before.ctx as never);
+
+    expect(before.blocked?.message).toContain(
+      'Call executeTool with tool_name "github_cloneRepository" and arguments {"repo":"getsentry/junior"}',
+    );
+  });
 
   it("prefers linked GitHub noreply emails for the current actor", async () => {
     process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";

@@ -1,3 +1,8 @@
+import {
+  compat__TURN_ENGINE_KEY,
+  compat__turnEngineSchema,
+} from "@/chat/configuration/compat__turn-engine";
+
 const CONFIG_KEY_RE = /^[a-z0-9]+(?:\.[a-z0-9-]+)+$/;
 const SECRET_KEY_RE =
   /(?:^|[_.-])(token|secret|password|passphrase|api[-_]?key|private[-_]?key|credential|auth)(?:$|[_.-])/i;
@@ -54,7 +59,20 @@ function collectStringValues(
   }
 }
 
-export function validateConfigValue(value: unknown): string | undefined {
+/**
+ * Return why `value` cannot be stored under `key`, such as secret material
+ * or a value that `turn.engine` does not take.
+ */
+export function validateConfigValue(
+  key: string,
+  value: unknown,
+): string | undefined {
+  if (
+    key.trim() === compat__TURN_ENGINE_KEY &&
+    !compat__turnEngineSchema.safeParse(value).success
+  ) {
+    return `Configuration key "${key}" takes one of: ${compat__turnEngineSchema.options.join(", ")}`;
+  }
   const stringValues: string[] = [];
   collectStringValues(value, stringValues);
   for (const text of stringValues) {

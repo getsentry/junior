@@ -7,7 +7,8 @@ import {
   conversationChildAgentsReportSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import { setConversationTitle } from "@/chat/conversations/sql/title";
+import { setConversationTitle } from "@/conversations/sql/title";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import { juniorConversations } from "@/db/schema";
 import {
   spawnInput,
@@ -17,9 +18,10 @@ import {
   slackSpawnInput,
   slackParentConversationId,
 } from "../../../fixtures/child-agents";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import { startChildAgent } from "../../../fixtures/child-agent-start";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
+import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -31,10 +33,13 @@ async function requestDetail(conversationId: string, etag?: string) {
   );
 }
 
-async function requestChildAgents(conversationId: string) {
-  return await createJuniorApi({ app: testApp() }).request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/agents`,
-  );
+async function childAgentsRequest(conversationId: string) {
+  // Sign in first, so a measured read counts only the report's statements.
+  const api = await signedInJuniorApi(testApp(), "reader@example.com");
+  return () =>
+    api.request(
+      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/agents`,
+    );
 }
 
 describe("conversation child agents API", () => {
@@ -57,6 +62,23 @@ describe("conversation child agents API", () => {
       queue: createConversationWorkQueueTestAdapter(),
       ...args,
     });
+  }
+
+  // A fork spawn reads its parent's history, so the parent needs some.
+  async function addParentContext(conversationId: string) {
+    await testApp().stores.events.append(conversationId, [
+      {
+        data: historyItemFromPiMessage(
+          {
+            role: "user",
+            content: [{ type: "text", text: "Parent context." }],
+            timestamp: 1,
+          },
+          { authority: "instruction" },
+        ),
+        createdAtMs: 1,
+      },
+    ]);
   }
 
   it("returns child agent state from each child's Conversation", async () => {
@@ -127,11 +149,13 @@ describe("conversation child agents API", () => {
       .where(eq(juniorConversations.conversationId, helper));
 
     const response = await expectSqlBudget(
-      () => requestChildAgents(slackParentConversationId),
+      await childAgentsRequest(slackParentConversationId),
       // Each running child also checks, in one read, that its waiting task
       // comes from its parent and was sent after any stop. The tree states
-      // of the children take one more read beside the metrics.
-      { statements: 9, serialRounds: 5 },
+      // of the children take one more read beside the metrics. The signed-in
+      // viewer's access read runs beside the child list and ends one round
+      // later.
+      { statements: 9, serialRounds: 6 },
     );
     const reviewerDetail = conversationDetailReportSchema.parse(
       await (await requestDetail(reviewer)).json(),
@@ -215,6 +239,7 @@ describe("conversation child agents API", () => {
       parentConversationId: slackParentConversationId,
       title: "Plan review",
     });
+    await addParentContext(reviewer);
     const helper = await spawn(conversationStore, {
       agentConfig: { agentType: "explore", fork: true },
       idempotencyKey: "agent-tree-helper",
@@ -275,6 +300,7 @@ describe("conversation child agents API", () => {
 
   it("redacts child agent content from viewers without private access", async () => {
     const { conversationStore } = await prepareParentConversation(testApp());
+    await addParentContext(parentConversationId);
     vi.useFakeTimers({ now: 1_000, toFake: ["Date"] });
     const child = await startChildAgent(testApp(), {
       actor: spawnInput.actor,
@@ -288,7 +314,7 @@ describe("conversation child agents API", () => {
       title: "Private plan review",
     });
 
-    const response = await requestChildAgents(parentConversationId);
+    const response = await (await childAgentsRequest(parentConversationId))();
     const detail = await requestDetail(child);
 
     expect(

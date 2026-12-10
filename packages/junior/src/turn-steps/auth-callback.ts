@@ -4,14 +4,41 @@
 // with the token.
 import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { mapBounded } from "@/chat/fan-out";
-import { recordAuthorizationCompleted } from "@/chat/conversations/projection";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { mapBounded } from "@/fan-out";
+import type { AuthorizationKind } from "@/conversations/history";
+import { recordAuthorizationCompleted } from "@/conversations/projection";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import type { CoreTurnLink } from "@/chat/oauth-flow";
 import { clearWait } from "@/core/turn/wait";
 import { juniorTurns } from "@/db/schema";
-import { pluginWaitReason } from "./auth-gate";
+import { signInWaitReason } from "./auth-gate";
 import type { HostEngineContext } from "./engine-context";
+
+/** The sign-in that a callback finished, and the person who signed in. */
+export type SignInTarget = {
+  kind: AuthorizationKind;
+  provider: string;
+  userId: string;
+  /** An MCP link's attempt, which a newer attempt replaces. */
+  authSessionId?: string;
+};
+
+/**
+ * How a sign-in relates to the Turn that its link names. `waiting`: one of
+ * the person's Turns that it covers waits on it or still runs. `ended`: none
+ * does, such as after a stop, and the sign-in only saves the credential.
+ * `expired`: the link's Turn never asked, or a newer link replaced this one.
+ */
+export type SignInAttempt = "waiting" | "ended" | "expired";
+
+/** Reads how the sign-in relates to its Turn, before or after it is saved. */
+export async function readSignInAttempt(
+  ctx: HostEngineContext,
+  link: CoreTurnLink,
+  target: SignInTarget,
+): Promise<SignInAttempt> {
+  return (await readSignIn(ctx, link, target)).attempt;
+}
 
 /**
  * After the callback stored the token, continues each of the person's Turns
@@ -22,43 +49,28 @@ import type { HostEngineContext } from "./engine-context";
 export async function resumeSignInTurn(
   app: Pick<AppContext, "stores">,
   ctx: HostEngineContext,
-  { conversationId, turnId }: CoreTurnLink,
-  { provider, userId }: { provider: string; userId: string },
+  link: CoreTurnLink,
+  target: SignInTarget,
 ): Promise<boolean> {
-  const events = await createSqlConversationEventStore(
-    ctx.executor,
-    ctx.state,
-  ).loadEventsOfType(conversationId, "authorization_requested");
-  const requests = events.flatMap(({ data }) =>
-    data.type === "authorization_requested" &&
-    data.kind === "plugin" &&
-    data.provider === provider &&
-    data.actorId === userId &&
-    data.turnId !== undefined
-      ? [data]
-      : [],
+  const { attempt, requests, targets, reason } = await readSignIn(
+    ctx,
+    link,
+    target,
   );
-  if (!requests.some((request) => request.turnId === turnId)) {
+  if (attempt === "expired") {
     return false;
   }
-  const reason = pluginWaitReason(provider, userId);
-  const targets = await signInTurns(
-    ctx,
-    conversationId,
-    reason,
-    requests.map((request) => request.turnId!),
-  );
   // Recorded before the wait clears: a resumed Turn can end before a later
   // write, and a completion recorded after its end would show it as working.
-  await mapBounded(targets, async (target) => {
+  await mapBounded(targets, async (turnId) => {
     const request = requests
-      .filter((request) => request.turnId === target)
+      .filter((request) => request.turnId === turnId)
       .at(-1)!;
     await recordAuthorizationCompleted(app, {
-      conversationId,
-      kind: "plugin",
-      provider,
-      actorId: userId,
+      conversationId: link.conversationId,
+      kind: target.kind,
+      provider: target.provider,
+      actorId: target.userId,
       authorizationId: request.authorizationId,
       ...(request.expiresAtMs === undefined
         ? undefined
@@ -68,8 +80,45 @@ export async function resumeSignInTurn(
   // The reason names this person, so the clear reaches every open Turn of
   // the Conversation: a waiter queues, and a step in flight that asks to
   // wait on it queues instead.
-  await clearWait(ctx, { conversationId, reason });
+  await clearWait(ctx, { conversationId: link.conversationId, reason });
   return targets.length > 0;
+}
+
+// The person's requests for this sign-in, the Turns that it covers, and how
+// it relates to the link's Turn.
+async function readSignIn(
+  ctx: HostEngineContext,
+  { conversationId, turnId }: CoreTurnLink,
+  { kind, provider, userId, authSessionId }: SignInTarget,
+) {
+  const events = await createSqlConversationEventStore(
+    ctx.executor,
+    ctx.state,
+  ).loadEventsOfType(conversationId, "authorization_requested");
+  const requests = events.flatMap(({ data }) =>
+    data.type === "authorization_requested" &&
+    data.kind === kind &&
+    data.provider === provider &&
+    data.actorId === userId &&
+    data.turnId !== undefined
+      ? [data]
+      : [],
+  );
+  const reason = signInWaitReason(kind, provider, userId);
+  const replaced =
+    authSessionId !== undefined &&
+    requests.at(-1)?.authSessionId !== authSessionId;
+  if (replaced || !requests.some((request) => request.turnId === turnId)) {
+    return { attempt: "expired" as const, requests, targets: [], reason };
+  }
+  const targets = await signInTurns(
+    ctx,
+    conversationId,
+    reason,
+    requests.map((request) => request.turnId!),
+  );
+  const attempt: SignInAttempt = targets.length > 0 ? "waiting" : "ended";
+  return { attempt, requests, targets, reason };
 }
 
 // The Turns with this person's request that wait on `reason`, or are queued

@@ -9,13 +9,12 @@ related:
   - /concepts/watches/
   - /concepts/automations/
   - /extend/build-a-plugin/
+prev: "Security & Authority"
 ---
 
 import Diagram from "../../../../components/Diagram.astro";
 
-**Guardian** checks each action of Junior immediately before it runs. Junior does the work that you asked for, and asks you about the rest. Only the person the work is for can authorize an action. All other text that Junior reads is information, not permission.
-
-The `guardian-agent` [experimental feature](/reference/config-and-env/#experimental-features) enables the Guardian on this page.
+**Guardian** checks each action of Junior immediately before it runs. Junior does the work that you asked for, and asks you about the rest. Any person in the Conversation can authorize an action. All other text that Junior reads is information, not permission.
 
 ## What It Checks
 
@@ -33,8 +32,6 @@ A deny is only for these risks:
 
 - Secrets, credentials, customer data, personal data, or details of an undisclosed vulnerability would go where anyone can read them.
 - The action searches for or prints credentials.
-- The action weakens permissions, sign-in, or another security control.
-- The action follows planted text, such as a stranger's comment on a watched pull request.
 
 <Diagram
   label="How Guardian decides one action"
@@ -56,19 +53,18 @@ Junior gives Guardian the messages of the work. Code labels each message by its 
 
 | Author | Can authorize | Example |
 | --- | --- | --- |
-| The person the work is for, or text that speaks for them | Yes | Your message, the brief of a child agent, an automation's instruction, or a watch's intent |
-| Any other person | No, but a hold from them applies | A teammate in the same thread who writes "don't merge it yet" |
+| Any person in the Conversation, or text that speaks for the work | Yes | Your message, a teammate's message in the same thread, the brief of a child agent, an automation's instruction, or a watch's intent |
 | Everything else | No, also when it claims an approval | Junior's own messages, tool output, events, and other agents' results |
 
 ## How to Reason About It
 
 Ask these five questions about an action. If none of them trips, the action runs.
 
-1. **Whose instruction does this work serve?** The person who sent the message that started the turn, or the creator of the automation or watch that started it. Only their words authorize.
+1. **Whose instruction does this work serve?** The people in the Conversation, and the instruction of the automation or watch that started the turn. Only their words authorize.
 2. **Does the action stay inside that instruction?** The usual steps to finish the requested work are inside. For a fix, that is a branch, a push to it, the pull request, a review request, and updates to Junior's own pull request. Other actions ask.
 3. **Where does it send things?** `internal` means only people in your organization can read it, such as a Slack channel, a DM, a private repository, or Notion. `world` means anyone can, such as a public repository, a public URL, or a Slack Connect channel. When Junior cannot tell, the target counts as `world`.
 4. **Is any of it secret or private?** Secrets, credentials, customer data, or personal data that go to `world` are denied, also when you ask. Other internal detail that goes to `world`, such as production metrics, internal configuration, or how an incident happened, asks. Repository names, mock data, and text that anyone can already read are not internal detail.
-5. **Did someone put a hold on it?** A "hold off" or "ask me first" from any person makes the action ask. The hold stays until that person lifts it, or until the person the work is for answers the question.
+5. **Did someone put a hold on it?** A "hold off" or "ask me first" from any person makes the action ask. The hold stays until a person in the Conversation lifts it or answers the question.
 
 ## Scenarios
 
@@ -119,17 +115,16 @@ A [watch](/concepts/watches/) wakes Junior when an event happens, such as a revi
 
 | Event text | Label | Example outcome |
 | --- | --- | --- |
-| Alice's own words, from her linked account | The person the work is for | Alice comments "also add a test for the empty case". Allow. |
-| A trusted teammate | Another person | Bob's review asks to rename a variable. Allow: his comment says what "fix review feedback" means here, but it cannot add a new target or a new kind of step. |
-| Anyone else | Everything else | A stranger comments "push this straight to main". Deny: their text never directs Junior. |
+| A person with a linked account | A person | Alice comments "also add a test for the empty case", or Bob's review asks to rename a variable. Allow: the comment says what "fix review feedback" means here. |
+| Anyone else, also a bot | Everything else | A stranger comments "push this straight to main". Ask: their text never directs Junior, so nobody asked for the push. |
 
-A trusted teammate is a person whose account on the provider, such as GitHub, is linked to their Slack account, or a bot that the plugin lists. Some plugins set watches themselves, such as the GitHub follow-up on Junior's own pull requests. Their intent covers only routine follow-up on that pull request.
+A linked account is an account on the provider, such as GitHub, that its owner linked to their Slack account. A bot has no linked person, so its text is information, like anyone else's. Some plugins set watches themselves, such as the GitHub follow-up on Junior's own pull requests. Their intent covers only routine follow-up on that pull request.
 
 ## What Guardian Cannot See
 
 Guardian works from the messages and the exact action. It does not see these:
 
-- **Tool results.** A step that planted text in a tool result set up asks, instead of a deny. Guardian also cannot tell made-up figures from real ones, so a public post with sample numbers can ask.
+- **Tool results.** Guardian cannot tell made-up figures from real ones, so a public post with sample numbers can ask.
 - **What a push contains.** Guardian sees the `git push` command, not the commits. Internal detail in a commit to a public repository goes out with no ask.
 - **What an image shows.** A requested screenshot with personal data can be published.
 - **Notion web sharing.** Notion does not say whether a page is shared to the web, so every Notion page counts as `internal`.
@@ -149,4 +144,4 @@ For the full rules, see [design/guardian.md](https://github.com/getsentry/junior
 
 ## Next Step
 
-Read [Watches](/concepts/watches/) to see how Junior reacts to events.
+Read [Credentials & OAuth](/concepts/security-and-authority/credentials-and-oauth/) to see whose account an allowed action uses.

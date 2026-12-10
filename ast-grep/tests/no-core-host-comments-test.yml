@@ -1,0 +1,10 @@
+id: no-core-host-comments
+valid:
+  - "// The host's key for the exact place, such as one thread."
+  - "// The main loop runs one step at a time."
+invalid:
+  - "// As main's worker does, a new wake retries the Turn."
+  - "// The same rule as on main (chat/agent/index.ts:1131)."
+  - "// such as one Slack thread"
+  - "// a wait for a sign-in"
+  - "// Two calls that connect the same MCP provider"

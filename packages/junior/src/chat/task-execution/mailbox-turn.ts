@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import pLimit from "p-limit";
-import { FAN_OUT_CONCURRENCY, mapBounded } from "@/chat/fan-out";
+import { FAN_OUT_CONCURRENCY, mapBounded } from "@/fan-out";
 import {
   createEventSource,
   createLocalSource,
@@ -10,7 +10,7 @@ import {
 import { createActor, type Actor, type WebActor } from "@/chat/actor";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { CredentialContext } from "@/chat/credentials/context";
-import type { Location } from "@/chat/conversations/location";
+import type { Location } from "@/conversations/location";
 import type {
   ConversationAuthor,
   ConversationMessage,
@@ -29,7 +29,6 @@ import {
   EVENT_SYSTEM_ACTOR,
 } from "@/chat/events/actor";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import {
   isParentMessageAuthor,
@@ -37,7 +36,7 @@ import {
 } from "@/chat/child-agents/parent-message";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
-import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
+import { legacyWebMailboxMetadataSchema } from "@/conversations/web-mailbox";
 
 /** Mailbox Message with the Actor and Source facts needed to start a Turn. */
 export type MailboxTurnInput = {
@@ -208,14 +207,14 @@ export async function listActiveMailboxTurns(
 }
 
 /**
- * List the Source of each active mailbox Turn of several Conversations. It
+ * List the ids of the active mailbox Turns of several Conversations. It
  * reads the stored Turn cursors and not their Turn history, so unlike
  * `listActiveMailboxTurns` it keeps a Turn whose history was deleted.
  */
-export async function listActiveMailboxTurnSources(
+export async function listActiveMailboxTurnIds(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   conversationIds: readonly string[],
-): Promise<Map<string, Array<Source | undefined>>> {
+): Promise<Map<string, string[]>> {
   const limit = pLimit(FAN_OUT_CONCURRENCY);
   const summaries = (
     await Promise.all(
@@ -225,7 +224,7 @@ export async function listActiveMailboxTurnSources(
     )
   ).flatMap((list) => list.filter(isOpenTurnSummary));
   const stored = await getStoredTurnFields(app, summaries);
-  const sources = new Map<string, Array<Source | undefined>>(
+  const turnIds = new Map<string, string[]>(
     conversationIds.map((conversationId) => [conversationId, []]),
   );
   await Promise.all(
@@ -239,12 +238,12 @@ export async function listActiveMailboxTurnSources(
             ? await getTurnRecord(app, summary.conversationId, summary.turnId)
             : fields;
         if (turn && isActiveMailboxTurn(turn)) {
-          sources.get(summary.conversationId)?.push(turn.source);
+          turnIds.get(summary.conversationId)?.push(summary.turnId);
         }
       }),
     ),
   );
-  return sources;
+  return turnIds;
 }
 
 function isOpenTurnSummary(summary: TurnSummary): boolean {
@@ -352,7 +351,7 @@ function parseWebMessages(
 /** Extra debounce time added per additional event already batched. */
 export const EVENT_WAIT_PER_EXTRA_MESSAGE_MS = 5_000;
 /** Upper bound on the debounce window regardless of batch size. */
-const EVENT_MAX_WAIT_MS = 60_000;
+export const EVENT_MAX_WAIT_MS = 60_000;
 
 /**
  * Return how long an event batch must wait before its Turn starts.
@@ -364,17 +363,23 @@ const EVENT_MAX_WAIT_MS = 60_000;
  */
 export function getEventBatchDelayMs(
   messages: readonly InboundMessage[],
+  eventWaitMs: number,
   nowMs = Date.now(),
 ): number {
   const first = messages[0];
   if (!first || !isEventMailboxMetadata(first.input.metadata)) {
     return 0;
   }
-  const waitMs = Math.min(
-    EVENT_MAX_WAIT_MS,
-    EVENT_WAIT_MS + EVENT_WAIT_PER_EXTRA_MESSAGE_MS * (messages.length - 1),
-  );
+  const waitMs = eventBatchWaitMs(messages.length, eventWaitMs);
   return Math.max(0, first.receivedAtMs + waitMs - nowMs);
+}
+
+/** How long after its first Event a batch of `count` Events waits. */
+export function eventBatchWaitMs(count: number, eventWaitMs: number): number {
+  return Math.min(
+    EVENT_MAX_WAIT_MS,
+    eventWaitMs + EVENT_WAIT_PER_EXTRA_MESSAGE_MS * (count - 1),
+  );
 }
 
 /** Read an event batch as Turn input, or return [] when it is not only events. */

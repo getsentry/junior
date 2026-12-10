@@ -3,7 +3,7 @@
 import type { AppContext } from "@/app/context-types";
 import parse from "shell-quote/parse.js";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { readConversationSpaceConfiguration } from "@/chat/spaces/configuration";
+import { readConversationSpaceConfiguration } from "@/spaces/configuration";
 
 type JrRpcDeps = {
   locationConfiguration?: LocationConfigurationService | undefined;

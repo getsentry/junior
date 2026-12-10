@@ -5,7 +5,7 @@ import * as install from "@/chat/sandbox/snapshot/install";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { trace } from "@/chat/sandbox/snapshot/span";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { Workspace } from "@/workspaces/types";
 import { sleep } from "@/chat/sleep";
 
 // Snapshot resolution owns cache and lock coordination. Profile selection and

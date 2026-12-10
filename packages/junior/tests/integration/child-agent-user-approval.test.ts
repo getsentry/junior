@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
-import { webActorFromUser } from "@/chat/conversations/web-input";
+import { webActorFromUser } from "@/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   resolveActorIdentityId,
@@ -35,6 +35,8 @@ async function recordRootMessage(
     role: "user" | "assistant";
     source?: "web";
     text: string;
+    /** Store the row as ingress does for an author it could not trust. */
+    untrusted?: boolean;
   },
 ): Promise<void> {
   messageCount += 1;
@@ -55,6 +57,10 @@ async function recordRootMessage(
     ...(message.author ? { author: message.author } : undefined),
     ...(message.eventType ? { eventType: message.eventType } : undefined),
     ...(message.source ? { source: message.source } : undefined),
+    // Ingress marks every person's message whose author it trusts.
+    ...(message.role === "user" && !message.untrusted
+      ? { trustedAuthor: true }
+      : undefined),
   };
   await testApp().stores.events.append(conversationId, [
     {
@@ -105,7 +111,7 @@ describe("user approval for child agents", () => {
         "maya@example.com",
         "Approve: delete evt_nightly_digest",
       );
-      // Another person can answer in the Inbox too. That is not approval.
+      // Another person can answer in the Inbox too, under their own label.
       await deskAnswer("sam@example.com", "Approve: delete every automation");
 
       await expect(

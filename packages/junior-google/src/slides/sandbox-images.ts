@@ -3,7 +3,7 @@
  *
  * Google fetches the url of a createImage or replaceImage request once,
  * without credentials, and saves that URL with the image. A sandbox file has
- * no such URL. So Junior publishes each sandbox image as a public artifact
+ * no such URL. So Junior publishes each sandbox image as a public image
  * that stops serving within minutes, and gives Google that URL.
  */
 import { posix } from "node:path";
@@ -14,7 +14,7 @@ import type { GoogleToolContext } from "../google-api";
 
 // Request kinds that take an image url. Each request has one key.
 const IMAGE_REQUEST_KINDS = ["createImage", "replaceImage"] as const;
-// Google Slides takes PNG, JPEG, and GIF. The artifact store also caps the
+// Google Slides takes PNG, JPEG, and GIF. The public image store also caps the
 // size, and Google refuses more than 25 megapixels, which only Google checks.
 const IMAGE_SIGNATURES = [
   [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
@@ -79,7 +79,7 @@ async function readImage(
 
 /**
  * Replace each sandbox path used as an image url by the URL of a public
- * artifact that expires within minutes. Call `unpublish` once Google has
+ * image that expires within minutes. Call `unpublish` once Google has
  * fetched the images.
  */
 export async function publishSandboxImages(
@@ -91,10 +91,10 @@ export async function publishSandboxImages(
 }> {
   const paths = sandboxImagePaths(requests);
   if (paths.length === 0) return { requests, unpublish: async () => {} };
-  const { artifacts } = ctx;
-  if (!artifacts) {
+  const { publicImages } = ctx;
+  if (!publicImages) {
     throw new PluginToolInputError(
-      "This install cannot publish artifacts, so you cannot insert a sandbox image. Use a public image URL instead.",
+      "This install cannot publish public images, so you cannot insert a sandbox image. Use a public image URL instead.",
     );
   }
   const limit = pLimit(PUBLISH_CONCURRENCY);
@@ -106,7 +106,7 @@ export async function publishSandboxImages(
   // failed unpublish exposes nothing past the expiry and is not an error.
   const unpublish = async () => {
     await limit.map([...urls.values()], (url) =>
-      artifacts.unpublishImage(url).catch(() => undefined),
+      publicImages.unpublishImage(url).catch(() => undefined),
     );
   };
   // Wait for every publish, even after one fails, so that each published
@@ -114,7 +114,7 @@ export async function publishSandboxImages(
   const published = await limit.map(paths, async (path, index) => {
     try {
       // The checked bytes are the bytes that Google gets.
-      const { url } = await artifacts.publishImage({
+      const { url } = await publicImages.publishImage({
         body: images[index]!,
         expiresInMs: IMAGE_URL_TTL_MS,
       });
@@ -144,7 +144,7 @@ export async function publishSandboxImages(
  * Return Slides API JSON without the `sourceUrl` of any image.
  *
  * Google saves the url that inserted an image as its `sourceUrl`. For a
- * sandbox image that is a public artifact URL that serves until it expires,
+ * sandbox image that is a public image URL that serves until it expires,
  * so no read returns any image's `sourceUrl` to the model.
  */
 export function withoutImageSourceUrls(value: unknown): unknown {

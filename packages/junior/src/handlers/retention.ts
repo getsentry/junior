@@ -1,9 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { runRetentionPurge } from "@/chat/conversations/retention";
-import {
-  createAttachmentStorage,
-  type AttachmentStorage,
-} from "@/chat/attachments/storage";
+import { runRetentionPurge } from "@/conversations/retention";
 import { logException } from "@/chat/logging";
 import { reportTableSizes } from "@/db/table-size";
 import { verifySchedulerRequest } from "@/handlers/scheduler-auth";
@@ -17,9 +13,14 @@ export async function GET(
   request: Request,
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "attachmentStorage"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
-  options: { attachmentStorage?: AttachmentStorage } = {},
 ): Promise<Response> {
   if (!verifySchedulerRequest(app, request)) {
     return new Response("Unauthorized", { status: 401 });
@@ -27,9 +28,7 @@ export async function GET(
 
   try {
     const result = await runRetentionPurge(app, {
-      attachmentStorage:
-        options.attachmentStorage ??
-        createAttachmentStorage(app.config.attachmentStorage),
+      attachmentStorage: app.attachmentStorage,
       nowMs: Date.now(),
     });
     // Best-effort telemetry: a failure must not fail the purge response.

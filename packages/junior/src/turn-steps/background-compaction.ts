@@ -5,7 +5,7 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { logWarn } from "@/chat/logging";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   requestBackgroundCompaction,
   SNAPSHOT_TTL_MS,
@@ -14,7 +14,8 @@ import {
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import type { EngineContext } from "@/core/engine-context";
 import { loadAgentHistory } from "@/core/history/read";
-import type { CompactionRequest } from "@/core/turn/advance";
+import { findRefusedReplySeqs } from "@/delivery/reply-failed";
+import type { ModelCallRequest } from "@/core/turn/advance";
 import type { TurnEndReport } from "@/core/turn/end-report";
 
 /** What a core Turn's background request needs from the host. */
@@ -35,7 +36,7 @@ function prefixKey(turnId: string): string {
 }
 
 function requestPrefix(
-  request: Pick<CompactionRequest, "baseSystemPrompt" | "model" | "tools">,
+  request: Pick<ModelCallRequest, "baseSystemPrompt" | "model" | "tools">,
 ): TurnRequestPrefix {
   return {
     // The Turn records content only for a public Conversation.
@@ -74,7 +75,7 @@ async function requestWithPrefix(
 export async function requestBeforeModelCall(
   deps: TurnBackgroundCompactionDeps,
   turn: { conversationId: string; turnId: string },
-  request: CompactionRequest,
+  request: ModelCallRequest,
   { compacted }: { compacted: boolean },
 ): Promise<void> {
   if (!deps.queue) {
@@ -126,7 +127,11 @@ export async function requestAfterTurnEnded(
   // A replacement's items have no Turn, so these come after it. Main
   // requests nothing after a replacement until the next model call.
   const messages = (
-    await loadAgentHistory({ executor }, conversationId)
+    await loadAgentHistory(
+      { executor },
+      conversationId,
+      await findRefusedReplySeqs({ executor }, conversationId),
+    )
   ).entries
     .filter((entry) => entry.turnId === turnId)
     .map((entry) => entry.message);

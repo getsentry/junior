@@ -25,7 +25,7 @@ import { conversationChangesThrough } from "./conversation-changes";
 import { memoryState, passThroughHttpCache } from "./plugin-harness";
 import {
   buildCheckSuiteUrl,
-  needsCheckSuitePullRequestFacts,
+  checkSuitePullRequestFactsNeed,
   normalizeGitHubEvents,
   parseCheckSuiteFactsTarget,
   parseCheckSuitePublishTargets,
@@ -325,7 +325,7 @@ function webhookRoute(
     db: fixture.db(),
     installationId: () => "456",
     installationIdEnv: "GITHUB_INSTALLATION_ID",
-    log: { error },
+    log: { error, info() {}, warn() {} },
     markFeedbackReviewing,
     privateKeyEnv: "GITHUB_APP_PRIVATE_KEY",
     events: {
@@ -584,9 +584,14 @@ describe("GitHub webhook events", () => {
           action: "submitted",
           repository: { full_name: "getsentry/junior" },
           sender: { id: 4242, login: "reviewer" },
-          pull_request: { number: 946 },
+          pull_request: {
+            html_url: "https://github.com/getsentry/junior/pull/946",
+            number: 946,
+          },
           review: {
             body: "please revise",
+            html_url:
+              "https://github.com/getsentry/junior/pull/946#pullrequestreview-1",
             state: "CHANGES_REQUESTED",
             user: { login: "reviewer" },
           },
@@ -608,6 +613,9 @@ describe("GitHub webhook events", () => {
             data: {
               repo: "getsentry/junior",
               pullRequest: 946,
+              url: "https://github.com/getsentry/junior/pull/946",
+              commentUrl:
+                "https://github.com/getsentry/junior/pull/946#pullrequestreview-1",
               senderId: 4242,
               senderLogin: "reviewer",
             },
@@ -845,6 +853,7 @@ describe("GitHub webhook events", () => {
             data: {
               repo: "getsentry/junior",
               pullRequest: 946,
+              url: "https://github.com/getsentry/junior/pull/946",
               suiteConclusion: "failure",
               checkSuiteId: 99,
               checkSuiteUrl:
@@ -863,6 +872,7 @@ describe("GitHub webhook events", () => {
             data: {
               repo: "getsentry/junior",
               pullRequest: 947,
+              url: "https://github.com/getsentry/junior/pull/947",
               suiteConclusion: "failure",
               checkSuiteId: 99,
               checkSuiteUrl:
@@ -974,7 +984,7 @@ describe("GitHub webhook events", () => {
   });
 
   it("attaches headBranch from the check suite webhook without a pull request API load", () => {
-    expect(needsCheckSuitePullRequestFacts(["headBranch"])).toBe(false);
+    expect(checkSuitePullRequestFactsNeed(["headBranch"])).toBeUndefined();
     expect(
       normalizeGitHubEvents({
         body: {
@@ -1010,6 +1020,7 @@ describe("GitHub webhook events", () => {
         data: {
           repo: "getsentry/junior",
           pullRequest: 946,
+          url: "https://github.com/getsentry/junior/pull/946",
           suiteConclusion: "failure",
           headBranch: "feature/checks",
           checkSuiteId: 66,
@@ -1028,6 +1039,7 @@ describe("GitHub webhook events", () => {
         data: {
           repo: "getsentry/junior",
           pullRequest: 946,
+          url: "https://github.com/getsentry/junior/pull/946",
           suiteConclusion: "failure",
           headBranch: "feature/checks",
           checkSuiteId: 66,
@@ -1070,6 +1082,7 @@ describe("GitHub webhook events", () => {
         data: {
           repo: "getsentry/junior",
           pullRequest: 10,
+          url: "https://github.com/getsentry/junior/pull/10",
           suiteConclusion: "success",
           checkSuiteId: 7,
           checkSuiteUrl:
@@ -1087,6 +1100,7 @@ describe("GitHub webhook events", () => {
         data: {
           repo: "getsentry/junior",
           pullRequest: 10,
+          url: "https://github.com/getsentry/junior/pull/10",
           suiteConclusion: "success",
           checkSuiteId: 7,
           checkSuiteUrl:
@@ -1104,6 +1118,7 @@ describe("GitHub webhook events", () => {
         data: {
           repo: "getsentry/junior",
           pullRequest: 11,
+          url: "https://github.com/getsentry/junior/pull/11",
           suiteConclusion: "success",
           checkSuiteId: 7,
           checkSuiteUrl:
@@ -1121,6 +1136,7 @@ describe("GitHub webhook events", () => {
         data: {
           repo: "getsentry/junior",
           pullRequest: 11,
+          url: "https://github.com/getsentry/junior/pull/11",
           suiteConclusion: "success",
           checkSuiteId: 7,
           checkSuiteUrl:
@@ -1175,6 +1191,7 @@ describe("GitHub webhook events", () => {
         data: {
           repo: "getsentry/junior",
           pullRequest: 691,
+          url: "https://github.com/getsentry/junior/pull/691",
           suiteConclusion: "failure",
           commitSha: "abcdef1234567890abcdef1234567890abcdef12",
           checkSuiteId: 42,
@@ -1210,6 +1227,7 @@ describe("GitHub webhook events", () => {
         data: {
           repo: "getsentry/junior",
           pullRequest: 691,
+          url: "https://github.com/getsentry/junior/pull/691",
           suiteConclusion: "failure",
           commitSha: "abcdef1234567890abcdef1234567890abcdef12",
           checkSuiteId: 42,
@@ -1321,7 +1339,18 @@ describe("GitHub webhook events", () => {
                   },
                 },
               },
-              checkSuitePullRequest(999001, "getsentry/sentry", 873328),
+              {
+                ...checkSuitePullRequest(999001, "getsentry/sentry", 873328),
+                // The suite checked the pull request's head commit.
+                head: {
+                  sha: "8105236768dd1da43379152ee11900be8983ae03",
+                  repo: {
+                    id: 873328,
+                    url: "https://api.github.com/repos/getsentry/sentry",
+                    name: "sentry",
+                  },
+                },
+              },
             ],
           },
         },
@@ -1340,6 +1369,7 @@ describe("GitHub webhook events", () => {
         data: {
           repo: "getsentry/sentry",
           pullRequest: 999001,
+          url: "https://github.com/getsentry/sentry/pull/999001",
           suiteConclusion: "success",
           commitSha: "8105236768dd1da43379152ee11900be8983ae03",
           checkSuiteId: 89021857045,
@@ -1359,6 +1389,7 @@ describe("GitHub webhook events", () => {
         data: {
           repo: "getsentry/sentry",
           pullRequest: 999001,
+          url: "https://github.com/getsentry/sentry/pull/999001",
           suiteConclusion: "success",
           commitSha: "8105236768dd1da43379152ee11900be8983ae03",
           checkSuiteId: 89021857045,
@@ -1421,19 +1452,22 @@ describe("GitHub webhook events", () => {
       }),
     ).toEqual({
       checkSuiteId: 89021857045,
-      headSha: "8105236768dd1da43379152ee11900be8983ae03",
-      loadCheckSuites: false,
       loadFailingChecks: true,
       loadPullRequestFacts: false,
       owner: "getsentry",
       pullRequestNumbers: [999001],
       repoName: "sentry",
+      repositoryFullName: "getsentry/sentry",
     });
   });
 
   it("loads pull request match fields only when a filter needs them", () => {
-    expect(needsCheckSuitePullRequestFacts(["repo"])).toBe(false);
-    expect(needsCheckSuitePullRequestFacts(["isDraft"])).toBe(true);
+    expect(checkSuitePullRequestFactsNeed(["repo"])).toBeUndefined();
+    // The cached pull request entry can answer a draft filter alone.
+    expect(checkSuitePullRequestFactsNeed(["isDraft"])).toBe("draft");
+    expect(checkSuitePullRequestFactsNeed(["isDraft", "openerUsername"])).toBe(
+      "all",
+    );
     expect(
       parseCheckSuiteFactsTarget(
         {
@@ -1453,13 +1487,12 @@ describe("GitHub webhook events", () => {
       ),
     ).toEqual({
       checkSuiteId: 7,
-      headSha: "abcdef1234567890",
-      loadCheckSuites: false,
       loadFailingChecks: false,
       loadPullRequestFacts: true,
       owner: "getsentry",
       pullRequestNumbers: [10, 11],
       repoName: "junior",
+      repositoryFullName: "getsentry/junior",
     });
     expect(
       parseCheckSuitePublishTargets({
@@ -1478,6 +1511,7 @@ describe("GitHub webhook events", () => {
       eventTypes: [
         "pull_request.checks.recovered",
         "pull_request.checks.passed",
+        "pull_request.checks.completed",
       ],
       identifiers: ["getsentry/junior", "getsentry/junior#10"],
     });
@@ -1520,6 +1554,7 @@ describe("GitHub webhook events", () => {
         data: {
           repo: "getsentry/junior",
           pullRequest: 10,
+          url: "https://github.com/getsentry/junior/pull/10",
           suiteConclusion: "success",
           isDraft: false,
           openerUsername: "octocat",
@@ -1540,6 +1575,7 @@ describe("GitHub webhook events", () => {
         data: {
           repo: "getsentry/junior",
           pullRequest: 10,
+          url: "https://github.com/getsentry/junior/pull/10",
           suiteConclusion: "success",
           isDraft: false,
           openerUsername: "octocat",

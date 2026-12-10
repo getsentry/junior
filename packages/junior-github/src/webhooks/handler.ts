@@ -36,10 +36,11 @@ import {
 import { normalizeGitHubPullRequestActivity } from "./pull-request-activity.js";
 import {
   loadCheckSuiteFacts,
-  needsCheckSuitePullRequestFacts,
   parseCheckSuitePublishTargets,
-  wantsCheckSuitePassed,
+  wantsCommitCheckSuites,
 } from "./check-suite.js";
+import { checkSuitePullRequestFactsNeed } from "./check-suite-pull-requests.js";
+import { startGitHubCommitChecks } from "./commit-checks-task.js";
 import { normalizeGitHubEvents } from "./events.js";
 import {
   loadGitHubMergeConflictEvents,
@@ -49,9 +50,11 @@ import { scheduleGitHubPushConflictCheck } from "../merge-conflict-checks/webhoo
 import { moveGitHubRepositoryAnnotations } from "./repository-move.js";
 import {
   pullRequestActionTargets,
+  startCheckSuitePullRequestActionSyncs,
   syncGitHubPullRequestActions,
 } from "./pull-request-action.js";
 import { requestGitHubReviewersWhenReady } from "./pull-request-ready-reviewers.js";
+import { keepDraftThatPersonConverted } from "./pull-request-draft.js";
 import {
   withGitHubPullRequestMatchData,
   type GitHubRoleTarget,
@@ -97,6 +100,31 @@ function parseInstallationId(value: unknown): number | undefined {
     parsed > 0
     ? parsed
     : undefined;
+}
+
+const pullRequestDeliverySchema = z.object({
+  action: z.string().optional(),
+  pull_request: z.object({ number: z.number().int().positive() }),
+  repository: z.object({ full_name: z.string().min(1) }),
+});
+
+// The facts of a pull request delivery, so a log search can say which
+// actions GitHub sent for a pull request, such as `enqueued`. Another
+// delivery returns nothing.
+function pullRequestDeliveryFacts(
+  eventName: string,
+  body: unknown,
+  deliveryId: string,
+): Record<string, unknown> | undefined {
+  if (eventName !== "pull_request") return undefined;
+  const parsed = pullRequestDeliverySchema.safeParse(body);
+  if (!parsed.success) return undefined;
+  return {
+    "app.github.action": parsed.data.action,
+    "app.github.delivery_id": deliveryId,
+    "app.github.number": parsed.data.pull_request.number,
+    "app.github.repository": parsed.data.repository.full_name,
+  };
 }
 
 /** Read the GitHub App installation that owns one verified webhook payload. */
@@ -165,8 +193,6 @@ export function createGitHubWebhookRoute(args: {
   ): Promise<GitHubCommitPageLoader>;
   /** Read open and recent GitHub incidents for failed check suites. */
   loadGitHubIncidents?(): Promise<GitHubStatusIncident[]>;
-  /** Read one pull request for its mergeability. */
-  loadPullRequest?(pullRequest: GitHubPullRequestRef): Promise<unknown>;
   /** Read one pull request's history for the merge conflict policy. */
   loadPullRequestConflictHistory?(
     pullRequest: GitHubPullRequestRef,
@@ -179,7 +205,7 @@ export function createGitHubWebhookRoute(args: {
   findLinkedIdentityIds(
     logins: readonly string[],
   ): Promise<ReadonlyMap<string, string>>;
-  log?: Pick<PluginLogger, "error" | "warn">;
+  log?: Pick<PluginLogger, "error" | "info" | "warn">;
   markFeedbackReviewing(input: FeedbackTarget): Promise<void>;
   privateKeyEnv: string;
   events: EventPublisher;
@@ -237,6 +263,10 @@ export function createGitHubWebhookRoute(args: {
           body,
         );
         return new Response(moved ? "Accepted" : "Ignored", { status: 202 });
+      }
+      const delivery = pullRequestDeliveryFacts(eventName, body, deliveryId);
+      if (delivery) {
+        args.log?.info("github.pull_request.webhook.received", delivery);
       }
       await refreshGitHubObjectCache({
         body,
@@ -360,17 +390,12 @@ export function createGitHubWebhookRoute(args: {
               appIdEnv: args.appIdEnv,
               body,
               installationIdEnv: args.installationIdEnv,
-              loadCheckSuites: await wantsCheckSuitePassed({
-                body,
-                deliveryId,
-                hasMatch: args.events.hasMatch,
-                matchKeys: checkSuiteMatchKeys,
-              }),
               ...(args.loadGitHubIncidents
                 ? { loadGitHubIncidents: args.loadGitHubIncidents }
                 : undefined),
-              loadPullRequestFacts:
-                needsCheckSuitePullRequestFacts(checkSuiteMatchKeys),
+              pullRequestFacts:
+                checkSuitePullRequestFactsNeed(checkSuiteMatchKeys),
+              cache: args.cache,
               log: args.log,
               privateKeyEnv: args.privateKeyEnv,
               responses: args.responses,
@@ -452,12 +477,12 @@ export function createGitHubWebhookRoute(args: {
           events,
           hasMatch,
           loadConflictHistory: args.loadPullRequestConflictHistory,
-          loadPullRequest: args.loadPullRequest,
           log: args.log,
           pullRequestPayload: eventName === "pull_request" ? body : undefined,
           inboxItems: args.inboxItems,
           publisher: args.events,
           state: args.state,
+          tasks: args.tasks,
         })),
       );
       for (const event of events) {
@@ -480,6 +505,11 @@ export function createGitHubWebhookRoute(args: {
         responses: args.responses,
         tokens: args.tokens,
       };
+      await keepDraftThatPersonConverted({
+        body,
+        eventName,
+        state: args.state,
+      });
       // Ask for the review of a draft that became ready before the next
       // action reads GitHub, so a pending request comes before the merge.
       await requestGitHubReviewersWhenReady({
@@ -492,23 +522,49 @@ export function createGitHubWebhookRoute(args: {
         log: args.log,
         state: args.state,
       });
-      await syncGitHubPullRequestActions({
-        botEmail,
-        cache: args.cache,
-        codeChanges: args.codeChanges,
-        db: args.db,
-        deliveryId,
-        env,
-        findLinkedIdentityIds: args.findLinkedIdentityIds,
-        loadGitHubLogin: args.loadGitHubLogin,
-        log: args.log,
-        inboxItems: args.inboxItems,
-        objectChanged: async (subject) =>
-          await args.annotations.objectChanged(subject),
-        state: args.state,
-        targets: pullRequestActionTargets(eventName, body),
-        tasks: args.tasks,
-      });
+      if (eventName === "check_suite") {
+        if (
+          await wantsCommitCheckSuites({
+            body,
+            deliveryId,
+            hasMatch,
+            matchKeys: checkSuiteMatchKeys,
+          })
+        ) {
+          await startGitHubCommitChecks({
+            body,
+            deliveryId,
+            matchKeys: checkSuiteMatchKeys,
+            nowMs: Date.now(),
+            pullRequestFactsByNumber: checkSuiteFacts?.pullRequestFactsByNumber,
+            tasks: args.tasks,
+          });
+        }
+        await startCheckSuitePullRequestActionSyncs({
+          body,
+          db: args.db,
+          nowMs: Date.now(),
+          tasks: args.tasks,
+        });
+      } else {
+        await syncGitHubPullRequestActions({
+          botEmail,
+          cache: args.cache,
+          codeChanges: args.codeChanges,
+          db: args.db,
+          deliveryId,
+          env,
+          findLinkedIdentityIds: args.findLinkedIdentityIds,
+          loadGitHubLogin: args.loadGitHubLogin,
+          log: args.log,
+          inboxItems: args.inboxItems,
+          objectChanged: async (subject) =>
+            await args.annotations.objectChanged(subject),
+          state: args.state,
+          targets: pullRequestActionTargets(eventName, body),
+          tasks: args.tasks,
+        });
+      }
       if (
         !pullRequestOutcome &&
         !issueItemEvent &&

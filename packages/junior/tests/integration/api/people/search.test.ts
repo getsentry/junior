@@ -5,8 +5,8 @@ import type { JuniorApiEnv } from "@/api/route";
 import { peopleSearchReportSchema, userSearchReportSchema } from "@/api/schema";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { getSpaceRoot } from "@/chat/spaces/root";
-import { createSpace } from "@/chat/spaces/store";
+import { getSpaceRoot } from "@/spaces/root";
+import { createSpace } from "@/spaces/store";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { useAppContext } from "../../../fixtures/app-context";
 
@@ -339,17 +339,13 @@ describe("user search API", () => {
     ]);
     // Only a Participant may Invite, so the owner joins first.
     const joined = await owner.app.request(
-      "http://localhost/api/conversations/slack:C2:1.0/subscription",
-      {
-        body: JSON.stringify({ subscribed: true }),
-        headers: { "content-type": "application/json" },
-        method: "PATCH",
-      },
+      "http://localhost/api/conversations/slack:C2:1.0/participants/me",
+      { method: "PUT" },
     );
     expect(joined.status).toBe(200);
     for (const user of found) {
       const invited = await owner.app.request(
-        "http://localhost/api/conversations/slack:C2:1.0/invites",
+        "http://localhost/api/conversations/slack:C2:1.0/participants",
         {
           body: JSON.stringify({ userId: user.userId }),
           headers: { "content-type": "application/json" },

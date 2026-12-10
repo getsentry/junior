@@ -4,7 +4,7 @@
 // calls still run, and its second failed one ends it. Counts come from the
 // Turn's history, plus the cost of its dropped replies.
 import type { JsonObject, JsonValue, ToolCall } from "@earendil-works/pi-ai";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import * as z from "zod";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import type { BotConfig } from "@/chat/config";
@@ -17,7 +17,7 @@ import {
   TurnToolCallLimitExceededError,
 } from "@/chat/services/turn-limit";
 import { isAnswerToolName } from "@/chat/turn-answer";
-import { agentTurnCostUsd } from "@/chat/usage";
+import { agentTurnCostUsd } from "@/usage";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ToolResult } from "@/core/tool";

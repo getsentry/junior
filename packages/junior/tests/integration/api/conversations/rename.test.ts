@@ -2,10 +2,10 @@ import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readConversationDetail } from "@/api/conversations/detail";
-import { readConversationFeed } from "@/api/conversations/list";
+import { readConversationDetail } from "@/conversations/detail";
+import { readConversationFeed } from "@/conversations/list";
 import type { JuniorApiEnv } from "@/api/route";
-import { renameConversationResponseSchema } from "@/api/schema";
+import { updateConversationResponseSchema } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants } from "@/db/schema";
 import { useAppContext } from "../../../fixtures/app-context";
@@ -29,14 +29,11 @@ function rename(
   conversationId: string,
   title: string,
 ) {
-  return app.request(
-    `http://localhost/api/conversations/${conversationId}/title`,
-    {
-      body: JSON.stringify({ title }),
-      headers: { "content-type": "application/json" },
-      method: "PATCH",
-    },
-  );
+  return app.request(`http://localhost/api/conversations/${conversationId}`, {
+    body: JSON.stringify({ title }),
+    headers: { "content-type": "application/json" },
+    method: "PATCH",
+  });
 }
 
 describe("conversation rename API", () => {
@@ -72,6 +69,20 @@ describe("conversation rename API", () => {
       404,
     );
     expect((await rename(owner.app, conversationId, "   ")).status).toBe(400);
+    // An update sets at least one field, changes the Space one way, and
+    // sets the title one way.
+    for (const body of [
+      {},
+      { spaceId: null, spaceRoot: false },
+      { title: "One", spaceRoot: true, spaceName: "Two" },
+    ]) {
+      const refused = await owner.app.request(detailPath, {
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json" },
+        method: "PATCH",
+      });
+      expect(refused.status).toBe(400);
+    }
 
     const response = await rename(
       owner.app,
@@ -80,7 +91,7 @@ describe("conversation rename API", () => {
     );
     expect(response.status).toBe(200);
     expect(
-      renameConversationResponseSchema.parse(await response.json()),
+      updateConversationResponseSchema.parse(await response.json()),
     ).toEqual({ title: "Checkout fix" });
 
     const feed = await readConversationFeed(testApp(), {

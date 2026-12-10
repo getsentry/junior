@@ -6,15 +6,15 @@
  * model. It does not run the agent, Slack ingress, Postgres, or Redis.
  */
 import type { AppContext } from "@/app/context";
-import {
-  createHarness,
-  type DescribeEvalOptions,
-  type JsonValue,
-} from "vitest-evals";
+import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import {
   matchReplyToInboxItems,
   type ReplyMatchItem,
-} from "@/chat/inbox-items/reply-match";
+} from "@/inbox/reply-match";
+import {
+  type CheckedOutput,
+  expectedResultJudge,
+} from "./expected-result-judge";
 
 interface InboxItemReplyEvalInput {
   /** Ids of the items that the reply answers. */
@@ -24,7 +24,7 @@ interface InboxItemReplyEvalInput {
   reply: string;
 }
 
-interface InboxItemReplyEvalOutput extends Record<string, JsonValue> {
+interface InboxItemReplyEvalOutput extends CheckedOutput {
   expected: string[];
   matched: string[];
 }
@@ -42,13 +42,14 @@ function inboxItemReplyHarness(testApp: () => AppContext) {
       const order = (values: Iterable<string>) => [...values].sort();
       const matched = order(ids);
       const expected = order(input.expected);
-      if (JSON.stringify(matched) !== JSON.stringify(expected)) {
-        throw new Error(
-          `Reply matched [${matched.join(", ")}]; expected [${expected.join(", ")}]`,
-        );
-      }
+      const problems =
+        JSON.stringify(matched) === JSON.stringify(expected)
+          ? []
+          : [
+              `matched [${matched.join(", ")}], expected [${expected.join(", ")}]`,
+            ];
       return {
-        output: { expected, matched },
+        output: { expected, matched, problems },
         events: [
           {
             type: "message",
@@ -74,8 +75,10 @@ function inboxItemReplyHarness(testApp: () => AppContext) {
 export function createInboxItemReplyEvals(testApp: () => AppContext) {
   return {
     harness: inboxItemReplyHarness(testApp),
-    judges: [],
-    judgeThreshold: null,
+    judges: [
+      expectedResultJudge<InboxItemReplyEvalInput, InboxItemReplyEvalOutput>(),
+    ],
+    judgeThreshold: 1,
   } satisfies DescribeEvalOptions<
     InboxItemReplyEvalInput,
     InboxItemReplyEvalOutput,

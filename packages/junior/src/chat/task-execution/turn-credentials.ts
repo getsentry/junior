@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { isDeepStrictEqual } from "node:util";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { verifyTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { readConversationLineage } from "@/chat/conversations/lineage";
+import { readConversationLineage } from "@/conversations/lineage";
 import type { MailboxTurnInput } from "@/chat/task-execution/mailbox-turn";
 
 /**

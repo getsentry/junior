@@ -7,8 +7,7 @@ import { CONTENT_VERSION_HEADER } from "@/api/schema";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { getInboxItem } from "@/chat/inbox-items/store";
-import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
+import { getInboxItem } from "@/inbox/store";
 import {
   juniorInboxItemAssignees,
   juniorInboxSnoozes,
@@ -52,12 +51,6 @@ async function storedStates(appContext: AppContext) {
     .from(juniorInboxSnoozes)
     .orderBy(juniorInboxSnoozes.createdAt, juniorInboxSnoozes.id);
   return rows.map((row) => row.state);
-}
-
-/** The roots that the Conversations feed's Needs you section pins. */
-async function feedWaitingIds(appContext: AppContext, userId: string) {
-  const rows = await waitingConversationIdsQuery(appContext.sql.db(), userId);
-  return [...new Set(rows.map((row) => row.conversationId))];
 }
 
 /** A GitHub Event about `PULL_REQUEST`, or another pull request. */
@@ -125,7 +118,6 @@ describe("snoozes", () => {
     };
     expect(await asAna.inbox()).toEqual(awake);
     expect(await asAna.snoozed()).toEqual(NOTHING_SNOOZED);
-    expect(await feedWaitingIds(testApp(), ana.id)).toEqual([ROOT]);
     const versionBefore = await asAna.versions();
     // The versions poll reads the count again with the token of the copy
     // it holds. An unchanged count comes back empty.
@@ -158,7 +150,6 @@ describe("snoozes", () => {
     expect(await asAna.inbox()).toEqual({ count: 0, inbox: [], waiting: [] });
     expect((await readCountAgain()).status).toBe(200);
     expect((await readListAgain()).status).toBe(200);
-    expect(await feedWaitingIds(testApp(), ana.id)).toEqual([]);
     await seedDashboardScale(testApp());
     const snoozed = await asAna.snoozed();
     expect(snoozed.count).toBe(2);
@@ -228,7 +219,6 @@ describe("snoozes", () => {
       "Review acme entry": untilClosed,
       "Review globex entry": untilClosed,
     });
-    expect(await feedWaitingIds(testApp(), ana.id)).toEqual([]);
     // The Conversation's own list still shows both, marked for Ana only.
     const conversationList = `/inbox-items?conversationId=${encodeURIComponent(ROOT)}`;
     const marks = async (as: typeof asAna) =>

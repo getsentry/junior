@@ -1,8 +1,9 @@
 import { type AppContext } from "@/app/context";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import type { ConversationMessageMeta } from "@/chat/state/conversation";
+import { createSqlStore } from "@/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { insertInboxItem, type InboxItem } from "@/chat/inbox-items/store";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { insertInboxItem, type InboxItem } from "@/inbox/store";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorConversationParticipants } from "@/db/schema";
 
 const DESTINATION = {
@@ -52,57 +53,87 @@ export async function appendMcpMessages(
     messageId?: string;
     role: "assistant" | "user";
     text: string;
+    meta?: ConversationMessageMeta;
   }[],
 ): Promise<void> {
   const nowMs = Date.now();
   await app.stores.events.append(
     conversationId,
-    messages.map(({ messageId, role, text }, index) => ({
+    messages.map(({ messageId, role, text, meta }, index) => ({
       data: {
         type: "message" as const,
         messageId: messageId ?? `message-${index}`,
         role,
         text,
+        ...(meta ? { meta: { ...meta } } : undefined),
       },
       createdAtMs: nowMs + index,
     })),
   );
 }
 
-/** Store one open private action Inbox item assigned to the named viewer. */
+/** Store one open Inbox item assigned to the named viewer. */
 export async function seedMcpInboxItem(
   app: AppContext,
   args: {
+    /** Also assign it to Everyone. The viewer stays a named assignee. */
+    assignedToEveryone?: boolean;
     conversationId: string;
     email: string;
+    /** A notice is a reply notice, with no question. Defaults to an action. */
+    kind?: "action" | "notice";
+    /** False assigns it to no one by name. Defaults to the viewer. */
+    namesViewer?: boolean;
     title: string;
   },
 ): Promise<InboxItem> {
   const viewer = await requireViewer(app, args.email);
   const item = await insertInboxItem(app, app.sql.db(), {
-    subject: { id: args.title, kind: "question" },
     owner: { id: args.conversationId, kind: "conversation" },
-    assignedToEveryone: false,
-    assigneeUserIds: [viewer.id],
+    assignedToEveryone: args.assignedToEveryone ?? false,
+    assigneeUserIds: args.namesViewer === false ? [] : [viewer.id],
     body: "Pick one.",
     conversationIds: [args.conversationId],
-    kind: "action",
     nowMs: Date.now(),
-    request: {
-      question: "Ship it?",
-      fields: [
-        {
-          id: "decision",
-          kind: "choice",
-          label: "Decision",
-          options: [{ label: "Ship" }, { label: "Wait" }],
-        },
-      ],
-    },
+    ...(args.kind === "notice"
+      ? { kind: "notice", subject: { id: args.conversationId, kind: "reply" } }
+      : {
+          kind: "action",
+          subject: { id: args.title, kind: "question" },
+          request: {
+            question: "Ship it?",
+            fields: [
+              {
+                id: "decision",
+                kind: "choice",
+                label: "Decision",
+                options: [{ label: "Ship" }, { label: "Wait" }],
+              },
+            ],
+          },
+        }),
     title: args.title,
   });
   if (!item) throw new Error(`Inbox item ${args.title} was not stored`);
   return item;
+}
+
+/** Link a Slack identity in `T123` to the named viewer. */
+export async function linkMcpSlackIdentity(
+  app: AppContext,
+  args: { email: string; slackUserId: string },
+): Promise<void> {
+  await createSqlStore(app.sql, app.state).recordActivity({
+    actor: {
+      email: args.email,
+      platform: "slack",
+      slackUserId: args.slackUserId,
+      teamId: DESTINATION.teamId,
+    },
+    conversationId: `slack:${DESTINATION.channelId}:${args.slackUserId}:link`,
+    destination: DESTINATION,
+    visibility: "public",
+  });
 }
 
 /**

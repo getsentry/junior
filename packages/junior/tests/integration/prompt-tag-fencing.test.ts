@@ -118,7 +118,7 @@ describe("prompt tag fencing", () => {
         "thread-context",
         buildConversationContext(
           memoryWith(payload("thread-context"), payload("thread-context")),
-          { assistantName: testApp().config.bot.userName },
+          { assistantName: testApp().config.bot.name },
         ).text!,
       ],
       [

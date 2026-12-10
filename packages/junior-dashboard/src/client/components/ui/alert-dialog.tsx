@@ -20,7 +20,7 @@ export function AlertDialogContent({
         data-dashboard-modal=""
         data-slot="alert-dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid grid-cols-1 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-input bg-secondary p-5 text-foreground shadow-lg outline-none transition-[opacity,scale] duration-180 motion-reduce:transition-none data-ending-style:opacity-0 data-starting-style:opacity-0 data-ending-style:scale-95 data-starting-style:scale-95",
+          "fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-50 grid grid-cols-1 max-h-[calc(100dvh-max(1rem,env(safe-area-inset-top))-max(1rem,env(safe-area-inset-bottom)))] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 gap-4 overflow-y-auto rounded-xl border border-input bg-secondary p-5 text-foreground shadow-lg outline-none transition-[opacity,scale] duration-180 motion-reduce:transition-none data-ending-style:opacity-0 data-starting-style:opacity-0 data-ending-style:scale-95 data-starting-style:scale-95 sm:top-[15vh] sm:max-h-[calc(85dvh-1rem)]",
           className,
         )}
         {...props}

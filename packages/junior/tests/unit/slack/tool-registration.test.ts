@@ -2,14 +2,18 @@ import type { AppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindAgentTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import {
+  promptModeTurnTools,
+  turnBehavior,
+} from "@/conversations/kind-behavior";
+import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   createEventSource,
   createLocalSource,
   createSlackSource,
   defineJuniorPlugin,
 } from "@sentry/junior-plugin-api";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { readSlackActionToken } from "@/chat/slack/action-token";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
@@ -142,7 +146,9 @@ describe("Slack tool registration", () => {
       ],
     });
 
-    const tools = createTools([], {}, ctx(app, "D12345"));
+    const tools = createTools([], {}, ctx(app, "D12345"), {
+      toolState: createToolState(),
+    });
     expect(tools["userLookup"]?.inputSchema).toMatchObject({
       properties: {
         provider: { enum: ["slack", "identity-test", "search-test"] },
@@ -151,7 +157,9 @@ describe("Slack tool registration", () => {
   });
 
   it("registers thread sendFiles and channel history in DM context", () => {
-    const tools = createTools([], {}, ctx(testApp(), "D12345"));
+    const tools = createTools([], {}, ctx(testApp(), "D12345"), {
+      toolState: createToolState(),
+    });
 
     expect(tools).toHaveProperty("sendFiles");
     const sendFilesTool = tools["sendFiles"];
@@ -173,7 +181,9 @@ describe("Slack tool registration", () => {
   });
 
   it("registers channel-scope tools in shared channel context", () => {
-    const tools = createTools([], {}, ctx(testApp(), "C12345"));
+    const tools = createTools([], {}, ctx(testApp(), "C12345"), {
+      toolState: createToolState(),
+    });
 
     expect(tools).toHaveProperty("sendFiles");
     expect(tools).not.toHaveProperty("attachFile");
@@ -200,17 +210,100 @@ describe("Slack tool registration", () => {
     expect(tools["listWatches"]?.exposure).toBe("deferred");
   });
 
+  // The Slack tools that write only to a target that the call names, such
+  // as a canvas or a list by ID. They never post to the Turn's Location, so
+  // a child keeps them. A new Slack write tool fails here until it is one.
+  const NAMED_TARGET_SLACK_WRITES = [
+    "slackCanvasEdit",
+    "slackCanvasWrite",
+    "slackChannelJoin",
+    "slackListAddItems",
+    "slackListCreate",
+    "slackListUpdateItem",
+  ];
+  const slackWrites = (tools: ReturnType<typeof createTools>) =>
+    Object.entries(tools)
+      .filter(
+        ([, tool]) =>
+          tool.source?.id === "slack" &&
+          tool.annotations?.readOnlyHint === false,
+      )
+      .map(([name]) => name)
+      .sort();
+
+  it.each([
+    { kind: "task", personInput: false, mode: "child_agent" },
+    { kind: "thread", personInput: false, mode: "thread" },
+    { kind: "thread", personInput: true, mode: "thread" },
+  ] as const)(
+    "lists a $kind child's root's Slack tools and disables the ones that post to its Location (person: $personInput)",
+    ({ kind, personInput, mode }) => {
+      const root = createTools(
+        [],
+        {},
+        {
+          ...ctx(testApp(), "C12345"),
+          attachmentStorage: createMemoryAttachmentStorage(),
+        },
+        { toolState: createToolState() },
+      );
+      const child = createTools(
+        [],
+        {},
+        {
+          ...ctx(testApp(), "C12345"),
+          attachmentStorage: createMemoryAttachmentStorage(),
+          parentConversationId: "slack:C12345:1700000000.100000",
+          turnTools: turnBehavior({ kind, hasParent: true, personInput }).tools,
+          listedTools: promptModeTurnTools(mode),
+        },
+        { toolState: createToolState() },
+      );
+
+      for (const read of [
+        "slackThreadRead",
+        "slackChannelListMessages",
+        "userLookup",
+      ]) {
+        expect(child).toHaveProperty(read);
+      }
+      expect(slackWrites(root)).toEqual(
+        [
+          ...NAMED_TARGET_SLACK_WRITES,
+          "addReaction",
+          "slackCanvasCreate",
+        ].sort(),
+      );
+      // A fork child sends its root's tools, so it reads the root's prompt
+      // cache. Its sendFiles keeps the files in its own Conversation.
+      expect(slackWrites(child)).toEqual(slackWrites(root));
+      expect(child["sendFiles"]?.description).toBe(
+        root["sendFiles"]?.description,
+      );
+      expect(root["slackCanvasCreate"]?.disabledReason).toBeUndefined();
+      for (const post of ["addReaction", "slackCanvasCreate"]) {
+        expect(child[post]?.disabledReason).toBe(
+          "This Turn answers in its Conversation and posts nothing to Slack.",
+        );
+      }
+    },
+  );
+
   it("still registers public search without an action token", () => {
     const context = ctx(testApp(), "C12345");
     delete context.slackActionToken;
-    const tools = createTools([], {}, context);
+    const tools = createTools([], {}, context, {
+      toolState: createToolState(),
+    });
 
     expect(tools).toHaveProperty("slackPublicSearch");
     expect(tools).toHaveProperty("slackChannelJoin");
   });
 
   it("does not register message search for a private Conversation", () => {
-    const tools = createTools([], {}, ctx(testApp(), "C12345", "private"));
+    const tools = createTools([], {}, ctx(testApp(), "C12345", "private"), {
+      toolState: createToolState(),
+    });
 
     expect(tools).not.toHaveProperty("searchConversationMessages");
     expect(tools).toHaveProperty("listAgents");
@@ -221,6 +314,7 @@ describe("Slack tool registration", () => {
       [],
       {},
       { ...ctx(testApp()), conversationPrivacy: "public" },
+      { toolState: createToolState() },
     );
 
     expect(tools).toHaveProperty("listAgents");
@@ -228,7 +322,9 @@ describe("Slack tool registration", () => {
   });
 
   it("registers tools when runtime channel ids are Junior Slack references", () => {
-    const tools = createTools([], {}, ctx(testApp(), "slack:C12345"));
+    const tools = createTools([], {}, ctx(testApp(), "slack:C12345"), {
+      toolState: createToolState(),
+    });
 
     expect(tools).toHaveProperty("sendFiles");
     expect(tools).toHaveProperty("slackChannelListMessages");
@@ -244,6 +340,7 @@ describe("Slack tool registration", () => {
         ...ctx(testApp(), "C12345"),
         surface: "api",
       },
+      { toolState: createToolState() },
     );
 
     expect(tools).toHaveProperty("sendFiles");
@@ -265,6 +362,7 @@ describe("Slack tool registration", () => {
         ...ctx(app, "C12345"),
         actor: slackActor,
       },
+      { toolState: createToolState() },
     );
     // The provider caches tools first. Every origin must send the same list,
     // or the next Turn writes the whole Conversation to the cache again.
@@ -305,6 +403,7 @@ describe("Slack tool registration", () => {
           ...turn,
           slackActionToken: undefined,
         },
+        { toolState: createToolState() },
       );
       expect(modelView(tools)).toBe(modelView(messageTurn));
       expect(tools["createAutomation"]?.disabledReason).toBeDefined();
@@ -324,6 +423,8 @@ describe("Slack tool registration", () => {
       "deleteAutomation",
       "runAutomationNow",
       "listAutomationRuns",
+      "listAutomationVersions",
+      "activateAutomationVersion",
     ]);
   });
 
@@ -339,6 +440,7 @@ describe("Slack tool registration", () => {
           channelId: "C12345",
         },
       },
+      { toolState: createToolState() },
     );
 
     expect(tools).toHaveProperty("sendFiles");
@@ -348,7 +450,9 @@ describe("Slack tool registration", () => {
   });
 
   it("does not register canvas create when channel context is unavailable", () => {
-    const tools = createTools([], {}, ctx(testApp()));
+    const tools = createTools([], {}, ctx(testApp()), {
+      toolState: createToolState(),
+    });
 
     expect(tools).not.toHaveProperty("slackCanvasCreate");
     expect(tools).not.toHaveProperty("slackCanvasRead");
@@ -358,7 +462,9 @@ describe("Slack tool registration", () => {
   });
 
   it("loads the tool that asks a person in every root Turn", () => {
-    const tools = createTools([], {}, ctx(testApp()));
+    const tools = createTools([], {}, ctx(testApp()), {
+      toolState: createToolState(),
+    });
     expect(tools["askUserQuestion"]?.exposure).not.toBe("deferred");
     expect(tools["askUserQuestion"]?.disabledReason).toBeUndefined();
 
@@ -375,6 +481,7 @@ describe("Slack tool registration", () => {
           personInput: false,
         }).tools,
       },
+      { toolState: createToolState() },
     );
     expect(childTools["askUserQuestion"]?.disabledReason).toContain(
       "reportBlocked",
@@ -397,6 +504,7 @@ describe("Slack tool registration", () => {
         source: createLocalSource("local:test:run-test"),
         workspace: noopSandbox,
       },
+      { toolState: createToolState() },
     );
 
     expect(
@@ -411,10 +519,10 @@ describe("Slack tool registration", () => {
     expect(tools).toHaveProperty("searchConversationEvents");
   });
 
-  it("registers image generation only when artifact persistence is available", () => {
-    expect(createTools([], {}, ctx(testApp()))).not.toHaveProperty(
-      "imageGenerate",
-    );
+  it("registers image generation only when file storage is available", () => {
+    expect(
+      createTools([], {}, ctx(testApp()), { toolState: createToolState() }),
+    ).not.toHaveProperty("imageGenerate");
 
     const tools = createTools(
       [],
@@ -422,6 +530,7 @@ describe("Slack tool registration", () => {
         writeGeneratedFiles: async () => [],
       },
       ctx(testApp()),
+      { toolState: createToolState() },
     );
 
     expect(tools).toHaveProperty("imageGenerate");

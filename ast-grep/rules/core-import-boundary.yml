@@ -2,11 +2,10 @@
 # its Turn steps, Slack, or main's Turn engine in `chat/`. Core may import npm
 # packages, except `chat`, the host's Slack SDK. It may also import
 # @sentry/junior-plugin-api, its own modules, and the shared modules named
-# below by exact path: the database client, core's own tables, and the event
-# store. `core-import-closure:check` checks what those modules import.
-# The `chat/` modules and the schema barrel below are allowed here only
-# because `core-import-baseline.yml` checks each one, and its lists only
-# shrink.
+# below by exact path: the database client, core's own tables, the event
+# store, the event search watermark that core's writes raise, and the shared
+# usage, queue, and fan-out helpers.
+# `core-import-closure:check` checks what those modules import.
 id: core-import-boundary
 language: TypeScript
 severity: error
@@ -38,6 +37,4 @@ utils:
           - regex: ^["']@/
           - not:
               any:
-                - regex: ^["']@/(core(/[^"']+)?|db/(db|micro-usd|schema/(turns|turn-inbox|turn-outbox|conversation-events))|conversation-events/(store|lock)|usage-schema)["']$
-                # In core-import-baseline.yml.
-                - regex: ^["']@/(db/schema|chat/(logging|usage|fan-out|queue/provider|queue/sign|pi/messages|conversations/provenance))["']$
+                - regex: ^["']@/(core(/[^"']+)?|db/(db|micro-usd|schema/(turns|turn-inbox|turn-outbox|conversation-events))|conversation-events/(store|lock|search-watermark)|usage(-schema)?|queue/(contract|sign)|fan-out)["']$

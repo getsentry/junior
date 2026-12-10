@@ -1,6 +1,7 @@
 import { createEventSource, type Source } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import type { WaitingInput } from "@/core/turn/place";
 import { decidePlacement } from "@/turn-steps/placement-rules";
 
@@ -36,7 +37,6 @@ function input(
     source,
     sentAt: new Date(sentAtMs),
     receivedAt: new Date(receivedAtMs),
-    heldAt: null,
   } satisfies WaitingInput;
 }
 
@@ -46,6 +46,7 @@ describe("decidePlacement", () => {
       inputs: [input("parent", PARENT, T0), input("person", PERSON, T0 + 1)],
       storedParent: PARENT_ID,
       stoppedAtMs: undefined,
+      eventWaitMs: DEFAULT_EVENT_WAIT_MS,
       nowMs: T0 + 2,
     });
 
@@ -65,6 +66,7 @@ describe("decidePlacement", () => {
       ],
       storedParent: "agent:other-parent",
       stoppedAtMs: undefined,
+      eventWaitMs: DEFAULT_EVENT_WAIT_MS,
       nowMs: T0 + 1,
     });
 
@@ -76,21 +78,24 @@ describe("decidePlacement", () => {
     });
   });
 
-  it("holds Events until the batching window of the oldest one ends, then places them", () => {
+  it("holds Events until the batching window of the oldest one ends, 5 s longer per extra Event, then places them", () => {
     const waiting = [
       input("first", EVENT, T0),
       input("second", EVENT, T0 + 10_000),
     ];
-    const windowEndMs = T0 + EVENT_WAIT_MS;
+    const windowEndMs =
+      T0 + DEFAULT_EVENT_WAIT_MS + EVENT_WAIT_PER_EXTRA_MESSAGE_MS;
 
     const during = decidePlacement({
       inputs: waiting,
       stoppedAtMs: undefined,
+      eventWaitMs: DEFAULT_EVENT_WAIT_MS,
       nowMs: T0 + 20_000,
     });
     const after = decidePlacement({
       inputs: waiting,
       stoppedAtMs: undefined,
+      eventWaitMs: DEFAULT_EVENT_WAIT_MS,
       nowMs: windowEndMs,
     });
 
@@ -115,11 +120,14 @@ describe("decidePlacement", () => {
     const decided = decidePlacement({
       inputs: [late],
       stoppedAtMs: undefined,
+      eventWaitMs: DEFAULT_EVENT_WAIT_MS,
       nowMs: T0 + 60_000,
     });
 
     expect(decided.decisions).toEqual(
-      new Map([["late", { kind: "hold", until: T0 + 60_000 + EVENT_WAIT_MS }]]),
+      new Map([
+        ["late", { kind: "hold", until: T0 + 60_000 + DEFAULT_EVENT_WAIT_MS }],
+      ]),
     );
   });
 
@@ -130,7 +138,8 @@ describe("decidePlacement", () => {
       const decided = decidePlacement({
         inputs: [input("event", EVENT, T0, T0)],
         stoppedAtMs: undefined,
-        nowMs: T0 + EVENT_WAIT_MS,
+        eventWaitMs: DEFAULT_EVENT_WAIT_MS,
+        nowMs: T0 + DEFAULT_EVENT_WAIT_MS,
       });
 
       expect(decided.decisions).toEqual(
@@ -141,37 +150,41 @@ describe("decidePlacement", () => {
     }
   });
 
-  it("drops a person's input sent by the stop, and keeps Events as notes while stopped", () => {
+  it("drops a person's input or parent message sent by the stop, and keeps Events as notes while stopped", () => {
     const decided = decidePlacement({
       inputs: [
         input("before", PERSON, T0),
+        input("parent", PARENT, T0),
         input("event", EVENT, T0 + 2),
-        input("parent", PARENT, T0 + 3),
       ],
       storedParent: PARENT_ID,
       stoppedAtMs: T0 + 1,
-      nowMs: T0 + EVENT_WAIT_MS * 2,
+      eventWaitMs: DEFAULT_EVENT_WAIT_MS,
+      nowMs: T0 + DEFAULT_EVENT_WAIT_MS * 2,
     });
 
     expect(decided).toEqual({
       decisions: new Map([
         ["before", { kind: "drop" }],
+        ["parent", { kind: "drop" }],
         ["event", { kind: "drop" }],
-        ["parent", { kind: "place", rank: 1 }],
       ]),
       kept: { inputIds: ["event"], reason: "stop" },
     });
   });
 
-  it("ends the stop for a person's input sent after it, and keeps the Events that wait with it as notes", () => {
+  it("ends the stop for a person's input or parent message sent after it, and keeps the Events that wait with it as notes", () => {
     const decided = decidePlacement({
       inputs: [
         input("before", PERSON, T0),
         input("event", EVENT, T0 + 2),
         input("after", PERSON, T0 + 3),
+        input("parent", PARENT, T0 + 4),
         input("latest", PERSON, T0 + 4),
       ],
+      storedParent: PARENT_ID,
       stoppedAtMs: T0 + 1,
+      eventWaitMs: DEFAULT_EVENT_WAIT_MS,
       nowMs: T0 + 5,
     });
 
@@ -180,6 +193,7 @@ describe("decidePlacement", () => {
         ["before", { kind: "drop" }],
         ["event", { kind: "drop" }],
         ["after", { kind: "place", rank: 0 }],
+        ["parent", { kind: "place", rank: 1 }],
         ["latest", { kind: "place", rank: 0 }],
       ]),
       kept: { inputIds: ["event"], reason: "stop" },
@@ -195,7 +209,8 @@ describe("decidePlacement", () => {
         inputs: [event],
         stoppedAtMs: undefined,
         atTurnLimit: true,
-        nowMs: T0 + EVENT_WAIT_MS,
+        eventWaitMs: DEFAULT_EVENT_WAIT_MS,
+        nowMs: T0 + DEFAULT_EVENT_WAIT_MS,
       }),
     ).toEqual({
       decisions: new Map([["event", { kind: "drop" }]]),
@@ -206,7 +221,8 @@ describe("decidePlacement", () => {
         inputs: [event, input("person", PERSON, T0 + 1)],
         stoppedAtMs: undefined,
         atTurnLimit: true,
-        nowMs: T0 + EVENT_WAIT_MS,
+        eventWaitMs: DEFAULT_EVENT_WAIT_MS,
+        nowMs: T0 + DEFAULT_EVENT_WAIT_MS,
       }),
     ).toEqual({
       decisions: new Map([

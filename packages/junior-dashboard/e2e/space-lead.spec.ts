@@ -7,7 +7,6 @@ import { desktop, mobile, screenshot } from "./screenshot";
 const BILLING_ID = "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
 const BILLING = `/spaces/${BILLING_ID}`;
 const MOBILE_APP = "/spaces/6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a22";
-const DOCS = "/spaces/6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a23";
 
 const LEAD_REPLY =
   "Started both and watching them. I'll report back here when one needs you or finishes.";
@@ -188,30 +187,10 @@ test("a new Lead opens as an empty Conversation", async ({
   await screenshot(page, "space-lead-empty");
 });
 
-test("a non-member reads a public Lead and joins it to message", async ({
-  page,
-  dashboard,
-}) => {
-  await page.setViewportSize(desktop);
-  await page.goto(`${dashboard.baseURL}${DOCS}`);
-  const transcript = page.getByLabel("Conversation transcript");
-  await expect(
-    transcript.getByText(
-      "Which onboarding pages still describe the old setup flow?",
-    ),
-  ).toBeVisible();
-  // As in any public Conversation, only a Participant posts, so they Join.
-  await expect(
-    page.getByRole("button", { name: "Join", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
-  await screenshot(page, "space-lead-non-member");
-});
-
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true });
 
-  test("a phone shows the Lead, and its Space's details in a sheet", async ({
+  test("a phone shows the Lead, its Space's menu, and its details in a sheet", async ({
     page,
     dashboard,
   }) => {
@@ -223,7 +202,9 @@ test.describe("on a touch screen", () => {
     await expect(
       page.getByRole("heading", { name: "Billing migration" }),
     ).toBeVisible();
+    // The phone header holds the Space's menu.
     await page.getByRole("button", { name: "Conversation menu" }).click();
+    await expect(conversationMenuRow(page, "Leave")).toBeVisible();
     await conversationMenuRow(page, "Conversation details").click();
     const sheet = page.getByRole("dialog", { name: "Conversation details" });
     await expect(
@@ -240,5 +221,11 @@ test.describe("on a touch screen", () => {
         .getByRole("dialog", { name: "Agents" })
         .getByRole("link", { name: /Plan the billing migration/ }),
     ).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to the Inbox entries" }).click();
+    await expect(page).toHaveURL(/\/inbox$/);
   });
 });

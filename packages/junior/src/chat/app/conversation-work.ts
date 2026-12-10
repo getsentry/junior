@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type {
   ConversationWorkerContext,
@@ -18,8 +18,8 @@ import {
 } from "@/chat/agent-dispatch/work";
 import { stopChildAgentsOf } from "@/chat/child-agents/stop";
 import { logException, withLogContext } from "@/chat/logging";
-import { resumeForPersonInput } from "@/chat/conversations/session-stop";
-import { isTopLevel } from "@/chat/conversations/kind-behavior";
+import { resumeForPersonInput } from "@/conversations/session-stop";
+import { isTopLevel } from "@/conversations/kind-behavior";
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import { runConversation } from "@/chat/task-execution/run-conversation";
 import {

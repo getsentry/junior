@@ -18,7 +18,7 @@ import {
   conversationSubtreeColumns,
   isEmptySubtreeScope,
   type ConversationSubtreeScope,
-} from "@/chat/conversations/sql/subtree";
+} from "@/conversations/sql/subtree";
 import {
   conversationAnnotationInputSchema,
   objectSubjectSchema,
@@ -41,12 +41,12 @@ import {
   conversationDetailTouch,
   nextDetailVersion,
   touchConversationDetail,
-} from "@/chat/conversations/sql/detail-version";
+} from "@/conversations/sql/detail-version";
 import {
   INBOX_SUBJECT_KINDS,
   pluginSubjectKind,
   type InboxItemSubject,
-} from "@/chat/inbox-items/subjects";
+} from "@/inbox/subjects";
 
 const table = juniorConversationAnnotations;
 const otherRow = alias(juniorConversationAnnotations, "other_annotation");

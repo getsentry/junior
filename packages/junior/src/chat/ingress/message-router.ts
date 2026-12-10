@@ -1,11 +1,11 @@
 import { Message } from "chat";
 
 /** Rebuild a Message onto a normalized Slack thread id. */
-export function withNormalizedThreadId(
+export function withNormalizedSlackThreadId(
   message: Message,
-  threadId: string,
+  slackThreadId: string,
 ): Message {
-  if (message.threadId === threadId) {
+  if (message.threadId === slackThreadId) {
     return message;
   }
   return new Message({
@@ -18,33 +18,33 @@ export function withNormalizedThreadId(
     metadata: message.metadata,
     raw: message.raw,
     text: message.text,
-    threadId,
+    threadId: slackThreadId,
   });
 }
 
 /** Derive canonical Slack thread IDs from the raw event payload. */
 export function normalizeIncomingSlackThreadId(
-  threadId: string,
+  slackThreadId: string,
   message: unknown,
 ): string {
-  if (!threadId.startsWith("slack:")) {
-    return threadId;
+  if (!slackThreadId.startsWith("slack:")) {
+    return slackThreadId;
   }
 
   if (!message || typeof message !== "object") {
-    return threadId;
+    return slackThreadId;
   }
 
   const raw = (message as { raw?: Record<string, unknown> }).raw;
   if (!raw || typeof raw !== "object") {
-    return threadId;
+    return slackThreadId;
   }
 
   const channelId = nonEmptyString(raw["channel"]);
   const threadTs =
     nonEmptyString(raw["thread_ts"]) ?? nonEmptyString(raw["ts"]);
   if (!channelId || !threadTs) {
-    return threadId;
+    return slackThreadId;
   }
 
   return `slack:${channelId}:${threadTs}`;

@@ -86,7 +86,7 @@ export interface SignInAuthConfig {
   googleClientId?: string;
   googleClientSecret?: string;
   secret?: string;
-  sessionMaxAgeSeconds?: number | undefined;
+  sessionMaxAgeSeconds: number;
   trustedOrigins: string[];
 }
 
@@ -134,7 +134,8 @@ export function resolveSignInAuthConfig(
     allowedDomains,
     authPath,
     baseURL,
-    sessionMaxAgeSeconds: options.sessionMaxAgeSeconds,
+    sessionMaxAgeSeconds:
+      options.sessionMaxAgeSeconds ?? DEFAULT_SESSION_MAX_AGE_SECONDS,
     trustedOrigins:
       options.trustedOrigins ??
       parseEnvList(
@@ -160,8 +161,7 @@ function createBetterAuth(
     config.secret ?? app.config.signIn.secret,
     "JUNIOR_SECRET or BETTER_AUTH_SECRET",
   );
-  const sessionMaxAgeSeconds =
-    config.sessionMaxAgeSeconds ?? DEFAULT_SESSION_MAX_AGE_SECONDS;
+  const { sessionMaxAgeSeconds } = config;
   // `hd` limits the Google account chooser: to the one allowed domain, or to
   // Workspace accounts when more than one domain is allowed. It is only a
   // hint, so `getUserInfo` checks the `hd` claim.

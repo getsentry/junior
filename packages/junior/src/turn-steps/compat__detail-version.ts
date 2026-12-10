@@ -1,7 +1,7 @@
 // Compat: exists only so main's readers keep working; delete it once they
 // read `junior_turns`. The dashboard caches a Conversation's detail by
 // `detail_version`, and core's history writes do not bump it.
-import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
+import { touchConversationDetail } from "@/conversations/sql/detail-version";
 import type { EngineContext } from "@/core/engine-context";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 

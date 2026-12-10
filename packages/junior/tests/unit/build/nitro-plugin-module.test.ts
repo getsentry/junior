@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   BACKGROUND_COMPACTION_QUEUE_TOPIC,
   CACHE_WARMUP_QUEUE_TOPIC,
@@ -10,10 +10,12 @@ import {
   PLUGIN_TASK_QUEUE_TOPIC,
 } from "@/chat/queue/topics";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import {
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+  JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
   JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
@@ -28,6 +30,7 @@ import {
   JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
 } from "@/deployment";
+import { setupJuniorNitro } from "@/build/nitro-setup";
 import { juniorNitro } from "@/nitro";
 import { defineJuniorPlugins } from "@/plugins";
 
@@ -81,7 +84,6 @@ function getVercelOptions(nitro: {
 }
 
 afterEach(async () => {
-  vi.unstubAllEnvs();
   for (const tempDir of tempDirs.splice(0)) {
     await fs.rm(tempDir, { recursive: true, force: true });
   }
@@ -185,17 +187,18 @@ describe("juniorNitro plugin modules", () => {
         },
       ],
     });
-    // Their own consumer groups of the same topic.
+    // Their own consumer groups of the Turn-settled topic.
     for (const route of [
       JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
       JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
+      JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
     ]) {
       expect(vercel.functionRules?.[route]).toEqual({
         maxDuration: 300,
         experimentalTriggers: [
           {
             type: "queue/v2beta",
-            topic: TURN_ENDED_TOPIC,
+            topic: TURN_SETTLED_TOPIC,
           },
         ],
       });
@@ -308,8 +311,7 @@ describe("juniorNitro plugin modules", () => {
     });
   });
 
-  it("uses the conversation work queue topic from the environment", async () => {
-    vi.stubEnv("JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC", "custom_work");
+  it("uses the conversation work queue topic from the environment", () => {
     const virtual: Record<string, (() => Promise<string>) | string> = {};
     const nitro = {
       hooks: {
@@ -325,7 +327,11 @@ describe("juniorNitro plugin modules", () => {
       },
     };
 
-    await juniorNitro().nitro.setup(nitro);
+    setupJuniorNitro(
+      nitro as never,
+      {},
+      { JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC: "custom_work" },
+    );
     const vercel = getVercelOptions(nitro);
 
     expect(

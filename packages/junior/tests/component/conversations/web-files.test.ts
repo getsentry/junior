@@ -1,10 +1,10 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
-import { createConversationRoutes } from "@/api/conversations/routes";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { createConversationFixture } from "../../fixtures/conversation";
@@ -65,9 +65,16 @@ describe("web file delivery", () => {
     const fixture = await webFiles();
     const { context, conversationId, storage } = fixture;
     expect(
-      createTools([], {}, { ...context, attachmentStorage: undefined }),
+      createTools(
+        [],
+        {},
+        { ...context, attachmentStorage: undefined },
+        { toolState: createToolState() },
+      ),
     ).not.toHaveProperty("sendFiles");
-    const tool = createTools([], {}, context)["sendFiles"];
+    const tool = createTools([], {}, context, { toolState: createToolState() })[
+      "sendFiles"
+    ];
     if (!tool?.execute) throw new Error("sendFiles is unavailable");
     const input = {
       files: [{ path: "/tmp/desktop.png" }, { path: "/tmp/mobile.png" }],
@@ -85,11 +92,10 @@ describe("web file delivery", () => {
       await next();
     });
     app.route(
-      "/api/conversations",
-      createConversationRoutes({
-        app: testApp(),
-        attachmentStorage: storage,
-        queue: fixture.queue,
+      "/",
+      createJuniorApi({
+        app: { ...testApp(), attachmentStorage: storage },
+        conversationWorkQueue: fixture.queue,
         waitUntil: () => undefined,
       }),
     );
@@ -135,7 +141,9 @@ describe("web file delivery", () => {
 
   it("does not report delivery when storage fails and can retry the same files", async () => {
     const { context, conversationId, storage } = await webFiles();
-    const tool = createTools([], {}, context)["sendFiles"];
+    const tool = createTools([], {}, context, { toolState: createToolState() })[
+      "sendFiles"
+    ];
     if (!tool?.execute) throw new Error("sendFiles is unavailable");
     const put = storage.put;
     storage.put = async () => {

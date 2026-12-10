@@ -3,7 +3,7 @@ import { createWebSource } from "@sentry/junior-plugin-api";
 import {
   conversationTurnIdForMessage,
   createAndEnqueueConversation,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
 import {
@@ -15,9 +15,9 @@ import {
   startConversationWork,
   stopConversationWork,
 } from "@/chat/task-execution/store";
-import { getSpaceRoot } from "@/chat/spaces/root";
-import { setConversationSpace } from "@/chat/spaces/conversations";
-import { createSpace } from "@/chat/spaces/store";
+import { getSpaceRoot } from "@/spaces/root";
+import { setConversationSpace } from "@/spaces/conversations";
+import { createSpace } from "@/spaces/store";
 import type { StateAdapter } from "chat";
 import { neverRunAgentRunner } from "../fixtures/agent-runner";
 import {

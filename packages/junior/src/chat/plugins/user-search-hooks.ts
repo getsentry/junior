@@ -5,7 +5,7 @@ import {
   type PluginProviderAccount,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 
 const searchResultSchema = z.array(pluginProviderAccountSchema);

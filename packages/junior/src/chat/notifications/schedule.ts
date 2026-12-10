@@ -5,7 +5,7 @@
  * dashboard client bundle can use it.
  */
 import * as z from "zod";
-import { isValidTimeZone } from "../scheduled-automations/cadence";
+import { isValidTimeZone } from "../../automations/schedules/cadence";
 
 const clockTimePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 

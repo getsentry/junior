@@ -3,7 +3,7 @@ import { completeDecision, completeText } from "@/chat/core-model";
 import { executeAgentRun as executeAgentRunImpl } from "@/chat/agent";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
-import { listThreadReplies } from "@/chat/slack/channel";
+import { listSlackThreadReplies } from "@/chat/slack/channel";
 import {
   createSubscribedReplyPolicy,
   type SubscribedReplyPolicy,
@@ -18,7 +18,7 @@ import {
   createAgentRunner,
   type AgentRunner,
 } from "@/chat/runtime/agent-runner";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import { executeTurn, type ExecuteTurn } from "@/chat/runtime/turn-execution";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
@@ -49,9 +49,9 @@ export function createJuniorRuntimeServices(
     attachmentStorage: overrides.visionContext?.attachmentStorage,
     bot,
     completeText: overrides.visionContext?.completeText ?? completeText,
-    listThreadReplies:
-      overrides.visionContext?.listThreadReplies ??
-      ((input) => listThreadReplies(app, input)),
+    listSlackThreadReplies:
+      overrides.visionContext?.listSlackThreadReplies ??
+      ((input) => listSlackThreadReplies(app, input)),
     downloadFile:
       overrides.visionContext?.downloadFile ??
       ((url) => downloadPrivateSlackFile(app, url)),

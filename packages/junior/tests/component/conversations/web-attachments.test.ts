@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { createConversationRoutes } from "@/api/conversations/routes";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { attachmentUploadSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
@@ -31,11 +31,10 @@ async function createWebApp() {
     await next();
   });
   app.route(
-    "/api/conversations",
-    createConversationRoutes({
-      app: testApp(),
-      attachmentStorage: storage,
-      queue: fixture.queue,
+    "/",
+    createJuniorApi({
+      app: { ...testApp(), attachmentStorage: storage },
+      conversationWorkQueue: fixture.queue,
       waitUntil: () => undefined,
     }),
   );
@@ -52,19 +51,16 @@ async function createWebApp() {
   };
   /** Ask for one upload like the browser does. */
   const reserve = async (file: UploadFile) => {
-    const response = await app.request(
-      "/api/conversations/attachment-uploads",
-      {
-        body: JSON.stringify({
-          bytes: file.body.byteLength,
-          contentType: file.contentType,
-          filename: file.filename,
-          idempotencyKey: file.idempotencyKey,
-        }),
-        headers: json(owner),
-        method: "POST",
-      },
-    );
+    const response = await app.request("/api/attachment-uploads", {
+      body: JSON.stringify({
+        bytes: file.body.byteLength,
+        contentType: file.contentType,
+        filename: file.filename,
+        idempotencyKey: file.idempotencyKey,
+      }),
+      headers: json(owner),
+      method: "POST",
+    });
     expect(response.status).toBe(200);
     return attachmentUploadSchema.parse(await response.json());
   };
@@ -128,7 +124,7 @@ describe("web attachment input", () => {
     expect(storage.objects.size).toBe(3);
     // A sent file keeps its bytes.
     const rewrite = await app.request(
-      `/api/conversations/attachment-uploads/${uploadIds[0]}`,
+      `/api/attachment-uploads/${uploadIds[0]}`,
       {
         body: new Uint8Array(png),
         headers: { "x-test-viewer": owner },
@@ -139,7 +135,7 @@ describe("web attachment input", () => {
 
     const base = `/api/conversations/${encodeURIComponent(accepted.conversationId)}`;
     const pending = await (
-      await app.request(`${base}/pending-messages`, { headers: json(owner) })
+      await app.request(`${base}/queued-messages`, { headers: json(owner) })
     ).json();
     expect(pending.messages).toHaveLength(1);
     expect(pending.messages[0].attachments).toEqual([
@@ -163,7 +159,7 @@ describe("web attachment input", () => {
       },
     ]);
     const outsider = await (
-      await app.request(`${base}/pending-messages`, {
+      await app.request(`${base}/queued-messages`, {
         headers: json("other@example.com"),
       })
     ).json();
@@ -211,20 +207,17 @@ describe("web attachment input", () => {
     );
     // An upload belongs to one Message idempotency key and one viewer.
     expect((await send("second", [otherMessage])).status).toBe(400);
-    const outsiderUpload = await app.request(
-      "/api/conversations/attachment-uploads",
-      {
-        body: JSON.stringify({
-          bytes: png.byteLength,
-          contentType: "image/png",
-          conversationId: "local:web:not-yours",
-          filename: "pixel.png",
-          idempotencyKey: "first",
-        }),
-        headers: json(owner),
-        method: "POST",
-      },
-    );
+    const outsiderUpload = await app.request("/api/attachment-uploads", {
+      body: JSON.stringify({
+        bytes: png.byteLength,
+        contentType: "image/png",
+        conversationId: "local:web:not-yours",
+        filename: "pixel.png",
+        idempotencyKey: "first",
+      }),
+      headers: json(owner),
+      method: "POST",
+    });
     expect(outsiderUpload.status).toBe(404);
     expect(fixture.queue.queuedMessages()).toHaveLength(0);
   });

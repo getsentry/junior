@@ -6,6 +6,7 @@ import {
   type PluginLogger,
   type PluginDecider,
   type PluginEgress,
+  type PluginState,
   definePluginTool,
   PluginToolInputError,
   pluginToolOutputSchema,
@@ -30,6 +31,7 @@ import {
 } from "../graphql-documents.js";
 import { syncGitHubPullRequestRequesters } from "../pull-request-requesters/code-index.js";
 import { recordGitHubPullRequestRequester } from "../pull-request-requesters/store.js";
+import { setGitHubDraftChoice } from "../pull-request-requesters/draft-choices.js";
 import { appendGitHubFooter } from "../conversation-footer.js";
 import { pullRequestCall } from "../tool-support/guardian-call.js";
 import {
@@ -73,6 +75,12 @@ const inputSchema = z
       .describe(
         "Set false to mark a draft pull request ready for review, or true to convert it back to a draft.",
       ),
+    when_checks_pass: z
+      .enum(["keep_draft", "mark_ready", "default"])
+      .optional()
+      .describe(
+        "Draft only, when the requester chooses: what happens once required checks pass. mark_ready: mark it ready, even when CODEOWNERS or AGENTS.md would hold it. keep_draft: keep it a draft, even after they approve. default: drop the choice.",
+      ),
     request_review: z
       .literal(true)
       .optional()
@@ -82,12 +90,13 @@ const inputSchema = z
   })
   .strict()
   .refine(
-    ({ title, body, base, state, draft, request_review }) =>
+    ({ title, body, base, state, draft, when_checks_pass, request_review }) =>
       title !== undefined ||
       body !== undefined ||
       base !== undefined ||
       state !== undefined ||
       draft !== undefined ||
+      when_checks_pass !== undefined ||
       request_review !== undefined,
     { message: "At least one pull request field must be provided." },
   );
@@ -266,8 +275,18 @@ export function createGitHubUpdatePullRequestTool(
     },
     description:
       "Update an existing GitHub pull request's title, body, base branch, open/closed state, or draft state. Use this instead of raw GitHub API calls when changing PR metadata or marking a PR ready for review.",
-    // Only a title or body update changes just text.
-    guardian: (input, ctx) => pullRequestCall(input, ctx, ["title", "body"]),
+    // Any update of Junior's own PR is upkeep. Only a merge, which this tool
+    // cannot do, needs a person (`design/github.md`).
+    guardian: (input, ctx) =>
+      pullRequestCall(input, ctx, [
+        "title",
+        "body",
+        "base",
+        "state",
+        "draft",
+        "when_checks_pass",
+        "request_review",
+      ]),
     inputSchema,
     outputSchema,
     async execute(
@@ -284,6 +303,7 @@ export function createGitHubUpdatePullRequestTool(
         events: { canSubscribe: boolean };
         conversationLink?: { url: string };
         resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
+        state: PluginState;
       },
     ): Promise<Result> {
       const parsedInput = inputSchema.safeParse(input);
@@ -376,6 +396,20 @@ export function createGitHubUpdatePullRequestTool(
           nodeId: providerResult.node_id,
           repo: repo.ref,
         });
+      }
+      // Marking it ready drops the requester's choice for the draft.
+      if (update.when_checks_pass !== undefined || update.draft === false) {
+        const choice = update.when_checks_pass;
+        if (choice && choice !== "default" && !providerResult.draft) {
+          throw new PluginToolInputError(
+            "when_checks_pass needs a draft pull request. Set draft true too, or omit when_checks_pass.",
+          );
+        }
+        await setGitHubDraftChoice(
+          ctx.state,
+          { number: providerResult.number, repositoryFullName: repo.ref },
+          providerResult.draft && choice !== "default" ? choice : undefined,
+        );
       }
       // Like attribution, each person who asks Junior to change the pull
       // request becomes one of its requesters.

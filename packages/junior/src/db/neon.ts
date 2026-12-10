@@ -91,6 +91,7 @@ class OverflowPool extends Pool {
     connectionString: string;
     statementTimeoutMs?: number | false;
     dispatcher: Agent;
+    Client: typeof Client;
   }) {
     super({
       connectionString: args.connectionString,
@@ -110,6 +111,9 @@ class OverflowPool extends Pool {
       min: 1,
       statement_timeout: args.statementTimeoutMs,
     });
+    // Neon's `Pool` sets its own `Client` after pg-pool reads
+    // `options.Client`, so the given class replaces it here.
+    this.Client = args.Client;
     this.sql = neon(args.connectionString, { fullResults: true });
     this.dispatcher = args.dispatcher;
     this.statementTimeoutMs = args.statementTimeoutMs;
@@ -407,6 +411,8 @@ class NeonExecutor implements NeonJuniorSqlExecutor {
 /** Create the shared Neon-backed Junior SQL executor. */
 export function createNeonJuniorSqlExecutor(args: {
   connectionString: string;
+  /** The pg client class that opens each WebSocket connection. */
+  Client: typeof Client;
   onInfo?: ((message: string) => void) | undefined;
   statementTimeoutMs?: number | false;
 }): NeonJuniorSqlExecutor {

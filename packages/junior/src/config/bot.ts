@@ -15,6 +15,8 @@ import {
 
 const DEFAULT_AGENT_TURN_TIMEOUT_MS = 12 * 60 * 1000;
 const MAX_SLICES_PER_TURN = 100;
+/** How long an event waits for more events before it wakes its agent. */
+export const DEFAULT_EVENT_WAIT_MS = 30_000;
 /**
  * Max model spend in USD for one turn, including later execution slices of
  * that turn. Sentry span estimates put a child agent that made 250 tool calls
@@ -119,6 +121,13 @@ export const limitsSchema = z.strictObject({
   maxConsecutiveAutomatedTurns: positiveLimit(
     "maxConsecutiveAutomatedTurns",
   ).optional(),
+  eventWaitMs: z
+    .number()
+    .refine(
+      (value) => Number.isSafeInteger(value) && value >= 0,
+      optionCheck("limits.eventWaitMs must be a non-negative integer"),
+    )
+    .optional(),
   eventAutomationRunLimit: z
     .strictObject({
       maxRuns: positiveLimit("eventAutomationRunLimit.maxRuns").optional(),
@@ -162,11 +171,21 @@ export const botSchema = z.strictObject({
     DEFAULT_TRANSCRIPTION_MODEL_ID,
   ),
   // The build's `juniorNitro({ botName })` is the option.
-  userName: z
+  name: z
     .string()
     .trim()
     .refine((name) => name.length > 0, optionCheck("botName must not be empty"))
     .default("junior"),
+  // The build's `juniorNitro({ botSlackName })` is the option. Defaults to
+  // `name` in `deriveBot`.
+  slackUserName: z
+    .string()
+    .trim()
+    .refine(
+      (name) => name.length > 0,
+      optionCheck("botSlackName must not be empty"),
+    )
+    .optional(),
   contextWindowTokens: positiveInt.default(DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS),
   reasoningLevel: z.enum(TURN_REASONING_LEVELS).default("high"),
   loadingMessages: z
@@ -183,6 +202,7 @@ export const botSchema = z.strictObject({
   eventAutomationRunWindowMs: positiveInt.default(
     EVENT_AUTOMATION_RUN_WINDOW_MS,
   ),
+  eventWaitMs: z.number().int().nonnegative().default(DEFAULT_EVENT_WAIT_MS),
   // Clamped to the function duration in `derive`.
   turnTimeoutMs: z.number().int().optional(),
 });
@@ -200,7 +220,8 @@ export const botEnvNames: Record<string, string> = {
   "bot.rerankingModelId": "AI_RERANKING_MODEL",
   "bot.imageGenerationModelId": "AI_IMAGE_MODEL",
   "bot.transcriptionModelId": "AI_TRANSCRIPTION_MODEL",
-  "bot.userName": "JUNIOR_BOT_NAME",
+  "bot.name": "JUNIOR_BOT_NAME",
+  "bot.slackUserName": "JUNIOR_BOT_SLACK_NAME",
   "bot.contextWindowTokens": "AI_MODEL_CONTEXT_WINDOW_TOKENS",
   "bot.reasoningLevel": "AI_REASONING_LEVEL",
   "bot.loadingMessages": "JUNIOR_LOADING_MESSAGES",
@@ -277,7 +298,8 @@ export function readBotEnv(env: Env) {
     rerankingModelId: toOptionalTrimmed(env["AI_RERANKING_MODEL"]),
     imageGenerationModelId: toOptionalTrimmed(env["AI_IMAGE_MODEL"]),
     transcriptionModelId: toOptionalTrimmed(env["AI_TRANSCRIPTION_MODEL"]),
-    userName: toOptionalTrimmed(env["JUNIOR_BOT_NAME"]),
+    name: toOptionalTrimmed(env["JUNIOR_BOT_NAME"]),
+    slackUserName: toOptionalTrimmed(env["JUNIOR_BOT_SLACK_NAME"]),
     contextWindowTokens: parseOptionalPositiveInteger(
       "AI_MODEL_CONTEXT_WINDOW_TOKENS",
       env["AI_MODEL_CONTEXT_WINDOW_TOKENS"],
@@ -303,6 +325,7 @@ export function deriveBot(
   const maxTurnTimeoutMs = resolveMaxTurnTimeoutMs(functionMaxDurationSeconds);
   return {
     ...bot,
+    slackUserName: bot.slackUserName ?? bot.name,
     contextWindowTokens: limits.contextWindowTokens ?? bot.contextWindowTokens,
     maxAgentDepth: limits.maxAgentDepth ?? bot.maxAgentDepth,
     maxConsecutiveAutomatedTurns:
@@ -312,6 +335,7 @@ export function deriveBot(
     eventAutomationRunWindowMs:
       limits.eventAutomationRunLimit?.windowMs ??
       bot.eventAutomationRunWindowMs,
+    eventWaitMs: limits.eventWaitMs ?? bot.eventWaitMs,
     maxSlicesPerTurn: limits.maxSlicesPerTurn ?? bot.maxSlicesPerTurn,
     maxToolCallsPerTurn: limits.maxToolCallsPerTurn ?? bot.maxToolCallsPerTurn,
     maxTurnCostUsd: limits.maxTurnCostUsd ?? bot.maxTurnCostUsd,

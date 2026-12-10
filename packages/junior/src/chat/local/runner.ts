@@ -7,8 +7,8 @@
  * accepts each completed tool-free assistant message.
  */
 import type { AppContext } from "@/app/context-types";
-import { messageCardText } from "@/chat/conversations/cards";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
+import { messageCardText } from "@/conversations/cards";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
 import type { AgentRunResult } from "@/chat/services/turn-result";
 import { getAssistantReplyText } from "@/chat/services/assistant-reply";
 import { randomUUID } from "node:crypto";
@@ -43,22 +43,22 @@ import {
   upsertConversationMessage,
 } from "@/chat/services/conversation-memory";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import {
   commitAcceptedReply,
   loadConversationProjection,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import type {
   ConversationTurnFailureCode,
   ConversationTurnFailureReason,
-} from "@/chat/conversations/history";
-import { persistConversationMessages } from "@/chat/conversations/messages";
+} from "@/conversations/history";
+import { persistConversationMessages } from "@/conversations/messages";
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { completeAuthPauseTurn } from "@/chat/runtime/auth-pause-state";
-import { recordAuthorizationCompleted } from "@/chat/conversations/projection";
+import { recordAuthorizationCompleted } from "@/conversations/projection";
 import {
   authorizationId,
   type OAuthAuthorization,
@@ -284,7 +284,7 @@ async function runLocalAgentTurnInContext(
     });
     assistantMessageDelivered = true;
     const recordedMessageId = recordDeliveredAssistantMessage({
-      assistantName: deps.app.config.bot.userName,
+      assistantName: deps.app.config.bot.name,
       cards,
       conversation,
       sessionId: turnId,

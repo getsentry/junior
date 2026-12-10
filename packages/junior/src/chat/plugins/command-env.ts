@@ -1,8 +1,13 @@
+import {
+  pluginEnvValue,
+  type PluginEnvSource,
+} from "@/chat/plugins/plugin-env";
 import type { PluginManifest } from "@/chat/plugins/types";
 
 const ENV_PLACEHOLDER_RE = /\$\{([A-Z_][A-Z0-9_]*)\}/g;
 
 function resolveValue(
+  app: PluginEnvSource,
   manifest: PluginManifest,
   value: string,
 ): string | undefined {
@@ -13,8 +18,8 @@ function resolveValue(
     if (!declaration || declaration.default !== undefined) {
       return match;
     }
-    const hostValue = process.env[envName];
-    if (hostValue === undefined || hostValue === "") {
+    const hostValue = pluginEnvValue(app, envName);
+    if (hostValue === undefined) {
       missing = true;
       return "";
     }
@@ -25,11 +30,12 @@ function resolveValue(
 
 /** Resolve sandbox command env declared by a plugin manifest. */
 export function resolvePluginCommandEnv(
+  app: PluginEnvSource,
   manifest: PluginManifest,
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(manifest.commandEnv ?? {})) {
-    const resolved = resolveValue(manifest, value);
+    const resolved = resolveValue(app, manifest, value);
     if (resolved === undefined) {
       continue;
     }

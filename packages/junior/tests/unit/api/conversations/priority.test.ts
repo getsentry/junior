@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isConversationPriority } from "@/api/conversations/priority";
+import { isConversationPriority } from "@/conversations/priority";
 
 const NOW_MS = Date.parse("2026-08-03T19:00:00.000Z");
 

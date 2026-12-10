@@ -1,4 +1,4 @@
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { unwrapCurrentInstruction } from "@/chat/current-instruction";
 
 export const COMPACTION_SUMMARY_PREFIX =

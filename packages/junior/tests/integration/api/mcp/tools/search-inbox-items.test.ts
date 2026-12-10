@@ -3,7 +3,6 @@ import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import {
   seedMcpConversation,
@@ -12,8 +11,6 @@ import {
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 const CONVERSATION_ID = "slack:C123:1700000000.000500";
 
@@ -48,17 +45,17 @@ describe("searchInboxItems MCP tool", () => {
           id: mine.id,
           canAct: true,
           conversationIds: [CONVERSATION_ID],
+          needsViewer: true,
           question: "Ship it?",
           status: "open",
           title: "Approve the release",
           url: expect.any(String),
         }),
       ],
-      truncated: false,
     });
   });
 
-  it("filters by text and marks a result cut by the limit", async () => {
+  it("filters by text and pages past the limit", async () => {
     await seedRelease();
     for (const title of ["Approve the release", "Approve the budget"]) {
       await seedMcpInboxItem(testApp(), {
@@ -74,11 +71,10 @@ describe("searchInboxItems MCP tool", () => {
 
     expect(matched.structuredContent).toEqual({
       items: [expect.objectContaining({ title: "Approve the budget" })],
-      truncated: false,
     });
     expect(limited.structuredContent).toEqual({
       items: [expect.any(Object)],
-      truncated: true,
+      nextCursor: expect.any(String),
     });
   });
 });

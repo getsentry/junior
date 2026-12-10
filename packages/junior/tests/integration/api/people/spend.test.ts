@@ -7,14 +7,14 @@ import {
   CONTENT_VERSION_HEADER,
   personalSpendReportSchema,
 } from "@/api/schema";
-import { readPersonalSpendFromSql } from "@/api/people/spend.query";
+import { readPersonalSpendFromSql } from "@/people/spend.query";
 import type { StoredSlackActor, WebActor } from "@/chat/actor";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { createSqlStore } from "@/conversations/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   createConversationId,
   recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import {
   juniorConversations,
   juniorIdentities,

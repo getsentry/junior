@@ -1,57 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { PiMessage } from "@/chat/pi/messages";
 import {
   projectToolActionRejection,
-  restoreToolActionRejections,
   type ToolActionRejectionMarker,
 } from "@/chat/guardian/history";
-
-function transcript(
-  marker: Record<string, unknown>,
-  error: string,
-): PiMessage[] {
-  const decision = marker["decision"] === "ask" ? "ask" : "deny";
-  const reason =
-    typeof marker["reason"] === "string"
-      ? marker["reason"]
-      : "Rejected action.";
-  return [
-    {
-      role: "assistant",
-      content: [
-        {
-          type: "toolCall",
-          id: "call-1",
-          name: "deleteWorkspace",
-          arguments: { workspaceId: "production" },
-        },
-      ],
-      timestamp: 0,
-    },
-    {
-      role: "toolResult",
-      toolCallId: "call-1",
-      toolName: "deleteWorkspace",
-      isError: true,
-      content: [{ type: "text", text: error }],
-      timestamp: 0,
-      details: {
-        guardianActionRejection: {
-          ...marker,
-          priorRejection: {
-            decision,
-            input: { workspaceId: "production" },
-            reason,
-            tool: {
-              description: "Delete a workspace.",
-              name: "deleteWorkspace",
-            },
-          },
-        },
-      },
-    },
-  ] as PiMessage[];
-}
 
 describe("action review history", () => {
   it("replaces tool-supplied marker data with the pending core marker", () => {
@@ -102,28 +53,5 @@ describe("action review history", () => {
       details: { retained: true },
       isError: false,
     });
-  });
-
-  it("restores bounded semantic rejection context", () => {
-    const rejections = restoreToolActionRejections(
-      transcript(
-        {
-          decision: "deny",
-          reason: "Production deletion is outside the request.",
-          riskLevel: "critical",
-          userAuthorization: "low",
-          version: 1,
-        },
-        "Action denied: Production deletion is outside the request. Do not retry this action through an equivalent tool or workaround.",
-      ),
-    );
-
-    expect(rejections).toEqual([
-      expect.objectContaining({
-        decision: "deny",
-        input: { workspaceId: "production" },
-        tool: expect.objectContaining({ name: "deleteWorkspace" }),
-      }),
-    ]);
   });
 });

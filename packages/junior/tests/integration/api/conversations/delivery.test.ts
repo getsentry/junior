@@ -1,10 +1,10 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
-import { conversationDeliveryResponseSchema } from "@/api/schema";
-import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
+import { updateConversationResponseSchema } from "@/api/schema";
+import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -37,9 +37,9 @@ function setDelivery(
   paused: boolean,
 ) {
   return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/delivery`,
+    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
     {
-      body: JSON.stringify({ paused }),
+      body: JSON.stringify({ deliveryPaused: paused }),
       headers: { "content-type": "application/json" },
       method: "PATCH",
     },
@@ -114,8 +114,8 @@ describe("conversation delivery API", () => {
     const detached = await setDelivery(owner.app, conversationId, true);
     expect(detached.status).toBe(200);
     expect(
-      conversationDeliveryResponseSchema.parse(await detached.json()),
-    ).toEqual({ paused: true });
+      updateConversationResponseSchema.parse(await detached.json()),
+    ).toEqual({ deliveryPaused: true });
     await expect(
       isConversationDeliveryPaused(testApp(), conversationId),
     ).resolves.toBe(true);
@@ -124,6 +124,13 @@ describe("conversation delivery API", () => {
         viewer: owner.viewer,
       }),
     ).resolves.toMatchObject({ deliveryPaused: true });
+    // The feed row has it too, so a row menu opens with every row.
+    const feed = (await (
+      await owner.app.request("http://localhost/api/conversations")
+    ).json()) as { conversations: { conversationId: string }[] };
+    expect(
+      feed.conversations.find((row) => row.conversationId === conversationId),
+    ).toMatchObject({ deliveryPaused: true });
 
     // The thread hears about the detach once, not on a repeat request.
     expect((await setDelivery(owner.app, conversationId, true)).status).toBe(

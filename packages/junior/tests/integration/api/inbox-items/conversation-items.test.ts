@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { conversationQuestionsReportSchema } from "@/api/schema";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { ask } from "../../../fixtures/questions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getConversation } from "@/chat/task-execution/store";
@@ -65,7 +65,7 @@ describe("inbox items of a Conversation", () => {
     const cal = await user(testApp(), "cal@example.com");
     const ben = await user(testApp(), "ben@example.com");
     // A public dashboard Conversation that Ben started. Ana joined and then
-    // unsubscribed, so she is an inactive Participant.
+    // left, so she is an inactive Participant.
     await testApp().stores.conversations.recordActivity({
       actor: { email: "ben@example.com" },
       conversationId: "local:web:shared",
@@ -80,7 +80,7 @@ describe("inbox items of a Conversation", () => {
       .values({
         lastMessageAt: new Date(1),
         rootConversationId: "local:web:shared",
-        unsubscribedAt: new Date(2),
+        leftAt: new Date(2),
         userId: ana.id,
       });
     // An event Turn asks without naming anyone, so the item goes to the

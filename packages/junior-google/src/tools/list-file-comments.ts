@@ -51,6 +51,7 @@ const outputSchema = pluginToolOutputSchema.extend({
   target: z.literal("listGoogleFileComments"),
   comments: z.array(commentOutputSchema),
   file_id: z.string(),
+  url: z.string().optional(),
   next_page_token: z
     .string()
     .optional()
@@ -109,7 +110,7 @@ export const listGoogleFileCommentsTool = definePluginTool({
     const ref = parseFileReference(input.file);
     // Check the type first: drive.readonly can also read comments on other
     // Drive files, such as PDFs.
-    await readRequesterFile(ctx, ref, GOOGLE_FILE_TYPES);
+    const file = await readRequesterFile(ctx, ref, GOOGLE_FILE_TYPES);
     const response = await googleFileRequest(ctx, ref, {
       operation: "google.drive.comments.list",
       path: `/drive/v3/files/${ref.fileId}/comments`,
@@ -147,6 +148,7 @@ export const listGoogleFileCommentsTool = definePluginTool({
         resolved: comment.resolved === true,
       })),
       file_id: ref.fileId,
+      ...(file.webViewLink ? { url: file.webViewLink } : undefined),
       ...(nextPageToken ? { next_page_token: nextPageToken } : undefined),
     };
   },

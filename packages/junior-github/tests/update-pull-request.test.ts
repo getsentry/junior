@@ -2,7 +2,8 @@ import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { githubGuardianContext } from "../src/guardian-context";
 import { createGitHubUpdatePullRequestTool } from "../src/tools/update-pull-request";
-import { guardianContext } from "./plugin-harness";
+import { readGitHubDraftChoice } from "../src/pull-request-requesters/draft-choices";
+import { guardianContext, memoryState } from "./plugin-harness";
 
 const ATTRIBUTED_BODY = `Original body
 
@@ -62,9 +63,11 @@ function toolContext(
       "workOwner" in options
         ? options.workOwner
         : { kind: "person", actor: ctxActor },
+    state: memoryState(),
   };
   return {
     fetch,
+    state: ctx.state,
     tool: bindPluginTool(
       createGitHubUpdatePullRequestTool(options.decider !== undefined),
       { ...ctx, decider: options.decider } as any,
@@ -259,6 +262,7 @@ via @lcian, automation \`evt_1\` · Run ID \`run_1\`.
       message: expect.stringContaining(
         "- Remove check results, test plans, test coverage notes, and commands.",
       ),
+      reason: "pull_request_description_rejected",
     });
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -548,6 +552,62 @@ via @lcian, automation \`evt_1\` · Run ID \`run_1\`.
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("saves the requester's choice for a draft until it is marked ready", async () => {
+    const { fetch, state, tool } = toolContext();
+    const target = { number: 691, repositoryFullName: "getsentry/junior" };
+    const pull = (draft: boolean) =>
+      new Response(
+        JSON.stringify({
+          base: { ref: "main" },
+          body: "Body",
+          draft,
+          merged: false,
+          html_url: "https://github.com/getsentry/junior/pull/691",
+          node_id: "PR_kwDO691",
+          number: 691,
+          state: "open",
+          title: "Title",
+        }),
+      );
+
+    fetch.mockResolvedValueOnce(pull(true));
+    await tool.execute?.(
+      {
+        repo: "getsentry/junior",
+        pull_request: 691,
+        when_checks_pass: "mark_ready",
+      },
+      { toolCallId: "mark-ready-later" },
+    );
+    expect(await readGitHubDraftChoice(state, target)).toBe("mark_ready");
+
+    fetch.mockResolvedValueOnce(pull(true)).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: { result: { pullRequest: { isDraft: false } } },
+        }),
+      ),
+    );
+    await tool.execute?.(
+      { repo: "getsentry/junior", pull_request: 691, draft: false },
+      { toolCallId: "mark-ready" },
+    );
+    expect(await readGitHubDraftChoice(state, target)).toBeUndefined();
+
+    // A ready pull request has no draft to keep.
+    fetch.mockResolvedValueOnce(pull(false));
+    await expect(
+      tool.execute?.(
+        {
+          repo: "getsentry/junior",
+          pull_request: 691,
+          when_checks_pass: "keep_draft",
+        },
+        { toolCallId: "keep-ready" },
+      ),
+    ).rejects.toThrow("when_checks_pass needs a draft pull request");
+  });
+
   it.each([
     { repo: "getsentry/junior", pull_request: 691 },
     { repo: "getsentry/junior", pull_request: 691, title: "   " },
@@ -616,7 +676,7 @@ describe("updatePullRequest call facts", () => {
       target: "getsentry/junior#691",
       audience: "internal",
       decision: "allow",
-      reason: "own-pr-text",
+      reason: "own-pr",
     });
   });
 
@@ -635,12 +695,21 @@ describe("updatePullRequest call facts", () => {
   });
 
   it.each([
-    { state: "closed" },
     { draft: false },
-    { base: "release" },
     { request_review: true },
-  ])("gives no decision for an update that also sets %o", async (change) => {
+    { state: "closed" },
+    { base: "release" },
+  ])("allows any update of this work's pull request: %o", async (change) => {
     await expect(guardianOf({ body: "New body", ...change })).resolves.toEqual({
+      target: "getsentry/junior#691",
+      audience: "internal",
+      decision: "allow",
+      reason: "own-pr",
+    });
+  });
+
+  it("gives no decision for closing another pull request", async () => {
+    await expect(guardianOf({ state: "closed" }, false)).resolves.toEqual({
       target: "getsentry/junior#691",
       audience: "internal",
     });
@@ -684,5 +753,42 @@ describe("GitHub call context", () => {
 
   it("says nothing about another pull request", async () => {
     await expect(contextOf(false)).resolves.toEqual([]);
+  });
+
+  it("names this work's open pull requests for a brief, with no GitHub read", async () => {
+    const fetch = vi.fn();
+    const context = await githubGuardianContext(
+      {
+        tool: "messageAgent",
+        input: { to: "unit-tests", text: "Rebase getsentry/junior#691." },
+      },
+      {
+        ...guardianContext(),
+        egress: { fetch },
+        codeChanges: {
+          list: async () => [
+            {
+              closedAt: undefined,
+              conversationIds: ["conversation-2"],
+              mergedAt: undefined,
+              number: 691,
+              providerId: "getsentry/junior#691",
+              repository: {
+                name: "getsentry/junior",
+                providerId: "getsentry/junior",
+              },
+              state: "open",
+            },
+          ],
+        },
+        workspaceRepos: async () => [
+          { provider: "github", repo: "getsentry/junior" },
+        ],
+      },
+    );
+    expect(context).toEqual([
+      "The agent's open pull request getsentry/junior#691 is in this work.",
+    ]);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

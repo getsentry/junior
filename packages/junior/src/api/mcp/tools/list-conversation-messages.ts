@@ -3,10 +3,10 @@ import * as z from "zod";
 import {
   decodeConversationCursor,
   encodeConversationCursor,
-} from "@/api/conversations/cursor";
-import { readConversationEventPage } from "@/api/conversations/event-page";
-import { readConversationAuthors } from "@/api/conversations/participants";
-import { readConversationRecordFromSql } from "@/api/conversations/record";
+} from "@/conversations/cursor";
+import { readConversationEventPage } from "@/conversations/event-page";
+import { readConversationAuthors } from "@/conversations/participants";
+import { readConversationRecordFromSql } from "@/conversations/record";
 import {
   mcpConversationIdSchema,
   mcpMessages,

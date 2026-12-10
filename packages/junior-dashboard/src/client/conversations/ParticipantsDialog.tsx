@@ -48,7 +48,7 @@ export function ParticipantsDialog(props: {
   const invite = async (user: UserSearchResult) => {
     await post(
       conversationInviteResponseSchema,
-      `/api/conversations/${encodeURIComponent(props.conversationId)}/invites`,
+      `/api/conversations/${encodeURIComponent(props.conversationId)}/participants`,
       { userId: user.userId },
     );
     await queryClient.invalidateQueries({

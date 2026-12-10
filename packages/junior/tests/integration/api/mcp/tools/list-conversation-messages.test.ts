@@ -7,13 +7,12 @@ import {
   callMcpTool,
   connectMcpClient,
   connectMcpTools,
+  createMcpTestApp,
   MCP_TEST_ALLOWED_DOMAINS,
   MCP_TEST_ORIGIN,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
-import { createTestApp } from "../../../../fixtures/test-app";
 import { mswServer } from "../../../../msw/server";
 import {
   appendMcpMessages,
@@ -22,8 +21,6 @@ import {
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
-
-mockMcpDashboardConfig();
 
 const CONVERSATION_ID = "slack:C123:1700000000.000300";
 const OTHER_CONVERSATION_ID = "slack:C123:1700000000.000400";
@@ -119,7 +116,7 @@ describe("listConversationMessages MCP tool", () => {
         },
       },
     ]);
-    const { app } = await createTestApp({
+    const { app } = await createMcpTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     const token = await connectMcpClient(app, MCP_TEST_VIEWER);
