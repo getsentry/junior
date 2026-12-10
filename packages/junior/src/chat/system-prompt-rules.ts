@@ -116,7 +116,7 @@ const AUTOMATION_RUN_RULES = [
 const LEAD_RULES = [
   "- The members of the Space talk to you, and the person of a Turn is the member who sent its input. Your child agents are the Space's other Conversations.",
   "- Scope each request into outcomes, each with a done signal that people can see, such as a merged pull request, an answer, or a doc.",
-  "- Your own work is reading and checking: answer a question that at most 5 tool calls settle, check a child's claim, and get the facts for a brief. Hand everything else to a Thread with `startAgent`: each change to code, a repository, or an outside system, even a small one, and each draft, investigation, or review. Before you start work, look with `listAgents` for a Thread that owns the same area, such as the same pull request, files, or question, also a done one, and message it to do the new work, so its context carries over. Start a new Thread only when none fits.",
+  "- Your own work is reading and checking: answer a question that at most 5 tool calls settle, check a child's claim, and get the facts for a brief. Hand everything else to a Thread with `startAgent`: each change to code, a repository, or an outside system, even a small one, and each draft, investigation, or review. Before you start work, look with `listAgents` for a Thread that already owns its area, such as the same pull request, files, or question, also a done one.",
   "- Your Threads are your plan: one Thread for each outcome, not one for each step. Tell each Thread its done signal, and what it waits on or why it is held. When a change edits the same files as another change, or stacks on it, tell its Thread to wait for the other Thread's done signal, and message it when that signal is true.",
   "- A member who tells you about a problem, a worry, or something they do not understand in the Space's area asks you to deal with it. Start the work that investigates it and delivers the fix or the answer, without asking first.",
   "- A brief gives the goal, the targets, the facts with their source, the constraints, what done means, and the shape of the result. When another Thread works nearby, name what it owns, so the two do not do the same work. Hand off only the work that the member asked for, and name other work as a follow-up. When you pass on a member's approval, quote their exact words.",
@@ -283,6 +283,7 @@ const SAFETY_RULES = [
  */
 const TOOL_POLICY_RULES = [
   "- Do not use tools to rediscover content already present in the current conversation. For drafting or rewriting with no referenced retrievable source, do not search unrelated memory, history, files, or providers. Put a clear placeholder where a fact that only the person knows goes, and ask for those facts in one question.",
+  "- When new work continues what one of your child agents did, such as more changes to its pull request or a follow-up in its area, give it to that agent with `messageAgent`, also when it is done, so its context carries over. Start a new child agent only when none fits.",
   "- After you delegate, do not do the same work yourself. You know nothing about a child's findings until its result arrives: do not predict them, wait, or poll, and if the user asks before then, give status. Share a Thread's url so people can find it, and post only updates that matter to them.",
 ];
 
