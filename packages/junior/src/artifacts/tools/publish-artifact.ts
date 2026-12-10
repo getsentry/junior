@@ -15,14 +15,14 @@ import {
   artifactBranch,
   artifactDirectory,
   artifactUrl,
-  repositoryKey,
+  GIT_TIMEOUT_MS,
   requireArtifact,
+  requireArtifactCheckout,
   type ArtifactToolArgs,
 } from "../tool-support";
 import { uploadArtifactFiles, type BuiltFile } from "../upload";
 
 const BUILD_TIMEOUT_MS = 5 * 60_000;
-const GIT_TIMEOUT_MS = 60_000;
 // Long build logs keep their end, where the error is.
 const MAX_LOG_CHARS = 4_000;
 
@@ -106,30 +106,7 @@ export function createPublishArtifactTool(
       const cwd = normalizeSandboxPath(checkoutPath);
       const branch = artifactBranch(slug);
 
-      const head = await run(cwd, "git", ["rev-parse", "HEAD"], GIT_TIMEOUT_MS);
-      if (head.exitCode !== 0) {
-        throw new ToolInputError(
-          `${cwd} is not a git checkout. Set path to a checkout of ${args.repository}.`,
-          { reason: "artifact_checkout_missing" },
-        );
-      }
-      // The configured URL, not one that `insteadOf` rewrites.
-      const origin = await run(
-        cwd,
-        "git",
-        ["config", "--get", "remote.origin.url"],
-        GIT_TIMEOUT_MS,
-      );
-      // The key drops credentials, so the error never shows a token.
-      const originKey =
-        origin.exitCode === 0 ? repositoryKey(origin.stdout) : undefined;
-      if (!originKey || originKey !== repositoryKey(args.repository)) {
-        throw new ToolInputError(
-          `The origin of ${cwd} is ${originKey ?? "not set"}, not ${args.repository}. Clone ${args.repository}, check out ${branch}, and publish from there.`,
-          { reason: "artifact_checkout_wrong_repository" },
-        );
-      }
-      const commitSha = head.stdout.trim();
+      const commitSha = await requireArtifactCheckout(args, cwd, slug);
       const status = await run(
         cwd,
         "git",

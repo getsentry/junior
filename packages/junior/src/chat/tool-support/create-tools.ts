@@ -103,6 +103,7 @@ import { createWatchTimerTool } from "@/chat/tools/watch-timer";
 import { createWatchEventsTool } from "@/chat/tools/watch-events";
 import { createPublishImageTool } from "@/chat/tools/publish-image";
 import { createCreateArtifactTool } from "@/artifacts/tools/create-artifact";
+import { createOpenArtifactPreviewTool } from "@/artifacts/tools/open-artifact-preview";
 import { createPublishArtifactTool } from "@/artifacts/tools/publish-artifact";
 import { createUnpublishArtifactTool } from "@/artifacts/tools/unpublish-artifact";
 import {
@@ -702,6 +703,19 @@ const RUN_BUILT_TOOL_BUILDERS = {
     const storage = run.context.attachmentStorage;
     return artifacts && storage
       ? createPublishArtifactTool({ ...artifacts, storage })
+      : undefined;
+  },
+  openArtifactPreview: (run) => {
+    const artifacts = artifactToolArgs(run);
+    const { workspace } = run.context;
+    const createPreview = workspace.createPreview?.bind(workspace);
+    const activeSandboxId = workspace.activeSandboxId?.bind(workspace);
+    return artifacts && createPreview && activeSandboxId
+      ? createOpenArtifactPreviewTool({
+          ...artifacts,
+          activeSandboxId,
+          createPreview,
+        })
       : undefined;
   },
   unpublishArtifact: (run) => {

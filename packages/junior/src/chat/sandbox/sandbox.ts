@@ -767,6 +767,11 @@ export function createSandbox(
     }
   };
   const workspace: SandboxWorkspace = {
+    activeSandboxId: async () =>
+      await runWorkspaceOperation(
+        "workspace.activeSandboxId",
+        async (sandbox) => sandbox.sandboxId,
+      ),
     createPreview: async (port) =>
       await runWorkspaceOperation(
         "workspace.createPreview",
