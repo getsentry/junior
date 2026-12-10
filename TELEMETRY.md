@@ -18,8 +18,8 @@ table documents its attributes and how to read them. Paths are under
 | `messaging.destination.name`        | Slack channel or queue topic | logs, spans                 |
 | `event.name`                        | one stable event structure   | logs                        |
 | `gen_ai.tool.name`                  | tool                         | `gen_ai.execute_tool` spans |
-| `gen_ai.request.model`              | model                        | `gen_ai.chat` spans         |
-| `gen_ai.agent.name`                 | agent: the bot name, or a side call's prompt name | `gen_ai.invoke_agent`, `gen_ai.chat`, `gen_ai.execute_tool` spans |
+| `gen_ai.request.model`              | model                        | `gen_ai.chat` spans; the Turn's model on its other spans, logs, and errors |
+| `gen_ai.agent.name`                 | agent: the bot name, or a side call's prompt name | `gen_ai.chat` spans; the bot name on a Turn's other spans, logs, and errors |
 | `gen_ai.response.id`                | AI Gateway generation id     | `gen_ai.chat` spans         |
 | `service.instance.id`               | one Junior process           | logs, spans                 |
 | `user.id`                           | accountable person           | logs, spans, errors         |

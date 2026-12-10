@@ -86,24 +86,13 @@ export function logContextToAttributes(context: LogContext): LogAttributes {
   });
 }
 
-// OTel gives `gen_ai.agent.name` to agent and tool spans only, and each
-// model span sets its own `gen_ai.request.model`. The SDK adds scope
-// attributes to every span, so these two stay in the scope's processing
-// metadata, which the SDK never sends. The key also marks a bound scope.
-const LOG_ONLY_ATTRIBUTE_KEYS = new Set([
-  "gen_ai.agent.name",
-  "gen_ai.request.model",
-]);
-const LOG_ONLY_METADATA_KEY = "juniorLogOnlyAttributes";
+// Marks a scope that an operation bound. The SDK never sends processing
+// metadata.
+const BOUND_METADATA_KEY = "juniorLogContext";
 
 function bindAttributes(scope: Sentry.Scope, attributes: LogAttributes): void {
-  const scoped: LogAttributes = {};
-  const logOnly: LogAttributes = {};
-  for (const [key, value] of Object.entries(attributes)) {
-    (LOG_ONLY_ATTRIBUTE_KEYS.has(key) ? logOnly : scoped)[key] = value;
-  }
-  scope.setAttributes(scoped);
-  scope.setSDKProcessingMetadata({ [LOG_ONLY_METADATA_KEY]: logOnly });
+  scope.setAttributes(attributes);
+  scope.setSDKProcessingMetadata({ [BOUND_METADATA_KEY]: true });
 }
 
 /**
@@ -126,7 +115,7 @@ export function runWithLogAttributes<T>(
  */
 export function updateLogAttributes(attributes: LogAttributes): void {
   const scope = Sentry.getCurrentScope();
-  if (LOG_ONLY_METADATA_KEY in scope.getScopeData().sdkProcessingMetadata) {
+  if (scope.getScopeData().sdkProcessingMetadata[BOUND_METADATA_KEY]) {
     bindAttributes(scope, attributes);
   }
 }
@@ -153,7 +142,7 @@ function toLogAttributes(values: unknown): LogAttributes {
 /** Read the attributes bound to the current operation. */
 export function getBoundLogAttributes(): LogAttributes {
   const data = Sentry.getCurrentScope().getScopeData();
-  const logOnly = data.sdkProcessingMetadata[LOG_ONLY_METADATA_KEY];
-  if (logOnly === undefined) return {};
-  return { ...toLogAttributes(data.attributes), ...toLogAttributes(logOnly) };
+  return data.sdkProcessingMetadata[BOUND_METADATA_KEY]
+    ? toLogAttributes(data.attributes)
+    : {};
 }

@@ -1259,18 +1259,6 @@ export function getLogContextAttributes(): LogAttributes {
   return getBoundLogAttributes();
 }
 
-/**
- * The bound agent name, for an agent or tool span. The Sentry scope gives
- * spans the rest of the bound context.
- */
-export function getAgentNameAttributesForSpan(op: string): LogAttributes {
-  const name = getLogContextAttributes()["gen_ai.agent.name"];
-  return name !== undefined &&
-    (op === "gen_ai.invoke_agent" || op === "gen_ai.execute_tool")
-    ? { "gen_ai.agent.name": name }
-    : {};
-}
-
 function createLogContextFromRequest(
   request: Request,
   context: Partial<LogContext> = {},
@@ -1540,10 +1528,7 @@ export async function withSpan<T>(
       {
         name,
         op,
-        attributes: {
-          ...getAgentNameAttributesForSpan(op),
-          ...normalizeSpanAttributes(attributes),
-        },
+        attributes: normalizeSpanAttributes(attributes),
       },
       async (span) => {
         try {
