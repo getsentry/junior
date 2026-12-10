@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   CONVERSATION_DETAIL_VERSION_HEADER,

@@ -1,12 +1,16 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
-import { ThreadImpl, type Message, type StateAdapter } from "chat";
+import {
+  ThreadImpl as SlackThreadImpl,
+  type Message,
+  type StateAdapter,
+} from "chat";
 import {
   stopConversation,
   type StopConversationResult,
   type StopRequest,
-} from "@/chat/conversations/stop";
-import type { ConversationStore } from "@/chat/conversations/store";
+} from "@/conversations/stop";
+import type { ConversationStore } from "@/conversations/store";
 import { createSlackDestination } from "@/chat/destination";
 import { SubscribedReplyReason } from "@/chat/services/subscribed-decision";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
@@ -78,7 +82,7 @@ export async function handleSlackStop(
   >,
   args: {
     adapter: SlackAdapter;
-    canonicalThreadId: string;
+    canonicalSlackThreadId: string;
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
     queue: ConversationWorkQueue;
@@ -135,12 +139,12 @@ export async function handleSlackStop(
     return;
   }
 
-  const thread = new ThreadImpl({
+  const slackThread = new SlackThreadImpl({
     adapter: args.adapter,
     stateAdapter: args.state,
-    id: args.canonicalThreadId,
-    channelId: args.adapter.channelIdFromThreadId(args.canonicalThreadId),
-    isDM: args.adapter.isDM(args.canonicalThreadId),
+    id: args.canonicalSlackThreadId,
+    channelId: args.adapter.channelIdFromThreadId(args.canonicalSlackThreadId),
+    isDM: args.adapter.isDM(args.canonicalSlackThreadId),
   });
-  await thread.post(SLACK_STOP_ACK);
+  await slackThread.post(SLACK_STOP_ACK);
 }

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   uploadFilesToConversation,
-  uploadFilesToThread,
+  uploadFilesToSlackThread,
 } from "@/chat/slack/outbound";
 import {
   filesCompleteUploadOk,
@@ -18,7 +18,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-describe("uploadFilesToThread", () => {
+describe("uploadFilesToSlackThread", () => {
   beforeEach(() => {
     process.env["SLACK_BOT_TOKEN"] =
       process.env["SLACK_BOT_TOKEN"] ?? "xoxb-test-token";
@@ -26,7 +26,7 @@ describe("uploadFilesToThread", () => {
 
   it("rejects empty file batches before calling Slack", async () => {
     await expect(
-      uploadFilesToThread(testApp(), {
+      uploadFilesToSlackThread(testApp(), {
         channelId: "C0TEST",
         threadTs: "1700000000.000",
         files: [],
@@ -59,7 +59,7 @@ describe("uploadFilesToThread", () => {
       filename: "image.png",
     };
 
-    await uploadFilesToThread(testApp(), {
+    await uploadFilesToSlackThread(testApp(), {
       channelId: "C0TEST",
       threadTs: "1700000000.000",
       files: [testFile],
@@ -118,7 +118,7 @@ describe("uploadFilesToThread", () => {
       { data: Buffer.from("img2"), filename: "b.jpg" },
     ];
 
-    await uploadFilesToThread(testApp(), {
+    await uploadFilesToSlackThread(testApp(), {
       channelId: "C0MULTI",
       threadTs: "1700000001.000",
       files,
@@ -196,7 +196,7 @@ describe("uploadFilesToThread", () => {
       }),
     });
 
-    await uploadFilesToThread(testApp(), {
+    await uploadFilesToSlackThread(testApp(), {
       channelId: "C0RETRY",
       threadTs: "1700000002.000",
       files: [{ data: Buffer.from("retry-data"), filename: "retry.png" }],
@@ -225,7 +225,7 @@ describe("uploadFilesToThread", () => {
     });
 
     await expect(
-      uploadFilesToThread(testApp(), {
+      uploadFilesToSlackThread(testApp(), {
         channelId: "C0SCOPE",
         threadTs: "1700000003.000",
         files: [{ data: Buffer.from("scope-data"), filename: "scope.png" }],

@@ -10,7 +10,7 @@ import type {
   ObjectLinkFilter,
   User,
 } from "@sentry/junior-plugin-api";
-import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
+import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import { logWarn } from "@/chat/logging";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {

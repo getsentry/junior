@@ -8,6 +8,7 @@ public struct InboxScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(InboxModel.self) private var model
   @State private var collapsed: Set<String> = []
+  @State private var atEnd = false
 
   public init() {}
 
@@ -30,7 +31,9 @@ public struct InboxScreen: View {
           list.padding(.horizontal, 12)
         }
       }
-      .refreshable { await model.load(app) }
+      // `model` is the local `@Bindable` above, so the closure captures its value.
+      .edgePulls(
+        top: .action("refresh") { [model] in await model.load(app) }, bottom: model.nextCursor == nil ? .end : nil)
     }
     .background(Tokens.surfacePanel)
     .toolbar(.hidden, for: .navigationBar)
@@ -81,11 +84,30 @@ public struct InboxScreen: View {
       if model.error != nil, !model.items.isEmpty {
         Text("Could not refresh. Pull to try again.").type(.xs).foregroundStyle(Tokens.textMuted)
       }
-      if model.truncated {
-        Text("More items match. Search to find the rest.").type(.xs).foregroundStyle(Tokens.textMuted)
-          .padding(.horizontal, 12)
-          .padding(.vertical, 8)
+      if model.nextCursor != nil {
+        listEnd
       }
+    }
+  }
+
+  /// The end of the list: reaching it reads the next page.
+  private var listEnd: some View {
+    Group {
+      if model.moreFailed {
+        Button("Could not load more items. Try again") { Task { await model.loadMore(app) } }
+          .type(.xs)
+          .foregroundStyle(Tokens.textMuted)
+      } else {
+        Spinner().foregroundStyle(Tokens.textMuted)
+      }
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 16)
+    .onScrollVisibilityChange { atEnd = $0 }
+    // Runs again for each new cursor, so a short page that leaves the end
+    // in view reads the next one too.
+    .task(id: atEnd ? model.nextCursor : nil) {
+      if atEnd, !model.moreFailed { await model.loadMore(app) }
     }
   }
 }

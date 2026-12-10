@@ -11,7 +11,7 @@ import {
   describeEventAutomationTrigger,
   registeredEventAutomationTriggerSchema,
   requireEventAutomationTrigger,
-} from "@/chat/event-automations/tool-support";
+} from "@/automations/events/tool-support";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   WORKSPACE_SNAPSHOT_FAILED_EVENT,

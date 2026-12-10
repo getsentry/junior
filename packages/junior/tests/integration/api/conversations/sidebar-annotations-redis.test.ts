@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterAll, describe, expect, test, vi } from "vitest";
-import { readConversationFeedFromSql } from "@/api/conversations/list";
+import { readConversationFeedFromSql } from "@/conversations/list";
 import { defineJuniorPlugins } from "@/app";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { recordAnnotatedCodeChange } from "@/chat/code/store";

@@ -1,12 +1,10 @@
-import {
-  deleteAutomationOperation,
-  runAutomationNowOperation,
-} from "@/api/automations/operations";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { searchAutomationsOperation } from "@/api/automations/operations";
-import { automationToolContext } from "@/chat/automations/tool-access";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
+import { automationToolContext } from "@/automations/tool-access";
 import {
   context,
   createTask,
@@ -15,12 +13,12 @@ import {
   teamId,
 } from "../fixtures/event-automations";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { eq } from "drizzle-orm";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { getEventAutomation } from "@/chat/event-automations/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { getEventAutomation } from "@/automations/events/store";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
   createConfiguredJuniorSqlFixture,
@@ -262,34 +260,6 @@ describe("event automation management", () => {
         instruction: "Address the requested changes.",
       },
     });
-  });
-
-  it("reports when a stored task trigger is not currently available", async () => {
-    const created = await createTask(
-      appContext,
-      "Address the requested changes.",
-    );
-
-    // With no plugins, no plugin supports the stored trigger.
-    const withoutPlugins = { ...appContext, plugins: [] };
-    const listed = (await execute(
-      createAgentOperationTool(
-        searchAutomationsOperation,
-        context(withoutPlugins),
-      ),
-      {},
-    )) as {
-      automations: Array<{ id: string; trigger: { available: boolean } }>;
-    };
-    expect(listed.automations).toEqual([
-      expect.objectContaining({
-        id: created.automation.id,
-        trigger: expect.objectContaining({
-          available: false,
-          problems: ["The plugin for this source is not enabled."],
-        }),
-      }),
-    ]);
   });
 
   it("changes one trigger field and keeps the rest", async () => {

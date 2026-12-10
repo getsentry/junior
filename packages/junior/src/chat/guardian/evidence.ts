@@ -1,5 +1,5 @@
 import { renderEmptyTag } from "@sentry/junior-plugin-api";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   extractAssistantText,
   getUserMessageInstructionText,

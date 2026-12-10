@@ -17,13 +17,13 @@ import { executeAgentRun } from "@/chat/agent";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import {
   createConversationWork,
   type ConversationWorkCallbackOptions,
 } from "@/chat/app/conversation-work";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import type { ConversationStore } from "@/chat/conversations/store";
+import { projectConversationMessages } from "@/conversations/message-projection";
+import type { ConversationStore } from "@/conversations/store";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { AgentRun } from "@/chat/agent/types";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
@@ -130,7 +130,7 @@ export type ConversationWebHarness = {
   }) => Promise<{ messageId: string }>;
   /** Drain the durable queue through the production Conversation route. */
   drain: () => Promise<void>;
-  /** Read participant pending-messages, including authorization prompts. */
+  /** Read participant queued messages, including authorization prompts. */
   pendingMessages: (
     conversationId: string,
   ) => Promise<ConversationPendingMessagesReport>;
@@ -254,11 +254,11 @@ export async function createConversationWebHarness(
     },
     pendingMessages: async (conversationId) => {
       const response = await api().request(
-        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
       );
       if (response.status !== 200) {
         throw new Error(
-          `pending-messages failed: ${response.status} ${await response.text()}`,
+          `queued-messages failed: ${response.status} ${await response.text()}`,
         );
       }
       return conversationPendingMessagesReportSchema.parse(

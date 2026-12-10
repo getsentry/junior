@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { PromptHistory } from "@sentry/junior-plugin-api";
-import type { ConversationEvent } from "@/chat/conversations/history";
-import { eventFromRow } from "@/chat/conversations/sql/history";
+import type { ConversationEvent } from "@/conversations/history";
+import { eventFromRow } from "@/conversations/sql/history";
 import { withSpan } from "@/chat/logging";
 import { loadHistoryBaseRowsOfTypes } from "@/core/history/base";
 import {

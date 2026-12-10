@@ -4,12 +4,17 @@ import {
   objectPresentation,
 } from "@sentry/junior-plugin-api";
 import { CircleAlert } from "lucide-react";
+import { use } from "react";
 
 import { ActorAvatar } from "../components/ActorAvatar";
 import { ChangeSize } from "../components/ChangeSize";
 import { ObjectIcon } from "../components/ObjectIcon";
 import { StatusChip } from "../components/StatusChip";
 import { MessageLink } from "../components/MessageLink";
+import {
+  isArtifactPreviewCard,
+  OpenArtifactPreviewContext,
+} from "./ArtifactPreviewPanel";
 import { ObjectCard, webPageMeta } from "./ObjectCard";
 import { ObjectImage } from "./ObjectImage";
 import { useObjectPreviews } from "./objectPreviews";
@@ -17,12 +22,14 @@ import { useObjectPreviews } from "./objectPreviews";
 /**
  * Show an object inside a reply as a compact row, like a Thread card: icon,
  * title over its reference, state, and up to two thumbnails. The whole row
- * opens the source. A reply with several objects stays short; the link
- * preview of an object chip still shows the full card.
+ * opens the source, or the side panel of a dev preview. A reply with several
+ * objects stays short; the link preview of an object chip still shows the
+ * full card.
  */
 export function ObjectRow(props: { card: OwnedObjectAnnotation }) {
   const { card } = props;
   const previews = useObjectPreviews(card);
+  const openPreview = use(OpenArtifactPreviewContext);
   // An automation has its own card with its prompt and schedule, and a
   // chart, a trace, or a dashboard is only worth showing as its picture.
   if (
@@ -69,7 +76,17 @@ export function ObjectRow(props: { card: OwnedObjectAnnotation }) {
       )}
       {/* The title, then its reference on a second, smaller line. */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {card.url ? (
+        {openPreview && isArtifactPreviewCard(card) ? (
+          // The button covers the row, so the row opens the preview.
+          <button
+            className="min-w-0 cursor-pointer truncate text-left font-medium text-dashboard-text after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-dashboard-focus"
+            onClick={() => openPreview(card)}
+            title={card.title}
+            type="button"
+          >
+            {card.title}
+          </button>
+        ) : card.url ? (
           // No outbound icon: the row itself reads as a link to the source.
           <MessageLink
             // The link covers the row, so the whole row opens the source.

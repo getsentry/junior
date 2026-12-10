@@ -188,9 +188,13 @@ export function AutomationsPage(props: { enabled: boolean }) {
       />
       <div
         className="thin-scrollbar min-h-0 overflow-y-auto overscroll-contain"
-        onScroll={scroll.onScroll}
+        onPointerLeave={focus.handlers.onPointerLeave}
+        onPointerMove={focus.handlers.onPointerMove}
+        onScroll={(event) => {
+          scroll.onScroll(event);
+          focus.handlers.onScroll();
+        }}
         ref={scroll.ref}
-        {...focus.handlers}
       >
         <div
           className="mx-auto w-full max-w-6xl pt-3 pb-16"

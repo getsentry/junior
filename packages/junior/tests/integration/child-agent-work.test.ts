@@ -17,7 +17,7 @@ import {
   getCurrentTools,
   type Context,
 } from "@earendil-works/pi-ai";
-import { stopConversationAndChildAgents } from "@/chat/conversations/stop";
+import { stopConversationAndChildAgents } from "@/conversations/stop";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { EVENT_MESSAGE_AUTHOR, EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
@@ -28,12 +28,13 @@ import {
   CONVERSATION_WORK_MAX_RETRIES,
   getConversationWorkState,
 } from "@/chat/task-execution/store";
-import { loadConversationProjection } from "@/chat/conversations/projection";
+import { loadConversationProjection } from "@/conversations/projection";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { createConversationWorkHarness } from "../fixtures/conversation-work";
 import { createModelAgentRunner } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
+import { mockGuardianAllows } from "../fixtures/guardian-model";
 import { createEventSource } from "@sentry/junior-plugin-api";
 import { getCurrentConversationPrivacy } from "@/chat/conversation-privacy";
 import {
@@ -54,7 +55,7 @@ import {
 } from "../fixtures/child-agents";
 import { signedInJuniorApi } from "../fixtures/viewer-api";
 import { recordTurnStart } from "../fixtures/turn-start";
-import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
+import { loadTurnStart } from "@/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import { useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
@@ -645,6 +646,8 @@ describe("child agent task work", () => {
       terminal,
       undelivered = [],
     }) => {
+      // Guardian reviews the waiting Task's watchTimer.
+      mockGuardianAllows();
       const { conversationStore, fixture } =
         await prepareParentConversation(testApp());
       const modelStream = vi.fn(createModelStream(outputs));

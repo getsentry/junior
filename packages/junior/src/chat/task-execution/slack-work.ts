@@ -10,9 +10,9 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import type { AgentDurability } from "@/chat/agent/types";
 import {
   Message,
-  ThreadImpl,
+  ThreadImpl as SlackThreadImpl,
   type MessageContext,
-  type SerializedThread,
+  type SerializedThread as SerializedSlackThread,
   type StateAdapter,
 } from "chat";
 import { getActiveTraceContext, logException } from "@/chat/logging";
@@ -28,11 +28,11 @@ import {
 } from "@/chat/runtime/turn";
 import {
   normalizeIncomingSlackThreadId,
-  withNormalizedThreadId,
+  withNormalizedSlackThreadId,
 } from "@/chat/ingress/message-router";
 import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
 import { removeReactionFromMessage } from "@/chat/slack/outbound";
-import { getMessageTs } from "@/chat/runtime/thread-context";
+import { getMessageTs } from "@/chat/runtime/slack-message";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import type {
@@ -47,6 +47,8 @@ import {
   bindMessageAuthorIdentityId,
   ensureSlackMessageActorIdentity,
   getMessageAuthorIdentityId,
+  isMessageAuthorTrusted,
+  markMessageAuthorTrusted,
 } from "@/chat/services/message-actor-identity";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import { bindMessageInboxItemChange } from "@/inbox/message-change";
@@ -65,10 +67,10 @@ import {
 } from "@/chat/task-execution/attempt-selection";
 import type { TurnRecord } from "@/chat/task-execution/checkpoint";
 import { supersedeTurnForInput } from "@/chat/task-execution/supersede-turns";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   parseSlackMetadata,
-  serializedThreadSchema,
+  serializedSlackThreadSchema,
   type SlackConversationMessageMetadata,
   type SlackConversationRoute,
 } from "@/chat/task-execution/slack-metadata";
@@ -87,12 +89,12 @@ type SlackInboxTurnOptions = SlackTurnOptions & {
 
 interface SlackInboxTurnRuntime {
   handleNewMention(
-    thread: ThreadImpl,
+    slackThread: SlackThreadImpl,
     message: Message,
     hooks: SlackInboxTurnOptions,
   ): Promise<void>;
   handleSubscribedMessage(
-    thread: ThreadImpl,
+    slackThread: SlackThreadImpl,
     message: Message,
     hooks: SlackInboxTurnOptions,
   ): Promise<void>;
@@ -213,6 +215,9 @@ function restoreMessage(
   );
   rehydrateAttachmentFetchers(app, message);
   bindMessageAuthorIdentityId(message, args.record.input.authorIdentityId);
+  if (metadata.authorTrusted) {
+    markMessageAuthorTrusted(message);
+  }
   bindMessageInboxItemChange(message, args.record.input.reviewItemChange);
   return message;
 }
@@ -258,27 +263,27 @@ async function bindSlackActorIdentities(
   );
 }
 
-function restoreThread(args: {
+function restoreSlackThread(args: {
   adapter: SlackAdapter;
   isSubscribedContext: boolean;
   message: Message;
   state: StateAdapter;
-  threadJson: SerializedThread;
-}): ThreadImpl {
-  const threadId = normalizeIncomingSlackThreadId(
-    args.threadJson.id,
+  slackThreadJson: SerializedSlackThread;
+}): SlackThreadImpl {
+  const slackThreadId = normalizeIncomingSlackThreadId(
+    args.slackThreadJson.id,
     args.message,
   );
-  const message = withNormalizedThreadId(args.message, threadId);
-  return new ThreadImpl({
+  const message = withNormalizedSlackThreadId(args.message, slackThreadId);
+  return new SlackThreadImpl({
     adapter: args.adapter,
     stateAdapter: args.state,
-    id: threadId,
-    channelId: args.threadJson.channelId,
-    channelVisibility: args.threadJson.channelVisibility,
+    id: slackThreadId,
+    channelId: args.slackThreadJson.channelId,
+    channelVisibility: args.slackThreadJson.channelVisibility,
     currentMessage: message,
     initialMessage: message,
-    isDM: args.threadJson.isDM,
+    isDM: args.slackThreadJson.isDM,
     isSubscribedContext: args.isSubscribedContext,
   });
 }
@@ -419,12 +424,12 @@ export function createSlackConversationWorker(
           return;
         }
         const route = routeForRecords(records);
-        const thread = restoreThread({
+        const slackThread = restoreSlackThread({
           adapter,
           isSubscribedContext: route === "subscribed",
           message: latestMessage,
           state,
-          threadJson: latestMetadata.thread,
+          slackThreadJson: latestMetadata.thread,
         });
         const skipped = messages.slice(0, -1);
         const messageContext: MessageContext = {
@@ -473,7 +478,7 @@ export function createSlackConversationWorker(
         };
         try {
           if (route === "mention") {
-            await options.runtime.handleNewMention(thread, latestMessage, {
+            await options.runtime.handleNewMention(slackThread, latestMessage, {
               conversationId: context.conversationId,
               destination,
               messageContext,
@@ -487,7 +492,7 @@ export function createSlackConversationWorker(
             });
           } else {
             await options.runtime.handleSubscribedMessage(
-              thread,
+              slackThread,
               latestMessage,
               {
                 conversationId: context.conversationId,
@@ -554,13 +559,13 @@ export function buildSlackInboundMessage(
     receivedAtMs: number;
     reviewItemChange?: InboxItemChangeRecord | undefined;
     route: SlackConversationRoute;
-    thread: ThreadImpl;
+    slackThread: SlackThreadImpl;
   },
 ): InboundMessage {
   const authorId = requireSlackAuthorId(args.message);
   const authorIdentityId = getMessageAuthorIdentityId(args.message);
   const destination = createSlackDestination({
-    channelId: args.thread.channelId,
+    channelId: args.slackThread.channelId,
     teamId: args.installation?.teamId,
   });
   if (!destination) {
@@ -573,7 +578,7 @@ export function buildSlackInboundMessage(
     slackId: args.message.id,
   });
   const token = readSlackActionToken(args.message);
-  const thread = serializedThreadSchema.parse(args.thread.toJSON());
+  const thread = serializedSlackThreadSchema.parse(args.slackThread.toJSON());
   return {
     conversationId: args.conversationId,
     destination,
@@ -592,6 +597,9 @@ export function buildSlackInboundMessage(
         ? { reviewItemChange: args.reviewItemChange }
         : undefined),
       metadata: {
+        ...(isMessageAuthorTrusted(args.message)
+          ? { authorTrusted: true as const }
+          : undefined),
         platform: "slack",
         route: args.route,
         installation: args.installation,

@@ -69,6 +69,7 @@ export interface CodeChange {
   providerId: string;
   repository: { name: string; providerId: string };
   state: CodeChangeState;
+  title?: string;
 }
 
 /** A plugin's code changes in Junior's code records. */

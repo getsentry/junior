@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  decideSubscribedThreadReply,
+  decideSubscribedSlackThreadReply,
   getSubscribedReplyPreflightDecision,
   SubscribedReplyReason,
   type SubscribedDecisionInput,
@@ -24,7 +24,7 @@ function makeInput(
 }
 
 type CompleteDecision = Parameters<
-  typeof decideSubscribedThreadReply
+  typeof decideSubscribedSlackThreadReply
 >[1]["completeDecision"];
 
 function routeAnswer(choice: string, probability: number) {
@@ -39,7 +39,7 @@ describe("subscribed reply decision", () => {
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply(configured, {
+      decideSubscribedSlackThreadReply(configured, {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -63,7 +63,7 @@ describe("subscribed reply decision", () => {
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply(configured, {
+      decideSubscribedSlackThreadReply(configured, {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -92,7 +92,7 @@ describe("subscribed reply decision", () => {
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply(testApp(), {
+      decideSubscribedSlackThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -133,7 +133,7 @@ describe("subscribed reply decision", () => {
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply(testApp(), {
+      decideSubscribedSlackThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -163,7 +163,7 @@ describe("subscribed reply decision", () => {
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply(testApp(), {
+      decideSubscribedSlackThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -271,7 +271,7 @@ describe("subscribed reply decision", () => {
     },
   ])("maps $name onto the runtime decision contract", async (fixture) => {
     await expect(
-      decideSubscribedThreadReply(testApp(), {
+      decideSubscribedSlackThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput(),
@@ -290,7 +290,7 @@ describe("subscribed reply decision", () => {
     );
 
     await expect(
-      decideSubscribedThreadReply(testApp(), {
+      decideSubscribedSlackThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -351,7 +351,7 @@ describe("subscribed reply decision", () => {
       return `[user] Person ${index}: ${index}-${filler}`;
     });
 
-    await decideSubscribedThreadReply(testApp(), {
+    await decideSubscribedSlackThreadReply(testApp(), {
       botUserName: "junior",
       modelId: "router-model",
       input: makeInput({
@@ -380,7 +380,7 @@ describe("subscribed reply decision", () => {
     const input = makeInput();
 
     await expect(
-      decideSubscribedThreadReply(testApp(), {
+      decideSubscribedSlackThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input,

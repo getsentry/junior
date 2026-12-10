@@ -12,7 +12,7 @@ import {
 } from "drizzle-orm";
 import { alias, union } from "drizzle-orm/pg-core";
 import { codeChangeUrl, linkedCodeProviders } from "@/chat/code/links";
-import { listedConversation } from "@/chat/conversations/sql/listed";
+import { listedConversation } from "@/conversations/sql/listed";
 import {
   juniorCodeChanges,
   juniorCodeRepositories,
@@ -22,7 +22,7 @@ import {
   codeChangeSearchDocument,
   codeRepositorySearchDocument,
 } from "@/db/schema/code";
-import { conversationVisibleTo } from "../conversations/membership";
+import { conversationVisibleTo } from "@/conversations/membership";
 import type { MentionableCodeChange } from "../schema/code";
 
 // One menu of changes. More rows do not help a person who is still typing.

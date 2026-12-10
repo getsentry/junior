@@ -7,7 +7,8 @@ import {
   conversationChildAgentsReportSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import { setConversationTitle } from "@/chat/conversations/sql/title";
+import { setConversationTitle } from "@/conversations/sql/title";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import { juniorConversations } from "@/db/schema";
 import {
   spawnInput,
@@ -17,7 +18,7 @@ import {
   slackSpawnInput,
   slackParentConversationId,
 } from "../../../fixtures/child-agents";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import { startChildAgent } from "../../../fixtures/child-agent-start";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";
@@ -61,6 +62,23 @@ describe("conversation child agents API", () => {
       queue: createConversationWorkQueueTestAdapter(),
       ...args,
     });
+  }
+
+  // A fork spawn reads its parent's history, so the parent needs some.
+  async function addParentContext(conversationId: string) {
+    await testApp().stores.events.append(conversationId, [
+      {
+        data: historyItemFromPiMessage(
+          {
+            role: "user",
+            content: [{ type: "text", text: "Parent context." }],
+            timestamp: 1,
+          },
+          { authority: "instruction" },
+        ),
+        createdAtMs: 1,
+      },
+    ]);
   }
 
   it("returns child agent state from each child's Conversation", async () => {
@@ -221,6 +239,7 @@ describe("conversation child agents API", () => {
       parentConversationId: slackParentConversationId,
       title: "Plan review",
     });
+    await addParentContext(reviewer);
     const helper = await spawn(conversationStore, {
       agentConfig: { agentType: "explore", fork: true },
       idempotencyKey: "agent-tree-helper",
@@ -281,6 +300,7 @@ describe("conversation child agents API", () => {
 
   it("redacts child agent content from viewers without private access", async () => {
     const { conversationStore } = await prepareParentConversation(testApp());
+    await addParentContext(parentConversationId);
     vi.useFakeTimers({ now: 1_000, toFake: ["Date"] });
     const child = await startChildAgent(testApp(), {
       actor: spawnInput.actor,

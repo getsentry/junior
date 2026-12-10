@@ -1,5 +1,5 @@
 import type { AgentRunResult } from "@/chat/services/turn-result";
-import type { AgentTurnUsage } from "@/chat/usage";
+import type { AgentTurnUsage } from "@/usage";
 
 /**
  * How an agent run ended. `completed` carries the terminal result (success or

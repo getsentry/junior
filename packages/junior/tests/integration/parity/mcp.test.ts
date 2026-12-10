@@ -360,11 +360,13 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
 
       expect(reviews).toEqual([
         expect.objectContaining({
-          context: expect.objectContaining({ userIntent: RERUN_ASK }),
-          input: {
-            tool_name: "mcp__ci__rerun",
-            arguments: { pipeline: "filestore" },
-          },
+          action: expect.objectContaining({
+            input: {
+              tool_name: "mcp__ci__rerun",
+              arguments: { pipeline: "filestore" },
+            },
+          }),
+          messages: [`[instruction] ${RERUN_ASK}`],
         }),
       ]);
       expect(await reviewedEvents(fixture)).toEqual([
@@ -554,6 +556,8 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       // The person learns that the review model failed, with a reference.
       const [reply] = fixture.slackPosts(THREAD_TS);
       expect(reply).toContain("used for action review");
+      // Main words the provider error's kind: a 400 is an invalid request.
+      expect(reply).toContain("rejected this request as invalid");
       expect(reply).toMatch(/event_id=\w+/);
 
       // The next Turn sees that the host preempted the call, as on main.
@@ -654,6 +658,65 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
     });
   });
 
+  describe("tools-guardian:review-unavailable-fails-closed", () => {
+    // Intended difference: core keeps the provider that the failed Turn
+    // connected, and main connects it again only when the model asks.
+    describe("tools-guardian:mcp-provider-kept-after-failed-turn", () => {
+      it("runs the other call of the batch, and fails the Turn, when one call cannot be reviewed", async () => {
+        const reruns = serveCiMcp();
+        const fixture = await createEngineFixture({
+          engine,
+          plugins: [ciPlugin],
+        });
+        mockGuardianModel(["unavailable"]);
+        fixture.model.reply(searchCi, {
+          text: "",
+          toolCalls: [
+            { name: "systemTime", arguments: {} },
+            callRerun.toolCalls[0]!,
+          ],
+        });
+
+        await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+        await fixture.drain();
+
+        expect(reruns).toEqual([]);
+        expect(fixture.model.agentPrompts()).toHaveLength(2);
+        const [reply] = fixture.slackPosts(THREAD_TS);
+        expect(reply).toContain("used for action review");
+
+        // The next Turn sees the other call's result and the preempted call.
+        fixture.model.reply(DONE);
+        await fixture.mention({
+          text: "Did it rerun?",
+          ts: NEXT_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+        expect(fixture.model.agentPrompts().at(-1)!.messages).toContainEqual({
+          role: "user",
+          content: [
+            expect.objectContaining({
+              content: expect.stringContaining('"unix_ms":'),
+              is_error: false,
+            }),
+            expect.objectContaining({
+              content: '{"aborted":true,"target":"callMcpTool"}',
+              is_error: false,
+            }),
+          ],
+        });
+        expect(
+          messageTexts(fixture.model.agentPrompts().at(-1)!).some((text) =>
+            text.includes(
+              'Updated system prompt section "active-mcp-catalogs"',
+            ),
+          ),
+        ).toBe(engine === "core");
+      });
+    });
+  });
+
   describe("tools-guardian:review-scope", () => {
     it("gives the model a failed connect as a tool error, with no review", async () => {
       mswServer.use(
@@ -680,7 +743,7 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
     });
   });
 
-  describe("an Admin's service account", () => {
+  describe("tools-guardian:mcp-service-account-missing", () => {
     it("answers a person who never connected, until the Admin disconnects it", async () => {
       useServiceAccountMcpServer();
       const fixture = await createEngineFixture({
@@ -707,9 +770,16 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
         threadTs: THREAD_TS,
       });
       await fixture.drain();
-      expect(toolResults(fixture.model.agentPrompts()[5]!)).not.toContain(
-        "access-",
+      const prompts = fixture.model.agentPrompts();
+      expect(toolResults(prompts[5]!)).not.toContain("access-");
+      // The provider stays off at Turn start, and searchMcpTools says why.
+      expect(toolResults(prompts[4]!)).toBe(
+        "Docs is not available yet. This app uses a shared Docs account for everyone, and an admin must connect it on the dashboard Admin page.",
       );
+      expect(toolResults(prompts[5]!)).toMatch(
+        /^MCP tool is not active for this turn: mcp__docs-mcp__search\./,
+      );
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([DONE, DONE]);
     });
   });
 

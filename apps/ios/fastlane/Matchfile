@@ -2,6 +2,6 @@
 git_url("https://github.com/getsentry/apple-apps-codesigning")
 git_branch("main")
 storage_mode("git")
-app_identifier(["io.sentry.junior"])
+app_identifier(["io.sentry.junior", "io.sentry.junior.stickers"])
 readonly(true)
 shallow_clone(true)

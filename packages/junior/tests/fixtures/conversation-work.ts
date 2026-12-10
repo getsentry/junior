@@ -1,5 +1,5 @@
 import { type AppContext } from "@/app/context";
-import { EVENT_SEARCH_REGISTRATION_NAME } from "@/chat/conversations/event-embedding";
+import { EVENT_SEARCH_REGISTRATION_NAME } from "@/conversations/event-embedding";
 import {
   createVercelPluginTaskSender,
   type PluginTaskQueueMessage,
@@ -703,7 +703,7 @@ export async function createConversationWorkSlackHarness(
         }),
       },
       visionContext: {
-        listThreadReplies: async () => [],
+        listSlackThreadReplies: async () => [],
       },
     },
   });

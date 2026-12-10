@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deleteAutomationOperation } from "@/api/automations/operations";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { memoryArchiveTool } from "@/chat/memory/tools/archive";
 import { memoryRestoreTool } from "@/chat/memory/tools/restore";
@@ -11,9 +11,9 @@ import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import { submitFeedbackToolDefinition } from "@/chat/tools/submit-feedback";
 import { createUnpublishImageTool } from "@/chat/tools/unpublish-image";
 import { updateUserCustomizationToolDefinition } from "@/chat/tools/user-customization";
-import { createWorkspaceToolDefinition } from "@/chat/workspaces/tools/create";
-import { deleteWorkspaceToolDefinition } from "@/chat/workspaces/tools/delete";
-import { updateWorkspaceToolDefinition } from "@/chat/workspaces/tools/update";
+import { createWorkspaceToolDefinition } from "@/workspaces/tools/create";
+import { deleteWorkspaceToolDefinition } from "@/workspaces/tools/delete";
+import { updateWorkspaceToolDefinition } from "@/workspaces/tools/update";
 
 const WORKSPACE_ID = "6f1c1d4e-0d2b-4c7a-9a59-2f3e1f0b6c11";
 

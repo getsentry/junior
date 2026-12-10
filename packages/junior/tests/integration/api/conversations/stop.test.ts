@@ -8,14 +8,14 @@ import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
-import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
-import { stopConversationTree } from "@/chat/conversations/session-stop";
+} from "@/conversations/web-input";
+import { legacyWebActorUserId } from "@/conversations/legacy-web-actor-id";
+import { stopConversationTree } from "@/conversations/session-stop";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
-} from "@/chat/conversations/stop-state";
-import { stopConversation } from "@/chat/conversations/stop";
+} from "@/conversations/stop-state";
+import { stopConversation } from "@/conversations/stop";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import {
   ackMessages,

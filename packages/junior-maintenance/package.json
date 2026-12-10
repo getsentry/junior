@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-maintenance",
-  "version": "0.331.0",
+  "version": "0.337.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -15,5 +15,8 @@
     "plugin.yaml",
     "skills",
     "README.md"
-  ]
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
 }

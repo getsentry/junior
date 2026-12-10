@@ -18,6 +18,10 @@ import type {
 const MAX_CAPTURED_OUTPUT_CHARS = 1_000_000;
 /** How long a bash command runs when its call gives no timeout. */
 export const DEFAULT_BASH_COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
+// The sandbox's own limit on a bash command is this much longer than its
+// timeout. The timeout's abort stops the command first. The sandbox limit
+// still holds when Junior's invocation dies before it sends the abort.
+const SANDBOX_TIMEOUT_GRACE_MS = 30 * 1000;
 // When a session stops, the provider ends its commands with SIGTERM (143) or
 // SIGKILL (137) and reports a normal exit, with no error.
 const SIGNAL_EXIT_CODES = new Set([137, 143]);
@@ -140,6 +144,7 @@ export function createToolExecutors(
           args: ["-c", script],
           cwd: input.cwd ?? SANDBOX_WORKSPACE_ROOT,
           signal: controller.signal,
+          timeoutMs: timeoutMs + SANDBOX_TIMEOUT_GRACE_MS,
         });
         if (SIGNAL_EXIT_CODES.has(commandResult.exitCode)) {
           await options.throwIfSessionStopped(sandboxInstance);

@@ -21,18 +21,18 @@ import {
   withSpan,
   type SetSpanAttributes,
 } from "@/chat/logging";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { CredentialSubject } from "@/chat/credentials/context";
-import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
+import type { ConversationMessageProvenance } from "@/conversations/provenance";
 import {
   isContinuablePiBoundary,
   trimTrailingAssistantMessages,
 } from "@/chat/pi/transcript";
-import { addAgentTurnUsage, type AgentTurnUsage } from "@/chat/usage";
+import { addAgentTurnUsage, type AgentTurnUsage } from "@/usage";
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { TurnSliceLimitExceededError } from "@/chat/services/turn-limit";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import { AgentHistoryBranchError } from "@/chat/conversations/projection";
+import { AgentHistoryBranchError } from "@/conversations/projection";
 import {
   abandonTurnRecord,
   failTurnRecord,

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as Sentry from "@/chat/sentry";
 import { createRepositoryInstructionsContext } from "@/chat/agent/repository-context";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { RepositoryInstructions } from "@/chat/repository-instructions";
 
 const instructions = (

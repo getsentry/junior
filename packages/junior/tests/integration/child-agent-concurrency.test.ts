@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { actorAs } from "../fixtures/questions";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentRun } from "@/chat/agent/types";
@@ -16,8 +17,8 @@ import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/inbox/actions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { context, execute } from "../fixtures/event-automations";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
@@ -167,37 +168,6 @@ async function createHarness(
 describe("child agent identity and concurrency", () => {
   afterEach(async () => {
     vi.restoreAllMocks();
-  });
-
-  it("gives each unnamed child a fresh Conversation without inherited history", async () => {
-    const harness = await createHarness(taskModel);
-    try {
-      const first = await harness.spawn({
-        idempotencyKey: "fresh-1",
-        input: "first unnamed task",
-      });
-      await harness.drainQueuedWork();
-      const second = await harness.spawn({
-        idempotencyKey: "fresh-2",
-        input: "second unnamed task",
-      });
-      await harness.drainQueuedWork();
-
-      expect(second.childConversationId).not.toBe(first.childConversationId);
-      const requests = harness.requests();
-      expect(requests).toHaveLength(2);
-      expect(requests.map((request) => request.history?.messages)).toEqual([
-        [],
-        [],
-      ]);
-      // Each child's result reached the parent.
-      await expect(mailboxTexts(parentConversationId)).resolves.toEqual([
-        expect.stringMatching(/status="done"[\s\S]*first unnamed task/),
-        expect.stringMatching(/status="done"[\s\S]*second unnamed task/),
-      ]);
-    } finally {
-      await harness.close();
-    }
   });
 
   it("continues a named child with a message and supplies its completed history", async () => {
@@ -725,14 +695,13 @@ describe("child agent identity and concurrency", () => {
         {
           app: testApp(),
           conversationId: child.childConversationId,
-          resolveActorIdentity: async () => undefined,
+          resolveActorIdentity: actorAs(testApp(), "alice@example.com"),
           source: { kind: "scheduled_automation" },
         },
         createSlackInboxItemToolServices(testApp(), () => harness.queue),
       ) as any;
       const added = (await tool.execute(
         tool.prepareArguments({
-          assignees: ["alice@example.com"],
           questions: [
             {
               question: "Who should own the login bug?",

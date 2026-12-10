@@ -5,7 +5,7 @@ import * as acp from "@agentclientprotocol/sdk";
 import { completeAcpAuthorization } from "@/api/acp/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAcpConversations } from "@/api/acp/conversations";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import { resolveAppContentPaths } from "@/chat/discovery";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
 import { createConversationWebHarness } from "../fixtures/conversation";

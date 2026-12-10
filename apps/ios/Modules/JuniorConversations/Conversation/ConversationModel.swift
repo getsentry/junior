@@ -13,7 +13,6 @@ final class ConversationModel {
   var messages: [MCPMessage] = []
   /// `nextCursor` for older messages, when there are any.
   var olderCursor: String?
-  var loadingEarlier = false
   var error: JuniorAPIError?
   var actionError: String?
   var sending = false
@@ -46,7 +45,8 @@ final class ConversationModel {
   /// Open: the state, and the newest page of messages.
   func open(_ app: AppModel) async {
     do {
-      async let opened = app.call("getConversation", ["conversationId": id], as: ConversationState.self)
+      async let opened = app.call(
+        "getConversation", ["conversationId": id, "includeReasoning": true], as: ConversationState.self)
       async let page = app.call(
         "listConversationMessages", ["conversationId": id, "limit": 30], as: MessagePage.self)
       let (state, newest) = try await (opened, page)
@@ -73,7 +73,8 @@ final class ConversationModel {
     do {
       for _ in 0..<5 {
         let next = try await app.call(
-          "getConversation", ["conversationId": id, "after": .string(after)], as: ConversationState.self)
+          "getConversation", ["conversationId": id, "after": .string(after), "includeReasoning": true],
+          as: ConversationState.self)
         messages = mergeMessages(messages, next.messages ?? [])
         // The conversation and its summary come with every read.
         state = next
@@ -93,11 +94,9 @@ final class ConversationModel {
     }
   }
 
-  /// "Show earlier messages".
+  /// The page of messages before the oldest one loaded.
   func loadEarlier(_ app: AppModel) async {
-    guard let before = olderCursor, !loadingEarlier else { return }
-    loadingEarlier = true
-    defer { loadingEarlier = false }
+    guard let before = olderCursor else { return }
     do {
       let page = try await app.call(
         "listConversationMessages", ["conversationId": id, "before": .string(before), "limit": 30],
@@ -106,7 +105,8 @@ final class ConversationModel {
       olderCursor = page.nextCursor
       rebuild()
     } catch {
-      actionError = "Could not load earlier messages."
+      // Scrolling away from the top cancels the load; that is no failure.
+      if !Task.isCancelled { actionError = "Could not load earlier messages." }
     }
   }
 
@@ -145,19 +145,22 @@ final class ConversationModel {
   /// Junior keeps one message; it changes only after a send succeeds.
   private var draftKey = UUID().uuidString
 
-  /// `sendMessage`. `interrupt` joins the running Turn at its next safe step
-  /// instead of waiting for it. Returns false when it failed; the composer
-  /// keeps the text.
-  func send(_ message: String, interrupt: Bool, app: AppModel) async -> Bool {
+  /// `sendMessage`, after the upload of its `files`. `interrupt` joins the
+  /// running Turn at its next safe step instead of waiting for it. Returns
+  /// false when it failed; the composer keeps the text and the files.
+  func send(_ message: String, files: [AttachmentFile] = [], interrupt: Bool, app: AppModel) async -> Bool {
     sending = true
     defer { sending = false }
     do {
-      let accepted = try await app.call(
-        "sendMessage",
-        [
-          "conversationId": id, "message": .string(message), "idempotencyKey": .string(draftKey),
-          "delivery": interrupt ? "interrupt" : "defer",
-        ], as: AcceptedMessage.self)
+      var arguments: [String: JSONValue] = [
+        "conversationId": id, "message": .string(message), "idempotencyKey": .string(draftKey),
+        "delivery": interrupt ? "interrupt" : "defer",
+      ]
+      if !files.isEmpty {
+        let ids = try await app.upload(files, conversationId: conversationId, idempotencyKey: draftKey)
+        arguments["uploadIds"] = .array(ids.map { .string($0) })
+      }
+      let accepted = try await app.call("sendMessage", arguments, as: AcceptedMessage.self)
       draftKey = UUID().uuidString
       actionError = nil
       if let pending = accepted.pendingMessages { state?.pendingMessages = pending }
@@ -195,12 +198,16 @@ final class ConversationModel {
   }
 
   /// A write from the menu, then a refresh. Returns false when it failed.
+  /// The tool gets this Conversation's id as `conversationId` unless
+  /// `withConversationId` is false, for a tool that names it in its arguments.
   @discardableResult
   func write<Result: Decodable & Sendable>(
-    _ tool: String, _ arguments: [String: JSONValue], as type: Result.Type, app: AppModel
+    _ tool: String, _ arguments: [String: JSONValue], as type: Result.Type, app: AppModel,
+    withConversationId: Bool = true
   ) async -> Bool {
     do {
-      _ = try await app.call(tool, arguments.merging(["conversationId": id]) { a, _ in a }, as: type)
+      let arguments = withConversationId ? arguments.merging(["conversationId": id]) { a, _ in a } : arguments
+      _ = try await app.call(tool, arguments, as: type)
       actionError = nil
       app.didWrite()
       await refresh(app)

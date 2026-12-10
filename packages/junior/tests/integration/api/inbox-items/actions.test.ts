@@ -3,7 +3,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import webPush from "web-push";
-import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
+import { createAndEnqueueConversation } from "@/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { useConfig } from "../../../fixtures/config";
 import { describe, expect, it } from "vitest";
@@ -566,14 +566,14 @@ describe("inbox item actions API", () => {
     // One read of the item before the close. The card and the push reuse
     // the closed item while the message saves. They run beside the message,
     // so the rounds hold the order where all three of their rounds start
-    // after the message is saved.
+    // after the message is saved. The message reads its Turn engine too.
     const submitted = await expectSqlBudget(
       () =>
         inboxItemsApi(app, fixture, viewer).act(item!.id, {
           action: "submit",
           answer: { values: { decision: ["Approve"] } },
         }),
-      { statements: 27, serialRounds: 21 },
+      { statements: 28, serialRounds: 21 },
     );
     expect(submitted.status).toBe(200);
     expect(

@@ -24,7 +24,7 @@ import {
   juniorConversations,
   juniorUsers,
 } from "@/db/schema";
-import { conversationUsageCostExpr } from "../conversations/aggregate";
+import { conversationUsageCostExpr } from "@/conversations/aggregate";
 import { decodePageCursor, encodePageCursor } from "../page-cursor";
 import {
   IDLE_CHANGE_DAYS,

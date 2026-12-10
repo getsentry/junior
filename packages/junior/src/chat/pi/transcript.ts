@@ -21,7 +21,7 @@ import {
   readParentAgentTask,
   THREAD_CONTEXT_TAGS,
 } from "@/chat/input-tags";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { TURN_CONTEXT_TAG } from "@/chat/turn-context-tag";
 
 const RUNTIME_TURN_CONTEXT_START = openingTag(TURN_CONTEXT_TAG);

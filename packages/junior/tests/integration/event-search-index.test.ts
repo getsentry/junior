@@ -5,9 +5,9 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { spawnChildAgent } from "@/chat/child-agents/create";
-import { eventIndexLockKey } from "@/chat/conversations/event-embedding";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { purgeConversationTree } from "@/chat/conversations/sql/purge";
+import { eventIndexLockKey } from "@/conversations/event-embedding";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { purgeConversationTree } from "@/conversations/sql/purge";
 import { withLock } from "@/chat/state/locks";
 import {
   CONVERSATION_WORK_LEASE_TTL_MS,
@@ -480,5 +480,33 @@ describe("event search index with event embeddings", () => {
     const moved = await watermark(testApp(), CONVERSATION_ID);
     expect(moved!.last).toBeGreaterThan(599);
     expect(moved!.indexed).toBe(moved!.last);
+  });
+
+  it("embeds an event whose text is cut inside an emoji, and moves the watermark past it", async () => {
+    await routeEmbeddings();
+    await recordConversation(testApp());
+    await appendMessages(testApp(), 1);
+    // The embedding input limit falls between the halves of the emoji.
+    await testApp().stores.events.append(CONVERSATION_ID, [
+      {
+        createdAtMs: 2,
+        data: {
+          type: "message",
+          messageId: "m-emoji",
+          role: "assistant",
+          text: `${"a".repeat(7_999)}\u{1F600} deploy log ends here.`,
+        },
+      },
+    ]);
+    await runEventSearchHeartbeat(testApp());
+    await expect(indexed(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      events: 2,
+      lexemes: 2,
+      vectors: 2,
+    });
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 1,
+      last: 1,
+    });
   });
 });

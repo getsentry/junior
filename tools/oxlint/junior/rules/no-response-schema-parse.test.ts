@@ -35,6 +35,10 @@ new RuleTester({
       code: `import { userSchema } from "@sentry/junior-plugin-api"; userSchema.parse(value);`,
       filename,
     },
+    {
+      code: `import { conversationsTable } from "@/db/schema"; conversationsTable.parse(value);`,
+      filename,
+    },
   ],
   invalid: [
     {
@@ -54,6 +58,16 @@ new RuleTester({
     },
     {
       code: `import * as schemas from "@/api/schema"; schemas.reportSchema.parse(value);`,
+      filename,
+      errors: responseSchemaParse,
+    },
+    {
+      code: `import { inboxItemSchema } from "@/inbox/schema"; inboxItemSchema.parse(value);`,
+      filename,
+      errors: responseSchemaParse,
+    },
+    {
+      code: `import { feedSchema } from "@/conversations/schema/feed"; feedSchema.parse(value);`,
       filename,
       errors: responseSchemaParse,
     },

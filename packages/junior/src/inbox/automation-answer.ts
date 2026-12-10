@@ -3,8 +3,8 @@ import type { User } from "@sentry/junior-plugin-api";
 import {
   AUTOMATION_ALERT_STEP_FIELD_ID,
   AUTOMATION_ALERT_STEPS,
-} from "@/chat/automations/alert-items";
-import { takeViewerAutomationAlertStep } from "@/chat/automations/edit";
+} from "@/automations/alert-items";
+import { takeViewerAutomationAlertStep } from "@/automations/edit";
 import type { InboxItem } from "./store";
 
 function isStepLabel(

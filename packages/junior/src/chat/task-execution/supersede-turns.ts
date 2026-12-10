@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
+import { deleteWebAuthorization } from "@/conversations/web-authorization";
 
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import {
   getPersistedThreadState,
   persistThreadStateById,

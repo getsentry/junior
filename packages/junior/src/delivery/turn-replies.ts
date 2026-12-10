@@ -2,13 +2,13 @@
 // are sent, as main acts after the reply that Slack accepted: a dispatch's
 // outcome, or a Slack receipt's completed reaction.
 import { and, asc, eq } from "drizzle-orm";
-import type { QueueConsumer } from "@/chat/queue/provider";
+import type { QueueConsumer } from "@/queue/contract";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorTurnOutbox } from "@/db/schema";
 
 // Delivery retries a send within a few minutes, so the consumer checks back
 // soon.
-const REPLIES_PENDING_RETRY_SECONDS = 10;
+export const REPLIES_PENDING_RETRY_SECONDS = 10;
 
 /** The Turn still has a reply to send, or to write. */
 export class TurnRepliesPendingError extends Error {
@@ -23,6 +23,8 @@ export type SettledTurnReply = {
   destinationKey: string;
   eventSeq: number;
   providerMessageId: string | null;
+  /** Set when the Destination refused the row. */
+  error: string | null;
 };
 
 /**
@@ -40,6 +42,7 @@ export async function settledTurnReplies(
       eventSeq: juniorTurnOutbox.eventSeq,
       providerMessageId: juniorTurnOutbox.providerMessageId,
       state: juniorTurnOutbox.state,
+      error: juniorTurnOutbox.error,
     })
     .from(juniorTurnOutbox)
     .where(eq(juniorTurnOutbox.turnId, turnId))
@@ -47,11 +50,14 @@ export async function settledTurnReplies(
   if (rows.some((row) => row.state === "pending")) {
     throw new TurnRepliesPendingError(turnId);
   }
-  return rows.map(({ destinationKey, eventSeq, providerMessageId }) => ({
-    destinationKey,
-    eventSeq,
-    providerMessageId,
-  }));
+  return rows.map(
+    ({ destinationKey, eventSeq, providerMessageId, state, error }) => ({
+      destinationKey,
+      eventSeq,
+      providerMessageId,
+      error: state === "failed" ? error : null,
+    }),
+  );
 }
 
 /**

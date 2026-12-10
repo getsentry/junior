@@ -6,7 +6,7 @@ import {
   type PluginModel,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { sourceLabel } from "@/chat/conversations/kind-behavior";
+import { sourceLabel } from "@/conversations/kind-behavior";
 import {
   memorySupersessionDecisionSchema,
   memorySupersessionInputSchema,

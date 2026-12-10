@@ -4,17 +4,21 @@ import * as z from "zod";
 import {
   decodeConversationCursor,
   encodeConversationCursor,
-} from "@/api/conversations/cursor";
-import { readConversationDetail } from "@/api/conversations/detail";
-import { readConversationEventPageAfter } from "@/api/conversations/event-page";
+} from "@/conversations/cursor";
+import { readConversationDetail } from "@/conversations/detail";
+import { readConversationEventPageAfter } from "@/conversations/event-page";
+import type { ConversationReportEvent } from "@/conversations/schema/conversation";
 import {
   mcpConversation,
   mcpConversationIdSchema,
   mcpCursorSchema,
   mcpConversationSchema,
   mcpAuthorizationSchema,
+  mcpLinkedWork,
+  mcpLinkedWorkSchema,
   mcpMessages,
   mcpMessageSchema,
+  type McpAuthors,
   type McpMessage,
   mcpPendingMessagesSchema,
   readMcpPendingWork,
@@ -47,6 +51,7 @@ async function readMessagesAfter(
   >,
   conversationId: string,
   afterSeq: number,
+  authors: McpAuthors,
 ): Promise<{ messages: McpMessage[]; hasMore: boolean; seq: number }> {
   // Participants can see private content.
   const page = await readConversationEventPageAfter(app, {
@@ -55,7 +60,7 @@ async function readMessagesAfter(
     conversationId,
     limit: AFTER_EVENT_SCAN_LIMIT,
   });
-  const scanned = mcpMessages(page.events);
+  const scanned = mcpMessages(page.events, authors);
   const messages = scanned.slice(0, AFTER_MESSAGE_LIMIT);
   const cut = scanned.length > messages.length;
   return {
@@ -63,6 +68,35 @@ async function readMessagesAfter(
     hasMore: cut || page.nextSeq !== undefined,
     seq: cut ? messages.at(-1)!.seq : (page.events.at(-1)?.seq ?? afterSeq),
   };
+}
+
+/**
+ * Pick the latest reasoning of the running Turn, as the dashboard's live
+ * step does. It stops at the newest Message or Turn start, so a reasoning
+ * step that a Message or an earlier Turn closed does not show.
+ */
+function latestTurnReasoning(
+  events: readonly ConversationReportEvent[],
+): string | undefined {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const data = events[index]!.data;
+    if (data.type === "message") return undefined;
+    if (data.type === "turn_lifecycle" && data.state === "started") {
+      return undefined;
+    }
+    const parts =
+      data.type === "assistant_message"
+        ? data.parts
+        : data.type === "tool_calls"
+          ? (data.assistant?.parts ?? [])
+          : [];
+    for (let part = parts.length - 1; part >= 0; part -= 1) {
+      const entry = parts[part]!;
+      const text = entry.type === "reasoning" ? entry.text?.trim() : undefined;
+      if (text) return text;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -78,7 +112,7 @@ export function registerGetConversationTool(
     {
       title: "Get conversation",
       description:
-        "Get one conversation: its metadata, including its summary, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
+        "Get one conversation: its metadata, including its summary, its linked work, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
       inputSchema: {
         conversationId: mcpConversationIdSchema,
         after: z
@@ -89,6 +123,10 @@ export function registerGetConversationTool(
           .describe(
             "`cursor` from sendMessage, createConversation, or an earlier getConversation call.",
           ),
+        includeReasoning: z
+          .boolean()
+          .default(false)
+          .describe("Also return `reasoning` while a Turn runs."),
       },
       outputSchema: {
         conversation: mcpConversationSchema,
@@ -109,6 +147,13 @@ export function registerGetConversationTool(
           .describe(
             "True when more messages already follow `cursor`. Call again now, also when `turnActive` is false.",
           ),
+        reasoning: z
+          .string()
+          .optional()
+          .describe(
+            "The latest reasoning of the running Turn. Set only with `includeReasoning` while `turnActive` is true and the Turn has reasoning after its newest message.",
+          ),
+        linkedWork: mcpLinkedWorkSchema.optional(),
         pendingMessages: mcpPendingMessagesSchema,
         authorization: mcpAuthorizationSchema.optional(),
         cursor: mcpCursorSchema,
@@ -120,7 +165,7 @@ export function registerGetConversationTool(
         readOnlyHint: true,
       },
     },
-    async ({ after, conversationId }) => {
+    async ({ after, conversationId, includeReasoning }) => {
       const afterSeq = after
         ? decodeConversationCursor(app, { conversationId, cursor: after })?.seq
         : undefined;
@@ -147,18 +192,30 @@ export function registerGetConversationTool(
           ? undefined
           : detail.eventHistory.status === "expired"
             ? { messages: [], hasMore: false, seq: afterSeq }
-            : await readMessagesAfter(app, conversationId, afterSeq);
+            : await readMessagesAfter(
+                app,
+                conversationId,
+                afterSeq,
+                detail.authors ?? {},
+              );
       const lastReply = newer
         ? undefined
-        : mcpMessages(detail.events)
+        : mcpMessages(detail.events, detail.authors ?? {})
             .filter((message) => message.role === "assistant")
             .at(-1);
+      const reasoning =
+        includeReasoning && detail.turnActive
+          ? latestTurnReasoning(detail.events)
+          : undefined;
+      const linkedWork = mcpLinkedWork(detail);
       const cursorSeq = newer?.seq ?? detail.events.at(-1)?.seq ?? -1;
       return mcpToolResult({
         conversation: mcpConversation(app, detail),
         ...(lastReply ? { lastReply } : undefined),
         ...(newer ? { messages: newer.messages } : undefined),
         ...(newer?.hasMore ? { hasMore: true } : undefined),
+        ...(reasoning ? { reasoning } : undefined),
+        ...(linkedWork.length > 0 ? { linkedWork } : undefined),
         ...(await readMcpPendingWork(app, user, conversationId)),
         cursor: encodeConversationCursor(app, {
           conversationId: conversationId,

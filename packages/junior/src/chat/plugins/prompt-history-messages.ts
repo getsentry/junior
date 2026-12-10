@@ -2,7 +2,7 @@ import {
   startsWithTag,
   type PromptHistoryMessage,
 } from "@sentry/junior-plugin-api";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   isToolResultError,
   isToolResultMessage,

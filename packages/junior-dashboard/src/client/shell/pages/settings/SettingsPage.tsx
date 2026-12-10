@@ -10,6 +10,7 @@ import {
   type DashboardIdentity,
 } from "../../../../api/schema";
 import { Button } from "../../../components/ui/button";
+import { StableLabel } from "../../../components/ui/stable-label";
 import { Input } from "../../../components/ui/input";
 import { Textarea } from "../../../components/ui/textarea";
 import { Checkbox } from "../../../components/ui/checkbox";
@@ -28,6 +29,7 @@ import { useComposerAutocorrect } from "../../../conversations/composerAutocorre
 import { useComposerLiveMarkdown } from "../../../conversations/composerLiveMarkdownSetting";
 import { useInboxTabCountSetting } from "../../../inbox/inboxTabIcon";
 import { useInboxMagnify } from "../../../inbox/inboxFocus";
+import { useSingleKeyShortcutsSetting } from "../../../singleKeyShortcut";
 import { InlineError } from "../../../components/InlineError";
 import { AnchorHeading } from "../../../components/layout/AnchorHeading";
 import { Card } from "../../../components/layout/Card";
@@ -136,7 +138,9 @@ function GeneralSettings({ identity }: SettingsPageProps) {
           </Field>
           <div className="mt-5 flex items-center gap-3">
             <Button variant="outline" disabled={!canSave} type="submit">
-              {updateProfile.isPending ? "Saving…" : "Save changes"}
+              <StableLabel labels={["Saving…", "Save changes"]}>
+                {updateProfile.isPending ? "Saving…" : "Save changes"}
+              </StableLabel>
             </Button>
             {updateProfile.isSuccess ? (
               <p className="m-0 text-sm text-emerald-300">Changes saved.</p>
@@ -172,6 +176,7 @@ function InterfaceSettings() {
         <ConversationStartSetting />
         <TranscriptScrollerSetting frame="row" />
         <MessageBoxSetting />
+        <KeyboardShortcutsSetting />
         <InboxTabCountSetting />
         <InboxMagnifySetting />
       </Card>
@@ -274,6 +279,39 @@ function MessageBoxSetting() {
           </FieldLabel>
           <FieldDescription id="composer-live-markdown-help">
             Style Markdown as you type, and continue lists when you press Enter.
+          </FieldDescription>
+        </FieldContent>
+      </Field>
+    </SettingFrame>
+  );
+}
+
+/**
+ * Let the user turn off the shortcuts that are one letter, such as N for New
+ * conversation, on this browser.
+ */
+function KeyboardShortcutsSetting() {
+  const [enabled, setEnabled] = useSingleKeyShortcutsSetting();
+  return (
+    <SettingFrame
+      anchor="keyboard-shortcuts"
+      frame="row"
+      title="Keyboard shortcuts"
+    >
+      <Field className="mt-4" orientation="horizontal">
+        <Checkbox
+          aria-describedby="single-key-shortcuts-help"
+          checked={enabled}
+          id="single-key-shortcuts"
+          onCheckedChange={setEnabled}
+        />
+        <FieldContent>
+          <FieldLabel htmlFor="single-key-shortcuts">
+            Single-key shortcuts
+          </FieldLabel>
+          <FieldDescription id="single-key-shortcuts-help">
+            Press one letter when you are not typing, such as N for a new
+            conversation. Turn this off if you use speech input.
           </FieldDescription>
         </FieldContent>
       </Field>
@@ -410,7 +448,9 @@ function CustomizationForm() {
         </Field>
         <div className="mt-5 flex items-center gap-3">
           <Button variant="outline" disabled={!canSave} type="submit">
-            {save.isPending ? "Saving…" : "Save customization"}
+            <StableLabel labels={["Saving…", "Save customization"]}>
+              {save.isPending ? "Saving…" : "Save customization"}
+            </StableLabel>
           </Button>
           {save.isSuccess ? (
             <p className="m-0 text-sm text-emerald-300">Changes saved.</p>

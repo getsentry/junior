@@ -9,10 +9,10 @@ import {
   type AgentRunOutcome,
 } from "@/chat/runtime/agent-run-outcome";
 import { buildTurnResult } from "@/chat/services/turn-result";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { TurnAnswer } from "@/chat/turn-answer";
-import { appendAndEnqueueWebMessage } from "@/chat/conversations/web-input";
-import { openConversationProjection } from "@/chat/conversations/projection";
+import { appendAndEnqueueWebMessage } from "@/conversations/web-input";
+import { openConversationProjection } from "@/conversations/projection";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
@@ -28,7 +28,7 @@ import {
 } from "./child-agents";
 import { webTestActor } from "./conversation";
 import { createConversationWorkHarness } from "./conversation-work";
-import { createWebAuthorization } from "@/chat/conversations/web-authorization";
+import { createWebAuthorization } from "@/conversations/web-authorization";
 import type { ConversationPendingAuthState } from "@/chat/state/conversation";
 
 /** Compose production Conversation work with a Slack root. */
@@ -275,11 +275,11 @@ export async function startFinishedThread(
   harness: Harness,
   idempotencyKey = "thread-spawn",
 ): Promise<string> {
-  const threadId = await startThread(app, harness, idempotencyKey);
+  const slackThreadId = await startThread(app, harness, idempotencyKey);
   harness.onRun((run) => finishRun(app, run));
-  await harness.drain(threadId);
+  await harness.drain(slackThreadId);
   harness.onRun(undefined);
-  return threadId;
+  return slackThreadId;
 }
 
 /** The Run of the shared Slack parent Turn that spawns and messages children. */
@@ -342,13 +342,13 @@ export async function sendPersonMessage(
 /** Save the Message that a person's Turn in a Thread stores first. */
 async function savePersonMessage(
   app: AppContext,
-  threadId: string,
+  slackThreadId: string,
   messageId: string | undefined,
   createdAtMs: number,
   pendingAuth?: ConversationPendingAuthState,
 ) {
   const conversation = coerceThreadConversationState({});
-  await persistThreadStateById(app, threadId, {
+  await persistThreadStateById(app, slackThreadId, {
     conversation: {
       ...conversation,
       processing: { ...conversation.processing, pendingAuth },
@@ -386,7 +386,7 @@ export const personPausedPrompt = [
  */
 export async function savePersonTurn(
   app: AppContext,
-  threadId: string,
+  slackThreadId: string,
   mode: "auth" | "running" | "yield" = "auth",
   options: { signInPrompt?: boolean; withoutMessage?: boolean } = {},
 ) {
@@ -394,7 +394,7 @@ export async function savePersonTurn(
   const turnId = buildDeterministicTurnId(messageId);
   await savePersonMessage(
     app,
-    threadId,
+    slackThreadId,
     options.withoutMessage ? undefined : messageId,
     1,
     options.signInPrompt
@@ -410,7 +410,7 @@ export async function savePersonTurn(
   if (options.signInPrompt) {
     await createWebAuthorization(app, {
       actorId: webTestActor.userId,
-      conversationId: threadId,
+      conversationId: slackThreadId,
     }).deliver({
       authorizationUrl: "https://github.example/authorize",
       completionText: "Signed in to GitHub.",
@@ -422,16 +422,16 @@ export async function savePersonTurn(
   // parent's task.
   const history = (
     await openConversationProjection(app, {
-      conversationId: threadId,
+      conversationId: slackThreadId,
     })
   ).messages;
   const turn = {
-    conversationId: threadId,
+    conversationId: slackThreadId,
     turnId,
     sliceId: 1,
     messages: [...history, ...personPausedPrompt],
     destination: slackDestination,
-    source: createWebSource(threadId, "public"),
+    source: createWebSource(slackThreadId, "public"),
     actor: webTestActor,
     surface: "api" as const,
   };

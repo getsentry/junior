@@ -8,16 +8,18 @@ import {
   revalidateContent,
 } from "./api/content-version";
 import {
+  ATTACHMENT_UPLOADS_API_PATH,
   CONVERSATIONS_API_PATH,
+  createAttachmentUploadRoutes,
   createConversationRoutes,
-} from "./api/conversations/routes";
+} from "./conversations/routes";
 import { createObjectRoutes } from "./api/objects/routes";
 import { jsonResponse } from "./api/http";
 import { buildOpenApiDocument } from "./api/openapi";
 import { operations } from "./api/operations";
 import { JUNIOR_VERSION } from "./version";
 import { createImageRoutes } from "./api/images/routes";
-import { createPeopleRoutes, PEOPLE_API_PATH } from "./api/people/routes";
+import { createPeopleRoutes, PEOPLE_API_PATH } from "./people/routes";
 import {
   createServiceAccountRoutes,
   SERVICE_ACCOUNTS_API_PATH,
@@ -83,7 +85,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     ),
   );
   const openApiDocument = buildOpenApiDocument(operations, {
-    title: `${options.app.config.bot.userName} API`,
+    title: `${options.app.config.bot.name} API`,
     version: JUNIOR_VERSION,
   });
   app.get("/api/openapi.json", (context) => context.json(openApiDocument));
@@ -110,6 +112,10 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route(
     CONVERSATIONS_API_PATH,
     createConversationRoutes({ ...services, waitUntil }),
+  );
+  app.route(
+    ATTACHMENT_UPLOADS_API_PATH,
+    createAttachmentUploadRoutes(services),
   );
   app.route(
     INBOX_ITEMS_API_PATH,

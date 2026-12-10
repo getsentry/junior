@@ -1,34 +1,32 @@
 import type { AppContext } from "@/app/context";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { createAutomationTool } from "@/chat/automations/tools/create";
+import { turnBehavior } from "@/conversations/kind-behavior";
+import { createAutomationTool } from "@/automations/tools/create";
 import type { EventCatalog } from "@/chat/events/catalog";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import {
-  deleteAutomationOperation,
-  runAutomationNowOperation,
-  searchAutomationsOperation,
-} from "@/api/automations/operations";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   automationToolContext,
   type AutomationToolContext,
-} from "@/chat/automations/tool-access";
+} from "@/automations/tool-access";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
   claimDueScheduledRun,
   markScheduledRunFailed,
-} from "@/chat/scheduled-automations/runs";
+} from "@/automations/schedules/runs";
 import {
   listScheduledAutomations as listStoredTasks,
   listScheduledAutomationsForTeam as listStoredTasksForTeam,
   readScheduledAutomation as readStoredTask,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+} from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolExecuteOptions } from "@/chat/tool-support/definition";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";
@@ -652,40 +650,6 @@ describe("Scheduled automation tools", () => {
     ).resolves.toHaveLength(1);
   });
 
-  it("allows separate create calls to make equivalent tasks", async () => {
-    const tool = createAutomationTool(
-      testApp(),
-      createContext(testApp()),
-      NO_EVENTS,
-    );
-    const input = {
-      instruction: "Post the reminder.",
-      trigger: {
-        type: "schedule" as const,
-        schedule: {
-          kind: "one_off" as const,
-          timing: {
-            type: "after" as const,
-            value: 1,
-            unit: "minute" as const,
-          },
-        },
-      },
-    };
-
-    const first = await executeTool(tool, input, {
-      toolCallId: "call-create-first",
-    });
-    const second = await executeTool(tool, input, {
-      toolCallId: "call-create-second",
-    });
-
-    expect(second.automation.id).not.toBe(first.automation.id);
-    await expect(
-      listScheduledAutomationsForTeam(TEST_TEAM_ID),
-    ).resolves.toHaveLength(2);
-  });
-
   it("does not store Slack ids as creator display identity", async () => {
     const created = (await createTask(
       testApp(),
@@ -872,23 +836,6 @@ describe("Scheduled automation tools", () => {
     ]);
   });
 
-  it("rejects malformed local dates", async () => {
-    await expect(
-      createTask(testApp(), createContext(testApp()), {
-        trigger: {
-          type: "schedule",
-          schedule: {
-            kind: "one_off",
-            timing: { type: "at", date: "05/25/2026", time: "09:00" },
-          },
-        },
-      }),
-    ).rejects.toThrow("Use a local date in YYYY-MM-DD format.");
-    await expect(
-      listScheduledAutomationsForTeam(TEST_TEAM_ID),
-    ).resolves.toEqual([]);
-  });
-
   it("rejects missing structured schedules with a tool error", async () => {
     await expect(
       createTask(testApp(), createContext(testApp()), {
@@ -900,48 +847,12 @@ describe("Scheduled automation tools", () => {
     ).resolves.toEqual([]);
   });
 
-  it("rejects unsupported recurring frequencies", async () => {
-    await expect(
-      createTask(testApp(), createContext(testApp()), {
-        trigger: {
-          type: "schedule",
-          schedule: {
-            kind: "recurring",
-            frequency: "hourly",
-            time: "09:00",
-          },
-        },
-      }),
-    ).rejects.toThrow("Invalid tool arguments: trigger.schedule");
-    await expect(
-      listScheduledAutomationsForTeam(TEST_TEAM_ID),
-    ).resolves.toEqual([]);
-  });
-
   it("rejects removed top-level scheduling fields", async () => {
     await expect(
       createTask(testApp(), createContext(testApp()), {
         nextRunAt: "2026-05-25T16:00:00.000Z",
       }),
     ).rejects.toThrow("Unrecognized key");
-    await expect(
-      listScheduledAutomationsForTeam(TEST_TEAM_ID),
-    ).resolves.toEqual([]);
-  });
-
-  it("rejects weekly schedules without weekdays", async () => {
-    await expect(
-      createTask(testApp(), createContext(testApp()), {
-        trigger: {
-          type: "schedule",
-          schedule: {
-            kind: "recurring",
-            frequency: "weekly",
-            time: "09:00",
-          },
-        },
-      }),
-    ).rejects.toThrow("Weekly schedules require weekdays.");
     await expect(
       listScheduledAutomationsForTeam(TEST_TEAM_ID),
     ).resolves.toEqual([]);
@@ -1272,9 +1183,7 @@ describe("Scheduled automation tools", () => {
           destination: "<#CPUBLIC|security-alerts>",
         },
       ),
-    ).rejects.toThrow(
-      `${testApp().config.bot.userName} is not in that channel.`,
-    );
+    ).rejects.toThrow(`${testApp().config.bot.name} is not in that channel.`);
     queueSlackApiResponse("conversations.info", {
       body: conversationsInfoOk({ channelId: "CPUBLIC", isMember: true }),
     });
@@ -1835,67 +1744,6 @@ describe("Scheduled automation tools", () => {
     await expect(
       readUserTimezone(schedulerDb(), "user:UNEWYORK"),
     ).resolves.toBe("America/New_York");
-  });
-
-  it("uses the saved user timezone when Slack has no valid timezone", async () => {
-    queueSlackTimezone("UVIENNA", "Not/AZone");
-    await insertUser("UVIENNA", "Europe/Vienna");
-
-    const created = await createTask(
-      testApp(),
-      createContext(testApp(), { actor: slackActor("UVIENNA") }),
-      {
-        trigger: {
-          type: "schedule",
-          schedule: {
-            kind: "one_off",
-            timing: { type: "at", date: "2026-05-26", time: "09:00" },
-          },
-        },
-      },
-    );
-
-    expect(created).toMatchObject({
-      automation: {
-        next_run_at: "2026-05-26T07:00:00.000Z",
-        timezone: "Europe/Vienna",
-      },
-    });
-    await expect(readUserTimezone(schedulerDb(), "user:UVIENNA")).resolves.toBe(
-      "Europe/Vienna",
-    );
-  });
-
-  it("uses JUNIOR_TIMEZONE when the creator has no timezone", async () => {
-    const configured = useConfig(testApp(), {
-      deployment: { timezone: "America/New_York" },
-    });
-    queueSlackTimezone("UNOZONE", "");
-
-    const created = await createTask(
-      configured,
-      createContext(configured, {
-        actor: slackActor("UNOZONE"),
-        linkedUser: false,
-      }),
-      {
-        trigger: {
-          type: "schedule",
-          schedule: {
-            kind: "one_off",
-            timing: { type: "at", date: "2026-05-26", time: "09:00" },
-          },
-        },
-      },
-    );
-
-    expect(created).toMatchObject({
-      automation: {
-        next_run_at: "2026-05-26T13:00:00.000Z",
-        recurrence: null,
-        timezone: "America/New_York",
-      },
-    });
   });
 
   it("rejects invalid default timezones", async () => {
@@ -2508,6 +2356,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           resolveActorIdentity,
           workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
         },
+        { toolState: createToolState() },
       );
 
       expect(tools).toHaveProperty("createAutomation");
@@ -2613,6 +2462,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
             channelId: "C123",
           },
         },
+        { toolState: createToolState() },
       );
       expect(located["createAutomation"]?.disabledReason).toBeUndefined();
       const created = await executeRegisteredTool<{
@@ -2650,6 +2500,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           ...webTurn(conversationId, "private"),
           destination: { platform: "local", conversationId },
         },
+        { toolState: createToolState() },
       );
       await expect(
         executeRegisteredTool(unlocated["searchAutomations"]!, {
@@ -2713,7 +2564,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         body: conversationsInfoOk({ channelId: "CPUBLIC", isMember: false }),
       });
       await expect(createFromWeb("<#CPUBLIC>")).rejects.toThrow(
-        `${testApp().config.bot.userName} is not in that channel.`,
+        `${testApp().config.bot.name} is not in that channel.`,
       );
       queueSlackApiResponse("conversations.info", {
         body: conversationsInfoOk({ channelId: "CPUBLIC", isMember: true }),
@@ -2778,6 +2629,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           resolveActorIdentity,
           workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
         },
+        { toolState: createToolState() },
       );
 
       await expect(

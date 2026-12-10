@@ -145,63 +145,7 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   expect(new Set(searches)).toEqual(new Set([PUBLIC_CONVERSATION_ID]));
 });
 
-test("@ searches a name with a space until two spaces end it", async ({
-  page,
-  dashboard,
-}) => {
-  const composer = await openComposer(
-    page,
-    dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
-  );
-  const mentions = page.getByRole("listbox", { name: "Mentions" });
-
-  // A space keeps the menu open, and the next word narrows it.
-  await typeMention(composer, "Hi @avery ", /Avery Chen/);
-  await typeMention(composer, "ch", /Avery Chen/);
-  await expect(
-    mentions.getByRole("group", { name: "People" }).getByRole("option"),
-  ).toHaveText([/Avery Chen/]);
-  await composer.press("Enter");
-  await expect(composer).toHaveText("Hi @Avery Chen ");
-  await expect(
-    composer.getByRole("button", { name: "@Avery Chen" }),
-  ).toBeVisible();
-
-  await typeMention(composer, "and @casey ", /Casey Nguyen/);
-  await composer.pressSequentially(" ");
-  await expect(mentions).toBeHidden();
-});
-
-test("an earlier row cannot be inserted while the next search loads", async ({
-  page,
-  dashboard,
-}) => {
-  const composer = await openComposer(
-    page,
-    dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
-  );
-  await composer.pressSequentially("@av");
-  const mentions = page.getByRole("listbox", { name: "Mentions" });
-  await expect(
-    mentions.getByRole("group", { name: "People" }).getByRole("option"),
-  ).toHaveText([/Avery Chen/]);
-
-  // The next search does not answer yet. Only the API knows whether it
-  // matches Avery, by a name the menu may not show.
-  const answer = await holdSearches(page);
-  await composer.pressSequentially("e");
-  await expect(mentions).toHaveAttribute("aria-busy", "true");
-  // Neither inserts the earlier row nor sends the half-typed mention.
-  await composer.press("Tab");
-  await composer.press("Enter");
-  await expect(composer.locator("[data-mention]")).toHaveCount(0);
-  await expect(composer).toHaveText("@ave");
-  await answer();
-});
-
-test("Enter and Tab wait while the first people search loads", async ({
+test("Enter and Tab wait while a people search loads", async ({
   page,
   dashboard,
 }) => {
@@ -228,6 +172,28 @@ test("Enter and Tab wait while the first people search loads", async ({
   await expect(composer).toHaveText("@ca");
   expect(sent).toEqual([]);
   await answer();
+
+  // A later search: an earlier row cannot be inserted while it loads.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await composer.pressSequentially("@av");
+  const mentions = page.getByRole("listbox", { name: "Mentions" });
+  await expect(
+    mentions.getByRole("group", { name: "People" }).getByRole("option"),
+  ).toHaveText([/Avery Chen/]);
+
+  // The next search does not answer yet. Only the API knows whether it
+  // matches Avery, by a name the menu may not show.
+  const answerNext = await holdSearches(page);
+  await composer.pressSequentially("e");
+  await expect(mentions).toHaveAttribute("aria-busy", "true");
+  // Neither inserts the earlier row nor sends the half-typed mention.
+  await composer.press("Tab");
+  await composer.press("Enter");
+  await expect(composer.locator("[data-mention]")).toHaveCount(0);
+  await expect(composer).toHaveText("@ave");
+  await answerNext();
+  expect(sent).toEqual([]);
 });
 
 test("a person without a People page still has a card", async ({

@@ -14,6 +14,9 @@ public struct ConversationScreen: View {
   @State private var shareURL: URL?
   @State private var renaming: MCPConversation?
   @State private var atBottom = true
+  @State private var atTop = false
+  /// The row at the top of the transcript, so loading earlier rows keeps it in place.
+  @State private var topRow: Int?
   @State private var width: CGFloat = 0
 
   public init(conversationId: String) {
@@ -24,7 +27,8 @@ public struct ConversationScreen: View {
     VStack(spacing: 0) {
       header
       transcript
-      ConversationComposer(model: model)
+      // Sized before the transcript, so the composer can grow over it.
+      ConversationComposer(model: model).layoutPriority(1)
     }
     .background(Tokens.bg)
     .inspector(isPresented: Binding(get: { showDetails && detailsBeside }, set: { showDetails = $0 })) {
@@ -65,7 +69,7 @@ public struct ConversationScreen: View {
     }
     .onChange(of: app.savedTitleVersion) { model.state = model.state?.applying(app.savedTitle) }
     .renameAlert($renaming) { _, title in
-      Task { await model.write("renameConversation", ["title": .string(title)], as: RenameResult.self, app: app) }
+      Task { await model.write("updateConversation", ["title": .string(title)], as: RenameResult.self, app: app) }
     }
   }
 
@@ -109,11 +113,9 @@ public struct ConversationScreen: View {
           }
         }
         Button("Rename", systemImage: "pencil") { renaming = conversation }
-        Button("Unfollow", systemImage: "bell.slash") {
+        Button("Leave", systemImage: "rectangle.portrait.and.arrow.right") {
           Task {
-            if await model.write(
-              "setConversationSubscription", ["subscribed": false], as: SubscriptionResult.self, app: app)
-            {
+            if await model.write("leaveConversation", [:], as: LeaveResult.self, app: app) {
               window.path.removeLast()
             }
           }
@@ -123,11 +125,11 @@ public struct ConversationScreen: View {
           Task {
             // `lastSeenAt` is the exact value the viewer saw; newer activity wins.
             await model.write(
-              "archiveConversation",
-              [
-                "archived": .bool(!archived), "lastSeenAt": .string(conversation.lastSeenAt.raw),
-                "applyToChildren": true,
-              ], as: ArchiveResult.self, app: app)
+              "archiveConversations",
+              ArchiveResult.arguments(
+                conversationId: model.conversationId, archived: !archived,
+                lastSeenAt: conversation.lastSeenAt),
+              as: ArchiveResult.self, app: app, withConversationId: false)
           }
         }
       }
@@ -155,49 +157,88 @@ public struct ConversationScreen: View {
     } else {
       ScrollViewReader { proxy in
         ScrollView {
-          // A plain stack: a lazy one estimates row heights and opens past
-          // the end of a transcript with tall rows.
-          VStack(alignment: .leading, spacing: 4) {
+          VStack(spacing: 0) {
             if model.olderCursor != nil {
-              EarlierButton(loading: model.loadingEarlier) { Task { await model.loadEarlier(app) } }
+              earlierEnd
             }
-            if model.rows.isEmpty, model.conversation?.turnActive != true {
-              Text("No messages yet.").type(.sm).foregroundStyle(Tokens.textMuted).padding(.leading, 32)
-            }
-            ForEach(model.rows) { row in
-              switch row {
-              case .message(let message):
-                MessageRow(message: message, blocks: model.messageBlocks[message.seq])
-              case .events(let seq, let count):
-                EventsRow(conversationURL: model.conversation?.url, seq: seq, count: count)
-              }
-            }
-            if model.conversation?.turnActive == true {
-              WorkingRow()
-            }
-            if let actionError = model.actionError {
-              InlineError(text: actionError).padding(.leading, 32)
-            }
-            if model.refreshFailed {
-              Text("Could not refresh. Retrying…").type(.xs).foregroundStyle(Tokens.textMuted).padding(.leading, 32)
-            }
-            // The web's scroller `pb-4` plus the row's own padding.
-            Color.clear.frame(height: 28).id("bottom")
-              .onScrollVisibilityChange { atBottom = $0 }
+            rows
           }
           .padding(.horizontal, 16)
           .padding(.top, 12)
           .readableWidth()
+          .environment(\.knownObjects, KnownObjects(model.state?.linkedWork ?? []))
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .scrollPosition(id: $topRow, anchor: .top)
+        .edgePulls(
+          top: model.olderCursor == nil ? .end : nil, bottom: .action("refresh") { await model.refresh(app) })
         .scrollDismissesKeyboard(.interactively)
         .onAppear { scrollToBottom(proxy, animated: false) }
         .onChange(of: model.rows.last?.id) { old, _ in
           // Follow new messages only for a reader at the end, not one reading back.
           if old == nil || atBottom { scrollToBottom(proxy, animated: old != nil) }
         }
+        .onChange(of: model.state?.reasoning) {
+          // New reasoning grows the working row; keep a reader at the end there.
+          if atBottom { scrollToBottom(proxy, animated: true) }
+        }
       }
     }
+  }
+
+  /// The rows. A plain stack: a lazy one estimates row heights and opens
+  /// past the end of a transcript with tall rows.
+  private var rows: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if model.rows.isEmpty, model.conversation?.turnActive != true {
+        Text("No messages yet.").type(.sm).foregroundStyle(Tokens.textMuted).padding(.leading, 32)
+      }
+      ForEach(model.rows) { row in
+        switch row {
+        case .message(let message):
+          MessageRow(
+            conversationId: model.conversationId, message: message, blocks: model.messageBlocks[message.seq],
+            conversationURL: model.conversation?.url)
+        case .events(let seq, let count):
+          EventsRow(conversationURL: model.conversation?.url, seq: seq, count: count)
+        }
+      }
+      if model.conversation?.turnActive == true {
+        WorkingRow(reasoning: model.state?.reasoning)
+      }
+      if let actionError = model.actionError {
+        InlineError(text: actionError).padding(.leading, 32)
+      }
+      if model.refreshFailed {
+        Text("Could not refresh. Retrying…").type(.xs).foregroundStyle(Tokens.textMuted).padding(.leading, 32)
+      }
+      // The web's scroller `pb-4` plus the row's own padding.
+      Color.clear.frame(height: 28).id("bottom")
+        .onScrollVisibilityChange { atBottom = $0 }
+    }
+    .scrollTargetLayout()
+  }
+
+  /// The top of a transcript with earlier messages: reaching it loads them.
+  private var earlierEnd: some View {
+    Spinner()
+      .foregroundStyle(Tokens.textMuted)
+      .frame(maxWidth: .infinity)
+      .padding(.bottom, 12)
+      .onScrollVisibilityChange { atTop = $0 }
+      // Runs again for each new cursor, while the top stays in view.
+      .task(id: atTop ? model.olderCursor : nil) {
+        if atTop { await loadEarlier() }
+      }
+  }
+
+  /// Load earlier messages and keep the reader on the row they were reading.
+  private func loadEarlier() async {
+    let reading = topRow ?? model.rows.first?.id
+    // A change, so the write below scrolls even when the binding kept it.
+    topRow = nil
+    await model.loadEarlier(app)
+    topRow = reading
   }
 
   private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {

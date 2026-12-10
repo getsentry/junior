@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
+import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
 import { uploadFilesToConversation } from "@/chat/slack/outbound";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   sendFiles,
@@ -17,14 +17,14 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
 
 /**
  * Deliver files to the active Slack Location and retain Conversation
- * attachments. While the Conversation is detached from Slack, files are only
- * retained.
+ * attachments. While the Conversation is detached from Slack, or when the
+ * Turn answers only in the Conversation, files are only retained.
  *
  * @runBuilt sendFiles
  */
 export function createSlackSendFilesTool(
   app: Pick<AppContext, "config" | "sql" | "stores">,
-  context: SlackToolContext,
+  context: SlackPostTarget,
   state: ToolState,
   materializeFile: MaterializeFile,
   conversationId: string,
@@ -38,6 +38,14 @@ export function createSlackSendFilesTool(
   const delivery: FileDelivery = {
     key: `${channelId}:${threadTs ?? ""}`,
     async send(files) {
+      if (context.answersInConversation) {
+        if (!attachments) {
+          throw new ToolInputError(
+            "This Turn answers only in the conversation, and the conversation cannot store files. No change to the call can fix this in this Turn.",
+          );
+        }
+        return;
+      }
       // Read the pause at send time: a person can detach while this Turn
       // runs.
       if (await isConversationDeliveryPaused(app, conversationId)) {

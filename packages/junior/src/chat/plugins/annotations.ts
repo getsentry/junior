@@ -18,7 +18,7 @@ import {
   conversationSubtreeColumns,
   isEmptySubtreeScope,
   type ConversationSubtreeScope,
-} from "@/chat/conversations/sql/subtree";
+} from "@/conversations/sql/subtree";
 import {
   conversationAnnotationInputSchema,
   objectSubjectSchema,
@@ -41,7 +41,7 @@ import {
   conversationDetailTouch,
   nextDetailVersion,
   touchConversationDetail,
-} from "@/chat/conversations/sql/detail-version";
+} from "@/conversations/sql/detail-version";
 import {
   INBOX_SUBJECT_KINDS,
   pluginSubjectKind,
@@ -62,6 +62,8 @@ export const CORE_ANNOTATION_PLUGIN = "junior";
  *   link that no plugin names. The id is the link.
  */
 export const ANNOTATION_SUBJECT_KINDS = {
+  artifact: "artifact",
+  artifactPreview: "artifact_preview",
   automation: INBOX_SUBJECT_KINDS.automation,
   link: "link",
 } as const;

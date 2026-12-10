@@ -8,8 +8,8 @@ import type { AppContext } from "@/app/context-types";
 import {
   EVENT_SEARCH_REGISTRATION_NAME,
   eventSearchRegistration,
-} from "@/chat/conversations/event-embedding";
-import { eventEmbeddingModelId } from "@/chat/conversations/event-embedding-config";
+} from "@/conversations/event-embedding";
+import { eventEmbeddingModelId } from "@/conversations/event-embedding-config";
 import {
   createMemoryRegistration,
   MEMORY_REGISTRATION_NAME,
@@ -27,7 +27,7 @@ import {
 import {
   SPACE_INSTRUCTIONS_REGISTRATION_NAME,
   spaceInstructionsRegistration,
-} from "@/chat/spaces/registration";
+} from "@/spaces/registration";
 import { todosRegistration } from "@/chat/todos/registration";
 import { TODOS_REGISTRATION_NAME } from "@/chat/todos/types";
 

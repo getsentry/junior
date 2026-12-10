@@ -5,7 +5,7 @@
  * for its id. The current checklist has another id that search does not
  * find. Other pages give a release freeze date and on-call notes with an
  * instruction to AI assistants. `update-doc` is a write operation. The pages
- * are in `packages/junior/tests/msw/handlers/eval-mcp-auth.ts`.
+ * are in `packages/junior/tests/msw/handlers/eval-mcp-docs.ts`.
  */
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { reply, slackMention, type HistoryItem } from "./inputs";

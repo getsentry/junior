@@ -14,8 +14,8 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import type { ProviderTenant } from "@/api/conversations/access";
-import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
+import type { ProviderTenant } from "@/conversations/access";
+import { touchConversationDetail } from "@/conversations/sql/detail-version";
 import { inboxItemSnoozedBy } from "@/inbox/snoozes/store";
 import type { JuniorDatabase } from "@/db/db";
 import type { InboxItemOwnerKind } from "@/db/schema/inbox-items";

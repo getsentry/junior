@@ -3,7 +3,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import type { AppContext } from "@/app/context";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
+import { projectConversationMessages } from "@/conversations/message-projection";
 import { insertInboxItem } from "@/inbox/store";
 import type { UserInputRequest } from "@/inbox/user-input-request";
 import { getConversation } from "@/chat/task-execution/store";

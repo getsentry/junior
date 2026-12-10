@@ -10,7 +10,7 @@ import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import type { AgentRun } from "@/chat/agent/types";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { juniorAutomationRuns, juniorAutomations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
@@ -28,7 +28,7 @@ import {
   slackParentConversationId,
 } from "../fixtures/child-agents";
 import { createTestApp } from "../fixtures/test-app";
-import { automationDestinationId } from "@/chat/automations/destination-id";
+import { automationDestinationId } from "@/automations/destination-id";
 
 const person = slackSpawnInput.actor;
 const checksFailedSource = createEventSource({

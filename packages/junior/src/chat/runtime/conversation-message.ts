@@ -13,13 +13,15 @@ import {
 import {
   getMessageActorIdentity,
   getMessageAuthorIdentityId,
+  isMessageAuthorTrusted,
 } from "@/chat/services/message-actor-identity";
 import {
   countPotentialImageAttachments,
   hasPotentialImageAttachment,
 } from "@/chat/slack/vision-context";
 
-const NON_TEXT_MESSAGE_TEXT = "[non-text message]";
+/** The text of a saved Slack message that has none, such as a bare mention. */
+export const NON_TEXT_MESSAGE_TEXT = "[non-text message]";
 
 interface ConversationMessageInput {
   entry: Message;
@@ -83,6 +85,9 @@ export function toConversationMessage(
         : undefined),
       source: "slack",
       ...(slackTs ? { slackTs } : undefined),
+      ...(isMessageAuthorTrusted(args.entry)
+        ? { trustedAuthor: true as const }
+        : undefined),
     },
   };
 }

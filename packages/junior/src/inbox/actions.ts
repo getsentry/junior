@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
-import { AutomationEditError } from "@/chat/automations/edit-rules";
-import { ViewerTaskNotFoundError } from "@/chat/automations/read";
+import { AutomationEditError } from "@/automations/edit-rules";
+import { ViewerTaskNotFoundError } from "@/automations/read";
 import { logWarn } from "@/chat/logging";
 import { setTodoStatusByUser } from "@/chat/todos/store";
 import {

@@ -10,7 +10,7 @@ describe("model client", () => {
     const client = modelClient({
       apiKey: async () => "test-key",
       resolveModel: resolveGatewayModel,
-      spans: gatewayModelSpans,
+      spans: gatewayModelSpans("Junior"),
       tracer: engineTracer,
       send: streamSimple,
     });
@@ -23,6 +23,7 @@ describe("model client", () => {
           id: "anthropic/claude-opus-5.5",
           reasoning: "low",
           recordContent: false,
+          refusalFallbackId: null,
         },
         session: "conversation-1",
         context: { messages: [{ role: "user", content: "hi", timestamp: 0 }] },
@@ -39,7 +40,7 @@ describe("model client", () => {
     const client = modelClient({
       apiKey: async () => "test-key",
       resolveModel: resolveGatewayModel,
-      spans: gatewayModelSpans,
+      spans: gatewayModelSpans("Junior"),
       tracer: engineTracer,
       send: (model, context, options) => {
         caps.push(options?.maxTokens);
@@ -53,6 +54,7 @@ describe("model client", () => {
         id: "anthropic/claude-opus-5.5",
         reasoning: "low" as const,
         recordContent: false,
+        refusalFallbackId: null,
       },
       session: "conversation-1",
       context: {

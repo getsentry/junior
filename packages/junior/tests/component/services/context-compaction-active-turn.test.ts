@@ -3,7 +3,7 @@ import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-
 import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
 import { compactionDetailsSchema } from "@/chat/services/context-compaction-plan";
 import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { loadConfig } from "@/config";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
@@ -145,7 +145,7 @@ describe("active-turn context compaction", () => {
     const { compactActiveContextIfNeeded } =
       await import("@/chat/services/context-compaction");
     const { commitMessages, loadConversationProjection } =
-      await import("@/chat/conversations/projection");
+      await import("@/conversations/projection");
     const conversationId = "conversation-active-capacity";
     await commitMessages(testApp(), {
       conversationId,

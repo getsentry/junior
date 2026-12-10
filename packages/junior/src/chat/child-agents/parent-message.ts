@@ -2,12 +2,12 @@ import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import type { AgentInstruction, AgentRun } from "@/chat/agent/types";
-import { agentInstructionProvenance } from "@/chat/conversations/provenance";
-import type { ConversationStore } from "@/chat/conversations/store";
+import { agentInstructionProvenance } from "@/conversations/provenance";
+import type { ConversationStore } from "@/conversations/store";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
-} from "@/chat/conversations/stop-state";
+} from "@/conversations/stop-state";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { logWarn } from "@/chat/logging";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
@@ -18,9 +18,9 @@ import {
   releaseInboundMessage,
   type InboundMessage,
 } from "@/chat/task-execution/store";
-import { commitForkHistory, FORK_INSTRUCTIONS } from "./fork-history";
+import { FORK_INSTRUCTIONS } from "./fork-history";
 import { getParentMessageId } from "./ids";
-import { readAgentConfig } from "@/chat/conversations/agent-config";
+import { readAgentConfig } from "@/conversations/agent-config";
 import { renderParentAgentTask } from "@/chat/input-tags";
 import { agentTypeInstructions, type AgentType } from "./agent-types";
 import { readParentMessage, type ParentMessage } from "./parent-message-input";
@@ -281,29 +281,6 @@ export function isParentMessageAuthor(
     typeof author?.userId === "string" &&
     author.userId.startsWith(PARENT_MESSAGE_AUTHOR_PREFIX)
   );
-}
-
-/**
- * Commit the parent's history for the first Turn of a fork child, before the
- * Turn starts. `inputs` passed the sender check.
- */
-export async function commitParentMessageFork(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
-  args: {
-    conversationId: string;
-    inputs: readonly InboundMessage[];
-  },
-): Promise<void> {
-  const parentMessage = args.inputs
-    .map(readParentMessage)
-    .find((input) => input !== undefined);
-  if (parentMessage?.fork) {
-    await commitForkHistory(app, {
-      childConversationId: args.conversationId,
-      parentConversationId: parentMessage.parentConversationId,
-      parentToolCallId: parentMessage.parentToolCallId,
-    });
-  }
 }
 
 /**

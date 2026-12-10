@@ -1,4 +1,4 @@
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
@@ -6,10 +6,10 @@ import { describe, expect, test, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { readCodeOverview } from "@/api/code/overview";
 import { juniorCodeChanges, juniorConversationParticipants } from "@/db/schema";
-import { readConversationFeedFromSql } from "@/api/conversations/list";
+import { readConversationFeedFromSql } from "@/conversations/list";
 import { recordCodeChange } from "@/chat/code/store";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { createPluginCache } from "@/chat/plugins/cache";
 import {

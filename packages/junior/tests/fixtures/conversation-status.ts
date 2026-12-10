@@ -1,7 +1,7 @@
 /** Shared setup for the Conversation status and tree state tests. */
 import { type AppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
-import { ask } from "./questions";
+import { actorAs, ask } from "./questions";
 import { eq, max } from "drizzle-orm";
 import { Hono } from "hono";
 import { expect } from "vitest";
@@ -14,14 +14,14 @@ import {
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createWatch } from "@/chat/events/store";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import { juniorConversationEvents } from "@/db/schema";
 import { neverRunAgentRunner } from "./agent-runner";
 import { webTestActor } from "./conversation";
 import {
@@ -53,10 +53,7 @@ export const REQUEST = {
   ],
 };
 
-export const ACTION_ITEM = {
-  assignees: [webTestActor.email],
-  questions: ask("Ship the release?"),
-};
+export const ACTION_ITEM = { questions: ask("Ship the release?") };
 
 // Injected fault: the agent runner throws on each delivery, so the final
 // attempt fails the Turn.
@@ -77,36 +74,6 @@ export async function lastSeq(
     .from(juniorConversationEvents)
     .where(eq(juniorConversationEvents.conversationId, conversationId));
   return row?.seq ?? -1;
-}
-
-/** Store a Message by the root's actor that starts no Turn. */
-export async function recordStarterMessage(
-  app: AppContext,
-  conversationId: string,
-): Promise<void> {
-  const [root] = await app.sql
-    .db()
-    .select({ actorIdentityId: juniorConversations.actorIdentityId })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId));
-  const seq = (await lastSeq(app, conversationId)) + 1;
-  await app.sql
-    .db()
-    .insert(juniorConversationEvents)
-    .values({
-      actorIdentityId: root!.actorIdentityId,
-      conversationId,
-      createdAt: new Date(),
-      historyVersion: 1,
-      payload: {
-        type: "message",
-        messageId: `${conversationId}:later`,
-        role: "user",
-        text: "Thanks.",
-      },
-      seq,
-      type: "message",
-    });
 }
 
 /** The dashboard API path of one Conversation detail. */
@@ -222,27 +189,6 @@ export async function recordSlackRoot(
   return conversationId;
 }
 
-/** Record a dashboard root, which has no Location, started by the viewer. */
-export async function recordDashboardRoot(
-  conversationStore: ConversationStore,
-  conversationId: string,
-  starter: {
-    email: string;
-    slackUserId: string;
-    teamId: string;
-  } = SLACK_VIEWER,
-): Promise<string> {
-  await conversationStore.recordActivity({
-    actor: { platform: "slack", ...starter },
-    conversationId,
-    destination: { platform: "local", conversationId },
-    nowMs: Date.now(),
-    source: "local",
-    visibility: "public",
-  });
-  return conversationId;
-}
-
 /** Record one assistant reply. */
 export async function recordAnswer(
   app: AppContext,
@@ -275,7 +221,8 @@ export async function addItem(
     {
       app: app,
       conversationId,
-      resolveActorIdentity: async () => undefined,
+      // The web test person asks, so the question goes to them.
+      resolveActorIdentity: actorAs(app, webTestActor.email),
       source: { kind: "scheduled_automation" },
     },
     createSlackInboxItemToolServices(

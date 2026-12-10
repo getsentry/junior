@@ -1,9 +1,10 @@
 import { type AppContext } from "@/app/context";
 import type { ConversationMessageMeta } from "@/chat/state/conversation";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { createSqlStore } from "@/conversations/sql/store";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { insertInboxItem, type InboxItem } from "@/inbox/store";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorConversationParticipants } from "@/db/schema";
 
 const DESTINATION = {
@@ -72,36 +73,86 @@ export async function appendMcpMessages(
   );
 }
 
-/** Store one open private action Inbox item assigned to the named viewer. */
+/** Append one model step that holds only reasoning to one Conversation. */
+export async function appendMcpReasoning(
+  app: AppContext,
+  conversationId: string,
+  reasoning: string,
+): Promise<void> {
+  const nowMs = Date.now();
+  await app.stores.events.append(conversationId, [
+    {
+      data: historyItemFromPiMessage(
+        {
+          role: "assistant",
+          api: "anthropic-messages",
+          provider: "vercel-ai-gateway",
+          model: "test-model",
+          stopReason: "toolUse",
+          content: [{ type: "thinking", thinking: reasoning }],
+          timestamp: nowMs,
+          usage: {
+            input: 0,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 0,
+            cost: {
+              input: 0,
+              output: 0,
+              cacheRead: 0,
+              cacheWrite: 0,
+              total: 0,
+            },
+          },
+        },
+        { authority: "context" },
+      ),
+      createdAtMs: nowMs,
+    },
+  ]);
+}
+
+/** Store one open Inbox item assigned to the named viewer. */
 export async function seedMcpInboxItem(
   app: AppContext,
   args: {
+    /** Also assign it to Everyone. The viewer stays a named assignee. */
+    assignedToEveryone?: boolean;
     conversationId: string;
     email: string;
+    /** A notice is a reply notice, with no question. Defaults to an action. */
+    kind?: "action" | "notice";
+    /** False assigns it to no one by name. Defaults to the viewer. */
+    namesViewer?: boolean;
     title: string;
   },
 ): Promise<InboxItem> {
   const viewer = await requireViewer(app, args.email);
   const item = await insertInboxItem(app, app.sql.db(), {
-    subject: { id: args.title, kind: "question" },
     owner: { id: args.conversationId, kind: "conversation" },
-    assignedToEveryone: false,
-    assigneeUserIds: [viewer.id],
+    assignedToEveryone: args.assignedToEveryone ?? false,
+    assigneeUserIds: args.namesViewer === false ? [] : [viewer.id],
     body: "Pick one.",
     conversationIds: [args.conversationId],
-    kind: "action",
     nowMs: Date.now(),
-    request: {
-      question: "Ship it?",
-      fields: [
-        {
-          id: "decision",
-          kind: "choice",
-          label: "Decision",
-          options: [{ label: "Ship" }, { label: "Wait" }],
-        },
-      ],
-    },
+    ...(args.kind === "notice"
+      ? { kind: "notice", subject: { id: args.conversationId, kind: "reply" } }
+      : {
+          kind: "action",
+          subject: { id: args.title, kind: "question" },
+          request: {
+            question: "Ship it?",
+            fields: [
+              {
+                id: "decision",
+                kind: "choice",
+                label: "Decision",
+                options: [{ label: "Ship" }, { label: "Wait" }],
+              },
+            ],
+          },
+        }),
     title: args.title,
   });
   if (!item) throw new Error(`Inbox item ${args.title} was not stored`);

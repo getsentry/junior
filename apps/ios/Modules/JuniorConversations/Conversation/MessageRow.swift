@@ -8,10 +8,14 @@ import SwiftUI
 /// assistant messages only, not tool calls.
 struct MessageRow: View {
   @Environment(AppModel.self) private var app
+  @Environment(\.sendReplyRating) private var sendReplyRating
+  @Environment(\.knownObjects) private var knownObjects
+  let conversationId: String
   let message: MCPMessage
   /// Parsed body, when the caller keeps a cache; parsed here otherwise.
   var blocks: [MarkdownBlock]? = nil
-  @State private var copied = false
+  /// The dashboard URL of the Conversation, for "Copy link to message".
+  var conversationURL: String? = nil
 
   var body: some View {
     HStack(alignment: .top, spacing: 8) {
@@ -26,8 +30,9 @@ struct MessageRow: View {
             TagChip(label: name, maxWidth: 220) { Icon("file-text", size: 12).foregroundStyle(Tokens.textMuted) }
           }
         }
-        if message.isAssistant, !message.text.isEmpty {
-          copyButton
+        ForEach(knownObjects.cards(message.cards)) { work in ObjectRow(work) }
+        if !message.text.isEmpty || messageLink != nil || ratingSender != nil {
+          actions
         }
       }
       .padding(.vertical, 4)
@@ -36,26 +41,41 @@ struct MessageRow: View {
     .accessibilityElement(children: .contain)
   }
 
-  private var copyButton: some View {
-    Button {
-      UIPasteboard.general.string = message.text
-      copied = true
-      Task {
-        try? await Task.sleep(for: .seconds(2))
-        copied = false
+  /// The icon row under a message (`MessageActions` on the web).
+  private var actions: some View {
+    HStack(spacing: 0) {
+      if !message.text.isEmpty {
+        CopyIconButton(icon: "copy", label: "Copy message", text: message.text)
       }
-    } label: {
-      Icon(copied ? "check" : "copy", size: 14).frame(width: 32, height: 32).hitArea()
+      if let messageLink {
+        CopyIconButton(icon: "link", label: "Copy link to message", text: messageLink)
+      }
+      if let ratingSender {
+        ReplyRatingButtons(send: ratingSender, conversationId: conversationId, messageId: message.messageId)
+      }
     }
-    .accessibilityLabel(copied ? "Copied" : "Copy message")
-    .buttonStyle(PressableStyle(radius: 6))
-    .foregroundStyle(Tokens.textMuted)
     .padding(.leading, -9)
     .padding(.vertical, -6)
   }
 
+  /// Only Junior's Replies get thumbs.
+  private var ratingSender: (@Sendable (ReplyRating) -> Void)? {
+    message.isAssistant ? sendReplyRating : nil
+  }
+
+  /// The dashboard opens a transcript at the message of `?message=<id>`.
+  private var messageLink: String? {
+    guard let conversationURL, var components = URLComponents(string: conversationURL) else { return nil }
+    components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "message", value: message.messageId)]
+    return components.string
+  }
+
   @ViewBuilder private var avatar: some View {
-    if message.isAssistant { Avatar(kind: .agent) } else { Avatar(kind: .person(message.author)) }
+    if message.isAssistant {
+      Avatar(kind: .agent)
+    } else {
+      Avatar(kind: .person(message.author, photo: message.authorAvatarUrl))
+    }
   }
 
   private var header: some View {
@@ -69,5 +89,29 @@ struct MessageRow: View {
     }
     .frame(minHeight: 24)
     .accessibilityElement(children: .combine)
+  }
+}
+
+/// A 32pt icon button that copies text and shows a check for 2 seconds.
+private struct CopyIconButton: View {
+  let icon: String
+  let label: String
+  let text: String
+  @State private var copied = false
+
+  var body: some View {
+    Button {
+      UIPasteboard.general.string = text
+      copied = true
+      Task {
+        try? await Task.sleep(for: .seconds(2))
+        copied = false
+      }
+    } label: {
+      Icon(copied ? "check" : icon, size: 14).frame(width: 32, height: 32).hitArea()
+    }
+    .accessibilityLabel(copied ? "Copied" : label)
+    .buttonStyle(PressableStyle(radius: 6))
+    .foregroundStyle(Tokens.textMuted)
   }
 }

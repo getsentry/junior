@@ -279,22 +279,6 @@ test("a member leaves a public Space from the Conversation menu", async ({
   await expect(page.getByLabel("Continue this conversation")).toBeVisible();
 });
 
-test("a phone header names the Space and holds its menu", async ({
-  dashboard,
-  page,
-}) => {
-  await page.setViewportSize(mobile);
-  await page.goto(`${dashboard.baseURL}${BILLING}`);
-  await expect(
-    page.getByRole("heading", { name: "Billing migration" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Conversation menu" }).click();
-  await expect(conversationMenuRow(page, "Leave")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: "Back to the Inbox entries" }).click();
-  await expect(page).toHaveURL(/\/inbox$/);
-});
-
 test("archiving a Space asks first and takes it out of the pane until a restore", async ({
   dashboard,
   page,

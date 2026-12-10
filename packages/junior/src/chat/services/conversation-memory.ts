@@ -1,4 +1,4 @@
-import { messageCardRef, type MessageCard } from "@/chat/conversations/cards";
+import { messageCardRef, type MessageCard } from "@/conversations/cards";
 import type { BotConfig } from "@/chat/config";
 import type {
   ConversationMessage,
@@ -269,13 +269,13 @@ export function getThreadTitleSourceMessage(
  */
 export async function trimConversationMessages(
   conversation: ThreadConversationState,
-  bot: Pick<BotConfig, "contextWindowTokens" | "fastModelId" | "userName">,
+  bot: Pick<BotConfig, "contextWindowTokens" | "fastModelId" | "name">,
   /** Load the seq after which a thread context delta still needs Messages. */
   loadKeepAfterSeq: () => Promise<number | undefined>,
 ): Promise<boolean> {
   let estimatedTokens = estimateConversationMessagesTokens(
     conversation,
-    bot.userName,
+    bot.name,
   );
   setSpanAttributes({ "app.context_tokens_estimated": estimatedTokens });
   const triggerTokens = getConversationContextCompactionTriggerTokens(bot);
@@ -294,7 +294,7 @@ export async function trimConversationMessages(
       break;
     }
     estimatedTokens -= estimateTextTokens(
-      `${renderConversationMessageLine(message, bot.userName, conversation)}\n`,
+      `${renderConversationMessageLine(message, bot.name, conversation)}\n`,
     );
     dropped += 1;
   }
@@ -310,7 +310,7 @@ export async function trimConversationMessages(
     "app.thread_messages.trimmed": dropped,
     "app.context_tokens_estimated": estimateConversationMessagesTokens(
       conversation,
-      bot.userName,
+      bot.name,
     ),
   });
   return true;

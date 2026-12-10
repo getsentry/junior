@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { startLocationThread } from "@/chat/conversations/sql/location";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { startLocationSlackThread } from "@/conversations/sql/location";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import { useAppContext } from "../../fixtures/app-context";
 import { createJuniorSqlFixture, useDatabase } from "../../fixtures/sql";
 
@@ -29,7 +29,7 @@ describe("Conversation Location thread", () => {
         nowMs: 1_000,
       });
 
-      await startLocationThread(fixture.sql, {
+      await startLocationSlackThread(fixture.sql, {
         ...BINDING,
         providerDestinationId: "D123",
         providerConversationId: "1700000000.000100",
@@ -38,11 +38,11 @@ describe("Conversation Location thread", () => {
       expect(before?.location).toMatchObject({ channelId: "C123" });
       expect(before?.location).not.toHaveProperty("threadTs");
 
-      await startLocationThread(fixture.sql, {
+      await startLocationSlackThread(fixture.sql, {
         ...BINDING,
         providerConversationId: "1700000000.000200",
       });
-      await startLocationThread(fixture.sql, {
+      await startLocationSlackThread(fixture.sql, {
         ...BINDING,
         providerConversationId: "1700000000.000300",
       });

@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context-types";
 import { backfillCacheWarmingGaps } from "@/chat/cache-warming/backfill";
-import { createConversationEmbedder } from "@/chat/conversations/embedding";
-import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
+import { createConversationEmbedder } from "@/conversations/embedding";
+import { runConversationEmbeddingBackfill } from "@/conversations/embedding-backfill";
 import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
-import { syncAutomationAlerts } from "@/chat/automations/alert-items";
+import { syncAutomationAlerts } from "@/automations/alert-items";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { runInboxSnoozeTimers } from "@/inbox/snoozes/triggers";
 import { runInboxItemPushTimers } from "@/chat/notifications/inbox-item-push";
@@ -15,9 +15,9 @@ import {
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { logException, logInfo, logWarn } from "@/chat/logging";
-import { settleStaleWorkingConversations } from "@/chat/conversations/sql/stored-status";
+import { settleStaleWorkingConversations } from "@/conversations/sql/stored-status";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
-import { runScheduledAutomationHeartbeat } from "@/chat/scheduled-automations/heartbeat";
+import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbeat";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createHeartbeatContext } from "./context";

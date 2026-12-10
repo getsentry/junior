@@ -11,9 +11,9 @@ import {
   VERSIONS_CONVERSATION_LIMIT,
   versionsSchema,
 } from "@/api/schema";
-import { setConversationArchive } from "@/api/conversations/archive";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
-import { setConversationTitle } from "@/chat/conversations/sql/title";
+import { setConversationArchive } from "@/conversations/archive";
+import { setConversationStatus } from "@/conversations/sql/stored-status";
+import { setConversationTitle } from "@/conversations/sql/title";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import { insertInboxItem, takeInboxItem } from "@/inbox/store";

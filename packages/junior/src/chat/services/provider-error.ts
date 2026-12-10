@@ -368,6 +368,13 @@ const PROVIDER_ERROR_MESSAGES = {
   unknown: (subject) => `${subject} returned an error. ${UPSTREAM}`,
 } satisfies Record<ProviderErrorKind, (subject: string) => string>;
 
+/** Whether `value` names a provider error kind, such as a stored one. */
+export function isProviderErrorKind(
+  value: string | null,
+): value is ProviderErrorKind {
+  return value !== null && Object.hasOwn(PROVIDER_ERROR_MESSAGES, value);
+}
+
 /**
  * Return stable, sanitized copy suitable for a terminal user response. It
  * names the provider and model, and `purpose` names the step that the model

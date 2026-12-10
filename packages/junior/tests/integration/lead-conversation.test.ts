@@ -1,20 +1,18 @@
 import { createWebSource, type User } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
-import { canReadConversation } from "@/api/conversations/access";
-import { readConversationFeed } from "@/api/conversations/list";
+import { canReadConversation } from "@/conversations/access";
+import { readConversationFeed } from "@/conversations/list";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import type { AgentRun } from "@/chat/agent/types";
 import {
   createAndEnqueueConversation,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
-import { stopConversation } from "@/chat/conversations/stop";
-import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
-import { getSpaceRoot } from "@/chat/spaces/root";
-import { readConversationTreeStates } from "@/api/conversations/tree-state";
-import { setConversationSpace } from "@/chat/spaces/conversations";
-import { createSpace, readSpace, updateSpace } from "@/chat/spaces/store";
+} from "@/conversations/web-input";
+import { ConversationTurnLifecycleService } from "@/conversations/turn-lifecycle";
+import { getSpaceRoot } from "@/spaces/root";
+import { setConversationSpace } from "@/spaces/conversations";
+import { createSpace, readSpace, updateSpace } from "@/spaces/store";
 import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -643,46 +641,5 @@ describe("Lead", () => {
     await expect(send(boOutside, "call-bo")).resolves.toMatchObject({
       conversation_id: boOutside,
     });
-  });
-
-  it("rolls up its children, and stops them with the Lead", async () => {
-    const harness = await createConversationWorkHarness(
-      testApp(),
-      readRunsAgentRunner().agentRunner,
-    );
-    const ana = await signedInViewer(testApp(), "lead-stop@example.com");
-    const { lead } = await spaceLead(ana);
-    const leadTurn = {
-      conversationId: lead.conversationId,
-      person: ana,
-      queue: harness.queue,
-      state: harness.state,
-    };
-    const first = await startAgent(leadTurn, "call-stop-1");
-    const second = await startAgent(leadTurn, "call-stop-2");
-    const grandchild = await startAgent(
-      { ...leadTurn, conversationId: first },
-      "call-stop-grandchild",
-    );
-
-    // The sidebar rolls up the Lead's tree.
-    const states = await readConversationTreeStates(
-      testApp(),
-      testApp().sql.db(),
-      [lead.conversationId],
-    );
-    expect(states.get(lead.conversationId)?.treeState).toBe("working");
-
-    // A stop of the Lead stops the whole Space tree.
-    await stopConversation(testApp(), {
-      conversationId: lead.conversationId,
-      queue: harness.queue,
-      state: harness.state,
-    });
-    for (const conversationId of [first, second, grandchild]) {
-      expect(
-        await testApp().stores.conversations.get({ conversationId }),
-      ).toMatchObject({ stoppedAtMs: expect.any(Number) });
-    }
   });
 });

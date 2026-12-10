@@ -12,7 +12,7 @@ import {
 } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import * as Sentry from "@/chat/sentry";
-import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
+import { createAndEnqueueConversation } from "@/conversations/web-input";
 import type { AgentRun } from "@/chat/agent/types";
 import { withLogContext } from "@/chat/logging";
 import { withTurnSpan } from "@/chat/task-execution/turn-telemetry";
@@ -81,8 +81,7 @@ describe("conversation work telemetry", () => {
         flush: async () => true,
       }),
     });
-    client?.on("spanEnd", (span) => {
-      const json = Sentry.spanToJSON(span);
+    client?.on("processSpan", (json) => {
       const op = json.attributes?.["sentry.op"];
       if (
         op === "queue.publish" ||
@@ -171,6 +170,7 @@ describe("conversation work telemetry", () => {
           "messaging.system": "vercel_queue",
           "app.worker.outcome": "completed",
           "app.worker.pending_count": 1,
+          "app.turn.engine": "main",
         }),
       }),
     ]);
@@ -229,6 +229,7 @@ describe("conversation work telemetry", () => {
       expect.objectContaining({
         trace_id: oldest?.trace_id,
         parent_span_id: oldest?.span_id,
+        attributes: expect.objectContaining({ "app.turn.engine": "main" }),
         links: [
           expect.objectContaining({
             trace_id: newest?.trace_id,

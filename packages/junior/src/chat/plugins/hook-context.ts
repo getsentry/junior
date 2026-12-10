@@ -2,7 +2,9 @@ import type { AppContext } from "@/app/context-types";
 import type {
   PluginRegistration,
   PluginSandbox,
+  PluginWorkspaceToolContext,
 } from "@sentry/junior-plugin-api";
+import type { JuniorDatabase } from "@/db/db";
 import { withSpan, type SetSpanAttributes } from "@/chat/logging";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
@@ -11,6 +13,10 @@ import {
   SANDBOX_JUNIOR_ROOT,
   SANDBOX_WORKSPACE_ROOT,
 } from "@/chat/sandbox/paths";
+import {
+  getWorkspace,
+  listWorkspaceNamesByRepository,
+} from "@/workspaces/store";
 import type {
   SandboxCommandInput,
   SandboxWorkspace,
@@ -27,6 +33,25 @@ export function basePluginContext(
     cache: createPluginCache(app, name),
     log: createPluginLogger(name),
     db: app.sql.db(),
+  };
+}
+
+/** Read the active Workspace and the Workspaces that include a repository. */
+export function createPluginWorkspaces(
+  app: Parameters<typeof getWorkspace>[0],
+  db: JuniorDatabase,
+  activeWorkspaceId: () => string | undefined,
+): PluginWorkspaceToolContext {
+  return {
+    async active() {
+      const id = activeWorkspaceId();
+      if (!id) return undefined;
+      const workspace = await getWorkspace(app, db, id);
+      return workspace ? { name: workspace.name } : {};
+    },
+    async findByRepository(input) {
+      return await listWorkspaceNamesByRepository(db, input);
+    },
   };
 }
 

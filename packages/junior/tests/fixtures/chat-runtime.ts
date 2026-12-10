@@ -4,7 +4,7 @@ import {
   type CreateSlackRuntimeOptions,
 } from "@/chat/app/factory";
 import type { JuniorRuntimeServiceOverrides } from "@/chat/app/services";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";

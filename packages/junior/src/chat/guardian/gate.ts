@@ -6,7 +6,7 @@
  */
 import type { AppContext } from "@/app/context-types";
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import type { Destination, Source } from "@sentry/junior-plugin-api";
+import type { Source } from "@sentry/junior-plugin-api";
 import type { Actor } from "@/chat/actor";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type {
@@ -18,10 +18,7 @@ import type {
   ToolActionPriorRejection,
   ToolActionRejectionMarker,
 } from "@/chat/guardian/history";
-import {
-  addPriorRejection,
-  projectToolActionRejection,
-} from "@/chat/guardian/history";
+import { projectToolActionRejection } from "@/chat/guardian/history";
 import type {
   Action,
   Guardian,
@@ -55,7 +52,7 @@ import {
 import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
 import { guardianContext } from "@/chat/guardian/call-facts";
 import * as z from "zod";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { logException, withSpan } from "@/chat/logging";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
@@ -69,7 +66,6 @@ export interface ToolActionReviewContext {
   conversationIds: () => Promise<string[]>;
   plugins: GuardianPlugins;
   credentialContext?: CredentialContext | undefined;
-  destination: Destination;
   /** The Run is a Space's Lead. */
   lead?: boolean;
   source: Source;
@@ -77,14 +73,9 @@ export interface ToolActionReviewContext {
   evidence?: () => ToolActionEvidence;
   /** Read the Run's own Conversation when an action needs review. */
   rootConversation?: () => Promise<RootConversation>;
-  /** The agent Guardian reviews, so it also reviews `AGENT_REVIEWED_TOOLS`. */
-  agentReviews?: boolean;
-  /** The Watch that started the Turn. Set for the agent Guardian only. */
+  /** The Watch that started the Turn. */
   watch?: TurnWatch | undefined;
-  /**
-   * The repositories of the active Workspace. Set for the agent Guardian,
-   * which reads the plugins' `guardian.context`.
-   */
+  /** The repositories of the active Workspace, for `guardian.context`. */
   workspaceRepos?: () => Promise<Array<{ provider: string; repo: string }>>;
 }
 
@@ -183,7 +174,6 @@ function rejectionInstructions(
 export class ToolActionRejectedError extends Error {
   readonly decision: Exclude<ToolActionDecision, "allow">;
   readonly reason: string;
-  readonly reviewedAction?: ToolActionPriorRejection | undefined;
   readonly rule?: string | undefined;
 
   constructor(
@@ -191,7 +181,6 @@ export class ToolActionRejectedError extends Error {
     reason: string,
     assessment: {
       instructions?: string;
-      reviewedAction?: ToolActionPriorRejection;
       rule?: string;
     } = {},
   ) {
@@ -204,7 +193,6 @@ export class ToolActionRejectedError extends Error {
     this.name = "ToolActionRejectedError";
     this.decision = decision;
     this.reason = reason;
-    this.reviewedAction = assessment.reviewedAction;
     this.rule = assessment.rule;
   }
 }
@@ -263,39 +251,6 @@ function actionActor(actor: Actor): ToolActionProposal["context"]["actor"] {
   return { platform: "local", userId: actor.userId };
 }
 
-function actionCredential(
-  credentialContext: CredentialContext | undefined,
-): ToolActionProposal["context"]["credential"] {
-  if (!credentialContext) {
-    return undefined;
-  }
-  const actor =
-    "type" in credentialContext.actor
-      ? {
-          type: "user" as const,
-          userId: credentialContext.actor.userId,
-        }
-      : {
-          platform: "system" as const,
-          name: credentialContext.actor.name,
-        };
-  const subject =
-    "subject" in credentialContext && credentialContext.subject
-      ? {
-          allowedWhen: credentialContext.subject.allowedWhen,
-          ...("taskId" in credentialContext.subject
-            ? { taskId: credentialContext.subject.taskId }
-            : undefined),
-          type: credentialContext.subject.type,
-          userId: credentialContext.subject.userId,
-        }
-      : undefined;
-  return {
-    actor,
-    ...(subject ? { subject } : undefined),
-  };
-}
-
 function assertAuthoritativeContext(
   context: ToolActionReviewContext,
 ): asserts context is ToolActionReviewContext & {
@@ -341,18 +296,14 @@ function buildProposal(
     conversationId: string;
     userIntent: () => string;
   },
-  priorRejections: ToolActionPriorRejection[],
   rootConversation: RootConversation | undefined,
   script: ToolAction["script"],
   described: ActionDescription | undefined,
 ): ToolActionProposal {
-  const credential = actionCredential(context.credentialContext);
   return {
     context: {
       actor: actionActor(context.actor),
       conversationId: context.conversationId,
-      ...(credential ? { credential } : undefined),
-      destination: context.destination,
       ...(context.lead ? { lead: true as const } : undefined),
       source: context.source,
       userIntent: context.userIntent(),
@@ -360,13 +311,6 @@ function buildProposal(
     },
     ...(context.evidence ? { evidence: context.evidence() } : undefined),
     input,
-    ...(priorRejections.length > 0
-      ? {
-          priorRejectedActions: priorRejections.map((rejection) => ({
-            ...rejection,
-          })),
-        }
-      : undefined),
     ...(rootConversation ? { rootConversation } : undefined),
     ...(script ? { script: boundedScript(script) } : undefined),
     tool: proposalTool(
@@ -407,7 +351,7 @@ function boundedScript(
 
 const MAX_VISIBLE_DENIAL_INPUT_CHARS = 4_000;
 const MAX_CONSECUTIVE_REJECTIONS = 3;
-/** The agent Guardian also stops a Turn after this many (`deny-limit`). */
+/** Guardian also stops a Turn after this many (`deny-limit`). */
 const MAX_TURN_REJECTIONS = 20;
 
 function canonicalJson(value: unknown): unknown {
@@ -512,7 +456,7 @@ function toolDenial(action: Action): Review | undefined {
     : undefined;
 }
 
-/** The plugins' facts about one call, for the agent Guardian. */
+/** The plugins' facts about one call. */
 async function callContext(
   action: ToolAction,
   tool: string,
@@ -548,12 +492,12 @@ interface PreparedReview {
 }
 
 /**
- * Tools with no approval mode that only the agent Guardian reviews: each
- * shell command (getsentry/junior#4550), setting a Watch or messaging
- * another agent, which hands work on (`handoff-check`), and configuration
- * changes and maintainer reports, which main does not review.
+ * Tools with no approval mode that Guardian always reviews: each shell
+ * command (getsentry/junior#4550), setting a Watch or messaging another
+ * agent, which hands work on (`handoff-check`), and configuration changes
+ * and maintainer reports.
  */
-export const AGENT_REVIEWED_TOOLS: ReadonlySet<string> = new Set([
+export const ALWAYS_REVIEWED_TOOLS: ReadonlySet<string> = new Set([
   "bash",
   "messageAgent",
   "setConfiguration",
@@ -563,45 +507,36 @@ export const AGENT_REVIEWED_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /** Whether the gate reviews this call, before its metadata resolves. */
-function mayReviewCall(
-  action: ToolAction,
-  context: ToolActionReviewContext,
-): boolean {
-  return AGENT_REVIEWED_TOOLS.has(action.toolName)
-    ? context.agentReviews === true
-    : mayNeedReview(action.tool);
+function mayReviewCall(action: ToolAction): boolean {
+  return (
+    ALWAYS_REVIEWED_TOOLS.has(action.toolName) || mayNeedReview(action.tool)
+  );
 }
 
 /** Prepare the exact action that Guardian must review, when it must. */
 async function prepareToolActionReview(
   action: ToolAction,
   context: ToolActionReviewContext,
-  priorRejections: ToolActionPriorRejection[],
 ): Promise<PreparedReview | undefined> {
   const { tool, input } = action;
-  if (!mayReviewCall(action, context)) {
+  if (!mayReviewCall(action)) {
     return;
   }
   const resolved = await tool.resolveApprovalMetadata?.(input);
   if (
-    !AGENT_REVIEWED_TOOLS.has(action.toolName) &&
+    !ALWAYS_REVIEWED_TOOLS.has(action.toolName) &&
     !toolActionNeedsReview(tool, resolved)
   ) {
     return;
   }
   assertAuthoritativeContext(context);
-  // Plugin Guardian hooks feed only the agent Guardian. With it off, no hook
-  // runs: the current Guardian gets the core proposal text, and no provider
-  // read happens on the review path.
-  const agentReviews = context.agentReviews === true;
-  const described = agentReviews ? await tool.guardian?.(input) : undefined;
+  const described = await tool.guardian?.(input);
   const proposal = buildProposal(
     action.toolName,
     tool,
     input,
     resolved,
     context,
-    priorRejections,
     // Read at review time, so a later message in the root counts.
     await context.rootConversation?.(),
     action.script,
@@ -611,10 +546,8 @@ async function prepareToolActionReview(
     action: {
       tool: proposal.tool.name,
       input,
-      ...(agentReviews
-        ? (described ??
-          (await undescribedAction(action.toolName, resolved, input, context)))
-        : undefined),
+      ...(described ??
+        (await undescribedAction(action.toolName, resolved, input, context))),
       summary:
         described?.summary ??
         proposal.tool.proposalDescription ??
@@ -672,18 +605,13 @@ export function createToolActionReview(options: {
   }): Promise<void>;
   /** Escalate unavailable review to the owning agent-run boundary. */
   onFatal(error: ToolActionReviewUnavailableError): void;
-  priorRejections?: ToolActionPriorRejection[];
   /** The counts of the Turn's earlier steps, when core runs them. */
   rejectionCounts?: ToolActionRejectionCounts;
 }): ToolActionReview {
-  const priorRejections = [...(options.priorRejections ?? [])];
   const pendingRejections = new Map<string, ToolActionRejectionMarker>();
   const counts = {
     ...(options.rejectionCounts ?? { consecutive: 0, turn: 0 }),
   };
-  const maxTurnRejections = options.context.agentReviews
-    ? MAX_TURN_REJECTIONS
-    : Infinity;
   /**
    * Rejection state of each attempt, so an attempt counts only once. Pi runs
    * a `codemode` call alone, so no other attempt changes the count while
@@ -699,19 +627,14 @@ export function createToolActionReview(options: {
     actions: readonly ToolAction[],
     signal: AbortSignal | undefined,
   ): Promise<ReviewStep[]> => {
-    // Each action sees the same prior rejections, so the order in which
-    // preparations finish cannot change a proposal.
-    const rejections = [...priorRejections];
     const prepared = await mapBounded(
       actions,
       async (action): Promise<PreparedReview | ReviewStep> => {
         try {
           return (
-            (await prepareToolActionReview(
-              action,
-              options.context,
-              rejections,
-            )) ?? { kind: "skipped" }
+            (await prepareToolActionReview(action, options.context)) ?? {
+              kind: "skipped",
+            }
           );
         } catch (error) {
           if (signal?.aborted) {
@@ -859,7 +782,7 @@ export function createToolActionReview(options: {
       }
       if (
         counts.consecutive < MAX_CONSECUTIVE_REJECTIONS &&
-        counts.turn < maxTurnRejections
+        counts.turn < MAX_TURN_REJECTIONS
       ) {
         continue;
       }
@@ -897,7 +820,6 @@ export function createToolActionReview(options: {
       return { allowed: true, decision };
     }
     const reviewedAction = projectedRejection(proposal, decision);
-    addPriorRejection(priorRejections, reviewedAction);
     pendingRejections.set(toolCallId, {
       decision: decision.decision,
       priorRejection: reviewedAction,
@@ -910,14 +832,13 @@ export function createToolActionReview(options: {
         instructions: rejectionInstructions(decision.decision, {
           exhausted,
         }),
-        reviewedAction,
         rule: decision.rule,
       }),
     };
   };
 
   return {
-    mayReview: (action) => mayReviewCall(action, options.context),
+    mayReview: mayReviewCall,
     async review(actions, signal) {
       // One span per batch. Each review sets `app.guardian.proposal.chars`
       // and, when its model call aborts, `app.guardian.review.aborted_by`

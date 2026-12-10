@@ -1,5 +1,5 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { normalizeIdentityEmail } from "@/chat/identities/identity";
+import * as Sentry from "@/chat/sentry";
 
 export type LogAttributeValue = string | number | boolean | string[];
 export type LogAttributes = Record<string, LogAttributeValue>;
@@ -21,6 +21,12 @@ export interface LogContext {
   runId?: string | undefined;
   /** The core Turn whose step runs. */
   turnId?: string | undefined;
+  /** The Turn engine that runs the work: `main` or `core`. */
+  turnEngine?: "main" | "core";
+  /** Kind of the Source that started the Turn, such as `slack` or `event`. */
+  turnSourceKind?: string | undefined;
+  /** Types of the Turn's Event inputs, sorted and comma-joined. */
+  eventType?: string | undefined;
   /** Who acted: `user` or `system`. */
   actorType?: string;
   actorId?: string;
@@ -34,18 +40,6 @@ export interface LogContext {
   httpPath?: string;
   urlFull?: string;
   userAgent?: string | undefined;
-}
-
-/** Async attribute domain consumed directly by LogTape. */
-export const logContextStorage = new AsyncLocalStorage<LogAttributes>();
-
-/** Typed context domain retained for consumers such as native Sentry scope fields. */
-const typedLogContextStorage = new AsyncLocalStorage<LogContext>();
-
-function definedLogContext(context: LogContext): LogContext {
-  return Object.fromEntries(
-    Object.entries(context).filter(([, value]) => value !== undefined),
-  ) as LogContext;
 }
 
 function definedAttributes(
@@ -75,6 +69,9 @@ export function logContextToAttributes(context: LogContext): LogAttributes {
     "user.full_name": context.userFullName,
     "app.run.id": context.runId,
     "app.turn.id": context.turnId,
+    "app.turn.engine": context.turnEngine,
+    "app.turn.source_kind": context.turnSourceKind,
+    "app.event.event_type": context.eventType,
     "app.actor.type": context.actorType,
     "app.actor.id": context.actorId,
     "app.task.id": context.taskId,
@@ -89,65 +86,48 @@ export function logContextToAttributes(context: LogContext): LogAttributes {
   });
 }
 
-/** Run an operation with merged context, restoring its parent on completion. */
-export function runWithLogContext<T>(
-  context: LogContext,
-  attributes: LogAttributes,
-  callback: () => T,
-): T {
-  return typedLogContextStorage.run(
-    {
-      ...typedLogContextStorage.getStore(),
-      ...definedLogContext(context),
-    },
-    () =>
-      logContextStorage.run(
-        { ...logContextStorage.getStore(), ...attributes },
-        callback,
-      ),
-  );
-}
-
-/** Run an operation with raw attributes, restoring its parent on completion. */
+/**
+ * Run an operation in a forked Sentry scope that holds the attributes. The
+ * SDK adds them to each span, log, and metric that starts in the scope.
+ */
 export function runWithLogAttributes<T>(
   attributes: LogAttributes,
   callback: () => T,
 ): T {
-  return logContextStorage.run(
-    { ...logContextStorage.getStore(), ...attributes },
-    callback,
+  return Sentry.withScope((scope) => {
+    scope.setAttributes(attributes);
+    return callback();
+  });
+}
+
+/**
+ * Add attributes to the current scope. Inside a span, the current scope is
+ * the span's own, so they end with the span.
+ */
+export function updateLogAttributes(attributes: LogAttributes): void {
+  Sentry.getCurrentScope().setAttributes(attributes);
+}
+
+function isLogAttributeValue(value: unknown): value is LogAttributeValue {
+  return (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    (Array.isArray(value) && value.every((entry) => typeof entry === "string"))
   );
 }
 
-/** Merge raw attributes into the current scoped operation. */
-export function updateLogAttributes(attributes: LogAttributes): void {
-  const current = logContextStorage.getStore();
-  if (current) {
-    Object.assign(current, attributes);
-  }
-}
-
-/** Merge context and attributes into the current scoped operation. */
-export function updateLogContext(
-  context: LogContext,
-  attributes: LogAttributes,
-): void {
-  const currentContext = typedLogContextStorage.getStore();
-  if (currentContext) {
-    Object.assign(currentContext, definedLogContext(context));
-  }
-  const currentAttributes = logContextStorage.getStore();
-  if (currentAttributes) {
-    Object.assign(currentAttributes, attributes);
-  }
-}
-
-/** Read the typed context bound to the current operation. */
-export function getBoundLogContext(): LogContext {
-  return typedLogContextStorage.getStore() ?? {};
+function toLogAttributes(values: unknown): LogAttributes {
+  if (typeof values !== "object" || values === null) return {};
+  return Object.fromEntries(
+    Object.entries(values).filter(
+      (entry): entry is [string, LogAttributeValue] =>
+        isLogAttributeValue(entry[1]),
+    ),
+  );
 }
 
 /** Read the attributes bound to the current operation. */
 export function getBoundLogAttributes(): LogAttributes {
-  return logContextStorage.getStore() ?? {};
+  return toLogAttributes(Sentry.getCurrentScope().getScopeData().attributes);
 }

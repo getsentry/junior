@@ -172,11 +172,9 @@ groups and acts on its rows.
 
 ## Gaps
 
-- An agent in any public Conversation can change, reassign, or close a
-  public item that an agent added, and a new item with the same key
-  overwrites it. This breaks "only the Conversation or the plugin that added
-  an item can change it" and lets a person reassign an item to themselves
-  and answer it.
+- An agent in any public Conversation can change or close a public item
+  that an agent added. This breaks "only the Conversation or the plugin that
+  added an item can change it".
 - An alert for a blocked Automation, or for a trigger that is not
   available, is an action that asks no question, not a notice. It counts
   as needing the creator. This breaks "a notice tells a person about
@@ -207,6 +205,5 @@ groups and acts on its rows.
 - When an item closes, its push stays on a device until the next push to
   that User. This breaks "when the item closes, its push goes away on every
   device".
-- An item from a private Conversation cannot go to Everyone yet.
 - In Slack, a picked single choice cannot be cleared; the person closes and
   reopens the modal.

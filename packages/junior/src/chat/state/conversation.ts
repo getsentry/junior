@@ -1,7 +1,7 @@
 import type { ObjectType } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { MessageAttachment } from "@/chat/attachments/input";
-import type { MessageCard, MessageCardRef } from "@/chat/conversations/cards";
+import type { MessageCard, MessageCardRef } from "@/conversations/cards";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 
 type ConversationRole = "assistant" | "system" | "user";
@@ -42,6 +42,8 @@ export interface ConversationMessageMeta {
   eventStatus?: string;
   /** Watch that delivered the first Event. Omitted for other input. */
   eventWatchId?: string;
+  /** The person whose Turn sent an agent message. It gives no authority. */
+  senderIdentityId?: string;
   /**
    * The Watch Events when several arrived together. A Message that also
    * records Inbox item changes lists its own Event here even when it has
@@ -66,6 +68,8 @@ export interface ConversationMessageMeta {
   reviewItemChanges?: InboxItemChangeRecord[];
   slackTs?: string;
   skippedReason?: string | undefined;
+  /** Ingress trusted the author: signed in, or on the allowed domains. */
+  trustedAuthor?: true;
 }
 
 export interface ConversationMessage {

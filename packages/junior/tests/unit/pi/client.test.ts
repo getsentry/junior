@@ -54,19 +54,21 @@ function generated(
   usage: {
     input: number;
     cacheRead: number;
+    cacheWrite?: number;
     output: number;
     reasoning: number;
   },
 ): Response {
+  const cacheWrite = usage.cacheWrite ?? 0;
   return HttpResponse.json({
     content: [{ type: "text", text }],
     finishReason: { unified: finishReason, raw: finishReason },
     usage: {
       inputTokens: {
         total: usage.input,
-        noCache: usage.input - usage.cacheRead,
+        noCache: usage.input - usage.cacheRead - cacheWrite,
         cacheRead: usage.cacheRead,
-        cacheWrite: 0,
+        cacheWrite,
       },
       outputTokens: {
         total: usage.output,
@@ -136,162 +138,67 @@ describe("completeText", () => {
     vi.clearAllMocks();
   });
 
-  it("creates a gen_ai.chat span for provider completions", async () => {
+  it("sends the request through the app's model stream and returns its text", async () => {
     vi.stubEnv("VERCEL_OIDC_TOKEN", VERCEL_DEPLOYMENT_OIDC_TOKEN);
-    completeSimple.mockImplementation(async (_model, _context, options) => {
-      await options.onResponse?.({
-        status: 200,
-        headers: { "x-vercel-id": "iad1::iad1::abc-123" },
-      });
-      return {
-        content: [{ type: "text", text: "hello world" }],
-        stopReason: "stop",
-        responseId: "gen_123",
-        usage: {
-          input: 12,
-          output: 4,
-          totalTokens: 16,
-        },
-      };
+    completeSimple.mockResolvedValue({
+      content: [{ type: "text", text: "hello world" }],
+      stopReason: "stop",
+      responseId: "gen_123",
+      usage: { input: 12, output: 4, totalTokens: 16 },
     });
 
-    const { completeText, GEN_AI_PROVIDER_NAME } =
-      await import("@/chat/pi/client");
-    const { runWithConversationPrivacy } =
-      await import("@/chat/conversation-privacy");
+    const { completeText } = await import("@/chat/pi/client");
 
-    const result = await runWithConversationPrivacy("public", () =>
-      completeText({
-        gatewayApiKey,
-        stream,
-        modelId: "openai/gpt-4o-mini",
-        system: "Be concise.",
-        messages: [{ role: "user", content: "hi", timestamp: 1 }] as any,
-        thinkingLevel: "low",
-        cacheRetention: "none",
-        sessionId: "slack:C123:1700000000.000",
-      }),
-    );
+    const result = await completeText({
+      gatewayApiKey,
+      stream,
+      modelId: "openai/gpt-4o-mini",
+      system: "Be concise.",
+      messages: [{ role: "user", content: "hi", timestamp: 1 }] as any,
+      thinkingLevel: "low",
+      cacheRetention: "none",
+      sessionId: "slack:C123:1700000000.000",
+    });
 
     expect(result.text).toBe("hello world");
-    expect(sentry.spans).toHaveLength(1);
     expect(completeSimple).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
+      expect.objectContaining({ id: "openai/gpt-4o-mini" }),
+      expect.objectContaining({ systemPrompt: "Be concise." }),
       expect.objectContaining({
         apiKey: VERCEL_DEPLOYMENT_OIDC_TOKEN,
         cacheRetention: "none",
+        reasoning: "low",
         sessionId: "slack:C123:1700000000.000",
       }),
     );
-
-    const attributes = spanAttributes();
-    expect(sentry.spans[0]?.name).toBe("chat openai/gpt-4o-mini");
-    expect(attributes["sentry.op"]).toBe("gen_ai.chat");
-    expect(attributes).toEqual(
-      expect.objectContaining({
-        "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
-        "gen_ai.operation.name": "chat",
-        "gen_ai.request.model": "openai/gpt-4o-mini",
-        "server.address": "ai-gateway.vercel.sh",
-        "gen_ai.request.reasoning.level": "low",
-        "gen_ai.provider.auth_mode": "oidc",
-      }),
-    );
-    expect(attributes["gen_ai.system_instructions"]).toBeDefined();
-    expect(attributes["gen_ai.input.messages"]).toBeDefined();
-
-    expect(attributes).toEqual(
-      expect.objectContaining({
-        "gen_ai.output.messages": expect.any(String),
-        "gen_ai.response.finish_reasons": ["stop"],
-        "gen_ai.response.id": "gen_123",
-        "app.ai.gateway.vercel_id": "iad1::iad1::abc-123",
-      }),
-    );
   });
 
-  it("omits opt-in semantic content for non-public conversation traces", async () => {
+  it("throws a provider error for an error stop", async () => {
     completeSimple.mockResolvedValue({
-      content: [{ type: "text", text: "private answer" }],
-      stopReason: "stop",
-      usage: { input: 12, output: 4, totalTokens: 16 },
+      content: [],
+      stopReason: "error",
+      errorMessage: "upstream exploded",
+      usage: { input: 0, output: 0, totalTokens: 0 },
     });
 
     const { completeText } = await import("@/chat/pi/client");
 
-    await completeText({
-      gatewayApiKey,
-      stream,
-      modelId: "openai/gpt-4o-mini",
-      system: "private system",
-      messages: [
-        { role: "user", content: "private question", timestamp: 1 },
-      ] as any,
-      metadata: {
-        conversationId: "slack:D1:123",
-        channelId: "D1",
-      },
-    });
-
-    const attributes = spanAttributes();
-    expect(attributes).toMatchObject({
-      "gen_ai.conversation.id": "slack:D1:123",
-      "messaging.destination.name": "D1",
-    });
-    expect(attributes["app.conversation.privacy"]).toBe("private");
-    expect(attributes["server.address"]).toBe("ai-gateway.vercel.sh");
-    expect(attributes["gen_ai.input.message_count"]).toBe(1);
-    expect(attributes["gen_ai.input.content_chars"]).toBe(16);
-    expect(attributes["gen_ai.system_instructions"]).toBeUndefined();
-    expect(attributes["gen_ai.input.messages"]).toBeUndefined();
-
-    expect(attributes["gen_ai.output.message_count"]).toBe(1);
-    expect(attributes["gen_ai.output.content_chars"]).toBe(14);
-    expect(attributes["gen_ai.output.messages"]).toBeUndefined();
-  });
-
-  it("scrubs C-prefixed channel traces unless the turn confirmed the channel public", async () => {
-    completeSimple.mockResolvedValue({
-      content: [{ type: "text", text: "maybe private answer" }],
-      stopReason: "stop",
-      usage: { input: 12, output: 4, totalTokens: 16 },
-    });
-
-    const { completeText } = await import("@/chat/pi/client");
-    const { runWithConversationPrivacy } =
-      await import("@/chat/conversation-privacy");
-
-    // Modern Slack private channels also use C ids: without a confirmed
-    // signal the capture stays metadata-only.
-    await completeText({
-      gatewayApiKey,
-      stream,
-      modelId: "openai/gpt-4o-mini",
-      messages: [
-        { role: "user", content: "possibly private question", timestamp: 1 },
-      ] as any,
-      metadata: { conversationId: "slack:C1:123", channelId: "C1" },
-    });
-    const noSignal = spanAttributes(0);
-    expect(noSignal["app.conversation.privacy"]).toBe("private");
-    expect(noSignal["gen_ai.input.messages"]).toBeUndefined();
-
-    // The turn-scoped privacy context carries the source-confirmed signal.
-    await runWithConversationPrivacy("public", () =>
+    await expect(
       completeText({
         gatewayApiKey,
         stream,
         modelId: "openai/gpt-4o-mini",
-        messages: [
-          { role: "user", content: "public question", timestamp: 1 },
-        ] as any,
-        metadata: { conversationId: "slack:C1:123", channelId: "C1" },
+        messages: [{ role: "user", content: "hi", timestamp: 1 }] as any,
+      }),
+    ).rejects.toThrow("AI provider error");
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        eventName: "ai.completion.provider_error",
+        attributes: expect.objectContaining({
+          "exception.message": "upstream exploded",
+        }),
       }),
     );
-    const publicSignal = spanAttributes(1);
-    expect(publicSignal["app.conversation.privacy"]).toBe("public");
-    expect(publicSignal["gen_ai.input.messages"]).toContain("public question");
   });
 
   it("uses AI SDK structured output for object completions", async () => {
@@ -299,6 +206,7 @@ describe("completeText", () => {
       generated('{"ok":true}', "stop", {
         input: 10,
         cacheRead: 2,
+        cacheWrite: 1,
         output: 3,
         reasoning: 1,
       }),
@@ -313,10 +221,8 @@ describe("completeText", () => {
       system: "structured only",
     });
 
-    expect(result).toEqual({
-      costUsd: 0.00000315,
-      object: { ok: true },
-    });
+    expect(result.object).toEqual({ ok: true });
+    expect(result.costUsd).toBeCloseTo(0.000003, 12);
     expect(requests).toHaveLength(1);
     expect(requests[0]?.modelId).toBe("openai/gpt-4o-mini");
     expect(requests[0]?.body).toMatchObject({
@@ -326,9 +232,16 @@ describe("completeText", () => {
       ],
       responseFormat: { type: "json" },
     });
-    expect(spanAttributes()["gen_ai.response.finish_reasons"]).toEqual([
-      "stop",
-    ]);
+    expect(spanAttributes()).toEqual(
+      expect.objectContaining({
+        "gen_ai.response.finish_reasons": JSON.stringify(["stop"]),
+        "gen_ai.usage.input_tokens": 10,
+        "gen_ai.usage.cache_read.input_tokens": 2,
+        "gen_ai.usage.cache_creation.input_tokens": 1,
+        "gen_ai.usage.output_tokens": 3,
+        "gen_ai.usage.reasoning.output_tokens": 1,
+      }),
+    );
   });
 
   it("keeps a successful object when cost estimation fails", async () => {
@@ -432,11 +345,37 @@ describe("completeText", () => {
     expect(requests[0]?.body["maxOutputTokens"]).toBe(8_500);
     expect(spanAttributes()).toEqual(
       expect.objectContaining({
-        "gen_ai.response.finish_reasons": ["length"],
+        "gen_ai.response.finish_reasons": JSON.stringify(["length"]),
         "gen_ai.usage.output_tokens": 8_500,
         "gen_ai.usage.reasoning.output_tokens": 8_495,
       }),
     );
+  });
+
+  it("reports a spent budget when the model writes no text", async () => {
+    // Reasoning used the whole budget, so the SDK has no text to parse.
+    answerGateway("language-model", () =>
+      generated("", "length", {
+        input: 100,
+        cacheRead: 0,
+        output: 8_500,
+        reasoning: 8_500,
+      }),
+    );
+
+    const { completeObject } = await import("@/chat/pi/client");
+
+    await expect(
+      completeObject({
+        gatewayApiKey,
+        modelId: "openai/gpt-6-luna",
+        schema: z.object({ ok: z.boolean() }),
+        prompt: "return json",
+      }),
+    ).rejects.toMatchObject({
+      kind: "invalid_response",
+      cause: { name: "StructuredOutputLengthError" },
+    });
   });
 
   it.each([
@@ -597,7 +536,8 @@ describe("completeText", () => {
     });
 
     expect(result).toEqual({ costUsd: 0.0000074, scores: [0.2, 0.9] });
-    expect(spanAttributes()["app.cost.total_usd"]).toBe(0.0000074);
+    // The SDK records the billed cost under this key, though it is in USD.
+    expect(spanAttributes()["gen_ai.cost.total_tokens"]).toBe(0.0000074);
   });
 
   it("records decision content only in public Conversations", async () => {

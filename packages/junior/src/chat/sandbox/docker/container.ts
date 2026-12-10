@@ -13,7 +13,7 @@ import {
 import { packTar } from "@/chat/sandbox/docker/tar";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { sleep } from "@/chat/sleep";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
 
 // Module overview: the lifecycle of one sandbox container.
@@ -463,6 +463,38 @@ export async function extendDeadline(
   if (result.exitCode !== 0) {
     throw new Error(`Could not extend sandbox timeout: ${result.stderr}`);
   }
+}
+
+/**
+ * Move a running container's stop deadline to at least `untilMs`, without
+ * starting a stopped one. Returns false when it is stopped or missing.
+ */
+export async function keepContainerRunningUntil(
+  app: Pick<AppContext, "config">,
+  name: string,
+  untilMs: number,
+): Promise<boolean> {
+  let details: ContainerInspect;
+  try {
+    details = await inspect(app, name);
+  } catch (error) {
+    if (isStatus(error, 404)) return false;
+    throw error;
+  }
+  if (!details.State.Running) return false;
+  const until = Math.ceil(untilMs / 1000);
+  const result = await runRawExec(app, details.Id, {
+    cmd: [
+      "sh",
+      "-c",
+      `d=$(cat /run/junior/deadline); [ "$d" -ge ${until} ] || echo ${until} > /run/junior/deadline`,
+    ],
+    root: true,
+  });
+  if (result.exitCode !== 0) {
+    throw new Error(`Could not extend sandbox timeout: ${result.stderr}`);
+  }
+  return true;
 }
 
 /** The uid and gid of the sandbox user, for files that Junior writes. */

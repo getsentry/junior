@@ -16,8 +16,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import {
   conversationAccessFromRows,
   readConversationAccessRows,
-} from "@/api/conversations/access";
-import { conversationIdsWithParticipantUser } from "@/api/conversations/membership";
+} from "@/conversations/access";
+import { conversationIdsWithParticipantUser } from "@/conversations/membership";
 import {
   clearInboxItemDeliveries,
   deleteInboxItemDeliveries,

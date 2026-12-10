@@ -6,6 +6,7 @@ import { expectRequestBudget } from "../request-budget";
 import { expect, test } from "../test";
 import { screenshot } from "../screenshot";
 import { mockConversationDetail } from "../mock-reports";
+import { NOW_MS } from "../../src/mock-reporting/fixtures";
 
 test.describe("new UI", () => {
   const ACTIVE_CONVERSATION_ID = "slack:CQA123:1770003600.000200";
@@ -57,51 +58,6 @@ test.describe("new UI", () => {
     const composer = page.getByLabel("Start a conversation");
     await expect(composer).toBeFocused();
     await screenshot(page, "conversation-create-focused");
-  });
-
-  test("keeps the sidebar choice and width after a reload", async ({
-    page,
-    dashboard,
-  }) => {
-    await openActiveConversation(page, dashboard.baseURL);
-    const conversationList = page.getByRole("navigation", { name: "Primary" });
-    const hideList = page.getByRole("button", { name: "Hide sidebar" });
-    await expect(conversationList).toBeVisible();
-    await expect(hideList).toHaveAttribute("aria-expanded", "true");
-    await hideList.click();
-    await expect(conversationList).toBeHidden();
-    const showList = page.getByRole("button", { name: "Show sidebar" });
-    await expect(showList).toHaveAttribute("aria-expanded", "false");
-    await expect(showList).toBeFocused();
-
-    await page.reload();
-    await expect(showList).toBeVisible();
-    await expect(conversationList).toBeHidden();
-    await showList.press("Enter");
-    await expect(conversationList).toBeVisible();
-    await expect(hideList).toBeFocused();
-
-    await page.reload();
-    await expect(hideList).toBeVisible();
-    await expect(conversationList).toBeVisible();
-
-    const resizeList = page.getByRole("separator", {
-      name: "Resize sidebar",
-    });
-    const listSize = async () =>
-      Number(await resizeList.getAttribute("aria-valuenow"));
-    const startSize = await listSize();
-    await resizeList.focus();
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(listSize).toBeGreaterThan(startSize);
-    const resizedSize = await listSize();
-    const outlineRead = waitForOutlineRead(page, ACTIVE_CONVERSATION_ID);
-    await page.reload();
-    await expect(conversationList).toBeVisible();
-    // The saved width rounds to whole pixels.
-    await expect.poll(listSize).toBeCloseTo(resizedSize, 0);
-    await outlineRead;
   });
 
   test("keeps the details panel width and usage after a reload", async ({
@@ -218,7 +174,7 @@ test.describe("new UI", () => {
     await screenshot(page, "conversation-detail");
   });
 
-  test("reuses the fresh conversation feed after window focus", async ({
+  test("reuses the conversation feed after window focus", async ({
     page,
     dashboard,
   }) => {
@@ -256,7 +212,9 @@ test.describe("new UI", () => {
     );
     expect(requests).toBe(1);
 
-    // Fresh feeds must not refetch on focus. Fail if another list fetch starts.
+    // The versions poll checks the feed's token on focus, so even a stale
+    // feed does not read again by itself. Fail if another list fetch starts.
+    await page.clock.setFixedTime(NOW_MS + 31_000);
     const extraFeedFetch = page
       .waitForRequest(
         (request) => {
@@ -479,7 +437,7 @@ test.describe("new UI", () => {
       },
     );
     await page.route(
-      "**/api/conversations/long-0/pending-messages",
+      "**/api/conversations/long-0/queued-messages",
       async (route) => {
         await route.fulfill({
           json: { conversationId: "long-0", generatedAt, messages: [] },

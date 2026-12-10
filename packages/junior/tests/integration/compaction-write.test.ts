@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   commitMessages,
   loadConversationProjection,
-} from "@/chat/conversations/projection";
-import type { PiMessage } from "@/chat/pi/messages";
+} from "@/conversations/projection";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
 import { estimateReplacementTokens } from "@/chat/services/context-compaction-tokens";
 import type {

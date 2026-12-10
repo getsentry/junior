@@ -7,7 +7,7 @@ prerequisites:
   - /extend/
 related:
   - /extend/build-a-plugin/
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
 ---
 
 Use the Vimeo plugin to put videos that Junior renders in its sandbox into

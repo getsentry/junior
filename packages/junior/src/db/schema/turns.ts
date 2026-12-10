@@ -74,23 +74,33 @@ export const juniorTurns = pgTable(
       .notNull(),
     // Token counts only. The cost is in `discarded_cost_micro_usd`.
     discardedTokens: jsonb("discarded_tokens").$type<UsageTokens>(),
-    // The provider-measured input of the step's last request, when steering
-    // made its final reply stale. A prompt save or a compaction clears it.
+    // No code reads or writes it. It stays until no deployed code reads it.
     staleReplyInputTokens: integer("stale_reply_input_tokens"),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
     updatedAt: timestamptz("updated_at").defaultNow().notNull(),
     // Set by the first claim. A Turn that ends while queued never starts.
     startedAt: timestamptz("started_at"),
+    // When the current step's claim took the lease. Null while no step runs.
+    stepStartedAt: timestamptz("step_started_at"),
+    // The time that the Turn's steps ran, summed when each lease ends. Waits
+    // and time in the queue do not count.
+    activeMs: bigint("active_ms", { mode: "number" }).default(0).notNull(),
     endedAt: timestamptz("ended_at"),
     // When core sent the Turn-ended message. Null on an ended Turn until a
     // send succeeds, so a later wake or the sweep sends it again.
     endPublishedAt: timestamptz("end_published_at"),
+    // Deliveries of the Turn-ended message to the work that the next Turn
+    // waits for, so its last allowed try can tell that it is the last.
+    endHandleAttempts: integer("end_handle_attempts").default(0).notNull(),
+    // When that work finished, or gave up on its last try. Null until then.
+    // The Conversation's next Turn does not start before it is set.
+    endHandledAt: timestamptz("end_handled_at"),
     // A queued Turn is not claimed before this time, such as during a retry
     // backoff.
     notBefore: timestamptz("not_before"),
     // A waiting Turn holds no lease and blocks no other Turn. It waits until
-    // any of these opaque reasons clears, or until `wait_until`. Core only
-    // compares the reasons.
+    // any of these opaque reasons clears, or until `wait_until`, which is
+    // `infinity` for a wait with no end. Core only compares the reasons.
     waitReasons: jsonb("wait_reasons").$type<string[]>(),
     waitUntil: timestamptz("wait_until"),
     // Where the waiting step stopped. Placement lets an input join only a
@@ -166,6 +176,13 @@ export const juniorTurns = pgTable(
       .on(table.conversationId, table.endedAt)
       .where(
         sql`${table.endedAt} is not null and ${table.endPublishedAt} is null`,
+      ),
+    // Ended Turns whose Turn-ended work has not finished: each claim's
+    // lookup and the sweep's. Few rows match at a time.
+    index("junior_turns_end_unhandled_idx")
+      .on(table.conversationId, table.endPublishedAt)
+      .where(
+        sql`${table.endedAt} is not null and ${table.endHandledAt} is null`,
       ),
   ],
 );

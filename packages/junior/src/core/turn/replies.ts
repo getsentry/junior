@@ -7,13 +7,13 @@ import { and, asc, eq, like } from "drizzle-orm";
 import { piMessageFromHistoryItem } from "@/core/history/items";
 import { agentHistoryFromRow } from "@/core/history/rows";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorConversationEvents } from "@/db/schema/conversation-events";
 
 type EventRow = typeof juniorConversationEvents.$inferSelect;
 
 // History from before the `noReply` tool ends some Turns with these markers,
 // and a model that reads it can copy one as its whole reply. Remove them when
-// no Conversation has main-era history left.
+// no Conversation has such history left.
 const LEGACY_NO_REPLY_MARKERS: readonly string[] = [
   "[[NO_REPLY]]",
   "[[QUIET]]",
@@ -47,6 +47,7 @@ function isClosedFence(source: string): boolean {
 // Removes leaked `<thinking>` blocks outside closed fenced code, so a code
 // example that shows the tag stays intact.
 function stripThinking(text: string): string {
+  if (text.search(THINKING_BLOCK_PATTERN) < 0) return text;
   let result = "";
   let cursor = 0;
   for (const { position } of markdownNodes(parseMarkdown(text), ["code"])) {
@@ -113,9 +114,9 @@ export function stepEventKey(
 export function promptEventKey(
   turnId: string,
   stepSeq: number,
-  index: number,
+  part: string,
 ): string {
-  return `prompt:${turnId}:${stepSeq}:${index}`;
+  return `prompt:${turnId}:${stepSeq}:${part}`;
 }
 
 /**

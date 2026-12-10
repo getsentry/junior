@@ -306,6 +306,7 @@ export async function listCodeChanges(
       repositoryName: repositories.name,
       repositoryProviderId: repositories.providerId,
       state: changes.state,
+      title: changes.title,
     })
     .from(changes)
     .innerJoin(repositories, eq(repositories.id, changes.repositoryId))
@@ -343,5 +344,6 @@ export async function listCodeChanges(
       providerId: row.repositoryProviderId,
     },
     state: row.state,
+    ...(row.title ? { title: row.title } : undefined),
   }));
 }

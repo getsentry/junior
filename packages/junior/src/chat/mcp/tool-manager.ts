@@ -33,7 +33,8 @@ import {
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { unlistedGuardianTools } from "@/chat/plugins/hooks/registry";
-import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
+import { toolErrorReason } from "@/chat/tool-support/tool-input-error";
+import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import {
   McpAuthorizationRequiredError,
   PluginMcpClient,
@@ -657,6 +658,7 @@ export class McpToolManager {
                 ...baseAttributes,
                 ...getMcpProviderErrorAttributes(error),
                 "error.type": getMcpAwareErrorType(error, "mcp_tool_error"),
+                "app.tool_error.reason": toolErrorReason(error),
                 "exception.message": getMcpAwareTelemetryMessage(
                   error,
                   conversationPrivacy,

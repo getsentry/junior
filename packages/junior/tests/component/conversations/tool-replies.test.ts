@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { readConversationDetail } from "@/api/conversations/detail";
-import { recordToolReply } from "@/chat/conversations/tool-replies";
+import { readConversationDetail } from "@/conversations/detail";
+import { recordToolReply } from "@/conversations/tool-replies";
 import { createConversationFixture } from "../../fixtures/conversation";
 import { signedInViewer } from "../../fixtures/user";
 import { useAppContext } from "../../fixtures/app-context";

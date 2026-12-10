@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
+import { nextDetailVersion } from "@/conversations/sql/detail-version";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversations,

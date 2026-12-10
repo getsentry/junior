@@ -3,16 +3,16 @@ import { Hono } from "hono";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
-import { readPeopleListFromSql } from "@/api/people/list.query";
-import { readPeopleProfileFromSql } from "@/api/people/profile.query";
+import { readPeopleListFromSql } from "@/people/list.query";
+import { readPeopleProfileFromSql } from "@/people/profile.query";
 import { actorDirectoryReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { createWaitUntilCollector } from "../../../fixtures/wait-until";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
-import { readPersonalSpendFromSql } from "@/api/people/spend.query";
+import { readPersonalSpendFromSql } from "@/people/spend.query";
 import {
   recordTurnFailure,
   recordTurnStart,

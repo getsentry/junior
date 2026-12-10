@@ -1,13 +1,13 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq } from "drizzle-orm";
-import type { ConversationAccess } from "@/api/conversations/access";
-import type { Conversation } from "@/chat/conversations/store";
+import type { ConversationAccess } from "@/conversations/access";
+import type { Conversation } from "@/conversations/store";
 import {
   claimProviderConversation,
   getConversationIdByProviderConversation,
-} from "@/chat/conversations/sql/bindings";
-import { setFirstConversationLocation } from "@/chat/conversations/sql/location";
-import { withConversationMutationLock } from "@/chat/conversations/sql/store";
+} from "@/conversations/sql/bindings";
+import { setFirstConversationLocation } from "@/conversations/sql/location";
+import { withConversationMutationLock } from "@/conversations/sql/store";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import {
   parseSlackChannelId,
@@ -29,12 +29,13 @@ import {
   checkSlackChannelReadAccess,
   joinPublicChannelForRead,
 } from "@/chat/slack/tool-support/channel-access";
+import { compat__coreTurnOpen } from "@/chat/task-execution/compat__core-exclusion";
 import { moveIdleConversationDestination } from "@/chat/task-execution/store";
 import { juniorDestinations } from "@/db/schema";
 
 /** Refusal for a move that cannot wait for the active Run. */
 export const BUSY = "Wait for the current reply to finish, then try again.";
-const THREAD_TAKEN = "This Slack thread already has a conversation.";
+const SLACK_THREAD_TAKEN = "This Slack thread already has a conversation.";
 // Thrown in the move transaction to roll back the thread claim.
 const MOVED_ELSEWHERE = new Error("Conversation already has a Location");
 
@@ -219,7 +220,8 @@ export async function continueConversationInSlack(
   // when it finishes. Check before posting; the move checks again.
   if (
     conversation.execution.status === "running" ||
-    conversation.execution.status === "paused"
+    conversation.execution.status === "paused" ||
+    (await compat__coreTurnOpen(app, conversationId))
   ) {
     return { status: "busy" };
   }
@@ -237,7 +239,7 @@ export async function continueConversationInSlack(
       binding(args.threadTs),
     ))
   ) {
-    return { message: THREAD_TAKEN, status: "refused" };
+    return { message: SLACK_THREAD_TAKEN, status: "refused" };
   }
 
   const posted = await postMovedMessage(
@@ -263,7 +265,8 @@ export async function continueConversationInSlack(
   });
   const locationId = await readChannelLocationId(app, channel);
 
-  let threadTaken = false;
+  let slackThreadTaken = false;
+  let coreTurnOpen = false;
   const moved = await moveIdleConversationDestination({
     state: app.state,
     conversationId,
@@ -274,6 +277,12 @@ export async function continueConversationInSlack(
           executor,
           conversationId,
           async () => {
+            // Compat: core places Turns under this lock, and a core Turn
+            // keeps the Destination it started with, as a Run does.
+            if (await compat__coreTurnOpen(app, conversationId)) {
+              coreTurnOpen = true;
+              return false;
+            }
             // Claim the thread first. Moves of other Conversations to the
             // same thread hold other locks, so only the unique binding
             // decides which one wins.
@@ -283,7 +292,7 @@ export async function continueConversationInSlack(
                 ...binding(threadTs),
               }))
             ) {
-              threadTaken = true;
+              slackThreadTaken = true;
               return false;
             }
             const stored = await setFirstConversationLocation(executor, {
@@ -316,11 +325,11 @@ export async function continueConversationInSlack(
       channelId: channel.channelId,
       timestamp: posted.ts,
     });
-    if (moved === "busy") return { status: "busy" };
+    if (moved === "busy" || coreTurnOpen) return { status: "busy" };
     const current = await app.stores.conversations.get({ conversationId });
     return {
-      message: threadTaken
-        ? THREAD_TAKEN
+      message: slackThreadTaken
+        ? SLACK_THREAD_TAKEN
         : await alreadyContinuesInSlackMessage(app, current ?? conversation),
       status: "refused",
     };

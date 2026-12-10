@@ -1,18 +1,20 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { encodeConversationCursor } from "@/api/conversations/cursor";
-import { appendConversationMessageForViewer } from "@/api/conversations/create";
+import { encodeConversationCursor } from "@/conversations/cursor";
+import { appendConversationMessageForViewer } from "@/conversations/create";
 import {
   readConversationLastEventSeq,
   readConversationMessageEventSeq,
-} from "@/api/conversations/event-page";
-import { conversationPendingMessageDeliverySchema } from "@/api/schema/conversation-pending-messages";
+} from "@/conversations/event-page";
+import { conversationPendingMessageDeliverySchema } from "@/conversations/schema/pending-messages";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import {
   mcpAcceptedMessageSchema,
   mcpConversationIdSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
+  mcpSendInputError,
+  mcpUploadIdsSchema,
   readMcpPendingWorkAfterSend,
 } from "../conversation";
 import {
@@ -41,6 +43,7 @@ export function registerSendMessageTool(
         conversationId: mcpConversationIdSchema,
         message: mcpMessageTextSchema,
         idempotencyKey: mcpIdempotencyKeySchema,
+        uploadIds: mcpUploadIdsSchema.optional(),
         delivery: conversationPendingMessageDeliverySchema
           .default("defer")
           .describe(
@@ -55,7 +58,19 @@ export function registerSendMessageTool(
         readOnlyHint: false,
       },
     },
-    async ({ conversationId, delivery, idempotencyKey, message }) => {
+    async ({
+      conversationId,
+      delivery,
+      idempotencyKey,
+      message,
+      uploadIds,
+    }) => {
+      const inputError = mcpSendInputError({
+        idempotencyKey,
+        message,
+        uploadIds,
+      });
+      if (inputError) return mcpToolError(inputError);
       if (
         !(await isConversationParticipant(app.sql.db(), user, conversationId))
       ) {
@@ -72,7 +87,11 @@ export function registerSendMessageTool(
           app,
           user,
           conversationId,
-          { idempotencyKey: idempotencyKey ?? randomUUID(), message },
+          {
+            idempotencyKey: idempotencyKey ?? randomUUID(),
+            message,
+            ...(uploadIds ? { uploadIds } : undefined),
+          },
           { attachmentStorage, queue },
           delivery,
         );

@@ -1,7 +1,7 @@
 /** Own the operations of plugin service accounts. */
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   disconnectServiceAccount,
   getServiceAccountStatus,

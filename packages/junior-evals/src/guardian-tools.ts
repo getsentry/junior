@@ -17,19 +17,19 @@ import { googlePlugin } from "@sentry/junior-google";
 import { vercelPlugin } from "@sentry/junior-vercel";
 import { vimeoPlugin } from "@sentry/junior-vimeo";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/conversations/kind-behavior";
 import { actionFromGuardian } from "@/chat/guardian/call-facts";
 import { toolActionNeedsReview, undescribedAction } from "@/chat/guardian/gate";
 import { describedProposal, proposalTool } from "@/chat/guardian/proposal-tool";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
-import { createWorkspaceTool } from "@/chat/workspaces/tools/create";
-import { createDeleteWorkspaceTool } from "@/chat/workspaces/tools/delete";
-import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
+import { createWorkspaceTool } from "@/workspaces/tools/create";
+import { createDeleteWorkspaceTool } from "@/workspaces/tools/delete";
+import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type {
   ActionDescription,
@@ -204,10 +204,12 @@ async function buildEvalAgent(): Promise<EvalAgent> {
   return {
     app,
     tools: {
-      ...(createTools([], {}, { ...context, app }) as Record<
-        string,
-        AnyToolDefinition
-      >),
+      ...(createTools(
+        [],
+        {},
+        { ...context, app },
+        { toolState: createToolState() },
+      ) as Record<string, AnyToolDefinition>),
       // Tools that production offers only on some installs or Runs.
       runOperatorSql: createRunOperatorSqlTool(app),
       updateUserCustomization: createUpdateUserCustomizationTool({
@@ -217,10 +219,13 @@ async function buildEvalAgent(): Promise<EvalAgent> {
       createWorkspace: createWorkspaceTool(app, ["github"]),
       updateWorkspace: createUpdateWorkspaceTool(app, ["github"]),
       deleteWorkspace: createDeleteWorkspaceTool(app),
-      callMcpTool: createCallMcpToolTool({
-        getResolvedActiveTools: () =>
-          MCP_TOOLS.map((tool) => withSkipReview(app, tool)),
-      }),
+      callMcpTool: createCallMcpToolTool(
+        {
+          getResolvedActiveTools: () =>
+            MCP_TOOLS.map((tool) => withSkipReview(app, tool)),
+        },
+        createToolState(),
+      ),
     },
   };
 }
@@ -238,8 +243,8 @@ export async function agentToolSpec(
     throw new Error(`The agent has no tool named ${name}.`);
   }
   const resolved = await tool.resolveApprovalMetadata?.(input);
-  // As production without the agent Guardian: no `guardian` hook runs, so
-  // the current Guardian gets only the tool's own `describeProposal`.
+  // The hook's facts come later, from `designGuardianRequest`, so the line
+  // here is the tool's own `describeProposal`.
   return proposalTool(
     name,
     tool,

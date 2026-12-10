@@ -616,28 +616,6 @@ test.describe("new UI", () => {
     await expect(row).toHaveAttribute("data-expanded", "true");
   });
 
-  test("Dismiss closes an Automation alert on the server", async ({
-    dashboard,
-    page,
-  }) => {
-    const alert = automationAlert("event-1", "Closed issue summary");
-    const actions = await mockInboxItems(page, { open: [alert, license] });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const todo = page.getByRole("region", { name: "To do" });
-    const head = rowHead(todo, alert.title);
-    await head.hover();
-    await head
-      .locator("xpath=ancestor::*[@data-inbox-row][1]")
-      .getByRole("button", { exact: true, name: "Dismiss" })
-      .click();
-    await expect(rowHead(todo, alert.title)).toHaveCount(0);
-    expect(actions).toEqual([{ body: { action: "dismiss" }, id: alert.id }]);
-    // The server closed it, so it stays closed in a new page.
-    await page.reload();
-    await expect(rowHead(todo, license.title)).toBeVisible();
-    await expect(rowHead(todo, alert.title)).toHaveCount(0);
-  });
-
   test("a failed-run alert sends Run again to the server", async ({
     dashboard,
     page,

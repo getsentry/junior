@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { Message, ThreadImpl } from "chat";
+import { Message, ThreadImpl as SlackThreadImpl } from "chat";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type {
   DispatchTurnContext,
@@ -14,7 +14,7 @@ import {
 import { buildDispatchRoutingContext } from "@/chat/agent-dispatch/work";
 
 type ExecuteSlackTurn = (
-  thread: ThreadImpl,
+  slackThread: SlackThreadImpl,
   message: Message,
   options: {
     ack?: () => Promise<void>;
@@ -60,33 +60,8 @@ export function createSlackDispatchTurnRunner(
     });
     // TODO(dcramer): Remove this synthetic Slack Message and Thread after
     // dispatch work supplies Slack Delivery to the shared Turn path.
-    const message = new Message({
-      id: getDispatchInputMessageId(dispatch.id),
-      threadId: slackThreadId,
-      text: dispatch.input,
-      attachments: [],
-      formatted: { type: "root", children: [] },
-      metadata: {
-        dateSent: new Date(dispatch.createdAtMs),
-        edited: false,
-      },
-      raw: {
-        channel: dispatch.destination.channelId,
-        team: dispatch.destination.teamId,
-        ...(dispatch.destination.threadTs
-          ? { thread_ts: dispatch.destination.threadTs }
-          : undefined),
-      },
-      author: {
-        userId: dispatch.actor.name,
-        userName: dispatch.actor.name,
-        fullName: dispatch.actor.name,
-        isBot: true,
-        isMe: false,
-      },
-    });
-    message.isMention = true;
-    const thread = new ThreadImpl({
+    const message = dispatchInputMessage(dispatch, slackThreadId);
+    const slackThread = new SlackThreadImpl({
       adapter,
       stateAdapter: state,
       id: slackThreadId,
@@ -102,7 +77,7 @@ export function createSlackDispatchTurnRunner(
     let outcome: DispatchTurnResult | undefined;
     let resultMessageTs: string | undefined;
     const routing = buildDispatchRoutingContext(dispatch);
-    await options.executeSlackTurn(thread, message, {
+    await options.executeSlackTurn(slackThread, message, {
       ack: hooks.ack,
       conversationId,
       destination: dispatch.destination,
@@ -139,4 +114,41 @@ export function createSlackDispatchTurnRunner(
     }
     return outcome;
   };
+}
+
+/**
+ * The synthetic Slack Message that a dispatch Turn reads as its input: the
+ * Automation's request, by its system Actor, as a mention.
+ */
+export function dispatchInputMessage(
+  dispatch: DispatchRecord,
+  slackThreadId: string,
+): Message {
+  const message = new Message({
+    id: getDispatchInputMessageId(dispatch.id),
+    threadId: slackThreadId,
+    text: dispatch.input,
+    attachments: [],
+    formatted: { type: "root", children: [] },
+    metadata: {
+      dateSent: new Date(dispatch.createdAtMs),
+      edited: false,
+    },
+    raw: {
+      channel: dispatch.destination.channelId,
+      team: dispatch.destination.teamId,
+      ...(dispatch.destination.threadTs
+        ? { thread_ts: dispatch.destination.threadTs }
+        : undefined),
+    },
+    author: {
+      userId: dispatch.actor.name,
+      userName: dispatch.actor.name,
+      fullName: dispatch.actor.name,
+      isBot: true,
+      isMe: false,
+    },
+  });
+  message.isMention = true;
+  return message;
 }

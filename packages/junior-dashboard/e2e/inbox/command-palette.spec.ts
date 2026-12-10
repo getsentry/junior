@@ -193,28 +193,10 @@ test.describe("new UI", () => {
     await expect(composer).toHaveText("Hold on 1", { useInnerText: true });
   });
 
-  test("jumps to a page from the command palette", async ({
+  test("finds and jumps to the pages of every menu by name", async ({
     page,
     dashboard,
   }) => {
-    await page.setViewportSize({ height: 800, width: 1280 });
-    // A page outside the tabs, so no tab's rows lead.
-    await page.goto(`${dashboard.baseURL}/settings`);
-
-    await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
-    const input = palette.getByRole("combobox");
-    await expect(palette.getByRole("group", { name: "Recent" })).toBeVisible();
-    // The highlighted recent conversation still matches "co" loosely, but the
-    // page whose name starts with it ranks first and takes Enter.
-    await input.fill("co");
-    await input.press("Enter");
-
-    await expect(page).toHaveURL(/\/code$/);
-    await expect(palette).toHaveCount(0);
-  });
-
-  test("finds the pages of every menu by name", async ({ page, dashboard }) => {
     await page.setViewportSize({ height: 800, width: 1280 });
     await page.goto(`${dashboard.baseURL}/inbox`);
 
@@ -250,6 +232,16 @@ test.describe("new UI", () => {
       page.getByRole("heading", { name: "API Tokens" }),
     ).toBeVisible();
     await settingsRead;
+
+    // Settings is outside the tabs, so no tab's rows lead. The highlighted
+    // recent conversation still matches "co" loosely, but the page whose
+    // name starts with it ranks first and takes Enter.
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(palette.getByRole("group", { name: "Recent" })).toBeVisible();
+    await input.fill("co");
+    await input.press("Enter");
+    await expect(page).toHaveURL(/\/code$/);
+    await expect(palette).toHaveCount(0);
   });
 
   test("sends feedback from the command palette", async ({

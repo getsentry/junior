@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import type {
@@ -71,6 +71,8 @@ export function webConversationMessage(
         ? { reviewItemChanges: [reviewItemChange] }
         : undefined),
       source: "web",
+      // Web input comes from a signed-in person.
+      trustedAuthor: true,
     },
   };
 }

@@ -135,7 +135,7 @@ export function createSlackCanvasEditTool(
         normalized_heading_count: written.normalizedHeadingCount,
         summary: `Edited canvas ${target.canvasId}`,
       };
-      state.setOperationResult(operationKey, response);
+      await state.setOperationResult(operationKey, response);
       return response;
     },
   });

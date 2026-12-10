@@ -1,11 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import type { Event, EventData } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
-import { ingestEventAutomations } from "@/chat/event-automations/ingest";
+import { ingestEventAutomations } from "@/automations/events/ingest";
 import {
   collectEventAutomationMatchKeys,
   findMatchingEventAutomations,
-} from "@/chat/event-automations/store";
+} from "@/automations/events/store";
 import { ingestEvent } from "@/chat/events/ingest";
 import {
   collectEventMatchKeys,
@@ -20,7 +20,7 @@ import {
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 
 // Each Watch check reads the state adapter. Bound the reads for a webhook
 // with many events.

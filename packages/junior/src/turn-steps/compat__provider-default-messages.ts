@@ -4,7 +4,7 @@
 // starts no Turn, so its request and answer are only there.
 import type { Message } from "chat";
 import type { AppContext } from "@/app/context-types";
-import { appendConversationMessages } from "@/chat/conversations/messages";
+import { appendConversationMessages } from "@/conversations/messages";
 import { toConversationMessage } from "@/chat/runtime/conversation-message";
 import {
   normalizeConversationText,
@@ -61,7 +61,7 @@ export async function compat__saveProviderDefaultAnswer(
     role: "assistant",
     text: normalizeConversationText(args.answerText),
     createdAtMs: Date.now(),
-    author: { userName: app.config.bot.userName, isBot: true },
+    author: { userName: app.config.bot.name, isBot: true },
     meta: { replied: true, source: "slack" },
   });
   await appendConversationMessages(app.stores.events, {

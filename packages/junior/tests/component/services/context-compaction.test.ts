@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
 import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
 import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { loadConfig } from "@/config";
 import { useAppContext } from "../../fixtures/app-context";
 import {
@@ -52,7 +52,7 @@ describe("context compaction projection reset", () => {
 
   it("compares repeated commits in their durable JSON form", async () => {
     const { commitMessages, loadConversationProjection } =
-      await import("@/chat/conversations/projection");
+      await import("@/conversations/projection");
     const conversationId = "conversation-json-normalization";
     const priorMessages = [
       user("Run the lookup.", 1),
@@ -91,7 +91,7 @@ describe("context compaction projection reset", () => {
     const { compactActiveContextIfNeeded } =
       await import("@/chat/services/context-compaction");
     const { commitMessages, loadConversationProjection } =
-      await import("@/chat/conversations/projection");
+      await import("@/conversations/projection");
     const conversationId = "conversation-turn-start-retained";
     const alice = {
       platform: "slack",
@@ -199,7 +199,7 @@ describe("context compaction projection reset", () => {
     const { compactActiveContextIfNeeded, ContextInputLimitExceededError } =
       await import("@/chat/services/context-compaction");
     const { commitMessages, loadConversationProjection } =
-      await import("@/chat/conversations/projection");
+      await import("@/conversations/projection");
     const conversationId = "conversation-active-pending-hard-limit";
     const original = [user("Keep this committed history.", 1)];
     await commitMessages(testApp(), {
@@ -428,7 +428,7 @@ describe("context compaction projection reset", () => {
     const { compactActiveContextIfNeeded, ContextInputLimitExceededError } =
       await import("@/chat/services/context-compaction");
     const { commitMessages, loadConversationProjection } =
-      await import("@/chat/conversations/projection");
+      await import("@/conversations/projection");
     const conversationId = "conversation-active-hard-limit";
     const original = [user("Keep this committed history.", 1)];
     await commitMessages(testApp(), {
