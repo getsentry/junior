@@ -1013,7 +1013,7 @@ importers:
     devDependencies:
       '@sentry/junior-testing':
         specifier: workspace:*
-        version: file:packages/junior-testing(vitest@4.1.12)
+        version: link:../junior-testing
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
