@@ -27,6 +27,7 @@ import { itemQuestion } from "@/inbox/question-content";
 import { dismissOpenInboxItems } from "@/inbox/store";
 import { purgePluginConversationContent } from "@/chat/plugins/purge-conversations";
 import { purgeTurns } from "@/core/turn/purge";
+import { HISTORY_BASE_TYPE } from "@/core/history/items";
 import {
   juniorConversationEvents,
   juniorConversationEmbeddings,
@@ -100,6 +101,31 @@ async function discoverConversationTree(
   }
   /* oxlint-enable no-await-in-loop */
   return [...all.values()];
+}
+
+// Whether a fork outside these Conversations, a Quick question, still reads
+// one of them through its History base.
+async function forkReadsConversations(
+  executor: JuniorSqlDatabase,
+  ids: string[],
+): Promise<boolean> {
+  const [reader] = await executor
+    .db()
+    .select({ conversationId: juniorConversations.conversationId })
+    .from(juniorConversations)
+    .innerJoin(
+      juniorConversationEvents,
+      and(
+        eq(
+          juniorConversationEvents.conversationId,
+          juniorConversations.conversationId,
+        ),
+        eq(juniorConversationEvents.type, HISTORY_BASE_TYPE),
+      ),
+    )
+    .where(inArray(juniorConversations.forkedFromConversationId, ids))
+    .limit(1);
+  return reader !== undefined;
 }
 
 /**
@@ -213,6 +239,25 @@ export async function selectExpiredRoots(
         )
       )
   )`;
+  // A Quick question reads its source's history in place, through its
+  // History base. Its source stays until each such Quick question is purged.
+  const forkReadsTree = sql`exists (
+    with recursive conversation_tree(conversation_id) as (
+      select ${juniorConversations.conversationId}
+      union all
+      select child.conversation_id
+      from junior_conversations child
+      join conversation_tree parent on child.parent_conversation_id = parent.conversation_id
+    )
+    select 1
+    from conversation_tree tree
+    join junior_conversations fork on fork.forked_from_conversation_id = tree.conversation_id
+    where exists (
+      select 1 from junior_conversation_events events
+      where events.conversation_id = fork.conversation_id
+        and events.type = ${HISTORY_BASE_TYPE}
+    )
+  )`;
   const rows = await executor
     .db()
     .select({
@@ -225,6 +270,7 @@ export async function selectExpiredRoots(
         isNull(juniorConversations.parentConversationId),
         sql`${effectiveLastActivityAt} < ${cutoff}`,
         hasTreeWork,
+        not(forkReadsTree),
       ),
     )
     .orderBy(
@@ -248,7 +294,7 @@ export async function selectExpiredRoots(
  * with the transcript.
  * Non-public content also loses its summary, Conversation embedding, legacy
  * Briefs, and the Inbox items that it added. The metadata rows themselves
- * survive.
+ * survive. A tree that a Quick question still reads is not purged.
  */
 export async function purgeConversationTree(
   app: Pick<
@@ -352,6 +398,11 @@ export async function purgeConversationTree(
             if (effectiveLastActivityAt >= args.nowMs - windowMs) {
               return { purged: false, conversations: 0 };
             }
+          }
+          // A source goes only after the Quick questions that read it. The
+          // event locks above keep a new one from forking it now.
+          if (await forkReadsConversations(app.sql, ids)) {
+            return { purged: false, conversations: 0 };
           }
           // The outbox rows go with their events.
           await app.sql

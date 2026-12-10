@@ -21,7 +21,7 @@ import { loadAgentHistory } from "@/core/history/read";
 import { loadPluginPromptHistory } from "@/chat/plugins/prompt-history";
 import { memoryRecallContextSchema } from "@/chat/memory/recall";
 import { MEMORY_REGISTRATION_NAME } from "@/chat/memory/registration";
-import { juniorConversations } from "@/db/schema";
+import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { useAppContext } from "../../../fixtures/app-context";
 import { runEventSearchHeartbeat } from "../../../fixtures/conversation-work";
@@ -437,11 +437,18 @@ describe("Quick question forks", () => {
       loadModelSession(testApp().sql, later.conversationId),
     ).resolves.toBe(later.conversationId);
 
+    // A purge keeps a source while its Quick questions read it.
+    await expect(
+      purgeConversationTree(testApp(), {
+        rootConversationId: source,
+        nowMs: Date.now(),
+      }),
+    ).resolves.toEqual({ purged: false, conversations: 0 });
     // Without its source history, a fork does not run with part of it.
-    await purgeConversationTree(testApp(), {
-      rootConversationId: source,
-      nowMs: Date.now(),
-    });
+    await testApp()
+      .sql.db()
+      .delete(juniorConversationEvents)
+      .where(eq(juniorConversationEvents.conversationId, source));
     await expect(
       openConversationProjection(testApp(), { conversationId: forkId }),
     ).rejects.toBeInstanceOf(HistoryBaseMissingError);
