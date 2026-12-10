@@ -1,4 +1,18 @@
+import { generateKeyPairSync } from "node:crypto";
+import { mkdtemp } from "node:fs/promises";
+import { createServer, type Server, type ServerResponse } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import nodeAdapter from "crossws/adapters/node";
 import { eq } from "drizzle-orm";
+import {
+  Agent,
+  getGlobalDispatcher,
+  setGlobalDispatcher,
+  WebSocket as UndiciWebSocket,
+} from "undici";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ARTIFACT_OPEN_PATH,
@@ -15,6 +29,10 @@ import {
   juniorArtifacts,
   juniorArtifactVersions,
 } from "@/db/schema/artifacts";
+import {
+  issueLeafCertificate,
+  loadEgressCa,
+} from "@/chat/sandbox/docker/certificates";
 import { createTestApp } from "../fixtures/test-app";
 import { seedMcpConversation } from "../fixtures/mcp-tools";
 import { createTestBuild } from "../fixtures/test-build";
@@ -83,6 +101,39 @@ async function publish(
   await db
     .insert(juniorArtifactVersions)
     .values({ commitSha, createdAt, manifest, published: true, slug });
+}
+
+/** Serve WebSocket upgrades with crossws, as Nitro does, on a free port. */
+async function listenForSockets(
+  options: Parameters<typeof nodeAdapter>[0],
+  tls?: { cert: string; key: string },
+): Promise<{ port: number; server: Server }> {
+  const sockets = nodeAdapter(options);
+  const respond = (_request: unknown, response: ServerResponse) =>
+    response.end();
+  const server = tls ? createHttpsServer(tls, respond) : createServer(respond);
+  server.on("upgrade", (request, socket, head) => {
+    void sockets.handleUpgrade(request, socket, head);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return { port: (server.address() as AddressInfo).port, server };
+}
+
+/** Open a WebSocket, and settle with its first message or its refusal. */
+function firstMessage(
+  url: string,
+  init: { headers: Record<string, string>; protocols: string[] },
+  send: string,
+): Promise<{ data?: unknown; protocol?: string; refused?: true }> {
+  const socket = new UndiciWebSocket(url, init);
+  return new Promise((resolve) => {
+    socket.addEventListener("open", () => socket.send(send));
+    socket.addEventListener("message", (event) => {
+      resolve({ data: event.data, protocol: socket.protocol });
+      socket.close();
+    });
+    socket.addEventListener("error", () => resolve({ refused: true }));
+  });
 }
 
 describe("artifact hosts", () => {
@@ -302,15 +353,6 @@ describe("artifact hosts", () => {
     );
     expect(sent.get("cookie")).toBeNull();
 
-    // Hot reload sockets are not proxied yet.
-    const socket = await app.fetch(
-      new Request(`https://${devHost}/?token=t`, {
-        headers: { cookie, connection: "Upgrade", upgrade: "websocket" },
-      }),
-    );
-    expect(socket.status).toBe(404);
-    expect(devServer).toHaveBeenCalledTimes(1);
-
     // A preview in a Conversation that Ada cannot read is not found.
     await db
       .update(juniorArtifactPreviews)
@@ -326,5 +368,123 @@ describe("artifact hosts", () => {
       .where(eq(juniorArtifactPreviews.slug, slug));
     devServer.mockRejectedValue(new TypeError("fetch failed"));
     expect((await get()).status).toBe(502);
+  });
+
+  it("relays a dev host's WebSocket to the dev server with the preview's secret", async () => {
+    const { app, context } = await createArtifactApp();
+    const slug = "demo-x7k2";
+    const devHost = `dev--${slug}.${DOMAIN}`;
+    await context.sql
+      .db()
+      .insert(juniorArtifacts)
+      .values({ createdAt: new Date(), slug });
+    await seedMcpConversation(context, {
+      conversationId: "c-ada",
+      email: "ada@example.com",
+      title: "Ada",
+      visibility: "private",
+    });
+    const preview = { sandboxId: "sbx-1", slug };
+    const cookie = await signIn(context, app, devHost);
+    const secret = artifactPreviewSecret(context, preview);
+
+    // The sandbox's dev server, which is outside Junior, behind TLS like a
+    // sandbox URL. It accepts only the preview's secret and echoes frames.
+    const ca = await loadEgressCa(
+      await mkdtemp(path.join(tmpdir(), "junior-preview-ca-")),
+    );
+    const key = generateKeyPairSync("ec", {
+      namedCurve: "prime256v1",
+    }).privateKey;
+    const upgrades: Request[] = [];
+    const devServer = await listenForSockets(
+      {
+        hooks: {
+          upgrade(request) {
+            upgrades.push(request);
+            if (request.headers.get(PREVIEW_SECRET_HEADER) !== secret) {
+              throw new Response("Forbidden", { status: 403 });
+            }
+            // Like Vite, it picks the first subprotocol.
+            const protocol = request.headers.get("sec-websocket-protocol");
+            return protocol
+              ? {
+                  headers: {
+                    "sec-websocket-protocol": protocol.split(",")[0]!,
+                  },
+                }
+              : undefined;
+          },
+          message(peer, message) {
+            peer.send(`echo ${message.text()}`);
+          },
+        },
+      },
+      {
+        cert: issueLeafCertificate(ca, "localhost", key),
+        key: key.export({ format: "pem", type: "pkcs8" }).toString(),
+      },
+    );
+    await context.sql
+      .db()
+      .insert(juniorArtifactPreviews)
+      .values({
+        ...preview,
+        conversationId: "c-ada",
+        updatedAt: new Date(),
+        upstreamUrl: `https://localhost:${devServer.port}`,
+      });
+    const dispatcher = getGlobalDispatcher();
+    setGlobalDispatcher(new Agent({ connect: { ca: ca.certPem } }));
+    // Junior, as Nitro serves it on the dev host.
+    const junior = await listenForSockets({
+      resolve: async (request) => {
+        const url = new URL(request.url);
+        const response = await app.fetch(
+          new Request(`https://${devHost}${url.pathname}${url.search}`, {
+            headers: request.headers,
+          }),
+        );
+        return (response as Response & { crossws?: object }).crossws ?? {};
+      },
+    });
+    try {
+      const socketUrl = `ws://127.0.0.1:${junior.port}/?token=t`;
+      expect(
+        await firstMessage(
+          socketUrl,
+          { headers: { cookie }, protocols: ["vite-hmr"] },
+          "hi",
+        ),
+      ).toEqual({ data: "echo hi", protocol: "vite-hmr" });
+      expect(new URL(upgrades[0]!.url).search).toBe("?token=t");
+      expect(upgrades[0]!.headers.get("cookie")).toBeNull();
+
+      // Without a session, Junior refuses the upgrade.
+      expect(
+        await firstMessage(
+          socketUrl,
+          { headers: {}, protocols: ["vite-hmr"] },
+          "hi",
+        ),
+      ).toEqual({ refused: true });
+      expect(upgrades).toHaveLength(1);
+
+      // A stopped dev server refuses it too.
+      devServer.server.close();
+      expect(
+        await firstMessage(
+          socketUrl,
+          { headers: { cookie }, protocols: ["vite-hmr"] },
+          "hi",
+        ),
+      ).toEqual({ refused: true });
+    } finally {
+      setGlobalDispatcher(dispatcher);
+      junior.server.closeAllConnections();
+      devServer.server.closeAllConnections();
+      junior.server.close();
+      devServer.server.close();
+    }
   });
 });

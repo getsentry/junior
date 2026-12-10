@@ -73,7 +73,7 @@ export function createOpenArtifactPreviewTool(
     },
     approvalMode: "review",
     description:
-      "Start the dev server of an artifact's checkout in the sandbox and serve it at the artifact's dev preview URL, for the people who can read this conversation. The preview shows the checkout as it is, so changes need no commit; the page shows them when it reloads. Calling it again restarts the server. The preview stops when the sandbox stops. Install the checkout's dependencies first.",
+      "Start the dev server of an artifact's checkout in the sandbox and serve it at the artifact's dev preview URL, for the people who can read this conversation. The preview shows the checkout as it is, so changes need no commit, and an open page updates as files change. Calling it again restarts the server. The preview stops when the sandbox stops. Install the checkout's dependencies first.",
     // Everyone who can read this Conversation can open the preview.
     guardian: ({ slug }) => ({
       target: { ref: `artifact ${slug} dev preview`, audience: "internal" },
