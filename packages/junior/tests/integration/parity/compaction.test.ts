@@ -1,4 +1,11 @@
+import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it, vi } from "vitest";
+import { agentHistoryItemSchema } from "@/core/history/items";
+import {
+  decodeAgentHistoryPayload,
+  isAgentHistoryType,
+  type AgentHistoryType,
+} from "@/core/history/rows";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
   calculateContextCompactionTargetTokens,
@@ -27,7 +34,9 @@ const LAST_ASK = "and with build 7422";
 const SUMMARY = "The person asked for the deploy checksum of build 7420.";
 const SUMMARY_ASK = "Write a summary of the conversation so far.";
 const ANSWER = "Build 7421 has the same checksum.";
-const LOG_LINE = "deploy log line\n\n";
+// No line breaks: the repeated filler stays one Markdown paragraph, which
+// replies parse fast.
+const LOG_LINE = "deploy-log-line|";
 const TODO_TITLE = "Rotate the deploy key";
 
 /** The compaction limits of a context window, as main derives them. */
@@ -422,6 +431,54 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("model-prompt:background-job-stale-history", () => {
+    it("writes no summary when a Turn replaces the History during the summary call", async () => {
+      const { fixture, mention, compactions } = await startConversation(
+        engine,
+        LIMITS.contextWindow,
+      );
+      const late = heldReply(`<summary>Late summary.</summary>`);
+      const answer = heldReply(ANSWER);
+      fixture.model.reply(
+        { text: historyAt(between(LIMITS.backgroundMark, LIMITS.trigger)) },
+        // The second Turn's request is above the background mark, so a
+        // background summary follows it. Its reply puts the History above
+        // the input limit, where the next Turn cannot wait for that summary.
+        { text: historyAt(LIMITS.inputLimit + 1_000) },
+        late,
+        `<summary>${SUMMARY}</summary>`,
+        answer,
+      );
+      await mention(FIRST_ASK, THREAD_TS);
+      await fixture.drain();
+      await mention(NEXT_ASK, "1712345.000200");
+      await late.requested;
+      // The summary runs longer than a Turn waits for a running summary
+      // (RUNNING_SUMMARY_WAIT_MS in chat/services/context-compaction-swap.ts).
+      installTestClock().set(Date.now() + 46_000);
+
+      // So the third Turn replaces the History before its first request.
+      await mention(LAST_ASK, "1712345.000300");
+      await answer.requested;
+      expect(await compactions()).toHaveLength(1);
+      late.release();
+      answer.release();
+      await fixture.drain();
+
+      expect(
+        fixture.model.agentPrompts().filter(isSummaryRequest),
+      ).toHaveLength(2);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(events.map((event) => event.type)).toContain(
+        "compaction_requested",
+      );
+      expect(
+        events.filter((event) => event.type === "compaction_prepared"),
+      ).toEqual([]);
+    });
+  });
+
   describe("model-prompt:compaction-skip-rules", () => {
     const wide = limits(100_000);
     it("skips the summary when the kept instruction alone is above the target", async () => {
@@ -521,6 +578,52 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
         outcome: "ready",
         costUsd: expect.any(Number),
       });
+    });
+
+    it("prepares a summary with the request's prefix after a Turn that starts on a History replacement with nothing after it", async () => {
+      const { fixture, mention } = await startConversation(
+        engine,
+        LIMITS.contextWindow,
+      );
+      fixture.model.reply(
+        { text: historyAt(between(LIMITS.backgroundMark, LIMITS.trigger)) },
+        ANSWER,
+        `<summary>${SUMMARY}</summary>`,
+      );
+      await mention(FIRST_ASK, THREAD_TS);
+      await fixture.drain();
+      // Between the Turns, a History replacement keeps the agent history as
+      // it is, and nothing comes after it.
+      const conversationId = fixture.conversationId(THREAD_TS);
+      const replacementHistory = (await fixture.events(conversationId))
+        .filter((event) => isAgentHistoryType(event.type))
+        .map((event) => ({
+          item: agentHistoryItemSchema.parse({
+            ...decodeAgentHistoryPayload(
+              event.type as AgentHistoryType,
+              event.payload,
+            ),
+            type: event.type,
+          }),
+        }));
+      await fixture.replaceHistory(conversationId, {
+        createdAtMs: Date.now(),
+        data: { type: "compaction", modelId: AGENT_MODEL, replacementHistory },
+      });
+      await mention(NEXT_ASK, "1712345.000200");
+      await fixture.drain();
+
+      expect((await backgroundFacts(fixture)).map((e) => e.type)).toEqual([
+        "compaction_requested",
+        "compaction_prepared",
+      ]);
+      expect((await backgroundFacts(fixture))[1]?.payload).toMatchObject({
+        outcome: "ready",
+      });
+      const [, turn, summary] = fixture.model.agentPrompts();
+      expect(isSummaryRequest(summary!)).toBe(true);
+      expect(summary!.system).toBe(turn!.system);
+      expect(summary!.tools).toEqual(turn!.tools);
     });
 
     it("requests nothing after a last reply below the background mark", async () => {

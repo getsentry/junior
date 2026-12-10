@@ -71,8 +71,8 @@ import {
   getUserMessageInstructionText,
   isAssistantMessage,
 } from "@/chat/pi/transcript";
-import { modelStreamFor } from "@/chat/pi/model-streams";
-import { createTracedStreamFn } from "@/chat/pi/traced-stream";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
+import { withChatStreamTelemetry } from "@/chat/pi/chat-span";
 import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
 import { shouldEmitDevAgentTrace } from "@/chat/runtime/dev-agent-trace";
 import {
@@ -292,7 +292,7 @@ export async function executeAgentRun(
           : run.conversationId),
     ...actorLogContext(actor, run.credentialContext),
     runId: run.runId,
-    assistantUserName: app.config.bot.userName,
+    assistantUserName: app.config.bot.name,
   };
   return withLogContext(runLogContext, () =>
     runWithConversationPrivacy(conversationPrivacy, async () =>
@@ -352,7 +352,7 @@ async function executeAgentRunInPrivacyContext(
 ): Promise<AgentRunOutcome> {
   // Local views keep the existing loop body readable while the public edge is flat.
   const bot = app.config.bot;
-  const modelStream = streamFn ?? modelStreamFor(app);
+  const modelStream = streamFn ?? tracedModelStreamFor(app);
   const conversationId = run.conversationId;
   const turnId = run.turnId;
   const personInput = isPersonInput(run.source.kind);
@@ -844,7 +844,7 @@ async function executeAgentRunInPrivacyContext(
       userContentParts: promptUserContentParts,
     } = await assemblePrompt(app, {
       activeMcpCatalogs: wiring.activeMcpCatalogs,
-      botName: bot.userName,
+      bot,
       forkPromptLocation,
       promptMode: behavior.promptMode,
       sender: behavior.sender,
@@ -890,11 +890,15 @@ async function executeAgentRunInPrivacyContext(
     runResume.setTurnContexts(turnContexts);
     // The same stream as the agent loop, so the summary request reaches the
     // provider like an agent call. Only its span gets the prompt name.
-    const summaryStreamFn = createTracedStreamFn({
-      conversationPrivacy,
-      promptName: CONTEXT_COMPACTION_PROMPT_NAME,
-      base: modelStream,
-    });
+    const summaryStreamFn = withChatStreamTelemetry(
+      {
+        attributes: {
+          "gen_ai.agent.name": app.config.bot.name,
+          "gen_ai.prompt.name": CONTEXT_COMPACTION_PROMPT_NAME,
+        },
+      },
+      modelStream,
+    );
     const nextInputAfterReplacement = createNextInputTracker();
     /**
      * Commit and adopt an active capacity replacement. True when it replaced
@@ -1094,6 +1098,7 @@ async function executeAgentRunInPrivacyContext(
       {
         userActor: isUserActor(actor) && personInput,
         idleNeedsPendingWork: behavior.idleNeedsPendingWork,
+        engine: "main",
       },
       { platform: promptPlatform, mode: behavior.promptMode },
     );
@@ -1217,14 +1222,16 @@ async function executeAgentRunInPrivacyContext(
       sessionId: await loadModelSession(app.sql, conversationId),
       transformContext: createContextImageFitter(),
       streamFn: withAgentRequest(
-        createTracedStreamFn({
-          conversationPrivacy,
-          base: cacheWarming.wrap(modelStream),
-          endAttributes: (message) =>
-            nextInputAfterReplacement.attributes(
-              lastRequestInputSize([message]),
-            ),
-        }),
+        withChatStreamTelemetry(
+          {
+            attributes: { "gen_ai.agent.name": app.config.bot.name },
+            endAttributes: (message) =>
+              nextInputAfterReplacement.attributes(
+                lastRequestInputSize([message]),
+              ),
+          },
+          cacheWarming.wrap(modelStream),
+        ),
         { systemPrompt: baseInstructions, tools: wiring.agentTools },
       ),
       steeringMode: "all",
@@ -1415,7 +1422,7 @@ async function executeAgentRunInPrivacyContext(
       runResume.setBeforeMessageCount(currentAgentMessages().length);
 
       const authPauseOutcome = await withSpan(
-        `invoke_agent ${bot.userName}`,
+        `invoke_agent ${bot.name}`,
         "gen_ai.invoke_agent",
         spanContext,
         async (setInvokeAgentSpanAttributes) => {
@@ -1803,7 +1810,7 @@ async function executeAgentRunInPrivacyContext(
       shouldTrace,
       usage: turnUsage,
       reasoningLevel,
-      assistantUserName: bot.userName,
+      assistantUserName: bot.name,
       modelId: activeModelId,
       ...(behavior.gated
         ? {
@@ -1873,7 +1880,7 @@ async function executeAgentRunInPrivacyContext(
           shouldTrace,
           usage: turnUsage,
           reasoningLevel,
-          assistantUserName: bot.userName,
+          assistantUserName: bot.name,
           modelId: activeModelId,
         }),
       };

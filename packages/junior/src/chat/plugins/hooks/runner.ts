@@ -169,6 +169,7 @@ export function createPluginHookRunner(
         async () =>
           await hook({
             ...basePluginContext(app, plugin),
+            agentName: app.config.bot.name,
             ...(conversationUrl
               ? { conversationLink: { url: conversationUrl } }
               : undefined),

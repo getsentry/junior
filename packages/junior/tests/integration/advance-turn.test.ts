@@ -344,7 +344,7 @@ describe("advanceTurn", () => {
   it("gives a Turn with a Slack Location the slack layout's system prompt", async () => {
     const layouts = await buildTurnPromptLayouts(
       { executor: harness.engineCtx.executor, app: testApp() },
-      testApp().config.bot.userName,
+      testApp().config.bot,
     );
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
@@ -366,7 +366,7 @@ describe("advanceTurn", () => {
   it("gives a Turn with no Location the local layout's system prompt", async () => {
     const layouts = await buildTurnPromptLayouts(
       { executor: harness.engineCtx.executor, app: testApp() },
-      testApp().config.bot.userName,
+      testApp().config.bot,
     );
     await harness.engineCtx.executor
       .db()

@@ -46,6 +46,7 @@ import {
 import { mockFeedLinks } from "./feed-links";
 import { mockFeedMedia } from "./feed-media";
 import { mockQuestionConversations } from "./question-conversations";
+import { mockObjectCardsConversation } from "./object-cards-conversation";
 import { mockWatchEventConversation } from "./watch-event-conversation";
 import {
   isUnlistedMockConversation,
@@ -267,6 +268,8 @@ export const DASHBOARD_QA_CONVERSATION_ID = "internal:dashboard-qa";
 export const ARCHIVED_CONVERSATION_ID = "internal:archived-restore-qa";
 export const DASHBOARD_QA_PLAN_ID = "junior:internal:dashboard-qa:advisor-plan";
 const DASHBOARD_QA_REVIEW_ID = "junior:internal:dashboard-qa:advisor-review";
+/** A Slack thread outside the QA tree that messages the QA agent. */
+const DASHBOARD_QA_PEER_ID = "slack:CQA789:1770028800.000300";
 const DASHBOARD_QA_PLAN_CHECK_ID =
   "junior:internal:dashboard-qa:advisor-plan:claim-check";
 export const DASHBOARD_QA_THREAD_ID = "junior:internal:dashboard-qa:thread";
@@ -1287,7 +1290,8 @@ Run targeted tests before broad suites, and keep durable explanations beside the
       }),
       // Messages to and from child agents show as message rows: one that
       // started a Task again, its reply, a long one to a blocked Task, and
-      // one that no agent got.
+      // one that no agent got. Then a message from a Slack thread outside
+      // the tree, sent for a person, and the reply to it.
       ...dashboardQaAgentMessages(startedAt, 25),
     ],
   });
@@ -1344,7 +1348,30 @@ function dashboardQaAgentMessages(
         '"designer" is not "parent", a child agent of this conversation, or a top-level agent that you can message. Use listAgents to find an agent.',
     },
   });
-  const events: [number, ConversationReportEvent["data"]][] = [
+  // A top-level agent outside this tree messages it for a person. The API
+  // names that Conversation and the person, and the reply goes back.
+  const peer = {
+    conversationId: DASHBOARD_QA_PEER_ID,
+    title: "Guardian false positive on a direct ask",
+  };
+  const peerMessage = mockReceivedAgentMessage({
+    messageId: "qa-peer-message",
+    sender: { conversationId: DASHBOARD_QA_PEER_ID, source: "top_level_agent" },
+    text: "New Guardian false positive to look at. It asked for approval although the person asked for the work directly.",
+  });
+  const [peerSending, peerSent] = mockSentAgentMessage({
+    toolCallId: "qa-message-peer",
+    startedAt: at(108_000),
+    startedSeq: firstSeq + 8,
+    to: DASHBOARD_QA_PEER_ID,
+    text: "Found it: the review-by-default rule fired before the direct-ask check.",
+    result: { conversationId: DASHBOARD_QA_PEER_ID, delivery: "queued" },
+  });
+  const events: [
+    number,
+    ConversationReportEvent["data"],
+    ConversationReportEvent["agentMessagePeers"]?,
+  ][] = [
     [94_000, plannerSending],
     [95_000, plannerSent],
     [98_000, plannerReply],
@@ -1352,10 +1379,18 @@ function dashboardQaAgentMessages(
     [101_000, reviewerSent],
     [104_000, unknownSending],
     [104_500, unknownRefused],
+    [
+      106_000,
+      peerMessage,
+      [{ ...peer, actor: actor("dev@example.com", "Morgan Lee", "morgan") }],
+    ],
+    [108_000, peerSending, [peer]],
+    [109_000, peerSent, [peer]],
   ];
-  return events.map(([offsetMs, data], index) =>
-    reportEvent(firstSeq + index, at(offsetMs), data),
-  );
+  return events.map(([offsetMs, data, agentMessagePeers], index) => ({
+    ...reportEvent(firstSeq + index, at(offsetMs), data),
+    ...(agentMessagePeers ? { agentMessagePeers } : undefined),
+  }));
 }
 
 function advisorConversation(
@@ -2050,6 +2085,7 @@ function simpleConversation(
     displayTitle: string;
     surface: "internal" | "scheduler" | "slack";
     channel?: string;
+    kind?: ConversationDetailReport["kind"];
     sourceTask?: ConversationDetailReport["sourceTask"];
     archivedAt?: string;
     status?: ConversationDetailReport["status"];
@@ -2329,6 +2365,7 @@ function eventAutomationRunConversation(
   return detail(nowMs, {
     conversationId: EVENT_AUTOMATION_RUN_CONVERSATION_ID,
     displayTitle: "Closed issue summary",
+    kind: "automation",
     surface: "internal",
     startedAt,
     lastSeenAt: at(14_000),
@@ -2431,6 +2468,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
     ),
     dashboardQaConversation(nowMs),
     detail(nowMs, mockWatchEventConversation(nowMs)),
+    detail(nowMs, mockObjectCardsConversation(nowMs)),
     advisorConversation(
       nowMs,
       DASHBOARD_QA_PLAN_ID,
@@ -2549,6 +2587,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
     simpleConversation(nowMs, {
       conversationId: SCHEDULER_CONVERSATION_ID,
       displayTitle: "Daily operations digest",
+      kind: "automation",
       surface: "scheduler",
       sourceTask: {
         id: "scheduled-1",
@@ -2658,8 +2697,38 @@ function feedItemFromConversation(
 ): ConversationFeedItem {
   return {
     ...summaryFromConversation(conversation),
+    ...mockMenuFlags(conversation),
     media: mockFeedMedia(conversation),
     links: mockFeedLinks(conversation),
+  };
+}
+
+/**
+ * What the Conversation menu offers, on feed rows and the detail alike, as
+ * in the API.
+ */
+function mockMenuFlags(
+  conversation: Pick<
+    MockConversation,
+    "channel" | "conversationId" | "isParticipant" | "parentConversationId"
+  >,
+): Pick<ConversationSummaryReport, "canContinueInSlack" | "deliveryPaused"> {
+  const { conversationId } = conversation;
+  const movedChannel = mockSlackChannelByConversationId.get(conversationId);
+  const channel = movedChannel?.channel ?? conversation.channel;
+  return {
+    // Stands in for a public dashboard conversation.
+    ...(conversationId === DASHBOARD_QA_CONVERSATION_ID && !movedChannel
+      ? { canContinueInSlack: true as const }
+      : undefined),
+    ...((conversation.isParticipant ||
+      mockJoinedConversationIds.has(conversationId)) &&
+    !conversation.parentConversationId &&
+    channel
+      ? {
+          deliveryPaused: mockDeliveryPausedConversationIds.has(conversationId),
+        }
+      : undefined),
   };
 }
 
@@ -2708,7 +2777,7 @@ function mockConversationFeed(nowMs: number): ConversationFeed {
     conversations: conversations
       .filter(
         (conversation) =>
-          conversation.kind === "thread" &&
+          isMockRootKind(conversation.kind) &&
           !conversation.parentConversationId &&
           !isUnlistedMockConversation(conversation.conversationId),
       )
@@ -2717,6 +2786,11 @@ function mockConversationFeed(nowMs: number): ConversationFeed {
         return item.archivedAt ? item : nest(item);
       }),
   };
+}
+
+/** Like the API, an Automation run has no parent, so it is a root too. */
+function isMockRootKind(kind: ConversationDetailReport["kind"]): boolean {
+  return kind === "thread" || kind === "automation";
 }
 
 /**
@@ -2737,7 +2811,7 @@ function activeMockSummaries(nowMs: number): ConversationSummaryReport[] {
   return mockConversations(nowMs)
     .filter(
       (conversation) =>
-        conversation.kind === "thread" &&
+        isMockRootKind(conversation.kind) &&
         !conversation.parentConversationId &&
         !isUnlistedMockConversation(conversation.conversationId),
     )
@@ -3068,7 +3142,18 @@ export function readMockConversationFeed(
         conversation.actorIdentity?.email?.toLowerCase() ===
           actorEmail.toLowerCase(),
     );
-  return { ...feed, conversations };
+  // As in the API, the viewer's active feed marks the roots they joined.
+  return {
+    ...feed,
+    conversations:
+      status === "active" && !actorEmail
+        ? conversations.map((conversation) =>
+            conversation.isParticipant
+              ? { ...conversation, joined: true }
+              : conversation,
+          )
+        : conversations,
+  };
 }
 
 /**
@@ -3603,19 +3688,11 @@ export function readMockConversationDetail(
         }
       : withViewerState;
   const movedChannel = mockSlackChannelByConversationId.get(conversationId);
-  const located = movedChannel
-    ? { ...bounded, ...movedChannel }
-    : conversationId === DASHBOARD_QA_CONVERSATION_ID
-      ? // Stands in for a public dashboard conversation.
-        { ...bounded, canContinueInSlack: true as const }
-      : bounded;
-  const withDelivery =
-    located.isParticipant && !located.parentConversationId && located.channel
-      ? {
-          ...located,
-          deliveryPaused: mockDeliveryPausedConversationIds.has(conversationId),
-        }
-      : located;
+  const withDelivery = {
+    ...bounded,
+    ...movedChannel,
+    ...mockMenuFlags(bounded),
+  };
   return withDelivery.channel &&
     PUBLIC_MOCK_CHANNEL_IDS.has(withDelivery.channel)
     ? { ...withDelivery, locationId: `mock:${withDelivery.channel}` }

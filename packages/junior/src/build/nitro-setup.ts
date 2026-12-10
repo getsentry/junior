@@ -15,7 +15,7 @@ import {
 } from "@/build/virtual-config";
 import { injectVirtualSystemPrompts } from "@/build/virtual-system-prompts";
 import { queueCallbackRoutes } from "@/build/queue-routes";
-import { resolveBotName } from "@/chat/bot-name";
+import { resolveBotName, resolveBotSlackName } from "@/chat/bot-name";
 import { resolveHomeDir } from "@/chat/discovery";
 import type { Env } from "@/config/fields";
 import {
@@ -182,17 +182,18 @@ function dropRoutedServerEntry(nitro: Nitro): void {
 
 /**
  * Configure the Vercel deployment and inject the build's virtual modules.
- * `env` is the build's env. Returns the bot name that the build uses.
+ * `env` is the build's env. Returns the bot names that the build uses.
  */
 export function setupJuniorNitro(
   nitro: Nitro,
   options: JuniorNitroOptions,
   env: Env,
-): { botName: string } {
+): { botName: string; botSlackName: string } {
   const cwd = path.resolve(
     options.cwd ?? nitro.options.rootDir ?? process.cwd(),
   );
   const botName = resolveBotName(options.botName, env);
+  const botSlackName = resolveBotSlackName(options.botSlackName, env, botName);
 
   const functionMaxDurationSeconds = configureVercelDeployment(
     nitro,
@@ -239,6 +240,7 @@ export function setupJuniorNitro(
   ).map((plugin) => plugin.manifest.name);
   injectVirtualConfig(nitro, {
     botName,
+    botSlackName,
     functionMaxDurationSeconds,
     ...(pluginModule
       ? {
@@ -251,7 +253,7 @@ export function setupJuniorNitro(
     dashboard: options.dashboard,
   });
   injectVirtualSystemPrompts(nitro, {
-    botName,
+    bot: { name: botName, slackUserName: botSlackName },
     home: resolveHomeDir(cwd),
     loadPlugins: async () =>
       pluginRuntimeRegistrationsFromPluginSet(await loadConfiguredPluginSet()),
@@ -286,5 +288,5 @@ export function setupJuniorNitro(
       },
     });
   });
-  return { botName };
+  return { botName, botSlackName };
 }

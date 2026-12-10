@@ -207,7 +207,18 @@ test.describe("new UI", () => {
     await expect(threadRow).toHaveCount(0);
     await expect(nestedRow).toHaveCount(0);
     // A feed refetch during the archive still has both Threads. They stay
-    // hidden until the archive settles.
+    // hidden until the archive settles. Focus checks the versions, and the
+    // moved feed token refetches the feed.
+    await page.route("**/api/versions*", (route) =>
+      route.fulfill({
+        json: {
+          conversationDetails: {},
+          conversations: "moved",
+          inboxItems: "mock",
+          spend: "mock",
+        },
+      }),
+    );
     await page.clock.setFixedTime(NOW_MS + 60_000);
     const refetch = page.waitForResponse(
       (response) =>
@@ -344,17 +355,6 @@ test.describe("new UI", () => {
     await archive.release();
   });
 
-  test("hides the composer on a Task page", async ({ page, dashboard }) => {
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(TASK_ID)}`,
-    );
-    await expect(
-      page.getByRole("heading", { name: "Review the dashboard plan" }),
-    ).toBeVisible();
-    // Only the parent agent gives a Task its input.
-    await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
-  });
-
   test("links Threads and shows Tasks as chips in the parent transcript", async ({
     page,
     dashboard,
@@ -417,7 +417,7 @@ test.describe("new UI", () => {
     const received = transcript.getByRole("group", {
       name: "Message from Review the dashboard plan",
     });
-    await expect(sent).toContainText("Delivered");
+    await expect(sent.getByRole("img", { name: "Delivered" })).toBeVisible();
     await expect(sent).toContainText("after a hard reload");
     await expect(
       sent.getByRole("link", { name: "Review the dashboard plan" }),
@@ -426,20 +426,39 @@ test.describe("new UI", () => {
     await expect(received).not.toContainText("agent-message");
     // A child agent without a title shows by the name that `to` used.
     await expect(
-      transcript.getByRole("group", { name: "Message to reviewer" }),
-    ).toContainText("Delivered");
+      transcript
+        .getByRole("group", { name: "Message to reviewer" })
+        .getByRole("img", { name: "Delivered" }),
+    ).toBeVisible();
     // No agent got a refused message, so it names the target it used and
     // says why.
     const refused = transcript.getByRole("group", {
       name: "Message to designer",
     });
-    await expect(refused).toContainText("Refused");
+    await expect(refused.getByRole("img", { name: "Refused" })).toBeVisible();
     // Only the words meant for a person show. The row names the target.
     await expect(
       refused.getByText(
         'Not "parent", a child agent of this conversation, or a top-level agent that you can message.',
         { exact: true },
       ),
+    ).toBeVisible();
+    // A message from a root outside this tree names the person it was sent
+    // for and the sender. The reply to it names the same root.
+    const peerTitle = "Guardian false positive on a direct ask";
+    const fromPeer = transcript.getByRole("group", {
+      name: `Message from Morgan Lee via ${peerTitle}`,
+    });
+    await expect(
+      fromPeer.getByRole("link", { name: peerTitle }),
+    ).toHaveAttribute(
+      "href",
+      `/conversations/${encodeURIComponent("slack:CQA789:1770028800.000300")}`,
+    );
+    await expect(
+      transcript
+        .getByRole("group", { name: `Message to ${peerTitle}` })
+        .getByRole("img", { name: "Queued" }),
     ).toBeVisible();
     // The viewer started this private Conversation and is no longer a
     // Participant, so the dock says how to get back in.
@@ -448,6 +467,8 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await sent.scrollIntoViewIfNeeded();
     await screenshot(page, "conversation-agent-messages", { lightTheme: true });
+    await fromPeer.scrollIntoViewIfNeeded();
+    await screenshot(page, "conversation-top-level-agent-messages");
 
     await archivedCard.scrollIntoViewIfNeeded();
     await screenshot(page, "conversation-thread-cards", { view: "desktop" });
@@ -546,7 +567,7 @@ test.describe("new UI", () => {
     );
   });
 
-  test("shows the breadcrumb and status of a Task", async ({
+  test("shows the breadcrumb and status of a Task, and no composer", async ({
     page,
     dashboard,
   }) => {
@@ -561,6 +582,8 @@ test.describe("new UI", () => {
     // A done Task shows no status.
     const header = page.locator("header").filter({ has: breadcrumb });
     await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
+    // Only the parent agent gives a Task its input.
+    await expect(page.getByLabel("Continue this conversation")).toHaveCount(0);
     await screenshot(page, "conversation-task-page");
   });
 });

@@ -25,6 +25,10 @@ import {
 } from "./permissions.js";
 import { createGitHubTools, type GitHubPluginExperiments } from "./tools.js";
 import { loadGitHubStatusIncidents } from "./github-status.js";
+import {
+  GITHUB_COMMIT_CHECKS_TASK,
+  githubCommitChecksTask,
+} from "./webhooks/commit-checks-task.js";
 import { createGitHubWebhookRoute } from "./webhooks/handler.js";
 import { botLoginFromEmail } from "./webhooks/ownership.js";
 import { runGitHubConflictChecks } from "./merge-conflict-checks/heartbeat.js";
@@ -121,7 +125,7 @@ import {
   prepareSandboxGit,
   setGitHooksPathEnv,
 } from "./git-config.js";
-import { linkifyGitHubReferences } from "./reply-markdown.js";
+import { mentionGitHubLogins } from "./login-mentions.js";
 import { loadGitHubConversationTitleContext } from "./conversation-title-context.js";
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
@@ -252,6 +256,10 @@ export function githubPlugin(
           botEmail: () => readEnv(botEmailEnv),
           env: { appIdEnv, installationIdEnv, privateKeyEnv },
         }),
+      [GITHUB_COMMIT_CHECKS_TASK]: githubCommitChecksTask({
+        botEmail: () => readEnv(botEmailEnv),
+        env: { appIdEnv, installationIdEnv, privateKeyEnv },
+      }),
       [GITHUB_PULL_REQUEST_ACTION_SYNC_TASK]: githubPullRequestActionSyncTask({
         botEmail: () => readEnv(botEmailEnv),
         env: { appIdEnv, installationIdEnv, privateKeyEnv },
@@ -262,6 +270,11 @@ export function githubPlugin(
           await loadPullRequestCards(
             { appIdEnv, installationIdEnv, privateKeyEnv },
             refs,
+          ),
+        loadConflictHistory: async (ref) =>
+          await loadPullRequestConflictHistory(
+            { appIdEnv, installationIdEnv, privateKeyEnv },
+            ref,
           ),
         loadHeadFacts: async (refs) =>
           await loadPullRequestHeadFacts(
@@ -430,22 +443,10 @@ export function githubPlugin(
           ),
         };
       },
-      formatMarkdown({ config, mention, platform, provider, text }) {
-        return linkifyGitHubReferences(text, {
-          // The dashboard shows a bare GitHub link as a card.
-          bareUrls: platform === "web",
-          config,
-          githubText: provider === "github",
-          mention: (login) => mention({ provider: "github", handle: login }),
-        });
-      },
-      systemPrompt() {
-        // formatMarkdown links bare `#123` only when a reply names one repository.
-        return [
-          {
-            text: "Write each GitHub issue, pull request, or commit reference with its repository, such as owner/repo#123 or owner/repo@abc1234, and not in code formatting. A bare #123, GH-123, or SHA is ambiguous when a conversation spans several repositories.",
-          },
-        ];
+      formatMarkdown({ mention, text }) {
+        return mentionGitHubLogins(text, (login) =>
+          mention({ provider: "github", handle: login }),
+        );
       },
       async inboxItemAction(ctx) {
         if (
@@ -606,8 +607,6 @@ export function githubPlugin(
               ),
             findLinkedIdentityIds: async (logins) =>
               await ctx.users.findLinkedIdentityIds(logins),
-            loadPullRequest: async (pullRequest) =>
-              await loadPullRequest(installationEnv, pullRequest),
             loadPullRequestConflictHistory: async (pullRequest) =>
               await loadPullRequestConflictHistory(
                 installationEnv,

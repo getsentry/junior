@@ -25,6 +25,7 @@ import { githubGraphqlRequest } from "./graphql-request.js";
 import type { InstallationTokens } from "../installation-tokens.js";
 import {
   ADD_REVIEW_REACTION,
+  MARK_PULL_REQUEST_READY_FOR_REVIEW,
   OPEN_PULL_REQUEST_MERGEABILITY,
   PULL_REQUEST_CONFLICT_HISTORY,
   pullRequestCards,
@@ -449,6 +450,26 @@ export async function requestPullRequestReviewers(
       token: token.token,
     },
   );
+}
+
+/** Mark one draft pull request ready for review, by its node id. */
+export async function markPullRequestReady(
+  env: GitHubInstallationEnv,
+  input: { id: string; repositoryFullName: string },
+): Promise<void> {
+  const { name } = splitRepository(input.repositoryFullName, "mark ready");
+  const token = await issueInstallationToken({
+    ...env,
+    permissions: { pull_requests: "write" },
+    repositories: [name],
+  });
+  await githubGraphqlRequest({
+    body: {
+      ...MARK_PULL_REQUEST_READY_FOR_REVIEW,
+      variables: { id: input.id },
+    },
+    token: token.token,
+  });
 }
 
 /**

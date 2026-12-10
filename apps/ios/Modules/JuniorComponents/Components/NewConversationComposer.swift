@@ -7,7 +7,6 @@ import SwiftUI
 /// bottom of the screen, under the list.
 public struct NewConversationComposer: View {
   @Environment(AppModel.self) private var app
-  @Environment(WindowModel.self) private var window
   public var docked = true
 
   public init(docked: Bool = true) {
@@ -19,9 +18,12 @@ public struct NewConversationComposer: View {
   @State private var error: String?
   @State private var idempotencyKey = UUID()
   @State private var focused = false
+  @State private var dictation = Dictation()
+  @State private var size = ComposerSize.fitting
+  @State private var fieldHeight: CGFloat = 0
 
   private var canSend: Bool {
-    !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !sending && dictation.canSend(text)
   }
 
   public var body: some View {
@@ -36,15 +38,28 @@ public struct NewConversationComposer: View {
     VStack(alignment: .leading, spacing: 6) {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
       ComposerSurface(focused: focused) {
-        VStack(alignment: .leading, spacing: 0) {
-          ComposerField(text: $text, placeholder: "Message \(app.agentName)…", focused: $focused)
-          HStack(spacing: 12) {
-            VisibilityMenu(visibility: $visibility)
-            Spacer()
-            SendButton(enabled: canSend, action: send)
+        HStack(alignment: .top, spacing: 0) {
+          // The bottom padding keeps the text clear of the visibility menu.
+          ComposerField(
+            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
+            size: $size, sendDictation: { if canSend { send() } }
+          )
+          .padding(.bottom, 44)
+          .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+          } action: { height in
+            fieldHeight = height
           }
-          .padding(.horizontal, 8)
-          .padding(.vertical, 6)
+          VStack(spacing: 8) {
+            ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
+            DictationButton(dictation: dictation)
+            // During dictation, Send stops it and sends the final text.
+            SendButton(enabled: canSend) { dictation.isActive ? dictation.finishAndSend() : send() }
+          }
+          .padding(8)
+        }
+        .overlay(alignment: .bottomLeading) {
+          VisibilityMenu(visibility: $visibility).padding(8)
         }
       }
     }
@@ -57,17 +72,14 @@ public struct NewConversationComposer: View {
     Task {
       defer { sending = false }
       do {
-        let accepted = try await app.call(
-          "createConversation",
-          [
-            "message": .string(String(message.prefix(32_000))), "visibility": .string(visibility.rawValue),
-            "idempotencyKey": .string(idempotencyKey.uuidString),
-          ], as: AcceptedMessage.self)
+        // Stay on the list: the app does not stream the Turn, so the new
+        // Conversation would open on an empty transcript.
+        _ = try await app.startConversation(
+          message, visibility: visibility, idempotencyKey: idempotencyKey)
         text = ""
+        size = .fitting
         idempotencyKey = UUID()
         focused = false
-        app.didWrite()
-        window.path = [.conversation(accepted.conversationId)]
       } catch {
         self.error = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."
       }

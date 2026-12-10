@@ -76,15 +76,15 @@ export async function joinSlackThreads(
   state: StateAdapter,
   inputs: readonly Pick<UnreadInput, "source">[],
 ): Promise<void> {
-  const threadIds = new Set<string>();
+  const slackThreadIds = new Set<string>();
   for (const input of inputs) {
     const source = inputSource(input.source);
     if (source.kind === "slack" && source.threadTs) {
-      threadIds.add(`slack:${source.channelId}:${source.threadTs}`);
+      slackThreadIds.add(`slack:${source.channelId}:${source.threadTs}`);
     }
   }
-  for (const threadId of threadIds) {
+  for (const slackThreadId of slackThreadIds) {
     // oxlint-disable-next-line no-await-in-loop -- One thread in practice.
-    await state.subscribe(threadId);
+    await state.subscribe(slackThreadId);
   }
 }

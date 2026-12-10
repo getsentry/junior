@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { Message, ThreadImpl } from "chat";
+import { Message, ThreadImpl as SlackThreadImpl } from "chat";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type {
   DispatchTurnContext,
@@ -14,7 +14,7 @@ import {
 import { buildDispatchRoutingContext } from "@/chat/agent-dispatch/work";
 
 type ExecuteSlackTurn = (
-  thread: ThreadImpl,
+  slackThread: SlackThreadImpl,
   message: Message,
   options: {
     ack?: () => Promise<void>;
@@ -61,7 +61,7 @@ export function createSlackDispatchTurnRunner(
     // TODO(dcramer): Remove this synthetic Slack Message and Thread after
     // dispatch work supplies Slack Delivery to the shared Turn path.
     const message = dispatchInputMessage(dispatch, slackThreadId);
-    const thread = new ThreadImpl({
+    const slackThread = new SlackThreadImpl({
       adapter,
       stateAdapter: state,
       id: slackThreadId,
@@ -77,7 +77,7 @@ export function createSlackDispatchTurnRunner(
     let outcome: DispatchTurnResult | undefined;
     let resultMessageTs: string | undefined;
     const routing = buildDispatchRoutingContext(dispatch);
-    await options.executeSlackTurn(thread, message, {
+    await options.executeSlackTurn(slackThread, message, {
       ack: hooks.ack,
       conversationId,
       destination: dispatch.destination,
@@ -122,11 +122,11 @@ export function createSlackDispatchTurnRunner(
  */
 export function dispatchInputMessage(
   dispatch: DispatchRecord,
-  threadId: string,
+  slackThreadId: string,
 ): Message {
   const message = new Message({
     id: getDispatchInputMessageId(dispatch.id),
-    threadId,
+    threadId: slackThreadId,
     text: dispatch.input,
     attachments: [],
     formatted: { type: "root", children: [] },

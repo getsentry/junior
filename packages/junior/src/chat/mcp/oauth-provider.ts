@@ -33,7 +33,7 @@ export function createClientMetadata(
   callbackUrl: string,
 ): OAuthClientMetadata {
   return {
-    client_name: `${app.config.bot.userName} MCP Client`,
+    client_name: `${app.config.bot.name} MCP Client`,
     redirect_uris: [callbackUrl],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],

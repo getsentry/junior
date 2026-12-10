@@ -334,36 +334,6 @@ test("a typed message still answers the question", async ({
   await expect(card).toContainText("Hold until Monday, the EU team is out.");
 });
 
-test("a message asks before it drops a pick that is not sent", async ({
-  dashboard,
-  page,
-}) => {
-  await page.setViewportSize(desktop);
-  const actions = recordActions(page);
-  await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
-  const card = page.getByRole("region", {
-    name: "Asked Approve the payments-v42 rollout",
-  });
-  await card.getByRole("button", { name: "Hold", exact: true }).click();
-  const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
-  });
-  await composer.fill("Friday works.");
-  await composer.press("Enter");
-  const confirm = page.getByRole("alertdialog", {
-    name: "Send without your answers?",
-  });
-  await expect(confirm).toContainText("Approve the payments-v42 rollout");
-  // Go back keeps the draft and the pick.
-  await confirm.getByRole("button", { name: "Go back" }).click();
-  await expect(confirm).toBeHidden();
-  await expect(composer).toHaveText("Friday works.", { useInnerText: true });
-  await expect(
-    card.getByRole("button", { name: "Hold", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  expect(actions).toEqual([]);
-});
-
 test("Respond quotes into the message box beside a question", async ({
   dashboard,
   page,

@@ -38,6 +38,7 @@ import type {
   StepSection,
   WakeOutcome,
 } from "@/core/turn/advance";
+import { isStopCancelled } from "@/core/turn/cancel";
 import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
 import { resolveRootVisibility } from "@/conversations/sql/privacy";
@@ -67,9 +68,25 @@ const WORKER_OUTCOMES: Record<WakeOutcome, string> = {
   lease_lost: "lost_lease",
 };
 
-/** Sets main's `app.worker.outcome` for a wake on its `queue.process`. */
-export function recordWakeOutcome(outcome: WakeOutcome): void {
-  setSpanAttributes({ "app.worker.outcome": WORKER_OUTCOMES[outcome] });
+/**
+ * Sets main's `app.worker.outcome` for a wake on its `queue.process`.
+ * `turnId` is the wake's last claimed Turn. A stop ends the lease of a
+ * running step, so a lost lease of a stopped Turn is `stopped`, and
+ * `lost_lease` counts the other losses, such as a takeover.
+ */
+export async function recordWakeOutcome(
+  deps: Pick<EngineContext, "executor">,
+  outcome: WakeOutcome,
+  turnId: string | undefined,
+): Promise<void> {
+  // Telemetry must not fail the wake, so a failed lookup keeps `lost_lease`.
+  const stopped =
+    outcome === "lease_lost" &&
+    turnId !== undefined &&
+    (await isStopCancelled(deps, turnId).catch(() => false));
+  setSpanAttributes({
+    "app.worker.outcome": stopped ? "stopped" : WORKER_OUTCOMES[outcome],
+  });
 }
 
 /**
@@ -168,7 +185,7 @@ export function stepTelemetry(
   deps: Pick<EngineContext, "executor"> & {
     app: Pick<AppContext, "config" | "sql">;
   },
-  bot: Pick<BotConfig, "userName" | "modelId" | "reasoningLevel">,
+  bot: Pick<BotConfig, "name" | "modelId" | "reasoningLevel">,
 ): Required<
   Pick<
     AdvanceTurnOptions,
@@ -199,7 +216,7 @@ export function stepTelemetry(
       });
       return runWithConversationPrivacy(privacy, () =>
         withSpan(
-          `invoke_agent ${bot.userName}`,
+          `invoke_agent ${bot.name}`,
           "gen_ai.invoke_agent",
           {
             conversationId: turn.conversationId,
@@ -208,7 +225,7 @@ export function stepTelemetry(
             turnEngine: "core",
             ...requesterLogContext(found),
             ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
-            assistantUserName: bot.userName,
+            assistantUserName: bot.name,
             modelId: bot.modelId,
           },
           (set) =>

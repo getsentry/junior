@@ -24,7 +24,8 @@ public struct ConversationScreen: View {
     VStack(spacing: 0) {
       header
       transcript
-      ConversationComposer(model: model)
+      // Sized before the transcript, so the composer can grow over it.
+      ConversationComposer(model: model).layoutPriority(1)
     }
     .background(Tokens.bg)
     .inspector(isPresented: Binding(get: { showDetails && detailsBeside }, set: { showDetails = $0 })) {
@@ -165,7 +166,9 @@ public struct ConversationScreen: View {
             ForEach(model.rows) { row in
               switch row {
               case .message(let message):
-                MessageRow(message: message, blocks: model.messageBlocks[message.seq])
+                MessageRow(
+                  conversationId: model.conversationId, message: message, blocks: model.messageBlocks[message.seq],
+                  conversationURL: model.conversation?.url)
               case .events(let seq, let count):
                 EventsRow(conversationURL: model.conversation?.url, seq: seq, count: count)
               }
@@ -186,6 +189,7 @@ public struct ConversationScreen: View {
           .padding(.horizontal, 16)
           .padding(.top, 12)
           .readableWidth()
+          .environment(\.knownObjects, KnownObjects(model.state?.linkedWork ?? []))
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)

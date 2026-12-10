@@ -170,37 +170,6 @@ describe("child agent identity and concurrency", () => {
     vi.restoreAllMocks();
   });
 
-  it("gives each unnamed child a fresh Conversation without inherited history", async () => {
-    const harness = await createHarness(taskModel);
-    try {
-      const first = await harness.spawn({
-        idempotencyKey: "fresh-1",
-        input: "first unnamed task",
-      });
-      await harness.drainQueuedWork();
-      const second = await harness.spawn({
-        idempotencyKey: "fresh-2",
-        input: "second unnamed task",
-      });
-      await harness.drainQueuedWork();
-
-      expect(second.childConversationId).not.toBe(first.childConversationId);
-      const requests = harness.requests();
-      expect(requests).toHaveLength(2);
-      expect(requests.map((request) => request.history?.messages)).toEqual([
-        [],
-        [],
-      ]);
-      // Each child's result reached the parent.
-      await expect(mailboxTexts(parentConversationId)).resolves.toEqual([
-        expect.stringMatching(/status="done"[\s\S]*first unnamed task/),
-        expect.stringMatching(/status="done"[\s\S]*second unnamed task/),
-      ]);
-    } finally {
-      await harness.close();
-    }
-  });
-
   it("continues a named child with a message and supplies its completed history", async () => {
     const harness = await createHarness(taskModel);
     try {

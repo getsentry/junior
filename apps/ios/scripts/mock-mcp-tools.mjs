@@ -3,7 +3,12 @@
 // real tool in `packages/junior/src/api/mcp/tools` or the operation in
 // `packages/junior/src/<feature>/operations`.
 import { randomUUID } from "node:crypto";
-import { isEventMessage } from "../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/api/schema.js";
+import {
+  mcpAttachments,
+  mcpAuthor,
+  mcpLinkedWork,
+  mcpMessages,
+} from "./mock-mcp-conversation.mjs";
 import {
   conversationId,
   conversationTitle,
@@ -54,7 +59,7 @@ class ToolError extends Error {}
 /**
  * Build the mock MCP tools over the mock dashboard `app`. Tool state that
  * the dashboard mock does not keep (stopped Conversations and dropped
- * pending messages) lives here and `reset` clears it.
+ * pending messages) lives here.
  */
 export function createMockMcpTools({ app, origin }) {
   // Conversations that `stopConversation` stopped, until a person sends one.
@@ -171,42 +176,6 @@ export function createMockMcpTools({ app, origin }) {
       pinnedAt: summary.pinnedAt ?? undefined,
       url: link("conversations", id),
     };
-  }
-
-  function mcpAttachments(attachments) {
-    return attachments?.length
-      ? attachments.map(({ bytes, contentType, filename }) => ({
-          bytes,
-          contentType,
-          filename,
-        }))
-      : undefined;
-  }
-
-  function mcpAuthor(identity) {
-    return identity?.fullName ?? identity?.slackUserName ?? identity?.email;
-  }
-
-  function mcpMessages(events) {
-    return events.flatMap((event) => {
-      const data = event.data;
-      if (data.type !== "message" || data.role === "system") return [];
-      const text = data.text ?? "";
-      const attachments = mcpAttachments(data.attachments);
-      if (!text && !attachments) return [];
-      return [
-        {
-          seq: event.seq,
-          messageId: data.messageId,
-          createdAt: event.createdAt,
-          role: data.role,
-          author: mcpAuthor(data.actorIdentity),
-          text,
-          attachments,
-          events: isEventMessage(data) ? data.events?.length || 1 : undefined,
-        },
-      ];
-    });
   }
 
   async function readPendingWork(id) {
@@ -355,7 +324,7 @@ export function createMockMcpTools({ app, origin }) {
       scope: "conversations:read",
       title: "Get conversation",
       description:
-        "Get one conversation: its metadata, including its summary, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
+        "Get one conversation: its metadata, including its summary, its linked work, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
       annotations: READ_ONLY,
       input: {
         conversationId,
@@ -382,11 +351,13 @@ export function createMockMcpTools({ app, origin }) {
           : mcpMessages(detail.events)
               .filter((message) => message.role === "assistant")
               .at(-1);
+        const linkedWork = mcpLinkedWork(detail);
         return {
           conversation: mcpConversation(detail),
           lastReply,
           messages: newer?.messages,
           hasMore: newer?.hasMore ? true : undefined,
+          linkedWork: linkedWork.length > 0 ? linkedWork : undefined,
           ...(await readPendingWork(id)),
           cursor: encodeCursor(
             id,
@@ -792,7 +763,7 @@ export function createMockMcpTools({ app, origin }) {
       scope: "inbox_items:read",
       title: "Search inbox items",
       description:
-        "Search the open inbox items that you can see, newest change first. An inbox item is a question or notice that waits for a person.",
+        "Search the inbox items that you can see. An inbox item is a question or notice that waits for a person. Open items come by default.",
       annotations: READ_ONLY,
       input: {
         q: {
@@ -812,12 +783,13 @@ export function createMockMcpTools({ app, origin }) {
         limit: {
           type: "integer",
           min: 1,
-          max: 50,
-          default: 20,
-          description: "Maximum number of items.",
+          max: 100,
+          default: 50,
+          description: "Open items per page, up to 100.",
         },
+        cursor: cursorParam("`nextCursor` from the page before."),
       },
-      async run({ conversationId: id, limit, q }) {
+      async run({ conversationId: id, cursor, limit, q }) {
         const query = new URLSearchParams();
         if (id) query.set("conversationId", id);
         const list = await apiJson("GET", `/inbox-items?${query}`);
@@ -834,10 +806,12 @@ export function createMockMcpTools({ app, origin }) {
                 `${item.title}\n${item.body}`.toLowerCase().includes(words)),
           )
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        return {
-          items: items.slice(0, limit).map(mcpInboxItem),
-          truncated: items.length > limit,
-        };
+        // The cursor is the offset of the next page.
+        const offset = Math.max(Number(cursor ?? 0) || 0, 0);
+        const end = offset + limit;
+        const page = { items: items.slice(offset, end).map(mcpInboxItem) };
+        if (end < items.length) page.nextCursor = String(end);
+        return page;
       },
     },
     {
@@ -962,10 +936,5 @@ export function createMockMcpTools({ app, origin }) {
     },
   ];
 
-  function reset() {
-    stopped.clear();
-    droppedPending.clear();
-  }
-
-  return { reset, tools };
+  return { tools };
 }

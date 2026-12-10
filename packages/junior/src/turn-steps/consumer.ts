@@ -14,13 +14,13 @@ import type { Delivery } from "@/delivery/deliver";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
 import { createContextImageFitter } from "@/chat/images/model-fit";
-import { logWarn } from "@/chat/logging";
+import { logWarn, setSpanAttributes } from "@/chat/logging";
 import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
 import {
   showStepStatus,
   type StepStatus,
 } from "@/chat/providers/slack/turn-status";
-import { listThreadReplies } from "@/chat/slack/channel";
+import { listSlackThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import { createVisionContextService } from "@/chat/slack/vision-context";
 import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
@@ -51,7 +51,7 @@ import { queueAssistantThreadTitle } from "./assistant-thread-title";
 import {
   compat__seedSlackThreadMessages,
   compat__trimSlackThreadMessages,
-} from "./compat__thread-backfill";
+} from "./compat__slack-thread-backfill";
 import { hydrateTurnVisionContext } from "./vision-context";
 import { findTurnRequesterSource } from "./requester";
 import { inSourceSlackWorkspace } from "./slack-installation";
@@ -94,7 +94,7 @@ export function createGatewayModelClient(
   // limits fails no request, and warmups resend the fitted context.
   const fitImages = createContextImageFitter();
   return modelClient({
-    spans: gatewayModelSpans,
+    spans: gatewayModelSpans(app.config.bot.name),
     apiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
     resolveModel: resolveGatewayModel,
     send: async (model, context, options) =>
@@ -137,7 +137,7 @@ export async function turnWakeConsumer(
     engineCtx,
     await buildTurnPromptLayouts(
       { executor: engineCtx.executor, app, attachmentStorage },
-      bot.userName,
+      bot,
     ),
   );
   const modelSettings = turnModelSettings({
@@ -150,7 +150,7 @@ export async function turnWakeConsumer(
     bot,
     completeText,
     downloadFile: (url) => downloadPrivateSlackFile(app, url),
-    listThreadReplies: (input) => listThreadReplies(app, input),
+    listSlackThreadReplies: (input) => listSlackThreadReplies(app, input),
   });
   // Main's kill switch (chat/task-execution/vercel-callback.ts:224-236): with
   // conversation work off, the wake is acknowledged before its signature
@@ -170,6 +170,9 @@ export async function turnWakeConsumer(
   const run: RunWake = async (message) => {
     // Each step's Slack status, which its compaction also shows.
     const statuses = new WeakMap<ClaimedTurn, StepStatus>();
+    // The wake's last claimed Turn, which its outcome is about. Its
+    // `queue.process` names it too.
+    let claimedTurnId: string | undefined;
     const cacheWarming = compat__cacheWarmingWake(
       { executor: engineCtx.executor, app },
       client,
@@ -262,7 +265,7 @@ export async function turnWakeConsumer(
         maxModelAttempts: MAX_MODEL_ATTEMPTS,
         // Main's run gives each execution slice this time.
         timeLimitMs: bot.turnTimeoutMs,
-        compactHistory: turnCompaction({
+        beforeModelCall: turnCompaction({
           app,
           client: defaultClient,
           bot,
@@ -301,16 +304,18 @@ export async function turnWakeConsumer(
         withStepContext: deliverAfterStep(
           app,
           engineCtx,
-          { delivery, botName: bot.userName, compat__mainWorkQueue },
-          compat__touchDetailAfterStep(engineCtx, (turn, run) =>
-            telemetry.withStepContext(turn, async () =>
+          { delivery, botName: bot.name, compat__mainWorkQueue },
+          compat__touchDetailAfterStep(engineCtx, (turn, run) => {
+            claimedTurnId = turn.turnId;
+            setSpanAttributes({ "app.turn.id": turn.turnId });
+            return telemetry.withStepContext(turn, async () =>
               inSourceSlackWorkspace(
                 app,
                 await findTurnRequesterSource(engineCtx, turn),
                 run,
               ),
-            ),
-          ),
+            );
+          }),
         ),
       },
     );
@@ -328,7 +333,7 @@ export async function turnWakeConsumer(
         await stopChildAgentsOf(app, message.conversationId, app.state);
       }
     }
-    recordWakeOutcome(outcome);
+    await recordWakeOutcome(engineCtx, outcome, claimedTurnId);
     // Main's Turn that waits, such as for a sign-in, is not running, so the
     // thread messages that it held get their reply decision now.
     if (outcome === "waiting") {

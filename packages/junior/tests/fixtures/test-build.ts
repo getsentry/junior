@@ -11,13 +11,15 @@ export async function createTestBuild(
   overrides: Partial<Omit<JuniorBuild, "systemPrompts">> = {},
 ): Promise<JuniorBuild> {
   const botName = overrides.botName ?? "junior";
+  const botSlackName = overrides.botSlackName ?? botName;
   return {
     pluginRuntimeRegistrations: [],
     ...overrides,
     botName,
+    botSlackName,
     systemPrompts: await buildSystemPrompts(
       [],
-      botName,
+      { name: botName, slackUserName: botSlackName },
       resolveAppPaths().home,
     ),
   };

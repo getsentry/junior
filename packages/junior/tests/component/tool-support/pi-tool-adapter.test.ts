@@ -18,6 +18,7 @@ import { createBashTool } from "@/chat/tools/sandbox/bash";
 import type { Skill } from "@/chat/skills";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { useAppContext } from "../../fixtures/app-context";
+import { createToolState } from "@/chat/tool-support/create-tools";
 
 const testApp = useAppContext();
 
@@ -427,9 +428,12 @@ describe("Pi tool adapter", () => {
       decision: "allow" as const,
       reason: "The user explicitly requested this deletion.",
     }));
-    const callMcpTool = createCallMcpToolTool({
-      getResolvedActiveTools: () => activeTools,
-    });
+    const callMcpTool = createCallMcpToolTool(
+      {
+        getResolvedActiveTools: () => activeTools,
+      },
+      createToolState(),
+    );
     const tools = createPiAgentTools(testApp(), { callMcpTool }, sandbox, {
       spanContext: {},
       searchToolsRerank: {

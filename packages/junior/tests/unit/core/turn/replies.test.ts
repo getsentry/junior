@@ -65,6 +65,22 @@ describe("assistantReplyText", () => {
     expect(assistantReplyText(assistant(quote))).toBe(quote);
   });
 
+  it("strips any case or attribute of the tag and keeps near-misses", () => {
+    const fenced = "Run:\n```sh\npnpm test\n```\n\nDone.";
+    const cases: [string, string][] = [
+      [`  ${fenced}\n`, fenced],
+      ["```xml\n<thinking\n```", "```xml\n<thinking\n```"],
+      ["Type `<thinking>` to start.", "Type `<thinking>` to start."],
+      ["<thinkingx>a</thinking> b", "<thinkingx>a</thinking> b"],
+      ["<THINKING>a</THINKING>Answer.", "Answer."],
+      ['<thinking id="1">a</thinking>Answer.', "Answer."],
+      ["Answer.\n<thinking>a\nb</thinking>", "Answer."],
+    ];
+    for (const [text, reply] of cases) {
+      expect(assistantReplyText(assistant(text))).toBe(reply);
+    }
+  });
+
   it("removes thinking after a fence with no closing line", () => {
     expect(
       assistantReplyText(

@@ -22,6 +22,12 @@ export interface SlackPostTarget {
   messageChannelId?: SlackChannelId | undefined;
   messageTs?: SlackMessageTs | undefined;
   threadTs?: SlackMessageTs | undefined;
+  /**
+   * Set when this Turn answers only in the Conversation, such as a web
+   * message in a Slack Conversation. Its tools stay listed, so the tool list
+   * stays the same, but they post nothing to Slack.
+   */
+  answersInConversation?: true | undefined;
 }
 
 export interface SlackToolContext {
@@ -86,6 +92,9 @@ export function getSlackToolContext(
               : undefined,
             messageTs: parseSlackMessageTs(source?.messageTs),
             threadTs: parseSlackMessageTs(location.threadTs),
+            ...(context.turnTools.postsToLocation
+              ? undefined
+              : { answersInConversation: true as const }),
           },
         }
       : undefined),

@@ -107,7 +107,14 @@ import {
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
-import { publicArtifactGET } from "@/handlers/artifacts";
+import {
+  artifactHostSlug,
+  createArtifactOpenRoute,
+  handleArtifactSignIn,
+} from "@/artifacts/sign-in";
+import { serveArtifact } from "@/artifacts/serve";
+import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
+import { publicImageGET } from "@/handlers/public-images";
 import type { WaitUntilFn } from "@/handlers/types";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
@@ -319,7 +326,8 @@ function appConfigInput(
       visionModelId: options?.visionModelId,
       webSearchModelId: options?.webSearchModelId,
       refusalFallbackModelId: options?.refusalFallbackModelId,
-      userName: build?.botName,
+      name: build?.botName,
+      slackUserName: build?.botSlackName,
     },
     configDefaults: options?.configDefaults,
     dashboard: dashboard && {
@@ -509,7 +517,7 @@ async function mountApp({
     dashboard && !dashboard.disabled
       ? resolveSignInAuthConfig(
           context,
-          config.bot.userName,
+          config.bot.name,
           allowedDomains,
           dashboard,
         )
@@ -639,7 +647,7 @@ async function mountApp({
         ...(dashboard && !dashboard.disabled
           ? {
               browserAuth: {
-                agentName: config.bot.userName,
+                agentName: config.bot.name,
                 baseURL: context.config.deployment.baseUrl,
               },
             }
@@ -665,7 +673,7 @@ async function mountApp({
   const mcpConsentRoute: AuthenticatedRoute = {
     handler: (request, user) =>
       handleMcpConsentPage({
-        agentName: config.bot.userName,
+        agentName: config.bot.name,
         baseURL: context.config.deployment.baseUrl,
         request,
         state: context.state,
@@ -674,13 +682,29 @@ async function mountApp({
     method: ["GET", "POST"],
     path: MCP_CONSENT_PATH,
   };
+  // Artifact hosts sign in through the dashboard at the public base URL, so
+  // they need both, and that host must not look like an artifact host.
+  const artifactsBaseUrl = config.deployment.baseUrl;
+  const artifactsDomain =
+    dashboard && !dashboard.disabled && artifactsBaseUrl
+      ? config.artifacts.domain
+      : undefined;
+  if (
+    artifactsDomain &&
+    artifactsBaseUrl &&
+    artifactHostSlug(new URL(artifactsBaseUrl).host, artifactsDomain)
+  ) {
+    throw new Error(
+      "JUNIOR_ARTIFACTS_DOMAIN must not contain the dashboard host",
+    );
+  }
   const authenticatedRoutes: AuthenticatedRoute[] =
     dashboard && !dashboard.disabled
       ? [
           {
             handler: (request, user) =>
               handleAcpAuthorizationPage({
-                agentName: config.bot.userName,
+                agentName: config.bot.name,
                 request,
                 state: getAcpRuntime().state,
                 user,
@@ -689,6 +713,15 @@ async function mountApp({
             path: ACP_AUTHORIZATION_PATH,
           },
           ...(mcpEnabled ? [mcpConsentRoute] : []),
+          ...(artifactsDomain && signInConfig
+            ? [
+                createArtifactOpenRoute(
+                  context,
+                  artifactsDomain,
+                  signInConfig.sessionMaxAgeSeconds,
+                ),
+              ]
+            : []),
         ]
       : [];
   validateDashboardRouteOwnership({
@@ -716,6 +749,26 @@ async function mountApp({
     logException(err, "route.unhandled.exception");
     return c.text("Internal Server Error", 500);
   });
+
+  // Artifact hosts are whole hostnames, so they are answered here, ahead of
+  // every other route, and never reach the API or the dashboard.
+  if (artifactsDomain && artifactsBaseUrl) {
+    const dashboardOrigin = new URL(artifactsBaseUrl).origin;
+    app.use("*", async function artifactHost(c, next) {
+      const slug = artifactHostSlug(new URL(c.req.url).host, artifactsDomain);
+      if (!slug) return await next();
+      return (
+        (await handleArtifactSignIn(context, c.req.raw)) ??
+        (await serveArtifact({
+          dashboardOrigin,
+          db: context.sql,
+          request: c.req.raw,
+          slug,
+          storage: context.attachmentStorage,
+        }))
+      );
+    });
+  }
 
   app.use("*", async function sandboxEgress(c, next) {
     return await handleSandboxEgressRoute(
@@ -764,13 +817,15 @@ async function mountApp({
 
   app.get("/", () => healthGET());
   app.get("/health", () => healthGET());
-  app.get("/public/artifacts/:filename", (c) =>
-    publicArtifactGET({
-      db: context.sql,
-      filename: c.req.param("filename"),
-      storage: attachmentStorage,
-    }),
-  );
+  for (const prefix of PUBLIC_IMAGE_PATHS) {
+    app.get(`${prefix}:filename`, (c) =>
+      publicImageGET({
+        db: context.sql,
+        filename: c.req.param("filename"),
+        storage: attachmentStorage,
+      }),
+    );
+  }
 
   // MCP callback must be registered before the generic OAuth callback
   // because Hono matches routes top-down and `:provider` would swallow `mcp/`.
@@ -781,7 +836,7 @@ async function mountApp({
       c.req.param("provider"),
       waitUntil,
       {
-        botName: context.config.bot.userName,
+        botName: context.config.bot.name,
         conversationWorkQueue,
         engineCtx,
       },
@@ -799,7 +854,7 @@ async function mountApp({
       c.req.param("provider"),
       waitUntil,
       {
-        botName: context.config.bot.userName,
+        botName: context.config.bot.name,
         catalog: context.catalog,
         conversationWorkQueue,
         engineCtx,

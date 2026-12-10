@@ -30,9 +30,9 @@ workflow with `modules_only`, and links the same module builds. The module
 jobs keep the checkout path in the debug info (`JUNIOR_IOS_PREFIX_MAPPING=NO`),
 so `sentry-cli` finds the module sources when it uploads the dSYMs.
 
-The UI tests do not use these builds. They build the Test configuration for
-the simulator, so they compile the modules. The JuniorKit tests compile only
-the package.
+The screenshots do not use these builds. They build the Test configuration
+for the simulator, so they compile the modules. The JuniorKit tests compile
+only the package, and skip when a run with the same package sources passed.
 
 Local builds and Xcode use `project.yml`, which builds the modules as
 targets.

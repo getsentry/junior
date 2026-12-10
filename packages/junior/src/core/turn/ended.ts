@@ -184,10 +184,10 @@ export type HandleTurnEndedWork = (
 
 /**
  * Reads the Turn-ended messages for the one consumer that the next Turn
- * waits for (`endWorkPending`). It counts tries in `end_handle_attempts`,
- * across sweep resends, and tells `handle` which is the last. When `handle`
- * returns, or the last try throws, it records the work done and wakes the
- * Conversation. A Turn that has not ended, or whose work is done, is skipped.
+ * waits for (`endWorkPending`), counting tries in `end_handle_attempts`
+ * across sweep resends. When `handle` returns, or its last try throws, it
+ * runs `beforeDone`, records the work done and wakes the Conversation. It
+ * skips a Turn that has not ended, or whose work is done.
  */
 export function readTurnEndedWork(
   ctx: Pick<
@@ -195,7 +195,14 @@ export function readTurnEndedWork(
     "executor" | "queue" | "leaseMs" | "queueSecret" | "log" | "tracer"
   >,
   handle: HandleTurnEndedWork,
-  { maxAttempts }: { maxAttempts: number },
+  {
+    maxAttempts,
+    beforeDone,
+  }: {
+    maxAttempts: number;
+    /** When it throws, the work stays pending and the message retries. */
+    beforeDone?: (message: TurnEndedMessage) => Promise<void>;
+  },
 ): QueueConsumer {
   return readTurnEndedMessages(ctx, async (message, metadata) => {
     const attempts = await countEndWorkAttempt(ctx, message.turnId);
@@ -211,9 +218,11 @@ export function readTurnEndedWork(
       }
       // The last try failed. The next Turn still starts, and the error still
       // reaches the queue, whose redelivery finds the work finished.
+      await beforeDone?.(message);
       await finishEndWork(ctx, message);
       throw error;
     }
+    await beforeDone?.(message);
     await finishEndWork(ctx, message);
   });
 }

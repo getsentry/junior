@@ -111,6 +111,8 @@ describe.each(ENGINES)(
             errorMessage: null,
           },
         ]);
+        // The dispatch settles once the run's answer is sent, with no retry.
+        expect(fixture.coreQueueRetries()).toBe(0);
       });
     });
 

@@ -18,7 +18,7 @@ import { generatedFileRefSchema } from "@/chat/sandbox/file-uploads";
 import { readSandboxImage } from "@/chat/sandbox/image-files";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import { IMAGES_TOOL_SOURCE } from "@/chat/artifacts/tool-source";
+import { IMAGES_TOOL_SOURCE } from "@/chat/files/tool-source";
 
 // AI Gateway rejects request bodies over 4.5 MB with HTTP 413. Base64 makes
 // images a third larger, so 3 MB of images keeps the body under that limit.

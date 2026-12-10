@@ -89,8 +89,8 @@ settings.
 
 Google fetches an inserted image from a URL that needs no credential, and
 keeps that URL in the deck. So Junior publishes a sandbox image as a public
-artifact that stops serving after 5 minutes, gives Google its URL, and
-unpublishes it when the edit ends. If the install cannot publish artifacts,
+image that stops serving after 5 minutes, gives Google its URL, and
+unpublishes it when the edit ends. If the install cannot publish public images,
 only public image URLs work.
 
 Plugin setup: https://junior.sentry.dev/extend/

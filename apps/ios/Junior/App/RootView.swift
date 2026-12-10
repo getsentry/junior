@@ -34,10 +34,9 @@ struct RootView: View {
     }
     .background(Tokens.bg.ignoresSafeArea())
     .simultaneousGesture(TapGesture().onEnded { app.noteInput() })
-    .sheet(item: $window.webPage) { url in
-      SafariView(url: url).ignoresSafeArea()
-    }
     .sheet(isPresented: $window.changelogOpen) { ChangelogSheet { window.changelogOpen = false } }
+    .sheet(isPresented: $window.dictating) { DictationSheet() }
+    .sheet(isPresented: $window.voiceOnboarding, onDismiss: openDictationIfRequested) { VoiceOnboarding() }
     .alert("The demo has no web dashboard", isPresented: $window.demoWebNotice) {
       Button("OK", role: .cancel) {}
     } message: {
@@ -46,8 +45,21 @@ struct RootView: View {
     .onChange(of: app.signedIn) { _, signedIn in
       if !signedIn { window.reset() }
     }
+    .onChange(of: app.signedIn, initial: true) {
+      if app.signedIn, !app.dictationRequested, VoiceOnboarding.shouldOpen() { window.voiceOnboarding = true }
+    }
+    .onChange(of: app.dictationRequested, initial: true) { openDictationIfRequested() }
     .environment(window)
     .environment(inbox)
+  }
+
+  /// Open the dictation sheet that Ask Junior asked for. It waits while the
+  /// onboarding is open: one view shows one sheet at a time. Read the live
+  /// value, because another window may have taken the request.
+  private func openDictationIfRequested() {
+    guard app.dictationRequested, !window.voiceOnboarding else { return }
+    app.dictationRequested = false
+    window.dictating = true
   }
 
   private func shell(split: Bool) -> some View {

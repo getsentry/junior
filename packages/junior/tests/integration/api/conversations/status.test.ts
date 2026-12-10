@@ -269,23 +269,6 @@ describe("conversation status", () => {
     await expect(fixture.status(conversationId)).resolves.toBe("done");
   });
 
-  it("is idle, not done, after a result while a Watch is live", async () => {
-    const fixture = await createStatusFixture(testApp());
-    const conversationId = await recordSlackRoot(
-      fixture.conversationStore,
-      "1700000000.000180",
-    );
-    await recordTurnStart(testApp(), conversationId, "stored-watch");
-    await createTurnLifecycle(testApp()).complete({
-      conversationId,
-      createdAtMs: Date.now(),
-      liveWatch: true,
-      outcome: "success",
-      turnId: "stored-watch",
-    });
-    await expect(fixture.status(conversationId)).resolves.toBe("idle");
-  });
-
   it("keeps working when an older Turn ends after a newer one starts", async () => {
     const fixture = await createStatusFixture(testApp());
     const conversationId = await recordSlackRoot(

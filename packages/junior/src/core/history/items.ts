@@ -79,40 +79,9 @@ const nativeReplacementHistoryItemSchema = z
  * native history events append to it. Replacement entries are replayed model
  * history, not new conversation activity.
  */
-const replacementHistorySchema = z.array(nativeReplacementHistoryItemSchema);
-
-// Model profiles are retired. Stored rows may still carry `modelProfile`.
-const legacyModelProfileSchema = z.string().min(1).optional();
-
-const historyReplacementEventDataSchema = z
-  .object({
-    type: z.literal("compaction"),
-    modelProfile: legacyModelProfileSchema,
-    modelId: z.string().min(1),
-    // Why and how the host compacted, as the host recorded it. Core stores it
-    // with the compaction and does not read it.
-    details: z.record(z.string(), z.unknown()).optional(),
-    // Estimated cost of the summary requests. A swap of a prepared summary
-    // makes no model call, so it has none.
-    costUsd: z.number().finite().nonnegative().optional(),
-    summary: z.string().min(1).optional(),
-    replacementHistory: replacementHistorySchema,
-  })
-  .strict();
-
-// Model handoff is retired. Stored handoff rows still start a History version,
-// so replay reads their replacement history. Nothing writes new ones.
-const legacyHandoffEventDataSchema = z
-  .object({
-    type: z.literal("handoff"),
-    modelProfile: legacyModelProfileSchema,
-    modelId: z.string().min(1),
-    reasoningLevel: z.string().min(1).optional(),
-    triggeringToolCallId: z.string().min(1).optional(),
-    summary: z.string().min(1).optional(),
-    replacementHistory: replacementHistorySchema,
-  })
-  .strict();
+export const replacementHistorySchema = z.array(
+  nativeReplacementHistoryItemSchema,
+);
 
 // A fork's History base stands for agent history of its source. `./base.ts`
 // reads and writes it.
@@ -134,18 +103,30 @@ export const historyBaseDataSchema = z
 /** Where a fork's inherited history is in its source Conversation. */
 export type HistoryBase = Omit<z.output<typeof historyBaseDataSchema>, "type">;
 
-/** The data of an event that replaces the active agent history. */
-export const historyReplacementDataSchema = z.discriminatedUnion("type", [
-  historyReplacementEventDataSchema,
-  legacyHandoffEventDataSchema,
-]);
+/**
+ * The stored event types of History replacements. Nothing writes `handoff`
+ * rows anymore, but stored ones still start a History version.
+ */
+export const HISTORY_REPLACEMENT_TYPES = ["compaction", "handoff"] as const;
+
+/**
+ * The data of an event that replaces the active agent history. Core reads
+ * only its type and `replacementHistory`. The host owns the other fields and
+ * parses them itself; core stores them as the host gave them.
+ */
+export const historyReplacementDataSchema = z
+  .object({
+    type: z.enum(HISTORY_REPLACEMENT_TYPES),
+    replacementHistory: replacementHistorySchema,
+  })
+  .passthrough();
 
 /** The data of a History replacement event. */
 export type HistoryReplacementData = z.output<
   typeof historyReplacementDataSchema
 >;
 
-// The schemas name the types, so a new item or replacement type is listed too.
+// The schemas name the types, so a new item type is listed too.
 // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is zod's object API field.
 const typeOf = <T extends string>(option: { shape: { type: { value: T } } }) =>
   // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is zod's object API field.
@@ -154,10 +135,6 @@ const typeOf = <T extends string>(option: { shape: { type: { value: T } } }) =>
 /** The event types of agent history items. */
 export const AGENT_HISTORY_ITEM_TYPES =
   agentHistoryItemSchema.options.map(typeOf);
-
-/** The event types of History replacements. */
-export const HISTORY_REPLACEMENT_TYPES =
-  historyReplacementDataSchema.options.map(typeOf);
 
 const historyReplacementTypes: ReadonlySet<string> = new Set(
   HISTORY_REPLACEMENT_TYPES,
@@ -178,7 +155,7 @@ export function isHistoryReplacement(
 /** Validate an event that intentionally replaces active model history. */
 export const historyReplacementSchema = z
   .object({
-    data: historyReplacementEventDataSchema,
+    data: historyReplacementDataSchema,
     createdAtMs: z.number().finite(),
   })
   .strict();

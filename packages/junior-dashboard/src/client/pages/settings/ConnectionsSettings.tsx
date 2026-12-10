@@ -10,6 +10,7 @@ import {
 import { del, fetchDashboardJson, post } from "../../http";
 import { getDashboardAgentName } from "../../agentName";
 import { Button } from "../../components/ui/button";
+import { StableLabel } from "../../components/ui/stable-label";
 import { InlineError } from "../../components/InlineError";
 import { Card } from "../../components/layout/Card";
 import { SettingsSection } from "./SettingsPageLayout";
@@ -162,9 +163,11 @@ export function ConnectionsSettings() {
                       }}
                       variant="destructive"
                     >
-                      {pendingProvider === connection.provider
-                        ? "Disconnecting…"
-                        : "Disconnect"}
+                      <StableLabel labels={["Disconnecting…", "Disconnect"]}>
+                        {pendingProvider === connection.provider
+                          ? "Disconnecting…"
+                          : "Disconnect"}
+                      </StableLabel>
                     </Button>
                   ) : (
                     <Button
@@ -183,9 +186,11 @@ export function ConnectionsSettings() {
                         });
                       }}
                     >
-                      {pendingProvider === connection.provider
-                        ? "Connecting…"
-                        : "Connect"}
+                      <StableLabel labels={["Connecting…", "Connect"]}>
+                        {pendingProvider === connection.provider
+                          ? "Connecting…"
+                          : "Connect"}
+                      </StableLabel>
                     </Button>
                   )}
                 </li>

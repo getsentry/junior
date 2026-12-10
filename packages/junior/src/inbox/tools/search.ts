@@ -91,7 +91,10 @@ export function createSearchInboxItemsTool(
           : undefined),
         ...(input.subject_id ? { subjectId: input.subject_id } : undefined),
       });
-      return { count: items.length, items: items.map(itemResult) };
+      return {
+        count: items.length,
+        items: items.map((item) => itemResult(context.app, item)),
+      };
     },
   });
 }

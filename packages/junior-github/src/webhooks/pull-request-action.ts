@@ -68,6 +68,7 @@ import {
   readReviewAgainReadiness,
 } from "../pull-request-review-again.js";
 import { linkedGitHubLogin } from "../tool-support/attribution.js";
+import { gitHubTaskWindow } from "../task-windows.js";
 import { checkSuitePullRequests } from "./check-suite.js";
 import {
   dropGitHubReviewRequested,
@@ -88,6 +89,7 @@ import {
   type GitHubPullRequestMergeState,
 } from "./pull-request-merge-state.js";
 import { botUserIdFromEmail } from "./ownership.js";
+import { finishJuniorDraft } from "./pull-request-draft.js";
 import type { GitHubPullRequestTarget } from "./pull-request-people.js";
 
 // Pull requests that one delivery syncs at once, under GitHub rate limits.
@@ -157,12 +159,14 @@ const commentWebhookSchema = z.object({
   repository: repositorySchema,
 });
 
-/** Return the pull requests whose next action one webhook can change. */
+/**
+ * Return the pull requests whose next action one webhook can change. Check
+ * suites start `startCheckSuitePullRequestActionSyncs` instead.
+ */
 export function pullRequestActionTargets(
   eventName: string,
   body: unknown,
 ): GitHubPullRequestActionTarget[] {
-  if (eventName === "check_suite") return checkSuitePullRequests(body);
   if (
     eventName === "issue_comment" ||
     eventName === "pull_request_review_comment"
@@ -484,6 +488,9 @@ async function syncOne(
   // Ask the requester once per sync, so a request that GitHub takes but
   // does not show yet cannot ask again.
   let askedRequester = false;
+  // Move a draft once per sync, so a step that GitHub does not show yet
+  // cannot repeat.
+  let draftChecked = false;
   // One check: read GitHub, change the item, and return the saved action.
   const check = async (
     previous: GitHubPullRequestAction | undefined,
@@ -503,6 +510,15 @@ async function syncOne(
       requesterLogin,
     });
     const reason = ask?.reason;
+    if (!draftChecked && state.draft) {
+      draftChecked = true;
+      // The next read sees the draft marked ready or the requester asked.
+      const moved = await finishJuniorDraft(args, target, state, {
+        login: requesterLogin,
+        questionOpen: reason === "question",
+      });
+      if (moved) return await check(previous);
+    }
     const requester = {
       actedLast: timeOf(activity.requesterAt) > timeOf(activity.askedAt),
       askedAgain: asked !== undefined && reason !== undefined,
@@ -654,8 +670,51 @@ async function syncOne(
   return undefined;
 }
 
-/** The task that syncs one pull request again after a webhook's sync failed. */
+/**
+ * The task that syncs one pull request after its check suites finish, or
+ * again after a webhook's sync failed.
+ */
 export const GITHUB_PULL_REQUEST_ACTION_SYNC_TASK = "syncPullRequestAction";
+
+/**
+ * Start the sync of each Junior pull request of a completed check suite.
+ * Suites of one pull request in one window (`task-windows.ts`) share the
+ * task, so a burst reads GitHub once. A later suite starts a new task,
+ * because the task of its window ran before it finished.
+ */
+export async function startCheckSuitePullRequestActionSyncs(args: {
+  body: unknown;
+  db: GitHubDb;
+  nowMs: number;
+  tasks: PluginTaskStarter;
+}): Promise<void> {
+  const targets = checkSuitePullRequests(args.body);
+  const [first] = targets;
+  if (!first) return;
+  // Every target is in the suite's repository. Only a pull request that a
+  // person asked Junior to open has an item, so the others start no task.
+  const openers = await listGitHubPullRequestOpeners(args.db, {
+    numbers: targets.map((target) => target.number),
+    repositoryFullName: first.repositoryFullName,
+  });
+  await pLimit(PULL_REQUEST_SYNC_CONCURRENCY).map(
+    targets.filter((target) => openers.get(target.number)?.conversationId),
+    async (target) => {
+      await args.tasks.start({
+        ...gitHubTaskWindow(
+          `pull-request-action-sync:${`${target.repositoryFullName}#${target.number}`.toLowerCase()}:checks`,
+          args.nowMs,
+        ),
+        name: GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,
+        payload: {
+          number: target.number,
+          repositoryFullName: target.repositoryFullName,
+          restarts: 0,
+        },
+      });
+    },
+  );
+}
 
 const syncTaskPayloadSchema = z
   .object({

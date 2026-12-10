@@ -1,4 +1,6 @@
 import { describe, expect } from "vitest";
+import { defineJuniorPlugins } from "@sentry/junior";
+import { githubPlugin } from "@sentry/junior-github";
 import {
   githubWebhook,
   heartbeat,
@@ -89,11 +91,18 @@ describe("Skills", () => {
   });
 
   test("when a GitHub review names a manual-only skill, do not load it", async ({
+    agent,
     app,
-    run,
   }) => {
+    // The GitHub plugin serves the review webhook. The first message asks
+    // only about later reviews, so the setup turn reads nothing from GitHub.
+    const { run } = await agent({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
     const conversation = await run(
-      slackMention("Tell me here what reviewers say on getsentry/junior#691."),
+      slackMention(
+        "Let me know here when someone reviews getsentry/junior#691.",
+      ),
     );
     await insertWatch(app, {
       conversation,

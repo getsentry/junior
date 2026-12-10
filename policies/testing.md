@@ -97,8 +97,8 @@ Prefer high-fidelity behavior coverage when it is stable.
   accessibility state, request or response shape, auth gating, or a realistic
   failure path.
 - Browser and mobile E2E cover critical journeys only, one representative
-  path each. They are not a catalog of states. The iOS app's UI tests live in
-  `apps/ios/JuniorUITests/README.md`.
+  path each. They are not a catalog of states. The iOS app has no UI journey
+  tests: test its logic in `apps/ios/Packages/JuniorKit`.
 - Assert the outcome the journey names. Do not fail on unrelated console or
   page errors.
 - Do not assert CSS classes, DOM tag counts, markup, pixel geometry, size, or

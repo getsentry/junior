@@ -8,6 +8,9 @@ public struct ConversationState: Decodable, Sendable {
   /// Messages after `after`, oldest first. Set only with `after`.
   public var messages: [MCPMessage]?
   public var hasMore: Bool?
+  /// Outside work that it created or changed, newest first. Absent when there
+  /// is none, and from servers older than this field.
+  public var linkedWork: [LinkedWork]?
   public var pendingMessages: [PendingMessage]
   public var authorization: PendingAuthorization?
   public var cursor: String

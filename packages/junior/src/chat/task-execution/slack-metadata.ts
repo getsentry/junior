@@ -1,7 +1,10 @@
 // The Slack message and thread that the mailbox stores for a Slack input,
 // as the Chat SDK serializes them. Main's Slack worker and core's Slack
 // ingress both read it.
-import { type SerializedMessage, type SerializedThread } from "chat";
+import {
+  type SerializedMessage,
+  type SerializedThread as SerializedSlackThread,
+} from "chat";
 import * as z from "zod";
 import { isEncryptedSecret } from "@/chat/encryption/secret";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
@@ -323,7 +326,7 @@ const serializedMessageSchema = z
   })
   .strict() satisfies z.ZodType<SerializedMessage>;
 
-export const serializedThreadSchema = z
+export const serializedSlackThreadSchema = z
   .object({
     _type: z.literal("chat:Thread"),
     adapterName: z.literal("slack"),
@@ -335,7 +338,7 @@ export const serializedThreadSchema = z
     id: z.string().min(1),
     isDM: z.boolean(),
   })
-  .strict() satisfies z.ZodType<SerializedThread>;
+  .strict() satisfies z.ZodType<SerializedSlackThread>;
 
 const slackInstallationSchema = z
   .object({
@@ -358,7 +361,7 @@ const slackConversationMessageMetadataBaseSchema = z.object({
     .string()
     .refine(isEncryptedSecret, "must be an encryption envelope")
     .optional(),
-  thread: serializedThreadSchema,
+  thread: serializedSlackThreadSchema,
 });
 
 const slackConversationMessageMetadataSchema = z.union([

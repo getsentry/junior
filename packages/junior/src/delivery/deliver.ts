@@ -20,7 +20,7 @@ import {
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
 import {
-  compat__bindReplyThread,
+  compat__bindReplySlackThread,
   compat__failureNoticeText,
   compat__writeReplySettled,
   compat__writeTurnEnded,
@@ -607,7 +607,7 @@ async function sendNextRow(
     await persistWithRetry(() =>
       executor.transaction(async () => {
         if (result.providerConversationId) {
-          await compat__bindReplyThread(
+          await compat__bindReplySlackThread(
             { executor, state },
             {
               conversationId,

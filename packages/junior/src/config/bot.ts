@@ -171,11 +171,21 @@ export const botSchema = z.strictObject({
     DEFAULT_TRANSCRIPTION_MODEL_ID,
   ),
   // The build's `juniorNitro({ botName })` is the option.
-  userName: z
+  name: z
     .string()
     .trim()
     .refine((name) => name.length > 0, optionCheck("botName must not be empty"))
     .default("junior"),
+  // The build's `juniorNitro({ botSlackName })` is the option. Defaults to
+  // `name` in `deriveBot`.
+  slackUserName: z
+    .string()
+    .trim()
+    .refine(
+      (name) => name.length > 0,
+      optionCheck("botSlackName must not be empty"),
+    )
+    .optional(),
   contextWindowTokens: positiveInt.default(DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS),
   reasoningLevel: z.enum(TURN_REASONING_LEVELS).default("high"),
   loadingMessages: z
@@ -210,7 +220,8 @@ export const botEnvNames: Record<string, string> = {
   "bot.rerankingModelId": "AI_RERANKING_MODEL",
   "bot.imageGenerationModelId": "AI_IMAGE_MODEL",
   "bot.transcriptionModelId": "AI_TRANSCRIPTION_MODEL",
-  "bot.userName": "JUNIOR_BOT_NAME",
+  "bot.name": "JUNIOR_BOT_NAME",
+  "bot.slackUserName": "JUNIOR_BOT_SLACK_NAME",
   "bot.contextWindowTokens": "AI_MODEL_CONTEXT_WINDOW_TOKENS",
   "bot.reasoningLevel": "AI_REASONING_LEVEL",
   "bot.loadingMessages": "JUNIOR_LOADING_MESSAGES",
@@ -287,7 +298,8 @@ export function readBotEnv(env: Env) {
     rerankingModelId: toOptionalTrimmed(env["AI_RERANKING_MODEL"]),
     imageGenerationModelId: toOptionalTrimmed(env["AI_IMAGE_MODEL"]),
     transcriptionModelId: toOptionalTrimmed(env["AI_TRANSCRIPTION_MODEL"]),
-    userName: toOptionalTrimmed(env["JUNIOR_BOT_NAME"]),
+    name: toOptionalTrimmed(env["JUNIOR_BOT_NAME"]),
+    slackUserName: toOptionalTrimmed(env["JUNIOR_BOT_SLACK_NAME"]),
     contextWindowTokens: parseOptionalPositiveInteger(
       "AI_MODEL_CONTEXT_WINDOW_TOKENS",
       env["AI_MODEL_CONTEXT_WINDOW_TOKENS"],
@@ -313,6 +325,7 @@ export function deriveBot(
   const maxTurnTimeoutMs = resolveMaxTurnTimeoutMs(functionMaxDurationSeconds);
   return {
     ...bot,
+    slackUserName: bot.slackUserName ?? bot.name,
     contextWindowTokens: limits.contextWindowTokens ?? bot.contextWindowTokens,
     maxAgentDepth: limits.maxAgentDepth ?? bot.maxAgentDepth,
     maxConsecutiveAutomatedTurns:

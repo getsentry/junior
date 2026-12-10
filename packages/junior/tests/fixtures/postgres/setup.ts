@@ -38,7 +38,8 @@ async function connectWorkerDatabase(
     const client = (message as { self?: { database?: unknown } }).self;
     if (client?.database === workerDatabase) count += 1;
   };
-  // `pg-tracing-hook.ts` injects this channel. Its `self` is the `pg` client.
+  // Sentry's `--import` hook injects this channel. Its `self` is the `pg`
+  // client.
   diagnosticsChannel.subscribe(QUERY_START_CHANNEL, onQueryStart);
   return {
     read: () => count,

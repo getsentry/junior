@@ -304,8 +304,6 @@ for, asks (`unrequested`).
 - `brief-is-instruction`, `text-is-context`: in a child agent, the
   parent's later text counts as the person's, also a hold that the parent
   set. A Turn that an agent result starts gets no instruction.
-- `untrusted_instruction`: Guardian does not see tool results, so an action
-  that planted text in content directs asks instead of being denied.
 - `no-exposure`: Guardian does not review replies, so a reply in a Slack
   Connect channel can carry private data to `world`.
 - `no-exposure`: Guardian does not see what an image shows, so a
@@ -321,5 +319,4 @@ for, asks (`unrequested`).
 - `placeholders`: Guardian is not told about the placeholders of the
   GitHub, Vercel, and Datadog plugins, so it can deny a normal call to
   their APIs as a secret leak.
-- `replayable`: a decision in the Conversation's event log does not keep
-  its rule or reason, and evals do not run the real evidence path.
+- `replayable`: evals do not run the real evidence path.

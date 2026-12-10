@@ -10,6 +10,7 @@ import { placeInputs } from "@/core/turn/schedule";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import type { Delivery } from "@/delivery/deliver";
 import { patchConfig } from "../fixtures/config";
 import { createConversationFixture } from "../fixtures/conversation";
@@ -110,6 +111,8 @@ describe("ACP prompts on the core Turn engine", () => {
     // Run each message that core sends, in order, as its consumer would.
     for (let sent = 0; sent < send.mock.calls.length; sent += 1) {
       const [topic, message] = send.mock.calls[sent]!;
+      // Only the steps after the Turn read it, and ACP reads none of them.
+      if (topic === TURN_SETTLED_TOPIC) continue;
       await consumers.get(topic)!.handler(message, {
         consumerGroup: "test",
         createdAt: new Date(),

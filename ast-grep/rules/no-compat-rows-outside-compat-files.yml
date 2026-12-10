@@ -19,4 +19,4 @@ rule:
     - pattern: appendConversationMessages($$$)
     - pattern: commitAcceptedReply($$$)
     - pattern: claimProviderConversation($$$)
-    - pattern: startLocationThread($$$)
+    - pattern: startLocationSlackThread($$$)

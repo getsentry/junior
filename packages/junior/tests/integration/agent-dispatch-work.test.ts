@@ -260,7 +260,10 @@ describe("agent dispatch conversation work", () => {
         providerSubjectId: "U123",
       })
     ).id;
-    const threadDestination = { ...destination, threadTs: "1700000000.000200" };
+    const slackThreadDestination = {
+      ...destination,
+      threadTs: "1700000000.000200",
+    };
     await saveScheduledAutomation(testApp(), testApp().sql.db(), {
       id: "sched_watch_follow_up",
       conversationAccess: { audience: "channel", visibility: "public" },
@@ -293,8 +296,8 @@ describe("agent dispatch conversation work", () => {
       { kind: "scheduled_automation", automationId: "sched_watch_follow_up" },
       undefined,
       "Post the scheduled digest.",
-      [{ action: "send_message", destination: threadDestination }],
-      threadDestination,
+      [{ action: "send_message", destination: slackThreadDestination }],
+      slackThreadDestination,
     );
     const conversationId = getDispatchConversationId(dispatch);
     const modelStream = vi.fn(

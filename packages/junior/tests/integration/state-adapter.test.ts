@@ -12,7 +12,6 @@ async function loadMemoryStateAdapter(
     JUNIOR_STATE_ADAPTER: "memory",
     ...env,
   });
-  vi.resetModules();
   return await createFreshAppContext();
 }
 
@@ -26,7 +25,6 @@ describe("state adapter lifecycle and lock lease", () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
-    vi.resetModules();
   });
 
   it("supports concurrent operations from a cold adapter", async () => {

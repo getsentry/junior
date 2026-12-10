@@ -19,6 +19,11 @@ import {
 import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { createPullRequestCall } from "../tool-support/guardian-call.js";
+import {
+  readRelatedWork,
+  relatedWorkSchema,
+  type RelatedWork,
+} from "../tool-support/related-work.js";
 import * as z from "zod";
 import { appendGitHubFooter } from "../conversation-footer.js";
 import {
@@ -36,6 +41,7 @@ import {
 } from "../tool-support/attribution.js";
 import type { GitHubDb } from "../db/database.js";
 import { saveGitHubDraftReviewers } from "../pull-request-requesters/draft-reviewers.js";
+import { setGitHubDraftChoice } from "../pull-request-requesters/draft-choices.js";
 import { syncGitHubPullRequestRequesters } from "../pull-request-requesters/code-index.js";
 import { recordGitHubPullRequestOpener } from "../pull-request-requesters/store.js";
 import {
@@ -70,6 +76,8 @@ class GitHubPullRequestCreateRejectedError extends Error {
 const BODY_DESCRIPTION = `Pull request body. ${PULL_REQUEST_BODY_RULES}`;
 const REVIEWERS_DESCRIPTION =
   "People to ask for a review: GitHub logins, emails, Slack mentions, or names. A person maps to their linked GitHub login. Set it only when the person names a reviewer. Without it, the tool asks the requester. A draft is asked once ready.";
+const WHEN_CHECKS_PASS_DESCRIPTION =
+  "Draft only, when the requester chose it: what happens once required checks pass. mark_ready: mark it ready, even when CODEOWNERS or AGENTS.md would hold it. keep_draft: keep it a draft, even after they approve.";
 const ASSIGNEES_DESCRIPTION =
   "People to assign: GitHub logins, emails, Slack mentions, or names. A person maps to their linked GitHub login. Set this only when the person or instruction names who to assign. Without it, the tool assigns the requester's linked GitHub account.";
 
@@ -95,6 +103,11 @@ const createPullRequestInputSchema = Type.Object(
     draft: Type.Optional(
       Type.Boolean({
         description: "Whether to open the pull request as a draft.",
+      }),
+    ),
+    when_checks_pass: Type.Optional(
+      Type.Union([Type.Literal("keep_draft"), Type.Literal("mark_ready")], {
+        description: WHEN_CHECKS_PASS_DESCRIPTION,
       }),
     ),
     reviewers: Type.Optional(
@@ -124,6 +137,10 @@ const createPullRequestToolInputSchema = z
     draft: z
       .boolean()
       .describe("Whether to open the pull request as a draft.")
+      .optional(),
+    when_checks_pass: z
+      .enum(["keep_draft", "mark_ready"])
+      .describe(WHEN_CHECKS_PASS_DESCRIPTION)
       .optional(),
     reviewers: z
       .array(z.string())
@@ -180,6 +197,7 @@ interface GitHubPullRequestResult {
 }
 
 interface GitHubPullRequestToolResult extends GitHubPullRequestResult {
+  related_work?: RelatedWork;
   stack?: GitHubPullRequestStack;
   subscribable?: SubscribableResource;
   subscription?: WatchResult;
@@ -193,6 +211,7 @@ interface GitHubPullRequestStructuredResult
 const gitHubPullRequestDataSchema = z.object({
   number: z.number(),
   url: z.string(),
+  related_work: relatedWorkSchema.optional(),
   stack: z
     .object({ number: z.number(), pull_requests: z.array(z.number()) })
     .optional(),
@@ -209,8 +228,9 @@ const gitHubPullRequestOutputSchema = pluginToolOutputSchema.merge(
 function parseCreatePullRequestInput(
   input: unknown,
 ): CreateGitHubPullRequestInput {
+  let parsed: CreateGitHubPullRequestInput;
   try {
-    return Value.Parse(createPullRequestInputSchema, input);
+    parsed = Value.Parse(createPullRequestInputSchema, input);
   } catch (error) {
     throw new PluginToolInputError(
       "Invalid GitHub createPullRequest input. Check the arguments against the tool schema and call it again.",
@@ -219,6 +239,12 @@ function parseCreatePullRequestInput(
       },
     );
   }
+  if (parsed.when_checks_pass && !parsed.draft) {
+    throw new PluginToolInputError(
+      "when_checks_pass needs draft true. Set draft true, or omit when_checks_pass.",
+    );
+  }
+  return parsed;
 }
 
 function nonEmptyString(value: string | undefined, name: string): string {
@@ -543,21 +569,22 @@ function namedLogins(
 }
 
 /**
- * Save the reviewers named for a draft, so the ready_for_review webhook asks
- * them. With nothing saved, that webhook asks the requester.
+ * Save what the person asked for a draft: the reviewers that the
+ * ready_for_review webhook asks, and what happens once its checks pass. With no
+ * saved reviewers, that webhook asks the requester.
  */
-async function saveNamedDraftReviewers(
+async function saveDraftRequests(
   ctx: ToolRegistrationHookContext,
   input: CreateGitHubPullRequestInput,
   number: number,
 ): Promise<void> {
+  if (!input.draft) return;
+  const target = { number, repositoryFullName: parseRepo(input.repo).ref };
+  if (input.when_checks_pass) {
+    await setGitHubDraftChoice(ctx.state, target, input.when_checks_pass);
+  }
   const named = namedLogins(input.reviewers, "reviewer");
-  if (!input.draft || !named) return;
-  await saveGitHubDraftReviewers(
-    ctx.state,
-    { number, repositoryFullName: parseRepo(input.repo).ref },
-    named,
-  );
+  if (named) await saveGitHubDraftReviewers(ctx.state, target, named);
 }
 
 /**
@@ -575,7 +602,7 @@ async function requestPullRequestReviewers(
   const repo = parseRepo(input.repo);
   try {
     if (input.draft) {
-      await saveNamedDraftReviewers(ctx, input, result.number);
+      await saveDraftRequests(ctx, input, result.number);
       return;
     }
     const requesterLogin = linkedGitHubLogin(requesterPerson(requester)?.user);
@@ -635,11 +662,12 @@ async function gitHubPullRequestStructuredResult(
 ): Promise<GitHubPullRequestStructuredResult> {
   // Subscribe first. Only prune suggested events after a successful forced
   // subscription so a failed side effect still leaves the created PR usable.
-  const base = gitHubPullRequestToolResult(
-    input,
-    result,
-    ctx.events.canSubscribe,
-  );
+  const relatedWork = await readRelatedWork(ctx, input);
+  const related = relatedWork ? { related_work: relatedWork } : undefined;
+  const base = {
+    ...gitHubPullRequestToolResult(input, result, ctx.events.canSubscribe),
+    ...related,
+  };
   const objectAnnotations: AnnotatedObject[] = [
     {
       action: "created",
@@ -661,22 +689,24 @@ async function gitHubPullRequestStructuredResult(
       ...(stack ? { stack } : undefined),
     };
   }
-  const watch = gitHubPullRequestCreateWatch(subscriptionConfig, {
-    draft: input.draft === true,
-  });
   try {
     const subscription = await ctx.events.subscribe({
-      ...watch,
+      ...gitHubPullRequestCreateWatch(subscriptionConfig, {
+        draft: input.draft === true,
+      }),
       resource: base.subscribable,
     });
     // Quiet Events stay suggested, so the agent can still watch a close
     // when a person asks to hear about it.
-    const data = gitHubPullRequestToolResult(
-      input,
-      result,
-      ctx.events.canSubscribe,
-      subscription.events,
-    );
+    const data = {
+      ...gitHubPullRequestToolResult(
+        input,
+        result,
+        ctx.events.canSubscribe,
+        subscription.events,
+      ),
+      ...related,
+    };
     return {
       objectAnnotations,
       target: "createPullRequest",
@@ -752,8 +782,8 @@ export function createGitHubPullRequestTool(
               conversationId,
               identityId: requesterPerson(requester)?.identity?.id,
             });
-            // The same stop can drop the reviewers named for a draft.
-            await saveNamedDraftReviewers(ctx, completedInput, state.number);
+            // The same stop can drop what the person asked for a draft.
+            await saveDraftRequests(ctx, completedInput, state.number);
             const completedResult = {
               id: state.pullRequestId,
               number: state.number,
