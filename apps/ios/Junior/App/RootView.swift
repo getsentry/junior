@@ -14,6 +14,8 @@ struct RootView: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var window: WindowModel
   @State private var inbox = InboxModel()
+  /// How open the drawer is while a finger drags it, from 0 to 1.
+  @State private var drawerDrag: CGFloat?
 
   init(app: AppModel) {
     _window = State(initialValue: WindowModel(app: app))
@@ -28,7 +30,9 @@ struct RootView: View {
         // Half-screen Split View and Stage Manager windows can be regular
         // but too narrow for the list beside the open item.
         GeometryReader {
-          shell(split: sizeClass == .regular && ($0.size.width >= splitMinWidth || $0.bookFold != nil))
+          shell(
+            split: sizeClass == .regular && ($0.size.width >= splitMinWidth || $0.bookFold != nil),
+            width: $0.size.width)
         }
       }
     }
@@ -62,7 +66,7 @@ struct RootView: View {
     window.dictating = true
   }
 
-  private func shell(split: Bool) -> some View {
+  private func shell(split: Bool, width: CGFloat) -> some View {
     @Bindable var window = window
     return ZStack {
       Group {
@@ -73,7 +77,7 @@ struct RootView: View {
             placeRoot
               .background(SwipeBackEnabler().frame(width: 0, height: 0))
               .background(
-                DrawerEdgeSwipe { withAnimation(.snappy(duration: 0.25)) { window.drawerOpen = true } }
+                DrawerEdgeSwipe(edge: .leading, changed: dragDrawer, ended: settleDrawer)
                   .frame(width: 0, height: 0))
               .navigationDestination(for: Route.self) { RouteScreen(route: $0) }
           }
@@ -92,8 +96,38 @@ struct RootView: View {
         Drawer(split: split)
           .frame(maxWidth: split ? 360 : .infinity)
           .frame(maxWidth: .infinity, alignment: .leading)
+          .offset(x: drawerDrag.map { -(1 - $0) * width } ?? 0)
+          .background {
+            if !split {
+              DrawerEdgeSwipe(edge: .trailing, changed: { dragDrawer(1 - $0) }, ended: { settleDrawer(!$0) })
+                .frame(width: 0, height: 0)
+            }
+          }
           .transition(.move(edge: .leading))
           .zIndex(2)
+      }
+    }
+  }
+
+  private func dragDrawer(_ open: CGFloat) {
+    if !window.drawerOpen {
+      var instant = Transaction()
+      instant.disablesAnimations = true
+      withTransaction(instant) { window.drawerOpen = true }
+    }
+    drawerDrag = open
+  }
+
+  /// Finish a drag: slide the drawer the rest of the way open or closed.
+  private func settleDrawer(_ open: Bool) {
+    withAnimation(.snappy(duration: 0.25)) {
+      drawerDrag = open ? 1 : 0
+    } completion: {
+      drawerDrag = nil
+      if !open {
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { window.drawerOpen = false }
       }
     }
   }
