@@ -10,6 +10,7 @@ import {
   spaceListSchema,
   spaceSchema,
   type SpaceReport,
+  type SpaceRootKind,
   type SpaceVisibilityReport,
 } from "@sentry/junior/api/schema";
 
@@ -94,6 +95,7 @@ export function useCreateSpace() {
     mutationFn: (body: {
       instructions: string | null;
       name: string;
+      rootKind: SpaceRootKind;
       visibility: SpaceVisibilityReport;
     }) => post(spaceSchema, "/api/spaces", body),
     onSuccess: (space) => storeSpace(queryClient, space),

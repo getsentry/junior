@@ -4,6 +4,7 @@ import {
   SPACE_INSTRUCTIONS_MAX_CHARS,
   SPACE_NAME_MAX_CHARS,
   type SpaceReport,
+  type SpaceRootKind,
   type SpaceVisibilityReport,
 } from "@sentry/junior/api/schema";
 
@@ -51,10 +52,15 @@ const VISIBILITIES: [SpaceVisibilityReport, string, string][] = [
   ["private", "Private", "Only members can find and read it."],
 ];
 
+const ROOT_KINDS: [SpaceRootKind, string, string][] = [
+  ["thread", "Thread", "Does the work itself."],
+  ["lead", "Lead", "Hands work to Threads and checks what comes back."],
+];
+
 /**
  * Create a Space and open it, or edit `space`. Both ask for a name and
- * optional instructions. Only a new Space asks who can read it, because a
- * Space keeps the visibility it was created with.
+ * optional instructions. Only a new Space asks who can read it and what kind
+ * its root is, because a Space keeps both from when it was created.
  */
 export function SpaceFormDialog(props: {
   onClose(): void;
@@ -65,6 +71,7 @@ export function SpaceFormDialog(props: {
   const instructionsId = useId();
   const instructionsHelpId = useId();
   const visibilityId = useId();
+  const rootKindId = useId();
   const errorId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const sheet = useSheet(props.onClose, nameRef);
@@ -76,6 +83,7 @@ export function SpaceFormDialog(props: {
   const [name, setName] = useState(space?.name ?? "");
   const [instructions, setInstructions] = useState(space?.instructions ?? "");
   const [visibility, setVisibility] = useState<SpaceVisibilityReport>("public");
+  const [rootKind, setRootKind] = useState<SpaceRootKind>("thread");
   const changes = {
     instructions: instructions.trim() || null,
     name: name.trim(),
@@ -95,7 +103,7 @@ export function SpaceFormDialog(props: {
       return;
     }
     create.mutate(
-      { ...changes, visibility },
+      { ...changes, rootKind, visibility },
       {
         onSuccess: (created) => {
           sheet.close();
@@ -160,30 +168,24 @@ export function SpaceFormDialog(props: {
             </FieldDescription>
           </Field>
           {space ? null : (
-            <FieldSet className="gap-0">
-              <FieldLegend id={visibilityId} variant="label">
-                Visibility
-              </FieldLegend>
-              <RadioGroup<SpaceVisibilityReport>
-                aria-labelledby={visibilityId}
-                className="grid gap-1.5"
+            <>
+              <ChoiceSet<SpaceVisibilityReport>
+                choices={VISIBILITIES}
                 disabled={save.isPending}
-                onValueChange={setVisibility}
+                id={visibilityId}
+                legend="Visibility"
+                onChange={setVisibility}
                 value={visibility}
-              >
-                {VISIBILITIES.map(([value, label, help]) => (
-                  <FieldLabel key={value}>
-                    <Field orientation="horizontal">
-                      <RadioGroupItem value={value} />
-                      <FieldContent>
-                        <FieldTitle>{label}</FieldTitle>
-                        <FieldDescription>{help}</FieldDescription>
-                      </FieldContent>
-                    </Field>
-                  </FieldLabel>
-                ))}
-              </RadioGroup>
-            </FieldSet>
+              />
+              <ChoiceSet<SpaceRootKind>
+                choices={ROOT_KINDS}
+                disabled={save.isPending}
+                id={rootKindId}
+                legend="Root"
+                onChange={setRootKind}
+                value={rootKind}
+              />
+            </>
           )}
           <FieldError id={errorId}>{error}</FieldError>
           <DialogFooter>
@@ -198,5 +200,42 @@ export function SpaceFormDialog(props: {
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** One radio group of a new Space's choices, each with a line of help. */
+function ChoiceSet<Value extends string>(props: {
+  choices: [Value, string, string][];
+  disabled: boolean;
+  id: string;
+  legend: string;
+  onChange(value: Value): void;
+  value: Value;
+}) {
+  return (
+    <FieldSet className="gap-0">
+      <FieldLegend id={props.id} variant="label">
+        {props.legend}
+      </FieldLegend>
+      <RadioGroup<Value>
+        aria-labelledby={props.id}
+        className="grid gap-1.5"
+        disabled={props.disabled}
+        onValueChange={props.onChange}
+        value={props.value}
+      >
+        {props.choices.map(([value, label, help]) => (
+          <FieldLabel key={value}>
+            <Field orientation="horizontal">
+              <RadioGroupItem value={value} />
+              <FieldContent>
+                <FieldTitle>{label}</FieldTitle>
+                <FieldDescription>{help}</FieldDescription>
+              </FieldContent>
+            </Field>
+          </FieldLabel>
+        ))}
+      </RadioGroup>
+    </FieldSet>
   );
 }

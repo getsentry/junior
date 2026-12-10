@@ -153,6 +153,20 @@ describe("Lead", () => {
     expect((await readSpace(testApp(), ana.id, space.id))?.name).toBe(
       "Billing cutover",
     );
+
+    // A person can pick a Lead as the root when they create the Space.
+    const led = await createSpace(testApp(), {
+      creator: ana,
+      instructions: null,
+      visibility: "public",
+      name: "Mobile release",
+      rootKind: "lead",
+    });
+    expect(await getSpaceRoot(testApp(), led.id)).toMatchObject({
+      kind: "lead",
+      spaceId: led.id,
+      title: "Mobile release",
+    });
   });
 
   it("starts Space work as a child Conversation that runs as the member who asked", async () => {
