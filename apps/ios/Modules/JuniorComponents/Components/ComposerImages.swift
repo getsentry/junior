@@ -53,6 +53,19 @@ public struct ComposerImageStrip: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .padding(4)
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Tokens.border))
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 8))
+            .contextMenu {
+              Button("Remove", systemImage: "trash", role: .destructive) {
+                images.removeAll { $0.id == image.id }
+              }
+              .disabled(disabled)
+            } preview: {
+              // The ideal size lets the menu scale the image to fit the screen.
+              Image(uiImage: image.preview)
+                .resizable()
+                .scaledToFit()
+                .frame(idealWidth: image.preview.size.width, idealHeight: image.preview.size.height)
+            }
             .overlay(alignment: .topTrailing) {
               Button {
                 images.removeAll { $0.id == image.id }
