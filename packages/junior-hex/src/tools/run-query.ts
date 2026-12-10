@@ -24,14 +24,17 @@ const runQueryOutputSchema = z.object({
   status: z
     .enum(["complete", "error", "timeout"])
     .describe(
-      "`complete`: Hex's agent answered. `error`: the thread failed. `timeout`: the thread was still running when the tool stopped waiting.",
+      "`complete`: Hex's agent answered. `error`: the thread failed, or Hex sent a reply this tool cannot read. `timeout`: the thread was still running when the tool stopped waiting.",
     ),
-  thread_id: z.string(),
+  thread_id: z
+    .string()
+    .optional()
+    .describe("Absent when Hex's reply to a new thread had no thread link."),
   url: z.string().optional(),
   raw: z
     .string()
     .describe(
-      "The thread's messages, oldest first. On `timeout`, why the tool stopped waiting.",
+      "The thread's messages, oldest first. On `timeout`, why the tool stopped waiting. For a reply this tool cannot read, Hex's text.",
     ),
 });
 
@@ -74,23 +77,24 @@ async function callHex(
   );
 }
 
-/** Start a thread, or ask a follow-up in one, and return its id. */
+/**
+ * Start a thread, or ask a follow-up in one. The id is absent when Hex's
+ * reply to a new thread has no thread link; `text` is that reply.
+ */
 async function startThread(
   mcp: PluginMcp,
   prompt: string,
   threadId: string | undefined,
-): Promise<string> {
+): Promise<{ id: string | undefined; text: string }> {
   const fullPrompt = `${prompt}\n\n${STRUCTURED_OUTPUT}`;
   if (threadId) {
     await callHex(mcp, "continue_thread", { id: threadId, prompt: fullPrompt });
-    return threadId;
+    return { id: threadId, text: "" };
   }
-  const text = await callHex(mcp, "create_thread", { prompt: fullPrompt });
-  const id = threadLink(text.join("\n"))?.id;
-  if (!id) {
-    throw new Error("Hex create_thread returned no thread link.");
-  }
-  return id;
+  const text = (
+    await callHex(mcp, "create_thread", { prompt: fullPrompt })
+  ).join("\n\n");
+  return { id: threadLink(text)?.id, text };
 }
 
 /**
@@ -103,24 +107,27 @@ async function waitForThread(
   signal: AbortSignal | undefined,
 ): Promise<RunQueryOutput> {
   let url: string | undefined;
-  let raw = "";
   for (let poll = 0; poll < MAX_POLLS && !signal?.aborted; poll++) {
     // oxlint-disable-next-line no-await-in-loop -- each poll reads the status that the one before saw as running.
     const [header = "", ...messages] = await callHex(mcp, "get_thread", {
       id: threadId,
     });
     const status = STATUS.exec(header)?.[1];
-    if (!status) {
-      throw new Error("Hex get_thread returned no thread status.");
-    }
     url = threadLink(header)?.url ?? url;
-    raw = messages.join("\n\n");
+    if (!status) {
+      return {
+        status: "error",
+        thread_id: threadId,
+        ...(url ? { url } : undefined),
+        raw: [header, ...messages].join("\n\n"),
+      };
+    }
     if (status === "IDLE" || status === "ERROR") {
       return {
         status: status === "IDLE" ? "complete" : "error",
         thread_id: threadId,
         ...(url ? { url } : undefined),
-        raw,
+        raw: messages.join("\n\n"),
       };
     }
   }
@@ -163,14 +170,16 @@ export const hexRunQueryTool = definePluginTool({
     .strict(),
   outputSchema: runQueryOutputSchema,
   async execute(input, options, ctx) {
-    if (!ctx.mcp) {
-      throw new Error("Hex MCP is not available to the Hex plugin.");
-    }
-    const threadId = await startThread(
-      ctx.mcp,
+    // Every Turn has an MCP manager, and the manifest declares wrapped tools.
+    const mcp = ctx.mcp!;
+    const started = await startThread(
+      mcp,
       input.prompt,
       input.thread_id ?? undefined,
     );
-    return await waitForThread(ctx.mcp, threadId, options.signal);
+    if (!started.id) {
+      return { status: "error" as const, raw: started.text };
+    }
+    return await waitForThread(mcp, started.id, options.signal);
   },
 });

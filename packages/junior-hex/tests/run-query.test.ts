@@ -91,6 +91,30 @@ describe("hex runQuery", () => {
     ).resolves.toMatchObject({ status: "error", raw: "[agent]: Failed." });
   });
 
+  it("returns Hex's text when its new-thread reply has no thread link", async () => {
+    const { callTool, runQuery } = fixture(text("Something went sideways."));
+
+    await expect(
+      runQuery.execute({ prompt: "Count orgs." }, { toolCallId: "call-1" }),
+    ).resolves.toEqual({ status: "error", raw: "Something went sideways." });
+    expect(callTool).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns Hex's text when a thread reply has no status", async () => {
+    const { runQuery } = fixture(
+      created,
+      text("This thread is unavailable.", "[agent]: Partial."),
+    );
+
+    await expect(
+      runQuery.execute({ prompt: "Count orgs." }, { toolCallId: "call-1" }),
+    ).resolves.toEqual({
+      status: "error",
+      thread_id: THREAD_ID,
+      raw: "This thread is unavailable.\n\n[agent]: Partial.",
+    });
+  });
+
   it("stops after 10 polls of a running thread", async () => {
     const { callTool, runQuery } = fixture(
       created,
