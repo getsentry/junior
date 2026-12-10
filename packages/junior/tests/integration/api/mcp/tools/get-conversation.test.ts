@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { McpMessage } from "@/api/mcp/conversation";
+import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { setConversationStatus } from "@/conversations/sql/stored-status";
 import { juniorConversations } from "@/db/schema";
 import { storeConversationMetadataFixture } from "../../../../fixtures/conversation-metadata";
@@ -55,6 +56,72 @@ describe("getConversation MCP tool", () => {
       }),
       pendingMessages: [],
       cursor: expect.any(String),
+    });
+  });
+
+  it("returns the linked work that has a link and the cards that name it", async () => {
+    await seedMcpConversation(testApp(), {
+      conversationId: CONVERSATION_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Viewer incident",
+    });
+    const annotations = createPluginAnnotations({
+      conversationId: CONVERSATION_ID,
+      db: testApp().sql.db(),
+      plugin: "github",
+    });
+    await annotations.upsert({
+      kind: "object",
+      objectType: "code_change",
+      key: "getsentry/junior#35",
+      title: "Roll back the relay deploy",
+      url: "https://github.com/getsentry/junior/pull/35",
+    });
+    await annotations.upsert({
+      kind: "resource_link",
+      key: "getsentry/junior#36",
+      url: "https://github.com/getsentry/junior/issues/36",
+    });
+    await appendMcpMessages(testApp(), CONVERSATION_ID, [
+      {
+        role: "assistant",
+        text: "I opened the rollback.",
+        meta: {
+          objectCards: [
+            { kind: "object", plugin: "github", key: "getsentry/junior#35" },
+          ],
+        },
+      },
+    ]);
+    const call = await connectMcpTools();
+
+    const result = await call("getConversation", {
+      conversationId: CONVERSATION_ID,
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      lastReply: {
+        text: "I opened the rollback.",
+        cards: [{ plugin: "github", key: "getsentry/junior#35" }],
+      },
+      linkedWork: expect.arrayContaining([
+        {
+          plugin: "github",
+          key: "getsentry/junior#35",
+          objectType: "code_change",
+          label: expect.any(String),
+          title: "Roll back the relay deploy",
+          url: "https://github.com/getsentry/junior/pull/35",
+        },
+        {
+          // No plugin reads the link, so it has no type or title.
+          plugin: "github",
+          key: "getsentry/junior#36",
+          objectType: "item",
+          label: "github.com",
+          url: "https://github.com/getsentry/junior/issues/36",
+        },
+      ]),
     });
   });
 

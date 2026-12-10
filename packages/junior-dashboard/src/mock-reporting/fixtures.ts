@@ -46,6 +46,7 @@ import {
 import { mockFeedLinks } from "./feed-links";
 import { mockFeedMedia } from "./feed-media";
 import { mockQuestionConversations } from "./question-conversations";
+import { mockObjectCardsConversation } from "./object-cards-conversation";
 import { mockWatchEventConversation } from "./watch-event-conversation";
 import {
   isUnlistedMockConversation,
@@ -2465,6 +2466,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
     ),
     dashboardQaConversation(nowMs),
     detail(nowMs, mockWatchEventConversation(nowMs)),
+    detail(nowMs, mockObjectCardsConversation(nowMs)),
     advisorConversation(
       nowMs,
       DASHBOARD_QA_PLAN_ID,

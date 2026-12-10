@@ -2,21 +2,26 @@ import JuniorComponents
 import JuniorState
 import SwiftUI
 
-/// The Conversation composer: field, Stop while a Turn runs, dictation,
-/// Send. While a Turn runs, Send queues the message; "Send now" joins the
-/// running Turn.
+/// The Conversation composer: field, Stop while a Turn runs, and a column
+/// of expand, dictation, and Send. While a Turn runs, Send queues the
+/// message; "Send now" joins the running Turn. During dictation, Send and
+/// Return stop it and send the final text.
 struct ConversationComposer: View {
   @Environment(AppModel.self) private var app
   let model: ConversationModel
   @State private var text = ""
   @State private var focused = false
   @State private var dictation = Dictation()
+  @State private var size = ComposerSize.fitting
+  @State private var fieldHeight: CGFloat = 0
 
   private var canSend: Bool {
     // Not before the page loads: the send's refresh needs the cursor.
-    model.state != nil && !model.sending && !dictation.isActive
-      && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    model.state != nil && !model.sending && dictation.canSend(text)
   }
+
+  /// "Send now" needs the final text, so it waits for the dictation to end.
+  private var canSendNow: Bool { working && canSend && !dictation.isActive }
 
   private var working: Bool { model.conversation?.turnActive == true }
 
@@ -28,13 +33,19 @@ struct ConversationComposer: View {
       QueuedStack(messages: model.queued) { Task { await model.cancelQueued(app) } }
     } content: {
       ComposerSurface(focused: focused) {
-        HStack(alignment: .bottom, spacing: 0) {
+        HStack(alignment: .top, spacing: 0) {
           ComposerField(
-            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation
-          ) {
-            if canSend { send(interrupt: false) }
+            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
+            size: $size,
+            onSubmit: { if canSend { submit() } },
+            sendDictation: { if canSend { send(interrupt: false) } }
+          )
+          .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+          } action: { height in
+            fieldHeight = height
           }
-          HStack(spacing: 12) {
+          HStack(alignment: .bottom, spacing: 12) {
             if working {
               Button {
                 Task { await model.stop(app) }
@@ -55,14 +66,17 @@ struct ConversationComposer: View {
               .disabled(model.stopping)
               .accessibilityLabel(model.stopping ? "Stopping" : "Stop")
             }
-            DictationButton(dictation: dictation)
-            SendButton(enabled: canSend) { send(interrupt: false) }
-              .contextMenu {
-                if working, canSend {
-                  Button("Send now", systemImage: "bolt") { send(interrupt: true) }
+            VStack(spacing: 8) {
+              ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
+              DictationButton(dictation: dictation)
+              SendButton(enabled: canSend, action: submit)
+                .contextMenu {
+                  if canSendNow {
+                    Button("Send now", systemImage: "bolt") { send(interrupt: true) }
+                  }
                 }
-              }
-              .accessibilityAction(named: "Send now") { if working, canSend { send(interrupt: true) } }
+                .accessibilityAction(named: "Send now") { if canSendNow { send(interrupt: true) } }
+            }
           }
           .padding(8)
         }
@@ -70,12 +84,19 @@ struct ConversationComposer: View {
     }
   }
 
+  private func submit() {
+    if dictation.isActive { dictation.finishAndSend() } else { send(interrupt: false) }
+  }
+
   private func send(interrupt: Bool) {
     let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
     // Block a second tap before the task starts.
     model.sending = true
     Task {
-      if await model.send(message, interrupt: interrupt, app: app) { text = "" }
+      if await model.send(message, interrupt: interrupt, app: app) {
+        text = ""
+        size = .fitting
+      }
     }
   }
 }

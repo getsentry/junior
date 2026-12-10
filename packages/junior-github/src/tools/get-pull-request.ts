@@ -1,4 +1,3 @@
-import { readDraftReadiness } from "../draft-readiness.js";
 import {
   type ObjectSubject,
   type PluginConversationToolContext,
@@ -80,19 +79,7 @@ const relatedConversationSchema = z.object({
 type RelatedConversation = z.output<typeof relatedConversationSchema>;
 const pullRequestSchema = z.object({
   base: z.string(),
-  agents_md: z
-    .string()
-    .optional()
-    .describe(
-      "Draft only: the root AGENTS.md of the base branch, when it has one.",
-    ),
   checks: checksSchema,
-  code_owners: z
-    .array(z.string())
-    .optional()
-    .describe(
-      "Draft only: the CODEOWNERS owners of the changed files. GitHub asks them to review when the pull request is marked ready for review.",
-    ),
   draft: z.boolean(),
   head: z.string(),
   head_sha: commitShaSchema,
@@ -309,14 +296,6 @@ export const gitHubGetPullRequestTool = definePluginTool({
         providerResult.html_url,
       ),
     ]);
-    // Only a draft can still ask its code owners by being marked ready.
-    const readiness =
-      providerResult.draft && providerResult.state === "open"
-        ? await readDraftReadiness(ctx.egress, repo, {
-            base: providerResult.base.ref,
-            number: providerResult.number,
-          })
-        : undefined;
     const subscribable = gitHubPullRequestSubscribable({
       canSubscribe: ctx.events.canSubscribe,
       number: providerResult.number,
@@ -324,9 +303,7 @@ export const gitHubGetPullRequestTool = definePluginTool({
     });
     const data: PullRequest = {
       base: providerResult.base.ref,
-      ...(readiness?.agentsMd ? { agents_md: readiness.agentsMd } : undefined),
       checks,
-      ...(readiness ? { code_owners: readiness.codeOwners } : undefined),
       draft: providerResult.draft,
       head: providerResult.head.ref,
       head_sha: providerResult.head.sha.toLowerCase(),
