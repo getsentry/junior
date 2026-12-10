@@ -175,10 +175,12 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     let created = "";
     // A dev server that answers only with the preview's secret, like
     // junior-artifacts' `pnpm dev:preview`, and stops itself if a test fails.
+    // It also needs the dashboard origin that its comment script talks to.
     const devServer = [
       "const http = require('node:http');",
       "http.createServer((req, res) => {",
-      "  const ok = req.headers['x-junior-preview-secret'] === process.env.JUNIOR_PREVIEW_SECRET;",
+      "  const ok = req.headers['x-junior-preview-secret'] === process.env.JUNIOR_PREVIEW_SECRET",
+      "    && process.env.JUNIOR_DASHBOARD_ORIGIN === 'https://junior.example.com';",
       "  res.statusCode = ok ? 200 : 403;",
       "  res.end(process.env.JUNIOR_PREVIEW_HOST);",
       "}).listen(5173, '127.0.0.1');",
@@ -234,7 +236,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       .select()
       .from(juniorArtifactPreviews)
       .where(eq(juniorArtifactPreviews.slug, created));
-    // The server answered only because it got the preview's secret.
+    // The server answered only because it got the secret and the origin.
     expect(preview?.upstreamUrl).toMatch(/-5173\.preview\.localhost$/);
   });
 
