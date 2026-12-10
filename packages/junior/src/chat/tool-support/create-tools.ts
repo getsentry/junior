@@ -895,10 +895,7 @@ export function createTools(
     );
   }
 
-  // A Turn with an `only` list gets no plugin tools.
-  const pluginTools = listedTools.only
-    ? {}
-    : getPluginTools(context, options.pluginSandbox);
+  const pluginTools = getPluginTools(context, options.pluginSandbox);
   for (const [name, pluginTool] of Object.entries(pluginTools)) {
     if (tools[name]) {
       throw new Error(`Plugin tool "${name}" conflicts with a core tool`);

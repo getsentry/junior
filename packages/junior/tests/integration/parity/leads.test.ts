@@ -22,29 +22,6 @@ import {
 
 const MEMBER_TEXT = "Check the deploys.";
 
-// The tools that every Lead Turn lists, as `LEAD_TOOLS` and the deferred
-// tools give them.
-const LEAD_TOOL_NAMES = [
-  "systemTime",
-  "watchTimer",
-  "searchEventTypes",
-  "watchEvents",
-  "listWatches",
-  "stopWatchingResources",
-  "setConfiguration",
-  "searchConversationEvents",
-  "readConversationEvent",
-  "startAgent",
-  "listAgents",
-  "messageAgent",
-  "noReply",
-  "askUserQuestion",
-  "searchInboxItems",
-  "searchTools",
-  "executeTool",
-  "codemode",
-];
-
 const toolNames = (prompt: AgentPrompt | undefined) =>
   prompt?.tools.map(({ name }) => name);
 const disabledTools = (prompt: AgentPrompt) =>
@@ -88,17 +65,21 @@ async function settle(
 
 describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
   describe("agent-teams:lead-tool-list", () => {
-    it("lists only the steering tools on a member's Turn and on a child's result Turn", async () => {
+    it("lists the steering tools and the tools that read and check on a member's Turn and on a child's result Turn", async () => {
       const { fixture } = await leadWithWorker(engine, "LEAD-CHILD-DONE");
       await settle(fixture);
 
       const prompts = fixture.model.agentPrompts();
-      expect(toolNames(promptWith(prompts, MEMBER_TEXT))).toEqual(
-        LEAD_TOOL_NAMES,
+      const member = toolNames(promptWith(prompts, MEMBER_TEXT));
+      expect(member).toEqual(
+        expect.arrayContaining([
+          "startAgent",
+          "listAgents",
+          "bash",
+          "loadSkill",
+        ]),
       );
-      expect(toolNames(promptWith(prompts, "LEAD-CHILD-DONE"))).toEqual(
-        LEAD_TOOL_NAMES,
-      );
+      expect(toolNames(promptWith(prompts, "LEAD-CHILD-DONE"))).toEqual(member);
     });
   });
 
@@ -116,6 +97,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       );
       expect(disabledTools(result!)).toEqual([
         "moveConversationToSpace",
+        "setConversationSpaceRoot",
         "updateSpace",
         "setConfiguration",
       ]);

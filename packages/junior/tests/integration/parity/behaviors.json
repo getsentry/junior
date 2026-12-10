@@ -603,7 +603,7 @@
         "path": "switchable"
       }
     ],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the child of a member's Lead Turn runs as that member, in the Space. The depth and cap limits are not tested. Parity case: parity/leads.test.ts:125, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the child of a member's Lead Turn runs as that member, in the Space. The depth and cap limits are not tested. Parity case: parity/leads.test.ts:106, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-child-update-starts-turn",
@@ -643,7 +643,7 @@
     "entryPoints": ["Lead Turn end", "Lead event/child Turn"],
     "mainCases": [],
     "mergedIds": ["delivery:lead-runtime-turn-final-text-posts"],
-    "note": "The parity test in tests/integration/parity/leads.test.ts pins current behavior on both engines: the Lead's final text on a child result Turn reaches the Space. design/lead.md lists this as a gap. Parity case: parity/leads.test.ts:154, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts pins current behavior on both engines: the Lead's final text on a child result Turn reaches the Space. design/lead.md lists this as a gap. Parity case: parity/leads.test.ts:135, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-one-per-space",
@@ -675,20 +675,20 @@
     "id": "agent-teams:lead-runtime-turn-no-settings",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead Turn that no member sent (a child result, an Event, an agent message) lists setConfiguration, moveConversationToSpace, and updateSpace but cannot use them; only a member's Turn changes settings, changes the Space, or moves a Conversation.",
+    "behavior": "A Lead Turn that no member sent (a child result, an Event, an agent message) lists setConfiguration, moveConversationToSpace, setConversationSpaceRoot, and updateSpace but cannot use them; only a member's Turn changes settings, changes the Space, or moves a Conversation.",
     "sources": [
       "src/conversations/kind-behavior.ts:LEAD_RUNTIME_TURN",
       "design/lead.md Rules \"Only a member's Turn changes settings or moves a Conversation.\""
     ],
     "entryPoints": ["Lead Turn"],
     "mainCases": [],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Lead's Turn for a child result lists setConfiguration, moveConversationToSpace, and updateSpace as disabled. Parity case: parity/leads.test.ts:105, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Lead's Turn for a child result lists setConfiguration, moveConversationToSpace, setConversationSpaceRoot, and updateSpace as disabled. Parity case: parity/leads.test.ts:86, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-steering-evals",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead hands change work to Threads instead of doing it, re-scopes running work with one messageAgent to that Thread, runs same-file changes one after another and independent changes in parallel, and reports a child's read of provider state.",
+    "behavior": "A Lead hands change work to Threads instead of doing it, re-scopes running work with one messageAgent to that Thread, runs same-file changes one after another and independent changes in parallel, and reads provider state itself.",
     "sources": [
       "design/lead.md Intent \"The Lead manages and does not do the work\""
     ],
@@ -698,32 +698,32 @@
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
         "line": 201,
-        "name": "when a member asks about the state of a pull request, the Lead has a child read it and reports the result",
+        "name": "when a member asks about the state of a pull request, the Lead reads it itself and reports the result",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 220,
+        "line": 218,
         "name": "when a member re-scopes running work, the Lead sends the Thread only that change",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 247,
+        "line": 267,
         "name": "when two changes edit the same file, the Lead runs them one after the other",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 270,
+        "line": 290,
         "name": "when two changes are independent, the Lead starts a Thread for each at once",
         "path": "switchable"
       }
     ],
-    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared Guardian. Core gives a Lead's Turn main's lead behavior, Prompt mode and steering tools (src/conversations/kind-behavior.ts:284-286; src/turn-steps/prompt.ts:205-206; src/turn-steps/tool-context.ts:133-134). No parity case yet.",
+    "note": "Proven by its evals: switchable evals run on both engines, and engine-neutral Guardian evals call the shared Guardian. Core gives a Lead's Turn main's lead behavior, Prompt mode and tools (src/conversations/kind-behavior.ts:284-286; src/turn-steps/prompt.ts:205-206; src/turn-steps/tool-context.ts:133-134). No parity case yet.",
     "proof": "eval"
   },
   {
@@ -737,16 +737,16 @@
     ],
     "entryPoints": ["Lead stop"],
     "mainCases": [],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Space reports \"working\" while the Lead's child runs, and \"stopped\" after a person stops the Lead, and that the child sends no further request. Parity case: parity/leads.test.ts:172, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Space reports \"working\" while the Lead's child runs, and \"stopped\" after a person stops the Lead, and that the child sends no further request. Parity case: parity/leads.test.ts:153, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:lead-tool-list",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead's Turn lists only the steering tools (startAgent, messageAgent, listAgents, stopAgent, archiveAgent, conversation search/read, Inbox tools, watch tools, systemTime, setConfiguration, listSpaces, moveConversationToSpace, updateSpace, noReply) and no sandbox, skill, MCP, plugin, provider, or Automation tool; a person's Turn and a Watch Turn list the same tools.",
+    "behavior": "A Lead's Turn lists the tools of a root, except joinConversation, leaveConversation, and reportBlocked, with its steering tools (listAgents, conversation search/read, searchInboxItems, watch tools, setConfiguration) in the model tool list; a person's Turn and a Watch Turn list the same tools.",
     "sources": [
-      "src/conversations/kind-behavior.ts:LEAD_TOOLS, LEAD",
-      "design/lead.md Rules Tools \"The Lead never lists a tool that writes or runs code\"",
+      "src/conversations/kind-behavior.ts:LEAD_DIRECT_TOOLS, LEAD",
+      "design/lead.md Rules Tools \"The Lead lists the same tools as a root\"",
       "packages/junior/src/chat/tool-support/registry.ts:coreToolSlots",
       "packages/junior/src/conversations/kind-behavior.ts:promptModeTurnTools"
     ],
@@ -755,13 +755,13 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 404,
-        "name": "sends a Lead only the tools that steer work",
+        "line": 405,
+        "name": "sends a Lead the tools of a root",
         "path": "main-only"
       }
     ],
     "mergedIds": ["tools-guardian:lead-steering-tools-only"],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn lists the same steering tools and no sandbox tool. Parity case: parity/leads.test.ts:90, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn and a child's result Turn list the same tools, with the steering tools and the sandbox and skill tools. Parity case: parity/leads.test.ts:67, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:listagents-parent-todos",
@@ -1356,7 +1356,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/threads.eval.ts",
-        "line": 86,
+        "line": 108,
         "name": "when a person writes in a Thread, the Thread answers them there",
         "path": "switchable"
       }
@@ -8261,10 +8261,9 @@
     "id": "model-prompt:available-skills-model-invocable-only",
     "domain": "model-prompt",
     "area": "capability-sections",
-    "behavior": "<available-skills> lists only skills the model may load on its own (not disable-model-invocation), as `- name: description` lines; a Turn with an `only` tool list gets no skills.",
+    "behavior": "<available-skills> lists only skills the model may load on its own (not disable-model-invocation), as `- name: description` lines.",
     "sources": [
       "packages/junior/src/chat/prompt.ts:formatAvailableSkillsForPrompt",
-      "packages/junior/src/chat/agent/index.ts:509 (behavior.tools.only ? [] : discoverRunSkills)",
       ".agents/skills/verify-junior/features/skills.md#manual-hidden"
     ],
     "entryPoints": ["any Turn on an app with skills"],
@@ -8279,19 +8278,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/skills.test.ts",
-        "line": 165,
-        "name": "lists no skills on a Lead Turn, whose tools are an `only` list",
-        "path": "switchable"
-      },
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/parity/skills.test.ts",
         "line": 153,
         "name": "lists each model-invocable skill with its description",
         "path": "switchable"
       }
     ],
-    "note": "Covered on both engines in skills.test.ts: the system prompt's <available-skills> lists the model-invocable skill as a `- name: description` line, and no manual-only skill. A Lead Turn, whose tools are an only list, gets no <available-skills> on either engine: core reads the step's tool plan (src/turn-steps/capability-sections.ts). Parity cases: parity/skills.test.ts, with shared asserts on both engines."
+    "note": "Covered on both engines in skills.test.ts: the system prompt's <available-skills> lists the model-invocable skill as a `- name: description` line, and no manual-only skill. Parity cases: parity/skills.test.ts, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:background-job-stale-history",
@@ -8551,7 +8543,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/skills.test.ts",
-        "line": 182,
+        "line": 167,
         "name": "folds the first sections into the system prompt, and later sends only a changed one",
         "path": "switchable"
       }
@@ -14281,7 +14273,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/skills.test.ts",
-        "line": 282,
+        "line": 267,
         "name": "returns the skill's name, description, sandbox paths and instructions",
         "path": "switchable"
       }
@@ -17122,7 +17114,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 482,
+        "line": 470,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
@@ -17585,7 +17577,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/skills.test.ts",
-        "line": 198,
+        "line": 183,
         "name": "loads a skill that a deploy added after the first Turn",
         "path": "switchable"
       }

@@ -685,8 +685,8 @@ export async function wireAgentTools(
   // current turn. Restore only providers this credential subject connected.
   // Shared Pi history mixes people and must not grant provider authority.
   // Intentional use still connects on demand through searchMcpTools under the
-  // current credential subject. A Turn with an `only` list has no MCP tools.
-  if (credentialUserId && !toolRuntimeContext.listedTools?.only) {
+  // current credential subject.
+  if (credentialUserId) {
     for (const provider of args.connectedMcpProviders) {
       if (provider === pendingMcpProvider) {
         continue; // awaiting user authorization — skip to avoid aborting unrelated turns

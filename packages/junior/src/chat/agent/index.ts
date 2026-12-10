@@ -516,10 +516,9 @@ async function executeAgentRunInPrivacyContext(
     );
 
     // ── Skill discovery ──────────────────────────────────────────────
-    // A Turn with an `only` list gets no skills.
-    const availableSkills = behavior.tools.only
-      ? []
-      : await discoverRunSkills(app, { skillDirs: policy.skillDirs });
+    const availableSkills = await discoverRunSkills(app, {
+      skillDirs: policy.skillDirs,
+    });
     if (shouldTrace) {
       const inboundAttachmentCount = input.inboundAttachmentCount ?? 0;
       const promptAttachmentCount = input.userAttachments?.length ?? 0;
