@@ -32,7 +32,7 @@ struct ConversationComposer: View {
       }
       QueuedStack(messages: model.queued) { Task { await model.cancelQueued(app) } }
     } content: {
-      ComposerSurface(focused: focused) {
+      ComposerSurface(focused: $focused, dictation: dictation) {
         HStack(alignment: .top, spacing: 0) {
           ComposerField(
             text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
@@ -82,6 +82,7 @@ struct ConversationComposer: View {
         }
       }
     }
+    .listeningJuniorBelow(dictation: dictation, focused: focused)
   }
 
   private func submit() {

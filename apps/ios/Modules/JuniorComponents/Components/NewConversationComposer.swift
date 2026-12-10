@@ -38,7 +38,7 @@ public struct NewConversationComposer: View {
 
   public var body: some View {
     if docked {
-      ComposerDock { form }
+      ComposerDock { form }.listeningJuniorBelow(dictation: dictation, focused: focused)
     } else if listens {
       // Junior is not inset, so it sits on the screen's bottom and left edges.
       VStack(spacing: 0) {
@@ -57,7 +57,7 @@ public struct NewConversationComposer: View {
   private var form: some View {
     VStack(alignment: .leading, spacing: 6) {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
-      ComposerSurface(focused: focused) {
+      ComposerSurface(focused: $focused, dictation: dictation) {
         HStack(alignment: .top, spacing: 0) {
           // The bottom padding keeps the text clear of the visibility menu.
           ComposerField(

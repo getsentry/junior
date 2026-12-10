@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Shown while dictation runs, in place of the keyboard or under the Ask
-/// Junior composer: Junior with a chat bubble whose bars move with the
+/// Shown while dictation runs, in place of the keyboard or, without one,
+/// under the composer: Junior with a chat bubble whose bars move with the
 /// microphone level. Junior pops each time new words come in.
 public struct ListeningJunior: View {
   let dictation: Dictation
@@ -122,5 +122,31 @@ private struct Tail: Shape {
     path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - rect.height / 3))
     path.closeSubpath()
     return path
+  }
+}
+
+extension View {
+  /// Shows `ListeningJunior` under a docked composer while `dictation` runs
+  /// and the field has no focus. With focus, the field shows Junior in place
+  /// of the keyboard, so Junior never shows twice.
+  public func listeningJuniorBelow(dictation: Dictation, focused: Bool) -> some View {
+    modifier(ListeningJuniorBelow(dictation: dictation, focused: focused))
+  }
+}
+
+private struct ListeningJuniorBelow: ViewModifier {
+  let dictation: Dictation
+  let focused: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private var shows: Bool { dictation.isActive && !focused }
+
+  func body(content: Content) -> some View {
+    VStack(spacing: 0) {
+      content
+      // It fills what it gets, so it needs a height: Junior's 160pt and some room.
+      if shows { ListeningJunior(dictation: dictation).frame(height: 176).background(Tokens.bg) }
+    }
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: shows)
   }
 }
