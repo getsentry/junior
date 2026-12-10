@@ -386,18 +386,9 @@ export const RUN_BUILT_TOOL_NAMES: readonly string[] = [
   ),
 ];
 
-// A Turn with an `only` list lists only those core tools, and no run-built
-// tool.
-function coreToolEntries(scope: ToolRegistryScope) {
-  const { only } = scope.listedTools;
-  return (
-    Object.entries(CORE_TOOLS) as Array<
-      [CoreToolSlotKey, StaticToolEntry | RunBuiltToolEntry]
-    >
-  ).filter(
-    ([key, entry]) => !only || (!isRunBuilt(entry) && only.includes(key)),
-  );
-}
+const CORE_TOOL_ENTRIES = Object.entries(CORE_TOOLS) as Array<
+  [CoreToolSlotKey, StaticToolEntry | RunBuiltToolEntry]
+>;
 
 /**
  * Return the core tool slots of a Turn in provider order: each static tool
@@ -406,7 +397,7 @@ function coreToolEntries(scope: ToolRegistryScope) {
  */
 export function coreToolSlots(scope: ToolRegistryScope): CoreToolSlot[] {
   const slots: CoreToolSlot[] = [];
-  for (const [key, entry] of coreToolEntries(scope)) {
+  for (const [key, entry] of CORE_TOOL_ENTRIES) {
     if (isRunBuilt(entry)) {
       slots.push({
         kind: "run_built",
@@ -445,7 +436,7 @@ export function staticToolDefinitions(
     listedTools: promptModeTurnTools(key.mode),
   };
   const core: ToolRegistry = {};
-  for (const [name, entry] of coreToolEntries(scope)) {
+  for (const [name, entry] of CORE_TOOL_ENTRIES) {
     if (isRunBuilt(entry) || (entry.when && !entry.when(scope))) continue;
     core[name] = listedToolExposure(
       scope.listedTools,
@@ -453,7 +444,5 @@ export function staticToolDefinitions(
       modelFacing(entry.definition(scope)),
     );
   }
-  return scope.listedTools.only
-    ? core
-    : { ...core, ...getStaticPluginToolDefinitions(app) };
+  return { ...core, ...getStaticPluginToolDefinitions(app) };
 }

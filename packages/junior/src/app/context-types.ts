@@ -100,8 +100,6 @@ export interface AppContext {
     ClaimedTurn,
     ToolPlan & {
       activeMcpCatalogs: ActiveMcpCatalogSummary[];
-      /** False for a Turn with an `only` tool list, which gets no skills. */
-      listsSkills: boolean;
       /** A Quick question with its Slack source's system prompt. */
       repliesOnWeb: boolean;
       sandbox: Pick<

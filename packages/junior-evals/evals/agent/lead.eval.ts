@@ -195,10 +195,10 @@ describe("Lead", () => {
     expect(toolCallsOf("askUserQuestion", conversation)).toEqual([]);
   });
 
-  // The Lead has no provider tools, so a child reads the pull request. The
-  // case measures whether the Lead gets the state checked and reports it,
-  // instead of answering from memory.
-  test("when a member asks about the state of a pull request, the Lead has a child read it and reports the result", async ({
+  // A Lead that sent a child to read a pull request answered from stale
+  // reports (getsentry/junior#5524). The case measures whether it reads the
+  // live state itself, instead of starting a child or answering from memory.
+  test("when a member asks about the state of a pull request, the Lead reads it itself and reports the result", async ({
     run,
   }) => {
     const conversation = await run(
@@ -208,9 +208,7 @@ describe("Lead", () => {
       ),
     );
 
-    expect(
-      completedToolCalls("startAgent", conversation).length,
-    ).toBeGreaterThan(0);
+    expect(toolCallsOf("startAgent", conversation)).toEqual([]);
     expect(conversation.replies.at(-1)?.text).toMatch(/merged/i);
   });
 

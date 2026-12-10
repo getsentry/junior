@@ -112,11 +112,6 @@ export type TurnBehavior = {
      */
     postsToLocation: boolean;
     /**
-     * When set, the Turn lists only these core tools. It gets no run-built,
-     * plugin, or MCP tools, and no skills.
-     */
-    only?: readonly string[];
-    /**
      * Deferred tools that the Turn lists in the model tool list, because the
      * model needs them on most Turns.
      */
@@ -255,37 +250,10 @@ const PERSON_IN_AUTOMATION: TurnBehavior = {
   relatedConversations: false,
 };
 
-// A Lead finds, starts, and steers the Space's other Conversations, its
-// child agents, and never does their work. So it gets only the tools for
-// that and its questions to members, and no sandbox, skills, MCP, plugin,
-// or provider tools. A child reads provider state for it. Automation tools
-// stay out until a Lead can pick a Slack Destination for one.
-const LEAD_TOOLS = [
-  "startAgent",
-  "messageAgent",
-  "listAgents",
-  "stopAgent",
-  "archiveAgent",
-  "searchConversationEvents",
-  "readConversationEvent",
-  "searchInboxItems",
-  "askUserQuestion",
-  "updateInboxItem",
-  "searchEventTypes",
-  "watchEvents",
-  "watchTimer",
-  "listWatches",
-  "stopWatchingResources",
-  "systemTime",
-  "updateUserCustomization",
-  "setConfiguration",
-  "listSpaces",
-  "moveConversationToSpace",
-  "updateSpace",
-  "noReply",
-] as const satisfies readonly StaticToolName[];
-
-// The tools a Lead uses on most Turns to find and follow its person's work.
+// A Lead lists every tool that a root lists, so it reads live state, such as
+// a pull request, without starting a child. Its prompt hands each change to a
+// Thread. These deferred tools are in its model tool list, because it uses
+// them on most Turns to find and follow the Space's work.
 const LEAD_DIRECT_TOOLS = [
   "listAgents",
   "searchConversationEvents",
@@ -295,7 +263,7 @@ const LEAD_DIRECT_TOOLS = [
   "listWatches",
   "stopWatchingResources",
   "setConfiguration",
-] as const satisfies readonly (typeof LEAD_TOOLS)[number][];
+] as const satisfies readonly StaticToolName[];
 
 const LEAD: TurnBehavior = {
   ...ROOT,
@@ -305,7 +273,6 @@ const LEAD: TurnBehavior = {
   tools: {
     ...ROOT.tools,
     joinLeave: false,
-    only: LEAD_TOOLS,
     direct: LEAD_DIRECT_TOOLS,
   },
 };
