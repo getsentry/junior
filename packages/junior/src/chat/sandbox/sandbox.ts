@@ -85,8 +85,13 @@ export interface SandboxTools {
 }
 
 export interface SandboxAccess {
-  /** Resolve AGENTS.md instructions for each repository directory in the Workspace. */
-  captureRepositoryInstructions(): Promise<RepositoryInstructions | undefined>;
+  /**
+   * Resolve AGENTS.md instructions for each repository directory in the
+   * Workspace. `signal` also stops the acquisition of the sandbox.
+   */
+  captureRepositoryInstructions(
+    signal?: AbortSignal,
+  ): Promise<RepositoryInstructions | undefined>;
   readonly tools: SandboxTools;
   readonly workspace: SandboxWorkspace;
   sandboxRef(): SandboxRef | undefined;
@@ -796,11 +801,11 @@ export function createSandbox(
   };
 
   return {
-    async captureRepositoryInstructions() {
+    async captureRepositoryInstructions(signal) {
       if (!runtime.sandboxRef()) {
         return undefined;
       }
-      const { runCommand } = await runtime.tools();
+      const { runCommand } = await runtime.tools(signal);
       const workspaceDirectories =
         activeWorkspace?.repos
           .map((repo) => tryWorkspaceRepoCheckoutPath(repo.repo))
@@ -822,7 +827,11 @@ export function createSandbox(
               ...(workspaceDirectories.length > 0
                 ? { directories: workspaceDirectories }
                 : undefined),
-              runCommand: (input) => runCommand({ ...input, signal: timeout }),
+              runCommand: (input) =>
+                runCommand({
+                  ...input,
+                  signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+                }),
             }).catch((error: unknown) => {
               if (!timeout.aborted) throw error;
               throw new SandboxCallTimeoutError(

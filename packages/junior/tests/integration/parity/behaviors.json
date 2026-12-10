@@ -14323,7 +14323,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1824,
+        "line": 1836,
         "name": "aborts bash commands when the agent turn is cancelled",
         "path": "main-only"
       },
@@ -15277,7 +15277,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1973,
+        "line": 2002,
         "name": "configures lazy user actor auth for sandbox egress",
         "path": "main-only",
         "note": "asserts export SENTRY_AUTH_TOKEN='host_managed_credential' at line 2160"
@@ -15693,14 +15693,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3213,
+        "line": 3242,
         "name": "replaces a session near the provider's session cap when a Turn starts (stop fails: $stopFails)",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3251,
+        "line": 3280,
         "name": "keeps an old session when a later Run resumes the Turn",
         "path": "main-only"
       }

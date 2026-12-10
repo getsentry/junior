@@ -887,7 +887,7 @@
     "packages/junior/src/chat/sandbox/provider.ts": 2,
     "packages/junior/src/chat/sandbox/ref.ts": 1,
     "packages/junior/src/chat/sandbox/runtime-dependencies.ts": 1,
-    "packages/junior/src/chat/sandbox/sandbox.ts": 6,
+    "packages/junior/src/chat/sandbox/sandbox.ts": 5,
     "packages/junior/src/chat/sandbox/skill-sandbox.ts": 1,
     "packages/junior/src/chat/sandbox/skill-sync.ts": 3,
     "packages/junior/src/chat/sandbox/snapshot/install.ts": 1,

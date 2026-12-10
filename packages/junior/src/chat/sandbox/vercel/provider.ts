@@ -1,4 +1,5 @@
 import { FileSystem, Sandbox } from "@vercel/sandbox";
+import { runSessionCommand } from "@/chat/sandbox/vercel/command";
 import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
 import { toVercelNetworkPolicy } from "@/chat/sandbox/egress/vercel";
 import { vercelSandboxErrors } from "@/chat/sandbox/vercel/errors";
@@ -114,16 +115,18 @@ function adaptSession(
       return run(async () => await session.readFileToBuffer(input));
     },
     async runCommand(input) {
-      const result = await run(async () => await session.runCommand(input));
-      const [stdout, stderr] = await Promise.all([
-        run(async () => await result.stdout()),
-        run(async () => await result.stderr()),
-      ]);
-      return {
-        exitCode: result.exitCode,
-        stdout,
-        stderr,
-      };
+      return await runSessionCommand(input, async (command) => {
+        const result = await run(async () => await session.runCommand(command));
+        const [stdout, stderr] = await Promise.all([
+          run(async () => await result.stdout()),
+          run(async () => await result.stderr()),
+        ]);
+        return {
+          exitCode: result.exitCode,
+          stdout,
+          stderr,
+        };
+      });
     },
     snapshot(snapshotOptions) {
       return run(async () => {
