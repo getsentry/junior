@@ -212,6 +212,8 @@ describe("the tool-call spans of a core Turn", () => {
       }),
       "gen_ai.tool.call.result.type": "object",
       "gen_ai.tool.call.result.size": result.length,
+      // The model reads the content, not `details`.
+      "app.tool_call.result.model_chars": "found".length,
     });
   });
 

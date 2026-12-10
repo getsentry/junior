@@ -178,6 +178,10 @@ attributes. Nested logs and spans inherit them.
   without it ran on a WebSocket client. `db.query.text` keeps placeholders.
 - Server spans and errors keep no URL query strings, fragments, request
   bodies, or credential headers. Sandbox egress paths show `<token>`.
+- On `gen_ai.execute_tool`, `gen_ai.tool.call.result.size_chars` is the size
+  of the result's `details` JSON. `app.tool_call.result.model_chars` is the
+  size of the text that the model reads, after the result cap and nudges. Use
+  it for the model input of tool results.
 - A reviewed `gen_ai.execute_tool` span has `app.guardian.decision` and,
   when a rule blocked the action, `app.guardian.rule`.
 - `guardian.action_review` has `app.guardian.proposal.chars` (the proposal

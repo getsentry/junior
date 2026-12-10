@@ -30,6 +30,7 @@ import {
   isExpectedToolFailure,
   toolErrorSpanAttributes,
 } from "@/chat/tool-support/tool-error-handler";
+import { toolResultModelChars } from "@/chat/tool-support/result-cap";
 import type { EngineContext } from "@/core/engine-context";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { ToolExecutionHooks } from "@/core/tool";
@@ -382,7 +383,8 @@ export function reportStepFailure(
 
 /**
  * Adds main's payload attributes to each tool call's `gen_ai.execute_tool`
- * span: the arguments, and the result of a tool that returned.
+ * span: the arguments, and the result of a tool that returned, with the
+ * size of the text that the model reads.
  */
 export function withToolPayloadAttributes(
   hooks: ToolExecutionHooks | undefined,
@@ -398,10 +400,15 @@ export function withToolPayloadAttributes(
           ...payloadAttributes("gen_ai.tool.call.arguments", call.arguments),
           // As main: an executed tool's details, or its content without them.
           ...(returned
-            ? payloadAttributes(
-                "gen_ai.tool.call.result",
-                result.details ?? { content: result.content },
-              )
+            ? {
+                ...payloadAttributes(
+                  "gen_ai.tool.call.result",
+                  result.details ?? { content: result.content },
+                ),
+                "app.tool_call.result.model_chars": toolResultModelChars(
+                  end.result.content,
+                ),
+              }
             : undefined),
         },
       };

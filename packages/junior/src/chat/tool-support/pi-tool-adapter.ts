@@ -67,7 +67,10 @@ import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import type { CodeModeToolOptions } from "@/chat/codemode/bridge";
 import { createCodeModeTool } from "@/chat/tools/codemode";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
-import { capToolResult } from "@/chat/tool-support/result-cap";
+import {
+  capToolResult,
+  toolResultModelChars,
+} from "@/chat/tool-support/result-cap";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 
 /**
@@ -426,7 +429,13 @@ export function createToolPipeline(
       toolCallId: args.toolCallId,
       workspace,
     });
-    return withToolResultNudges(capped, nudges);
+    const modelResult = withToolResultNudges(capped, nudges);
+    args.setSpanAttributes({
+      "app.tool_call.result.model_chars": toolResultModelChars(
+        modelResult.content,
+      ),
+    });
+    return modelResult;
   };
   const reportStatus = async (
     executionToolName: string,
