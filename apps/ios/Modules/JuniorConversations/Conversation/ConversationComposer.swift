@@ -5,13 +5,13 @@ import SwiftUI
 /// The Conversation composer: field, Stop while a Turn runs, and a column
 /// of expand, dictation, and Send. While a Turn runs, Send queues the
 /// message; "Send now" joins the running Turn. During dictation, Send and
-/// Return stop it and send the final text. Pasted images show above the
-/// field and send with the message.
+/// Return stop it and send the final text. Files from the plus button or a
+/// paste show above the field and send with the message.
 struct ConversationComposer: View {
   @Environment(AppModel.self) private var app
   let model: ConversationModel
   @State private var text = ""
-  @State private var images: [ComposerImage] = []
+  @State private var files: [ComposerFile] = []
   @State private var focused = false
   @State private var dictation = Dictation()
   @State private var size = ComposerSize.fitting
@@ -20,7 +20,7 @@ struct ConversationComposer: View {
   private var canSend: Bool {
     // Not before the page loads: the send's refresh needs the cursor.
     model.state != nil && !model.sending
-      && (dictation.canSend(text) || (!images.isEmpty && !dictation.isActive))
+      && (dictation.canSend(text) || (!files.isEmpty && !dictation.isActive))
   }
 
   /// "Send now" needs the final text, so it waits for the dictation to end.
@@ -36,15 +36,17 @@ struct ConversationComposer: View {
       QueuedStack(messages: model.queued) { Task { await model.cancelQueued(app) } }
     } content: {
       ComposerSurface(focused: $focused, dictation: dictation) {
-        if !images.isEmpty { ComposerImageStrip(images: $images, disabled: model.sending) }
+        if !files.isEmpty { ComposerFileStrip(files: $files, disabled: model.sending) }
         HStack(alignment: .top, spacing: 0) {
           ComposerField(
             text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
             size: $size,
             onSubmit: { if canSend { submit() } },
-            onPasteImages: { images = ComposerImage.adding($0, to: images) },
+            onPasteImages: { files = ComposerFile.adding($0, to: files) },
             sendDictation: { if canSend { send(interrupt: false) } }
           )
+          // Keeps the text clear of the plus button.
+          .padding(.bottom, 44)
           .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
           } action: { height in
@@ -85,6 +87,9 @@ struct ConversationComposer: View {
           }
           .padding(8)
         }
+        .overlay(alignment: .bottomLeading) {
+          AttachMenu(files: $files, disabled: model.sending).padding(8)
+        }
       }
     }
     .listeningJuniorBelow(dictation: dictation, focused: focused)
@@ -99,9 +104,9 @@ struct ConversationComposer: View {
     // Block a second tap before the task starts.
     model.sending = true
     Task {
-      if await model.send(message, files: ComposerImage.files(images), interrupt: interrupt, app: app) {
+      if await model.send(message, files: ComposerFile.files(files), interrupt: interrupt, app: app) {
         text = ""
-        images = []
+        files = []
         size = .fitting
       }
     }
