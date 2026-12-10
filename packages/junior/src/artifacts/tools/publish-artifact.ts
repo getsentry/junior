@@ -16,6 +16,7 @@ import {
   artifactDirectory,
   artifactUrl,
   GIT_TIMEOUT_MS,
+  pageTitle,
   requireArtifact,
   requireArtifactCheckout,
   type ArtifactToolArgs,
@@ -36,16 +37,6 @@ const outputSchema = juniorToolOutputSchema.extend({
 
 function logTail(result: SandboxCommandResult): string {
   return `${result.stdout}\n${result.stderr}`.trim().slice(-MAX_LOG_CHARS);
-}
-
-// The page title names the artifact on its card, else the slug does.
-function pageTitle(html: Uint8Array | undefined): string | undefined {
-  if (!html) return undefined;
-  // oxlint-disable-next-line junior/no-prompt-tag-matching -- an HTML page
-  const match = /<title[^>]*>([^<]*)<\/title>/i.exec(
-    new TextDecoder().decode(html),
-  );
-  return match?.[1]?.trim() || undefined;
 }
 
 function stalePublish(branch: string) {
@@ -220,6 +211,7 @@ export function createPublishArtifactTool(
       const objectCards = await annotateArtifact(args, {
         action: published ? "changed" : "created",
         slug,
+        // The page title names the artifact on its card, else the slug does.
         title: pageTitle(index?.body) ?? slug,
       });
       return {

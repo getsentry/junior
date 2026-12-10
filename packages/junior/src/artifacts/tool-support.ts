@@ -106,8 +106,15 @@ export async function requireArtifact(
  */
 export async function annotateArtifact(
   args: Pick<ArtifactToolArgs, "app" | "conversationId" | "domain">,
-  artifact: { action: AnnotatedObject["action"]; slug: string; title: string },
+  artifact: {
+    action: AnnotatedObject["action"];
+    /** The card is the dev preview, not the published version. */
+    preview?: boolean;
+    slug: string;
+    title: string;
+  },
 ) {
+  const { preview, slug } = artifact;
   return await saveObjectAnnotations(
     args.app,
     args.conversationId,
@@ -115,15 +122,34 @@ export async function annotateArtifact(
     [
       {
         action: artifact.action,
-        key: `artifact:${artifact.slug}`,
+        key: `${preview ? "artifact-preview" : "artifact"}:${slug}`,
         kind: "object",
         objectType: "web_page",
-        subject: { id: artifact.slug, kind: ANNOTATION_SUBJECT_KINDS.artifact },
+        subject: {
+          id: slug,
+          kind: preview
+            ? ANNOTATION_SUBJECT_KINDS.artifactPreview
+            : ANNOTATION_SUBJECT_KINDS.artifact,
+        },
         title: artifact.title,
-        url: artifactUrl(args.domain, artifact.slug),
+        url: preview
+          ? artifactPreviewUrl(args.domain, slug)
+          : artifactUrl(args.domain, slug),
       },
     ],
   );
+}
+
+/** The `<title>` of an HTML page, or undefined when it has none. */
+export function pageTitle(
+  html: Uint8Array | null | undefined,
+): string | undefined {
+  if (!html) return undefined;
+  // oxlint-disable-next-line junior/no-prompt-tag-matching -- an HTML page
+  const match = /<title[^>]*>([^<]*)<\/title>/i.exec(
+    new TextDecoder().decode(html),
+  );
+  return match?.[1]?.trim() || undefined;
 }
 
 /**

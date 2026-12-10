@@ -63,6 +63,7 @@ export const CORE_ANNOTATION_PLUGIN = "junior";
  */
 export const ANNOTATION_SUBJECT_KINDS = {
   artifact: "artifact",
+  artifactPreview: "artifact_preview",
   automation: INBOX_SUBJECT_KINDS.automation,
   link: "link",
 } as const;

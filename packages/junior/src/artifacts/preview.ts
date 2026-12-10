@@ -180,6 +180,8 @@ function notFound(): Response {
  */
 export async function serveArtifactPreview(args: {
   app: PreviewApp;
+  /** The only other origin that may frame the preview. */
+  dashboardOrigin: string;
   request: Request;
   slug: string;
 }): Promise<Response> {
@@ -229,6 +231,11 @@ export async function serveArtifactPreview(args: {
   }
   const responseHeaders = new Headers(upstream.headers);
   for (const name of DROPPED_RESPONSE_HEADERS) responseHeaders.delete(name);
+  // A second policy adds to any that the dev server sets.
+  responseHeaders.append(
+    "content-security-policy",
+    `frame-ancestors 'self' ${args.dashboardOrigin}`,
+  );
   return new Response(upstream.body, {
     headers: responseHeaders,
     status: upstream.status,

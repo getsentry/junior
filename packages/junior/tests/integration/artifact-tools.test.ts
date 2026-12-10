@@ -192,6 +192,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
           command: [
             checkoutScript(created, false),
             // Not committed: the preview shows the checkout as it is.
+            `echo '<title>Ingest latency dev</title>' > artifacts/${created}/index.html`,
             "cat > dev-server.cjs <<'JS'",
             devServer,
             "JS",
@@ -215,6 +216,16 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       typeof result === "string" ? JSON.parse(result) : result,
     );
     expect(results[2]).toEqual({
+      // The card, which the dashboard opens beside the Conversation, takes
+      // its title from the checkout's page.
+      objectCards: [
+        expect.objectContaining({
+          key: `artifact-preview:${created}`,
+          subject: { id: created, kind: "artifact_preview" },
+          title: "Ingest latency dev",
+          url: `https://dev--${created}.artifacts.test/`,
+        }),
+      ],
       slug: created,
       url: `https://dev--${created}.artifacts.test/`,
     });
