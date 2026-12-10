@@ -11,7 +11,9 @@ import { publishArtifactVersion, readPublishedCommit } from "../store";
 import {
   ARTIFACTS_TOOL_SOURCE,
   artifactBranch,
+  artifactDirectory,
   artifactUrl,
+  repositoryKey,
   requireArtifact,
   type ArtifactToolArgs,
 } from "../tool-support";
@@ -81,7 +83,7 @@ export function createPublishArtifactTool(
           .string()
           .min(1)
           .describe(
-            "Sandbox path of the junior-artifacts checkout, on the artifact's branch.",
+            "Sandbox path of a checkout of the artifacts repository that createArtifact returned, on the artifact's branch.",
           ),
       })
       .strict(),
@@ -94,8 +96,24 @@ export function createPublishArtifactTool(
       const head = await run(cwd, "git", ["rev-parse", "HEAD"], GIT_TIMEOUT_MS);
       if (head.exitCode !== 0) {
         throw new ToolInputError(
-          `${cwd} is not a git checkout. Set path to the junior-artifacts checkout.`,
+          `${cwd} is not a git checkout. Set path to a checkout of ${args.repository}.`,
           { reason: "artifact_checkout_missing" },
+        );
+      }
+      // The configured URL, not one that `insteadOf` rewrites.
+      const origin = await run(
+        cwd,
+        "git",
+        ["config", "--get", "remote.origin.url"],
+        GIT_TIMEOUT_MS,
+      );
+      // The key drops credentials, so the error never shows a token.
+      const originKey =
+        origin.exitCode === 0 ? repositoryKey(origin.stdout) : undefined;
+      if (!originKey || originKey !== repositoryKey(args.repository)) {
+        throw new ToolInputError(
+          `The origin of ${cwd} is ${originKey ?? "not set"}, not ${args.repository}. Clone ${args.repository}, check out ${branch}, and publish from there.`,
+          { reason: "artifact_checkout_wrong_repository" },
         );
       }
       const commitSha = head.stdout.trim();
@@ -124,15 +142,11 @@ export function createPublishArtifactTool(
           { reason: "artifact_not_pushed" },
         );
       }
-      const layout = await run(
-        cwd,
-        "test",
-        ["-d", `artifacts/${slug}`],
-        GIT_TIMEOUT_MS,
-      );
+      const directory = artifactDirectory(slug);
+      const layout = await run(cwd, "test", ["-d", directory], GIT_TIMEOUT_MS);
       if (layout.exitCode !== 0) {
         throw new ToolInputError(
-          `${cwd} has no artifacts/${slug}. Check out ${branch} there.`,
+          `${cwd} has no ${directory}. Check out ${branch} there.`,
           { reason: "artifact_checkout_wrong_branch" },
         );
       }

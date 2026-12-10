@@ -6,12 +6,15 @@ import { artifactSlugStem, reserveArtifact } from "../store";
 import {
   ARTIFACTS_TOOL_SOURCE,
   artifactBranch,
+  artifactDirectory,
   artifactUrl,
   type ArtifactToolArgs,
 } from "../tool-support";
 
 const outputSchema = juniorToolOutputSchema.extend({
   branch: z.string().min(1),
+  directory: z.string().min(1),
+  repository: z.string().min(1),
   slug: z.string().min(1),
   url: z.string().url(),
 });
@@ -23,7 +26,10 @@ const outputSchema = juniorToolOutputSchema.extend({
  * @runBuilt createArtifact
  */
 export function createCreateArtifactTool(
-  args: Pick<ArtifactToolArgs, "db" | "domain" | "resolveUserId">,
+  args: Pick<
+    ArtifactToolArgs,
+    "db" | "domain" | "repository" | "resolveUserId"
+  >,
 ) {
   return zodTool({
     exposure: "deferred",
@@ -37,7 +43,7 @@ export function createCreateArtifactTool(
     // It only reserves a name. Nothing serves until a publish.
     approvalMode: "approve",
     description:
-      "Reserve a new artifact and make the person who asked its owner. Returns its slug, the git branch that holds its source, and the URL where it serves once published. Only the owner can unpublish it.",
+      "Reserve a new artifact and make the person who asked its owner. Returns its slug, the git repository, branch, and directory for its source, and the URL where it serves once published. Make the branch from the repository's default branch, follow the repository's instructions to build the source, push it, then publish. Only the owner can unpublish it.",
     executionMode: "sequential",
     inputSchema: z
       .object({
@@ -74,6 +80,8 @@ export function createCreateArtifactTool(
       }
       return {
         branch: artifactBranch(slug),
+        directory: artifactDirectory(slug),
+        repository: args.repository,
         slug,
         url: artifactUrl(args.domain, slug),
       };
