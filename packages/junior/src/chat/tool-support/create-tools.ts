@@ -106,7 +106,7 @@ import { createCreateArtifactTool } from "@/artifacts/tools/create-artifact";
 import { createPublishArtifactTool } from "@/artifacts/tools/publish-artifact";
 import { createUnpublishArtifactTool } from "@/artifacts/tools/unpublish-artifact";
 import {
-  artifactsDomain,
+  artifactToolConfig,
   type ArtifactToolArgs,
 } from "@/artifacts/tool-support";
 import { createUnpublishImageTool } from "@/chat/tools/unpublish-image";
@@ -559,12 +559,12 @@ const TURN_TOOL_LIMITS: Partial<
 // Artifact tools are core tools, not a core registration, because publish
 // needs the app's attachment storage, which plugin tools cannot reach.
 function artifactToolArgs(run: ToolRun): ArtifactToolArgs | undefined {
-  const domain = artifactsDomain(run.context.app);
+  const config = artifactToolConfig(run.context.app);
   const { resolveActorIdentity } = run.context;
-  return domain
+  return config
     ? {
         db: run.context.app.sql,
-        domain,
+        ...config,
         resolveUserId: async () => (await resolveActorIdentity?.())?.user?.id,
         workspace: run.context.workspace,
       }

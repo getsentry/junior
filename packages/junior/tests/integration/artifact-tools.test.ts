@@ -7,13 +7,16 @@ import { useAppContext } from "../fixtures/app-context";
 import { createEngineFixture } from "../fixtures/engine";
 
 // The artifact tools in a real Turn. The Sandbox is a temp directory, its
-// checkout pushes to a bare repository there, and `pnpm build:publish` is a
-// package script that writes two files.
+// checkout pushes to a bare repository there through `insteadOf`, and
+// `pnpm build:publish` is a package script that writes two files.
 
 const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000200";
 const CHECKOUT = "/vercel/sandbox/repos/junior-artifacts";
+const REPOSITORY = "https://git.example.com/acme/artifacts";
+// The scp form of REPOSITORY, in other case, which still matches it.
+const ORIGIN = "git@git.example.com:Acme/Artifacts.git";
 
 type Args = Record<string, unknown>;
 
@@ -51,7 +54,7 @@ function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
 }
 
 // A checkout of artifact/<slug> with one commit, pushed or not.
-function checkoutScript(slug: string, push: boolean): string {
+function checkoutScript(slug: string, push: boolean, origin = ORIGIN): string {
   const branch = `artifact/${slug}`;
   const build =
     "mkdir -p dist/assets && echo '<h1>hi</h1>' > dist/index.html && echo 'run()' > dist/assets/index-1a2b.js";
@@ -67,7 +70,10 @@ function checkoutScript(slug: string, push: boolean): string {
     "JSON",
     "echo dist > .gitignore",
     "git add -A && git commit -qm init",
-    "git remote add origin /vercel/sandbox/origin.git",
+    `git remote add origin ${origin}`,
+    // A variable, so the sandbox path in the config key maps too.
+    "bare=/vercel/sandbox/origin.git",
+    `git config "url.$bare.insteadOf" ${origin}`,
     ...(push ? [`git push -q origin HEAD:${branch}`] : []),
   ].join("\n");
 }
@@ -80,6 +86,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
   async function createFixture() {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
     vi.stubEnv("JUNIOR_ARTIFACTS_DOMAIN", "artifacts.test");
+    vi.stubEnv("JUNIOR_ARTIFACTS_REPOSITORY", REPOSITORY);
     return await createEngineFixture({ engine: "core" });
   }
 
@@ -107,6 +114,8 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     const [first, , published, unpublished] = results;
     expect(first).toEqual({
       branch: `artifact/${created}`,
+      directory: `artifacts/${created}`,
+      repository: REPOSITORY,
       slug: created,
       url: `https://${created}.artifacts.test/`,
     });
@@ -159,6 +168,33 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     const results = toolResults(fixture.model.agentPrompts());
     expect(String(results[2])).toContain(
       `artifact/${created} on origin is not at HEAD`,
+    );
+  });
+
+  it("refuses a checkout of another repository", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return {
+          command: checkoutScript(
+            created,
+            false,
+            "https://x-access-token:secret@git.example.com/acme/other.git",
+          ),
+        };
+      }),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts());
+    expect(String(results[2])).toBe(
+      `The origin of ${CHECKOUT} is git.example.com/acme/other, not ${REPOSITORY}. Clone ${REPOSITORY}, check out artifact/${created}, and publish from there.`,
     );
   });
 

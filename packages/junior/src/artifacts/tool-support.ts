@@ -8,7 +8,7 @@ import { readArtifact } from "./store";
 export const ARTIFACTS_TOOL_SOURCE = {
   id: "artifacts",
   description:
-    "Create artifacts, and publish or unpublish them at their own URL.",
+    "Build a small web page or app, such as an interactive explainer, a diagram to explore, a data explorer, or a prototype, and publish or unpublish it at its own URL.",
 } as const;
 
 /** What the artifact tools need from their run. */
@@ -16,17 +16,20 @@ export interface ArtifactToolArgs {
   db: JuniorSqlDatabase;
   /** Domain whose subdomains serve artifacts. */
   domain: string;
+  /** Git URL of the repository that holds artifact source. */
+  repository: string;
   /** The Junior User who runs the Turn, or undefined for no person. */
   resolveUserId(): Promise<string | undefined>;
   workspace: SandboxWorkspace;
 }
 
-/** The artifacts domain, when this install hosts artifacts. */
-export function artifactsDomain(
+/** Where artifacts serve and keep source, when this install has the tools. */
+export function artifactToolConfig(
   app: Pick<AppContext, "config">,
-): string | undefined {
-  return app.config.deployment.baseUrl
-    ? app.config.artifacts.domain
+): { domain: string; repository: string } | undefined {
+  const { domain, repository } = app.config.artifacts;
+  return app.config.deployment.baseUrl && domain && repository
+    ? { domain, repository }
     : undefined;
 }
 
@@ -38,6 +41,32 @@ export function artifactUrl(domain: string, slug: string): string {
 /** The git branch that holds an artifact's source. */
 export function artifactBranch(slug: string): string {
   return `artifact/${slug}`;
+}
+
+/** The directory of an artifact's source, relative to the checkout root. */
+export function artifactDirectory(slug: string): string {
+  return `artifacts/${slug}`;
+}
+
+/**
+ * Host and path of a git URL, lowercased and without credentials or `.git`,
+ * so the https and scp-style forms of one repository compare equal.
+ */
+export function repositoryKey(url: string): string | undefined {
+  const scp = /^[^/@\s]+@([^:/\s]+):(.+)$/.exec(url.trim());
+  let host: string;
+  let repoPath: string;
+  if (scp) {
+    host = scp[1]!;
+    repoPath = scp[2]!;
+  } else {
+    if (!URL.canParse(url.trim())) return undefined;
+    const parsed = new URL(url.trim());
+    host = parsed.host;
+    repoPath = parsed.pathname;
+  }
+  const trimmed = repoPath.replace(/^\/+|\/+$/g, "").replace(/\.git$/, "");
+  return trimmed ? `${host}/${trimmed}`.toLowerCase() : undefined;
 }
 
 /** Read an artifact, or throw a repairable error when the slug is unknown. */
