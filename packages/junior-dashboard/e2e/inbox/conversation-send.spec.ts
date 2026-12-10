@@ -138,7 +138,7 @@ test.describe("new UI", () => {
     );
     await expect(
       page.getByText(
-        "Attach up to 10 files, 250 MB each. Files cannot be empty.",
+        "Attach up to 10 files, 2 GB each. Files cannot be empty.",
       ),
     ).toBeVisible();
     await page.getByLabel("Choose files").setInputFiles({

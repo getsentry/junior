@@ -615,7 +615,7 @@ describe("loadAttachment tool", () => {
 
     await expect(
       tool.execute?.({ attachment_id: stored.id }, {}),
-    ).rejects.toThrow("larger than the 250 MB file limit");
+    ).rejects.toThrow("larger than the 2 GB file limit");
     expect(get).not.toHaveBeenCalled();
     expect(workspace.writes).toEqual([]);
   });

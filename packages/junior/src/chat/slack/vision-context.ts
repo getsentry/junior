@@ -19,7 +19,10 @@ import {
   MAX_MODEL_ATTACHMENTS,
   type ModelImageCount,
 } from "@/chat/attachments/model-input";
-import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
+import {
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENT_SIZE_LABEL,
+} from "@/chat/attachments/input";
 import { storeAttachment, type AttachmentFile } from "@/chat/attachments/store";
 import { streamPrivateSlackFile } from "@/chat/slack/client";
 import {
@@ -409,7 +412,7 @@ async function resolveUserAttachmentsWithDeps(
         promptText: buildAttachmentResolutionFailurePromptText({
           filename: attachment.name,
           mediaType,
-          problem: `it is larger than the ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB file limit, so it was not downloaded and you cannot open it`,
+          problem: `it is larger than the ${MAX_ATTACHMENT_SIZE_LABEL} file limit, so it was not downloaded and you cannot open it`,
         }),
       });
       continue;

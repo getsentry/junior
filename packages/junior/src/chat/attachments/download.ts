@@ -1,6 +1,6 @@
 import type { JuniorSqlDatabase } from "@/db/db";
 import { withSpan } from "@/chat/logging";
-import { MAX_ATTACHMENT_BYTES } from "./input";
+import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_SIZE_LABEL } from "./input";
 import {
   AttachmentSourceUnavailableError,
   type AttachmentSource,
@@ -15,7 +15,7 @@ import {
 } from "./store";
 
 /** Refusal for a file over `MAX_ATTACHMENT_BYTES`. */
-export const ATTACHMENT_TOO_LARGE_MESSAGE = `Attachment is larger than the ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB file limit.`;
+export const ATTACHMENT_TOO_LARGE_MESSAGE = `Attachment is larger than the ${MAX_ATTACHMENT_SIZE_LABEL} file limit.`;
 
 /** An attachment whose bytes cannot be read. The message is safe to show. */
 export class AttachmentDownloadError extends Error {

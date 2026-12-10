@@ -8,6 +8,8 @@ import { rangeHeader, type AttachmentStorage } from "./storage";
 // suffix and overwrite options are not headers: `presignUrl` signs them into
 // the URL, and `uploadPresigned` refuses them from the client.
 const BLOB_API_VERSION = "12";
+/** Vercel suggests multipart uploads above 100 MB. */
+const MULTIPART_MIN_BYTES = 100 * 1024 * 1024;
 
 const delegationPayloadSchema = z.object({ storeId: z.string().min(1) });
 
@@ -34,6 +36,9 @@ export function createVercelAttachmentStorage(): AttachmentStorage {
         addRandomSuffix: false,
         allowOverwrite: true,
         contentType: input.contentType,
+        // Parts upload in parallel and retry alone, so a large file does
+        // not depend on one long request.
+        multipart: input.bytes > MULTIPART_MIN_BYTES,
       });
     },
     async createUploadTarget(input) {

@@ -16,7 +16,6 @@ import {
   conversationEventsQuerySchema,
   conversationParamsSchema,
 } from "./schema/conversation";
-import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import { attachmentUploadParamsSchema } from "./schema/attachment-upload";
 import {
   conversationFeedQuerySchema,
@@ -263,6 +262,12 @@ export function createConversationRoutes(
 }
 
 /**
+ * Largest body that this route takes. It holds the whole body in memory, and
+ * only storage without browser writes, such as local memory storage, uses it.
+ */
+const MAX_API_UPLOAD_BYTES = 250 * 1024 * 1024;
+
+/**
  * Create the route that takes the bytes of an upload when storage cannot sign
  * a browser write. An upload belongs to no Conversation until a Message
  * attaches it, so it has its own path.
@@ -276,11 +281,11 @@ export function createAttachmentUploadRoutes(
     "/:uploadId",
     requireViewer,
     bodyLimit({
-      maxSize: MAX_ATTACHMENT_BYTES,
+      maxSize: MAX_API_UPLOAD_BYTES,
       onError: () => {
         throwApiError(
           413,
-          `Files must be ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB or less.`,
+          `Files must be ${MAX_API_UPLOAD_BYTES / 1024 / 1024} MB or less.`,
         );
       },
     }),
