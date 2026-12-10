@@ -795,6 +795,7 @@ export function route(
     // Core owns the HTTP cache. These reads go to GitHub as they are.
     httpCache: passThroughHttpCache,
     tasks,
+    tickets: { async recordAnnotated() {}, async recordDeleted() {} },
   });
   if (!webhook) throw new Error("The GitHub plugin has no webhook route");
   return webhook;

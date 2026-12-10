@@ -325,6 +325,7 @@ const createdCodeChangeSchema = z.object({
     repo: z.object({ full_name: z.string().min(1), id: z.number() }),
   }),
   created_at: z.iso.datetime({ offset: true }),
+  draft: z.boolean().optional(),
   id: z.number(),
   number: z.number(),
   title: z.string().min(1),
@@ -338,6 +339,9 @@ function codeChangeInput(
   pullRequest: z.infer<typeof createdCodeChangeSchema>,
 ): CodeChangeInput {
   return {
+    ...(pullRequest.draft === undefined
+      ? undefined
+      : { draft: pullRequest.draft }),
     number: pullRequest.number,
     openedAt: new Date(pullRequest.created_at),
     providerId: String(pullRequest.id),

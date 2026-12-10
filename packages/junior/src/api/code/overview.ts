@@ -183,12 +183,16 @@ function ownedByUserSql(userId: string | SQL): SQL {
   )`;
 }
 
-/** Limit code changes to one person's conversations or one repository. */
+/**
+ * Limit code changes to the ones that Junior opened, and to one person's
+ * conversations or one repository.
+ */
 function changeScopeFilter(args: {
   repositoryId?: string;
   userId?: string;
 }): SQL | undefined {
   return and(
+    eq(juniorCodeChanges.openedByJunior, true),
     args.userId ? ownedByUserSql(args.userId) : undefined,
     args.repositoryId
       ? eq(juniorCodeChanges.repositoryId, args.repositoryId)
@@ -360,11 +364,14 @@ export async function readCodeOverview(
     sql<number>`count(*) filter (where ${changes.mergedAt} >= ${windowStart})`.mapWith(
       Number,
     );
-  const recent = or(
-    gte(changes.openedAt, windowStart),
-    gte(changes.mergedAt, windowStart),
-    gte(changes.closedAt, windowStart),
-    eq(changes.state, "open"),
+  const recent = and(
+    eq(changes.openedByJunior, true),
+    or(
+      gte(changes.openedAt, windowStart),
+      gte(changes.mergedAt, windowStart),
+      gte(changes.closedAt, windowStart),
+      eq(changes.state, "open"),
+    ),
   );
   const [repositoryRows, recentChanges] = await Promise.all([
     db
@@ -405,6 +412,7 @@ export async function readCodeOverview(
         .from(changes)
         .where(
           and(
+            eq(changes.openedByJunior, true),
             gte(changes.openedAt, windowStart),
             inArray(
               changes.repositoryId,
@@ -603,6 +611,7 @@ export async function readPersonMergedChanges(
     .where(
       and(
         ownedByUserSql(sql`(${userId})`),
+        eq(juniorCodeChanges.openedByJunior, true),
         eq(juniorCodeChanges.state, "merged"),
         isNotNull(juniorCodeChanges.mergedAt),
       ),

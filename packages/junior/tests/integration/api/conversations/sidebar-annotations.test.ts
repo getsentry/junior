@@ -1,31 +1,29 @@
 import { readConversationDetail } from "@/conversations/detail";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
 import { describe, expect, test, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
-import { juniorConversationParticipants } from "@/db/schema";
+import { readCodeOverview } from "@/api/code/overview";
+import { juniorCodeChanges, juniorConversationParticipants } from "@/db/schema";
 import { readConversationFeedFromSql } from "@/conversations/list";
-import { resolveObjectLinks } from "@/api/objects/resolve";
 import { recordCodeChange } from "@/chat/code/store";
 import { migrateSchema } from "@/conversations/sql/migrations";
 import { createSqlStore } from "@/conversations/sql/store";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { createPluginCache } from "@/chat/plugins/cache";
 import {
-  GITHUB_API,
+  createGitHubApp,
   GITHUB_REPO,
   linkGitHubMember,
   pullRequest,
+  sendGitHubWebhook,
   stubGitHubApp,
+  T0,
 } from "../../../fixtures/github-objects";
-import {
-  readLiveCards,
-  recordOutboundRequests,
-} from "../../../fixtures/object-cards";
+import { recordOutboundRequests } from "../../../fixtures/object-cards";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { signedInViewer } from "../../../fixtures/user";
-import { mswServer } from "../../../msw/server";
 import {
   createTestAppContext,
   useAppContext,
@@ -272,30 +270,12 @@ describe("conversation list sidebar annotations", () => {
     }
   });
 
-  test("shows each row's objects from the caches, with its child agents' objects, and reads no provider", async () => {
+  test("shows each row's objects from Junior's records of them, with its child agents' objects, even without their cache entries, and reads no provider", async () => {
     stubGitHubApp();
-    mswServer.use(
-      http.get(`${GITHUB_API}/pulls/36`, () =>
-        HttpResponse.json(
-          pullRequest(36, {
-            merged: true,
-            state: "closed",
-            title: "Retry flaky uploads",
-          }),
-        ),
-      ),
-      // What GitHub shows signed out.
-      http.get(
-        `${GITHUB_REPO}/pull/36`,
-        () => new HttpResponse(null, { status: 404 }),
-      ),
-    );
     const rootId = "slack:C123:live-chips";
     const childId = "agent:live-chips-child";
     try {
-      const { context: appContext } = await createTestApp({
-        plugins: defineJuniorPlugins([githubPlugin()]),
-      });
+      const { app, context: appContext } = await createGitHubApp();
       await linkGitHubMember(appContext);
       const alice = await signedInViewer(appContext, "alice@example.com");
       const bob = await signedInViewer(appContext, "bob@example.com");
@@ -318,22 +298,33 @@ describe("conversation list sidebar annotations", () => {
             userId: viewer.id,
           })),
         );
-      // A child agent opened the pull request.
+      // A child agent linked a pull request and an issue that someone else
+      // opened.
       await store.createChild({
         childConversationId: childId,
         kind: "task",
         parentConversationId: rootId,
       });
-      await createPluginAnnotations({
+      const annotations = createPluginAnnotations({
         conversationId: childId,
         db: appContext.sql.db(),
         plugin: "github",
-      }).upsert({
+      });
+      await annotations.upsert({
         kind: "object",
         objectType: "code_change",
         key: "getsentry/junior#36",
+        subject: { id: "36000", kind: "pull_request" },
         title: "Draft: retry uploads",
         url: `${GITHUB_REPO}/pull/36`,
+      });
+      await annotations.upsert({
+        kind: "object",
+        objectType: "task",
+        key: "getsentry/junior#37",
+        subject: { id: "37000", kind: "issue" },
+        title: "Uploads fail",
+        url: `${GITHUB_REPO}/issues/37`,
       });
 
       const chips = async (viewer: User) =>
@@ -342,6 +333,13 @@ describe("conversation list sidebar annotations", () => {
         ).conversations.find((row) => row.conversationId === rootId)
           ?.sidebarAnnotations;
       const titleOnly = [
+        {
+          key: "getsentry/junior#37",
+          label: "junior",
+          objectType: "task",
+          title: "Uploads fail",
+          url: `${GITHUB_REPO}/issues/37`,
+        },
         {
           key: "getsentry/junior#36",
           label: "junior",
@@ -355,40 +353,128 @@ describe("conversation list sidebar annotations", () => {
       // reads a provider.
       const cardReads = () =>
         outbound.urls.filter((url) => !url.endsWith("/api/team.info"));
-      // Nothing holds the object yet, so the row shows the stored title
-      // and asks GitHub nothing.
+      // Junior has no record of either object, so the row shows the
+      // Annotations' titles and links.
       await expect(chips(alice)).resolves.toEqual(titleOnly);
-      expect(cardReads()).toEqual([]);
-      // A live read keeps the object, as a webhook does.
-      await readLiveCards(appContext, alice, [`${GITHUB_REPO}/pull/36`]);
-      outbound.urls.length = 0;
-      const stored = [
-        {
-          key: "getsentry/junior#36",
-          label: "junior",
-          objectType: "code_change",
-          status: "merged",
+      // Webhooks record the annotated objects. A webhook about an object
+      // that no Annotation names adds no record.
+      await sendGitHubWebhook(app, "pull_request", {
+        action: "closed",
+        pull_request: pullRequest(36, {
+          merged: true,
+          merged_at: T0,
+          state: "closed",
           title: "Retry flaky uploads",
-          url: `${GITHUB_REPO}/pull/36`,
+        }),
+      });
+      await sendGitHubWebhook(app, "pull_request", {
+        action: "opened",
+        pull_request: pullRequest(38),
+      });
+      await sendGitHubWebhook(app, "issues", {
+        action: "closed",
+        issue: {
+          closed_at: T0,
+          created_at: "2026-01-01T00:00:00Z",
+          html_url: `${GITHUB_REPO}/issues/37`,
+          id: 37000,
+          number: 37,
+          state: "closed",
+          title: "Uploads fail",
+          updated_at: T0,
         },
+      });
+      // The state shows without the cache entries that the webhooks also
+      // write.
+      const cache = createPluginCache(appContext, "github");
+      await cache.delete("pulls:getsentry/junior#36");
+      await cache.delete("issues:getsentry/junior#37");
+      outbound.urls.length = 0;
+      const recorded = [
+        { ...titleOnly[0], status: "closed" },
+        { ...titleOnly[1], status: "merged", title: "Retry flaky uploads" },
       ];
-      await expect(chips(alice)).resolves.toEqual(stored);
+      await expect(chips(alice)).resolves.toEqual(recorded);
       // A reader who cannot see the repository but can read the
-      // Conversation sees the stored object too.
-      await expect(chips(bob)).resolves.toEqual(stored);
-      // A pull request at its issue URL shows from the pulls cache too.
-      const [atIssueUrl] = await resolveObjectLinks(
-        appContext,
-        bob,
-        [`${GITHUB_REPO}/issues/36`],
-        { cacheOnly: true },
-      );
-      expect(atIssueUrl?.object).toMatchObject({
-        status: "merged",
-        title: "Retry flaky uploads",
+      // Conversation sees the same state.
+      await expect(chips(bob)).resolves.toEqual(recorded);
+      await expect(
+        readConversationDetail(appContext, rootId, { viewer: alice }),
+      ).resolves.toMatchObject({
+        annotations: expect.arrayContaining([
+          expect.objectContaining({
+            key: "getsentry/junior#36",
+            status: "merged",
+          }),
+          expect.objectContaining({
+            key: "getsentry/junior#37",
+            status: "closed",
+          }),
+        ]),
       });
       expect(cardReads()).toEqual([]);
       outbound.stop();
+      // A renamed repository moves the pull request's link, and a deleted
+      // issue loses its recorded state for good.
+      await sendGitHubWebhook(app, "pull_request", {
+        action: "edited",
+        pull_request: pullRequest(36, {
+          merged: true,
+          merged_at: T0,
+          state: "closed",
+          title: "Retry flaky uploads",
+          updated_at: "2026-01-02T05:00:00Z",
+        }),
+        repository: { full_name: "getsentry/junior-next", id: 2001 },
+      });
+      await sendGitHubWebhook(app, "issues", {
+        action: "deleted",
+        issue: {
+          created_at: "2026-01-01T00:00:00Z",
+          html_url: `${GITHUB_REPO}/issues/37`,
+          id: 37000,
+          number: 37,
+          state: "closed",
+          title: "Uploads fail",
+          updated_at: "2026-01-02T05:00:00Z",
+        },
+      });
+      // No later delivery brings the issue back.
+      await sendGitHubWebhook(app, "issues", {
+        action: "edited",
+        issue: {
+          closed_at: T0,
+          created_at: "2026-01-01T00:00:00Z",
+          html_url: `${GITHUB_REPO}/issues/37`,
+          id: 37000,
+          number: 37,
+          state: "closed",
+          title: "Uploads fail",
+          updated_at: "2026-01-02T06:00:00Z",
+        },
+      });
+      await expect(chips(alice)).resolves.toEqual([
+        titleOnly[0],
+        {
+          ...recorded[1],
+          label: "junior-next",
+          url: "https://github.com/getsentry/junior-next/pull/36",
+        },
+      ]);
+      // Only the annotated pull request has a record, and it is not
+      // Junior's, so the Code pages leave it out.
+      await expect(
+        appContext.sql
+          .db()
+          .select({
+            number: juniorCodeChanges.number,
+            openedByJunior: juniorCodeChanges.openedByJunior,
+          })
+          .from(juniorCodeChanges),
+      ).resolves.toEqual([{ number: 36, openedByJunior: false }]);
+      await expect(
+        readCodeOverview(appContext, appContext.sql.db()),
+      ).resolves.toMatchObject({ changes: [] });
     } finally {
       vi.unstubAllEnvs();
     }

@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type {
   PluginCache,
   PluginCodeChanges,
+  PluginTickets,
   PluginConversationAnnotations,
   PluginConversationChanges,
   PluginConversationInboxItems,
@@ -19,6 +20,7 @@ import type { GitHubResponses } from "../installation-http-cache.js";
 import type { GitHubDb } from "../db/database.js";
 import type { GitHubPullRequestCommitComposition } from "../db/schema.js";
 import { applyGitHubPullRequestOutcome } from "../pull-request-outcomes/apply.js";
+import { recordGitHubAnnotatedObject } from "./annotated-objects.js";
 import { refreshGitHubObjectCache } from "./object-cache.js";
 import {
   GITHUB_PULL_REQUEST_OUTCOME_TASK,
@@ -217,6 +219,7 @@ export function createGitHubWebhookRoute(args: {
   state: PluginState;
   /** Starts the task that applies a failed pull request outcome again. */
   tasks: PluginTaskStarter;
+  tickets: PluginTickets;
   /** Tokens to reuse, as in `reuseInstallationToken`. */
   tokens?: InstallationTokens | undefined;
   /** Logins from the `trustedAuthors` plugin option. */
@@ -270,6 +273,12 @@ export function createGitHubWebhookRoute(args: {
       if (delivery) {
         args.log?.info("github.pull_request.webhook.received", delivery);
       }
+      await recordGitHubAnnotatedObject({
+        body,
+        codeChanges: args.codeChanges,
+        eventName,
+        tickets: args.tickets,
+      });
       const botEmail = args.botEmail();
       await refreshGitHubObjectCache({
         body,

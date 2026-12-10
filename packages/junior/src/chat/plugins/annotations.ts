@@ -637,3 +637,23 @@ export async function listConversationAnnotationsById(
   }
   return byConversation;
 }
+
+/** True when an Annotation of one of the kinds names the subject id. */
+export async function isAnnotated(
+  db: JuniorDatabase,
+  subjectKinds: readonly string[],
+  subjectId: string,
+): Promise<boolean> {
+  if (subjectKinds.length === 0) return false;
+  const rows = await db
+    .select({ subjectId: table.subjectId })
+    .from(table)
+    .where(
+      and(
+        inArray(table.subjectKind, [...subjectKinds]),
+        eq(table.subjectId, subjectId),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}

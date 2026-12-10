@@ -51,7 +51,10 @@ export async function readCodeRepository(
     .from(juniorCodeRepositories)
     .leftJoin(
       juniorCodeChanges,
-      eq(juniorCodeChanges.repositoryId, juniorCodeRepositories.id),
+      and(
+        eq(juniorCodeChanges.repositoryId, juniorCodeRepositories.id),
+        eq(juniorCodeChanges.openedByJunior, true),
+      ),
     )
     .where(eq(juniorCodeRepositories.id, repositoryId))
     .groupBy(juniorCodeRepositories.id);
@@ -69,6 +72,7 @@ export async function readCodeRepository(
       .where(
         and(
           eq(juniorCodeChanges.repositoryId, repositoryId),
+          eq(juniorCodeChanges.openedByJunior, true),
           options.state
             ? eq(juniorCodeChanges.state, options.state)
             : undefined,

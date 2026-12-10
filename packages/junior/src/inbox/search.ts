@@ -43,7 +43,7 @@ import {
   subjectQuestion,
   subjectTodo,
 } from "./subject-joins";
-import { codeChangeSubjectKinds } from "./subject-links";
+import { subjectRecordKinds } from "./subject-links";
 
 /** An Inbox item that matches a search. */
 export type InboxItemSearchMatch = Pick<
@@ -141,7 +141,7 @@ export async function searchInboxItemsForUser(
   // Each code change kind searches its objects through the code change
   // index, so a pull request title finds its item, and the item stores no
   // copy of the title.
-  const kinds = codeChangeSubjectKinds(app.plugins);
+  const kinds = subjectRecordKinds(app.plugins, "codeChange");
   const subjectMatches = joinInboxItemOwner(
     db
       .select({ id: items.id })

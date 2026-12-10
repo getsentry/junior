@@ -1,9 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import type { PluginCodeChanges } from "@sentry/junior-plugin-api";
+import { subjectRecordKinds } from "@/inbox/subject-links";
 import {
   associateCodeChangeConversations,
   associateCodeChangeRequesters,
   listCodeChanges,
+  recordAnnotatedCodeChange,
   recordCodeChange,
   recordCodeChangeActivity,
   recordCodeRepository,
@@ -11,7 +13,7 @@ import {
 
 /** Connect a plugin to Junior's code records. */
 export function createPluginCodeChanges(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   provider: string,
 ): PluginCodeChanges {
   return {
@@ -26,6 +28,14 @@ export function createPluginCodeChanges(
     },
     async record(input) {
       await recordCodeChange(app.sql.db(), provider, input);
+    },
+    async recordAnnotated(input) {
+      await recordAnnotatedCodeChange(
+        app.sql.db(),
+        provider,
+        subjectRecordKinds(app.plugins, "codeChange", provider),
+        input,
+      );
     },
     async recordActivity(input) {
       await recordCodeChangeActivity(app.sql.db(), provider, input);

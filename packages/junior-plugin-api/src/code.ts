@@ -7,6 +7,8 @@ export const codeChangeInputSchema = z
   .object({
     closedAt: z.date().optional(),
     conversationIds: z.array(z.string().min(1)).default([]),
+    /** Unset keeps the stored value. */
+    draft: z.boolean().optional(),
     mergedAt: z.date().optional(),
     number: z.number().int().positive(),
     openedAt: z.date(),
@@ -86,11 +88,20 @@ export interface PluginCodeChanges {
     providerId: string;
   }): Promise<void>;
   /**
-   * List the code changes of this plugin that match every part of the
-   * filter, oldest update first, in one read.
+   * List the code changes of this plugin that Junior opened and that match
+   * every part of the filter, oldest update first, in one read.
    */
   list(filter: CodeChangeFilter): Promise<CodeChange[]>;
+  /** Record the latest state of a code change that Junior opened. */
   record(input: CodeChangeInput): Promise<void>;
+  /**
+   * Record the latest state of a code change, such as from a webhook, for
+   * the cards of its Annotations. Junior adds a code change only when an
+   * Annotation names it, and updates one that it has. This does not make
+   * the code change Junior's, so `list` and the Code pages leave it out.
+   * Conversation ids are ignored.
+   */
+  recordAnnotated(input: CodeChangeInput): Promise<void>;
   /**
    * Record the name of a repository that this plugin's code changes are in.
    * An older update does not move the name back.

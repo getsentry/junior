@@ -126,6 +126,7 @@ function memoryHeartbeatContext(args: {
       associateRequesters: vi.fn(),
       list: vi.fn(),
       record: vi.fn(),
+      recordAnnotated: vi.fn(),
       recordActivity: vi.fn(),
       recordRepository: vi.fn(),
     },
