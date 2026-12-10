@@ -8,8 +8,9 @@ import SwiftUI
 /// Return on a hardware keyboard calls it, and it sends when the composer
 /// can. While `dictation` runs, it shows the dictation preview, then puts
 /// the final text at the cursor or in place of the selection. While the
-/// person types during dictation, it shows the text and what dictation
-/// hears under it, and puts the final text at the cursor then. After
+/// person types during dictation, it shows what dictation hears faint at the
+/// cursor, and puts the final text there. A cursor move keeps the words
+/// heard so far where they are, and dictation goes on at the cursor. After
 /// `dictation.finishAndSend()`, it calls `sendDictation` once the final
 /// text is in.
 public struct ComposerField: View {
@@ -39,11 +40,17 @@ public struct ComposerField: View {
   /// Whether the dictation preview shows in place of the text view.
   private var previewing: Bool { dictation.isActive && !dictation.typing }
 
+  /// What the text view shows at the cursor while the person types.
+  private var dictating: String? {
+    guard dictation.isActive, dictation.typing else { return nil }
+    return dictation.preview.isEmpty ? "Listening…" : dictation.preview
+  }
+
   /// Whether the draft, with a running dictation, needs more than the
   /// collapsed lines.
   private var overflows: Bool {
     guard width > 0 else { return false }
-    let shown = previewing ? appendDictation(dictation.preview, to: text) : text
+    let shown = dictation.isActive ? appendDictation(dictation.preview, to: text) : text
     let collapsed = MessageTextView.lineHeight * MessageTextView.collapsedLines
     return MessageTextView.height(of: shown, width: width) > collapsed + 0.5
   }
@@ -72,6 +79,8 @@ public struct ComposerField: View {
 
   /// Puts `dictated` at the cursor, or in place of the selection.
   private func insert(_ dictated: String, send: Bool) {
+    // A send with nothing heard: filling the slot would space the text apart.
+    if dictated.isEmpty { return send ? sendDictation() : () }
     let filled = slot.filled(with: dictated)
     text = filled.text
     selection = NSRange(location: filled.cursor, length: 0)
@@ -89,10 +98,10 @@ public struct ComposerField: View {
           keyboardReplacement: previewing
             // Opaque, so the keyboard's own background does not show through.
             ? AnyView(ListeningJunior(dictation: dictation).background(Tokens.bg.ignoresSafeArea())) : nil,
-          placeholder: placeholder, onSubmit: onSubmit, size: size
+          dictating: dictating, cutDictation: dictation.cut, placeholder: placeholder, onSubmit: onSubmit, size: size
         )
         .overlay(alignment: .topLeading) {
-          if text.isEmpty {
+          if text.isEmpty, dictating == nil {
             Text(placeholder)
               .type(.base, lineHeight: 1.625)
               .foregroundStyle(Tokens.textFaint)
@@ -105,22 +114,15 @@ public struct ComposerField: View {
         .accessibilityHidden(previewing)
         if previewing {
           DictationPreview(slot: slot, dictation: dictation, size: size, onRevealed: insert)
-          // Tap the text to stop and fix a word.
-          .contentShape(Rectangle())
-          .onTapGesture { dictation.finish() }
+            // Tap the text to stop and fix a word.
+            .contentShape(Rectangle())
+            .onTapGesture { dictation.finish() }
         }
       }
       .onGeometryChange(for: CGFloat.self) { proxy in
         proxy.size.width
       } action: { width in
         self.width = width
-      }
-      if dictation.isActive, dictation.typing {
-        Text(dictation.preview.isEmpty ? "Listening…" : dictation.preview)
-          .type(.sm)
-          .foregroundStyle(Tokens.textFaint)
-          .lineLimit(1)
-          .truncationMode(.head)
       }
       if let error = dictation.error { InlineError(text: error) }
     }
@@ -131,7 +133,7 @@ public struct ComposerField: View {
     .onChange(of: dictation.typing) { _, typing in if typing { focused = true } }
     // Without the keyboard, Junior shows again, with its keyboard button.
     .onChange(of: focused) { _, focused in if !focused { dictation.typing = false } }
-    // The preview reveals the final text; while typing, no preview shows.
+    // The preview reveals the final text; while typing, the text view shows it.
     .onChange(of: dictation.phase) { _, phase in
       guard phase == .revealing, dictation.typing else { return }
       let taken = dictation.take()

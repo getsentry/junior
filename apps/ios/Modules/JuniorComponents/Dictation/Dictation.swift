@@ -24,10 +24,12 @@ public final class Dictation {
   }
 
   private(set) var phase: Phase = .idle
-  /// Words that the transcriber will not change.
-  private(set) var settled = ""
-  /// The transcriber's current guess for the words after `settled`.
-  private(set) var tentative = ""
+  /// Words that the transcriber will not change, from the start.
+  private var heardSettled = ""
+  /// The transcriber's current guess for the words after `heardSettled`.
+  private var tentative = ""
+  /// Words at the start that the composer already took with `cut()`.
+  private var cutWords = 0
   /// Input loudness, from 0 to 1.
   private(set) var level: Float = 0
   /// The final text, split by how it differs from the preview.
@@ -50,14 +52,26 @@ public final class Dictation {
 
   public var isActive: Bool { phase != .idle }
 
-  /// Whether the composer can send `text`, or, while dictation runs, the
-  /// words it heard.
+  /// Whether the composer can send `text` with the words dictation heard.
   public func canSend(_ text: String) -> Bool {
-    (isActive ? preview : text).contains { !$0.isWhitespace }
+    (isActive ? text + preview : text).contains { !$0.isWhitespace }
   }
 
-  /// What the person saw while they spoke.
-  var preview: String { appendDictation(tentative, to: settled) }
+  /// Words of `preview` that the transcriber will not change.
+  var settled: String { droppingWords(cutWords, from: heardSettled) }
+
+  /// What the person sees while they speak: the words after the last cut.
+  var preview: String { droppingWords(cutWords, from: appendDictation(tentative, to: heardSettled)) }
+
+  /// While it listens, hands the preview to the composer, which keeps it as
+  /// text, and starts the preview again after those words. The composer
+  /// calls it when the person moves the cursor while they type. Returns
+  /// whether it cut.
+  func cut() -> Bool {
+    guard phase == .listening, !preview.isEmpty else { return false }
+    cutWords += wordCount(preview)
+    return true
+  }
 
   public func start() {
     guard phase == .idle else { return }
@@ -83,7 +97,7 @@ public final class Dictation {
   /// Stops recording if it still runs, and sends the final text when the
   /// composer takes it.
   public func finishAndSend() {
-    guard isActive, canSend("") else { return }
+    guard isActive else { return }
     sendsWhenDone = true
     finish()
   }
@@ -158,7 +172,7 @@ public final class Dictation {
 
   private func apply(_ text: String, isFinal: Bool) {
     if isFinal {
-      settled = appendDictation(text, to: settled)
+      heardSettled = appendDictation(text, to: heardSettled)
       tentative = ""
     } else {
       tentative = text
@@ -176,10 +190,11 @@ public final class Dictation {
     await results?.value
     let transcript = preview.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !Task.isCancelled else { return }
-    guard !transcript.isEmpty else { return reset() }
-    let final = await polish(transcript, locale: locale)
+    // With nothing heard, a send still sends the text the person typed.
+    guard !transcript.isEmpty || sendsWhenDone else { return reset() }
+    let final = transcript.isEmpty ? "" : await polish(transcript, locale: locale)
     guard !Task.isCancelled else { return }
-    revisions = dictationRevisions(from: shown, to: final)
+    revisions = final.isEmpty ? [] : dictationRevisions(from: shown, to: final)
     phase = .revealing
   }
 
@@ -194,8 +209,9 @@ public final class Dictation {
 
   private func reset() {
     phase = .idle
-    settled = ""
+    heardSettled = ""
     tentative = ""
+    cutWords = 0
     level = 0
     revisions = []
     sendsWhenDone = false
