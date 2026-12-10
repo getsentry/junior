@@ -14,6 +14,7 @@ import { and, desc, eq, lt, notExists, sql } from "drizzle-orm";
 import * as z from "zod";
 import type { JuniorDatabase } from "@/db/db";
 import {
+  juniorConversationEventEmbeddingSkips,
   juniorConversationEventEmbeddings,
   juniorConversationEventLexemes,
   juniorConversationEvents,
@@ -50,20 +51,11 @@ export function eventIndexLockKey(conversationId: string): string {
   return `junior:event-search:index:${conversationId}`;
 }
 
-// A new model's vector, or its rejection, replaces an older model's row.
-const replaceModelRowSet = {
-  dimensions: sql`excluded.dimensions`,
-  embedding: sql`excluded.embedding`,
-  model: sql`excluded.model`,
-  provider: sql`excluded.provider`,
-  createdAt: sql`now()`,
-};
-
 /**
  * Embed the newest events of one Conversation that have lexemes with text and
- * no row of the embedder's model. An event that the provider rejects for its
- * input gets a row with no vector, so no later run sends it again. Return how
- * many vectors it stored.
+ * no vector of the embedder's model. An event that the provider rejects for
+ * its input gets a skip row, so no later run sends it again. Return how many
+ * vectors it stored.
  */
 export async function embedConversationEvents(
   db: JuniorDatabase,
@@ -74,6 +66,7 @@ export async function embedConversationEvents(
   const events = juniorConversationEvents;
   const embeddings = juniorConversationEventEmbeddings;
   const lexemes = juniorConversationEventLexemes;
+  const skips = juniorConversationEventEmbeddingSkips;
   const text = sql<
     string | null
   >`left(${eventSearchTextSql()}, ${MAX_EMBEDDED_CHARS})`;
@@ -107,6 +100,17 @@ export async function embedConversationEvents(
                   ),
                 ),
             ),
+            notExists(
+              db
+                .select({ seq: skips.seq })
+                .from(skips)
+                .where(
+                  and(
+                    eq(skips.conversationId, lexemes.conversationId),
+                    eq(skips.seq, lexemes.seq),
+                  ),
+                ),
+            ),
             after ? lt(lexemes.seq, after.seq) : undefined,
           ),
         )
@@ -131,20 +135,12 @@ export async function embedConversationEvents(
       }));
     },
     reject: async (item, error) => {
-      await db
-        .insert(embeddings)
-        .values({
-          conversationId,
-          dimensions: 0,
-          embedding: null,
-          model: embedder.model,
-          provider: embedder.provider,
-          seq: item.seq,
-        })
-        .onConflictDoUpdate({
-          target: [embeddings.conversationId, embeddings.seq],
-          set: replaceModelRowSet,
-        });
+      const [stored] = await db
+        .insert(skips)
+        .values({ conversationId, reason: error.kind, seq: item.seq })
+        .onConflictDoNothing()
+        .returning({ seq: skips.seq });
+      if (!stored) return;
       logWarn("event_search.index.event_rejected", {
         "app.event_search.event.seq": item.seq,
         "app.ai.provider_error.kind": error.kind,
@@ -168,7 +164,13 @@ export async function embedConversationEvents(
         )
         .onConflictDoUpdate({
           target: [embeddings.conversationId, embeddings.seq],
-          set: replaceModelRowSet,
+          set: {
+            dimensions: sql`excluded.dimensions`,
+            embedding: sql`excluded.embedding`,
+            model: sql`excluded.model`,
+            provider: sql`excluded.provider`,
+            createdAt: sql`now()`,
+          },
         });
     },
   });

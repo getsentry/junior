@@ -27,10 +27,8 @@ export const juniorConversationEventEmbeddings = pgTable(
     dimensions: integer("dimensions").notNull(),
     // Half precision keeps the ranking and halves the size of the table. The
     // migration also sets STORAGE MAIN, so a vector stays in its row and the
-    // exact scan of a Conversation reads no TOAST. Null, with `dimensions`
-    // 0, marks an event that the model rejected, so no run sends it again
-    // and no search compares it.
-    embedding: embeddingHalfvec("embedding"),
+    // exact scan of a Conversation reads no TOAST.
+    embedding: embeddingHalfvec("embedding").notNull(),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
   },
   (table) => [

@@ -16,6 +16,7 @@ import { juniorApiTokens } from "./schema/api-tokens";
 import { juniorConversationEvents } from "./schema/conversation-events";
 import { juniorConversationMetrics } from "./schema/conversation-metrics";
 import { juniorConversationEmbeddings } from "./schema/conversation-embeddings";
+import { juniorConversationEventEmbeddingSkips } from "./schema/conversation-event-embedding-skips";
 import { juniorConversationEventEmbeddings } from "./schema/conversation-event-embeddings";
 import { juniorConversationEventLexemes } from "./schema/conversation-event-lexemes";
 import { juniorConversationBindings } from "./schema/conversation-bindings";
@@ -69,6 +70,7 @@ export {
   juniorConversationEvents,
   juniorConversationMetrics,
   juniorConversationEmbeddings,
+  juniorConversationEventEmbeddingSkips,
   juniorConversationEventEmbeddings,
   juniorConversationEventLexemes,
   juniorConversationBindings,
@@ -124,6 +126,7 @@ export const juniorSqlSchema = {
   juniorConversationEvents,
   juniorConversationMetrics,
   juniorConversationEmbeddings,
+  juniorConversationEventEmbeddingSkips,
   juniorConversationEventEmbeddings,
   juniorConversationEventLexemes,
   juniorConversationBindings,

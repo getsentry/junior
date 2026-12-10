@@ -3,7 +3,7 @@
 // Conversation with searchable events above it. No Turn end indexes, so
 // every path that writes events gets indexed.
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { eventIndexLockKey } from "@/conversations/event-embedding";
 import { createSqlConversationEventStore } from "@/conversations/sql/history";
@@ -18,6 +18,7 @@ import {
   SEARCHABLE_EVENT_TYPES,
 } from "@/conversation-events/search-watermark";
 import {
+  juniorConversationEventEmbeddingSkips,
   juniorConversationEventEmbeddings,
   juniorConversationEventLexemes,
   juniorConversationEvents,
@@ -119,18 +120,26 @@ async function appendMessages(app: AppContext, count: number, from = 0) {
   );
 }
 
-/** Embedding rows of one Conversation: seqs with a vector, and rejected. */
+/** Seqs of one Conversation's events with a vector, and with a skip. */
 async function embeddingRows(app: AppContext, conversationId: string) {
   const vectors = juniorConversationEventEmbeddings;
-  const rows = await app.sql
-    .db()
-    .select({ rejected: isNull(vectors.embedding), seq: vectors.seq })
-    .from(vectors)
-    .where(eq(vectors.conversationId, conversationId))
-    .orderBy(asc(vectors.seq));
+  const skips = juniorConversationEventEmbeddingSkips;
+  const db = app.sql.db();
+  const [vectorRows, skipRows] = await Promise.all([
+    db
+      .select({ seq: vectors.seq })
+      .from(vectors)
+      .where(eq(vectors.conversationId, conversationId))
+      .orderBy(asc(vectors.seq)),
+    db
+      .select({ seq: skips.seq })
+      .from(skips)
+      .where(eq(skips.conversationId, conversationId))
+      .orderBy(asc(skips.seq)),
+  ]);
   return {
-    rejected: rows.filter((row) => row.rejected).map((row) => row.seq),
-    vectors: rows.filter((row) => !row.rejected).map((row) => row.seq),
+    rejected: skipRows.map((row) => row.seq),
+    vectors: vectorRows.map((row) => row.seq),
   };
 }
 
