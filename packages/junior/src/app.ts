@@ -108,10 +108,11 @@ import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
 import {
-  artifactHostSlug,
+  parseArtifactHost,
   createArtifactOpenRoute,
   handleArtifactSignIn,
 } from "@/artifacts/sign-in";
+import { serveArtifactPreview } from "@/artifacts/preview";
 import { serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
@@ -692,7 +693,7 @@ async function mountApp({
   if (
     artifactsDomain &&
     artifactsBaseUrl &&
-    artifactHostSlug(new URL(artifactsBaseUrl).host, artifactsDomain)
+    parseArtifactHost(new URL(artifactsBaseUrl).host, artifactsDomain)
   ) {
     throw new Error(
       "JUNIOR_ARTIFACTS_DOMAIN must not contain the dashboard host",
@@ -755,18 +756,23 @@ async function mountApp({
   if (artifactsDomain && artifactsBaseUrl) {
     const dashboardOrigin = new URL(artifactsBaseUrl).origin;
     app.use("*", async function artifactHost(c, next) {
-      const slug = artifactHostSlug(new URL(c.req.url).host, artifactsDomain);
-      if (!slug) return await next();
-      return (
-        (await handleArtifactSignIn(context, c.req.raw)) ??
-        (await serveArtifact({
-          dashboardOrigin,
-          db: context.sql,
-          request: c.req.raw,
-          slug,
-          storage: context.attachmentStorage,
-        }))
-      );
+      const host = parseArtifactHost(new URL(c.req.url).host, artifactsDomain);
+      if (!host) return await next();
+      const signIn = await handleArtifactSignIn(context, c.req.raw);
+      if (signIn) return signIn;
+      return host.dev
+        ? await serveArtifactPreview({
+            app: context,
+            request: c.req.raw,
+            slug: host.slug,
+          })
+        : await serveArtifact({
+            dashboardOrigin,
+            db: context.sql,
+            request: c.req.raw,
+            slug: host.slug,
+            storage: context.attachmentStorage,
+          });
     });
   }
 
