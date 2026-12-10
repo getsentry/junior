@@ -231,7 +231,7 @@ describe("Linear MCP create annotations", () => {
         expect(saveCalls).toEqual([
           {
             ...createInput,
-            description: `${createInput.description}\n\n---\n\nvia **Sam Rivera**`,
+            description: `${createInput.description}\n\n---\n\nAction taken by ${builtApp.config.bot.name} via **Sam Rivera**`,
           },
           { id: "ENG-123", state: "In Progress" },
         ]);
