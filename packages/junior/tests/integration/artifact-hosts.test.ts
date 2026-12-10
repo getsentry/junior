@@ -4,10 +4,19 @@ import {
   ARTIFACT_OPEN_PATH,
   createArtifactOpenRoute,
 } from "@/artifacts/sign-in";
+import {
+  artifactPreviewSecret,
+  PREVIEW_SECRET_HEADER,
+} from "@/artifacts/preview";
 import { uploadArtifactFiles } from "@/artifacts/upload";
 import type { AppContext } from "@/app/context-types";
-import { juniorArtifacts, juniorArtifactVersions } from "@/db/schema/artifacts";
+import {
+  juniorArtifactPreviews,
+  juniorArtifacts,
+  juniorArtifactVersions,
+} from "@/db/schema/artifacts";
 import { createTestApp } from "../fixtures/test-app";
+import { seedMcpConversation } from "../fixtures/mcp-tools";
 import { createTestBuild } from "../fixtures/test-build";
 import { signedInViewer } from "../fixtures/user";
 
@@ -79,6 +88,7 @@ async function publish(
 describe("artifact hosts", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   it("signs a dashboard user in to one artifact host with a single-use code", async () => {
@@ -231,5 +241,81 @@ describe("artifact hosts", () => {
       .set({ published: false })
       .where(eq(juniorArtifactVersions.slug, "demo-x7k2"));
     expect((await get("/")).status).toBe(404);
+  });
+
+  it("proxies a dev host to the dev server of a preview whose Conversation the viewer can read", async () => {
+    const { app, context } = await createArtifactApp();
+    const slug = "demo-x7k2";
+    const devHost = `dev--${slug}.${DOMAIN}`;
+    const db = context.sql.db();
+    await db.insert(juniorArtifacts).values({ createdAt: new Date(), slug });
+    for (const [conversationId, email] of [
+      ["c-ada", "ada@example.com"],
+      ["c-grace", "grace@example.com"],
+    ] as const) {
+      await seedMcpConversation(context, {
+        conversationId,
+        email,
+        title: email,
+        visibility: "private",
+      });
+    }
+    const preview = { sandboxId: "sbx-1", slug };
+    await db.insert(juniorArtifactPreviews).values({
+      ...preview,
+      conversationId: "c-ada",
+      updatedAt: new Date(),
+      upstreamUrl: "https://sb-1.vercel.run",
+    });
+    const cookie = await signIn(context, app, devHost);
+    // The sandbox's dev server, which is outside Junior.
+    const devServer = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response("<h1>dev</h1>", {
+          headers: {
+            "content-encoding": "gzip",
+            "content-type": "text/html",
+            "set-cookie": "vite=1",
+          },
+        }),
+    );
+    const get = () =>
+      app.fetch(
+        new Request(`https://${devHost}/artifacts/${slug}/?step=2`, {
+          headers: { cookie, [PREVIEW_SECRET_HEADER]: "made-up" },
+        }),
+      );
+
+    const page = await get();
+    expect(page.status).toBe(200);
+    expect(await page.text()).toBe("<h1>dev</h1>");
+    expect(page.headers.get("set-cookie")).toBeNull();
+    expect(page.headers.get("content-encoding")).toBeNull();
+    const [target, init] = devServer.mock.calls[0]!;
+    expect(String(target)).toBe(
+      `https://sb-1.vercel.run/artifacts/${slug}/?step=2`,
+    );
+    // The dev server gets the preview's secret, never the session cookie.
+    const sent = new Headers(init?.headers);
+    expect(sent.get(PREVIEW_SECRET_HEADER)).toBe(
+      artifactPreviewSecret(context, preview),
+    );
+    expect(sent.get("cookie")).toBeNull();
+
+    // A preview in a Conversation that Ada cannot read is not found.
+    await db
+      .update(juniorArtifactPreviews)
+      .set({ conversationId: "c-grace" })
+      .where(eq(juniorArtifactPreviews.slug, slug));
+    expect((await get()).status).toBe(404);
+    expect(devServer).toHaveBeenCalledTimes(1);
+
+    // A stopped sandbox drops the connection.
+    await db
+      .update(juniorArtifactPreviews)
+      .set({ conversationId: "c-ada" })
+      .where(eq(juniorArtifactPreviews.slug, slug));
+    devServer.mockRejectedValue(new TypeError("fetch failed"));
+    expect((await get()).status).toBe(502);
   });
 });
