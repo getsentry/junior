@@ -31,7 +31,7 @@ public struct InboxScreen: View {
           list.padding(.horizontal, 12)
         }
       }
-      .refreshable { await model.load(app) }
+      .edgePulls(top: .action("refresh") { await model.load(app) }, bottom: model.nextCursor == nil ? .end : nil)
     }
     .background(Tokens.surfacePanel)
     .toolbar(.hidden, for: .navigationBar)

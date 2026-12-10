@@ -103,7 +103,8 @@ final class ConversationModel {
       olderCursor = page.nextCursor
       rebuild()
     } catch {
-      actionError = "Could not load earlier messages."
+      // Scrolling away from the top cancels the load; that is no failure.
+      if !Task.isCancelled { actionError = "Could not load earlier messages." }
     }
   }
 

@@ -72,7 +72,8 @@ public final class InboxModel {
       nextCursor = list.nextCursor
       moreFailed = false
     } catch {
-      if ticket == startedLoads, !(error is CancellationError) { moreFailed = true }
+      // Scrolling away from the end cancels the read; that is no failure.
+      if ticket == startedLoads, !Task.isCancelled { moreFailed = true }
     }
   }
 
