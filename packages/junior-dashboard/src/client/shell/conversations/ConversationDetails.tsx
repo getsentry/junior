@@ -22,6 +22,10 @@ import {
   ConversationLinkedWork,
   type ConversationLink,
 } from "../../conversations/ConversationLinkedWork";
+import {
+  ConversationArtifacts,
+  conversationArtifacts,
+} from "../../conversations/ConversationArtifacts";
 import { ConversationMemoryEntries } from "../../conversations/ConversationMemories";
 import {
   conversationMemoryEntries,
@@ -261,6 +265,7 @@ export function ConversationDetails(props: {
               onOpenTask={openTask}
               onShowAll={() => setView("agents")}
             />
+            <ConversationArtifacts artifacts={conversationArtifacts(detail)} />
             <ConversationLinkedWork
               links={props.links}
               onShowAll={() => setView("links")}

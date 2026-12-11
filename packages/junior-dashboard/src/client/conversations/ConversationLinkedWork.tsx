@@ -14,6 +14,7 @@ import {
 } from "../components/ui/tooltip";
 import { githubRepositoryFromUrl } from "./ConversationContextTags";
 import { objectSource } from "./objectSource";
+import { isArtifactAnnotation } from "./ConversationArtifacts";
 import { DetailsGroups, DetailsRow, DetailsSection } from "./DetailsList";
 
 type ConversationAnnotation = NonNullable<
@@ -65,7 +66,8 @@ export function conversationLinks(
 ): ConversationLink[] {
   return (detail?.annotations ?? []).flatMap(
     (annotation: ConversationAnnotation): ConversationLink[] => {
-      if (!annotation.url) return [];
+      // Details lists artifacts on their own, where a dev preview opens.
+      if (!annotation.url || isArtifactAnnotation(annotation)) return [];
       const sidebar = detail?.sidebarAnnotations?.find(
         (candidate) => candidate.key === annotation.key,
       );

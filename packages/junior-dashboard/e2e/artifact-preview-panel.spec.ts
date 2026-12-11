@@ -138,3 +138,26 @@ test("a resize drag over the dev preview frame moves the divider", async ({
   });
   await expect.poll(transcriptSize).toBeGreaterThan(before + 5);
 });
+
+test("Details lists the artifacts, and a row opens the dev preview", async ({
+  page,
+  dashboard,
+}) => {
+  await page.setViewportSize(desktop);
+  await openConversationInApp(page, dashboard.baseURL, CONVERSATION_ID);
+  const details = page.getByRole("complementary", {
+    name: "Conversation details",
+  });
+  // Artifacts are not outside work, so Linked work leaves them out.
+  await details.getByRole("button", { name: /^All \d+/ }).click();
+  await expect(details.getByRole("link").first()).toBeVisible();
+  await expect(details.getByText(PREVIEW_TITLE)).toHaveCount(0);
+  await details.getByRole("button", { name: "Back to details" }).click();
+  const artifacts = details.getByRole("region", { name: "Artifacts" });
+  await artifacts.getByRole("button", { name: PREVIEW_TITLE }).click();
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+  // Closing the preview brings Details back.
+  await panel.getByRole("button", { name: "Close dev preview" }).click();
+  await expect(artifacts).toBeVisible();
+});
