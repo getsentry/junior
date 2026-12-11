@@ -33,7 +33,6 @@ const entriesSchema = z
 export const setConfigurationToolDefinition = zodToolDefinition({
   exposure: "deferred",
   source: CONFIGURATION_TOOL_SOURCE,
-  executionMode: "sequential",
   annotations: {
     destructiveHint: false,
     idempotentHint: true,

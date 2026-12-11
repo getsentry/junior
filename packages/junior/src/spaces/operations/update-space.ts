@@ -43,7 +43,6 @@ export const updateSpaceOperation = defineOperation({
     exposure: "deferred",
     source: SPACES_TOOL_SOURCE,
     approvalMode: "review",
-    executionMode: "sequential",
     description:
       "Rename the Space that this conversation is in, or change the instructions that every conversation in it follows, when the person asks for it. The person must be a member. The Space keeps its ID, so its links keep working. Returns the Space after the change.",
     viewer: async (context) => {

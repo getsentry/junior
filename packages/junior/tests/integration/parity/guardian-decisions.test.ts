@@ -126,12 +126,17 @@ describe.each(ENGINES)(
       });
     });
 
-    describe("tools-guardian:reviewed-tools-sequential", () => {
-      it("reviews each call of a step alone, right before it runs", async () => {
+    describe("tools-guardian:reviewed-tools-parallel", () => {
+      it("runs the calls of a step, each right after its own review", async () => {
         const reviews = mockGuardianModel(["allow", "allow"]);
-        // How many reviews Guardian got when each call ran.
-        const reviewedBefore: number[] = [];
-        const ledger = ledgerPlugin(() => reviewedBefore.push(reviews.length));
+        // The inputs that Guardian had reviewed when each entry was written.
+        const reviewedWhenWritten = new Map<string, unknown[]>();
+        const ledger = ledgerPlugin((entry) =>
+          reviewedWhenWritten.set(
+            entry,
+            reviews.map((review) => review.action["input"]),
+          ),
+        );
         const fixture = await createEngineFixture({
           engine,
           plugins: [ledger.plugin],
@@ -141,12 +146,11 @@ describe.each(ENGINES)(
         await fixture.mention({ text: ASK, ts: THREAD_TS });
         await fixture.drain();
 
-        expect(ledger.written).toEqual(["first", "second"]);
-        expect(reviewedBefore).toEqual([1, 2]);
-        expect(reviews.map((review) => review.action["input"])).toEqual([
-          { entry: "first" },
-          { entry: "second" },
-        ]);
+        expect([...ledger.written].sort()).toEqual(["first", "second"]);
+        expect(reviews).toHaveLength(2);
+        for (const entry of ["first", "second"]) {
+          expect(reviewedWhenWritten.get(entry)).toContainEqual({ entry });
+        }
       });
     });
 

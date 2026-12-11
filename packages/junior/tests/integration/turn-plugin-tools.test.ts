@@ -25,7 +25,10 @@ import {
   setModelReplies,
   setModelRules,
 } from "../fixtures/ai-emulator";
-import { mockGuardianModel } from "../fixtures/guardian-model";
+import {
+  mockGuardianModel,
+  type GuardianReview,
+} from "../fixtures/guardian-model";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { resetTestEnv } from "../fixtures/stub-env";
@@ -391,9 +394,10 @@ describe("the plugin tools of a core Turn", () => {
     ]);
   });
 
-  it("reviews each call of a message right before it runs, after the call before it ended", async () => {
-    const reviewsWhenRun: number[] = [];
-    let reviews: unknown[] = [];
+  it("runs the calls of a message at the same time, each after its own review", async () => {
+    // The inputs that Guardian had reviewed when each call ran.
+    const reviewedWhenRun = new Map<string, unknown[]>();
+    let reviews: GuardianReview[] = [];
     await startHarness([
       defineJuniorPlugin({
         manifest: {
@@ -410,7 +414,10 @@ describe("the plugin tools of a core Turn", () => {
               description: "Post a message.",
               inputSchema: z.object({ text: z.string() }),
               execute: (input) => {
-                reviewsWhenRun.push(reviews.length);
+                reviewedWhenRun.set(
+                  input.text,
+                  reviews.map((review) => review.action["input"]),
+                );
                 return { input };
               },
             }),
@@ -436,9 +443,10 @@ describe("the plugin tools of a core Turn", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
-    // Each call runs right after its own review, and the second call's
-    // review comes after the first call ran.
-    expect(reviewsWhenRun).toEqual([1, 2]);
+    expect(reviews).toHaveLength(2);
+    for (const text of ["one", "two"]) {
+      expect(reviewedWhenRun.get(text)).toContainEqual({ text });
+    }
   });
 
   it("gives a plugin tool's sign-in to the gate, which sends the person a link", async () => {

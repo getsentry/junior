@@ -12,7 +12,6 @@ import {
 export const joinConversationToolDefinition = zodToolDefinition({
   exposure: "deferred",
   source: JOIN_LEAVE_TOOL_SOURCE,
-  executionMode: "sequential",
   annotations: {
     destructiveHint: false,
     idempotentHint: true,

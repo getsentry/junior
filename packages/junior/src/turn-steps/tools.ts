@@ -38,7 +38,6 @@ import {
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
 import {
   disabledToolMessage,
-  isSequentialTool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
@@ -191,7 +190,7 @@ function coreTool(
     description: tool.description,
     parameters: tool.inputSchema,
     replay: tool.annotations?.idempotentHint ? "safe" : "never",
-    sequential: isSequentialTool(tool),
+    sequential: tool.executionMode === "sequential",
     // Main's own parse, so an invalid call fails with main's wording.
     ...(tool.prepareArguments
       ? { prepareArguments: tool.prepareArguments.bind(tool) }
@@ -611,7 +610,6 @@ async function turnTools(
         description: executeTool.description,
         parameters: executeTool.inputSchema,
         replay: "never",
-        sequential: isSequentialTool(executeTool),
         // Main's own parse of the envelope, so a bad one fails with main's
         // wording.
         prepareArguments: executeTool.prepareArguments.bind(executeTool),

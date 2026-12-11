@@ -57,7 +57,6 @@ export function agentOperationToolDefinition<
     exposure: agent.exposure,
     source: agent.source,
     approvalMode: agent.approvalMode,
-    executionMode: agent.executionMode,
     annotations: { ...operation.annotations, openWorldHint: false },
     description: agent.description ?? operation.description,
     inputSchema: agent.input?.schema ?? operation.input,

@@ -79,7 +79,6 @@ export function createPublishArtifactTool(
       target: { ref: `artifact ${slug}`, audience: "internal" },
     }),
     describeProposal: ({ slug }) => `Publish artifact ${slug}.`,
-    executionMode: "sequential",
     inputSchema: z
       .object({
         slug: z.string().min(1).describe("Slug of the artifact to publish."),

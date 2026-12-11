@@ -10,7 +10,6 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 export const moveConversationToSpaceToolDefinition = zodToolDefinition({
   exposure: "deferred",
   source: SPACES_TOOL_SOURCE,
-  executionMode: "sequential",
   annotations: {
     destructiveHint: false,
     idempotentHint: true,
