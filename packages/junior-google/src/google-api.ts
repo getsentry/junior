@@ -117,6 +117,8 @@ export async function googleApiRequest(
     path: string;
     /** A list value repeats the parameter, as Sheets `ranges` needs. */
     query?: Record<string, string | string[]>;
+    /** `bytes` returns the body of a 200 response as a `Uint8Array`. */
+    responseBody?: "bytes";
   },
 ): Promise<{ body: unknown; status: number }> {
   const rule = GOOGLE_OPERATIONS[input.operation];
@@ -155,6 +157,12 @@ export async function googleApiRequest(
       body: input.body === undefined ? null : JSON.stringify(input.body),
     }),
   });
+  if (input.responseBody === "bytes" && response.status === 200) {
+    return {
+      body: new Uint8Array(await response.arrayBuffer()),
+      status: response.status,
+    };
+  }
   const body: unknown = response.headers.get("content-type")?.includes("json")
     ? await response.json().catch(() => undefined)
     : (await response.text()) || undefined;
