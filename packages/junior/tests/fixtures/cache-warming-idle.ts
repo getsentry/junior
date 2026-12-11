@@ -52,19 +52,13 @@ export const finalReply: AssistantMessage = {
   timestamp: 1,
 };
 
-export const definitionsKey = {
-  platform: "local",
-  mode: "conversation",
-} as const;
+export const definitionsKey = { platform: "local" } as const;
 
 /**
  * The recorder input of a Turn in the Conversation kind that has this mode,
  * from `turnBehavior`.
  */
-export function turnOf(
-  userActor: boolean,
-  mode: PromptMode = definitionsKey.mode,
-) {
+export function turnOf(userActor: boolean, mode: PromptMode = "conversation") {
   const kind =
     mode === "automation"
       ? "automation"
@@ -88,16 +82,13 @@ export async function endTurn(
   userActor: boolean,
   id = threadId,
   turnContext = context,
-  mode: PromptMode = definitionsKey.mode,
+  mode: PromptMode = "conversation",
 ) {
   const recorder = createCacheWarmingRecorder(
     app,
     id,
     turnOf(userActor, mode),
-    {
-      ...definitionsKey,
-      mode,
-    },
+    definitionsKey,
   );
   void recorder.wrap((() => undefined) as never)(model, turnContext, {});
   await recorder.record(finalReply);
@@ -122,10 +113,7 @@ export async function endTurnWithAnswerTool(
     app,
     threadId,
     turnOf(false, mode),
-    {
-      ...definitionsKey,
-      mode,
-    },
+    definitionsKey,
   );
   const stream = recorder.wrap((() => undefined) as never);
   void stream(model, context, {});

@@ -24,10 +24,7 @@ packages/junior-github/src/tools/get-pull-request.ts	throw new Error(message);
 packages/junior-github/src/tools/get-release.ts	throw new Error( `GitHub release lookup failed with HTTP ${response.status}`, );
 packages/junior-github/src/tools/get-repository.ts	throw new Error(message);
 packages/junior-github/src/tools/resolve-pull-request-review-thread.ts	throw new Error( `GitHub review thread lookup failed with HTTP ${lookupResponse.status}: ${githubErrorMessage(lookupPayload)}`, );
-packages/junior-github/src/tools/resolve-pull-request-review-thread.ts	throw new Error( `GitHub review thread resolution failed with HTTP ${resolveResponse.status}: ${githubErrorMessage(resolvePayload)}`, );
 packages/junior-github/src/tools/resolve-pull-request-review-thread.ts	throw new Error("GitHub App bot identity is not configured.");
-packages/junior-github/src/tools/resolve-pull-request-review-thread.ts	throw new Error("GitHub did not resolve the requested review thread.");
-packages/junior-github/src/tools/resolve-pull-request-review-thread.ts	throw new Error( "GitHub review thread resolution returned an unexpected response shape.", { cause: resolveResult.error }, );
 packages/junior-github/src/tools/submit-pull-request-review.ts	throw new Error(message);
 packages/junior-github/src/tools/update-issue.ts	throw new Error(message);
 packages/junior-github/src/tools/update-issue.ts	throw new Error( `GitHub issue update failed with HTTP ${response.status}: ${githubErrorMessage(parsed)}`, );
@@ -78,7 +75,6 @@ packages/junior/src/chat/tools/web/image-generate.ts	throw new Error( `image gen
 packages/junior/src/chat/tool-support/web/network.ts	throw new Error("read timed out");
 packages/junior/src/chat/tools/user-customization.ts	throw new Error("User customization target user was not found.");
 packages/junior/src/chat/tool-support/create-tools.ts	throw new Error("Slack tool bound without a Slack context");
-packages/junior/src/chat/tool-support/registry.ts	throw new Error("The Turn does not have this tool");
 packages/junior-github/src/tool-support/attribution.ts	throw new Error( `GitHub read before update failed with HTTP ${response.status}: ${githubErrorMessage(response.body)}`, );
 packages/junior/src/chat/slack/tool-support/canvas/api.ts	throw new Error( "Canvas has no downloadable URL; bot token may lack file access.", );
 packages/junior/src/chat/slack/tool-support/canvas/api.ts	throw new Error("Slack canvas was created without canvas_id");

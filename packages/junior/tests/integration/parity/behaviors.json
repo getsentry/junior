@@ -315,7 +315,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-tools.test.ts",
-        "line": 241,
+        "line": 243,
         "name": "wakes the child, not its parent, when the child's timer fires",
         "path": "switchable"
       }
@@ -471,9 +471,9 @@
     "id": "agent-teams:child-turn-tool-list",
     "domain": "agent-teams",
     "area": "child turn rules",
-    "behavior": "A child agent's Turn lists startAgent, messageAgent (to reach the parent), and reportBlocked, and no reply. A root, a Thread, and a child agent list the same tools, so a fork sends its parent's tool list; a child has noReply and the Inbox, subscription, settings, and user customization tools disabled with a reason.",
+    "behavior": "A child agent's Turn lists startAgent, messageAgent (to reach the parent), and reportBlocked. Every Turn lists the same tools, so a fork sends its parent's tool list; a child has reply, noReply, and the Inbox, subscription, settings, and user customization tools disabled with a reason.",
     "sources": [
-      "src/threads/kind-behavior.ts:CHILD_AGENT_TURN, AGENT_IN_THREAD, THREAD_TOOLS",
+      "src/threads/kind-behavior.ts:CHILD_AGENT_TURN, AGENT_IN_THREAD, LISTED_TURN_TOOLS",
       "src/chat/tool-support/create-tools.ts:TURN_TOOL_LIMITS, INBOX_LIMIT",
       "design/agent-teams.md one-toolset, ordinary-conversation"
     ],
@@ -482,7 +482,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -743,25 +743,25 @@
     "id": "agent-teams:lead-tool-list",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead's Turn lists the tools of a root, except joinConversation, leaveConversation, and reportBlocked, with its steering tools (listAgents, conversation search/read, searchInboxItems, watch tools, setConfiguration) in the model tool list; a person's Turn and a Watch Turn list the same tools.",
+    "behavior": "A Lead's Turn lists the tools of a root, with joinConversation, leaveConversation, reply, and reportBlocked disabled, and its steering tools (listAgents, conversation search/read, searchInboxItems, watch tools, setConfiguration) behind searchTools like every Turn's; a person's Turn and a Watch Turn list the same tools.",
     "sources": [
-      "src/threads/kind-behavior.ts:LEAD_DIRECT_TOOLS, LEAD",
+      "src/threads/kind-behavior.ts:LEAD, LISTED_TURN_TOOLS",
       "design/lead.md Rules Tools \"The Lead lists the same tools as a root\"",
       "packages/junior/src/chat/tool-support/registry.ts:coreToolSlots",
-      "packages/junior/src/threads/kind-behavior.ts:promptModeTurnTools"
+      "packages/junior/src/threads/kind-behavior.ts:LISTED_TURN_TOOLS"
     ],
     "entryPoints": ["Lead Turn", "createTools"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 402,
+        "line": 387,
         "name": "sends a Lead the tools of a root",
         "path": "main-only"
       }
     ],
     "mergedIds": ["tools-guardian:lead-steering-tools-only"],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn and a child's result Turn list the same tools, with the steering tools and the sandbox and skill tools. Parity case: parity/leads.test.ts:67, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn and a child's result Turn list the same tools, with the agent, catalog, sandbox, and skill tools. Parity case: parity/leads.test.ts:67, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:listagents-parent-todos",
@@ -1139,7 +1139,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/child-agent-tools.test.ts",
-        "line": 265,
+        "line": 267,
         "name": "lists a child's Watch to its parent and lets the parent stop it",
         "path": "switchable"
       }
@@ -5232,7 +5232,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake.test.ts",
-        "line": 320,
+        "line": 323,
         "name": "keeps the reply to a dashboard message in a Slack thread off Slack",
         "path": "switchable"
       }
@@ -7524,21 +7524,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake.test.ts",
-        "line": 566,
+        "line": 569,
         "name": "delivers a due timer once",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake.test.ts",
-        "line": 584,
+        "line": 587,
         "name": "delivers it once after its first queue send fails",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake.test.ts",
-        "line": 605,
+        "line": 608,
         "name": "runs a timer on a root whose last Turn failed",
         "path": "switchable"
       }
@@ -7969,7 +7969,7 @@
         "path": "main-only"
       }
     ],
-    "note": "The parity test in tests/integration/parity/intake-web.test.ts checks on both engines that a web root's message takes its Conversation's privacy and that a message to a public root's Thread is private, through the memory write tools that a private Source disables."
+    "note": "The parity test in tests/integration/parity/intake-web.test.ts checks on both engines that a web root's message takes its Conversation's privacy and that a message to a public root's Thread takes the Thread's stored public privacy, through the memory write tools that a private Source disables."
   },
   {
     "id": "intake:web-space-start",
@@ -8481,7 +8481,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/cache-warming.test.ts",
-        "line": 187,
+        "line": 201,
         "name": "lets an admin turn warming back on after the breaker opens",
         "path": "engine-neutral"
       }
@@ -8911,20 +8911,6 @@
       }
     ],
     "note": "Parity case: parity/cut-off-output.test.ts:69 (a child's model request fails with a 400; the parent's agent-result carries the provider's error body on both engines). Main passes reply.diagnostics.errorMessage ?? reply.text as failureText (src/chat/task-execution/thread-turn.ts:846), with errorMessage from the last assistant message (src/chat/services/turn-result.ts:193-197). Core stores the failed reply's error text as a failed_reply_error step fact (src/core/turn/advance.ts:735) and compat__failedTurnUpdate (src/turn-steps/compat__turn-failure.ts:48) passes it, or the failed_reply text, as the failure text."
-  },
-  {
-    "id": "model-prompt:disabled-tools-block",
-    "domain": "model-prompt",
-    "area": "turn-context",
-    "behavior": "Tools that stay in the cached tool list but cannot run in this Turn are named in <disabled-tools>, grouped by reason, on a new prompt only.",
-    "sources": [
-      "packages/junior/src/chat/prompt.ts:buildDisabledToolsSection",
-      "packages/junior/src/chat/agent/prompt.ts:assemblePrompt (disabledTools only when loadsTurnContext)",
-      "design/tools.md Gaps: \"A tool that cannot work in a Turn stays in the tool list. The model learns only from a separate note\""
-    ],
-    "entryPoints": ["Thread Turn sent by an agent", "Automation run Turn"],
-    "mainCases": [],
-    "note": "Core's Turn context (src/turn-steps/turn-context.ts) gives main's buildTurnContextPrompt the disabled tools of the step's tool plan (src/turn-steps/tool-plan.ts), on a new prompt only. Core case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs a catalog tool through executeTool, with the hooks and review of that tool\" (the Turn context lists the disabled plugin tool)."
   },
   {
     "id": "model-prompt:discarded-retry-usage-counted",
@@ -9698,14 +9684,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 344,
+        "line": 330,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       },
@@ -10279,7 +10265,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/services/context-compaction.test.ts",
-        "line": 425,
+        "line": 427,
         "name": "blocks the next provider request when hard-limit compaction fails",
         "path": "main-only"
       }
@@ -10327,14 +10313,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 344,
+        "line": 330,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -10416,7 +10402,7 @@
     "id": "model-prompt:turn-context-block",
     "domain": "model-prompt",
     "area": "turn-context",
-    "behavior": "A new prompt carries one <turn-context> user message before the input, with a header that points at <context-trust>, and sections in fixed order: plugin-context, conversation-notes, disabled-tools, user-customization, asker-timezone, turn-input, then (bootstrap only) context, runtime, channel-details; it is left out when every section is empty.",
+    "behavior": "A new prompt carries one <turn-context> user message before the input, with a header that points at <context-trust>, and sections in fixed order: plugin-context, conversation-notes, user-customization, asker-timezone, turn-input, then (bootstrap only) context, runtime, channel-details; it is left out when every section is empty.",
     "sources": [
       "packages/junior/src/chat/prompt.ts:buildTurnContextPrompt, TURN_CONTEXT_HEADER",
       "packages/junior/src/chat/agent/prompt.ts:assemblePrompt",
@@ -10432,7 +10418,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Covered on both engines in model-prompt-context.test.ts: the first Slack Turn's full block (disabled-tools, asker-timezone, context, runtime) and the follow-up Turn's shorter block. Plugin-context, notes and channel-details orders are not exercised here. Parity case: parity/model-prompt-context.test.ts:52, with shared asserts on both engines."
+    "note": "Covered on both engines in model-prompt-context.test.ts: the first Slack Turn's full block (asker-timezone, context, runtime) and the follow-up Turn's shorter block. Plugin-context, notes and channel-details orders are not exercised here. Parity case: parity/model-prompt-context.test.ts:52, with shared asserts on both engines."
   },
   {
     "id": "model-prompt:turn-contexts-recorded-and-replayed",
@@ -10494,14 +10480,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 344,
+        "line": 330,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -10902,7 +10888,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 538,
+        "line": 535,
         "name": "adds one Automation alert to the creator's Inbox and posts nothing to the Destination",
         "path": "switchable"
       }
@@ -11762,7 +11748,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 417,
+        "line": 414,
         "name": "completes a run that answers with `noReply`, with no post",
         "path": "switchable"
       }
@@ -11791,7 +11777,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 512,
+        "line": 509,
         "name": "blocks a run and its Automation on `reportBlocked`, and tells only the creator",
         "path": "switchable"
       }
@@ -12737,7 +12723,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -15164,7 +15150,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 504,
+        "line": 546,
         "name": "starts the count again after a sign-in wait",
         "path": "switchable"
       }
@@ -15194,7 +15180,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -16213,7 +16199,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 783,
+        "line": 825,
         "name": "answers a person who never connected, until the Admin disconnects it",
         "path": "switchable"
       }
@@ -16246,7 +16232,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-list.test.ts",
-        "line": 95,
+        "line": 136,
         "name": "lists no MCP tools when the deployment has no MCP provider",
         "path": "switchable"
       }
@@ -17050,7 +17036,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 701,
+        "line": 743,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17072,7 +17058,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 701,
+        "line": 743,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17120,7 +17106,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 467,
+        "line": 441,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
@@ -17937,7 +17923,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Covered on both engines in tool-list.test.ts: the <disabled-tools> block of a Slack person Turn, a child agent's Turn and a web Turn, with each reason. Customization, subscription and Space-move limits by sender stay main-only. Parity case: parity/tool-list.test.ts:47, with shared asserts on both engines."
+    "note": "Covered on both engines in tool-list.test.ts: the calls that a Slack person Turn, a child agent's Turn and a web Turn make to their disabled tools fail with each reason. Customization, subscription and Space-move limits by sender stay main-only. Parity case: parity/tool-list.test.ts:47, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:two-manual-skills",

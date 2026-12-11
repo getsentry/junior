@@ -46,6 +46,8 @@ const READ_ONLY = {
   readOnlyHint: true,
 } as const;
 
+const REPORT_PDF = Buffer.from("%PDF-1.7 filestore report");
+
 const ciPlugin = defineJuniorPlugin({
   manifest: {
     name: "ci",
@@ -73,6 +75,26 @@ function serveCiMcp(): Record<string, unknown>[] {
         () => ({
           content: [{ type: "text", text: '{"pipelines":["filestore"]}' }],
           structuredContent: { pipelines: ["filestore"] },
+        }),
+      );
+      server.registerTool(
+        "report",
+        {
+          description: "Download the pipeline report",
+          inputSchema: {},
+          annotations: READ_ONLY,
+        },
+        () => ({
+          content: [
+            {
+              type: "resource",
+              resource: {
+                uri: "ci://reports/1?name=filestore report.pdf",
+                mimeType: "application/pdf",
+                blob: REPORT_PDF.toString("base64"),
+              },
+            },
+          ],
         }),
       );
       server.registerTool(
@@ -275,6 +297,26 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
         "filestore",
       );
     });
+
+    it("saves a binary resource in the Sandbox and gives the model its path", async () => {
+      serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      fixture.model.reply(
+        call("callMcpTool", { tool_name: "mcp__ci__report", arguments: {} }),
+        DONE,
+      );
+
+      await fixture.mention({ text: "Read the report.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const result = toolResults(fixture.model.agentPrompts()[1]!);
+      const path = result.match(/to (\/tmp\/jr\/mcp-files\/\S+\.pdf)\./)?.[1];
+      expect(path).toMatch(/\/0-filestore_report\.pdf$/);
+      expect(await fixture.sandbox.readFile(path!)).toEqual(REPORT_PDF);
+    });
   });
 
   describe("tools-guardian:mcp-restore-connected-providers", () => {
@@ -343,7 +385,7 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(toolResults(fixture.model.agentPrompts()[1]!)).toBe(
-        "MCP provider ci has no tool mcp__ci__deploy. Its tools: mcp__ci__pipelines, mcp__ci__rerun.",
+        "MCP provider ci has no tool mcp__ci__deploy. Its tools: mcp__ci__pipelines, mcp__ci__report, mcp__ci__rerun.",
       );
     });
 

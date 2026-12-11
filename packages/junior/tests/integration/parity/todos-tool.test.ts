@@ -90,9 +90,12 @@ async function scenario(engine: Engine) {
 
 /** The To-do lines of the Turn context in a request's latest input. */
 function contextTodoLines(prompt: AgentPrompt) {
-  return messageTexts(prompt)
+  // Only the messages after the last answer belong to this Turn.
+  const turnStart =
+    prompt.messages.map(({ role }) => role).lastIndexOf("assistant") + 1;
+  return messageTexts({ ...prompt, messages: prompt.messages.slice(turnStart) })
     .filter((text) => text.includes("<runtime-turn-context>"))
-    .at(-1)!
+    .join("\n")
     .split("\n")
     .filter((line) => line.includes("TODO-") || line.includes("To-do version"));
 }
