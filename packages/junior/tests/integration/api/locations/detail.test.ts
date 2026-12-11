@@ -3,9 +3,9 @@ import { describe, expect, test, vi } from "vitest";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { readLocationDetailFromSql } from "@/api/locations/query";
 import { apiErrorSchema, locationDetailReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
-import { juniorConversations, juniorDestinations } from "@/db/schema";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
+import { juniorThreads, juniorDestinations } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { useAppContext } from "../../../fixtures/app-context";
 
@@ -34,7 +34,7 @@ describe("location detail API", () => {
       });
       await fixture.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({ stoppedAt: new Date("2026-06-15T11:30:00.000Z") });
       const [destination] = await fixture.sql
         .db()

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { PluginCodeChanges } from "@sentry/junior-plugin-api";
 import {
-  associateCodeChangeConversations,
+  associateCodeChangeThreads,
   associateCodeChangeRequesters,
   listCodeChanges,
   recordCodeChange,
@@ -16,7 +16,7 @@ export function createPluginCodeChanges(
 ): PluginCodeChanges {
   return {
     async associateConversations(input) {
-      await associateCodeChangeConversations(app.sql.db(), provider, input);
+      await associateCodeChangeThreads(app.sql.db(), provider, input);
     },
     async associateRequesters(input) {
       await associateCodeChangeRequesters(app.sql.db(), provider, input);

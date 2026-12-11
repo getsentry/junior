@@ -10,16 +10,16 @@ import { describe, expect, it, vi } from "vitest";
 import { createTestAppContext } from "../../fixtures/app-context";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
-import type { ConversationMessage } from "@/chat/state/conversation";
+import type { ThreadMessage } from "@/chat/state/thread";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-const conversationId = "local:test:plugin-tasks";
+const threadId = "local:test:plugin-tasks";
 const sessionId = "task-session-1";
 const destination = {
   platform: "local",
-  conversationId,
+  conversationId: threadId,
 } as const;
 
 function testPiMessages(messages: Array<Record<string, unknown>>): PiMessage[] {
@@ -114,15 +114,13 @@ async function recordCompletedSession(
 async function seedVisibleMessages(
   app: AppContext,
   conversationId: string,
-  messages: ConversationMessage[],
+  messages: ThreadMessage[],
 ): Promise<void> {
-  const { coerceThreadConversationState } =
-    await import("@/chat/state/conversation");
-  const { persistConversationMessages } =
-    await import("@/conversations/messages");
-  const conversation = coerceThreadConversationState({});
+  const { coerceThreadState } = await import("@/chat/state/thread");
+  const { persistThreadMessages } = await import("@/threads/messages");
+  const conversation = coerceThreadState({});
   conversation.messages.push(...messages);
-  await persistConversationMessages(app, {
+  await persistThreadMessages(app, {
     conversation,
     conversationId,
   });
@@ -131,7 +129,7 @@ async function seedVisibleMessages(
 describe("plugin background tasks", () => {
   it("schedules and runs session.completed tasks from durable session records", async () => {
     const runId = randomUUID();
-    const runConversationId = `${conversationId}-${runId}`;
+    const runConversationId = `${threadId}-${runId}`;
     const runSessionId = `${sessionId}:${runId}`;
     const runDestination = {
       ...destination,
@@ -204,7 +202,7 @@ describe("plugin background tasks", () => {
       },
     ]);
     // The first two messages are an earlier Turn.
-    const { commitMessages } = await import("@/conversations/projection");
+    const { commitMessages } = await import("@/threads/projection");
     await commitMessages(builtApp, {
       conversationId: runConversationId,
       messages: piMessages.slice(0, 2),
@@ -280,7 +278,7 @@ describe("plugin background tasks", () => {
 
   it("exposes only the instruction content when a user turn embeds another user's thread-transcript block", async () => {
     const runId = randomUUID();
-    const runConversationId = `${conversationId}-embedded-${runId}`;
+    const runConversationId = `${threadId}-embedded-${runId}`;
     const runSessionId = `${sessionId}:embedded:${runId}`;
     const runSource = createLocalSource(runConversationId);
     const queue = new PluginTaskQueueTestAdapter();
@@ -628,7 +626,7 @@ describe("plugin background tasks", () => {
 
   it("loads actor-less legacy completed session records without run authority", async () => {
     const runId = randomUUID();
-    const runConversationId = `${conversationId}-actorless-${runId}`;
+    const runConversationId = `${threadId}-actorless-${runId}`;
     const runSessionId = `${sessionId}:actorless:${runId}`;
     const runSource = createLocalSource(runConversationId);
     const loadedRuns: PluginRunContext[] = [];
@@ -719,8 +717,7 @@ describe("plugin background tasks", () => {
       await import("@/chat/task-execution/turn-cursor");
     const { persistThreadStateById } =
       await import("@/chat/runtime/thread-state");
-    const { coerceThreadConversationState } =
-      await import("@/chat/state/conversation");
+    const { coerceThreadState } = await import("@/chat/state/thread");
     const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
@@ -748,7 +745,7 @@ describe("plugin background tasks", () => {
     });
 
     await persistThreadStateById(builtApp, slackConversationId, {
-      conversation: coerceThreadConversationState({
+      conversation: coerceThreadState({
         conversation: {
           messages: [
             {

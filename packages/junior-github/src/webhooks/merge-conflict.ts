@@ -4,10 +4,10 @@
  * GitHub sends no webhook when a pull request gets a conflict, and a
  * conflicted pull request gets no new checks. So when a webhook delivers
  * another event for a watched pull request, such as a comment, a review, or a
- * check result, the webhook also reads its mergeability and publishes
- * `pull_request.merge_conflict`. A push to the default branch also starts a
- * check of the repository's open Junior pull requests. See
- * `merge-conflict-checks/`.
+ * check result, the merge state patch of that pull request also checks for
+ * a conflict and publishes `pull_request.merge_conflict`. A push to the
+ * default branch also starts a check of the repository's open Junior pull
+ * requests. See `merge-conflict-checks/`.
  */
 import type {
   EventInput,
@@ -17,19 +17,27 @@ import type {
   PluginConversationInboxItems,
   PluginLogger,
   PluginState,
+  PluginTaskStarter,
 } from "@sentry/junior-plugin-api";
 import pLimit from "p-limit";
 import * as z from "zod";
+import { GitHubRequestError } from "../credential-support.js";
 import type { GitHubDb } from "../db/database.js";
 import { gitHubPullRequestResource } from "../events/pull-request.js";
 import { gitHubRepoDataSchema } from "../events/scope.js";
-import { writeGitHubCachedMergeable } from "../object-cache.js";
+import {
+  type GitHubPullRequestFields,
+  githubObjectCacheKey,
+  writeGitHubCachedMergeable,
+} from "../object-cache.js";
+import { startGitHubPullRequestPatch } from "../pull-request-patches.js";
 import { applyGitHubConflictPolicy } from "../merge-conflict-checks/policy.js";
 import {
   gitHubConflictResolvedEvents,
   markGitHubConflict,
   publishGitHubConflictResolved,
 } from "../merge-conflict-checks/resolved.js";
+import { stackSchema } from "../tool-support/stack-pull-request.js";
 import { pullRequestTargets } from "./event-targets.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
 
@@ -99,6 +107,52 @@ export function gitHubMergeConflictEvents(
   );
 }
 
+/** Read the stacks that hold one pull request from the Stacks API. */
+export type LoadGitHubPullRequestStacks = (
+  ref: GitHubPullRequestRef,
+) => Promise<unknown>;
+
+/**
+ * Add `stack` to the conflict events that publish: the number of the
+ * GitHub stack that holds the pull request, or `false` when none does. A
+ * stack merges only with a linear history, so the fix guidance branches on
+ * it. The Stacks API answers 404 when the repository cannot use stacks. A
+ * failed read leaves `stack` out, and the guidance reads it then.
+ */
+export async function withGitHubConflictStack(
+  events: EventInput[],
+  args: {
+    loadStacks?: LoadGitHubPullRequestStacks | undefined;
+    log?: Pick<PluginLogger, "error" | "warn"> | undefined;
+    ref: GitHubPullRequestRef;
+  },
+): Promise<EventInput[]> {
+  if (events.length === 0 || !args.loadStacks) return events;
+  let stack: number | false;
+  try {
+    const [found] = z.array(stackSchema).parse(await args.loadStacks(args.ref));
+    stack = found?.number ?? false;
+  } catch (error) {
+    if (!(error instanceof GitHubRequestError && error.status === 404)) {
+      logFailOpenFailure(
+        args.log,
+        "GitHub pull request stack read failed",
+        error,
+        {
+          pullRequest: args.ref.number,
+          repository: args.ref.repositoryFullName,
+        },
+      );
+      return events;
+    }
+    stack = false;
+  }
+  return events.map((event) => ({
+    ...event,
+    data: { ...event.data, stack },
+  }));
+}
+
 /** Open pull requests that the delivered events are about. */
 function pullRequestRefs(events: EventInput[]): GitHubPullRequestRef[] {
   const refs = new Map<string, GitHubPullRequestRef>();
@@ -140,12 +194,33 @@ function deliveredPullRequest(
 }
 
 /**
+ * Start the merge state patch of an open pull request at the head commit of
+ * its entry. With no entry, the patch stores the card.
+ */
+async function startMergeStatePatch(
+  args: { cache: PluginCache; tasks: PluginTaskStarter },
+  ref: GitHubPullRequestRef,
+): Promise<void> {
+  const key = githubObjectCacheKey("pulls", ref.repositoryFullName, ref.number);
+  const cached = await args.cache.get<GitHubPullRequestFields | null>(key, {
+    stale: true,
+  });
+  if (cached === null || (cached && cached.state !== "open")) return;
+  await startGitHubPullRequestPatch({
+    key,
+    nowMs: Date.now(),
+    sha: cached?.head?.sha,
+    tasks: args.tasks,
+  });
+}
+
+/**
  * Return `pull_request.merge_conflict` events for the open pull requests that
  * these events are about, when a Watch or event automation wants them and
  * GitHub reports a conflict. A `pull_request` webhook payload gives the
- * mergeability when GitHub knows it. Otherwise the check reads the pull
- * request, which also makes GitHub calculate its mergeability. When GitHub
- * does not know it yet, a later event reads it again. The policy in
+ * mergeability when GitHub knows it. Otherwise the check starts the merge
+ * state patch of the pull request (`pull-request-patches.ts`), which events
+ * of one head commit in 5 s share, and the patch checks. The policy in
  * `merge-conflict-checks/policy.ts` decides if a conflict publishes. When a
  * waiter wants `pull_request.merge_conflict.resolved`, the read also marks a
  * conflict, and a clean read publishes the fix of a marked one
@@ -159,12 +234,10 @@ export async function loadGitHubMergeConflictEvents(args: {
   deliveryId: string;
   events: EventInput[];
   hasMatch: EventPublisher["hasMatch"];
-  loadPullRequest?:
-    | ((ref: GitHubPullRequestRef) => Promise<unknown>)
-    | undefined;
   loadConflictHistory?:
     | ((ref: GitHubPullRequestRef) => Promise<unknown>)
     | undefined;
+  loadStacks?: LoadGitHubPullRequestStacks | undefined;
   log?: Pick<PluginLogger, "error" | "warn"> | undefined;
   /** The body of a `pull_request` webhook. */
   pullRequestPayload?: unknown;
@@ -172,9 +245,10 @@ export async function loadGitHubMergeConflictEvents(args: {
   /** Publishes the fix of a marked conflict that a clean read finds. */
   publisher: Pick<EventPublisher, "publish">;
   state: PluginState;
+  tasks: PluginTaskStarter;
 }): Promise<EventInput[]> {
-  const { hasMatch, loadConflictHistory, loadPullRequest } = args;
-  if (!hasMatch || !loadPullRequest || !loadConflictHistory) return [];
+  const { hasMatch, loadConflictHistory } = args;
+  if (!hasMatch || !loadConflictHistory) return [];
   const check = async (ref: GitHubPullRequestRef): Promise<EventInput[]> => {
     // Merge conflict events match only `repo` and `pullRequest`, so these
     // answers are the same as for the full events. A waiter on the fix also
@@ -187,9 +261,11 @@ export async function loadGitHubMergeConflictEvents(args: {
     ]);
     if (!wantsConflict && !wantsFix) return [];
     try {
-      const loaded =
-        deliveredPullRequest(args.pullRequestPayload, ref) ??
-        gitHubPullRequestMergeSchema.parse(await loadPullRequest(ref));
+      const loaded = deliveredPullRequest(args.pullRequestPayload, ref);
+      if (!loaded) {
+        await startMergeStatePatch(args, ref);
+        return [];
+      }
       if (loaded.state !== "open") return [];
       if (loaded.mergeable === true) {
         // Like the patch and the heartbeat, every clean read drops the mark,
@@ -217,7 +293,7 @@ export async function loadGitHubMergeConflictEvents(args: {
         headSha: loaded.head.sha,
         ...(loaded.html_url ? { url: loaded.html_url } : undefined),
       };
-      return await applyGitHubConflictPolicy({
+      const events = await applyGitHubConflictPolicy({
         codeChanges: args.codeChanges,
         conflict,
         db: args.db,
@@ -228,6 +304,11 @@ export async function loadGitHubMergeConflictEvents(args: {
         now: new Date(),
         ref,
         inboxItems: args.inboxItems,
+      });
+      return await withGitHubConflictStack(events, {
+        loadStacks: args.loadStacks,
+        log: args.log,
+        ref,
       });
     } catch (error) {
       // The delivered events still publish without the conflict check.

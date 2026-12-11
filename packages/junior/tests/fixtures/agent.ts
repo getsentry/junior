@@ -2,10 +2,10 @@ import { type AppContext } from "@/app/context";
 import type { Context, Message } from "@earendil-works/pi-ai";
 import { vi } from "vitest";
 import type { ConfigInput } from "@/config";
-import type { ConversationEvent } from "@/conversations/history";
-import { loadConversationProjection } from "@/conversations/projection";
+import type { ThreadEvent } from "@/threads/history";
+import { loadThreadProjection } from "@/threads/projection";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { createConversationWebHarness } from "./conversation";
+import { createThreadWebHarness } from "./thread";
 import { useConfig } from "./config";
 import { createModelStream } from "./model-stream";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
@@ -15,7 +15,7 @@ type ModelInput = Pick<Context, "systemPrompt"> & { messages: Message[] };
 type AgentFixture = {
   agentHistory(): Promise<PiMessage[]>;
   conversationId(): string;
-  historyEvents(): Promise<ConversationEvent[]>;
+  historyEvents(): Promise<ThreadEvent[]>;
   run(prompt: string): Promise<void>;
   snapshot(): ModelInput;
 };
@@ -58,15 +58,14 @@ export async function createAgent(
         responses.map((text) => ({ type: "text" as const, text })),
       ),
   );
-  const conversation = await createConversationWebHarness(app, model);
+  const conversation = await createThreadWebHarness(app, model);
   let conversationId = options.conversationId;
   let turn = 0;
 
   const agent: AgentFixture = {
     async agentHistory() {
       if (!conversationId) throw new Error("No conversation to inspect");
-      return (await loadConversationProjection(app, { conversationId }))
-        .messages;
+      return (await loadThreadProjection(app, { conversationId })).messages;
     },
     conversationId() {
       if (!conversationId) throw new Error("No conversation to inspect");

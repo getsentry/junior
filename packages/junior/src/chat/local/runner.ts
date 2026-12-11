@@ -7,8 +7,8 @@
  * accepts each completed tool-free assistant message.
  */
 import type { AppContext } from "@/app/context-types";
-import { messageCardText } from "@/conversations/cards";
-import { loadPendingMessageCards } from "@/conversations/pending-cards";
+import { messageCardText } from "@/threads/cards";
+import { loadPendingMessageCards } from "@/threads/pending-cards";
 import type { AgentRunResult } from "@/chat/services/turn-result";
 import { getAssistantReplyText } from "@/chat/services/assistant-reply";
 import { randomUUID } from "node:crypto";
@@ -36,29 +36,29 @@ import { startActiveTurn, markTurnFailed } from "@/chat/runtime/turn";
 import { finalizeFailedTurnReplyWithEvent } from "@/chat/services/turn-failure-response";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import {
-  latestConversationMessageSeq,
-  markConversationMessage,
-  normalizeConversationText,
+  latestThreadMessageSeq,
+  markThreadMessage,
+  normalizeThreadText,
   recordDeliveredAssistantMessage,
-  upsertConversationMessage,
-} from "@/chat/services/conversation-memory";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/conversations/messages";
+  upsertThreadMessage,
+} from "@/chat/services/thread-memory";
+import { coerceThreadState } from "@/chat/state/thread";
+import { hydrateThreadMessages } from "@/threads/messages";
 import {
   commitAcceptedReply,
-  loadConversationProjection,
-} from "@/conversations/projection";
+  loadThreadProjection,
+} from "@/threads/projection";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/threads/turn-lifecycle";
 import type {
-  ConversationTurnFailureCode,
-  ConversationTurnFailureReason,
-} from "@/conversations/history";
-import { persistConversationMessages } from "@/conversations/messages";
+  ThreadTurnFailureCode,
+  ThreadTurnFailureReason,
+} from "@/threads/history";
+import { persistThreadMessages } from "@/threads/messages";
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { completeAuthPauseTurn } from "@/chat/runtime/auth-pause-state";
-import { recordAuthorizationCompleted } from "@/conversations/projection";
+import { recordAuthorizationCompleted } from "@/threads/projection";
 import {
   authorizationId,
   type OAuthAuthorization,
@@ -72,7 +72,7 @@ const LOCAL_FAILURE_EVENT_NAMES = {
   delivery_failed: "local.reply.delivery.failed",
   model_execution_failed: "local.model.execution.failed",
   persistence_failed: "local.turn.persistence.failed",
-} as const satisfies Record<ConversationTurnFailureCode, string>;
+} as const satisfies Record<ThreadTurnFailureCode, string>;
 
 export interface LocalAgentTurnInput {
   conversationId: string;
@@ -133,7 +133,7 @@ function captureLocalBoundaryFailure(args: {
   capture: typeof logException;
   conversationId: string;
   error: unknown;
-  failureCode: ConversationTurnFailureCode;
+  failureCode: ThreadTurnFailureCode;
   runId?: string | undefined;
 }): string | undefined {
   setTags({
@@ -155,7 +155,7 @@ async function loadLocalPiMessages(
     conversationId: string;
   },
 ): Promise<AgentHistory | undefined> {
-  const projection = await loadConversationProjection(app, {
+  const projection = await loadThreadProjection(app, {
     conversationId: args.conversationId,
   });
   if (projection.messages.length === 0) {
@@ -205,8 +205,8 @@ async function runLocalAgentTurnInContext(
     deps.app,
     input.conversationId,
   );
-  const conversation = coerceThreadConversationState(persisted);
-  await hydrateConversationMessages(deps.app, {
+  const conversation = coerceThreadState(persisted);
+  await hydrateThreadMessages(deps.app, {
     conversation,
     conversationId: input.conversationId,
   });
@@ -216,10 +216,10 @@ async function runLocalAgentTurnInContext(
   const turnId = localTurnId();
   const userMessageId = `${turnId}:user`;
   const startedAtMs = Date.now();
-  upsertConversationMessage(conversation, {
+  upsertThreadMessage(conversation, {
     id: userMessageId,
     role: "user",
-    text: normalizeConversationText(text),
+    text: normalizeThreadText(text),
     createdAtMs: startedAtMs,
     author: {
       fullName: "Local CLI",
@@ -235,7 +235,7 @@ async function runLocalAgentTurnInContext(
   });
   // The source message is durable before execution begins or an active turn is
   // advertised. A caller may safely retry lifecycle start by its stable key.
-  await persistConversationMessages(deps.app, {
+  await persistThreadMessages(deps.app, {
     conversation,
     conversationId: input.conversationId,
   });
@@ -244,7 +244,7 @@ async function runLocalAgentTurnInContext(
     createdAtMs: Date.now(),
     inputMessageIds: [userMessageId],
     surface: "internal",
-    threadContextThroughSeq: latestConversationMessageSeq(conversation),
+    threadContextThroughSeq: latestThreadMessageSeq(conversation),
     turnId,
   });
   startActiveTurn({
@@ -254,9 +254,9 @@ async function runLocalAgentTurnInContext(
 
   let reply: AgentRunResult | undefined;
   let completedState: ReturnType<typeof buildDeliveredTurnStatePatch>;
-  let failureCode: ConversationTurnFailureCode = "persistence_failed";
+  let failureCode: ThreadTurnFailureCode = "persistence_failed";
   let modelFailureEventId: string | undefined;
-  let modelFailureReason: ConversationTurnFailureReason | undefined;
+  let modelFailureReason: ThreadTurnFailureReason | undefined;
   let modelFailureCaptureAttempted = false;
   let currentRunId: string | undefined;
   let completionSliceId = 1;
@@ -300,7 +300,7 @@ async function runLocalAgentTurnInContext(
               conversationMessageId: recordedMessageId,
               conversationId: input.conversationId,
             })
-          : persistConversationMessages(deps.app, {
+          : persistThreadMessages(deps.app, {
               conversation,
               conversationId: input.conversationId,
             }),
@@ -469,7 +469,7 @@ async function runLocalAgentTurnInContext(
         nowMs: Date.now(),
         sessionId: turnId,
         userMessageId,
-        markConversationMessage,
+        markConversationMessage: markThreadMessage,
       });
       await persistThreadStateById(deps.app, input.conversationId, {
         conversation,

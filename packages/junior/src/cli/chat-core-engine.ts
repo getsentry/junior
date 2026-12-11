@@ -12,10 +12,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { projectConversationEvents } from "@/chat/pi/conversation-events";
+import { projectThreadEvents } from "@/chat/pi/thread-events";
 import type { EngineContext } from "@/core/engine-context";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { findInputTurn } from "@/core/turn/inbox";
@@ -36,7 +36,7 @@ import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
   fullName: "Local CLI",
@@ -108,11 +108,11 @@ async function lastAssistantText(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   conversationId: string,
 ): Promise<string> {
-  const events = await createSqlConversationEventStore(
+  const events = await createSqlThreadEventStore(
     executor,
     state,
   ).loadCurrentHistory(conversationId);
-  const reply = projectConversationEvents(events)
+  const reply = projectThreadEvents(events)
     .messages.filter((message) => message.role === "assistant")
     .at(-1);
   return (reply?.content ?? [])
@@ -148,12 +148,12 @@ export async function runCoreEnginePrompt(
       client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: config.bot,
       delivery: NO_DELIVERY,
-      compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+      compat__mainWorkQueue: createVercelThreadWorkQueue(app),
       tools: createTurnTools(
         {
           executor: engineCtx.executor,
           app,
-          compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+          compat__mainWorkQueue: createVercelThreadWorkQueue(app),
           sandboxEgressSignals: args.sandboxEgressSignals,
         },
         config.bot,
@@ -169,7 +169,7 @@ export async function runCoreEnginePrompt(
       engineCtx,
       NO_DELIVERY,
       app,
-      createVercelConversationWorkQueue(app),
+      createVercelThreadWorkQueue(app),
     ),
   );
   const turnEndTasks = turnEndTasksConsumer(app, engineCtx);

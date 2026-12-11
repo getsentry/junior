@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { recordConversationParticipant } from "@/conversations/sql/participants";
+import { recordThreadParticipant } from "@/threads/sql/participants";
 import {
-  juniorConversations,
+  juniorThreads,
   juniorDestinations,
   juniorIdentities,
   juniorInboxItemAssignees,
@@ -19,8 +19,8 @@ import {
 } from "@/db/schema";
 import type { InboxItemPayload } from "@/api/schema";
 import {
-  prepareSlackParentConversation,
-  slackParentConversationId,
+  prepareSlackParentThread,
+  slackParentThreadId,
 } from "../fixtures/child-agents";
 import { readLiveCards } from "../fixtures/object-cards";
 import { seedLinkedPerson } from "../fixtures/slack-user";
@@ -41,6 +41,7 @@ import {
   stubGitHubAppEnv,
 } from "../fixtures/github-pull-request";
 import { patchConfig } from "../fixtures/config";
+import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue";
 import { createTestApp } from "../fixtures/test-app";
 
 let app: Awaited<ReturnType<typeof createApp>>["app"];
@@ -56,24 +57,26 @@ describe("the requested reviewers of a Junior pull request", () => {
   });
 
   it("removes the person who dismisses from the item, and changes nothing on GitHub", async () => {
+    const tasks = createPluginTaskQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
+      pluginTaskQueue: tasks.pluginTaskQueue,
     }));
     await seedLinkedPerson(appContext, {
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    const { fixture } = await prepareSlackParentConversation(appContext);
+    const { fixture } = await prepareSlackParentThread(appContext);
     // Pat requested the review from the Conversation.
     const [pat] = await appDb(appContext)
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
-    await recordConversationParticipant(appContext.sql, {
+    await recordThreadParticipant(appContext.sql, {
       actorIdentityId: pat!.id,
       atMs: Date.now(),
-      conversationId: slackParentConversationId,
+      conversationId: slackParentThreadId,
     });
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
@@ -194,6 +197,7 @@ describe("the requested reviewers of a Junior pull request", () => {
         pull_request: { number: 1592, user: { login: BOT } },
         review: { state: "commented", user: { login: "sam" } },
       });
+      await tasks.deliver();
       const inbox = await api.request(
         "http://localhost/api/inbox-items?for=viewer",
       );
@@ -203,8 +207,10 @@ describe("the requested reviewers of a Junior pull request", () => {
     }
   });
   it("puts a requested reviewer from outside a private Conversation on the item, without the Conversation", async () => {
+    const tasks = createPluginTaskQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
+      pluginTaskQueue: tasks.pluginTaskQueue,
     }));
     await seedLinkedPerson(appContext, {
       email: "pat@example.com",
@@ -217,21 +223,21 @@ describe("the requested reviewers of a Junior pull request", () => {
       linked: { handle: "out", provider: "github", subjectId: "2004" },
       slackUserId: "U_OUT",
     });
-    const { fixture } = await prepareSlackParentConversation(appContext);
+    const { fixture } = await prepareSlackParentThread(appContext);
     const [pat] = await appDb(appContext)
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
-    await recordConversationParticipant(appContext.sql, {
+    await recordThreadParticipant(appContext.sql, {
       actorIdentityId: pat!.id,
       atMs: Date.now(),
-      conversationId: slackParentConversationId,
+      conversationId: slackParentThreadId,
     });
     await appDb(appContext)
       .update(juniorDestinations)
       .set({ visibility: "private" });
     await appDb(appContext)
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ visibility: "private" });
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
@@ -409,14 +415,15 @@ describe("the requested reviewers of a Junior pull request", () => {
       expect(dismissed.status).toBe(200);
       expect(removed).toEqual([]);
       expect(await reviewItem()).toMatchObject({ status: "dismissed" });
-      // Someone removes Out on GitHub. The webhook's next-action read keeps
-      // the App on the card.
+      // Someone removes Out on GitHub. The next-action read of the sync
+      // that the webhook starts keeps the App on the card.
       github.reviewers = ["nolink"];
       await sendGitHubWebhook(app, "pull_request", {
         action: "review_request_removed",
         pull_request: pullRequest(body, false, "2026-07-01T12:03:00.000Z"),
         requested_reviewer: { login: "out" },
       });
+      await tasks.deliver();
       const { object } = (await readLiveCards(configured, viewer, [PULL_URL]))
         .objects[0]!;
       expect(object.facts).toMatchObject({ reviewers: ["nolink", "copilot"] });

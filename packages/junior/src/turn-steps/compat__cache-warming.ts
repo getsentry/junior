@@ -11,13 +11,13 @@ import {
 } from "@/chat/cache-warming/recorder";
 import { ANSWER_TOOL_ENDINGS } from "@/chat/cache-warming/warmup";
 import { mapBounded } from "@/fan-out";
-import { isPersonSource } from "@/conversations/kind-behavior";
+import { isPersonSource } from "@/threads/kind-behavior";
 import type { EngineContext } from "@/core/engine-context";
 import type { ModelClient, SendModelRequest } from "@/core/model/client";
 import type { AfterCallInput, ToolCallEnd } from "@/core/tool";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { findTurnRequesterSource } from "./requester";
-import { readTurnConversation, turnPromptPlatform } from "./turn-behavior";
+import { readTurnThread, turnPromptPlatform } from "./turn-behavior";
 
 /** Wraps the function that sends a model request, such as to record it. */
 export type WrapModelSend = (send: SendModelRequest) => SendModelRequest;
@@ -113,7 +113,7 @@ async function startRecorder(
 ): Promise<CacheWarmingRecorder> {
   // A Turn can have no inputs, such as one that supersedes another first.
   const source = await findTurnRequesterSource(deps, turn);
-  const { location, behavior } = await readTurnConversation(deps, turn, {
+  const { location, behavior } = await readTurnThread(deps, turn, {
     source,
   });
   return createCacheWarmingRecorder(

@@ -4,7 +4,7 @@ import {
   findProseSkillReferences,
   findSkillReferences,
   skillTokenAt,
-} from "../src/client/conversations/skillReferences";
+} from "../src/client/threads/skillReferences";
 
 // `|` marks the caret.
 const at = (text: string) => {

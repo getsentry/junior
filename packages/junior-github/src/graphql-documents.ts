@@ -202,28 +202,10 @@ export const PULL_REQUEST_DRAFT_READINESS = githubGraphql(`
       docs: object(expression: $docsExpression) { ... on Blob { text } }
       agents: object(expression: $agentsExpression) { ... on Blob { text } }
       pullRequest(number: $number) {
+        id
         files(first: 100, after: $after) {
           pageInfo { hasNextPage endCursor }
           nodes { path }
-        }
-      }
-    }
-  }
-`);
-
-/**
- * Read whether GitHub asks one person to review a pull request, and their
- * latest 20 submitted reviews. A pending review is not submitted.
- */
-export const PULL_REQUEST_REVIEWER = githubGraphql(`
-  query PullRequestReviewer($owner: String!, $name: String!, $number: Int!, $login: String!) {
-    repository(owner: $owner, name: $name) {
-      pullRequest(number: $number) {
-        reviewRequests(first: 100) {
-          nodes { requestedReviewer { __typename ... on User { login } } }
-        }
-        reviews(last: 20, author: $login, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
-          nodes { state }
         }
       }
     }
@@ -701,4 +683,15 @@ export function pullRequestCards(count: number): GitHubGraphqlOperation {
  */
 export function pullRequestHeadFacts(count: number): GitHubGraphqlOperation {
   return aliasedPullRequests(PULL_REQUEST_HEAD_FACT, count);
+}
+
+/**
+ * Return the query that reads the `PULL_REQUEST_CONFLICT_HISTORY` of
+ * `count` pull requests, with the aliases and variables of
+ * `pullRequestCards`.
+ */
+export function pullRequestConflictHistories(
+  count: number,
+): GitHubGraphqlOperation {
+  return aliasedPullRequests(PULL_REQUEST_CONFLICT_HISTORY, count);
 }

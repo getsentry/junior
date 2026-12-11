@@ -3,54 +3,52 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import { logWarn, withLogContext, withSpan } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
 import { type QueueMessageMetadata } from "@/queue/contract";
-import type { ConversationStore } from "@/conversations/store";
+import type { ThreadStore } from "@/threads/store";
 import {
-  conversationQueueMessageSchema,
-  ConversationQueueMessageRejectedError,
-  isConversationQueueMessageRejectedError,
-  type ConversationQueueMessage,
-  type ConversationWorkQueue,
+  threadQueueMessageSchema,
+  ThreadQueueMessageRejectedError,
+  isThreadQueueMessageRejectedError,
+  type ThreadQueueMessage,
+  type ThreadWorkQueue,
 } from "./queue";
 import {
-  createVercelConversationWorkQueue,
-  resolveConversationWorkTopic,
+  createVercelThreadWorkQueue,
+  resolveThreadWorkTopic,
 } from "./vercel-queue";
 import {
-  processConversationWork,
-  type ConversationWorkProcessResult,
-  type ConversationWorkerResult,
-  type ConversationWorkerContext,
+  processThreadWork,
+  type ThreadWorkProcessResult,
+  type ThreadWorkerResult,
+  type ThreadWorkerContext,
 } from "./worker";
 import type { BeforeWorkStops } from "./store";
-import { verifyConversationQueueMessage } from "./queue-signing";
-import { settleConversationTitleWork } from "@/chat/services/conversation-title";
+import { verifyThreadQueueMessage } from "./queue-signing";
+import { settleThreadTitleWork } from "@/chat/services/thread-title";
 
-export const CONVERSATION_WORK_VISIBILITY_TIMEOUT_BUFFER_SECONDS = 30;
+export const THREAD_WORK_VISIBILITY_TIMEOUT_BUFFER_SECONDS = 30;
 
-export interface ProcessConversationQueueMessageOptions {
+export interface ProcessThreadQueueMessageOptions {
   beforeWorkStops?: BeforeWorkStops | undefined;
   checkInIntervalMs?: number;
-  conversationStore?: ConversationStore;
+  conversationStore?: ThreadStore;
   /** Slack installation lookup for work that runs after the Run ends. */
   getSlackAdapter?: () => SlackAdapter;
   nowMs?: (() => number) | undefined;
-  queue?: ConversationWorkQueue;
-  run(context: ConversationWorkerContext): Promise<ConversationWorkerResult>;
+  queue?: ThreadWorkQueue;
+  run(context: ThreadWorkerContext): Promise<ThreadWorkerResult>;
   softYieldAfterMs?: number | undefined;
   /** Keep background work started by a turn, such as titles, alive. */
   waitUntil?: ((task: Promise<unknown>) => void) | undefined;
 }
 
-export interface VercelConversationWorkCallbackOptions extends ProcessConversationQueueMessageOptions {
+export interface VercelThreadWorkCallbackOptions extends ProcessThreadQueueMessageOptions {
   topic?: string;
   visibilityTimeoutSeconds?: number;
 }
 
 /** Parse the signed callback body before conversation work reaches the worker. */
-function parseConversationQueueMessage(
-  message: unknown,
-): ConversationQueueMessage {
-  const parsed = conversationQueueMessageSchema.safeParse(message);
+function parseThreadQueueMessage(message: unknown): ThreadQueueMessage {
+  const parsed = threadQueueMessageSchema.safeParse(message);
   if (!parsed.success) {
     throw new Error("Conversation queue message is malformed");
   }
@@ -58,13 +56,12 @@ function parseConversationQueueMessage(
 }
 
 /** Resolve queue visibility so redelivery waits past the host timeout boundary. */
-export function resolveConversationWorkVisibilityTimeoutSeconds(
+export function resolveThreadWorkVisibilityTimeoutSeconds(
   app: Pick<AppContext, "config">,
   functionMaxDurationSeconds = app.config.functionMaxDurationSeconds,
 ): number {
   return (
-    functionMaxDurationSeconds +
-    CONVERSATION_WORK_VISIBILITY_TIMEOUT_BUFFER_SECONDS
+    functionMaxDurationSeconds + THREAD_WORK_VISIBILITY_TIMEOUT_BUFFER_SECONDS
   );
 }
 
@@ -84,7 +81,7 @@ function queueProcessAttributes(
 ): Record<string, unknown> {
   return {
     "messaging.destination.name":
-      metadata?.topicName ?? resolveConversationWorkTopic(app),
+      metadata?.topicName ?? resolveThreadWorkTopic(app),
     "messaging.system": app.queue.messagingSystem,
     ...(metadata && {
       "messaging.message.id": metadata.messageId,
@@ -98,7 +95,7 @@ function queueProcessAttributes(
  * Process one queue payload with the generic conversation worker.
  * Pass the queue metadata to record time in queue and retries on the span.
  */
-export async function processConversationQueueMessage(
+export async function processThreadQueueMessage(
   app: Pick<
     AppContext,
     | "catalog"
@@ -111,10 +108,10 @@ export async function processConversationQueueMessage(
     | "stores"
   >,
   message: unknown,
-  options: ProcessConversationQueueMessageOptions,
+  options: ProcessThreadQueueMessageOptions,
   metadata?: QueueTelemetryMetadata,
-): Promise<ConversationWorkProcessResult> {
-  const parsed = parseConversationQueueMessage(message);
+): Promise<ThreadWorkProcessResult> {
+  const parsed = parseThreadQueueMessage(message);
   try {
     return await withSpan(
       "conversation.work.process",
@@ -122,13 +119,13 @@ export async function processConversationQueueMessage(
       { conversationId: parsed.conversationId, turnEngine: "main" },
       async (setSpanAttributes) => {
         try {
-          const result = await processConversationWork(app, parsed, {
+          const result = await processThreadWork(app, parsed, {
             beforeWorkStops: options.beforeWorkStops,
             checkInIntervalMs: options.checkInIntervalMs,
             conversationStore: options.conversationStore,
             getSlackAdapter: options.getSlackAdapter,
             nowMs: options.nowMs,
-            queue: options.queue ?? createVercelConversationWorkQueue(app),
+            queue: options.queue ?? createVercelThreadWorkQueue(app),
             run: options.run,
             softYieldAfterMs: options.softYieldAfterMs,
             state: app.state,
@@ -136,7 +133,7 @@ export async function processConversationQueueMessage(
           setSpanAttributes({ "app.worker.outcome": result.status });
           return result;
         } catch (error) {
-          if (isConversationQueueMessageRejectedError(error)) {
+          if (isThreadQueueMessageRejectedError(error)) {
             setSpanAttributes({ "app.worker.outcome": error.reason });
           }
           throw error;
@@ -146,9 +143,7 @@ export async function processConversationQueueMessage(
     );
   } finally {
     // Turns start title work in the background. The worker owns it.
-    options.waitUntil?.(
-      settleConversationTitleWork(app, parsed.conversationId),
-    );
+    options.waitUntil?.(settleThreadTitleWork(app, parsed.conversationId));
   }
 }
 
@@ -157,7 +152,7 @@ export async function processConversationQueueMessage(
  * In-process queues use this. The callback's kill switch, request deadline,
  * and permanent rejection rules apply; signature checks do not.
  */
-export async function consumeConversationQueueMessage(
+export async function consumeThreadQueueMessage(
   app: Pick<
     AppContext,
     | "catalog"
@@ -169,25 +164,25 @@ export async function consumeConversationQueueMessage(
     | "state"
     | "stores"
   >,
-  message: ConversationQueueMessage,
-  options: VercelConversationWorkCallbackOptions & { messageId: string },
+  message: ThreadQueueMessage,
+  options: VercelThreadWorkCallbackOptions & { messageId: string },
 ): Promise<void> {
   const nowMs = Date.now();
-  await conversationWorkCallback(app, options).consume(message, {
+  await threadWorkCallback(app, options).consume(message, {
     consumerGroup: "in_process",
     createdAt: new Date(nowMs),
     deliveryCount: 1,
     messageId: options.messageId,
-    topicName: resolveConversationWorkTopic(app, options.topic),
+    topicName: resolveThreadWorkTopic(app, options.topic),
   });
 }
 
-function logConversationQueueMessageRejected(
-  reason: ConversationQueueMessageRejectedError["reason"] | string,
+function logThreadQueueMessageRejected(
+  reason: ThreadQueueMessageRejectedError["reason"] | string,
   metadata: QueueMessageMetadata,
   error?: unknown,
 ): void {
-  const conversationId = isConversationQueueMessageRejectedError(error)
+  const conversationId = isThreadQueueMessageRejectedError(error)
     ? error.conversationId
     : undefined;
   withLogContext({ conversationId }, () => {
@@ -201,7 +196,7 @@ function logConversationQueueMessageRejected(
   });
 }
 
-function conversationWorkCallback(
+function threadWorkCallback(
   app: Pick<
     AppContext,
     | "catalog"
@@ -213,14 +208,14 @@ function conversationWorkCallback(
     | "state"
     | "stores"
   >,
-  options: VercelConversationWorkCallbackOptions,
+  options: VercelThreadWorkCallbackOptions,
 ) {
-  return queueCallback<ConversationQueueMessage>(app, {
+  return queueCallback<ThreadQueueMessage>(app, {
     // Conversation work stores and limits failed attempts in durable state.
     maxDeliveries: null,
-    onRejected: logConversationQueueMessageRejected,
+    onRejected: logThreadQueueMessageRejected,
     permanentError: (error) =>
-      isConversationQueueMessageRejectedError(error) ? error.reason : undefined,
+      isThreadQueueMessageRejectedError(error) ? error.reason : undefined,
     // Kill switch must ack before sign checks so a missing secret cannot retry.
     skip: (metadata) => {
       if (app.config.conversationWorkEnabled) {
@@ -235,17 +230,17 @@ function conversationWorkCallback(
       return true;
     },
     run: async (message, metadata) => {
-      await processConversationQueueMessage(app, message, options, metadata);
+      await processThreadQueueMessage(app, message, options, metadata);
     },
-    verify: (value) => verifyConversationQueueMessage(app, value),
+    verify: (value) => verifyThreadQueueMessage(app, value),
     visibilityTimeoutSeconds:
       options.visibilityTimeoutSeconds ??
-      resolveConversationWorkVisibilityTimeoutSeconds(app),
+      resolveThreadWorkVisibilityTimeoutSeconds(app),
   });
 }
 
 /** Create the Vercel Queue push callback for conversation work nudges. */
-export function createVercelConversationWorkCallback(
+export function createVercelThreadWorkCallback(
   app: Pick<
     AppContext,
     | "catalog"
@@ -257,7 +252,7 @@ export function createVercelConversationWorkCallback(
     | "state"
     | "stores"
   >,
-  options: VercelConversationWorkCallbackOptions,
+  options: VercelThreadWorkCallbackOptions,
 ): (request: Request) => Promise<Response> {
-  return conversationWorkCallback(app, options).create();
+  return threadWorkCallback(app, options).create();
 }

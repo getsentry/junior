@@ -7,6 +7,7 @@ import {
   replyAttributionSchema,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { artifactCommentsSchema } from "@/artifacts/comments";
 import { isEncryptedSecret } from "@/chat/encryption/secret";
 import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
@@ -63,6 +64,9 @@ export const turnInputPayloadSchema = z
     // the dashboard stored. The step resolves both, as main's worker does.
     slackFiles: z.array(slackFileSchema).min(1).optional(),
     storedAttachments: z.array(messageAttachmentSchema).min(1).optional(),
+    // A web message's comments on selections in an artifact's dev preview,
+    // which follow its text in the prompt.
+    artifactComments: artifactCommentsSchema.optional(),
     actor: actorSchema,
     // When ingress received the message, as main's mailbox `receivedAtMs`.
     // The row's `sent_at` is when its sender sent it. Rows from before this
@@ -179,9 +183,13 @@ export const turnInputPayloadSchema = z
   .refine(
     // As main, a Slack message with no text, such as a bare mention, still
     // gets a Turn.
-    ({ text, slackChannel, slackFiles, storedAttachments }) =>
-      text !== "" || slackChannel || slackFiles || storedAttachments,
-    { message: "An input needs text or files" },
+    ({ text, slackChannel, slackFiles, storedAttachments, artifactComments }) =>
+      text !== "" ||
+      slackChannel ||
+      slackFiles ||
+      storedAttachments ||
+      artifactComments,
+    { message: "An input needs text, files, or comments" },
   );
 
 /** The fields that the payload of every Slack input has. */

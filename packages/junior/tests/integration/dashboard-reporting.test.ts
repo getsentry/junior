@@ -3,19 +3,19 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFreshAppContext, useAppContext } from "../fixtures/app-context";
 import { signedInViewer } from "../fixtures/user";
-import { readConversationDetail } from "@/conversations/detail";
-import { readConversationFeedFromSql } from "@/conversations/list";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
-import { purgeConversation } from "@/conversations/retention";
+import { readThreadDetail } from "@/threads/detail";
+import { readThreadFeedFromSql } from "@/threads/list";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { purgeThread } from "@/threads/retention";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import {
-  juniorConversationEvents,
-  juniorConversations,
+  juniorThreadEvents,
+  juniorThreads,
   juniorIdentities,
 } from "@/db/schema";
-import { deferred } from "../fixtures/conversation-work";
+import { deferred } from "../fixtures/thread-work";
 import {
   appendVisibleHistory,
   createChild,
@@ -44,12 +44,10 @@ describe("dashboard canonical event reporting", () => {
       DATABASE_URL: TEST_DATABASE_URL,
       JUNIOR_STATE_ADAPTER: "memory",
     });
-    vi.resetModules();
     freshApp = await createFreshAppContext();
   });
 
   afterEach(async () => {
-    vi.resetModules();
     vi.unstubAllEnvs();
   });
 
@@ -276,14 +274,14 @@ describe("dashboard canonical event reporting", () => {
       isParticipant: false,
     });
     expect(
-      await readConversationDetail(testApp(), rootConversationId, {
+      await readThreadDetail(testApp(), rootConversationId, {
         viewer: await signedInViewer(testApp(), "other@example.com"),
       }),
     ).toMatchObject({
       eventHistory: { status: "redacted" },
       isParticipant: false,
     });
-    const rootParticipantDetail = await readConversationDetail(
+    const rootParticipantDetail = await readThreadDetail(
       testApp(),
       rootConversationId,
       { viewer: await signedInViewer(testApp(), " owner@example.COM ") },
@@ -296,7 +294,7 @@ describe("dashboard canonical event reporting", () => {
       text: "Private owner answer",
     });
     const rootParticipantSummary = (
-      await readConversationFeedFromSql(testApp(), {
+      await readThreadFeedFromSql(testApp(), {
         viewer: rootViewer!,
       })
     ).conversations.find(
@@ -318,7 +316,7 @@ describe("dashboard canonical event reporting", () => {
       status: rootParticipantSummary!.status,
       surface: rootParticipantSummary!.surface,
     });
-    const childParticipantDetail = await readConversationDetail(
+    const childParticipantDetail = await readThreadDetail(
       testApp(),
       childConversationId,
       { viewer: rootViewer! },
@@ -334,7 +332,7 @@ describe("dashboard canonical event reporting", () => {
       .set({ emailVerified: false })
       .where(eq(juniorIdentities.providerSubjectId, "U-owner"));
     expect(
-      await readConversationDetail(testApp(), rootConversationId, {
+      await readThreadDetail(testApp(), rootConversationId, {
         viewer: rootViewer!,
       }),
     ).toMatchObject({
@@ -397,17 +395,17 @@ describe("dashboard canonical event reporting", () => {
     });
     await freshApp.sql
       .db()
-      .update(juniorConversations)
+      .update(juniorThreads)
       // The forged child has no visibility, which reads as private.
       .set({
         kind: "task",
         parentConversationId: cyclicChild,
         visibility: null,
       })
-      .where(eq(juniorConversations.conversationId, cyclicRoot));
+      .where(eq(juniorThreads.conversationId, cyclicRoot));
 
     await expect(
-      readConversationDetail(freshApp, cyclicRoot, {
+      readThreadDetail(freshApp, cyclicRoot, {
         viewer: await signedInViewer(testApp(), "cyclic-owner@example.com"),
       }),
     ).resolves.toMatchObject({
@@ -428,9 +426,9 @@ describe("dashboard canonical event reporting", () => {
     );
     await freshApp.sql
       .db()
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ destinationId: null })
-      .where(eq(juniorConversations.conversationId, destinationlessRoot));
+      .where(eq(juniorThreads.conversationId, destinationlessRoot));
 
     const destinationlessViewer = await resolveViewerUser(
       freshApp,
@@ -438,7 +436,7 @@ describe("dashboard canonical event reporting", () => {
     );
     expect(destinationlessViewer).toBeDefined();
     await expect(
-      readConversationDetail(freshApp, destinationlessRoot, {
+      readThreadDetail(freshApp, destinationlessRoot, {
         viewer: destinationlessViewer!,
       }),
     ).resolves.toMatchObject({
@@ -446,7 +444,7 @@ describe("dashboard canonical event reporting", () => {
       isParticipant: true,
     });
     const destinationlessSummary = (
-      await readConversationFeedFromSql(freshApp, {
+      await readThreadFeedFromSql(freshApp, {
         viewer: destinationlessViewer!,
       })
     ).conversations.find(
@@ -472,9 +470,9 @@ describe("dashboard canonical event reporting", () => {
     );
     await freshApp.sql
       .db()
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ rootConversationId: foreignRoot })
-      .where(eq(juniorConversations.conversationId, malformedTopLevel));
+      .where(eq(juniorThreads.conversationId, malformedTopLevel));
 
     const foreignViewer = await resolveViewerUser(
       freshApp,
@@ -482,7 +480,7 @@ describe("dashboard canonical event reporting", () => {
     );
     expect(foreignViewer).toBeDefined();
     await expect(
-      readConversationDetail(freshApp, malformedTopLevel, {
+      readThreadDetail(freshApp, malformedTopLevel, {
         viewer: foreignViewer!,
       }),
     ).resolves.toMatchObject({
@@ -490,7 +488,7 @@ describe("dashboard canonical event reporting", () => {
       isParticipant: false,
     });
     const malformedSummary = (
-      await readConversationFeedFromSql(freshApp, {
+      await readThreadFeedFromSql(freshApp, {
         viewer: foreignViewer!,
       })
     ).conversations.find(
@@ -518,7 +516,7 @@ describe("dashboard canonical event reporting", () => {
       },
     ]);
 
-    await purgeConversation(freshApp, rootConversationId, {
+    await purgeThread(freshApp, rootConversationId, {
       nowMs: 50,
     });
 
@@ -593,10 +591,7 @@ describe("dashboard canonical event reporting", () => {
     try {
       await tablesLocked.promise;
       const completionOrder: string[] = [];
-      const writerPromise = createSqlConversationEventStore(
-        writer,
-        testApp().state,
-      )
+      const writerPromise = createSqlThreadEventStore(writer, testApp().state)
         .append(childConversationId, [
           {
             data: {
@@ -615,7 +610,7 @@ describe("dashboard canonical event reporting", () => {
         "junior_conversation_events",
       );
 
-      const purgePromise = purgeConversation(
+      const purgePromise = purgeThread(
         { ...testApp(), sql: purger },
         rootConversationId,
         {
@@ -638,8 +633,8 @@ describe("dashboard canonical event reporting", () => {
         const events = await observer
           .db()
           .select()
-          .from(juniorConversationEvents)
-          .where(eq(juniorConversationEvents.conversationId, conversationId));
+          .from(juniorThreadEvents)
+          .where(eq(juniorThreadEvents.conversationId, conversationId));
         expect(events).toEqual([]);
       }
     } finally {

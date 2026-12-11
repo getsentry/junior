@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { and, eq, or } from "drizzle-orm";
 import * as z from "zod";
 import {
-  getDashboardConversationLink,
+  getDashboardThreadLink,
   getDashboardInboxItemLink,
 } from "@/chat/dashboard-link";
 import { updateTimerIndex, type TimerIndex } from "@/chat/events/timer-index";
@@ -25,8 +25,8 @@ import {
 import { logInfo, runBestEffort, withSpan } from "@/chat/logging";
 import type { JuniorDatabase } from "@/db/db";
 import {
-  juniorConversations,
-  juniorInboxItemConversations,
+  juniorThreads,
+  juniorInboxItemThreads,
   juniorInboxItemSlackCards,
   juniorInboxItems,
 } from "@/db/schema";
@@ -298,7 +298,7 @@ function wakePushUrl(
   if (item.kind === "action") return getDashboardInboxItemLink(app, item.id);
   const [conversationId] = item.conversationIds;
   if (item.subject.kind === INBOX_SUBJECT_KINDS.reply && conversationId) {
-    return getDashboardConversationLink(app, conversationId);
+    return getDashboardThreadLink(app, conversationId);
   }
   return undefined;
 }
@@ -358,7 +358,7 @@ export async function pushInboxSnoozeWakes(
  * the Slack card wait. A User that an item pushed to already gets no
  * second push.
  */
-export async function pushConversationInboxItemsNow(
+export async function pushThreadInboxItemsNow(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   rootConversationId: string,
 ): Promise<void> {
@@ -367,25 +367,25 @@ export async function pushConversationInboxItemsNow(
     async () => {
       const rows = await app.sql
         .db()
-        .selectDistinct({ itemId: juniorInboxItemConversations.itemId })
-        .from(juniorInboxItemConversations)
+        .selectDistinct({ itemId: juniorInboxItemThreads.itemId })
+        .from(juniorInboxItemThreads)
         .innerJoin(
-          juniorConversations,
+          juniorThreads,
           eq(
-            juniorConversations.conversationId,
-            juniorInboxItemConversations.conversationId,
+            juniorThreads.conversationId,
+            juniorInboxItemThreads.conversationId,
           ),
         )
         .innerJoin(
           juniorInboxItems,
-          eq(juniorInboxItems.id, juniorInboxItemConversations.itemId),
+          eq(juniorInboxItems.id, juniorInboxItemThreads.itemId),
         )
         .where(
           and(
             eq(juniorInboxItems.status, "open"),
             or(
-              eq(juniorConversations.conversationId, rootConversationId),
-              eq(juniorConversations.rootConversationId, rootConversationId),
+              eq(juniorThreads.conversationId, rootConversationId),
+              eq(juniorThreads.rootConversationId, rootConversationId),
             ),
           ),
         );

@@ -4,7 +4,7 @@
 // a supersede. A superseded or expired core wait holds no provider, so this
 // reads the slot from the sign-in events.
 import { eq } from "drizzle-orm";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurns } from "@/db/schema";
 import { readsFirstTurnInputs } from "./requester";
@@ -23,7 +23,7 @@ export async function compat__staleMcpSignInProvider(
   turn: Pick<ClaimedTurn, "conversationId" | "turnId">,
   inputs: readonly unknown[],
 ): Promise<string | undefined> {
-  const store = createSqlConversationEventStore(executor, app.state);
+  const store = createSqlThreadEventStore(executor, app.state);
   const [requested, completed] = await Promise.all([
     store.loadEventsOfType(turn.conversationId, "authorization_requested"),
     store.loadEventsOfType(turn.conversationId, "authorization_completed"),

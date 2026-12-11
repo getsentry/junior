@@ -40,6 +40,8 @@ const disabled = (...lines: string[]) =>
     "</disabled-tools>",
   ].join("\n");
 
+const REPORT_BLOCKED =
+  "- `reportBlocked`: This Turn cannot send a blocked report.";
 const SLACK_SEARCH =
   "- `slackPublicSearch`: Slack gives a search token only for a new message or mention.";
 
@@ -65,15 +67,25 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
         child: disabledTools(child),
         web: disabledTools(prompts.at(-1)!),
       }).toEqual({
-        slack: disabled(SLACK_SEARCH),
+        slack: disabled(REPORT_BLOCKED, SLACK_SEARCH),
+        // A child lists its root's tools, so a fork reads the root's cache.
         child: disabled(
           "- `createAutomation`, `searchAutomations`, `updateAutomation`, `deleteAutomation`, `runAutomationNow`, `listAutomationVersions`, `activateAutomationVersion`: It needs a Turn that a person started.",
+          "- `joinConversation`: Only a person&apos;s Turn can join a conversation.",
+          "- `leaveConversation`: Only a person&apos;s Turn can leave a conversation.",
+          "- `moveConversationToSpace`: Only a person&apos;s request moves a conversation to a Space.",
+          "- `setConversationSpaceRoot`: Only a person&apos;s request makes or removes a Space.",
+          "- `updateSpace`: Only a person&apos;s request changes a Space.",
+          "- `setConfiguration`: Only a person&apos;s request changes configuration.",
+          "- `noReply`: An agent&apos;s Turn reports to its parent with its final text.",
           SLACK_SEARCH,
+          "- `slackCanvasCreate`, `addReaction`: This Turn answers in its Conversation and posts nothing to Slack.",
           "- `askUserQuestion`, `searchInboxItems`, `updateInboxItem`: A child agent cannot use the Inbox. Use reportBlocked to tell the parent agent what needs a person.",
           "- `memory_createMemory`, `memory_archiveMemory`, `memory_restoreMemory`: Only a person&apos;s message in a public Conversation can write memory.",
         ),
         web: disabled(
           "- `setConfiguration`: This conversation has no Slack channel or Space, so it has no configuration to change.",
+          REPORT_BLOCKED,
         ),
       });
     });

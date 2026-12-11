@@ -3,7 +3,7 @@ import type { StateAdapter } from "chat";
 import { and, eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { juniorIdentities } from "@/db/schema";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import { authTestOk, usersInfoOk } from "../../fixtures/slack/factories/api";
@@ -14,20 +14,20 @@ import {
 import {
   SLACK_BOT_USER_ID,
   SLACK_SIGNING_SECRET,
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
   handleSlackWebhookAndFlush,
   slackEnvelope,
   slackWebhookRequest,
-} from "../../fixtures/conversation-work";
+} from "../../fixtures/thread-work";
 import { readProxyProperty } from "../../fixtures/proxy-property";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 import { mswServer } from "../../msw/server";
 import { createSlackActor } from "@/chat/actor";
-import { readRootConversation } from "@/chat/child-agents/root-conversation";
+import { readRootThread } from "@/chat/child-agents/root-thread";
 
 const testApp = useAppContext();
 
@@ -84,7 +84,7 @@ describe("Slack webhook persistence contract", () => {
   ])(
     "returns retryable response when $label persistence fails",
     async (args) => {
-      const queue = createConversationWorkQueueTestAdapter();
+      const queue = createThreadWorkQueueTestAdapter();
       queue.rejectSends();
       const state = testApp().state;
       await state.connect();
@@ -107,7 +107,7 @@ describe("Slack webhook persistence contract", () => {
   );
 
   it("accepts a mention even when its receipt reaction is rate limited", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -141,7 +141,7 @@ describe("Slack webhook persistence contract", () => {
   });
 
   it("returns retryable response when a routing-state read fails before persistence", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -164,7 +164,7 @@ describe("Slack webhook persistence contract", () => {
   });
 
   it("acks unsubscribed channel chatter without retry when routing state is healthy", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -198,7 +198,7 @@ describe("Slack webhook persistence contract", () => {
   ])(
     "acks a code-only bot mention on $label without queueing work",
     async (args) => {
-      const queue = createConversationWorkQueueTestAdapter();
+      const queue = createThreadWorkQueueTestAdapter();
       const state = testApp().state;
       await state.connect();
       const slackAdapter = createSlackAdapterFixture();
@@ -226,7 +226,7 @@ describe("Slack webhook persistence contract", () => {
   );
 
   it("acks a mention that Junior posted without queueing work", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -269,7 +269,7 @@ describe("Slack webhook persistence contract", () => {
         );
       }),
     );
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = configured.state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -327,7 +327,7 @@ describe("Slack webhook persistence contract", () => {
       }),
     ]);
     // Guardian reads an untrusted reply as context, never as a yes.
-    const root = await readRootConversation(configured, {
+    const root = await readRootThread(configured, {
       actor: createSlackActor("T123", "U123", null),
       conversationId: slackThreadId,
     });
@@ -340,7 +340,7 @@ describe("Slack webhook persistence contract", () => {
 
   it("keeps passive-routing history on the bound Conversation", async () => {
     const configured = patchConfig(testApp(), { experimental: {} });
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = configured.state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -409,7 +409,7 @@ describe("Slack webhook persistence contract", () => {
 
   it("keeps a stopped thread subscribed without enqueuing mailbox work when passive routing is off", async () => {
     const configured = patchConfig(testApp(), { experimental: {} });
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = configured.state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -449,7 +449,7 @@ describe("Slack webhook persistence contract", () => {
   });
 
   it("routes a provider conversation into its bound durable conversation", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -498,7 +498,7 @@ describe("Slack webhook persistence contract", () => {
     expect(queue.sentRecords()).toEqual([
       expect.objectContaining({ conversationId }),
     ]);
-    const work = await getConversationWorkState({ conversationId, state });
+    const work = await getThreadWorkState({ conversationId, state });
     expect(work?.execution.pendingMessages).toEqual([
       expect.objectContaining({
         input: expect.objectContaining({
@@ -510,7 +510,7 @@ describe("Slack webhook persistence contract", () => {
   });
 
   it("returns retryable response for unresolved bot identity and recovers on redelivery", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
     // No configured botUserId: identity must come from auth.test at initialize.

@@ -26,7 +26,7 @@ import type {
   ReviewRequest,
 } from "@/chat/guardian/guardian";
 import type {
-  RootConversation,
+  RootThread,
   ScriptCallStatus,
   ToolActionDecision,
   ToolActionEvidence,
@@ -72,7 +72,7 @@ export interface ToolActionReviewContext {
   userIntent?: () => string;
   evidence?: () => ToolActionEvidence;
   /** Read the Run's own Conversation when an action needs review. */
-  rootConversation?: () => Promise<RootConversation>;
+  rootConversation?: () => Promise<RootThread>;
   /** The Watch that started the Turn. */
   watch?: TurnWatch | undefined;
   /** The repositories of the active Workspace, for `guardian.context`. */
@@ -296,7 +296,7 @@ function buildProposal(
     conversationId: string;
     userIntent: () => string;
   },
-  rootConversation: RootConversation | undefined,
+  rootConversation: RootThread | undefined,
   script: ToolAction["script"],
   described: ActionDescription | undefined,
 ): ToolActionProposal {

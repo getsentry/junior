@@ -6,7 +6,7 @@ import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
 import { inboxItemListQuerySchema, inboxItemListSchema } from "@/inbox/schema";
 import {
   inboxItemReaderForUser,
-  inboxItemReaderForUserInConversation,
+  inboxItemReaderForUserInThread,
   itemNeedsUser,
 } from "@/inbox/access";
 import type {
@@ -140,7 +140,7 @@ export const searchInboxItemsOperation = defineOperation({
     const db = app.sql.db();
     // A person in the Conversation sees every item linked to it.
     const reader = filters.conversationId
-      ? await inboxItemReaderForUserInConversation(
+      ? await inboxItemReaderForUserInThread(
           app,
           viewer,
           filters.conversationId,
@@ -235,8 +235,8 @@ export const searchInboxItemsOperation = defineOperation({
             .describe("Set when more items follow. Pass it as `cursor`."),
         })
         .strict(),
-      toOutput: ({ items, nextCursor }, { app }) => ({
-        items: items.map((item) => mcpInboxItem(app, item)),
+      toOutput: ({ items, nextCursor }, { app }, viewer) => ({
+        items: items.map((item) => mcpInboxItem(app, item, viewer)),
         ...(nextCursor ? { nextCursor } : undefined),
       }),
     },

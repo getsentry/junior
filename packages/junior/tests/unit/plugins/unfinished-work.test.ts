@@ -1,8 +1,8 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import {
-  isConversationWorkDone,
-  listConversationWork,
+  isThreadWorkDone,
+  listThreadWork,
   listUnfinishedWork,
 } from "@/chat/plugins/unfinished-work";
 import { createTestAppContext } from "../../fixtures/app-context";
@@ -53,7 +53,7 @@ describe("plugin unfinished work", () => {
     });
 
     await expect(
-      listConversationWork(app, [
+      listThreadWork(app, [
         "conversation-a",
         "conversation-b",
         "conversation-c",
@@ -115,7 +115,7 @@ describe("plugin unfinished work", () => {
     });
 
     await expect(
-      listConversationWork(app, [
+      listThreadWork(app, [
         "conversation-a",
         "conversation-b",
         "conversation-c",
@@ -134,13 +134,13 @@ const cutoffMs = Date.parse("2026-01-02T00:00:00.000Z");
 describe("isConversationWorkDone", () => {
   it("requires finished assigned work before the cutoff", () => {
     expect(
-      isConversationWorkDone(
+      isThreadWorkDone(
         { assignedWork: true, finishedWorkAt: "2026-01-01T00:00:00.000Z" },
         cutoffMs,
       ),
     ).toBe(true);
     expect(
-      isConversationWorkDone(
+      isThreadWorkDone(
         {
           assignedWork: true,
           finishedWorkAt: "2026-01-01T00:00:00.000Z",
@@ -150,7 +150,7 @@ describe("isConversationWorkDone", () => {
       ),
     ).toBe(false);
     expect(
-      isConversationWorkDone(
+      isThreadWorkDone(
         { assignedWork: true, finishedWorkAt: "2026-01-03T00:00:00.000Z" },
         cutoffMs,
       ),
@@ -158,12 +158,12 @@ describe("isConversationWorkDone", () => {
   });
 
   it("treats a conversation without reported work as done", () => {
-    expect(isConversationWorkDone({}, cutoffMs)).toBe(true);
+    expect(isThreadWorkDone({}, cutoffMs)).toBe(true);
   });
 
   it("keeps conversations where a person replied after the work finished", () => {
     expect(
-      isConversationWorkDone(
+      isThreadWorkDone(
         {
           assignedWork: true,
           finishedWorkAt: "2026-01-01T00:00:00.000Z",

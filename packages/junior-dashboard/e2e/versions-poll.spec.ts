@@ -1,14 +1,14 @@
 import { CONVERSATION_VERSION_HEADER } from "@sentry/junior/api/schema";
 import {
-  openConversationInApp,
-  requestedConversationIds,
+  openThreadInApp,
+  requestedThreadIds,
   withRequestedMailbox,
 } from "./harness";
 import { mockInboxItems, prReview, rowHead } from "./inbox/inbox-fixture";
 import { expect, test } from "./test";
-import { mockConversationDetail, mockObjectLinks } from "./mock-reports";
+import { mockThreadDetail, mockObjectLinks } from "./mock-reports";
 
-const DASHBOARD_QA_CONVERSATION_ID = "internal:dashboard-qa";
+const DASHBOARD_QA_ROOT_THREAD_ID = "internal:dashboard-qa";
 
 // Every test moves the page clock past the 5s poll.
 test.use({ controlTimers: true });
@@ -17,7 +17,7 @@ test("refreshes idle reads only when their version moves", async ({
   page,
   dashboard,
 }) => {
-  const detailPath = `/api/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`;
+  const detailPath = `/api/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`;
   const versions = {
     conversation: "1:1",
     conversationIds: [] as string[],
@@ -31,7 +31,7 @@ test("refreshes idle reads only when their version moves", async ({
   let slackReply = false;
   await page.route("**/api/versions*", async (route) => {
     const { conversation, conversationIds: _, ...tokens } = versions;
-    versions.conversationIds = requestedConversationIds(route);
+    versions.conversationIds = requestedThreadIds(route);
     await route.fulfill({
       json: {
         ...tokens,
@@ -69,10 +69,7 @@ test("refreshes idle reads only when their version moves", async ({
     (url) => url.pathname === detailPath,
     async (route) => {
       detailReads += 1;
-      const report = withRequestedMailbox(
-        route,
-        await mockConversationDetail(route),
-      );
+      const report = withRequestedMailbox(route, await mockThreadDetail(route));
       if (slackReply) {
         report.events.push({
           seq: 100_000,
@@ -91,11 +88,7 @@ test("refreshes idle reads only when their version moves", async ({
       });
     },
   );
-  await openConversationInApp(
-    page,
-    dashboard.baseURL,
-    DASHBOARD_QA_CONVERSATION_ID,
-  );
+  await openThreadInApp(page, dashboard.baseURL, DASHBOARD_QA_ROOT_THREAD_ID);
   await expect.poll(() => versionReads).toBeGreaterThanOrEqual(1);
   await tick();
   const settled = { detailReads, feedReads, versionReads };
@@ -161,7 +154,7 @@ test.describe("checks less often while the reader is away", () => {
       checks.push(at);
     });
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`,
     );
     await answered(1);
     await page.clock.fastForward(5_000);
@@ -210,7 +203,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     // first, so this one comes after it to see each check.
     await mockInboxItems(page, { open: [item] });
     await page.route("**/api/versions*", async (route) => {
-      const ids = requestedConversationIds(route);
+      const ids = requestedThreadIds(route);
       await route.fulfill({
         json: {
           conversationDetails: Object.fromEntries(
@@ -229,7 +222,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
         detailReads += 1;
         const report = withRequestedMailbox(
           route,
-          await mockConversationDetail(route),
+          await mockThreadDetail(route),
         );
         if (merged) {
           for (const annotation of report.annotations) {
@@ -313,7 +306,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     let heldListDone = 0;
     await mockInboxItems(page, { open: [item] });
     await page.route("**/api/versions*", async (route) => {
-      const ids = requestedConversationIds(route);
+      const ids = requestedThreadIds(route);
       // The merge webhook moves both tokens: the card's Conversation and,
       // as it closes the item, the Inbox items.
       await route.fulfill({
@@ -333,10 +326,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
       async (route) => {
         await route.fulfill({
           headers: { [CONVERSATION_VERSION_HEADER]: token },
-          json: withRequestedMailbox(
-            route,
-            await mockConversationDetail(route),
-          ),
+          json: withRequestedMailbox(route, await mockThreadDetail(route)),
         });
       },
     );

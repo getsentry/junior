@@ -10,10 +10,7 @@ import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema, codeChangeSearchReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import {
-  juniorConversationParticipants,
-  juniorConversations,
-} from "@/db/schema";
+import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { createTestApp } from "../../../fixtures/test-app";
 
@@ -39,7 +36,7 @@ async function signedIn(app: AppContext, email: string) {
   return { request, search, viewer };
 }
 
-async function conversation(
+async function thread(
   app: AppContext,
   conversationId: string,
   visibility: "public" | "private",
@@ -93,9 +90,9 @@ describe("code change search API", () => {
   });
 
   it("finds changes the viewer can see by number, title, or repository", async () => {
-    await conversation(app, "slack:C1:public", "public");
-    await conversation(app, "slack:D1:mine", "private");
-    await conversation(app, "slack:D2:theirs", "private");
+    await thread(app, "slack:C1:public", "public");
+    await thread(app, "slack:D1:mine", "private");
+    await thread(app, "slack:D2:theirs", "private");
     await codeChange(app, {
       conversationIds: ["slack:C1:public"],
       day: 10,
@@ -124,7 +121,7 @@ describe("code change search API", () => {
     const { search, viewer } = await signedIn(app, "ana@example.com");
     await app.sql
       .db()
-      .insert(juniorConversationParticipants)
+      .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date("2026-08-20T12:00:00.000Z"),
         rootConversationId: "slack:D1:mine",
@@ -160,7 +157,7 @@ describe("code change search API", () => {
   });
 
   it("returns at most 8 changes and rejects an empty query", async () => {
-    await conversation(app, "slack:C1:public", "public");
+    await thread(app, "slack:C1:public", "public");
     for (let number = 1; number <= 10; number += 1) {
       await codeChange(app, {
         conversationIds: ["slack:C1:public"],
@@ -174,11 +171,11 @@ describe("code change search API", () => {
     const [root] = await app.sql
       .db()
       .select()
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, "slack:C1:public"));
+      .from(juniorThreads)
+      .where(eq(juniorThreads.conversationId, "slack:C1:public"));
     await app.sql
       .db()
-      .insert(juniorConversations)
+      .insert(juniorThreads)
       .values(
         Array.from({ length: 1_000 }, (_, index) => ({
           ...root!,

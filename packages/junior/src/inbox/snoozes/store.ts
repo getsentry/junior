@@ -14,14 +14,14 @@ import { alias } from "drizzle-orm/pg-core";
 import type { EventMatch } from "@sentry/junior-plugin-api";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { JuniorDatabase } from "@/db/db";
-import { juniorConversations } from "@/db/schema/conversations";
+import { juniorThreads } from "@/db/schema/threads";
 import {
   juniorInboxSnoozes,
   juniorInboxSnoozeTriggers,
   type InboxSnoozeWakeReason,
 } from "@/db/schema/inbox-snoozes";
 import {
-  juniorInboxItemConversations,
+  juniorInboxItemThreads,
   juniorInboxItems,
 } from "@/db/schema/inbox-items";
 import { subqueries } from "@/db/subqueries";
@@ -46,9 +46,9 @@ const SNOOZE_RETENTION_LIMIT = 1000;
 /** The Event of a snooze timer. Its identifier is the timer id. */
 export const SNOOZE_TIMER_EVENT_TYPE = "timer.fired";
 
-const linkRoot = alias(juniorConversations, "snooze_link_root");
-const ownerRoot = alias(juniorConversations, "snooze_owner_root");
-const itemLink = alias(juniorInboxItemConversations, "snooze_item_link");
+const linkRoot = alias(juniorThreads, "snooze_link_root");
+const ownerRoot = alias(juniorThreads, "snooze_owner_root");
+const itemLink = alias(juniorInboxItemThreads, "snooze_item_link");
 
 /** Subquery: the root Conversation of each Conversation that the item links. */
 function rowRootsOfItem(itemId: SQL | string) {
