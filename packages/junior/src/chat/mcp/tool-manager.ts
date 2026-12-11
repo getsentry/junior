@@ -51,6 +51,8 @@ import {
 } from "./errors";
 import {
   boundMcpContent,
+  mcpResultFiles,
+  type McpResultFile,
   summarizeStructuredContent,
   toAgentToolContent,
   toModelVisibleMcpContent,
@@ -164,6 +166,8 @@ export interface ManagedMcpToolResult {
   /** Original provider content before model-visible result normalization. */
   providerContent?: Array<TextContent | ImageContent>;
   structuredContent?: unknown;
+  /** Binary resources of the result, which `content` only names. */
+  files?: McpResultFile[];
 }
 
 export interface ManagedMcpToolDescriptor {
@@ -608,12 +612,14 @@ export class McpToolManager {
               const providerContent = boundMcpContent(
                 toAgentToolContent(result),
               );
+              const files = mcpResultFiles(result);
               const successResult = {
                 content: toModelVisibleMcpContent(result),
                 providerContent,
                 ...(result.structuredContent !== undefined
                   ? { structuredContent: result.structuredContent }
                   : undefined),
+                ...(files.length > 0 ? { files } : undefined),
               };
               const cards = await this.options.onToolSuccess?.({
                 arguments: resolvedArgs,

@@ -759,7 +759,9 @@ const RUN_BUILT_TOOL_BUILDERS = {
   },
   callMcpTool: (run) => {
     const manager = configuredMcpToolManager(run);
-    return manager ? createCallMcpToolTool(manager, run.state) : undefined;
+    return manager
+      ? createCallMcpToolTool(manager, run.state, run.context.workspace)
+      : undefined;
   },
   // The Slack write tools that post to the Turn's own place get only its
   // post target, which a Conversation that posts nothing to its Location
