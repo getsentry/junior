@@ -98,7 +98,7 @@ describe("parseContent", () => {
       attachments: [],
       formatted: { type: "root", children: [] },
       raw: {
-        text: "<@U0BOT0001> adapt the graph\n, with interactive elements",
+        text: "<@U0BOT0001> sum the table\n, with interactive elements",
         blocks: [
           {
             type: "rich_text",
@@ -107,8 +107,8 @@ describe("parseContent", () => {
                 type: "rich_text_section",
                 elements: [
                   { type: "user", user_id: "U0BOT0001" },
-                  { type: "text", text: " adapt the " },
-                  { type: "text", text: "graph", style: { code: true } },
+                  { type: "text", text: " sum the " },
+                  { type: "text", text: "table", style: { code: true } },
                   { type: "text", text: "\n" },
                 ],
               },
@@ -117,10 +117,10 @@ describe("parseContent", () => {
           {
             type: "table",
             rows: [
-              [boldCell("ID"), boldCell("Milestone")],
+              [boldCell("ID"), boldCell("Name")],
               [
-                { type: "raw_text", text: "M1" },
-                { type: "raw_text", text: "Billing | ready \\" },
+                { type: "raw_text", text: "A1" },
+                { type: "raw_text", text: "Alpha | beta \\" },
               ],
               [null, { type: "raw_text", text: "Total" }],
             ],
@@ -132,11 +132,11 @@ describe("parseContent", () => {
 
     expect(content.text).toBe(
       [
-        "<@U0BOT0001> adapt the `graph`",
+        "<@U0BOT0001> sum the `table`",
         "",
-        "| **ID** | **Milestone** |",
+        "| **ID** | **Name** |",
         "| --- | --- |",
-        "| M1 | Billing \\| ready \\\\ |",
+        "| A1 | Alpha \\| beta \\\\ |",
         "|  | Total |",
       ].join("\n"),
     );
