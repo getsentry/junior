@@ -44,7 +44,7 @@ const READY_POLL_MS = 100;
  * PID 1 script of every sandbox container. `docker-init` runs it.
  *
  * It clears state that a snapshot or restart leaves behind, then stops the
- * container when its deadline passes. `extendTimeout` moves the deadline.
+ * container when its deadline passes. `keepRunningUntil` moves the deadline.
  * The ready file holds the start time of PID 1, so a check never sees the
  * ready file of an earlier start.
  */
@@ -445,18 +445,18 @@ export async function stopContainer(
   await forceRemove(app, egressRelayName(container.name));
 }
 
-/** Move the container's stop deadline later by `durationMs`. */
-export async function extendDeadline(
+/** Move the container's stop deadline to at least `untilMs`. */
+export async function keepDeadlineAtLeast(
   app: Pick<AppContext, "config">,
   id: string,
-  durationMs: number,
+  untilMs: number,
 ): Promise<void> {
-  const seconds = Math.ceil(durationMs / 1000);
+  const until = Math.ceil(untilMs / 1000);
   const result = await runRawExec(app, id, {
     cmd: [
       "sh",
       "-c",
-      `d=$(cat /run/junior/deadline); echo $((d + ${seconds})) > /run/junior/deadline`,
+      `d=$(cat /run/junior/deadline); [ "$d" -ge ${until} ] || echo ${until} > /run/junior/deadline`,
     ],
     root: true,
   });
@@ -482,18 +482,7 @@ export async function keepContainerRunningUntil(
     throw error;
   }
   if (!details.State.Running) return false;
-  const until = Math.ceil(untilMs / 1000);
-  const result = await runRawExec(app, details.Id, {
-    cmd: [
-      "sh",
-      "-c",
-      `d=$(cat /run/junior/deadline); [ "$d" -ge ${until} ] || echo ${until} > /run/junior/deadline`,
-    ],
-    root: true,
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(`Could not extend sandbox timeout: ${result.stderr}`);
-  }
+  await keepDeadlineAtLeast(app, details.Id, untilMs);
   return true;
 }
 

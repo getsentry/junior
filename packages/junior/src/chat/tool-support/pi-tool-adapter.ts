@@ -833,7 +833,15 @@ export function createPiAgentTools(
     label: toolName,
     description: toolDef.description,
     parameters: toolDef.inputSchema as AgentTool["parameters"],
-    prepareArguments: toolDef.prepareArguments,
+    // A disabled tool's call fails before its arguments are checked, so the
+    // model does not fix them first.
+    prepareArguments: toolDef.disabledReason
+      ? () => {
+          throw new ToolInputError(
+            disabledToolMessage(toolName, toolDef.disabledReason!),
+          );
+        }
+      : toolDef.prepareArguments,
     // The calls of one message run at the same time unless a tool asks to
     // run them one at a time. Each call is still reviewed alone, right
     // before it runs.

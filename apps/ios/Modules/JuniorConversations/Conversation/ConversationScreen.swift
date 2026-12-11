@@ -18,6 +18,8 @@ public struct ConversationScreen: View {
   /// The row at the top of the transcript, so loading earlier rows keeps it in place.
   @State private var topRow: Int?
   @State private var width: CGFloat = 0
+  /// Counts the viewer's sends; each one shows the end of the transcript.
+  @State private var sends = 0
 
   public init(conversationId: String) {
     _model = State(initialValue: ConversationModel(conversationId: conversationId))
@@ -28,7 +30,7 @@ public struct ConversationScreen: View {
       header
       transcript
       // Sized before the transcript, so the composer can grow over it.
-      ConversationComposer(model: model).layoutPriority(1)
+      ConversationComposer(model: model) { sends += 1 }.layoutPriority(1)
     }
     .background(Tokens.bg)
     .inspector(isPresented: Binding(get: { showDetails && detailsBeside }, set: { showDetails = $0 })) {
@@ -178,6 +180,8 @@ public struct ConversationScreen: View {
           // Follow new messages only for a reader at the end, not one reading back.
           if old == nil || atBottom { scrollToBottom(proxy, animated: old != nil) }
         }
+        // As on the web: a reader who sends wants to see the message and the reply.
+        .onChange(of: sends) { scrollToBottom(proxy, animated: true) }
         .onChange(of: model.state?.reasoning) {
           // New reasoning grows the working row; keep a reader at the end there.
           if atBottom { scrollToBottom(proxy, animated: true) }

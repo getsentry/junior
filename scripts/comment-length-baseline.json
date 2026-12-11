@@ -971,7 +971,7 @@
     "packages/junior/src/chat/task-execution/slack-work.ts": 1,
     "packages/junior/src/chat/task-execution/state.ts": 14,
     "packages/junior/src/chat/task-execution/store.ts": 6,
-    "packages/junior/src/chat/task-execution/turn-cursor.ts": 10,
+    "packages/junior/src/chat/task-execution/turn-cursor.ts": 9,
     "packages/junior/src/chat/task-execution/turn-telemetry.ts": 1,
     "packages/junior/src/chat/task-execution/vercel-callback.ts": 2,
     "packages/junior/src/chat/task-execution/vercel-queue.ts": 1,

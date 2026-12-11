@@ -17,11 +17,7 @@ import {
 import type { Platform, SlackLocation } from "@sentry/junior-plugin-api";
 import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
-import {
-  buildCapabilitySections,
-  buildTurnContextPrompt,
-  type DisabledToolPromptContext,
-} from "@/chat/prompt";
+import { buildCapabilitySections, buildTurnContextPrompt } from "@/chat/prompt";
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
@@ -318,9 +314,14 @@ export function attachmentContentParts(args: {
   return userContentParts;
 }
 
-/** Build the prompt-facing user input. */
+/**
+ * Build the prompt-facing user input: each input's part, then the
+ * `<invoked-skill>` parts of the skills that the inputs invoke, then the
+ * attachments.
+ */
 export function buildPromptInput(args: {
   instruction: AgentInstruction;
+  invokedSkills?: readonly string[] | undefined;
 }): PromptInput {
   const { instruction } = args;
   const promptInput = buildUserTurnInput({
@@ -328,7 +329,10 @@ export function buildPromptInput(args: {
     userAttachments: instruction.attachments
       ? [...instruction.attachments]
       : undefined,
-    inputParts: renderInputParts(instruction),
+    inputParts: [
+      ...renderInputParts(instruction),
+      ...(args.invokedSkills ?? []),
+    ],
   });
   const trimmedContext = instruction.context?.trim();
   return {
@@ -701,7 +705,6 @@ export async function assemblePrompt(
       | "delivery"
     >;
     spanContext: LogContext;
-    disabledTools: DisabledToolPromptContext[];
     /** The tools that a Code Mode script can call, from `renderScriptTools`. */
     scriptTools: string;
     toolGuidance: Array<{
@@ -751,7 +754,6 @@ export async function assemblePrompt(
     userCustomization,
     workspaces,
   } = args.turnContext;
-  const disabledTools = loadsTurnContext ? args.disabledTools : [];
   // Before the first assistant message, the request folds it into the
   // system prompt. Later, Pi sends it right before the next assistant
   // message, after this prompt. A resumed slice already holds it.
@@ -774,7 +776,6 @@ export async function assemblePrompt(
     ? buildTurnContextPrompt({
         askerTimezone,
         conversationNotes,
-        disabledTools,
         includeSessionContext: needsBootstrapContextForPrompt,
         pluginPromptContributions: pluginUserPromptContributions,
         ...(args.sender ? { turnInput: args.sender } : undefined),

@@ -1,6 +1,5 @@
 # Signed Release builds of Junior for iOS. CI runs `ios beta` from
-# .github/workflows/ios-beta.yml and `ios promote` from
-# .github/workflows/ios-promote.yml.
+# .github/workflows/ios-beta.yml.
 #
 # Before the first beta, io.sentry.junior needs an app in App Store Connect
 # and profiles in the match repo for it and its sticker pack: run `bundle
@@ -41,11 +40,6 @@ def testflight_builds(app, filter, limit)
   ).to_models
 end
 
-# The "What to Test" notes of `build`, or "" without a build or notes.
-def notes_of(build)
-  (build&.beta_build_localizations || []).map(&:whats_new).find { |text| !text.to_s.empty? }.to_s
-end
-
 # The version, channel, commit, and notes of this beta, from the latest
 # release tag and the `(ios)` commits since it
 # (Packages/JuniorKit/Sources/junior-changelog). It adds those commits to the
@@ -58,15 +52,16 @@ def prepare_beta
   end
 end
 
-# The notes for `build` in the external group: what the app's What's New
-# shows a tester who updates from the group's newest other build.
-def promotion_notes(app, build)
+# The notes for this beta in the external group: what the app's What's New
+# shows a tester who updates from the group's newest build. Junior sets them
+# when it promotes the build (apps/ios/TestFlight.md).
+def external_notes(app, beta_notes)
   group = app.get_beta_groups(filter: { name: EXTERNAL_GROUP }).first
   UI.user_error!("No TestFlight group named #{EXTERNAL_GROUP}") unless group
-  external = testflight_builds(app, { betaGroups: group.id }, 2).find { |other| other.id != build.id }
+  external = testflight_builds(app, { betaGroups: group.id }, 1).first
   Dir.mktmpdir do |dir|
     build_notes, notes = %w[build notes].map { |name| File.join(dir, "#{name}.txt") }
-    File.write(build_notes, notes_of(build))
+    File.write(build_notes, beta_notes)
     sh(*CHANGELOG_TOOL, "promote", external&.app_version.to_s, build_notes, notes)
     File.read(notes)
   end
@@ -86,6 +81,11 @@ platform :ios do
     File.open(ENV["GITHUB_OUTPUT"], "a") { |file| file.puts("build=#{build}") } if ENV["GITHUB_OUTPUT"]
     beta = prepare_beta
     UI.message("Junior #{beta["version"]} #{beta["channel"]} #{build} (#{beta["commit"]})")
+    # ios-beta.yml keeps them as the build's `testflight-notes-<build>` artifact.
+    notes_path = ENV.fetch("TESTFLIGHT_EXTERNAL_NOTES", "")
+    unless notes_path.empty?
+      File.write(notes_path, external_notes(Spaceship::ConnectAPI::App.find(BUNDLE_ID), beta["notes"]))
+    end
 
     # `sh` runs in fastlane/; the project is generated and not committed.
     sh("make -C .. xcodegen")
@@ -129,32 +129,6 @@ platform :ios do
       changelog: beta["notes"],
       skip_waiting_for_build_processing: true,
       skip_submission: true
-    )
-  end
-
-  desc "Send TestFlight build BUILD_NUMBER to External Testers, with the notes since the group's last build"
-  lane :promote do
-    number = ENV.fetch("BUILD_NUMBER")
-    UI.user_error!("Not a build number: #{number}") unless number.match?(/\A\d+\z/)
-    key = api_key
-    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
-    build = testflight_builds(app, { version: number }, 1).first
-    UI.user_error!("No TestFlight build #{number}") unless build
-    notes = promotion_notes(app, build)
-    UI.message("Junior #{build.app_version} (#{number}) for #{EXTERNAL_GROUP}:\n#{notes}")
-    next if ENV["DRY_RUN"] == "true"
-
-    upload_to_testflight(
-      api_key: key,
-      distribute_only: true,
-      # Without an ipa, pilot asks for the platform, which fails in CI.
-      app_platform: "ios",
-      app_version: build.app_version,
-      build_number: number,
-      groups: [EXTERNAL_GROUP],
-      distribute_external: true,
-      # It replaces the build's notes, which every group sees.
-      changelog: notes
     )
   end
 

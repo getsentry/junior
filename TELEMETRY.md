@@ -11,6 +11,7 @@ table documents its attributes and how to read them. Paths are under
 | ----------------------------------- | ---------------------------- | --------------------------- |
 | `event_id`                          | captured Sentry error        | failure notice in Slack     |
 | `trace_id` / `span_id`              | one trace / one span         | errors, logs, spans         |
+| `sentry.trace.parent_span_id`       | span that wrote a log        | logs                        |
 | `gen_ai.conversation.id`            | Conversation                 | Slack footer, logs, spans   |
 | `app.conversation.root_id`          | root Conversation            | Turn logs and spans         |
 | `messaging.message.conversation_id` | Slack thread                 | logs, spans                 |
@@ -80,7 +81,7 @@ attributes. Nested logs and spans inherit them.
 | Core step stopped at the invocation deadline | `turn.step.deadline_reached` (warning; `app.turn.id`) | `core/turn/advance.ts` |
 | Core wake, Turn-ended, Turn-settled or delivery retry message refused | `turn.wake.queue_message.rejected`, `turn.ended.queue_message.rejected`, `turn.settled.queue_message.rejected`, `delivery.retry.queue_message.rejected` (warnings; bad or expired signature) | `core/turn/wake.ts`, `core/turn/ended.ts`, `turn-steps/turn-settled.ts`, `delivery/retry.ts` |
 | Core Turn, input or reply stuck after a lost queue message | `turn.sweep.requeued` (warning; `app.turn.sweep.reason` `queued_lost`, `lease_expired`, `input_unplaced`, `end_unpublished` or `end_unhandled`, `app.turn.sweep.stalled_ms`), metric `turn.sweep.requeued`, spans `turn.sweep` and `delivery.sweep`, `turn.sweep.failed`, `turn.stop.reconcile.failed`, `turn.stop.wake.failed`; main's `conversation.work.pending.requeued` (`queued_lost`, `input_unplaced`) and `conversation.work.lease_expired.requeued` (`lease_expired`), warnings on both engines | `core/turn/sweep.ts`, `delivery/sweep.ts`, `turn-steps/compat__engine-telemetry.ts` |
-| One engine waits for the other's work | `turn.placement.held_for_main` (warning; core holds an input for a main run), `conversation.work.nudge.deferred` (warning when core holds the Conversation) | `turn-steps/compat__main-exclusion.ts`, `chat/task-execution/worker.ts` |
+| One engine waits for the other's work | `turn.placement.held_for_main` (warning; core holds an input for a main run, and wakes the Conversation once each 15 s while the run lasts), `conversation.work.nudge.deferred` (warning when core holds the Conversation). To find a Conversation that wakes too often, count `queue.publish` spans on the wake topic by `gen_ai.conversation.id` | `turn-steps/compat__main-exclusion.ts`, `chat/task-execution/worker.ts` |
 | A Space or channel sets `turn.engine` to a value that is no engine | `turn.engine.config_invalid` (warning; `app.turn.engine_source`), and the next layer sets the engine | `chat/configuration/compat__turn-engine.ts` |
 | Core Turn failed on each try | `conversation.work.dead_lettered` (warning; one per input; `app.inbound.attempt_count` is the claims of the last step) | `turn-steps/turn-logs.ts` |
 | Core Turn started or ended, in development only as on main | `agent.turn.started`, `agent.turn.completed`, `agent.turn.failed` | `turn-steps/turn-logs.ts` |
@@ -95,6 +96,7 @@ attributes. Nested logs and spans inherit them.
 | Related conversations missing/noisy | span `plugin.hook userPrompt` (`related-conversations`), `app.related-conversations.*`, `related_conversations_provider_failed`, `plugin.user_prompt.hook.failed` | `chat/related-conversations/find.ts` |
 | History search index behind         | span `event_search.index`, `app.event_search.index.*`, `plugin.heartbeat.failed` (`event-search`)    | `conversations/event-embedding.ts`                         |
 | Tool calls ran one at a time         | `app.tool_batch.*` on `gen_ai.invoke_agent` (a core Turn: on each tool batch's step), `app.sandbox.bash.wait_ms` on `bash` | `chat/agent/tool-batch.ts`, `turn-steps/step-telemetry.ts` |
+| Sandbox command short on CPU or memory | `app.sandbox.cpu.*`, `app.sandbox.memory.*`, `app.sandbox.session.id` on `bash` | `chat/sandbox/command-resources.ts` |
 | Automation did not run or post       | `scheduled_automation.*`, `scheduled_automations.heartbeat.*`, `automation.blocked_notice.failed`    | `automations/schedules/`                                   |
 | Paused Turn did not resume           | `agent.dispatch.lost_lease`, span `turn.state.finish`, `app.turn.checkpoint.rejected`                | `chat/task-execution/`                                          |
 | Inbox item change not delivered     | `inbox_item.*`, span `inbox_item.deliver`                                                          | `inbox/`                                            |
@@ -126,7 +128,7 @@ attributes. Nested logs and spans inherit them.
 | Dashboard report stale or slow      | spans `cache.get` (`cache.hit`, `cache.key`, `cache.item_size`, `app.cache.stale`, `app.cache.age_ms`), `cache.refresh` | `api/cached-report.ts`                                          |
 | Dashboard feed response too big     | `app.api.response.field_chars.*`, `app.conversation_feed.{rows,threads,waiting_rows}` on `serialize`; `conversation_feed.*` metrics | `conversations/feed-response.ts` |
 | Dashboard feedback by topic         | `app.feedback.topic` (`agent`, `new_ui`)                                                            | `packages/junior-dashboard/src/client/sentry.ts`                |
-| Catch-up offered but not asked      | browser span `Catch-up offered` (`ui.render`) vs. `http.server` `POST /api/conversations/:conversationId/catch-up` (`user.id`) | `packages/junior-dashboard/src/client/sentry.ts`, `conversations/operations/catch-up-on-conversation.ts` |
+| Catch-up offered but not asked      | browser span `Catch-up offered` (`ui.render`) vs. `http.server` `POST /api/conversations/:conversationId/catch-up` (`user.id`) | `packages/junior-dashboard/src/client/sentry.ts`, `threads/operations/catch-up-on-thread.ts` |
 
 ## Trace Shape
 
@@ -174,6 +176,16 @@ attributes. Nested logs and spans inherit them.
 - For the sandbox cost of a Turn, add only the top-level `sandbox.*` spans
   under its `chat.turn`. For a core Turn, add the `sandbox.*` spans with its
   `app.turn.id` whose parent is not a `sandbox.*` span.
+- A `bash` span of a command that ran for 1 second or more has the sandbox's
+  cgroup v2 counters for the command: `app.sandbox.cpu.usage_ms`,
+  `app.sandbox.cpu.utilization` (0 to 1 of `app.sandbox.cpu.count` vCPUs),
+  `app.sandbox.cpu.pressure_ms` (time runnable tasks waited for a CPU),
+  `app.sandbox.cpu.throttled_ms` and `app.sandbox.memory.pressure_ms`. It also
+  has `app.sandbox.memory.peak_bytes` (peak since the sandbox started, page
+  cache included), `app.sandbox.memory.anon_bytes` (in use at the end, without
+  page cache) and `app.sandbox.memory.limit_bytes`. The counters cover the
+  whole sandbox, so background processes count too. `app.sandbox.session.id`
+  is the provider's session id, such as Vercel's `sandboxSessionId`.
 - A `db` span with `app.db.transport: http` ran over Neon's HTTP endpoint. One
   without it ran on a WebSocket client. `db.query.text` keeps placeholders.
 - Server spans and errors keep no URL query strings, fragments, request
@@ -267,7 +279,7 @@ Conversation or trace log history. Use `trace_id:"<trace_id>"` for a trace.
 
 ```text
 dataset=logs query='gen_ai.conversation.id:"<conversation_id>"'
-fields=timestamp,level,event.name,trace_id,span_id,error.type,exception.message
+fields=timestamp,level,event.name,trace_id,sentry.trace.parent_span_id,error.type,exception.message
 sort=timestamp
 ```
 

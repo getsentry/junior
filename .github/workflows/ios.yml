@@ -300,19 +300,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # ios-promote.yml runs junior-changelog on Linux (apps/ios/TestFlight.md).
-  changelog-linux:
-    name: changelog tool on Linux
-    if: ${{ !inputs.modules_only }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - name: Build junior-changelog
-        run: swift build --package-path apps/ios/Packages/JuniorKit --product junior-changelog
-
   screenshots:
     name: ${{ matrix.device }} ${{ matrix.orientation }} screenshots
     needs: mock-server

@@ -83,4 +83,87 @@ describe("parseContent", () => {
       "**thanks** <@U0ALICE01> for the fix in <#C0ENG0001|eng_ops> and <#C0OPS0001>",
     );
   });
+
+  it("renders a table that a person pastes, not the text Slack puts in its place", () => {
+    const boldCell = (text: string) => ({
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_section",
+          elements: [{ type: "text", text, style: { bold: true } }],
+        },
+      ],
+    });
+    const content = parseContent({
+      attachments: [],
+      formatted: { type: "root", children: [] },
+      raw: {
+        text: "<@U0BOT0001> sum the table\n, with interactive elements",
+        blocks: [
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [
+                  { type: "user", user_id: "U0BOT0001" },
+                  { type: "text", text: " sum the " },
+                  { type: "text", text: "table", style: { code: true } },
+                  { type: "text", text: "\n" },
+                ],
+              },
+            ],
+          },
+          {
+            type: "table",
+            rows: [
+              [boldCell("ID"), boldCell("Name")],
+              [
+                { type: "raw_text", text: "A1" },
+                { type: "raw_text", text: "Alpha | beta \\" },
+              ],
+              [null, { type: "raw_text", text: "Total" }],
+            ],
+          },
+        ],
+      },
+      text: "",
+    });
+
+    expect(content.text).toBe(
+      [
+        "<@U0BOT0001> sum the `table`",
+        "",
+        "| **ID** | **Name** |",
+        "| --- | --- |",
+        "| A1 | Alpha \\| beta \\\\ |",
+        "|  | Total |",
+      ].join("\n"),
+    );
+  });
+
+  it("renders any block beside rich text, not the text Slack puts in its place", () => {
+    const content = parseContent({
+      attachments: [],
+      formatted: { type: "root", children: [] },
+      raw: {
+        text: "see below\n, with interactive elements",
+        blocks: [
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "text", text: "see below" }],
+              },
+            ],
+          },
+          { type: "header", text: { type: "plain_text", text: "Plan" } },
+        ],
+      },
+      text: "",
+    });
+
+    expect(content.text).toBe("see below\n\nPlan");
+  });
 });

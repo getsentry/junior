@@ -224,8 +224,8 @@ export function disabledToolMessage(toolName: string, reason: string): string {
 /**
  * Disable tools for this Turn without removing them from the tool list.
  *
- * The tool adapter rejects their calls, and the Turn context lists them. An
- * unset reason keeps the tools enabled.
+ * The tool adapter rejects their calls with the reason. An unset reason
+ * keeps the tools enabled.
  */
 export function disableTools(
   tools: ToolRegistry,

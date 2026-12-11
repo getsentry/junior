@@ -150,6 +150,7 @@ import { loadTurnStart } from "@/threads/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import {
   discoverRunSkills,
+  loadInvokedSkills,
   restoreActiveSkill,
   skillInvocationText,
 } from "@/chat/agent/skills";
@@ -671,17 +672,20 @@ async function executeAgentRunInPrivacyContext(
       conversationId,
     );
 
-    // A new turn starts with no active skill. A resumed turn recovers the
-    // skill loaded last in this Turn, never skill state from older turns.
-    // Invoked skills wait for the model to call `loadSkill`.
+    // A new turn starts with its invoked skills loaded, and the last one
+    // active. A resumed turn recovers the skill loaded last in this Turn,
+    // never skill state from older turns.
+    const invokedSkills = await loadInvokedSkills(app, {
+      availableSkills,
+      conversationId,
+      invokedSkillNames,
+      resumed: resumedFromSessionRecord,
+      skillSandbox,
+    });
     await restoreActiveSkill(app, {
       currentTurnMessages,
       resumed: resumedFromSessionRecord,
       skillSandbox,
-    });
-    // ── Prompt input ─────────────────────────────────────────────────
-    const { contextContentParts, userContentParts } = buildPromptInput({
-      instruction: run.instruction,
     });
     const preAgentPromptMessages = (): PiMessage[] =>
       existingSessionRecord?.piMessages ?? [...(input.piMessages ?? [])];
@@ -708,6 +712,24 @@ async function executeAgentRunInPrivacyContext(
     });
     closeTools = async () => runSandbox.agentSandbox.close();
     getSandboxRef = () => runSandbox.agentSandbox.sandboxRef();
+
+    // ── Prompt input ─────────────────────────────────────────────────
+    // A pending Workspace switch runs before the prompt and AGENTS.md read.
+    const { switchPendingWorkspaces } = run.instruction;
+    const instruction = switchPendingWorkspaces
+      ? {
+          ...run.instruction,
+          ...(await switchPendingWorkspaces(
+            (workspace, switchSignal) =>
+              runSandbox.agentSandbox.switchWorkspace(workspace, switchSignal),
+            signal,
+          )),
+        }
+      : run.instruction;
+    const { contextContentParts, userContentParts } = buildPromptInput({
+      instruction,
+      invokedSkills,
+    });
     const repositoryInstructionsPromise = runSandbox.agentSandbox.sandboxRef()
       ? runSandbox.agentSandbox.captureRepositoryInstructions()
       : Promise.resolve(undefined);
@@ -861,7 +883,6 @@ async function executeAgentRunInPrivacyContext(
       resumedFromSessionRecord,
       run,
       spanContext,
-      disabledTools: wiring.disabledTools,
       scriptTools: wiring.scriptTools,
       toolGuidance: wiring.toolGuidance,
       turnContext: promptTurnContext,

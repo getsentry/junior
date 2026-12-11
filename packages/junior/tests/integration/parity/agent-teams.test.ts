@@ -478,7 +478,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
   });
 
   describe("agent-teams:child-turn-tool-list", () => {
-    it("gives a Task child the agent tools, and noReply and reply disabled", async () => {
+    it("gives a Task child the agent tools", async () => {
       const { fixture, run } = await delegate(
         engine,
         calls(startAgent({ task: "TASK-TOOLS." })),
@@ -491,18 +491,8 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       expect(names).toEqual(
         expect.arrayContaining(["startAgent", "messageAgent", "reportBlocked"]),
       );
-      const disabled = messageTexts(child!)[0]!.match(
-        /<disabled-tools>[\s\S]*<\/disabled-tools>/,
-      )?.[0];
-      for (const tool of [
-        "noReply",
-        "reply",
-        "askUserQuestion",
-        "searchInboxItems",
-        "updateInboxItem",
-      ]) {
-        expect(disabled).toContain(`\`${tool}\``);
-      }
+      // tool-list.test.ts checks that its calls to reply, noReply and the
+      // Inbox tools fail.
     });
   });
 

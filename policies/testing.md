@@ -69,11 +69,11 @@ Prefer high-fidelity behavior coverage when it is stable.
 - Use a named fault from the shared harness. Mark each use with an
   `Injected fault:` comment.
 - Killed worker (function timeout, OOM, deploy): fake `setInterval`, call
-  `killWorker()` from `createConversationWorkHarness`, then
+  `killWorker()` from `createThreadWorkHarness`, then
   `runHeartbeatAfterLeasesExpire()`. Do not take the lease through store
   calls.
 - Host request near its deadline: call `processNearRequestDeadline()` from
-  `createConversationWorkHarness`. It runs one wake in a host request with
+  `createThreadWorkHarness`. It runs one wake in a host request with
   the time left that you give.
 - An error thrown by the agent runner is a failure that the worker catches.
   It is not a killed worker.

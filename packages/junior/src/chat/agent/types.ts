@@ -1,6 +1,7 @@
 import type { MessageAttachment } from "@/chat/attachments/input";
 /** Input for one Run through Junior's agent. */
 import type { TurnWatch } from "@/chat/events/watch-creator";
+import type { SwitchSandbox } from "@/workspaces/pending-switch";
 import type { AgentTools } from "@/threads/kind-behavior";
 import type {
   Destination,
@@ -178,6 +179,14 @@ export type AgentInstruction = {
   actor?: AgentInstructionActor;
   /** The Watch whose Events started this Turn, when it has a creator. */
   watch?: TurnWatch;
+  /**
+   * Switch the sandbox for the Turn's pending Workspace switches, once the
+   * run has its sandbox. Returns the inputs, which show each outcome.
+   */
+  switchPendingWorkspaces?: (
+    switchSandbox: SwitchSandbox,
+    signal?: AbortSignal,
+  ) => Promise<Pick<AgentInstruction, "inputs" | "text">>;
 };
 
 /** Dispatch identity carried on plugin-authored runs. */
