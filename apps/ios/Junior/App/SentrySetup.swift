@@ -34,10 +34,10 @@ func startSentry() {
       profiling.sessionSampleRate = 0.5
     }
     // The default masks all text and images, so replays show no message text.
-    // With an error sample rate, the other sessions still record replay into
-    // a buffer, and send it only for an error.
+    // Any error sample rate above 0 makes the other sessions record replay
+    // into a buffer too, so only the sampled half records.
     options.sessionReplay.sessionSampleRate = 0.5
-    options.sessionReplay.onErrorSampleRate = 1
+    options.sessionReplay.onErrorSampleRate = 0
     options.initialScope = { scope in
       if let commit = build.commit { scope.setTag(value: commit, key: "commit") }
       return scope
