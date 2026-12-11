@@ -22,9 +22,9 @@ import { InboxItemObjects } from "./InboxItemObjects";
 import { InboxItemSubjectPreview } from "./InboxItemSubjectPreview";
 import {
   answerLine,
-  itemConversationId,
+  itemThreadId,
   itemOwnerLinkLabel,
-  itemConversationHidden,
+  itemThreadHidden,
   itemOwnerPath,
   inboxItemText,
 } from "./inboxItemFormat";
@@ -79,7 +79,7 @@ function DoneRow(props: {
           {props.title}
         </span>
         {/* A viewer who cannot see the Conversation gets no link to it. */}
-        {itemConversationHidden(item) ? null : (
+        {itemThreadHidden(item) ? null : (
           <Link
             className="ml-auto inline-flex items-center gap-1.5 font-medium text-dashboard-text no-underline hover:underline focus-visible:outline-dashboard-focus"
             to={itemOwnerPath(item, { askItemId: item.id })}
@@ -89,11 +89,11 @@ function DoneRow(props: {
           </Link>
         )}
       </div>
-      <InboxItemObjects conversationId={itemConversationId(item)}>
+      <InboxItemObjects conversationId={itemThreadId(item)}>
         <DisplayText mentions={item.mentions} text={text} />
         {item.subject.url ? (
           <InboxItemSubjectPreview
-            conversationId={itemConversationId(item)}
+            conversationId={itemThreadId(item)}
             subject={item.subject}
           />
         ) : null}
@@ -202,7 +202,7 @@ export function InboxDoneView(props: {
               item={item}
               key={item.id}
               onToggle={() => props.onToggle(item.id)}
-              title={props.titleOf(itemConversationId(item))}
+              title={props.titleOf(itemThreadId(item))}
             />
           ))}
         </InboxSection>

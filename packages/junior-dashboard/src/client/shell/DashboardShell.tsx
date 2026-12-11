@@ -2,7 +2,7 @@ import { lazy, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, Route, useLocation } from "react-router";
 
 import {
-  useConversationsData,
+  useThreadsData,
   useDashboardCoreData,
   usePersonalSpendData,
   usePluginUserPagesData,
@@ -37,11 +37,11 @@ import {
 } from "../components/layout/PaneNav";
 import {
   ComfortableDensityContext,
-  useConversationDensity,
+  useThreadDensity,
   useDensityRoot,
-} from "../conversations/conversationDensity";
+} from "../threads/threadDensity";
 import { areaForPath } from "../areas";
-import { useSidebarFits } from "../conversations/conversationSidebarLayout";
+import { useSidebarFits } from "../threads/threadSidebarLayout";
 import {
   AREA_PAGE_PARAM,
   AreaSidebar,
@@ -53,23 +53,19 @@ import {
   paneRowForPath,
 } from "../components/layout/paneRows";
 import { useNewAutomationAction } from "../pages/automations/newAutomation";
-import { useNewConversationShortcut } from "../conversations/newConversationShortcut";
+import { useNewThreadShortcut } from "../threads/newThreadShortcut";
 import { InboxDataProvider, useInboxData } from "../inbox/inboxData";
 import { InboxNav } from "../inbox/InboxNav";
 import { VisualViewportShell } from "../components/layout/VisualViewportShell";
-import {
-  buildConversations,
-  conversationDetailTitle,
-  conversationDisplayTitle,
-} from "../format";
+import { buildThreads, threadDetailTitle, threadDisplayTitle } from "../format";
 import { useSpaceData } from "../spaces/queries";
 import { isSpacePath, spaceIdFromPath } from "../spaces/spaceRoutes";
 import { useDashboardServerVersion } from "../dashboard-version";
-import { ConversationWorkspace } from "./conversations/ConversationWorkspace";
-import { ConversationWorkspaceLoading } from "./conversations/ConversationWorkspaceLoading";
-import { useConversationData } from "../conversations/queries";
-import { useConversationSidebarOpen } from "../conversations/conversationSidebarLayout";
-import { readConversationStartPosition } from "../conversations/transcriptReadPosition";
+import { ThreadWorkspace } from "./threads/ThreadWorkspace";
+import { ThreadWorkspaceLoading } from "./threads/ThreadWorkspaceLoading";
+import { useThreadData } from "../threads/queries";
+import { useThreadSidebarOpen } from "../threads/threadSidebarLayout";
+import { readThreadStartPosition } from "../threads/transcriptReadPosition";
 import { codeRepositoryTabs } from "../pages/code/codeRepositoryRoutes";
 import { SettingsPageLayout } from "./pages/settings/SettingsPageLayout";
 import {
@@ -87,7 +83,7 @@ import {
   hasAutomationDetailsFrame,
   AutomationsRouteLoading,
 } from "./pages/automations/AutomationsPageLayout";
-import { conversationIdFromPath, inboxMobileHeader } from "./inboxMobileHeader";
+import { threadIdFromPath, inboxMobileHeader } from "./inboxMobileHeader";
 import { buildPrimaryNavItems, buildProfileNavItems } from "./primaryNav";
 import { TracedRoutes } from "../TracedRoutes";
 import { InboxRedirect, isOldInboxLink } from "../inbox/InboxRedirect";
@@ -247,7 +243,7 @@ function Shell() {
   // read, so that viewer counts as signed in.
   const loggedIn = Boolean(data?.me.user.email);
   const personalSpendQuery = usePersonalSpendData(loggedIn);
-  const [paneOpen, setPaneOpen] = useConversationSidebarOpen();
+  const [paneOpen, setPaneOpen] = useThreadSidebarOpen();
   const primaryUserPages = loggedIn
     ? userPages.filter((page) => page.navigation === "primary")
     : [];
@@ -256,10 +252,10 @@ function Shell() {
     location.pathname === "/conversations" ||
     location.pathname.startsWith("/conversations/");
   const newAutomation = useNewAutomationAction();
-  useNewConversationShortcut();
+  useNewThreadShortcut();
   useDensityRoot();
-  const conversationId = conversationIdFromPath(location.pathname);
-  const conversationsQuery = useConversationsData();
+  const conversationId = threadIdFromPath(location.pathname);
+  const conversationsQuery = useThreadsData();
   // A Space's page shows its Lead, which the Space read names. That read
   // starts here, not after the lazy page loads.
   const pageSpaceId = spaceIdFromPath(location.pathname);
@@ -269,21 +265,21 @@ function Shell() {
   // The shell owns the open Conversation's data, and the page reads it. On a
   // direct load, this fetch runs beside the dashboard core reads, before the
   // page mounts. One fetch for each visit also brings the unread page.
-  const conversationDetail = useConversationData(openConversationId, {
-    unreadPageAtOpen: readConversationStartPosition() === "unread",
+  const conversationDetail = useThreadData(openConversationId, {
+    unreadPageAtOpen: readThreadStartPosition() === "unread",
   });
   useVersionsPoll(openConversationId, Boolean(data));
   const mobileConversation = useMemo(() => {
     if (!conversationId) return undefined;
-    return buildConversations(
-      conversationsQuery.data?.conversations ?? [],
-    ).find((item) => item.id === conversationId);
+    return buildThreads(conversationsQuery.data?.conversations ?? []).find(
+      (item) => item.id === conversationId,
+    );
   }, [conversationId, conversationsQuery.data?.conversations]);
   // Create mode is a landing page (normal app chrome), not a thread destination.
   // Only open conversations use the mobile back chevron + title row.
   const mobileConversationTitle = conversationId
-    ? (conversationDetailTitle(conversationDetail.data) ??
-      conversationDisplayTitle(mobileConversation))
+    ? (threadDetailTitle(conversationDetail.data) ??
+      threadDisplayTitle(mobileConversation))
     : undefined;
   // To do's own count, so the header and the tab match its cards.
   const inboxCount = useInboxData().todoCount;
@@ -621,9 +617,9 @@ function Shell() {
                   isOldInboxLink(location.search) ? (
                     <InboxRedirect />
                   ) : loading ? (
-                    <ConversationWorkspaceLoading detail={false} />
+                    <ThreadWorkspaceLoading detail={false} />
                   ) : data ? (
-                    <ConversationWorkspace detail={conversationDetail} />
+                    <ThreadWorkspace detail={conversationDetail} />
                   ) : (
                     <LoadingView
                       label={query.error?.message ?? "Dashboard unavailable"}
@@ -658,9 +654,9 @@ function Shell() {
               <Route
                 element={
                   loading ? (
-                    <ConversationWorkspaceLoading detail={false} />
+                    <ThreadWorkspaceLoading detail={false} />
                   ) : data ? (
-                    <ConversationWorkspace detail={conversationDetail} />
+                    <ThreadWorkspace detail={conversationDetail} />
                   ) : (
                     <LoadingView
                       label={query.error?.message ?? "Dashboard unavailable"}
@@ -672,9 +668,9 @@ function Shell() {
               <Route
                 element={
                   loading ? (
-                    <ConversationWorkspaceLoading detail />
+                    <ThreadWorkspaceLoading detail />
                   ) : data ? (
-                    <ConversationWorkspace detail={conversationDetail} />
+                    <ThreadWorkspace detail={conversationDetail} />
                   ) : (
                     <LoadingView
                       label={query.error?.message ?? "Dashboard unavailable"}
@@ -930,7 +926,7 @@ function ShellCommandPalette({
 
 /** Render the dashboard UI with its providers. */
 export function DashboardShell() {
-  const [density] = useConversationDensity();
+  const [density] = useThreadDensity();
   return (
     <ComfortableDensityContext value={density === "comfortable"}>
       <InboxSweepProvider>

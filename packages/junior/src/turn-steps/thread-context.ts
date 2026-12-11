@@ -4,10 +4,10 @@
 // Turn's first inputs.
 // Slack intake saves those Messages; the agent history does not hold them.
 import type { AppContext } from "@/app/context-types";
-import { hydrateConversationMessages } from "@/conversations/messages";
+import { hydrateThreadMessages } from "@/threads/messages";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
-import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { loadThreadVisionCache } from "@/chat/slack/vision-cache";
+import { coerceThreadState } from "@/chat/state/thread";
 import {
   fragment,
   loader,
@@ -31,14 +31,14 @@ async function loadThreadContext(
   { turn, history, inputs }: PromptBuildContext,
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
-  const conversation = coerceThreadConversationState(undefined);
+  const conversation = coerceThreadState(undefined);
 
   // The step's vision hook saved the thread's image summaries.
-  conversation.vision = await loadConversationVisionCache(
+  conversation.vision = await loadThreadVisionCache(
     deps.app,
     turn.conversationId,
   );
-  await hydrateConversationMessages(deps.app, {
+  await hydrateThreadMessages(deps.app, {
     conversation,
     conversationId: turn.conversationId,
   });

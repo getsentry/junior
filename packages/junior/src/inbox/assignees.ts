@@ -1,13 +1,13 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import type { ProviderTenant } from "@/conversations/access";
+import type { ProviderTenant } from "@/threads/access";
 import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorAutomations,
-  juniorConversationParticipants,
-  juniorConversations,
+  juniorThreadParticipants,
+  juniorThreads,
   juniorIdentities,
 } from "@/db/schema";
 
@@ -64,19 +64,19 @@ export async function activeParticipantUserIds(
 ): Promise<string[]> {
   // Participant rows belong to the root, so a child id reads its root's rows.
   const rows = await db
-    .select({ userId: juniorConversationParticipants.userId })
-    .from(juniorConversationParticipants)
+    .select({ userId: juniorThreadParticipants.userId })
+    .from(juniorThreadParticipants)
     .innerJoin(
-      juniorConversations,
+      juniorThreads,
       eq(
-        juniorConversationParticipants.rootConversationId,
-        sql`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId})`,
+        juniorThreadParticipants.rootConversationId,
+        sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
       ),
     )
     .where(
       and(
-        eq(juniorConversations.conversationId, conversationId),
-        isNull(juniorConversationParticipants.leftAt),
+        eq(juniorThreads.conversationId, conversationId),
+        isNull(juniorThreadParticipants.leftAt),
       ),
     );
   return rows.map((row) => row.userId);

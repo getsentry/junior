@@ -20,7 +20,7 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
 } from "../components/ui/alert-dialog";
-import { itemConversationId, inboxItemTitleText } from "./inboxItemFormat";
+import { itemThreadId, inboxItemTitleText } from "./inboxItemFormat";
 
 type UnsentAnswers = {
   conversationId: string;
@@ -68,7 +68,7 @@ export function useReportUnsentAnswer(item: InboxItemPayload, unsent: boolean) {
     item.status === "open" &&
     item.canAct &&
     !item.assignedToEveryone &&
-    itemConversationId(item) === context?.conversationId;
+    itemThreadId(item) === context?.conversationId;
   const title = inboxItemTitleText(item);
   useEffect(() => {
     if (!context || !closesOnReply || !unsent) return;

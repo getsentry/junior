@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../test";
 import {
   audit,
-  conversationId,
+  threadId,
   digest,
   license,
   mockInboxItems,
@@ -222,7 +222,7 @@ test.describe("new UI", () => {
     await mockInboxItems(page, { open: [...asks] });
     let fails = true;
     await page.route(
-      `**/api/conversations/${encodeURIComponent(conversationId)}/pin`,
+      `**/api/conversations/${encodeURIComponent(threadId)}/pin`,
       (route) =>
         fails
           ? route.fulfill({ json: { error: "Failed" }, status: 500 })
@@ -231,7 +231,7 @@ test.describe("new UI", () => {
     // Item rows have no Pin: the Conversations view pins a Conversation.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const conversationRow = page.locator(
-      `li[data-inbox-row="conversation:${conversationId}"]`,
+      `li[data-inbox-row="conversation:${threadId}"]`,
     );
     await conversationRow.hover();
     await conversationRow.getByRole("button", { name: /^Pin / }).click();

@@ -7,10 +7,10 @@ import { runAutomationNowOperation } from "@/automations/operations/run-automati
 import { updateSpaceOperation } from "@/spaces/operations/update-space";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
-import { isEventEmbeddingsEnabled } from "@/conversations/event-embedding-config";
-import { createConversationEmbedder } from "@/conversations/embedding";
+import { isEventEmbeddingsEnabled } from "@/threads/event-embedding-config";
+import { createThreadEmbedder } from "@/threads/embedding";
 import { listedToolExposure } from "@/chat/tool-exposure";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createCreatePreviewTool } from "@/chat/tools/sandbox/create-preview";
 import { recordPreviewOrigin } from "@/personal-tokens/preview-origins";
@@ -42,8 +42,8 @@ import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
-import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
-import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/conversation-message-search";
+import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
+import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/thread-message-search";
 import { createSlackPublicSearchTool } from "@/chat/slack/tools/public-search";
 import {
   getSlackToolContext,
@@ -70,13 +70,13 @@ import { createSystemTimeTool } from "@/chat/tools/system-time";
 import { createSubmitFeedbackTool } from "@/chat/tools/submit-feedback";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
-import { createJoinConversationTool } from "@/chat/tools/join-conversation";
-import { createLeaveConversationTool } from "@/chat/tools/leave-conversation";
+import { createJoinThreadTool } from "@/chat/tools/join-thread";
+import { createLeaveThreadTool } from "@/chat/tools/leave-thread";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
-import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
-import { createSetConversationSpaceRootTool } from "@/chat/tools/set-conversation-space-root";
+import { createMoveThreadToSpaceTool } from "@/chat/tools/move-thread-to-space";
+import { createSetThreadSpaceRootTool } from "@/chat/tools/set-thread-space-root";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
-import type { TurnBehavior } from "@/conversations/kind-behavior";
+import type { TurnBehavior } from "@/threads/kind-behavior";
 import type {
   AnyToolDefinition,
   ToolRegistry,
@@ -112,8 +112,8 @@ import {
 } from "@/artifacts/tool-support";
 import { createUnpublishImageTool } from "@/chat/tools/unpublish-image";
 import { createLoadAttachmentTool } from "@/chat/tools/load-attachment";
-import { createReadConversationEventTool } from "@/chat/tools/read-conversation-event";
-import { createSearchConversationEventsTool } from "@/chat/tools/search-conversation-events";
+import { createReadThreadEventTool } from "@/chat/tools/read-thread-event";
+import { createSearchThreadEventsTool } from "@/chat/tools/search-thread-events";
 import type {
   ToolHooks,
   ToolRuntimeContext,
@@ -191,8 +191,8 @@ function workspaceWriteTool(
 }
 
 // Embeds the query of a Conversation search, at the cost of this Turn.
-function conversationSearchEmbedder(run: ToolRun) {
-  return createConversationEmbedder(run.context.app, {
+function threadSearchEmbedder(run: ToolRun) {
+  return createThreadEmbedder(run.context.app, {
     modelId: run.context.app.config.bot.embeddingModelId,
     cost: {
       conversationId: run.context.conversationId,
@@ -333,7 +333,7 @@ const STATIC_TOOL_BINDERS = {
       app: run.context.app,
       conversationId: run.context.conversationId,
       db: run.context.app.sql.db(),
-      embedder: conversationSearchEmbedder(run),
+      embedder: threadSearchEmbedder(run),
     }),
   listAutomationVersions: (run) =>
     withDisabledReason(
@@ -365,13 +365,11 @@ const STATIC_TOOL_BINDERS = {
     isPublic(run) ? undefined : createRunOperatorSqlTool(run.context.app),
   updateUserCustomization: (run) =>
     createUpdateUserCustomizationTool(run.context),
-  joinConversation: (run) => createJoinConversationTool(run.context),
-  leaveConversation: (run) => createLeaveConversationTool(run.context),
+  joinConversation: (run) => createJoinThreadTool(run.context),
+  leaveConversation: (run) => createLeaveThreadTool(run.context),
   listSpaces: (run) => createListSpacesTool(run.context),
-  moveConversationToSpace: (run) =>
-    createMoveConversationToSpaceTool(run.context),
-  setConversationSpaceRoot: (run) =>
-    createSetConversationSpaceRootTool(run.context),
+  moveConversationToSpace: (run) => createMoveThreadToSpaceTool(run.context),
+  setConversationSpaceRoot: (run) => createSetThreadSpaceRootTool(run.context),
   updateSpace: (run) =>
     createAgentOperationTool(updateSpaceOperation, run.context),
   // The Turn keeps the tool listed, so its tool list stays the same, but only
@@ -384,11 +382,11 @@ const STATIC_TOOL_BINDERS = {
         : "This conversation has no Slack channel or Space, so it has no configuration to change.",
     ),
   searchConversationEvents: (run) =>
-    createSearchConversationEventsTool(
+    createSearchThreadEventsTool(
       run.context,
       isEventEmbeddingsEnabled(run.context.app)
         ? {
-            embedder: createConversationEmbedder(run.context.app, {
+            embedder: createThreadEmbedder(run.context.app, {
               modelId: run.context.app.config.bot.embeddingModelId,
               cost: {
                 conversationId: run.context.conversationId,
@@ -401,7 +399,7 @@ const STATIC_TOOL_BINDERS = {
           }
         : undefined,
     ),
-  readConversationEvent: (run) => createReadConversationEventTool(run.context),
+  readConversationEvent: (run) => createReadThreadEventTool(run.context),
   startAgent: (run) =>
     run.context.spawnAgent
       ? createStartAgentTool(run.context.app, run.context.spawnAgent, {
@@ -430,7 +428,7 @@ const STATIC_TOOL_BINDERS = {
           }
         : undefined),
       conversationId: run.context.conversationId,
-      embedder: conversationSearchEmbedder(run),
+      embedder: threadSearchEmbedder(run),
       parentConversationId: run.context.parentConversationId,
       resolvePersonUserId: async () =>
         (await run.context.resolveActorIdentity?.())?.user?.id,
@@ -851,7 +849,7 @@ export function createTools(
         context.app,
         () =>
           context.conversationWorkQueue ??
-          createVercelConversationWorkQueue(context.app),
+          createVercelThreadWorkQueue(context.app),
       ),
     ),
   };

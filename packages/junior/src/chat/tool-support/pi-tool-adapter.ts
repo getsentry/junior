@@ -3,8 +3,8 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   toGenAiPayloadMetadata,
   toGenAiPayloadTraceAttributes,
-  type ConversationPrivacy,
-} from "@/chat/conversation-privacy";
+  type ThreadPrivacy,
+} from "@/chat/thread-privacy";
 import { serializeGenAiAttribute } from "@/chat/logging";
 import {
   logWarn,
@@ -135,7 +135,7 @@ export interface ToolPipelineOptions {
       ) => void | Promise<void>)
     | undefined;
   agentHooks?: PluginHookRunner | undefined;
-  conversationPrivacy?: ConversationPrivacy | undefined;
+  conversationPrivacy?: ThreadPrivacy | undefined;
   onToolResult?:
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;
@@ -744,7 +744,7 @@ export interface PiAgentToolsOptions {
     params: Record<string, unknown>,
   ) => void | Promise<void>;
   agentHooks?: PluginHookRunner;
-  conversationPrivacy?: ConversationPrivacy | undefined;
+  conversationPrivacy?: ThreadPrivacy | undefined;
   onToolResult?:
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;

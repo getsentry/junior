@@ -11,7 +11,7 @@ import {
 } from "../harness";
 import { showPlainTextPush } from "../push-notification";
 import { screenshot } from "../screenshot";
-import { DASHBOARD_QA_CONVERSATION_ID } from "../../src/mock-reporting/fixtures";
+import { DASHBOARD_QA_ROOT_THREAD_ID } from "../../src/mock-reporting/fixtures";
 import { mockNotificationSettings } from "../mock-reports";
 
 // Hold the API token list until `release`, so the sections above MCP grow
@@ -163,7 +163,7 @@ test.describe("new UI", () => {
       await route.fulfill({
         json: {
           // A fixture Conversation, so the page renders a transcript.
-          conversationId: DASHBOARD_QA_CONVERSATION_ID,
+          conversationId: DASHBOARD_QA_ROOT_THREAD_ID,
           messageId: "tip-message",
           status: "accepted",
         },
@@ -171,10 +171,7 @@ test.describe("new UI", () => {
     });
     async function startConversation(message: string) {
       await page.goto(`${dashboard.baseURL}/conversations/new`);
-      const outlineRead = waitForOutlineRead(
-        page,
-        DASHBOARD_QA_CONVERSATION_ID,
-      );
+      const outlineRead = waitForOutlineRead(page, DASHBOARD_QA_ROOT_THREAD_ID);
       await page.locator('[aria-placeholder="Message Junior…"]').fill(message);
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(/\/conversations\/internal%3Adashboard-qa$/);

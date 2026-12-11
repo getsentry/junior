@@ -12,11 +12,11 @@ import { watchCreatorFor } from "@/chat/events/watch-creator";
 import type { AppContext } from "@/app/context-types";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
-  answersInConversation,
+  answersInThread,
   promptModeTurnTools,
   type AgentTools,
   type TurnBehavior,
-} from "@/conversations/kind-behavior";
+} from "@/threads/kind-behavior";
 import type {
   ParentMessageSource,
   Destination,
@@ -62,7 +62,7 @@ import {
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { getWorkspace } from "@/workspaces/store";
-import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
+import { readAncestorAndDescendantIds } from "@/threads/sql/thread-tree";
 import { createFileSync } from "@/chat/files/sync";
 import type { RepositoryInstructions } from "@/chat/repository-instructions";
 import { turnRequestText, type PromptHookContext } from "@/chat/agent/prompt";
@@ -75,7 +75,7 @@ import {
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { LogContext } from "@/chat/logging";
 import { logWarn } from "@/chat/logging";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import type { OAuthAuthorization } from "@/chat/oauth-authorization";
 import type { Actor } from "@/chat/actor";
 import type { AuthorizationPauseError } from "@/chat/services/auth-pause";
@@ -102,10 +102,10 @@ import type { Guardian } from "@/chat/guardian/guardian";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import { guardianPluginFacts } from "@/chat/guardian/policy";
-import { recordGuardianActionReviewed } from "@/conversations/projection";
+import { recordGuardianActionReviewed } from "@/threads/projection";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
-import { readRootConversation } from "@/chat/child-agents/root-conversation";
+import { readRootThread } from "@/chat/child-agents/root-thread";
 import { explainMissingToolResults } from "@/chat/tool-support/missing-tool-result";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 
@@ -233,7 +233,7 @@ interface ToolWiringArgs {
   availableSkills: SkillMetadata[];
   configurationValues: Record<string, unknown>;
   connectedMcpProviders: Set<string>;
-  conversationPrivacy?: ConversationPrivacy | undefined;
+  conversationPrivacy?: ThreadPrivacy | undefined;
   spaceId?: string | undefined;
   durability: AgentDurability;
   /** From `loadForkPromptLocation`. */
@@ -595,7 +595,7 @@ export async function wireAgentTools(
       watch
         ? {
             rootConversation: async () =>
-              await readRootConversation(args.app, {
+              await readRootThread(args.app, {
                 actor: args.run.instruction.provenance
                   ? args.run.instruction.provenance.actor
                   : args.currentActor?.platform !== "system"
@@ -844,7 +844,7 @@ export function bindTurnTools(
     turnTools: {
       ...behavior.tools,
       ...(run.dispatch?.outcomes?.length === 0 ? { reply: false } : undefined),
-      ...(answersInConversation(run.source.kind)
+      ...(answersInThread(run.source.kind)
         ? { postsToLocation: false }
         : undefined),
     },

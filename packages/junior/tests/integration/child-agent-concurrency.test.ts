@@ -12,43 +12,43 @@ import { createListWatchesTool } from "@/chat/tools/list-watches";
 import { createStopWatchingResourcesTool } from "@/chat/tools/stop-watches";
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
 import type { User } from "@sentry/junior-plugin-api";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/inbox/actions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { context, execute } from "../fixtures/event-automations";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
-import { getConversationWorkState } from "@/chat/task-execution/store";
-import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
+import { processThreadQueueMessage } from "@/chat/task-execution/vercel-callback";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { createStopAgentTool } from "@/chat/tools/runtime/stop-agent";
 import { loadMessageEvents } from "../fixtures/child-agents";
-import { stoppedConversationMessageTexts } from "../fixtures/conversation";
-import { deferred } from "../fixtures/conversation-work";
+import { stoppedThreadMessageTexts } from "../fixtures/thread";
+import { deferred } from "../fixtures/thread-work";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
 import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
-import { createConversationWorkHarness } from "../fixtures/conversation-work";
+import { createThreadWorkHarness } from "../fixtures/thread-work";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const parentConversationId = "local:test:child-agent-concurrency";
+const parentThreadId = "local:test:child-agent-concurrency";
 const destination = {
-  conversationId: parentConversationId,
+  conversationId: parentThreadId,
   platform: "local",
 } as const;
 const baseInput = {
   actor: { name: "parent-agent", platform: "system" } as const,
   input: "Do the delegated work.",
-  parentConversationId,
+  parentConversationId: parentThreadId,
 };
 
 async function listAgents() {
   return await createListAgentsTool(testApp(), {
-    conversationId: parentConversationId,
+    conversationId: parentThreadId,
   }).execute!({}, {});
 }
 
@@ -56,7 +56,7 @@ async function listAgents() {
 async function mailboxTexts(conversationId: string) {
   return (
     (
-      await getConversationWorkState({
+      await getThreadWorkState({
         state: testApp().state,
         conversationId,
       })
@@ -89,7 +89,7 @@ async function createHarness(
   await migrateSchema(fixture.sql);
   const conversationStore = createSqlStore(fixture.sql, testApp().state);
   await conversationStore.recordActivity({
-    conversationId: parentConversationId,
+    conversationId: parentThreadId,
     destination,
     nowMs: 1_000,
     source: "local",
@@ -100,15 +100,15 @@ async function createHarness(
     queue,
     run: route,
     state,
-  } = await createConversationWorkHarness(testApp(), agentRunner);
+  } = await createThreadWorkHarness(testApp(), agentRunner);
   // This harness runs only child work. Each child result also wakes the
   // parent, and its results stay in the parent's mailbox.
   const processNext = async () => {
     const message = queue.takeMessage();
-    if (message.conversationId === parentConversationId) {
+    if (message.conversationId === parentThreadId) {
       return;
     }
-    await processConversationQueueMessage(testApp(), message, {
+    await processThreadQueueMessage(testApp(), message, {
       conversationStore,
       queue,
       run: route,
@@ -230,7 +230,7 @@ describe("child agent identity and concurrency", () => {
       expect(requests[1]?.instruction.text).toMatch(
         /<parent-agent-task>\n[\s\S]*second named task\n<\/parent-agent-task>/,
       );
-      await expect(mailboxTexts(parentConversationId)).resolves.toEqual([
+      await expect(mailboxTexts(parentThreadId)).resolves.toEqual([
         expect.stringContaining("first named task"),
         expect.stringMatching(/name="researcher"[\s\S]*second named task/),
       ]);
@@ -287,7 +287,7 @@ describe("child agent identity and concurrency", () => {
       expect(first.childConversationId).not.toBe(second.childConversationId);
       release.resolve(undefined);
       await processing;
-      const results = await mailboxTexts(parentConversationId);
+      const results = await mailboxTexts(parentThreadId);
       expect(results).toHaveLength(2);
       expect(results).toEqual(
         expect.arrayContaining([
@@ -334,7 +334,7 @@ describe("child agent identity and concurrency", () => {
       ).toEqual(
         [successful.childConversationId, failing.childConversationId].sort(),
       );
-      const results = await mailboxTexts(parentConversationId);
+      const results = await mailboxTexts(parentThreadId);
       expect(results).toHaveLength(2);
       expect(results).toEqual(
         expect.arrayContaining([
@@ -372,13 +372,13 @@ describe("child agent identity and concurrency", () => {
       // sibling's updates do not reach it, so only the sibling offers a Watch.
       const team = await createListAgentsTool(testApp(), {
         conversationId: successful.childConversationId,
-        parentConversationId,
+        parentConversationId: parentThreadId,
       }).execute!({}, {});
       expect(team).toMatchObject({
         agents: [
           { relation: "self", ...successfulChild },
           {
-            conversation_id: parentConversationId,
+            conversation_id: parentThreadId,
             relation: "parent",
             // Both child results wait in the parent mailbox.
             status: "working",
@@ -453,7 +453,7 @@ describe("child agent identity and concurrency", () => {
             }),
           }),
         },
-        parentConversationId,
+        parentConversationId: parentThreadId,
         source: {
           kind: "event",
           eventType: "timer.fired",
@@ -473,8 +473,8 @@ describe("child agent identity and concurrency", () => {
         }),
       );
       // Its final text reaches the parent once.
-      const parentWork = await getConversationWorkState({
-        conversationId: parentConversationId,
+      const parentWork = await getThreadWorkState({
+        conversationId: parentThreadId,
         state: harness.state,
       });
       expect(
@@ -511,7 +511,7 @@ describe("child agent identity and concurrency", () => {
         nowMs: clock(),
         queue: harness.queue,
       });
-      const stopAgent = createStopAgentTool(testApp(), parentConversationId);
+      const stopAgent = createStopAgentTool(testApp(), parentThreadId);
       await expect(
         stopAgent.execute!({ conversation_id: child.childConversationId }, {}),
       ).resolves.toMatchObject({ stopped: true });
@@ -528,7 +528,7 @@ describe("child agent identity and concurrency", () => {
       await harness.drainQueuedWork();
       expect(harness.requests()).toHaveLength(2);
       await expect(
-        stoppedConversationMessageTexts(testApp(), child.childConversationId),
+        stoppedThreadMessageTexts(testApp(), child.childConversationId),
       ).resolves.toEqual([
         expect.stringContaining("Check once more."),
         expect.stringContaining("Check much later."),
@@ -627,7 +627,7 @@ describe("child agent identity and concurrency", () => {
           kind,
         });
         await harness.drainQueuedWork();
-        const parentBefore = await mailboxTexts(parentConversationId);
+        const parentBefore = await mailboxTexts(parentThreadId);
         ({ childConversationId: helperId } = await harness.spawn({
           actor,
           idempotencyKey: "loop-helper",
@@ -649,12 +649,12 @@ describe("child agent identity and concurrency", () => {
           actor,
           conversationId: child.childConversationId,
           disabledFeatures: ["interactive-auth"],
-          parentConversationId,
+          parentConversationId: parentThreadId,
           source: { kind: "event" },
         });
         expect(requests[1]!.authorization).toBeUndefined();
         // The child's answer reaches the parent once.
-        await expect(mailboxTexts(parentConversationId)).resolves.toEqual([
+        await expect(mailboxTexts(parentThreadId)).resolves.toEqual([
           ...parentBefore,
           ...expected.map((text) => expect.stringContaining(text)),
         ]);
@@ -680,11 +680,9 @@ describe("child agent identity and concurrency", () => {
       // has none, so make the child's root public.
       await testApp()
         .sql.db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({ visibility: "public" })
-        .where(
-          eq(juniorConversations.rootConversationId, parentConversationId),
-        );
+        .where(eq(juniorThreads.rootConversationId, parentThreadId));
       const alice = (await resolveViewerUserFromSql(
         testApp(),
         testApp().sql.db(),
@@ -808,7 +806,7 @@ describe("child agent identity and concurrency", () => {
           watchTimer: createWatchTimerTool(toolContext),
         };
       };
-      const parentTools = toolsFor(parentConversationId);
+      const parentTools = toolsFor(parentThreadId);
       const watcherTools = toolsFor(watcher.childConversationId);
       const watchTimer = async (
         tools: ReturnType<typeof toolsFor>,
@@ -910,7 +908,7 @@ describe("child agent identity and concurrency", () => {
       // a Turn.
       expect(harness.queue.hasQueuedMessages()).toBe(false);
       expect(modelInputs).toHaveLength(requestsBeforeStops);
-      await expect(notesOf(parentConversationId)).resolves.toEqual([]);
+      await expect(notesOf(parentThreadId)).resolves.toEqual([]);
       await expect(notesOf(watcher.childConversationId)).resolves.toEqual([
         stoppedNote(watcherWatch),
       ]);

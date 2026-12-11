@@ -2,7 +2,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { isContinuablePiBoundary } from "@/chat/pi/transcript";
 import { decideReply } from "@/chat/services/assistant-reply";
-import { hasCompactedConversationContext } from "@/chat/services/context-compaction-marker";
+import { hasCompactedThreadContext } from "@/chat/services/context-compaction-marker";
 
 type EmptyOutputContinuation =
   | { kind: "none" }
@@ -21,7 +21,7 @@ export function nextEmptyOutputContinuation(args: {
   lastAssistant?: AssistantMessage | undefined;
   messages: PiMessage[];
 }): EmptyOutputContinuation {
-  if (!hasCompactedConversationContext(args.messages)) {
+  if (!hasCompactedThreadContext(args.messages)) {
     return { kind: "none" };
   }
   if (

@@ -6,7 +6,7 @@ import { messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
   type Engine,
 } from "../../fixtures/engine";
 
@@ -17,7 +17,7 @@ const NOTICE =
   `Turns with no reply also count. ` +
   `Send a message or @mention me in this thread to continue.`;
 
-const limitNotices = (events: ConversationEvent[]) =>
+const limitNotices = (events: ThreadEvent[]) =>
   events.filter((event) => event.payload["name"] === "automated_turn_limit");
 
 /** A Conversation whose Events have reached the limit. */

@@ -3,7 +3,7 @@
 // instead, an Automation run keeps an ask, each call of a step is reviewed
 // alone before it runs, and the Conversation pays for each review.
 import { describe, expect, it } from "vitest";
-import { conversationDetailReportSchema } from "@/api/schema";
+import { threadDetailReportSchema } from "@/api/schema";
 import { toolResults } from "../../fixtures/agent-teams";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import {
@@ -167,7 +167,7 @@ describe.each(ENGINES)(
         const conversationId = await fixture.webMessage({ text: ASK });
         await fixture.drain();
 
-        const detail = conversationDetailReportSchema.parse(
+        const detail = threadDetailReportSchema.parse(
           await (
             await fixture.webRequest(
               `/api/conversations/${encodeURIComponent(conversationId)}`,

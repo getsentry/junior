@@ -24,7 +24,7 @@ import { StatusDot } from "../../components/StatusDot";
 import { Card } from "../../components/layout/Card";
 import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
-import { conversationPath } from "../../conversations/conversationRoutes";
+import { threadPath } from "../../threads/threadRoutes";
 import { DisplayText } from "../../display-text/DisplayText";
 import { automationPath, formatCostSummary } from "../../format";
 import { pathWithSearch } from "../../searchParams";
@@ -265,7 +265,7 @@ function AutomationRunLine(props: {
           aria-label="Open conversation"
           className="grid size-9 place-items-center rounded-md text-dashboard-text-muted hover:bg-dashboard-fill-strong hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-dashboard-focus"
           title="Open conversation"
-          to={conversationPath(run.conversationId)}
+          to={threadPath(run.conversationId)}
         >
           <MessageSquareText aria-hidden="true" size={15} />
         </Link>

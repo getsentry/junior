@@ -2,16 +2,16 @@ import { CONVERSATION_VERSION_HEADER } from "@sentry/junior/api/schema";
 import type { Page } from "@playwright/test";
 
 import {
-  openConversationInApp,
-  requestedConversationIds,
+  openThreadInApp,
+  requestedThreadIds,
   withRequestedMailbox,
 } from "./harness";
 import { mobile, desktop } from "./screenshot";
 import { expect, test } from "./test";
-import { mockConversationDetail } from "./mock-reports";
+import { mockThreadDetail } from "./mock-reports";
 
 // The mock Conversation's last reply already holds this dev preview card.
-const CONVERSATION_ID = "internal:object-cards-qa";
+const THREAD_ID = "internal:object-cards-qa";
 const PREVIEW_KEY = "artifact-preview:ingest-latency-a1b2";
 const PREVIEW_TITLE = "Ingest latency";
 
@@ -32,7 +32,7 @@ async function openWithLiveReply(page: Page, baseURL: string) {
         inboxItems: "review-1",
         spend: "spend-1",
         conversationDetails: Object.fromEntries(
-          requestedConversationIds(route).map((id) => [id, `1:${version}`]),
+          requestedThreadIds(route).map((id) => [id, `1:${version}`]),
         ),
       },
     });
@@ -40,13 +40,9 @@ async function openWithLiveReply(page: Page, baseURL: string) {
   });
   await page.route(
     (url) =>
-      url.pathname ===
-      `/api/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
+      url.pathname === `/api/conversations/${encodeURIComponent(THREAD_ID)}`,
     async (route) => {
-      const report = withRequestedMailbox(
-        route,
-        await mockConversationDetail(route),
-      );
+      const report = withRequestedMailbox(route, await mockThreadDetail(route));
       if (replied) {
         report.events.push({
           seq: 100_000,
@@ -67,7 +63,7 @@ async function openWithLiveReply(page: Page, baseURL: string) {
     },
   );
   // Opened in the app, so the page reads the detail through the route.
-  await openConversationInApp(page, baseURL, CONVERSATION_ID);
+  await openThreadInApp(page, baseURL, THREAD_ID);
   await expect(
     page.getByRole("button", { name: PREVIEW_TITLE }).first(),
   ).toBeVisible();
@@ -120,7 +116,7 @@ test("a resize drag over the dev preview frame moves the divider", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ height: 1000, width: 1920 });
-  await openConversationInApp(page, dashboard.baseURL, CONVERSATION_ID);
+  await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
   await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
   const frame = page
     .getByRole("complementary", { name: "Dev preview" })

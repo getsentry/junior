@@ -3,10 +3,10 @@
 // Turn takes, and the privacy of its Source.
 import { describe, expect, it } from "vitest";
 import { eq, max } from "drizzle-orm";
-import { acceptedConversationMessageSchema } from "@/api/schema";
-import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
-import { juniorConversationReadPositions } from "@/db/schema/conversation-read-positions";
-import { juniorConversationEvents } from "@/db/schema/conversation-events";
+import { acceptedThreadMessageSchema } from "@/api/schema";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
+import { juniorThreadReadPositions } from "@/db/schema/thread-read-positions";
+import { juniorThreadEvents } from "@/db/schema/thread-events";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { useAppContext } from "../../fixtures/app-context";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
@@ -56,11 +56,11 @@ async function post(fixture: Fixture, path: string, body: unknown) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  return acceptedConversationMessageSchema.parse(await response.json());
+  return acceptedThreadMessageSchema.parse(await response.json());
 }
 
 const messagesOf = (path: string) => `${path}/messages`;
-const conversationPath = (id: string) =>
+const threadPath = (id: string) =>
   `/api/conversations/${encodeURIComponent(id)}`;
 
 /** The person messages that the Conversation's events hold. */
@@ -94,7 +94,7 @@ const privateSource = (fixture: Fixture) =>
   );
 
 /** A new private Conversation whose first Turn waits after one step. */
-async function runningConversation(engine: Engine) {
+async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({
     text: "",
@@ -117,13 +117,13 @@ describe.each(ENGINES)(
   (engine) => {
     describe("intake:web-create-conversation", () => {
       it("creates a private root with its title and runs the first message", async () => {
-        const { fixture, first, release } = await runningConversation(engine);
+        const { fixture, first, release } = await runningThread(engine);
         release();
         await fixture.drain();
 
         expect(first.status).toBe("accepted");
         const detail = await (
-          await fixture.webRequest(conversationPath(first.conversationId), {})
+          await fixture.webRequest(threadPath(first.conversationId), {})
         ).json();
         expect(detail).toMatchObject({
           displayTitle: "Deploy check",
@@ -149,7 +149,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         const detail = await (
-          await fixture.webRequest(conversationPath(created.conversationId), {})
+          await fixture.webRequest(threadPath(created.conversationId), {})
         ).json();
         expect(detail.visibility).toBe("public");
       });
@@ -157,7 +157,7 @@ describe.each(ENGINES)(
 
     describe("intake:web-idempotency", () => {
       it("returns the same Conversation and message for a retry, and runs it once", async () => {
-        const { fixture, first, release } = await runningConversation(engine);
+        const { fixture, first, release } = await runningThread(engine);
         const retry = await post(fixture, "/api/conversations", {
           idempotencyKey: "first",
           message: "WEB-FIRST",
@@ -200,15 +200,11 @@ describe.each(ENGINES)(
 
     describe("intake:web-message-steers", () => {
       it("gives a message to the running Turn at its next step", async () => {
-        const { fixture, first, release } = await runningConversation(engine);
-        await post(
-          fixture,
-          messagesOf(conversationPath(first.conversationId)),
-          {
-            idempotencyKey: "steer",
-            message: "WEB-STEER",
-          },
-        );
+        const { fixture, first, release } = await runningThread(engine);
+        await post(fixture, messagesOf(threadPath(first.conversationId)), {
+          idempotencyKey: "steer",
+          message: "WEB-STEER",
+        });
         release();
         await fixture.drain();
 
@@ -227,7 +223,7 @@ describe.each(ENGINES)(
 
     describe("intake:web-actor", () => {
       it("runs a dashboard message as the signed-in User", async () => {
-        const { fixture, first, release } = await runningConversation(engine);
+        const { fixture, first, release } = await runningThread(engine);
         release();
         await fixture.drain();
 
@@ -247,17 +243,17 @@ describe.each(ENGINES)(
 
     describe("intake:web-message-id-matches-transcript", () => {
       it("keeps the API's message id in the transcript", async () => {
-        const { fixture, first, release } = await runningConversation(engine);
+        const { fixture, first, release } = await runningThread(engine);
         const steer = await post(
           fixture,
-          messagesOf(conversationPath(first.conversationId)),
+          messagesOf(threadPath(first.conversationId)),
           { idempotencyKey: "steer", message: "WEB-STEER" },
         );
         const pending = await fixture.webRequest(
-          `${conversationPath(first.conversationId)}/queued-messages`,
+          `${threadPath(first.conversationId)}/queued-messages`,
           { method: "GET" },
         );
-        const { messages } = conversationPendingMessagesReportSchema.parse(
+        const { messages } = threadPendingMessagesReportSchema.parse(
           await pending.json(),
         );
         // Until the Turn reads it, the steer is pending under the same id.
@@ -352,10 +348,8 @@ describe.each(ENGINES)(
           .where(eq(juniorInboxItems.ownerId, conversationId));
         const [read] = await db
           .select()
-          .from(juniorConversationReadPositions)
-          .where(
-            eq(juniorConversationReadPositions.conversationId, conversationId),
-          );
+          .from(juniorThreadReadPositions)
+          .where(eq(juniorThreadReadPositions.conversationId, conversationId));
         return { status: item?.status, lastReadSeq: read?.lastReadSeq };
       }
 
@@ -363,9 +357,9 @@ describe.each(ENGINES)(
         (
           await testApp()
             .sql.db()
-            .select({ seq: max(juniorConversationEvents.seq) })
-            .from(juniorConversationEvents)
-            .where(eq(juniorConversationEvents.conversationId, conversationId))
+            .select({ seq: max(juniorThreadEvents.seq) })
+            .from(juniorThreadEvents)
+            .where(eq(juniorThreadEvents.conversationId, conversationId))
         )[0]?.seq ?? 0;
 
       it("closes the question that a dashboard reply answers and reads to the end", async () => {

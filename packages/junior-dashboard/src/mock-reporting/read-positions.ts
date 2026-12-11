@@ -1,8 +1,8 @@
 import type {
-  ConversationDetailReport,
-  ConversationReadPosition,
+  ThreadDetailReport,
+  ThreadReadPosition,
 } from "@sentry/junior/api/schema";
-import { readMockConversationDetail } from "./fixtures";
+import { readMockThreadDetail } from "./fixtures";
 
 /** Process-local read positions so mock QA can reopen at unread rows. */
 const mockReadPositions = new Map<string, number>();
@@ -13,11 +13,11 @@ export function resetMockReadPositions(): void {
 }
 
 /** Move a mock read position forward, like the API. */
-export function markMockConversationRead(
+export function markMockThreadRead(
   conversationId: string,
   lastReadSeq: number,
-): ConversationReadPosition | undefined {
-  const detail = readMockConversationDetail(conversationId);
+): ThreadReadPosition | undefined {
+  const detail = readMockThreadDetail(conversationId);
   if (!detail) return undefined;
   const lastSeq = detail.events.at(-1)?.seq ?? 0;
   const stored = Math.max(
@@ -30,8 +30,8 @@ export function markMockConversationRead(
 
 /** Add the mock read position to a detail report. */
 export function withMockReadPosition(
-  report: ConversationDetailReport,
-): ConversationDetailReport {
+  report: ThreadDetailReport,
+): ThreadDetailReport {
   const lastReadSeq = mockReadPositions.get(report.conversationId);
   return lastReadSeq === undefined
     ? report

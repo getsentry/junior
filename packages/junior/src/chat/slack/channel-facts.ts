@@ -2,11 +2,11 @@
 // description. Main's Slack Turn and core's Slack ingress both read them.
 import type { AppContext } from "@/app/context-types";
 import type { Message } from "chat";
-import { getConversationInfo } from "@/chat/slack/channel";
+import { getThreadInfo } from "@/chat/slack/channel";
 import { SlackActionError } from "@/chat/slack/client";
 import {
   resolveSlackChannelTypeFromMessage,
-  slackChannelTypeFromConversationInfo,
+  slackChannelTypeFromThreadInfo,
   type SlackEventChannelType,
 } from "@/chat/slack/conversation-context";
 import { parseSlackChannelId } from "@/chat/slack/ids";
@@ -40,10 +40,9 @@ export async function resolveSlackChannelFacts(
     return { channelType: eventChannelType };
   }
   try {
-    const info = await getConversationInfo(app, slackChannelId);
+    const info = await getThreadInfo(app, slackChannelId);
     return {
-      channelType:
-        eventChannelType ?? slackChannelTypeFromConversationInfo(info),
+      channelType: eventChannelType ?? slackChannelTypeFromThreadInfo(info),
       name: info.name,
       topic: info.topic,
       description: info.description,

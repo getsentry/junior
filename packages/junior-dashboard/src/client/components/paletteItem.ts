@@ -4,7 +4,7 @@ import type {
   SpaceVisibilityReport,
 } from "@sentry/junior/api/schema";
 
-import type { ReplyFocusState } from "../conversations/conversationRoutes";
+import type { ReplyFocusState } from "../threads/threadRoutes";
 import { quickOpenMatch } from "./quickOpenMatch";
 
 /** One command palette row: a place to go, or an action to run. */

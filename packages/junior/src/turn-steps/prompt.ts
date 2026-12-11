@@ -9,19 +9,19 @@ import type { Platform, Source } from "@sentry/junior-plugin-api";
 import type { BotConfig } from "@/chat/config";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import {
-  resolveConversationPrivacy,
-  type ConversationPrivacy,
-} from "@/chat/conversation-privacy";
+  resolveThreadPrivacy,
+  type ThreadPrivacy,
+} from "@/chat/thread-privacy";
 import {
   isPersonSource,
   steeredInputNamesAuthor,
-} from "@/conversations/kind-behavior";
+} from "@/threads/kind-behavior";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
-import { readAgentConfig } from "@/conversations/agent-config";
-import { resolveRootVisibility } from "@/conversations/sql/privacy";
+import { readAgentConfig } from "@/threads/agent-config";
+import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { renderEventTaskBatch } from "@/chat/events/notification";
-import { authorizationCompletedText } from "@/chat/pi/conversation-events";
+import { authorizationCompletedText } from "@/chat/pi/thread-events";
 import { readSystemPromptFiles, type SystemPromptFiles } from "@/chat/prompt";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
@@ -40,7 +40,7 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
 import { agentsInstructionsFragment } from "./agents-instructions";
 import { capabilitySectionsFragment } from "./capability-sections";
-import { loadForkPromptLocation } from "@/conversations/fork-prompt";
+import { loadForkPromptLocation } from "@/threads/fork-prompt";
 import { stepInputsLoader, type StepInputs } from "./input-files";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import {
@@ -51,7 +51,7 @@ import {
 import { threadContextFragment } from "./thread-context";
 import { answerReminderFragment } from "./turn-answer";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
-import { readTurnConversation, turnPromptPlatform } from "./turn-behavior";
+import { readTurnThread, turnPromptPlatform } from "./turn-behavior";
 import { inputSource } from "./input-source";
 
 // Main's rendering of each Source's input: a person's text goes in
@@ -312,11 +312,9 @@ export function turnPromptLayout(
 ) {
   return async (turn: ClaimedTurn): Promise<PromptLayout> => {
     const source = await findTurnRequesterSource({ executor }, turn);
-    const { location, behavior } = await readTurnConversation(
-      { executor },
-      turn,
-      { source },
-    );
+    const { location, behavior } = await readTurnThread({ executor }, turn, {
+      source,
+    });
     const mode = behavior.promptMode;
     const forkLocation = await loadForkPromptLocation(
       executor,
@@ -347,16 +345,16 @@ export function turnModelSettings({
       (await readAgentConfig({ sql: executor }, turn.conversationId))
         ?.reasoningLevel ?? bot.reasoningLevel,
     recordContent:
-      (await conversationPrivacy(executor, turn.conversationId)) === "public",
+      (await threadPrivacy(executor, turn.conversationId)) === "public",
     refusalFallbackId: bot.refusalFallbackModelId ?? null,
   });
 }
 
 /** Gives a Conversation's privacy from its root's stored visibility. */
-export async function conversationPrivacy(
+export async function threadPrivacy(
   executor: EngineContext["executor"],
   conversationId: string,
-): Promise<ConversationPrivacy> {
+): Promise<ThreadPrivacy> {
   const { visibility } = await resolveRootVisibility(executor, conversationId);
-  return resolveConversationPrivacy({ visibility: visibility ?? undefined });
+  return resolveThreadPrivacy({ visibility: visibility ?? undefined });
 }

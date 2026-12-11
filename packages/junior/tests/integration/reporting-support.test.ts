@@ -25,7 +25,7 @@ describe("reporting support", () => {
   });
 
   it("lists recent conversations through the conversation reporting API", async () => {
-    const { readConversationFeed } = await import("@/conversations/list");
+    const { readThreadFeed } = await import("@/threads/list");
     const conversationId = "slack:C-reporting-support:plugin-feed";
 
     await app.stores.conversations.recordActivity({
@@ -42,7 +42,7 @@ describe("reporting support", () => {
       visibility: "public",
     });
 
-    const summary = (await readConversationFeed(app)).conversations.find(
+    const summary = (await readThreadFeed(app)).conversations.find(
       (item) => item.conversationId === conversationId,
     );
     expect(summary).toMatchObject({
@@ -100,7 +100,7 @@ describe("reporting support", () => {
       visibility: undefined,
     },
   ])("redacts $name", async (testCase) => {
-    const { readConversationFeed } = await import("@/conversations/list");
+    const { readThreadFeed } = await import("@/threads/list");
 
     await app.stores.conversations.recordActivity({
       conversationId: testCase.conversationId,
@@ -118,7 +118,7 @@ describe("reporting support", () => {
         : undefined),
     });
 
-    const summaries = (await readConversationFeed(app)).conversations;
+    const summaries = (await readThreadFeed(app)).conversations;
     const serialized = JSON.stringify(summaries);
     const summary = summaries.find(
       (item) => item.conversationId === testCase.conversationId,

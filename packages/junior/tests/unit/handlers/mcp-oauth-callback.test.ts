@@ -14,7 +14,7 @@ import {
 } from "@/chat/mcp/client";
 import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import { persistThreadRuntimeState } from "@/chat/runtime/thread-state";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import { GET } from "@/handlers/mcp-oauth-callback";
 import {
   createWaitUntilCollector,
@@ -66,7 +66,7 @@ async function waitForSignIn(args: {
   actorId?: string;
   sessionId?: string;
 }): Promise<void> {
-  const conversation = coerceThreadConversationState({});
+  const conversation = coerceThreadState({});
   conversation.processing.pendingAuth = {
     authSessionId: args.authSessionId,
     kind: "mcp",

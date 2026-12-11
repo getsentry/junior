@@ -36,21 +36,21 @@ import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
 import {
-  juniorConversationParticipants,
-  juniorConversations,
+  juniorThreadParticipants,
+  juniorThreads,
   juniorInboxItemDeliveries,
   juniorInboxItems,
 } from "@/db/schema";
 import { patchConfig, useConfig } from "../fixtures/config";
-import { createConversationFixture } from "../fixtures/conversation";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadFixture } from "../fixtures/thread";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { useGitHubEvents } from "../fixtures/event-automations";
 import { usersGetPresenceOk } from "../fixtures/slack/factories/api";
 import {
   addEveryoneItem,
   addPullRequestItem,
   api,
-  conversation,
+  thread,
   OTHER_PULL_REQUEST,
   PULL_REQUEST,
   ROOT,
@@ -81,7 +81,7 @@ const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
 };
 
 const PUSH_URL = "https://fcm.googleapis.com/fcm/send/phone";
-const queue = createConversationWorkQueueTestAdapter();
+const queue = createThreadWorkQueueTestAdapter();
 const services = (app: AppContext) =>
   createSlackInboxItemToolServices(app, () => queue);
 const heartbeat = (context: AppContext) =>
@@ -206,7 +206,7 @@ async function setDelivery(
 ): Promise<number> {
   await ctx.sql
     .db()
-    .insert(juniorConversationParticipants)
+    .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(),
       rootConversationId: conversationId,
@@ -448,7 +448,7 @@ describe("inbox item push", () => {
     // Ana leaves while Ben's ask keeps the item open. A new ask brings her
     // back, and it pushes to her again.
     const ben = await person(patched, "ben@example.com");
-    await patched.sql.db().insert(juniorConversationParticipants).values({
+    await patched.sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
       rootConversationId: conversationId,
       userId: ben.id,
@@ -482,7 +482,7 @@ describe("inbox item push", () => {
   it("pushes a To-do for a person to each new assignee once, and closes it when it moves on", async () => {
     const ana = await anaWithPhone(appContext);
     await user(appContext, "bob@example.com");
-    await conversation(appContext, ROOT, "public");
+    await thread(appContext, ROOT, "public");
     const tool = createUpdateTodosTool(
       appContext,
       { conversationId: ROOT },
@@ -684,11 +684,11 @@ describe("inbox item push", () => {
         baseURL: "https://junior.example.com",
       },
     });
-    const fixture = await createConversationFixture(appContext2);
+    const fixture = await createThreadFixture(appContext2);
     // A User of the Slack workspace, so she can see the items of its thread.
     const ana = await user(appContext2, "ana@example.com");
     await addPhone(appContext2, ana);
-    await conversation(appContext2, ROOT, "public");
+    await thread(appContext2, ROOT, "public");
     const asAna = api(appContext2, fixture, ana);
     const publisher = createEventAppPublisher(appContext2, {
       conversationWork: () => ({ queue: fixture.queue }),
@@ -771,9 +771,9 @@ describe("inbox item push", () => {
     // The notice is named by its Conversation.
     await appContext2.sql
       .db()
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ title: "Deploy api" })
-      .where(eq(juniorConversations.conversationId, tools.conversationId));
+      .where(eq(juniorThreads.conversationId, tools.conversationId));
     const notice = await upsertReplyNotice(testApp(), appContext2.sql.db(), {
       body: "The deploy finished.",
       conversationId: tools.conversationId,

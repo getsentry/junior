@@ -10,11 +10,11 @@ import { credentialUserSubjectId } from "@/chat/credentials/context";
 import {
   authorizationKindSchema,
   type AuthorizationKind,
-} from "@/conversations/history";
-import { isPersonSource, turnBehavior } from "@/conversations/kind-behavior";
-import { recordAuthorizationRequested } from "@/conversations/projection";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
-import { createWebAuthorization } from "@/conversations/web-authorization";
+} from "@/threads/history";
+import { isPersonSource, turnBehavior } from "@/threads/kind-behavior";
+import { recordAuthorizationRequested } from "@/threads/projection";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { createWebAuthorization } from "@/threads/web-authorization";
 import { authorizationId } from "@/chat/oauth-authorization";
 import {
   formatProviderLabel,
@@ -38,7 +38,7 @@ import { logException } from "@/chat/logging";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import { findTurnPlace } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { createSlackSender } from "@/delivery/slack";
 import type { TurnRequester } from "./requester";
 import {
@@ -252,11 +252,11 @@ async function waitsForSignIn(
   const [conversation] = await executor
     .db()
     .select({
-      kind: juniorConversations.kind,
-      parentConversationId: juniorConversations.parentConversationId,
+      kind: juniorThreads.kind,
+      parentConversationId: juniorThreads.parentConversationId,
     })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId));
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, conversationId));
   return turnBehavior({
     kind: conversation?.kind ?? "thread",
     hasParent: Boolean(conversation?.parentConversationId),
@@ -340,7 +340,7 @@ async function reusableLinkExpiry(
   id: string,
   pending: { actorId: string; provider: string; scope: string | undefined },
 ): Promise<number | undefined> {
-  const store = createSqlConversationEventStore(executor, app.state);
+  const store = createSqlThreadEventStore(executor, app.state);
   const [events, completions] = await Promise.all([
     store.loadEventsOfType(turn.conversationId, "authorization_requested"),
     store.loadEventsOfType(turn.conversationId, "authorization_completed"),

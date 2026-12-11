@@ -9,11 +9,11 @@ import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { WebSocket } from "undici";
 import type { AppContext } from "@/app/context-types";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { conversationVisibleTo } from "@/conversations/membership";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
+import { threadVisibleTo } from "@/threads/membership";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
-import { juniorConversations } from "@/db/schema/conversations";
+import { juniorThreads } from "@/db/schema/threads";
 import {
   isWebSocketUpgrade,
   upgradeWebSocket,
@@ -104,16 +104,13 @@ export async function readVisibleArtifactPreview(
     })
     .from(juniorArtifactPreviews)
     .innerJoin(
-      juniorConversations,
-      eq(
-        juniorConversations.conversationId,
-        juniorArtifactPreviews.conversationId,
-      ),
+      juniorThreads,
+      eq(juniorThreads.conversationId, juniorArtifactPreviews.conversationId),
     )
     .where(
       and(
         eq(juniorArtifactPreviews.slug, slug),
-        conversationVisibleTo(juniorConversations, viewerUserId),
+        threadVisibleTo(juniorThreads, viewerUserId),
       ),
     );
   return row;
@@ -238,10 +235,7 @@ export async function serveArtifactPreview(args: {
   const notRunning = () =>
     notRunningPage({
       botName: app.config.bot.name,
-      conversationUrl: getDashboardConversationLink(
-        app,
-        preview.conversationId,
-      ),
+      conversationUrl: getDashboardThreadLink(app, preview.conversationId),
       dashboardOrigin: args.dashboardOrigin,
     });
   if (!(await previewSandboxRuns(app, preview))) return notRunning();

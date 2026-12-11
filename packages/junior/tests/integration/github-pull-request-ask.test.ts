@@ -8,11 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { listConversationAnnotations } from "@/chat/plugins/annotations";
+import { listThreadAnnotations } from "@/chat/plugins/annotations";
 import { juniorInboxItems } from "@/db/schema";
 import {
-  prepareSlackParentConversation,
-  slackParentConversationId,
+  prepareSlackParentThread,
+  slackParentThreadId,
 } from "../fixtures/child-agents";
 import {
   readLiveCards,
@@ -39,7 +39,7 @@ import {
 } from "../fixtures/github-pull-request";
 import { patchConfig } from "../fixtures/config";
 import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { createTestApp } from "../fixtures/test-app";
 
 let app: Awaited<ReturnType<typeof createApp>>["app"];
@@ -55,7 +55,7 @@ describe("the ask of a Junior pull request", () => {
   });
 
   it("closes the ask when the pull request merges, and changes no Annotation", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
       conversationWorkQueue: () => queue,
       plugins: defineJuniorPlugins([githubPlugin()]),
@@ -67,7 +67,7 @@ describe("the ask of a Junior pull request", () => {
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    const { fixture } = await prepareSlackParentConversation(appContext);
+    const { fixture } = await prepareSlackParentThread(appContext);
     // The footer that links the pull request to its Conversation needs a
     // dashboard link.
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
@@ -149,10 +149,7 @@ describe("the ask of a Junior pull request", () => {
       });
       expect(await askStatus(configured)).toBe("open");
       const annotations = () =>
-        listConversationAnnotations(
-          appDb(configured),
-          slackParentConversationId,
-        );
+        listThreadAnnotations(appDb(configured), slackParentThreadId);
       const before = await annotations();
 
       github.merged = true;
@@ -165,7 +162,7 @@ describe("the ask of a Junior pull request", () => {
       // Cards read the pull request live, so the merge writes no Annotation.
       expect(await annotations()).toEqual(before);
       // The merge starts a Turn, so the rest of the request can go on.
-      expect(queue.takeMessageFor(slackParentConversationId)).toBeDefined();
+      expect(queue.takeMessageFor(slackParentThreadId)).toBeDefined();
     } finally {
       await fixture.close();
     }
@@ -181,7 +178,7 @@ describe("the ask of a Junior pull request", () => {
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    const { fixture } = await prepareSlackParentConversation(appContext);
+    const { fixture } = await prepareSlackParentThread(appContext);
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
       await migrateGitHubPlugin(fixture.sql);

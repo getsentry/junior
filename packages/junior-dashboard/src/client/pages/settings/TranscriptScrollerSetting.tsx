@@ -8,7 +8,7 @@ import { RadioGroup, RadioGroupItem } from "../../components/ui/radio-group";
 import {
   useTranscriptScroller,
   type TranscriptScroller,
-} from "../../conversations/transcriptScroller";
+} from "../../threads/transcriptScroller";
 import { SettingFrame, type SettingFrameKind } from "./SettingFrame";
 
 const scrollerOptions: {
