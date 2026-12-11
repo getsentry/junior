@@ -120,9 +120,7 @@ export const mcpLinkedWorkSchema = z
       })
       .strict(),
   )
-  .describe(
-    "Outside work that the thread created or changed, newest first.",
-  );
+  .describe("Outside work that the thread created or changed, newest first.");
 
 /**
  * Map the Annotations of a Conversation detail to its linked work. An
@@ -230,9 +228,7 @@ export const mcpMessageSchema = z
     seq: z
       .number()
       .int()
-      .describe(
-        "Position in the transcript. markThreadRead takes this value.",
-      ),
+      .describe("Position in the transcript. markThreadRead takes this value."),
     messageId: z
       .string()
       .describe(

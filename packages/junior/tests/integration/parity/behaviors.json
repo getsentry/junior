@@ -18408,7 +18408,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
-        "line": 96,
+        "line": 90,
         "name": "shows input that waits for its Turn as active to MCP and the dashboard",
         "path": "switchable"
       }
@@ -20809,7 +20809,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
-        "line": 76,
+        "line": 70,
         "name": "shows a running Turn as active in the detail and the feed, and not once it ends",
         "path": "switchable"
       }
@@ -21335,7 +21335,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-active.test.ts",
-        "line": 136,
+        "line": 129,
         "name": "stops showing the Turn as active once the person stops it",
         "path": "switchable"
       },

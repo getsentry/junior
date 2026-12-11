@@ -12,9 +12,9 @@ const testApp = useAppContext();
 const THREAD_ID = "slack:C123:1700000000.000300";
 
 function threadIds(structuredContent: unknown): string[] {
-  return (
-    structuredContent as { threads: { threadId: string }[] }
-  ).threads.map((thread) => thread.threadId);
+  return (structuredContent as { threads: { threadId: string }[] }).threads.map(
+    (thread) => thread.threadId,
+  );
 }
 
 describe("archiveThreads MCP tool", () => {
@@ -26,8 +26,9 @@ describe("archiveThreads MCP tool", () => {
     });
     const call = await connectMcpTools();
     const lastSeenAt = (
-      (await call("getThread", { threadId: THREAD_ID }))
-        .structuredContent as { thread: { lastSeenAt: string } }
+      (await call("getThread", { threadId: THREAD_ID })).structuredContent as {
+        thread: { lastSeenAt: string };
+      }
     ).thread.lastSeenAt;
 
     const archived = await call("archiveThreads", {
@@ -72,8 +73,7 @@ describe("archiveThreads MCP tool", () => {
     const call = await connectMcpTools();
     const readConversation = async (threadId: string) =>
       (
-        (await call("getThread", { threadId }))
-          .structuredContent as {
+        (await call("getThread", { threadId })).structuredContent as {
           thread: { archivedAt?: string; lastSeenAt: string };
         }
       ).thread;

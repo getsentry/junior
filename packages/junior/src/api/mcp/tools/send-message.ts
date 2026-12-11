@@ -58,13 +58,7 @@ export function registerSendMessageTool(
         readOnlyHint: false,
       },
     },
-    async ({
-      threadId,
-      delivery,
-      idempotencyKey,
-      message,
-      uploadIds,
-    }) => {
+    async ({ threadId, delivery, idempotencyKey, message, uploadIds }) => {
       const inputError = mcpSendInputError({
         idempotencyKey,
         message,

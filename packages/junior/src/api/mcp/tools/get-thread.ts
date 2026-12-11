@@ -164,18 +164,15 @@ export function registerGetThreadTool(
     },
     async ({ after, threadId, includeReasoning }) => {
       const afterSeq = after
-        ? decodeThreadCursor(app, { conversationId: threadId, cursor: after })?.seq
+        ? decodeThreadCursor(app, { conversationId: threadId, cursor: after })
+            ?.seq
         : undefined;
       if (after && afterSeq === undefined) {
         return mcpToolError(
           "The cursor is not valid. Omit `after` to read the current state.",
         );
       }
-      const detail = (await isThreadParticipant(
-        app.sql.db(),
-        user,
-        threadId,
-      ))
+      const detail = (await isThreadParticipant(app.sql.db(), user, threadId))
         ? await readThreadDetail(app, threadId, {
             limit: RECENT_EVENT_LIMIT,
             viewer: user,

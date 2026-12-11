@@ -219,9 +219,8 @@ describe("getThread MCP tool", () => {
       { role: "assistant", text: "The relay deploy broke ingestion." },
     ]);
     const call = await connectMcpTools();
-    const { cursor } = (
-      await call("getThread", { threadId: THREAD_ID })
-    ).structuredContent as { cursor: string };
+    const { cursor } = (await call("getThread", { threadId: THREAD_ID }))
+      .structuredContent as { cursor: string };
     await appendMcpMessages(testApp(), THREAD_ID, [
       {
         role: "user",

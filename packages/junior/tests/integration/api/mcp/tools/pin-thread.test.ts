@@ -33,9 +33,7 @@ describe("pinThread MCP tool", () => {
       .pinnedAt;
     expect(pinnedAt).toEqual(expect.any(String));
     expect(listed.structuredContent).toEqual({
-      threads: [
-        expect.objectContaining({ threadId: THREAD_ID, pinnedAt }),
-      ],
+      threads: [expect.objectContaining({ threadId: THREAD_ID, pinnedAt })],
     });
     expect(unpinned.structuredContent).toEqual({ pinnedAt: null });
   });

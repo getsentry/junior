@@ -1597,10 +1597,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "threadIds": [
-        "internal:question-qa",
-        "slack:CQA123:1770000000.000100"
-      ],
+      "threadIds": ["internal:question-qa", "slack:CQA123:1770000000.000100"],
       "createdAt": "2026-08-07T11:34:00.000Z",
       "updatedAt": "2026-08-07T11:34:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-rollout"

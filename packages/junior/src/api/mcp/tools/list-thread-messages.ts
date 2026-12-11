@@ -60,16 +60,13 @@ export function registerListThreadMessagesTool(
       },
     },
     async ({ before, threadId, limit }) => {
-      const record = (await isThreadParticipant(
-        app.sql.db(),
-        user,
-        threadId,
-      ))
+      const record = (await isThreadParticipant(app.sql.db(), user, threadId))
         ? await readThreadRecordFromSql(app.sql.db(), threadId)
         : undefined;
       if (!record) return mcpToolError("Thread not found.");
       const beforeSeq = before
-        ? decodeThreadCursor(app, { conversationId: threadId, cursor: before })?.seq
+        ? decodeThreadCursor(app, { conversationId: threadId, cursor: before })
+            ?.seq
         : undefined;
       if (before && beforeSeq === undefined) {
         return mcpToolError(

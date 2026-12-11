@@ -163,8 +163,7 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
 
   describe("turn-lifecycle:steer-queued", () => {
     it("lets only the author steer a queued message into the running Turn", async () => {
-      const { call, threadId, fixture, release } =
-        await runningThread(engine);
+      const { call, threadId, fixture, release } = await runningThread(engine);
       const { messageId } = accepted.parse(
         (
           await call("sendMessage", {
