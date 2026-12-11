@@ -111,7 +111,10 @@ function renderCell(cell: unknown): string {
       : node["type"] === "raw_number"
         ? String(node["value"] ?? node["text"] ?? "")
         : str(node["text"]);
-  return text.replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
+  return text
+    .replace(/\s*\n\s*/g, " ")
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|");
 }
 
 function renderTable(block: Node): string {

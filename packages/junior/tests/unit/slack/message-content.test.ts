@@ -120,7 +120,7 @@ describe("parseContent", () => {
               [boldCell("ID"), boldCell("Milestone")],
               [
                 { type: "raw_text", text: "M1" },
-                { type: "raw_text", text: "Billing | ready" },
+                { type: "raw_text", text: "Billing | ready \\" },
               ],
               [null, { type: "raw_text", text: "Total" }],
             ],
@@ -136,7 +136,7 @@ describe("parseContent", () => {
         "",
         "| **ID** | **Milestone** |",
         "| --- | --- |",
-        "| M1 | Billing \\| ready |",
+        "| M1 | Billing \\| ready \\\\ |",
         "|  | Total |",
       ].join("\n"),
     );
