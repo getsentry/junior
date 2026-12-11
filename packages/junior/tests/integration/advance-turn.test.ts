@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { EVENT_MAX_WAIT_MS } from "@/chat/task-execution/mailbox-turn";
 import {
   fragment,
@@ -16,7 +16,7 @@ import { findTurnReplies } from "@/core/turn/replies";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
-import { juniorConversations, juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { juniorThreads, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
 import {
   modelCalls,
@@ -38,7 +38,7 @@ import {
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   MODEL,
   stepWith,
   sendCallReply,
@@ -370,9 +370,9 @@ describe("advanceTurn", () => {
     );
     await harness.engineCtx.executor
       .db()
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ location: null })
-      .where(eq(juniorConversations.conversationId, harness.conversationId));
+      .where(eq(juniorThreads.conversationId, harness.conversationId));
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
     ]);
@@ -387,7 +387,7 @@ describe("advanceTurn", () => {
   });
 
   it("gives the model only agent history, not the host's events", async () => {
-    await createSqlConversationEventStore(
+    await createSqlThreadEventStore(
       harness.engineCtx.executor,
       testApp().state,
     ).append(harness.conversationId, [
@@ -542,10 +542,10 @@ describe("advanceTurn with a test step", () => {
   }
 
   function loadEvents() {
-    return createSqlConversationEventStore(
+    return createSqlThreadEventStore(
       fixture.sql,
       testApp().state,
-    ).loadCurrentHistory(CONVERSATION_ID);
+    ).loadCurrentHistory(THREAD_ID);
   }
 
   it("places a waiting input before it claims the Turn, so the step reads it", async () => {
@@ -752,7 +752,7 @@ describe("advanceTurn with a test step", () => {
       state: "completed",
     });
     await expect(
-      findTurnReplies(engine.engineCtx, CONVERSATION_ID, turnId),
+      findTurnReplies(engine.engineCtx, THREAD_ID, turnId),
     ).resolves.toHaveLength(1);
   });
 
@@ -805,7 +805,7 @@ describe("advanceTurn with a test step", () => {
   it("stops the step when the Turn is cancelled during it, and writes nothing", async () => {
     await engine.advance(
       interruptedStep(() =>
-        stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+        stopTurns(engine.engineCtx, THREAD_ID, MOVE_EVERY_INPUT),
       ),
     );
 
@@ -827,7 +827,7 @@ describe("advanceTurn with a test step", () => {
     await engine.advance({
       client: {
         complete: async (request, signal) => {
-          await stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
+          await stopTurns(engine.engineCtx, THREAD_ID, MOVE_EVERY_INPUT);
           await model.complete(request, signal);
           throw new Error("The connection closed");
         },
@@ -906,7 +906,7 @@ describe("advanceTurn with a test step", () => {
   it.each([
     [
       "cancelled",
-      () => stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+      () => stopTurns(engine.engineCtx, THREAD_ID, MOVE_EVERY_INPUT),
     ],
     [
       "taken over",

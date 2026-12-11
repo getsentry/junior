@@ -5,7 +5,7 @@ import {
   findSkillReferences,
   skillTokenAt,
   slashSkillTokenAt,
-} from "../src/client/conversations/skillReferences";
+} from "../src/client/threads/skillReferences";
 
 // `|` marks the caret.
 const at = (text: string) => {

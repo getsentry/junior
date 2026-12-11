@@ -1,4 +1,4 @@
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 
 export type McpProviderErrorPhase =
   | "connect"
@@ -91,6 +91,14 @@ export class McpToolError extends Error {
   }
 }
 
+/** Thrown when the provider answers a call with an error result. */
+export class McpToolResultError extends McpToolError {
+  constructor(message: string) {
+    super(message);
+    this.name = "McpToolResultError";
+  }
+}
+
 /**
  * Thrown when a plugin uses only its service account and no Admin has
  * connected it. The model can tell the person to ask an Admin.
@@ -126,7 +134,7 @@ export function getMcpAwareErrorMessage(error: unknown): string {
 /** Return an error message safe for logs and span attributes. */
 export function getMcpAwareTelemetryMessage(
   error: unknown,
-  _privacy: ConversationPrivacy | undefined,
+  _privacy: ThreadPrivacy | undefined,
 ): string {
   if (error instanceof McpToolError) {
     return "MCP tool call failed";

@@ -1,4 +1,8 @@
-import { juniorArtifacts, juniorArtifactVersions } from "./schema/artifacts";
+import {
+  juniorArtifactPreviews,
+  juniorArtifacts,
+  juniorArtifactVersions,
+} from "./schema/artifacts";
 import { juniorFiles } from "./schema/files";
 import {
   juniorMemoryEmbeddings,
@@ -11,17 +15,17 @@ import {
   juniorMessageAttachments,
 } from "./schema/attachments";
 import { juniorCodeChanges, juniorCodeRepositories } from "./schema/code";
-import { juniorConversationAnnotations } from "./schema/conversation-annotations";
+import { juniorThreadAnnotations } from "./schema/thread-annotations";
 import { juniorApiTokens } from "./schema/api-tokens";
-import { juniorConversationEvents } from "./schema/conversation-events";
-import { juniorConversationMetrics } from "./schema/conversation-metrics";
-import { juniorConversationEmbeddings } from "./schema/conversation-embeddings";
-import { juniorConversationEventEmbeddings } from "./schema/conversation-event-embeddings";
-import { juniorConversationEventLexemes } from "./schema/conversation-event-lexemes";
-import { juniorConversationBindings } from "./schema/conversation-bindings";
-import { juniorConversationParticipants } from "./schema/conversation-participants";
-import { juniorConversationReadPositions } from "./schema/conversation-read-positions";
-import { juniorConversations } from "./schema/conversations";
+import { juniorThreadEvents } from "./schema/thread-events";
+import { juniorThreadMetrics } from "./schema/thread-metrics";
+import { juniorThreadEmbeddings } from "./schema/thread-embeddings";
+import { juniorThreadEventEmbeddings } from "./schema/thread-event-embeddings";
+import { juniorThreadEventLexemes } from "./schema/thread-event-lexemes";
+import { juniorThreadBindings } from "./schema/thread-bindings";
+import { juniorThreadParticipants } from "./schema/thread-participants";
+import { juniorThreadReadPositions } from "./schema/thread-read-positions";
+import { juniorThreads } from "./schema/threads";
 import { juniorAgentBindings } from "./schema/agent-bindings";
 import { juniorLocationConfigurations } from "./schema/location-configurations";
 import { juniorDestinations } from "./schema/destinations";
@@ -36,7 +40,7 @@ import { juniorAutomationVersions } from "./schema/automation-versions";
 import { juniorAutomations } from "./schema/automations";
 import {
   juniorInboxItemAssignees,
-  juniorInboxItemConversations,
+  juniorInboxItemThreads,
   juniorInboxItemDeliveries,
   juniorInboxItemHeads,
   juniorInboxItemSlackCards,
@@ -55,6 +59,7 @@ import { juniorUsers } from "./schema/users";
 import { juniorWorkspaceRepos, juniorWorkspaces } from "./schema/workspaces";
 
 export {
+  juniorArtifactPreviews,
   juniorArtifacts,
   juniorArtifactVersions,
   juniorFiles,
@@ -63,18 +68,18 @@ export {
   juniorMessageAttachments,
   juniorCodeChanges,
   juniorCodeRepositories,
-  juniorConversationAnnotations,
+  juniorThreadAnnotations,
   juniorApiTokens,
   juniorAgentBindings,
-  juniorConversationEvents,
-  juniorConversationMetrics,
-  juniorConversationEmbeddings,
-  juniorConversationEventEmbeddings,
-  juniorConversationEventLexemes,
-  juniorConversationBindings,
-  juniorConversationParticipants,
-  juniorConversationReadPositions,
-  juniorConversations,
+  juniorThreadEvents,
+  juniorThreadMetrics,
+  juniorThreadEmbeddings,
+  juniorThreadEventEmbeddings,
+  juniorThreadEventLexemes,
+  juniorThreadBindings,
+  juniorThreadParticipants,
+  juniorThreadReadPositions,
+  juniorThreads,
   juniorLocationConfigurations,
   juniorMemoryEmbeddings,
   juniorMemoryMemories,
@@ -84,7 +89,7 @@ export {
   juniorInboxSnoozes,
   juniorInboxSnoozeTriggers,
   juniorInboxItemAssignees,
-  juniorInboxItemConversations,
+  juniorInboxItemThreads,
   juniorInboxItemDeliveries,
   juniorInboxItemHeads,
   juniorInboxItemSlackCards,
@@ -110,6 +115,7 @@ export {
 };
 
 export const juniorSqlSchema = {
+  juniorArtifactPreviews,
   juniorArtifacts,
   juniorArtifactVersions,
   juniorFiles,
@@ -118,18 +124,18 @@ export const juniorSqlSchema = {
   juniorMessageAttachments,
   juniorCodeChanges,
   juniorCodeRepositories,
-  juniorConversationAnnotations,
+  juniorConversationAnnotations: juniorThreadAnnotations,
   juniorApiTokens,
   juniorAgentBindings,
-  juniorConversationEvents,
-  juniorConversationMetrics,
-  juniorConversationEmbeddings,
-  juniorConversationEventEmbeddings,
-  juniorConversationEventLexemes,
-  juniorConversationBindings,
-  juniorConversationParticipants,
-  juniorConversationReadPositions,
-  juniorConversations,
+  juniorConversationEvents: juniorThreadEvents,
+  juniorConversationMetrics: juniorThreadMetrics,
+  juniorConversationEmbeddings: juniorThreadEmbeddings,
+  juniorConversationEventEmbeddings: juniorThreadEventEmbeddings,
+  juniorConversationEventLexemes: juniorThreadEventLexemes,
+  juniorConversationBindings: juniorThreadBindings,
+  juniorConversationParticipants: juniorThreadParticipants,
+  juniorConversationReadPositions: juniorThreadReadPositions,
+  juniorConversations: juniorThreads,
   juniorLocationConfigurations,
   juniorMemoryEmbeddings,
   juniorMemoryMemories,
@@ -139,7 +145,7 @@ export const juniorSqlSchema = {
   juniorInboxSnoozes,
   juniorInboxSnoozeTriggers,
   juniorInboxItemAssignees,
-  juniorInboxItemConversations,
+  juniorInboxItemConversations: juniorInboxItemThreads,
   juniorInboxItemDeliveries,
   juniorInboxItemSlackCards,
   juniorInboxItems,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MentionablePerson } from "@sentry/junior/api/schema";
-import { rankPeople } from "../src/client/conversations/composerPeopleSearch";
+import { rankPeople } from "../src/client/threads/composerPeopleSearch";
 
 function person(slackUserId: string, fullName: string, slackUserName?: string) {
   return {

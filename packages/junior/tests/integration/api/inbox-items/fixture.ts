@@ -3,11 +3,11 @@ import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import type { AppContext } from "@/app/context";
-import { projectConversationMessages } from "@/conversations/message-projection";
+import { projectThreadMessages } from "@/threads/message-projection";
 import { insertInboxItem } from "@/inbox/store";
 import type { UserInputRequest } from "@/inbox/user-input-request";
-import { getConversation } from "@/chat/task-execution/store";
-import type { ConversationFixture } from "../../../fixtures/conversation";
+import { getThread } from "@/chat/task-execution/store";
+import type { ThreadFixture } from "../../../fixtures/thread";
 import { user } from "../../../fixtures/slack-viewer";
 
 /** A question with a choice and a text field. */
@@ -77,7 +77,7 @@ export async function addItem(
 /** Call the Inbox item API as `viewer`. */
 export function inboxItemsApi(
   appContext: AppContext,
-  fixture: ConversationFixture,
+  fixture: ThreadFixture,
   viewer: User,
 ) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -109,7 +109,7 @@ export async function pendingMessages(
   appContext: AppContext,
   conversationId: string,
 ) {
-  const conversation = await getConversation({
+  const conversation = await getThread({
     state: appContext.state,
     conversationId,
   });
@@ -122,7 +122,7 @@ export async function savedChanges(
   conversationId: string,
   kind: "taken" | "dismissed",
 ) {
-  const messages = projectConversationMessages(
+  const messages = projectThreadMessages(
     await appContext.stores.events.loadMessageHistory(conversationId),
   );
   return messages.filter((message) =>

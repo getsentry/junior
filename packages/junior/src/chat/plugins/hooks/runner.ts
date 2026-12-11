@@ -9,7 +9,7 @@ import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import {
   assertToolChangesObjects,
   saveObjectAnnotations,
-} from "@/conversations/annotation-results";
+} from "@/threads/annotation-results";
 import { logInfo, logWarn } from "@/chat/logging";
 import {
   runAfterToolExecuteHooks,
@@ -28,8 +28,8 @@ import { SANDBOX_JUNIOR_ROOT } from "@/chat/sandbox/paths";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { resolveWorkOwner } from "@/conversations/work-owner";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+import { resolveWorkOwner } from "@/threads/work-owner";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
 import { workspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
@@ -159,16 +159,14 @@ export function createPluginHookRunner(
       );
       const hook = plugin?.hooks?.beforeMcpTool;
       if (!plugin || !hook) return tool.arguments;
-      const conversationUrl = getDashboardConversationLink(
-        app,
-        tool.conversationId,
-      );
+      const conversationUrl = getDashboardThreadLink(app, tool.conversationId);
       const replaced = await withPluginHookSpan(
         plugin.manifest.name,
         "beforeMcpTool",
         async () =>
           await hook({
             ...basePluginContext(app, plugin),
+            agentName: app.config.bot.name,
             ...(conversationUrl
               ? { conversationLink: { url: conversationUrl } }
               : undefined),
@@ -378,8 +376,10 @@ export function createPluginHookRunner(
                 deny(reason) {
                   blocked = new PluginToolDeniedError(reason);
                 },
-                redirect(message) {
-                  blocked = new ToolInputError(message);
+                redirect(message, options) {
+                  blocked = new ToolInputError(message, {
+                    reason: options?.reason ?? "plugin_redirect",
+                  });
                 },
                 replaceInput(input) {
                   replacement = input;

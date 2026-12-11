@@ -10,12 +10,12 @@ import {
   transcriptFollowIntent,
   transcriptBottomVersion,
   transcriptJuniorMessageVersion,
-} from "../src/client/conversations/transcriptBottomPinning";
-import type { ConversationTranscript } from "../src/client/types";
+} from "../src/client/threads/transcriptBottomPinning";
+import type { ThreadTranscript } from "../src/client/types";
 
 function activeTurn(
-  overrides: Partial<ConversationTranscript> = {},
-): ConversationTranscript {
+  overrides: Partial<ThreadTranscript> = {},
+): ThreadTranscript {
   return {
     kind: "thread",
     conversationId: "conversation-1",

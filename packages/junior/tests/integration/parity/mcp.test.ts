@@ -1,7 +1,8 @@
-// A plugin's MCP server on each engine: connect on demand, call results,
-// restore in a later Turn, main's errors for unknown names, only listed tools,
-// failures as tool errors, Guardian review of writes (a failed connect is a
-// tool error with no review), and an Admin's service account.
+// A plugin's MCP server on each engine: connect on demand from a search or a
+// call, call results, restore in a later Turn, errors for unknown names,
+// only listed tools, failures as tool errors, Guardian review of writes (a
+// failed connect is a tool error with no review), and an Admin's service
+// account.
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
@@ -308,21 +309,64 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
     });
   });
 
-  describe("tools-guardian:call-mcp-inactive-tool", () => {
-    it("tells the model to search first for a tool that is not active", async () => {
+  describe("tools-guardian:call-mcp-connects-provider", () => {
+    it("connects the provider of a tool that is not active, and runs the call", async () => {
       serveCiMcp();
       const fixture = await createEngineFixture({
         engine,
         plugins: [ciPlugin],
       });
+      mockGuardianModel(["allow"]);
       fixture.model.reply(callPipelines, DONE);
 
       await fixture.mention({ text: "Which pipelines?", ts: THREAD_TS });
       await fixture.drain();
 
       expect(toolResults(fixture.model.agentPrompts()[1]!)).toContain(
-        "MCP tool is not active for this turn: mcp__ci__pipelines",
+        "filestore",
       );
+    });
+
+    it("names the provider's tools for a tool that it does not have", async () => {
+      serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(
+        call("callMcpTool", { tool_name: "mcp__ci__deploy", arguments: {} }),
+        DONE,
+      );
+
+      await fixture.mention({ text: "Deploy filestore.", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(toolResults(fixture.model.agentPrompts()[1]!)).toBe(
+        "MCP provider ci has no tool mcp__ci__deploy. Its tools: mcp__ci__pipelines, mcp__ci__rerun.",
+      );
+    });
+
+    it("gives the tool's input schema with an error result", async () => {
+      const reruns = serveCiMcp();
+      const fixture = await createEngineFixture({
+        engine,
+        plugins: [ciPlugin],
+      });
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(
+        call("callMcpTool", { tool_name: "mcp__ci__rerun", arguments: {} }),
+        DONE,
+      );
+
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      const result = toolResults(fixture.model.agentPrompts()[1]!);
+      expect(result).toContain("Input validation error");
+      expect(result).toContain('Input schema of mcp__ci__rerun: {"');
+      expect(result).toContain('"required":["pipeline"]');
+      expect(reruns).toEqual([]);
     });
   });
 
@@ -615,7 +659,7 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
         JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages),
       ).toContain(JSON.stringify(`{"aborted":true,"target":"${rerun.name}"}`));
     });
-    it("runs no later call of its sequential batch", async () => {
+    it("runs no call of its step", async () => {
       const reruns = serveCiMcp();
       const fixture = await createEngineFixture({
         engine,
@@ -639,21 +683,13 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(reruns).toEqual([]);
+      const aborted = expect.objectContaining({
+        content: '{"aborted":true,"target":"callMcpTool"}',
+        is_error: false,
+      });
       const next = fixture.model.agentPrompts().at(-1)!.messages;
       expect(next).toContainEqual(
-        expect.objectContaining({
-          role: "user",
-          content: [
-            expect.objectContaining({
-              content: '{"aborted":true,"target":"callMcpTool"}',
-              is_error: false,
-            }),
-            expect.objectContaining({
-              content: "No result provided",
-              is_error: true,
-            }),
-          ],
-        }),
+        expect.objectContaining({ role: "user", content: [aborted, aborted] }),
       );
     });
   });
@@ -772,13 +808,11 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
       const prompts = fixture.model.agentPrompts();
       expect(toolResults(prompts[5]!)).not.toContain("access-");
-      // The provider stays off at Turn start, and searchMcpTools says why.
+      // The provider stays off at Turn start, and both MCP tools say why.
       expect(toolResults(prompts[4]!)).toBe(
         "Docs is not available yet. This app uses a shared Docs account for everyone, and an admin must connect it on the dashboard Admin page.",
       );
-      expect(toolResults(prompts[5]!)).toMatch(
-        /^MCP tool is not active for this turn: mcp__docs-mcp__search\./,
-      );
+      expect(toolResults(prompts[5]!)).toBe(toolResults(prompts[4]!));
       expect(fixture.slackPosts(THREAD_TS)).toEqual([DONE, DONE]);
     });
   });

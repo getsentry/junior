@@ -14,11 +14,11 @@ import { operations } from "../operations";
 import type { McpScope } from "./oauth/scopes";
 import type { McpToolContext } from "./tool-context";
 import { registerMcpOperationTool } from "./tools/operation";
-import { registerCreateConversationTool } from "./tools/create-conversation";
+import { registerCreateThreadTool } from "./tools/create-thread";
 import { registerGetAutomationTool } from "./tools/get-automation";
-import { registerGetConversationTool } from "./tools/get-conversation";
-import { registerListConversationMessagesTool } from "./tools/list-conversation-messages";
-import { registerSearchConversationsTool } from "./tools/search-conversations";
+import { registerGetThreadTool } from "./tools/get-thread";
+import { registerListThreadMessagesTool } from "./tools/list-thread-messages";
+import { registerSearchThreadsTool } from "./tools/search-threads";
 import { registerSendMessageTool } from "./tools/send-message";
 
 type RegisterTool = (server: McpServer, context: McpToolContext) => void;
@@ -29,15 +29,12 @@ type RegisterTool = (server: McpServer, context: McpToolContext) => void;
  */
 const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
   "conversations:read": [
-    registerSearchConversationsTool,
-    registerGetConversationTool,
-    registerListConversationMessagesTool,
+    registerSearchThreadsTool,
+    registerGetThreadTool,
+    registerListThreadMessagesTool,
   ],
   "conversations:manage": [],
-  "conversations:write": [
-    registerCreateConversationTool,
-    registerSendMessageTool,
-  ],
+  "conversations:write": [registerCreateThreadTool, registerSendMessageTool],
   "inbox_items:read": [],
   "automations:read": [registerGetAutomationTool],
   "automations:manage": [],
@@ -51,6 +48,12 @@ function readInstructions(agentName: string): string {
 function writeInstructions(agentName: string): string {
   return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations and automations, and read your inbox items. createConversation and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getConversation with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
 }
+
+/**
+ * Each authenticated MCP response carries the server version, the same as
+ * `initialize`, so a client sees a new release on its next call.
+ */
+const MCP_SERVER_VERSION_HEADER = "x-junior-version";
 
 /** Build the MCP server for one authenticated user and granted scopes. */
 function createMcpServer(
@@ -89,7 +92,9 @@ export async function handleMcpServerRequest(
   });
   await server.connect(transport);
   try {
-    return await transport.handleRequest(request);
+    const response = await transport.handleRequest(request);
+    response.headers.set(MCP_SERVER_VERSION_HEADER, JUNIOR_VERSION);
+    return response;
   } finally {
     await server.close();
   }

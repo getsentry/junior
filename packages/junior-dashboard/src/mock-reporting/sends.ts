@@ -6,8 +6,9 @@
 import { createHash } from "node:crypto";
 import type {
   ActorIdentity,
-  ConversationDetailReport,
-  ConversationReportEvent,
+  ArtifactComments,
+  ThreadDetailReport,
+  ThreadReportEvent,
 } from "@sentry/junior/api/schema";
 
 /** Time before the reply shows, so the working state can be seen. */
@@ -15,6 +16,7 @@ const MOCK_REPLY_DELAY_MS = 2_000;
 
 type MockSend = {
   actorIdentity: ActorIdentity;
+  artifactComments?: ArtifactComments | undefined;
   messageId: string;
   sentAtMs: number;
   text: string;
@@ -26,31 +28,31 @@ type MockFork = {
   sourceConversationId: string;
 };
 
-type MockCreatedConversation = {
+type MockCreatedThread = {
   actorIdentity: ActorIdentity;
   conversationId: string;
   createdAtMs: number;
   fork?: MockFork;
   /** A Lead's Space and its first events. Lists leave a Lead out. */
-  lead?: { events: ConversationReportEvent[]; spaceId: string };
+  lead?: { events: ThreadReportEvent[]; spaceId: string };
   title?: string;
   visibility?: "private" | "public";
 };
 
-const createdConversations = new Map<string, MockCreatedConversation>();
-const sendsByConversationId = new Map<string, MockSend[]>();
+const createdThreads = new Map<string, MockCreatedThread>();
+const sendsByThreadId = new Map<string, MockSend[]>();
 
 /** Clear mock sends so tests sharing a worker do not leak them. */
 export function resetMockSends(): void {
-  createdConversations.clear();
-  sendsByConversationId.clear();
+  createdThreads.clear();
+  sendsByThreadId.clear();
 }
 
 function iso(ms: number): string {
   return new Date(ms).toISOString();
 }
 
-function mockConversationId(...parts: string[]): string {
+function mockThreadId(...parts: string[]): string {
   const hex = createHash("sha256").update(parts.join("\u0000")).digest("hex");
   return `local:web:${hex.slice(0, 24)}`;
 }
@@ -62,18 +64,18 @@ function titleFromMessage(text: string): string {
 }
 
 /** Start one mock web Conversation. A retry with the same key finds it. */
-export function createMockConversation(args: {
+export function createMockThread(args: {
   actorIdentity: ActorIdentity;
   idempotencyKey: string;
   message: string;
   visibility?: "private" | "public" | undefined;
 }): string {
-  const conversationId = mockConversationId(
+  const conversationId = mockThreadId(
     args.actorIdentity.email ?? "",
     args.idempotencyKey,
   );
-  if (!createdConversations.has(conversationId)) {
-    createdConversations.set(conversationId, {
+  if (!createdThreads.has(conversationId)) {
+    createdThreads.set(conversationId, {
       actorIdentity: args.actorIdentity,
       conversationId,
       createdAtMs: Date.now(),
@@ -86,7 +88,7 @@ export function createMockConversation(args: {
 
 /** The id of a Space's mock Lead. */
 export function mockLeadId(spaceId: string): string {
-  return mockConversationId("lead", spaceId);
+  return mockThreadId("lead", spaceId);
 }
 
 /**
@@ -95,13 +97,13 @@ export function mockLeadId(spaceId: string): string {
  */
 export function createMockLead(args: {
   actorIdentity: ActorIdentity;
-  events: ConversationReportEvent[];
+  events: ThreadReportEvent[];
   spaceId: string;
   title: string;
 }): string {
   const conversationId = mockLeadId(args.spaceId);
-  if (!createdConversations.has(conversationId)) {
-    createdConversations.set(conversationId, {
+  if (!createdThreads.has(conversationId)) {
+    createdThreads.set(conversationId, {
       actorIdentity: args.actorIdentity,
       conversationId,
       createdAtMs: Date.now(),
@@ -115,23 +117,23 @@ export function createMockLead(args: {
 
 /** The Space of a mock Lead, or undefined for another Conversation. */
 export function mockLeadSpaceId(conversationId: string): string | undefined {
-  return createdConversations.get(conversationId)?.lead?.spaceId;
+  return createdThreads.get(conversationId)?.lead?.spaceId;
 }
 
 /** Start a mock Quick question at a reply. A retry with the same key finds it. */
-export function forkMockConversation(args: {
+export function forkMockThread(args: {
   actorIdentity: ActorIdentity;
   idempotencyKey: string;
   messageId: string;
   sourceConversationId: string;
 }): string {
-  const conversationId = mockConversationId(
+  const conversationId = mockThreadId(
     "fork",
     args.sourceConversationId,
     args.idempotencyKey,
   );
-  if (!createdConversations.has(conversationId)) {
-    createdConversations.set(conversationId, {
+  if (!createdThreads.has(conversationId)) {
+    createdThreads.set(conversationId, {
       actorIdentity: args.actorIdentity,
       conversationId,
       createdAtMs: Date.now(),
@@ -149,11 +151,11 @@ export function recordMockSend(
   conversationId: string,
   send: Omit<MockSend, "sentAtMs">,
 ): "accepted" | "duplicate" {
-  const sends = sendsByConversationId.get(conversationId) ?? [];
+  const sends = sendsByThreadId.get(conversationId) ?? [];
   if (sends.some((existing) => existing.messageId === send.messageId)) {
     return "duplicate";
   }
-  sendsByConversationId.set(conversationId, [
+  sendsByThreadId.set(conversationId, [
     ...sends,
     { ...send, sentAtMs: Date.now() },
   ]);
@@ -161,8 +163,8 @@ export function recordMockSend(
 }
 
 /** Return whether lists hide this Conversation: a Lead or a Quick question. */
-export function isUnlistedMockConversation(conversationId: string): boolean {
-  const created = createdConversations.get(conversationId);
+export function isUnlistedMockThread(conversationId: string): boolean {
+  const created = createdThreads.get(conversationId);
   return Boolean(created?.lead || created?.fork);
 }
 
@@ -170,9 +172,9 @@ function sendEvents(
   send: MockSend,
   firstSeq: number,
   nowMs: number,
-): { events: ConversationReportEvent[]; replied: boolean } {
+): { events: ThreadReportEvent[]; replied: boolean } {
   const turnId = `mock-turn:${send.messageId}`;
-  const events: ConversationReportEvent[] = [
+  const events: ThreadReportEvent[] = [
     {
       seq: firstSeq,
       createdAt: iso(send.sentAtMs),
@@ -183,6 +185,9 @@ function sendEvents(
         source: "web",
         actorIdentity: send.actorIdentity,
         text: send.text,
+        ...(send.artifactComments
+          ? { artifactComments: send.artifactComments }
+          : undefined),
       },
     },
     {
@@ -222,11 +227,11 @@ function sendEvents(
   return { events, replied: true };
 }
 
-function withSends<T extends ConversationDetailReport>(
+function withSends<T extends ThreadDetailReport>(
   conversation: T,
   nowMs: number,
 ): T {
-  const sends = sendsByConversationId.get(conversation.conversationId);
+  const sends = sendsByThreadId.get(conversation.conversationId);
   if (!sends?.length) return conversation;
   const events = [...conversation.events];
   let pending = false;
@@ -246,10 +251,10 @@ function withSends<T extends ConversationDetailReport>(
   };
 }
 
-function createdConversation(
-  created: MockCreatedConversation,
-  conversations: ReadonlyMap<string, ConversationDetailReport>,
-): ConversationDetailReport | undefined {
+function createdThread(
+  created: MockCreatedThread,
+  conversations: ReadonlyMap<string, ThreadDetailReport>,
+): ThreadDetailReport | undefined {
   const startedAt = iso(created.createdAtMs);
   const base = {
     actorIdentity: created.actorIdentity,
@@ -297,8 +302,10 @@ function createdConversation(
           data.state !== "started" &&
           copiedTurnIds.has(data.turnId)),
     ),
-    forkedFromConversationId: sourceConversationId,
-    forkedFromTitle: source.displayTitle,
+    forkedFrom: {
+      conversationId: sourceConversationId,
+      title: source.displayTitle,
+    },
   };
 }
 
@@ -306,19 +313,19 @@ function createdConversation(
  * Add mock sends to fixture Conversations, and add the Conversations that
  * mock sends started.
  */
-export function withMockSends<T extends ConversationDetailReport>(
+export function withMockSends<T extends ThreadDetailReport>(
   fixtures: T[],
-): (T | ConversationDetailReport)[] {
+): (T | ThreadDetailReport)[] {
   const nowMs = Date.now();
-  const conversations = new Map<string, T | ConversationDetailReport>(
+  const conversations = new Map<string, T | ThreadDetailReport>(
     fixtures.map((fixture) => [
       fixture.conversationId,
       withSends(fixture, nowMs),
     ]),
   );
   // Insertion order puts each fork source before its forks.
-  for (const created of createdConversations.values()) {
-    const conversation = createdConversation(created, conversations);
+  for (const created of createdThreads.values()) {
+    const conversation = createdThread(created, conversations);
     if (conversation) {
       conversations.set(created.conversationId, withSends(conversation, nowMs));
     }

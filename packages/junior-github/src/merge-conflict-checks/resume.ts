@@ -8,12 +8,13 @@
 import type {
   EventPublisher,
   PluginConversationWatches,
+  PluginLogger,
 } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { GitHubDb } from "../db/database.js";
 import { juniorGitHubPullRequests } from "../db/schema.js";
 import {
-  gitHubPullRequestCreateWatches,
+  gitHubPullRequestCreateWatch,
   gitHubPullRequestSubscribable,
   type GitHubPullRequestSubscriptionConfig,
 } from "../events/pull-request.js";
@@ -22,11 +23,13 @@ import {
   gitHubMergeConflictEvents,
   gitHubPullRequestMergeSchema,
   type GitHubPullRequestRef,
+  type LoadGitHubPullRequestStacks,
+  withGitHubConflictStack,
 } from "../webhooks/merge-conflict.js";
 
 /**
  * Resume merge conflict fixes of one open Junior pull request, and start a
- * fix when it is not a draft and GitHub does not say that it can merge.
+ * fix when GitHub does not say that it can merge.
  * Safe to repeat for one item: the event key names the item, so a retry publishes no second fix.
  */
 export async function resumeGitHubConflictFixes(args: {
@@ -35,6 +38,8 @@ export async function resumeGitHubConflictFixes(args: {
   /** The answered item. */
   itemId: string;
   loadPullRequest(ref: GitHubPullRequestRef): Promise<unknown>;
+  loadStacks: LoadGitHubPullRequestStacks;
+  log: Pick<PluginLogger, "error" | "warn">;
   nowMs: number;
   /** GitHub's id of the pull request. */
   pullRequestId: string;
@@ -54,15 +59,9 @@ export async function resumeGitHubConflictFixes(args: {
   const loaded = gitHubPullRequestMergeSchema.parse(
     await args.loadPullRequest(args.ref),
   );
-  // A draft gets no fix, as in the policy. A Resume that starts no fix
-  // saves nothing, so the next conflict asks again (`gitHubConflictAsks`).
-  if (
-    loaded.state !== "open" ||
-    loaded.mergeable === true ||
-    loaded.draft === true
-  ) {
-    return;
-  }
+  // A Resume that starts no fix saves nothing, so the next conflict asks
+  // again (`gitHubConflictAsks`).
+  if (loaded.state !== "open" || loaded.mergeable === true) return;
   const events = gitHubMergeConflictEvents({
     ...args.ref,
     conflict: {
@@ -95,15 +94,17 @@ export async function resumeGitHubConflictFixes(args: {
     }))
   ) {
     await args.watches.subscribe({
-      ...gitHubPullRequestCreateWatches(args.subscription, {
-        draft: false,
-      }).watch,
+      ...gitHubPullRequestCreateWatch(args.subscription, { draft: false }),
       resource,
     });
   }
   // A failed publish saves no fix, so the next conflict check asks again
   // at once.
-  for (const event of events) {
+  for (const event of await withGitHubConflictStack(events, {
+    loadStacks: args.loadStacks,
+    log: args.log,
+    ref: args.ref,
+  })) {
     // oxlint-disable-next-line no-await-in-loop -- Publish in order, so watchers see events in the order they happened.
     await args.events.publish(event);
   }

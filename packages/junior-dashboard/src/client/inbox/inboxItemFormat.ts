@@ -8,7 +8,7 @@ import {
   type UserInputRequest,
 } from "@sentry/junior/api/schema";
 
-import { conversationPath } from "../conversations/conversationRoutes";
+import { threadPath } from "../threads/threadRoutes";
 import { withoutStandaloneUrl } from "../display-text/DisplayText";
 import { automationPath } from "../format";
 import { displayPlainText } from "../display-text/plainText";
@@ -168,7 +168,7 @@ export function answerLine(
  * API then names no root for it, as for a person whose role on the subject
  * puts them on the item.
  */
-export function itemConversationHidden(
+export function itemThreadHidden(
   item: Pick<InboxItemPayload, "owner" | "rootConversationId">,
 ): boolean {
   return item.owner.kind === "conversation" && !item.rootConversationId;
@@ -178,10 +178,10 @@ export function itemConversationHidden(
  * The Conversation that owns an item, or undefined when something else owns
  * it, such as an Automation, or when the viewer cannot see it.
  */
-export function itemConversationId(
+export function itemThreadId(
   item: Pick<InboxItemPayload, "owner" | "rootConversationId">,
 ): string | undefined {
-  return item.owner.kind === "conversation" && !itemConversationHidden(item)
+  return item.owner.kind === "conversation" && !itemThreadHidden(item)
     ? item.owner.id
     : undefined;
 }
@@ -196,12 +196,12 @@ export function itemOwnerPath(
     InboxItemPayload,
     "id" | "owner" | "rootConversationId" | "status"
   >,
-  options?: Parameters<typeof conversationPath>[1],
+  options?: Parameters<typeof threadPath>[1],
 ): string {
   if (item.owner.kind === "automation") return automationPath(item.owner.id);
-  return itemConversationHidden(item)
+  return itemThreadHidden(item)
     ? inboxRowPath(item)
-    : conversationPath(item.owner.id, options);
+    : threadPath(item.owner.id, options);
 }
 
 /** The label of a link that opens the item's owner (`itemOwnerPath`). */
@@ -235,7 +235,7 @@ export type InboxBundle = {
   key: string;
   /**
    * The root Conversation whose stack shows the items
-   * (`rootConversationId`). Undefined for another owner's stack.
+   * (`rootThreadId`). Undefined for another owner's stack.
    */
   conversationId?: string;
   /** Items in inbox order: questions first, then the oldest. */

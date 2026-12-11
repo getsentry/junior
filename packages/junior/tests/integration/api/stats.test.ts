@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { signedInJuniorApi } from "../../fixtures/viewer-api";
 import { statsReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { incrementStat } from "@/stats";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";

@@ -174,7 +174,7 @@ export async function recordCodeChangeActivity(
 }
 
 /** Add conversation links to an existing code change. */
-export async function associateCodeChangeConversations(
+export async function associateCodeChangeThreads(
   db: JuniorDatabase,
   provider: string,
   input: { conversationIds: string[]; providerId: string },

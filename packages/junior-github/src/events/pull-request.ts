@@ -36,10 +36,10 @@ export type GitHubPullRequestEvent =
 /**
  * A stack merges only with a linear history, so a stacked pull request is
  * rebased, never merged with its base. GitHub rebases the next pull request
- * after a merge, but it stops at a conflict and sends no event for it.
+ * after a merge, but it stops at a conflict and sends no event for it. The
+ * conflict event gives `stack`. `gh stack checkout` reads a bare number as a
+ * stack number first, so it gets the stack number.
  */
-const STACK_CHECK =
-  "Check if the pull request is in a stack: `gh api 'repos/OWNER/REPO/stacks?pull_request=NUMBER'`.";
 const STACK_CONFLICT_STEPS =
   "run `gh stack rebase`, resolve each conflict so that both changes stay intact, stage the files, and run `gh stack rebase --continue`. Run the checks again, run `gh stack push`, and confirm that each open pull request in the stack can merge.";
 
@@ -48,10 +48,11 @@ const STACK_CONFLICT_STEPS =
  * conversation comment, an inline review comment, and a review body. A review
  * sets comment_id only when it has a body. A reply that hands the decision
  * back to the reviewer reaches their Inbox only through the mark
- * (`pull-request-review-again.ts`).
+ * (`pull-request-review-again.ts`), so an unmarked comment drops the pull
+ * request from it. Steering text names no core feature, such as the Inbox.
  */
 const PULL_REQUEST_FEEDBACK =
-  "When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked, so an unmarked comment drops the pull request from their Inbox.";
+  "When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked.";
 
 const GITHUB_PULL_REQUEST_EVENT_GUIDANCE: Partial<
   Record<GitHubPullRequestEvent, string>
@@ -65,7 +66,7 @@ const GITHUB_PULL_REQUEST_EVENT_GUIDANCE: Partial<
   "pull_request.review.commented": PULL_REQUEST_FEEDBACK,
   "pull_request.comment.created": PULL_REQUEST_FEEDBACK,
   "pull_request.review_comment.created": `${PULL_REQUEST_FEEDBACK} Then resolve the thread with github_resolvePullRequestReviewThread.`,
-  "pull_request.merge_conflict": `${STACK_CHECK} If it is, run \`gh stack checkout NUMBER\`, then ${STACK_CONFLICT_STEPS} If it is not, fetch base_branch from Verified details and merge it into the pull request branch. Do not rebase. Resolve each conflict so that both the pull request change and the base branch change stay intact. Run the checks again, push, and confirm that the pull request can merge.`,
+  "pull_request.merge_conflict": `\`stack\` in Verified details is the number of the GitHub stack that holds the pull request, or false when none does. With no \`stack\`, read it first: \`gh api 'repos/OWNER/REPO/stacks?pull_request=NUMBER'\`. In a stack, run \`gh stack checkout STACK\` with the stack number, then ${STACK_CONFLICT_STEPS} Not in a stack, fetch base_branch from Verified details and merge it into the pull request branch. Do not rebase. Resolve each conflict so that both the pull request change and the base branch change stay intact. Run the checks again, push, and confirm that the pull request can merge.`,
 };
 
 /** Combine provider defaults with app guidance for pull request events. */
@@ -127,31 +128,6 @@ export function gitHubPullRequestSubscription(
 }
 
 /**
- * Junior finishes its own drafts. Passing checks start no other step, so the
- * Watch of a draft also gets them. Marking the pull request ready sends the
- * review request. GitHub also asks the code owners then, so a draft with code
- * owners waits for the person who asked for it, unless they said otherwise.
- * A repository's AGENTS.md can also ask that drafts wait for a person. A
- * draft that waits asks only that person to review it on GitHub, and the
- * Inbox item follows from that request, so the thread gets no message.
- * It gets `pull_request.checks.completed`, not one Turn per passing suite,
- * and not `checks.passed`, which misses required checks after a failure.
- */
-const DRAFT_CHECKS_COMPLETED_GUIDANCE =
-  "If the pull request is still a draft, call github_getPullRequest and read its `checks`, `code_owners`, and `agents_md`. When `checks.required` is `passing` and no decision is open, in the pull request body or in an open inbox item that waits on the person who asked for it: mark it ready with github_updatePullRequest and draft false, when the person who asked for it said to mark it ready, or when `code_owners` is empty and `agents_md` does not ask for draft pull requests or say that a person marks them ready. Otherwise keep it a draft, because marking it ready would ask the code owners to review or break the AGENTS.md rule, and call github_updatePullRequest with request_review true, so GitHub asks the person who asked for it to review it. Their Inbox then asks them to review it and mark it ready, so stay silent in the thread. When it is `failing`, fix the failing checks like a failed check. When it is `pending` or `not_reported`, stay silent. `not_reported` means the required checks may not have reported on the latest commit yet, not that none are required.";
-
-/**
- * The requester's approval is the review that a held draft waits for. Marking
- * it ready then asks the code owners after the requester has looked. A draft
- * that the requester asked to keep, or that AGENTS.md leaves for a person to
- * mark ready, stays a draft, and its Inbox item asks the requester to mark it
- * ready (`webhooks/pull-request-action.ts`). Whether Junior held the draft, or the requester
- * asked to keep it, is in the Conversation, so the agent decides.
- */
-const DRAFT_APPROVED_GUIDANCE =
-  "If the pull request is still a draft and `sender_login` in Verified details is `opener_username`, the person who asked for it approved it. Call github_getPullRequest and read its `agents_md`. Mark it ready with github_updatePullRequest and draft false, so GitHub asks its code owners now that this person has looked. Keep it a draft when this person asked to keep it a draft, or when `agents_md` says that a person marks drafts ready: their Inbox then asks them to mark it ready. Stay silent in the thread.";
-
-/**
  * State changes that need no action but that a later Turn must know, so that
  * it does not call an approved pull request unreviewed, or a closed one
  * open. An app config that lists one of them keeps it as a normal Event that
@@ -170,34 +146,29 @@ const QUIET_PULL_REQUEST_EVENTS = [
 const MERGED_GUIDANCE =
   "This pull request can be one step of a larger request in this Conversation. If that request has work left, such as a follow-up that you said you would do, continue it now without asking, and reply with the result.";
 
-/** One Watch that the plugin creates after Junior creates a pull request. */
-export type GitHubPullRequestCreateWatch = {
-  events: GitHubPullRequestEvent[];
-  guidance?: Partial<Record<GitHubPullRequestEvent, string>>;
-  intent: string;
-  match?: { isDraft: true };
-  quietEvents?: GitHubPullRequestEvent[];
-};
-
 /**
- * Build the Watches created after Junior creates a pull request. A draft
- * also gets a Watch that matches only while it is a draft, so its passing
- * checks and approvals stop waking Junior once it is ready.
+ * Build the Watch created after Junior creates a pull request. Code marks
+ * Junior's draft ready or asks its requester to review it
+ * (`webhooks/pull-request-draft.ts`), so passing checks and the requester's
+ * approval start no Turn.
  */
-export function gitHubPullRequestCreateWatches(
+export function gitHubPullRequestCreateWatch(
   config: GitHubPullRequestSubscriptionConfig,
   pullRequest: { draft: boolean },
 ): {
-  watch: GitHubPullRequestCreateWatch;
-  draftWatch?: GitHubPullRequestCreateWatch;
+  events: GitHubPullRequestEvent[];
+  guidance?: Partial<Record<GitHubPullRequestEvent, string>>;
+  intent: string;
+  quietEvents?: GitHubPullRequestEvent[];
 } {
   const quietEvents = [
     ...QUIET_PULL_REQUEST_EVENTS,
-    // A draft can leave draft state without Junior, such as when a person
-    // marks it ready. A ready pull request has no such change to learn.
+    // A draft leaves draft state without a Turn, such as when code or a
+    // person marks it ready. A ready pull request has no such change to
+    // learn.
     ...(pullRequest.draft ? ["pull_request.ready_for_review" as const] : []),
   ].filter((eventType) => !config.events.includes(eventType));
-  const watch: GitHubPullRequestCreateWatch = {
+  return {
     events: [
       ...new Set([
         ...config.events,
@@ -212,24 +183,6 @@ export function gitHubPullRequestCreateWatches(
     ...(quietEvents.length > 0 ? { quietEvents } : undefined),
     guidance: { "pull_request.merged": MERGED_GUIDANCE },
     intent: config.intent,
-  };
-  if (!pullRequest.draft) return { watch };
-  return {
-    watch,
-    draftWatch: {
-      events: [
-        "pull_request.checks.completed",
-        // The requester's approval of a draft can mark it ready, so it
-        // starts a Turn. The other Watch gets it quietly.
-        "pull_request.review.approved",
-      ],
-      guidance: {
-        "pull_request.checks.completed": DRAFT_CHECKS_COMPLETED_GUIDANCE,
-        "pull_request.review.approved": DRAFT_APPROVED_GUIDANCE,
-      },
-      intent: config.intent,
-      match: { isDraft: true },
-    },
   };
 }
 

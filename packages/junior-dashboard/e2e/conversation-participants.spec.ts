@@ -1,16 +1,15 @@
-import { conversationMenuRow } from "./conversationMenu";
+import { threadMenuRow } from "./conversationMenu";
 import { desktop, mobile, screenshot } from "./screenshot";
 import type { Locator } from "@playwright/test";
-import { mockConversationDetail } from "./mock-reports";
+import { mockThreadDetail } from "./mock-reports";
 import { expect, test } from "./test";
 
 // A public Conversation.
-const PUBLIC_CONVERSATION_ID = "slack:CQA123:1770000000.000100";
+const PUBLIC_THREAD_ID = "slack:CQA123:1770000000.000100";
 // The viewer takes part, so the page shows its details.
-const PARTICIPANT_CONVERSATION_ID = "slack:CQA123:1770003600.000200";
+const PARTICIPANT_THREAD_ID = "slack:CQA123:1770003600.000200";
 
-const conversationPath = (id: string) =>
-  `/conversations/${encodeURIComponent(id)}`;
+const threadPath = (id: string) => `/conversations/${encodeURIComponent(id)}`;
 
 /** Type into the picker and wait until its search answers. */
 async function searchFor(scope: Locator, text: string) {
@@ -30,9 +29,7 @@ test("Invite adds the people that the picker finds to a public conversation", as
     await route.fallback();
   });
   await page.setViewportSize(desktop);
-  await page.goto(
-    `${dashboard.baseURL}${conversationPath(PUBLIC_CONVERSATION_ID)}`,
-  );
+  await page.goto(`${dashboard.baseURL}${threadPath(PUBLIC_THREAD_ID)}`);
   const details = page.getByRole("complementary", {
     exact: true,
     name: "Conversation details",
@@ -147,11 +144,9 @@ test("the Participants sheet opens from a phone's details sheet", async ({
   page,
 }) => {
   await page.setViewportSize(mobile);
-  await page.goto(
-    `${dashboard.baseURL}${conversationPath(PUBLIC_CONVERSATION_ID)}`,
-  );
+  await page.goto(`${dashboard.baseURL}${threadPath(PUBLIC_THREAD_ID)}`);
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Conversation details").click();
+  await threadMenuRow(page, "Conversation details").click();
   await page
     .getByRole("dialog", { name: "Conversation details" })
     .getByRole("region", { name: "Participants" })
@@ -183,17 +178,15 @@ for (const [name, change] of [
     await page.route(
       (url) =>
         url.pathname ===
-        `/api/conversations/${encodeURIComponent(PARTICIPANT_CONVERSATION_ID)}`,
+        `/api/conversations/${encodeURIComponent(PARTICIPANT_THREAD_ID)}`,
       async (route) => {
         await route.fulfill({
-          json: { ...(await mockConversationDetail(route)), ...change },
+          json: { ...(await mockThreadDetail(route)), ...change },
         });
       },
     );
     await page.setViewportSize(desktop);
-    await page.goto(
-      `${dashboard.baseURL}${conversationPath(PARTICIPANT_CONVERSATION_ID)}`,
-    );
+    await page.goto(`${dashboard.baseURL}${threadPath(PARTICIPANT_THREAD_ID)}`);
     await page
       .getByRole("complementary", { exact: true, name: "Conversation details" })
       .getByRole("region", { name: "Participants" })

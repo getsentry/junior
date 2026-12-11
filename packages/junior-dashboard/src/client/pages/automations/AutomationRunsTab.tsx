@@ -25,7 +25,7 @@ import { cn } from "../../styles";
 import { AutomationExecutionStatusChart } from "./AutomationExecutionStatusChart";
 import {
   AutomationRunDetails,
-  RunConversationLink,
+  RunThreadLink,
   useAutomationRunSelection,
 } from "./AutomationRunDetails";
 import {
@@ -295,7 +295,7 @@ function ExecutionRow(props: {
           <StatusDot label={execution.status} tone={tone} />
         </div>
         <div className="max-md:hidden">
-          <RunConversationLink conversationId={execution.conversationId} />
+          <RunThreadLink conversationId={execution.conversationId} />
         </div>
       </SelectableRow>
     </div>

@@ -38,7 +38,7 @@ export const EVENT_SYSTEM_ACTOR = {
  * TODO(dcramer): Delete this marker check after deployed Turn cursors all store
  * Source and Actor. `eventType` only supports saved synthetic Slack input.
  */
-export function isEventConversationMessage(message: {
+export function isEventThreadMessage(message: {
   author?: { userId?: string };
   meta?: { eventType?: string };
 }): boolean {

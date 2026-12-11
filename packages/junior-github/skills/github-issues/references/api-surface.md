@@ -4,8 +4,7 @@ Issue creation uses `github_createIssue`, one-issue reads use `github_getIssue`,
 
 ## Repo scoping
 
-When the user omits `owner/repo`, resolve `github.repo` first with `jr-rpc config get github.repo`, then pass the resolved repo explicitly on the actual `gh` command.
-Run `jr-rpc config get github.repo` as a standalone bash command. Never chain it with `cd`, `&&`, pipes, or a `gh` command.
+When the user omits `owner/repo`, use `github.repo` from `<configuration>`, then pass it explicitly on the actual `gh` command.
 Treat explicit repo flags as command-targeting safety rails, not as a credential-scoping mechanism.
 
 ## GitHub App permission guidance
@@ -35,10 +34,6 @@ Treat explicit repo flags as command-targeting safety rails, not as a credential
 | Read comments       | `gh api /repos/owner/repo/issues/NUMBER/comments --method GET --header "Accept: application/vnd.github+json"`        |
 
 ## Config helpers
-
-```bash
-jr-rpc config get github.repo
-```
 
 Change `github.repo` with the `setConfiguration` tool.
 

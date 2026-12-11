@@ -19,6 +19,9 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(state.conversation.summary?.isEmpty == false)
     #expect(state.lastReply?.isAssistant == true)
     #expect(state.messages == nil)
+    let pullRequest = try #require(state.linkedWork?.first)
+    #expect(pullRequest.objectType == "code_change" && pullRequest.isPending)
+    #expect(pullRequest.reference == "getsentry/payments#42")
     let after = try fixture("getConversation-after", as: ConversationState.self)
     #expect(after.lastReply == nil)
     #expect(after.messages != nil)
@@ -29,21 +32,35 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     _ = try fixture("createConversation", as: AcceptedMessage.self)
     let items = try fixture("searchInboxItems", as: InboxItemList.self)
     #expect(items.items.allSatisfy { $0.status == "open" })
-    // A reply notice lists for its starter, but the badge counts neither it
-    // nor an item for Everyone.
+    // A reply notice lists for its starter, but the badge does not count it.
     let notice = try #require(items.items.first { $0.kind == "notice" })
     #expect(notice.canAct && !notice.needsViewer)
     // A To-do is an action with no question and no Conversation.
     let todo = try #require(items.items.first { $0.id == "qa-todo-preview-deploy" })
     #expect(todo.question == nil && todo.conversationIds.isEmpty && todo.needsViewer)
-    var forEveryone = try #require(items.items.first { $0.needsViewer })
-    forEveryone.assignees = []
-    #expect(!forEveryone.needsViewer)
     _ = try fixture("getInboxItem", as: InboxItemResult.self)
     let automations = try fixture("searchAutomations", as: AutomationList.self)
     #expect(automations.total >= automations.automations.count)
     let automation = try fixture("getAutomation", as: AutomationDetail.self)
     #expect(!automation.automation.task.text.isEmpty)
+  }
+
+  @Test func leadsLinkedWorkWithWorkThatCanNeedTheReader() throws {
+    func link(_ json: String) throws -> LinkedWork {
+      try JSONDecoder.junior.decode(LinkedWork.self, from: Data(json.utf8))
+    }
+    let merged = try link(
+      #"{"plugin":"github","key":"k","objectType":"code_change","label":"getsentry/junior#35","title":"Fix it","status":"merged","url":"https://github.com/getsentry/junior/pull/35"}"#
+    )
+    #expect(!merged.isPending && merged.iconName == "git-merge" && merged.statusLabel == "Merged")
+    // A link that no plugin read has only its label.
+    let bare = try link(
+      #"{"plugin":"github","key":"k","objectType":"item","label":"github.com","url":"https://github.com/x"}"#)
+    #expect(!bare.isPending && bare.reference == nil && bare.displayTitle == "github.com")
+    let failed = try link(
+      #"{"plugin":"github","key":"k","objectType":"deployment","label":"web","title":"Deploy web","status":"failed","url":"https://vercel.com/x"}"#
+    )
+    #expect(failed.isPending && failed.iconName == "rocket")
   }
 
   @Test func labelsAnInboxItemSubjectWithoutItsOpaqueId() {

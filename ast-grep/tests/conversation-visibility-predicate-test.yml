@@ -1,7 +1,7 @@
 id: conversation-visibility-predicate
 valid:
-  - "const where = isPublicConversation(juniorConversations);"
+  - "const where = isPublicThread(juniorThreads);"
   - 'const where = eq(juniorDestinations.visibility, "private");'
 invalid:
-  - 'const where = eq(juniorConversations.visibility, "public");'
-  - 'const where = ne(juniorConversations.visibility, "private");'
+  - 'const where = eq(juniorThreads.visibility, "public");'
+  - 'const where = ne(juniorThreads.visibility, "private");'

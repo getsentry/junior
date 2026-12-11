@@ -53,7 +53,7 @@ test.describe("new UI", () => {
     page,
   }) => {
     // The server's first feed page has every pin, before the page by activity
-    // (`readConversationFeedFromSql`). Here the pins are idle for weeks, and
+    // (`readThreadFeedFromSql`). Here the pins are idle for weeks, and
     // more pages follow.
     await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
       // The mock API has no "page-2" cursor, so every page is built from the

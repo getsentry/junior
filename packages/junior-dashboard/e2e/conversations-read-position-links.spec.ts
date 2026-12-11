@@ -1,6 +1,6 @@
 import { expect, test } from "./test";
 import {
-  mockReadPositionConversation,
+  mockReadPositionThread,
   recordPageRequests,
 } from "./read-position-fixture";
 import { screenshot } from "./screenshot";
@@ -12,7 +12,7 @@ test("opens links outside the loaded rows from the page around them", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const mock = await mockReadPositionConversation(page, {
+  const mock = await mockReadPositionThread(page, {
     eventCount: 120,
     lastReadSeq: 10,
   });
@@ -80,7 +80,7 @@ test("opens a Message link at the start of its reply", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const mock = await mockReadPositionConversation(page, {
+  const mock = await mockReadPositionThread(page, {
     eventCount: 160,
     lastReadSeq: 10,
   });
@@ -110,7 +110,7 @@ test("opens a link that the cached latest page holds at its row", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const mock = await mockReadPositionConversation(page, {
+  const mock = await mockReadPositionThread(page, {
     eventCount: 120,
     lastReadSeq: 10,
   });
@@ -151,7 +151,7 @@ test("opens at the latest event when a link at open fails", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const mock = await mockReadPositionConversation(page, {
+  const mock = await mockReadPositionThread(page, {
     eventCount: 120,
     lastReadSeq: 119,
   });
@@ -186,7 +186,7 @@ test("opens a memory outside the loaded rows from the page around it", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const mock = await mockReadPositionConversation(page, {
+  const mock = await mockReadPositionThread(page, {
     eventCount: 120,
     lastReadSeq: 119,
   });

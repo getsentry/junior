@@ -34,7 +34,7 @@ function recordSent(page: Page) {
   return sent;
 }
 
-function conversationUrl(baseURL: string, id: string) {
+function threadUrl(baseURL: string, id: string) {
   return `${new URL(baseURL).origin}/conversations/${encodeURIComponent(id)}`;
 }
 
@@ -98,8 +98,8 @@ test("@ finds Conversations, Tasks and files", async ({ page, dashboard }) => {
     /Investigate checkout latency/,
   );
   await expect(mentions).not.toHaveAttribute("aria-busy", "true");
-  const checkout = conversationUrl(dashboard.baseURL, CHECKOUT_ID);
-  const nested = conversationUrl(dashboard.baseURL, NESTED_THREAD_ID);
+  const checkout = threadUrl(dashboard.baseURL, CHECKOUT_ID);
+  const nested = threadUrl(dashboard.baseURL, NESTED_THREAD_ID);
   // The sent message reads the cards of its links.
   const cardRead = page.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -332,7 +332,7 @@ test("pasted references become chips, and other links stay text", async ({
   dashboard,
 }) => {
   const composer = await openThread(page, dashboard.baseURL);
-  const checkout = conversationUrl(dashboard.baseURL, CHECKOUT_ID);
+  const checkout = threadUrl(dashboard.baseURL, CHECKOUT_ID);
   const pasted = `<#CQA456|proj-release> <${PULL_REQUEST}|getsentry/junior#3842> <${checkout}|Investigate checkout latency> <https://example.com|docs>`;
   await pasteText(page, pasted);
   await expect(composer.locator("[data-reference]")).toHaveText([

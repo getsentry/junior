@@ -6,7 +6,7 @@ import * as z from "zod";
 import type { EngineContext } from "@/core/engine-context";
 import { STEP_FACT_EVENT_TYPE } from "@/core/history/host-event-types";
 import type { HostEvent } from "@/core/history/write";
-import { juniorConversationEvents } from "@/db/schema/conversation-events";
+import { juniorThreadEvents } from "@/db/schema/thread-events";
 
 const stepFactSchema = z.discriminatedUnion("kind", [
   // One more step that answers `answers`, a key that the host picks, such as
@@ -36,15 +36,15 @@ export async function loadTurnStepFacts(
 ): Promise<StepFact[]> {
   const rows = await executor
     .db()
-    .select({ payload: juniorConversationEvents.payload })
-    .from(juniorConversationEvents)
+    .select({ payload: juniorThreadEvents.payload })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.turnId, turnId),
-        eq(juniorConversationEvents.type, STEP_FACT_EVENT_TYPE),
+        eq(juniorThreadEvents.turnId, turnId),
+        eq(juniorThreadEvents.type, STEP_FACT_EVENT_TYPE),
       ),
     )
-    .orderBy(asc(juniorConversationEvents.seq));
+    .orderBy(asc(juniorThreadEvents.seq));
   return rows.map((row) => stepFactSchema.parse(row.payload));
 }
 

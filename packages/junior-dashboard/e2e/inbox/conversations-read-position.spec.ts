@@ -3,7 +3,7 @@ import { openRow } from "./inbox-fixture";
 import { scrollTranscriptUntil } from "./scroll-until";
 import { expect, test } from "../test";
 import {
-  mockReadPositionConversation,
+  mockReadPositionThread,
   recordPageRequests,
 } from "../read-position-fixture";
 import { desktop, mobile, screenshot } from "../screenshot";
@@ -14,7 +14,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockReadPositionConversation(page, {
+    const mock = await mockReadPositionThread(page, {
       eventCount: 60,
       lastReadSeq: 20,
     });
@@ -85,7 +85,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockReadPositionConversation(page, {
+    const mock = await mockReadPositionThread(page, {
       eventCount: 60,
       lastReadSeq: 20,
     });
@@ -143,7 +143,7 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.setViewportSize(mobile);
-      const mock = await mockReadPositionConversation(page, {
+      const mock = await mockReadPositionThread(page, {
         eventCount: 40,
         lastReadSeq: 39,
       });
@@ -254,7 +254,7 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.setViewportSize(desktop);
-      const mock = await mockReadPositionConversation(page, {
+      const mock = await mockReadPositionThread(page, {
         eventCount: 120,
         lastReadSeq: 20,
       });
@@ -307,7 +307,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockReadPositionConversation(page, {
+    const mock = await mockReadPositionThread(page, {
       eventCount: 80,
       lastReadSeq: 79,
     });
@@ -377,7 +377,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockReadPositionConversation(page, {
+    const mock = await mockReadPositionThread(page, {
       eventCount: 200,
       lastReadSeq: 20,
     });

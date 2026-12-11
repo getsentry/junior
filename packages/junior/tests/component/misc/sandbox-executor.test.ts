@@ -212,7 +212,8 @@ function createTestSandboxRuntime(
     },
     getSandboxId: () => getRuntime().sandboxRef()?.id,
     getDependencyProfileHash: () => getRuntime().sandboxRef()?.profileHash,
-    createSandbox: async () => await getRuntime().acquire(),
+    createSandbox: async (signal?: AbortSignal) =>
+      await getRuntime().acquire(signal),
     ensureToolExecutors: async () => await getRuntime().tools(),
     refreshNetworkPolicy: async (
       ...args: Parameters<
@@ -294,6 +295,7 @@ interface MockSandbox {
   session: {
     sessionId: string;
     createdAt: Date;
+    timeout: number;
     fs: MockSandbox["fs"];
     mkDir: MockSandbox["mkDir"];
     writeFiles: MockSandbox["writeFiles"];
@@ -331,14 +333,14 @@ interface MockSandbox {
  */
 function guestRunCommand(
   runCommand: (input: { args?: string[] }) => Promise<unknown>,
-  ensureDocker: () => Promise<unknown>,
+  ensureDocker: (input: { signal?: AbortSignal }) => Promise<unknown>,
 ): MockSandbox["runCommand"] {
-  return vi.fn(async (input: { args?: string[] }) => {
+  return vi.fn(async (input: { args?: string[]; signal?: AbortSignal }) => {
     if (input.args?.some((arg) => arg.includes("ca-trust"))) {
       return { exitCode: 0, stdout: async () => "", stderr: async () => "" };
     }
     if (input.args?.some((arg) => arg.includes("junior-ensure-docker"))) {
-      await ensureDocker();
+      await ensureDocker(input);
       return { exitCode: 0, stdout: async () => "", stderr: async () => "" };
     }
     return runCommand(input);
@@ -349,6 +351,7 @@ function makeSandbox(
   name: string,
   options: {
     persistent?: boolean;
+    timeoutMs?: number;
     writeFilesError?: unknown;
   } = {},
 ): MockSandbox {
@@ -371,13 +374,17 @@ function makeSandbox(
     stderr: async () => "",
   }));
   const stop = vi.fn(async () => {});
-  const extendTimeout = vi.fn(async () => {});
+  // Like Vercel, an extension adds to the deadline.
+  const extendTimeout = vi.fn(async (duration: number) => {
+    session.timeout += duration;
+  });
   const snapshot = vi.fn(async () => ({ snapshotId: "snap_test" }));
   const update = vi.fn(async () => {});
   const ensureDocker = vi.fn(async () => {});
   const session = {
     sessionId: `${name}_session`,
     createdAt: new Date(),
+    timeout: options.timeoutMs ?? 30 * 60_000,
     fs,
     mkDir,
     writeFiles,
@@ -510,9 +517,10 @@ async function expectWorkspaceToDelegate(
   await expect(
     workspace.readFileToBuffer({ path: "/tmp/workspace.txt" }),
   ).resolves.toBe(fileBuffer);
-  expect(sandbox.readFileToBuffer).toHaveBeenCalledWith({
-    path: "/tmp/workspace.txt",
-  });
+  expect(sandbox.readFileToBuffer).toHaveBeenCalledWith(
+    { path: "/tmp/workspace.txt" },
+    undefined,
+  );
 
   sandbox.runCommand.mockResolvedValueOnce(commandResult);
   const delegatedResult = await workspace.runCommand({
@@ -900,6 +908,93 @@ describe("createTestSandbox", () => {
     expect(sandboxCreateMock).toHaveBeenCalledTimes(2);
   });
 
+  // Each step waits for the abort of the signal it got, then finishes as if
+  // it ignored the abort.
+  const ACQUISITION_STEPS = {
+    "network policy": (sandbox: MockSandbox) => sandbox.update,
+    "skill sync": (sandbox: MockSandbox) => sandbox.writeFiles,
+    "Docker ensure": (sandbox: MockSandbox) => sandbox.ensureDocker,
+  };
+  const STEP_NAMES = Object.keys(ACQUISITION_STEPS) as Array<
+    keyof typeof ACQUISITION_STEPS
+  >;
+  const signalOf = (args: unknown[]) =>
+    (args.at(-1) as { signal?: AbortSignal } | undefined)?.signal;
+  const finishAfterAbort = async (...args: unknown[]): Promise<void> => {
+    const signal = signalOf(args);
+    // A step without a signal never sees the abort.
+    if (!signal) return await new Promise<never>(() => {});
+    if (signal.aborted) return;
+    await new Promise((resolve) =>
+      signal.addEventListener("abort", resolve, { once: true }),
+    );
+  };
+  const policyOptions = {
+    createNetworkPolicy: () => ({
+      credentialEgress: { credentialToken: "token", domains: ["api.example"] },
+    }),
+  };
+
+  it.each(STEP_NAMES)(
+    "stops creating a sandbox when its caller aborts during %s",
+    async (stepName) => {
+      const sandbox = makeSandbox("sbx_create_abort");
+      const step = ACQUISITION_STEPS[stepName](sandbox);
+      step.mockImplementationOnce(finishAfterAbort);
+      sandboxCreateMock.mockResolvedValueOnce(sandbox);
+      const onSandboxPrepare = vi.fn();
+      const manager = createTestSandboxRuntime(testApp(), {
+        ...policyOptions,
+        onSandboxPrepare,
+      });
+      manager.configureSkills([]);
+      const controller = new AbortController();
+      const reason = new Error("loader timed out");
+
+      const acquired = manager.createSandbox(controller.signal);
+      await vi.waitFor(() => expect(step).toHaveBeenCalledOnce());
+      controller.abort(reason);
+
+      await expect(acquired).rejects.toBe(reason);
+      expect(signalOf(step.mock.calls[0]!)?.aborted).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const later = STEP_NAMES.slice(STEP_NAMES.indexOf(stepName) + 1);
+      for (const name of later) {
+        expect(ACQUISITION_STEPS[name](sandbox)).not.toHaveBeenCalled();
+      }
+      expect(onSandboxPrepare).not.toHaveBeenCalled();
+    },
+  );
+
+  it("stops restoring a sandbox when its caller aborts during preparation", async () => {
+    const sandbox = makeSandbox("sbx_restore_abort");
+    const steps = STEP_NAMES.map((name) => ACQUISITION_STEPS[name](sandbox));
+    for (const step of steps) step.mockImplementationOnce(finishAfterAbort);
+    sandboxGetMock.mockResolvedValue(sandbox);
+    const onSandboxPrepare = vi.fn();
+    const manager = createTestSandboxRuntime(testApp(), {
+      ...policyOptions,
+      sandboxId: "sbx_restore_abort",
+      onSandboxPrepare,
+    });
+    manager.configureSkills([]);
+    const controller = new AbortController();
+    const reason = new Error("loader timed out");
+
+    const acquired = manager.createSandbox(controller.signal);
+    await vi.waitFor(() => {
+      for (const step of steps) expect(step).toHaveBeenCalledOnce();
+    });
+    controller.abort(reason);
+
+    await expect(acquired).rejects.toBe(reason);
+    for (const step of steps) {
+      expect(signalOf(step.mock.calls[0]!)?.aborted).toBe(true);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onSandboxPrepare).not.toHaveBeenCalled();
+  });
+
   it("records which path sandbox acquisition took", async () => {
     sandboxCreateMock.mockResolvedValueOnce(makeSandbox("sbx_created"));
     const fresh = createTestSandboxRuntime(testApp());
@@ -963,32 +1058,40 @@ describe("createTestSandbox", () => {
     await manager.createSandbox();
     await manager.refreshNetworkPolicy();
 
-    expect(restoredSandbox.update).toHaveBeenNthCalledWith(1, {
-      networkPolicy: {
-        allow: {
-          "*": [],
-          "api.first.example": [
-            {
-              forwardURL:
-                "https://junior.example.com/api/internal/sandbox-egress/first-token",
-            },
-          ],
+    expect(restoredSandbox.update).toHaveBeenNthCalledWith(
+      1,
+      {
+        networkPolicy: {
+          allow: {
+            "*": [],
+            "api.first.example": [
+              {
+                forwardURL:
+                  "https://junior.example.com/api/internal/sandbox-egress/first-token",
+              },
+            ],
+          },
         },
       },
-    });
-    expect(restoredSandbox.update).toHaveBeenNthCalledWith(2, {
-      networkPolicy: {
-        allow: {
-          "*": [],
-          "api.second.example": [
-            {
-              forwardURL:
-                "https://junior.example.com/api/internal/sandbox-egress/second-token",
-            },
-          ],
+      expect.anything(),
+    );
+    expect(restoredSandbox.update).toHaveBeenNthCalledWith(
+      2,
+      {
+        networkPolicy: {
+          allow: {
+            "*": [],
+            "api.second.example": [
+              {
+                forwardURL:
+                  "https://junior.example.com/api/internal/sandbox-egress/second-token",
+              },
+            ],
+          },
         },
       },
-    });
+      expect.anything(),
+    );
     expect(createNetworkPolicy).toHaveBeenCalledTimes(2);
   });
 
@@ -1120,19 +1223,22 @@ describe("createTestSandbox", () => {
     await manager.createSandbox();
     await manager.createSandbox();
     expect(sandbox.update).toHaveBeenCalledTimes(1);
-    expect(sandbox.update).toHaveBeenCalledWith({
-      networkPolicy: {
-        allow: {
-          "*": [],
-          "api.first.example": [
-            {
-              forwardURL:
-                "https://junior.example.com/api/internal/sandbox-egress/sbx_cached_policy_session",
-            },
-          ],
+    expect(sandbox.update).toHaveBeenCalledWith(
+      {
+        networkPolicy: {
+          allow: {
+            "*": [],
+            "api.first.example": [
+              {
+                forwardURL:
+                  "https://junior.example.com/api/internal/sandbox-egress/sbx_cached_policy_session",
+              },
+            ],
+          },
         },
       },
-    });
+      expect.anything(),
+    );
 
     sandbox.currentSession.mockReturnValue({
       sessionId: "sbx_cached_policy_resumed_session",
@@ -1145,19 +1251,22 @@ describe("createTestSandbox", () => {
     await manager.refreshNetworkPolicy();
 
     expect(sandbox.update).toHaveBeenCalledTimes(2);
-    expect(sandbox.update).toHaveBeenLastCalledWith({
-      networkPolicy: {
-        allow: {
-          "*": [],
-          "api.second.example": [
-            {
-              forwardURL:
-                "https://junior.example.com/api/internal/sandbox-egress/sbx_cached_policy_session",
-            },
-          ],
+    expect(sandbox.update).toHaveBeenLastCalledWith(
+      {
+        networkPolicy: {
+          allow: {
+            "*": [],
+            "api.second.example": [
+              {
+                forwardURL:
+                  "https://junior.example.com/api/internal/sandbox-egress/sbx_cached_policy_session",
+              },
+            ],
+          },
         },
       },
-    });
+      expect.anything(),
+    );
   });
 
   it("passes token-based Vercel Sandbox credentials to the sandbox SDK", async () => {
@@ -1745,19 +1854,19 @@ describe("createTestSandbox", () => {
 
     const invocation = sandbox.runCommand.mock.calls[0]?.[0];
     expect(invocation).toMatchObject({
-      cmd: "bash",
+      cmd: "setsid",
       cwd: "/vercel/sandbox",
     });
-    expect(invocation.args?.[0]).toBe("-c");
-    expect(invocation.args?.[1]).toContain(
+    expect(invocation.args?.slice(-3, -1)).toEqual(["bash", "-c"]);
+    expect(invocation.args?.at(-1)).toContain(
       'export PATH="$PATH:/vercel/sandbox/.junior/bin"',
     );
-    expect(invocation.args?.[1]).toContain("export CI='1'");
-    expect(invocation.args?.[1]).toContain("export TERM='dumb'");
-    expect(invocation.args?.[1]).toContain("export GH_PROMPT_DISABLED='1'");
-    expect(invocation.args?.[1]).toContain("export GIT_TERMINAL_PROMPT='0'");
-    expect(invocation.args?.[1]).toContain("exec </dev/null");
-    expect(invocation.args?.[1]).toContain("echo ok");
+    expect(invocation.args?.at(-1)).toContain("export CI='1'");
+    expect(invocation.args?.at(-1)).toContain("export TERM='dumb'");
+    expect(invocation.args?.at(-1)).toContain("export GH_PROMPT_DISABLED='1'");
+    expect(invocation.args?.at(-1)).toContain("export GIT_TERMINAL_PROMPT='0'");
+    expect(invocation.args?.at(-1)).toContain("exec </dev/null");
+    expect(invocation.args?.at(-1)).toContain("echo ok");
   });
 
   it("runs bash in an explicit workspace cwd", async () => {
@@ -1778,7 +1887,7 @@ describe("createTestSandbox", () => {
     });
 
     expect(sandbox.runCommand.mock.calls[0]?.[0]).toMatchObject({
-      cmd: "bash",
+      cmd: "setsid",
       cwd: "/vercel/sandbox/repo/packages/api",
     });
     expect(response.result.details).toMatchObject({
@@ -1819,6 +1928,18 @@ describe("createTestSandbox", () => {
       timed_out: true,
       stderr: "Command timed out after 300000ms",
     });
+    // The command runs in its own session under the sandbox's own limit, and
+    // the timeout kills that session, so its child processes end too.
+    const command = sandbox.runCommand.mock.calls[0]?.[0];
+    const kill = sandbox.runCommand.mock.calls[1]?.[0];
+    expect(command.args).toEqual(
+      expect.arrayContaining(["timeout", "-k", "5", "330s", "bash"]),
+    );
+    const sessionFile = command.args?.[4];
+    expect(sessionFile).toMatch(/^\/tmp\/junior-command-.+\.sid$/);
+    expect(kill).toMatchObject({ cmd: "sh", sudo: true });
+    expect(kill.args?.at(-1)).toBe(sessionFile);
+    expect(kill.args?.[1]).toContain('pkill -KILL -s "$s"');
   });
 
   it("aborts bash commands when the agent turn is cancelled", async () => {
@@ -1893,6 +2014,23 @@ describe("createTestSandbox", () => {
     }
   });
 
+  it("stops an AGENTS.md read that waits on a hung sandbox when its caller aborts", async () => {
+    // Injected fault: the sandbox API never answers the resume.
+    sandboxGetMock.mockImplementation(async () => await new Promise(() => {}));
+    const access = createSandbox(testApp(), {
+      sandboxRef: { id: "sbx_agents_acquire_hang" },
+      skills: [],
+      referenceFiles: [],
+    });
+    const loader = new AbortController();
+
+    const read = access.captureRepositoryInstructions(loader.signal);
+    await vi.waitFor(() => expect(sandboxGetMock).toHaveBeenCalledOnce());
+    loader.abort(new Error("loader timed out"));
+
+    await expect(read).rejects.toThrow("loader timed out");
+  });
+
   it("marks an aborted mutation with completed side effects as outcome unknown", async () => {
     let remoteMutationApplied = false;
     const sandbox = makeSandbox("sbx_bash_ambiguous_mutation");
@@ -1962,10 +2100,10 @@ describe("createTestSandbox", () => {
     await bash({ command: "git commit --allow-empty -m second" });
 
     expect(commandEnv).toHaveBeenCalledTimes(2);
-    expect(sandbox.runCommand.mock.calls[0]?.[0].args?.[1]).toContain(
+    expect(sandbox.runCommand.mock.calls[0]?.[0].args?.at(-1)).toContain(
       "export GIT_AUTHOR_NAME='first-bot'",
     );
-    expect(sandbox.runCommand.mock.calls[1]?.[0].args?.[1]).toContain(
+    expect(sandbox.runCommand.mock.calls[1]?.[0].args?.at(-1)).toContain(
       "export GIT_AUTHOR_NAME='second-bot'",
     );
   });
@@ -2016,10 +2154,10 @@ describe("createTestSandbox", () => {
       ),
     ).toBeTruthy();
     const invocation = sandbox.runCommand.mock.calls[0]?.[0];
-    expect(invocation.args?.[1]).toContain(
+    expect(invocation.args?.at(-1)).toContain(
       "export SENTRY_AUTH_TOKEN='host_managed_credential'",
     );
-    expect(invocation.args?.[1]).toContain("sentry-cli issues list");
+    expect(invocation.args?.at(-1)).toContain("sentry-cli issues list");
   });
 
   it("clears stale sandbox egress signals before running bash commands", async () => {
@@ -2178,7 +2316,7 @@ describe("createTestSandbox", () => {
       firstEntered = resolve;
     });
     sandbox.runCommand.mockImplementation(async (input) => {
-      if (String(input.args?.[1]).includes("gh issue create")) {
+      if (String(input.args?.at(-1)).includes("gh issue create")) {
         await setSandboxEgressAuthRequiredSignal(
           testApp(),
           {
@@ -2250,14 +2388,14 @@ describe("createTestSandbox", () => {
       firstEntered = resolve;
     });
     initialSandbox.runCommand.mockImplementation(async (input) => {
-      if (String(input.args?.[1]).includes("first")) {
+      if (String(input.args?.at(-1)).includes("first")) {
         firstEntered();
         await firstHolds;
       }
       return { exitCode: 0, stdout: async () => "", stderr: async () => "" };
     });
     nextSandbox.runCommand.mockImplementation(async (input) => {
-      if (String(input.args?.[1]).includes("echo second")) {
+      if (String(input.args?.at(-1)).includes("echo second")) {
         await setSandboxEgressAuthRequiredSignal(
           testApp(),
           {
@@ -2301,7 +2439,7 @@ describe("createTestSandbox", () => {
     ).not.toHaveProperty("sandbox_notice");
     const ranOn = (target: MockSandbox) =>
       target.runCommand.mock.calls.some(([input]) =>
-        String(input.args?.[1]).includes("echo second"),
+        String(input.args?.at(-1)).includes("echo second"),
       );
     expect(ranOn(nextSandbox)).toBe(true);
     expect(ranOn(initialSandbox)).toBe(false);
@@ -2521,10 +2659,10 @@ describe("createTestSandbox", () => {
 
     expect(sandbox.update).toHaveBeenCalledTimes(1);
     const invocation = sandbox.runCommand.mock.calls[0]?.[0];
-    expect(invocation.args?.[1]).toContain(
+    expect(invocation.args?.at(-1)).toContain(
       "export SENTRY_AUTH_TOKEN='host_managed_credential'",
     );
-    expect(invocation.args?.[1]).toContain("sentry-cli issues list");
+    expect(invocation.args?.at(-1)).toContain("sentry-cli issues list");
   });
 
   it("makes registered provider placeholders available to sandbox commands", async () => {
@@ -2555,10 +2693,10 @@ describe("createTestSandbox", () => {
       ),
     ).toBeTruthy();
     const invocation = sandbox.runCommand.mock.calls[0]?.[0];
-    expect(invocation.args?.[1]).toContain(
+    expect(invocation.args?.at(-1)).toContain(
       "export SENTRY_AUTH_TOKEN='host_managed_credential'",
     );
-    expect(invocation.args?.[1]).toContain("echo local-only");
+    expect(invocation.args?.at(-1)).toContain("echo local-only");
   });
 
   it("returns a tool error when the bash command stream ends without a status", async () => {
@@ -2864,7 +3002,7 @@ describe("createTestSandbox", () => {
   it("extends sandbox keepalive while the turn is active", async () => {
     vi.useFakeTimers();
     const app = await useSandboxConfig({ keepAliveMs: 5000 });
-    const sandbox = makeSandbox("sbx_active_keepalive");
+    const sandbox = makeSandbox("sbx_active_keepalive", { timeoutMs: 0 });
     sandboxCreateMock.mockResolvedValue(sandbox);
 
     const runtime = createTestSandboxRuntime(app);
@@ -2874,6 +3012,9 @@ describe("createTestSandbox", () => {
     expect(sandbox.extendTimeout).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(2500);
     expect(sandbox.extendTimeout).toHaveBeenCalledTimes(2);
+    // Each extension moves the deadline to 5s from now. It never adds 5s.
+    expect(sandbox.extendTimeout).toHaveBeenNthCalledWith(1, 5000);
+    expect(sandbox.extendTimeout).toHaveBeenNthCalledWith(2, 2500);
 
     runtime.close();
     await vi.advanceTimersByTimeAsync(2500);
@@ -2883,7 +3024,7 @@ describe("createTestSandbox", () => {
   it("does not reschedule keepalive when closed during an extension", async () => {
     vi.useFakeTimers();
     const app = await useSandboxConfig({ keepAliveMs: 5000 });
-    const sandbox = makeSandbox("sbx_close_during_keepalive");
+    const sandbox = makeSandbox("sbx_close_during_keepalive", { timeoutMs: 0 });
     sandboxCreateMock.mockResolvedValue(sandbox);
 
     const runtime = createTestSandboxRuntime(app);
@@ -2907,36 +3048,43 @@ describe("createTestSandbox", () => {
     expect(sandbox.extendTimeout).toHaveBeenCalledTimes(2);
   });
 
-  it("extends sandbox keepalive for each tool execution", async () => {
+  it("keeps the sandbox deadline one keepalive from now across tool executions", async () => {
     const app = await useSandboxConfig({ keepAliveMs: 5000 });
-    const sandbox = makeSandbox("sbx_keepalive");
+    const sandbox = makeSandbox("sbx_keepalive", { timeoutMs: 0 });
     sandboxCreateMock.mockResolvedValue(sandbox);
 
     const executor = createTestSandbox(app);
     executor.configureSkills([]);
 
-    await executor.execute({
-      toolName: "bash",
-      input: {
-        command: "echo first",
-      },
-    });
-    await executor.execute({
-      toolName: "bash",
-      input: {
-        command: "echo second",
-      },
-    });
+    for (const command of ["echo first", "echo second", "echo third"]) {
+      await executor.execute({ toolName: "bash", input: { command } });
+    }
 
-    expect(sandbox.extendTimeout).toHaveBeenCalledTimes(2);
-    expect(sandbox.extendTimeout).toHaveBeenNthCalledWith(1, 5000);
-    expect(sandbox.extendTimeout).toHaveBeenNthCalledWith(2, 5000);
+    const { createdAt, timeout } = sandbox.session;
+    const remainingMs = createdAt.getTime() + timeout - Date.now();
+    expect(sandbox.extendTimeout).toHaveBeenCalled();
+    expect(remainingMs).toBeGreaterThan(0);
+    expect(remainingMs).toBeLessThanOrEqual(5000);
+  });
+
+  it("does not extend a sandbox whose deadline is already later", async () => {
+    const app = await useSandboxConfig({ keepAliveMs: 5000 });
+    const sandbox = makeSandbox("sbx_keepalive_later");
+    sandboxCreateMock.mockResolvedValue(sandbox);
+
+    const executor = createTestSandbox(app);
+    executor.configureSkills([]);
+    await executor.execute({ toolName: "bash", input: { command: "echo ok" } });
+
+    expect(sandbox.extendTimeout).not.toHaveBeenCalled();
   });
 
   it("fails the current tool when keepalive finds an unavailable session", async () => {
     const app = await useSandboxConfig({ keepAliveMs: 5000 });
     const unavailable = createClosedStreamError();
-    const firstSandbox = makeSandbox("sbx_keepalive_recovery");
+    const firstSandbox = makeSandbox("sbx_keepalive_recovery", {
+      timeoutMs: 0,
+    });
     firstSandbox.extendTimeout.mockRejectedValueOnce(unavailable);
     const recoveredSandbox = makeSandbox("sbx_keepalive_recovery");
     recoveredSandbox.session.sessionId = "sbx_keepalive_recovered_session";
@@ -3762,19 +3910,22 @@ describe("createTestSandbox", () => {
         ],
       },
     });
-    expect(snapshotSandbox.update).toHaveBeenCalledWith({
-      networkPolicy: {
-        allow: {
-          "*": [],
-          "api.example.com": [
-            {
-              forwardURL:
-                "https://junior.example.com/api/internal/sandbox-egress/sbx_snapshot_policy_ready_session",
-            },
-          ],
+    expect(snapshotSandbox.update).toHaveBeenCalledWith(
+      {
+        networkPolicy: {
+          allow: {
+            "*": [],
+            "api.example.com": [
+              {
+                forwardURL:
+                  "https://junior.example.com/api/internal/sandbox-egress/sbx_snapshot_policy_ready_session",
+              },
+            ],
+          },
         },
       },
-    });
+      expect.anything(),
+    );
   });
 
   it("wraps snapshot build failures as sandbox setup errors", async () => {

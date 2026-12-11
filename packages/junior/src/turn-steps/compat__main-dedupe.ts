@@ -2,7 +2,7 @@
 // with main's mailbox. After a flip of `JUNIOR_TURN_ENGINE`, a Slack retry
 // can reach the deployment of the engine that did not save the message.
 import type { AppContext } from "@/app/context-types";
-import { setConversationStatus } from "@/conversations/sql/stored-status";
+import { setThreadStatus } from "@/threads/sql/stored-status";
 import { withSavedInboundMessageIds } from "@/chat/task-execution/state";
 import type { createEngineContext } from "./engine-context";
 
@@ -49,11 +49,9 @@ export async function compat__writeUnlessMainSaved<
       const written = await engine.executor.transaction(async () => {
         const result = await write(input);
         if (result === "written" && showsWorking) {
-          await setConversationStatus(
-            engine.executor.db(),
-            [input.conversationId],
-            { status: "working" },
-          );
+          await setThreadStatus(engine.executor.db(), [input.conversationId], {
+            status: "working",
+          });
         }
         return result;
       });

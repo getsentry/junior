@@ -11,7 +11,9 @@ related:
 
 The Hex plugin uses Hex's hosted MCP server so Slack users can run analytical queries against the data warehouse from Junior.
 
-Junior exposes only Hex's read tools: Threads (`create_thread`, `get_thread`, `continue_thread`), `search_projects`, `get_me`, `get_project`, `list_cells`, `get_cell`, `get_cell_image`, `get_cell_output`, `get_run`, and `list_data_connections`. Hex's tools that create, edit, or run projects are not exposed, because their edits change live project drafts.
+Junior exposes only Hex's read tools: `search_projects`, `get_me`, `get_project`, `list_cells`, `get_cell`, `get_cell_image`, `get_cell_output`, `get_run`, and `list_data_connections`. Hex's tools that create, edit, or run projects are not exposed, because their edits change live project drafts.
+
+Threads run through the plugin's `hex_runQuery` tool. It starts a thread, or asks a follow-up in one, and waits for Hex's agent to answer. Action review checks each call, because a thread runs Hex's agent.
 
 Hex checks each user's workspace role and project permissions on every call. Threads and project search need the Explorer role or higher. The project tools need the Editor role or higher. See [Hex MCP Server](https://learn.hex.tech/docs/api-integrations/mcp-server).
 
@@ -27,12 +29,13 @@ pnpm add @sentry/junior @sentry/junior-hex
 
 ## Runtime setup
 
-Add the package name to the plugin set exported from `plugins.ts`:
+Add `hexPlugin()` to the plugin set exported from `plugins.ts`:
 
 ```ts title="plugins.ts"
 import { defineJuniorPlugins } from "@sentry/junior";
+import { hexPlugin } from "@sentry/junior-hex";
 
-export const plugins = defineJuniorPlugins(["@sentry/junior-hex"]);
+export const plugins = defineJuniorPlugins([hexPlugin()]);
 ```
 
 ## Auth model
@@ -63,7 +66,7 @@ Common values are `https://eu.hex.tech/mcp` for EU, `https://hc.hex.tech/mcp` fo
 
 The plugin ships one skill:
 
-- **hex** — Creates a Hex thread, polls for completion, and extracts results against a caller-provided pattern.
+- **hex** — Runs a Hex query with `hex_runQuery` and extracts results against a caller-provided pattern.
 
 ## What users can do
 
@@ -83,7 +86,7 @@ Confirm a real user can connect and query successfully:
 ## Failure modes
 
 - No auth prompt or no resume: the user still needs to complete the OAuth flow. Retry the request and finish the private authorization flow when prompted.
-- Query timeout: Hex threads can take time to process. The `hex` skill polls up to 10 times with 20-second intervals. Complex queries may need to be simplified.
+- Query timeout: Hex threads can take time to process. `hex_runQuery` checks the thread up to 10 times, about 20 seconds apart. Complex queries may need to be simplified.
 - No data returned: verify the entity identifier in the prompt matches what's in the warehouse. Narrow the query and try again.
 - Wrong Hex workspace: verify `HEX_MCP_URL` points to the correct deployment if your org uses a custom Hex domain.
 

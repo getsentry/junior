@@ -2,11 +2,11 @@ import type { OwnedObjectAnnotation } from "@sentry/junior/api/schema";
 
 import { DisplayText } from "../display-text/DisplayText";
 import { cn } from "../styles";
-import type { Conversation } from "../types";
+import type { Thread } from "../types";
 import { InboxItemObjects } from "./InboxItemObjects";
 
 /** The second line: the summary, or the newest message when there is none. */
-export function rowSummary(conversation: Conversation | undefined) {
+export function rowSummary(conversation: Thread | undefined) {
   if (conversation?.summary)
     return { mentions: undefined, text: conversation.summary };
   const preview = conversation?.activityPreview;

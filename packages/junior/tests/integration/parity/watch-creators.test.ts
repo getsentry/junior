@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { listWatches } from "@/chat/events/store";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { useAppContext } from "../../fixtures/app-context";
 import {
   calls,
@@ -51,9 +51,9 @@ async function delegateFromWeb(fixture: Fixture, task: string) {
 async function childOf(rootId: string): Promise<string> {
   const [child] = await testApp()
     .sql.db()
-    .select({ id: juniorConversations.conversationId })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.parentConversationId, rootId));
+    .select({ id: juniorThreads.conversationId })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.parentConversationId, rootId));
   return child!.id;
 }
 
