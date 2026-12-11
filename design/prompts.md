@@ -6,7 +6,7 @@ and facts about their world. Plugins add guidance.
 
 ## Intent
 
-- A Conversation keeps the system prompt of its first request while its
+- A Thread keeps the system prompt of its first request while its
   prompt cache is warm, so the cache holds across deployments. It takes the
   current deployment's prompt at compaction or when the cache goes cold.
   Facts for one request come after it, each in its own tagged block.
