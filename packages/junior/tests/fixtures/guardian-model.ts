@@ -109,10 +109,11 @@ function answerRule(answer: GuardianAnswer): ModelRule {
 }
 
 // Send each language model request that `isReview` picks to the Guardian
-// emulator, scripted with `rules` before the first one.
+// emulator, scripted with `rules` before the first one, after `beforeAnswer`.
 function routeGuardian(
   rules: ModelRule[],
   isReview: (body: unknown) => boolean,
+  beforeAnswer?: () => Promise<void>,
 ): void {
   let scripted: Promise<Emulator> | undefined;
   const script = async () => {
@@ -140,6 +141,7 @@ function routeGuardian(
         const text = await request.clone().text();
         const body: unknown = JSON.parse(text);
         if (!isReview(body)) return undefined;
+        await beforeAnswer?.();
         scripted ??= script();
         const emulator = await scripted;
         return await fetch(
@@ -162,9 +164,13 @@ function isGuardianRequest(body: unknown): boolean {
 /**
  * Answers each of Guardian's model requests with the next of `answers`.
  * Returns what Guardian read in each request, in order. `unavailable`
- * rejects the request, so the review fails.
+ * rejects the request, so the review fails. Each answer waits for
+ * `beforeAnswer`, such as a `ReviewHold`'s `wait`.
  */
-export function mockGuardianModel(answers: GuardianAnswer[]): GuardianReview[] {
+export function mockGuardianModel(
+  answers: GuardianAnswer[],
+  beforeAnswer?: () => Promise<void>,
+): GuardianReview[] {
   const reviews: GuardianReview[] = [];
   routeGuardian(
     answers.map((answer) => ({ ...answerRule(answer), times: 1 })),
@@ -178,8 +184,41 @@ export function mockGuardianModel(answers: GuardianAnswer[]): GuardianReview[] {
       }
       return true;
     },
+    beforeAnswer,
   );
   return reviews;
+}
+
+// Long enough for every call of a step to start its review, and short
+// enough that a test whose reviews run one at a time fails fast.
+const MAX_REVIEW_HOLD_MS = 5_000;
+
+/**
+ * Hold each Guardian answer until `count` reviews have arrived, or for at
+ * most `MAX_REVIEW_HOLD_MS`, so a test sees whether reviews overlap. Pass
+ * `wait` to `mockGuardianModel`. `arrivedWhenAnswered` is how many reviews
+ * had arrived when each one went on to its answer.
+ */
+export function reviewHold(count: number) {
+  const arrivedWhenAnswered: number[] = [];
+  let arrived = 0;
+  let release!: () => void;
+  const allArrived = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const wait = async () => {
+    if (++arrived >= count) release();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      allArrived,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, MAX_REVIEW_HOLD_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+    arrivedWhenAnswered.push(arrived);
+  };
+  return { arrivedWhenAnswered, wait };
 }
 
 /**

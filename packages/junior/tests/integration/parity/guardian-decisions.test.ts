@@ -1,7 +1,8 @@
 // What each Guardian decision does to a reviewed call, on each engine: an
 // allow runs it, an ask or a deny does not and tells the model what to do
-// instead, an Automation run keeps an ask, each call of a step is reviewed
-// alone before it runs, and the Conversation pays for each review.
+// instead, an Automation run keeps an ask, the calls of a step are reviewed
+// at the same time and each runs after its own review, and the Conversation
+// pays for each review.
 import { describe, expect, it } from "vitest";
 import { threadDetailReportSchema } from "@/api/schema";
 import { toolResults } from "../../fixtures/agent-teams";
@@ -9,7 +10,9 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import {
   ASK_REASON,
   DENIED_REASON,
+  type GuardianReview,
   mockGuardianModel,
+  reviewHold,
 } from "../../fixtures/guardian-model";
 import { ledgerPlugin, writeEntries } from "../../fixtures/ledger-plugin";
 
@@ -127,8 +130,8 @@ describe.each(ENGINES)(
     });
 
     describe("tools-guardian:reviewed-tools-parallel", () => {
-      it("runs the calls of a step, each right after its own review", async () => {
-        const reviews = mockGuardianModel(["allow", "allow"]);
+      it("reviews the calls of a step at the same time, and runs each right after its own review", async () => {
+        let reviews: GuardianReview[] = [];
         // The inputs that Guardian had reviewed when each entry was written.
         const reviewedWhenWritten = new Map<string, unknown[]>();
         const ledger = ledgerPlugin((entry) =>
@@ -142,12 +145,18 @@ describe.each(ENGINES)(
           plugins: [ledger.plugin],
         });
         fixture.model.reply(writeEntries("first", "second"), DONE);
+        // After the engine fixture, so its handler answers each review
+        // before the AI Gateway fixture can queue it behind other requests.
+        const hold = reviewHold(2);
+        reviews = mockGuardianModel(["allow", "allow"], hold.wait);
 
         await fixture.mention({ text: ASK, ts: THREAD_TS });
         await fixture.drain();
 
         expect([...ledger.written].sort()).toEqual(["first", "second"]);
         expect(reviews).toHaveLength(2);
+        // Neither review was answered before the other one had started.
+        expect(hold.arrivedWhenAnswered).toEqual([2, 2]);
         for (const entry of ["first", "second"]) {
           expect(reviewedWhenWritten.get(entry)).toContainEqual({ entry });
         }

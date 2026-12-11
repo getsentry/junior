@@ -14148,7 +14148,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 63,
+        "line": 66,
         "name": "does not run a call that Guardian asks about, and tells the model to ask for it",
         "path": "switchable"
       }
@@ -15107,7 +15107,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 83,
+        "line": 86,
         "name": "does not run a call that Guardian denies, and tells the model not to work around it",
         "path": "switchable"
       }
@@ -15515,7 +15515,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 158,
+        "line": 167,
         "name": "counts the cost of each review in the Conversation's usage",
         "path": "switchable"
       }
@@ -16267,7 +16267,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 103,
+        "line": 106,
         "name": "keeps an ask in a scheduled Automation run, so the run asks the person",
         "path": "switchable"
       }
@@ -16417,7 +16417,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 41,
+        "line": 44,
         "name": "runs a reviewed write that Guardian allows, with no question",
         "path": "switchable"
       }
@@ -17070,7 +17070,7 @@
     "id": "tools-guardian:reviewed-tools-parallel",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "The calls of a direct tool that may need review run at the same time as the other calls of their step, and each call is reviewed alone right before it runs.",
+    "behavior": "The calls of a direct tool that may need review run at the same time as the other calls of their step: their reviews overlap, and each call runs right after its own review.",
     "sources": [
       "packages/junior/src/chat/tool-support/pi-tool-adapter.ts:createPiAgentTools executionMode"
     ],
@@ -17086,12 +17086,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 130,
-        "name": "runs the calls of a step, each right after its own review",
+        "line": 133,
+        "name": "reviews the calls of a step at the same time, and runs each right after its own review",
         "path": "switchable"
       }
     ],
-    "note": "Parity case: parity/guardian-decisions.test.ts, with shared asserts on both engines: two calls of a reviewed tool in one model step both run, get two reviews, and each call runs after its own review. Only a tool with `executionMode: sequential` runs its step one call at a time (main: src/chat/tool-support/pi-tool-adapter.ts:createPiAgentTools; core: src/turn-steps/tools.ts:coreTool)."
+    "note": "Parity case: parity/guardian-decisions.test.ts, with shared asserts on both engines: two calls of a reviewed tool in one model step both run, get two reviews that overlap, and each call runs after its own review. Only a tool with `executionMode: sequential` runs its step one call at a time (main: src/chat/tool-support/pi-tool-adapter.ts:createPiAgentTools; core: src/turn-steps/tools.ts:coreTool)."
   },
   {
     "id": "tools-guardian:run-built-tools-by-capability",
