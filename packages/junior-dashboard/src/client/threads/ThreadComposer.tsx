@@ -651,12 +651,12 @@ export const ThreadComposer = memo(function ConversationComposer(
 
   return (
     <div className="grid min-w-0 gap-1.5">
-      {props.error || fileError ? (
+      {props.error ? (
         <div
           aria-live="polite"
           className="min-w-0 font-sans text-xs leading-relaxed text-rose-300"
         >
-          {fileError ?? props.error}
+          {props.error}
         </div>
       ) : null}
       <form
@@ -677,6 +677,16 @@ export const ThreadComposer = memo(function ConversationComposer(
       >
         {artifactComments?.comments.length ? (
           <ComposerArtifactComments store={artifactComments} />
+        ) : null}
+        {fileError ? (
+          // Inside the box that takes files, above them, so a box that its
+          // dock cuts off still shows it.
+          <div
+            role="alert"
+            className="col-span-full px-3 pt-3 font-sans text-xs leading-relaxed text-rose-300"
+          >
+            {fileError}
+          </div>
         ) : null}
         {files.length ? (
           <ComposerFiles
