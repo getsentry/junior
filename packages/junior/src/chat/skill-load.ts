@@ -1,7 +1,11 @@
 // What loading one skill gives the model: the `loadSkill` result, and the
 // `<invoked-skill>` block that gives the same result for a skill that the
 // request invoked, so the model does not spend a step calling `loadSkill`.
-import { escapeClosingTag, renderTag } from "@sentry/junior-plugin-api";
+import {
+  escapeClosingTag,
+  renderTag,
+  startsWithTag,
+} from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import {
   sandboxSkillDir,
@@ -83,7 +87,7 @@ export async function loadSkillResult(
  * Renders the `<invoked-skill>` part of a skill that the request invoked:
  * the `loadSkill` result as `key: value` lines, then the raw instructions. It
  * is not a runtime input tag in `input-tags.ts`, so readers of what the
- * person asked, such as Guardian's evidence, leave the skill text out.
+ * person asked leave the skill text out.
  */
 export function renderInvokedSkill(result: LoadSkillResult): string {
   return renderTag(INVOKED_SKILL_TAG, { name: result.skill_name }, [
@@ -98,4 +102,12 @@ export function renderInvokedSkill(result: LoadSkillResult): string {
     "",
     escapeClosingTag(result.instructions, INVOKED_SKILL_TAG),
   ]);
+}
+
+/**
+ * Whether a prompt text part is an `<invoked-skill>` block. Guardian's
+ * evidence shows it as the `loadSkill` result that it holds.
+ */
+export function isInvokedSkillText(text: string): boolean {
+  return startsWithTag(text, [INVOKED_SKILL_TAG]);
 }
