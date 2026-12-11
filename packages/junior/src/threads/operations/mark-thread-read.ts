@@ -31,7 +31,7 @@ export const markThreadReadOperation = defineOperation({
             .nonnegative()
             .optional()
             .describe(
-              "`seq` of the last message read, from listConversationMessages or getConversation. Omit it to mark every message read.",
+              "`seq` of the last message read, from listThreadMessages or getThread. Omit it to mark every message read.",
             ),
         })
         .strict(),

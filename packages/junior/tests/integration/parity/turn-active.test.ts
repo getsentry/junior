@@ -32,15 +32,15 @@ async function getJson(
 /** What the detail and the feed row show of the Conversation. */
 async function shown(
   fixture: Fixture,
-  conversationId: string,
+  threadId: string,
   viewerEmail?: string,
 ) {
-  const path = `/api/threads/${encodeURIComponent(conversationId)}`;
+  const path = `/api/threads/${encodeURIComponent(threadId)}`;
   const detail = (await getJson(fixture, path, viewerEmail)) as Summary;
   const feed = (await getJson(fixture, "/api/threads", viewerEmail)) as {
     threads: Summary[];
   };
-  const row = feed.threads.find((item) => item.threadId === conversationId);
+  const row = feed.threads.find((item) => item.threadId === threadId);
   return {
     detail: { status: detail.status, turnActive: detail.turnActive },
     feed: row && { status: row.status, turnActive: row.turnActive },
@@ -64,20 +64,20 @@ async function runningThread(engine: Engine) {
       visibility: "private",
     }),
   });
-  const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
+  const { threadId } = acceptedThreadMessageSchema.parse(
     await response.json(),
   );
   await step.requested;
-  return { conversationId, fixture, release: step.release };
+  return { threadId, fixture, release: step.release };
 }
 
 describe.each(ENGINES)("turn activity on %s", (engine) => {
   describe("turn-lifecycle:status-working", () => {
     it("shows a running Turn as active in the detail and the feed, and not once it ends", async () => {
-      const { conversationId, fixture, release } = await runningThread(engine);
+      const { threadId, fixture, release } = await runningThread(engine);
 
       const active = { status: "working", turnActive: true };
-      expect(await shown(fixture, conversationId)).toEqual({
+      expect(await shown(fixture, threadId)).toEqual({
         detail: active,
         feed: active,
       });
@@ -85,7 +85,7 @@ describe.each(ENGINES)("turn activity on %s", (engine) => {
       release();
       await fixture.drain();
       const ended = { status: "done", turnActive: false };
-      expect(await shown(fixture, conversationId)).toEqual({
+      expect(await shown(fixture, threadId)).toEqual({
         detail: ended,
         feed: ended,
       });
@@ -101,12 +101,12 @@ describe.each(ENGINES)("turn activity on %s", (engine) => {
       });
       const call = await fixture.mcpClient(MCP_TEST_VIEWER);
       fixture.model.reply("FIRST-DONE", "NEXT-DONE");
-      const created = await call("createConversation", {
+      const created = await call("createThread", {
         idempotencyKey: "first",
         message: "MCP-FIRST",
       });
-      const { conversationId } = created.structuredContent as {
-        conversationId: string;
+      const { threadId } = created.structuredContent as {
+        threadId: string;
       };
       await fixture.drain();
 
@@ -114,18 +114,18 @@ describe.each(ENGINES)("turn activity on %s", (engine) => {
       let read: unknown;
       let dashboard: Awaited<ReturnType<typeof shown>> | undefined;
       await fixture.together(async () => {
-        await call("sendMessage", { conversationId, message: "MCP-NEXT" });
-        read = (await call("getConversation", { conversationId }))
+        await call("sendMessage", { threadId, message: "MCP-NEXT" });
+        read = (await call("getThread", { threadId }))
           .structuredContent;
-        dashboard = await shown(fixture, conversationId, MCP_TEST_VIEWER);
+        dashboard = await shown(fixture, threadId, MCP_TEST_VIEWER);
       });
       const active = { status: "working", turnActive: true };
-      expect(read).toMatchObject({ conversation: active });
+      expect(read).toMatchObject({ thread: active });
       expect(dashboard).toEqual({ detail: active, feed: active });
 
       await fixture.drain();
       const ended = { status: "done", turnActive: false };
-      expect(await shown(fixture, conversationId, MCP_TEST_VIEWER)).toEqual({
+      expect(await shown(fixture, threadId, MCP_TEST_VIEWER)).toEqual({
         detail: ended,
         feed: ended,
       });
@@ -134,19 +134,19 @@ describe.each(ENGINES)("turn activity on %s", (engine) => {
 
   describe("turn-lifecycle:thinking-indicator", () => {
     it("stops showing the Turn as active once the person stops it", async () => {
-      const { conversationId, fixture, release } = await runningThread(engine);
-      expect((await shown(fixture, conversationId)).detail.turnActive).toBe(
+      const { threadId, fixture, release } = await runningThread(engine);
+      expect((await shown(fixture, threadId)).detail.turnActive).toBe(
         true,
       );
 
       await fixture.webRequest(
-        `/api/threads/${encodeURIComponent(conversationId)}/stop`,
+        `/api/threads/${encodeURIComponent(threadId)}/stop`,
         { method: "POST" },
       );
       release();
       await fixture.drain();
       const stopped = { status: "stopped", turnActive: false };
-      expect(await shown(fixture, conversationId)).toEqual({
+      expect(await shown(fixture, threadId)).toEqual({
         detail: stopped,
         feed: stopped,
       });

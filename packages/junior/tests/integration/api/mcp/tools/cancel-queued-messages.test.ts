@@ -19,7 +19,7 @@ describe("cancelQueuedMessages MCP tool", () => {
     const call = await connectMcpTools();
 
     const result = await call("cancelQueuedMessages", {
-      conversationId: "slack:C123:1700000000.000300",
+      threadId: "slack:C123:1700000000.000300",
     });
 
     expect(result.structuredContent).toEqual({
@@ -38,7 +38,7 @@ describe("cancelQueuedMessages MCP tool", () => {
     const call = await connectMcpTools();
 
     const result = await call("cancelQueuedMessages", {
-      conversationId: "slack:C123:1700000000.000400",
+      threadId: "slack:C123:1700000000.000400",
     });
 
     expect(result).toMatchObject({

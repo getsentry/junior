@@ -16,16 +16,6 @@ export const createAttachmentUploadBodySchema = inputFileSchema
       .describe(
         "Conversation that the message goes to. Omit it for the first message of a new conversation.",
       ),
-    /** Deprecated: use `threadId`. */
-    conversationId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        "Conversation that the message goes to. Omit it for the first message of a new conversation.",
-      )
-      .optional()
-      .meta({ deprecated: true }),
     idempotencyKey: idempotencyKeySchema.describe(
       "`idempotencyKey` of the message that attaches the file. Send the message with the same key.",
     ),

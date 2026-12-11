@@ -18,7 +18,7 @@ const searchRowSchema = mcpThreadSchema.extend({
     ),
 });
 
-/** Register `searchThreads`, which searches the Conversations of the user. */
+/** Register `searchThreads`, which searches the Threads of the user. */
 export function registerSearchThreadsTool(
   server: McpServer,
   { app, user }: McpToolContext,
@@ -26,21 +26,21 @@ export function registerSearchThreadsTool(
   // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is the Zod object API.
   const feedQuery = threadFeedQuerySchema.shape;
   server.registerTool(
-    "searchConversations",
+    "searchThreads",
     {
-      title: "Search conversations",
+      title: "Search threads",
       description:
-        "Search your conversations and return up to 50, newest activity first. Only conversations that you started or take part in match. A text search also finds the root conversation of each Space that you are a member of, whose title is the Space's name.",
+        "Search your threads and return up to 50, newest activity first. Only threads that you started or take part in match. A text search also finds the root thread of each Space that you are a member of, whose title is the Space's name.",
       inputSchema: {
         q: feedQuery.q.describe(
           "Text to search for in titles, summaries, and Annotation labels and titles.",
         ),
         status: feedQuery.status.describe(
-          "Return conversations that are not archived (default) or that are archived. A search ignores this filter.",
+          "Return threads that are not archived (default) or that are archived. A search ignores this filter.",
         ),
       },
       // The SDK checks `structuredContent` against this schema.
-      outputSchema: { conversations: z.array(searchRowSchema) },
+      outputSchema: { threads: z.array(searchRowSchema) },
       annotations: {
         destructiveHint: false,
         idempotentHint: true,
@@ -51,7 +51,7 @@ export function registerSearchThreadsTool(
     async ({ q, status }) => {
       const feed = await readThreadFeed(app, { q, status, viewer: user });
       return mcpToolResult({
-        conversations: feed.threads.map((row) => ({
+        threads: feed.threads.map((row) => ({
           ...mcpThread(app, row),
           kind: row.kind,
           space: row.space ?? undefined,

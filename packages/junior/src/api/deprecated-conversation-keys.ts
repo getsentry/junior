@@ -1,33 +1,8 @@
 import * as z from "zod";
 import type { SerializedResponse } from "./http";
 
-// Old REST paths, old MCP names, and old `conversation*` keys stay until the
-// next release, so clients have time to move. Delete this file then.
-
-/** The old MCP tool name of each renamed operation. */
-export const DEPRECATED_OPERATION_NAMES: Readonly<Record<string, string>> = {
-  archiveThreads: "archiveConversations",
-  cancelThreadWatch: "cancelConversationWatch",
-  catchUpOnThread: "catchUpOnConversation",
-  continueThreadInSlack: "continueConversationInSlack",
-  createThread: "createConversation",
-  getThreadOutline: "getConversationOutline",
-  inviteToThread: "inviteToConversation",
-  joinThread: "joinConversation",
-  leaveThread: "leaveConversation",
-  listThreadAgents: "listConversationAgents",
-  listThreadQuestions: "listConversationQuestions",
-  listThreadTodos: "listConversationTodos",
-  listThreadWatches: "listConversationWatches",
-  listWaitingThreads: "listWaitingConversations",
-  markThreadRead: "markConversationRead",
-  pinThread: "pinConversation",
-  reorderPinnedThreads: "reorderPinnedConversations",
-  sendThreadMessage: "sendConversationMessage",
-  setThreadAutoArchive: "setConversationAutoArchive",
-  stopThread: "stopConversation",
-  updateThread: "updateConversation",
-};
+// Old REST paths and old `conversation*` keys stay until the next release,
+// so REST clients have time to move. Delete this file then.
 
 /** The old key of each renamed input key. */
 const DEPRECATED_INPUT_KEYS: Readonly<Record<string, string>> = {
@@ -155,17 +130,6 @@ function filledValue(schema: z.core.$ZodType, value: unknown): unknown {
   return schema instanceof z.ZodObject ? filledObject(schema, entries) : value;
 }
 
-/**
- * Fill each old `conversation*` key that `schema` marks deprecated from its
- * `thread*` key, for an MCP client on an old tool name.
- */
-export function withDeprecatedConversationKeys(
-  schema: z.ZodObject,
-  value: Record<string, unknown>,
-): Record<string, unknown> {
-  return filledObject(schema, new Map(Object.entries(value)));
-}
-
 /** Serialize an API response with the old keys filled, for an old path. */
 export function serializeWithDeprecatedConversationKeys<
   TSchema extends z.ZodType,
@@ -232,89 +196,4 @@ export function withThreadInputKeys(
   input: Record<string, unknown>,
 ): Record<string, unknown> {
   return movedObject(schema, new Map(Object.entries(input)));
-}
-
-/**
- * Return a renamed input key that `schema` requires and `input` lacks. A
- * schema from `withDeprecatedInputKeys` lets the key be unset.
- */
-export function missingThreadInputKey(
-  schema: z.ZodObject,
-  input: Record<string, unknown>,
-): string | undefined {
-  const children = new Map(keySchemas(schema));
-  return Object.keys(DEPRECATED_INPUT_KEYS).find((key) => {
-    const child = children.get(key);
-    return (
-      child !== undefined &&
-      input[key] === undefined &&
-      !z.safeParse(child, undefined).success
-    );
-  });
-}
-
-/**
- * Let a schema also take the old input keys: each renamed key turns
- * optional, and its old key joins it. Callers move the old keys with
- * `withThreadInputKeys` and check `missingThreadInputKey`.
- */
-export function withDeprecatedInputKeys(schema: z.ZodObject): z.ZodObject {
-  const children = keySchemas(schema).filter(
-    ([, child]) => !isDeprecated(child),
-  );
-  if (!children.some(([key]) => key in DEPRECATED_INPUT_KEYS)) return schema;
-  return z.object(
-    Object.fromEntries(
-      children.flatMap(([key, child]) => {
-        const deprecatedKey = DEPRECATED_INPUT_KEYS[key];
-        if (!deprecatedKey) return [[key, child]];
-        return [
-          [key, z.optional(child)],
-          [deprecatedKey, z.optional(child).meta({ deprecated: true })],
-        ];
-      }),
-    ),
-  );
-}
-
-function deprecatedInputObject(schema: z.ZodObject): z.ZodObject {
-  return z.object(
-    Object.fromEntries(
-      keySchemas(schema)
-        .filter(([, child]) => !isDeprecated(child))
-        .map(([key, child]) => [
-          DEPRECATED_INPUT_KEYS[key] ?? key,
-          deprecatedInputType(child),
-        ]),
-    ),
-  );
-}
-
-function deprecatedInputType(schema: z.core.$ZodType): z.core.$ZodType {
-  let renamed: z.ZodType;
-  if (schema instanceof z.ZodObject) {
-    renamed = deprecatedInputObject(schema);
-  } else if (schema instanceof z.ZodArray) {
-    renamed = z.array(deprecatedInputType(schema.element));
-  } else if (schema instanceof z.ZodOptional) {
-    renamed = z.optional(deprecatedInputType(schema.def.innerType));
-  } else if (schema instanceof z.ZodNullable) {
-    renamed = z.nullable(deprecatedInputType(schema.def.innerType));
-  } else {
-    return schema;
-  }
-  // A description lives in the metadata of the schema that it was set on.
-  const meta = z.globalRegistry.get(schema);
-  return meta ? renamed.meta(meta) : renamed;
-}
-
-/**
- * Rename the input keys of a schema to their old keys at any depth, for an
- * old MCP name. It lists the old keys only: callers move them back with
- * `withThreadInputKeys` and check `missingThreadInputKey`.
- */
-export function deprecatedInputSchema(schema: z.ZodObject): z.ZodObject {
-  const renamed = deprecatedInputObject(schema);
-  const meta = z.globalRegistry.get(schema);
-  return meta ? renamed.meta(meta) : renamed;
 }

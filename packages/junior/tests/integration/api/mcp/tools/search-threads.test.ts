@@ -13,7 +13,7 @@ import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-describe("searchConversations MCP tool", () => {
+describe("searchThreads MCP tool", () => {
   it("returns only the Conversations that the viewer takes part in", async () => {
     await seedMcpThread(testApp(), {
       conversationId: "slack:C123:1700000000.000100",
@@ -27,17 +27,16 @@ describe("searchConversations MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const result = await call("searchConversations");
+    const result = await call("searchThreads");
 
     expect(result).toEqual({
       content: [
         { type: "text", text: JSON.stringify(result.structuredContent) },
       ],
       structuredContent: {
-        conversations: [
+        threads: [
           {
             threadId: "slack:C123:1700000000.000100",
-            conversationId: "slack:C123:1700000000.000100",
             title: "Viewer launch plan",
             kind: "thread",
             status: "idle",
@@ -72,12 +71,12 @@ describe("searchConversations MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const result = await call("searchConversations", { q: "budget" });
+    const result = await call("searchThreads", { q: "budget" });
 
     expect(result.structuredContent).toEqual({
-      conversations: [
+      threads: [
         expect.objectContaining({
-          conversationId: "slack:C123:1700000000.000300",
+          threadId: "slack:C123:1700000000.000300",
         }),
       ],
     });
@@ -98,17 +97,17 @@ describe("searchConversations MCP tool", () => {
     const lead = await getSpaceRoot(testApp(), space.id);
     const call = await connectMcpTools();
 
-    const result = await call("searchConversations", { q: "billing" });
+    const result = await call("searchThreads", { q: "billing" });
 
-    const { conversations } = result.structuredContent as {
-      conversations: {
-        conversationId: string;
+    const { threads } = result.structuredContent as {
+      threads: {
+        threadId: string;
         kind: string;
         space?: unknown;
       }[];
     };
-    const labels = conversations.map(({ conversationId, kind, space }) => ({
-      conversationId,
+    const labels = threads.map(({ threadId, kind, space }) => ({
+      threadId,
       kind,
       space,
     }));
@@ -116,12 +115,12 @@ describe("searchConversations MCP tool", () => {
     expect(labels).toEqual(
       expect.arrayContaining([
         {
-          conversationId: lead.conversationId,
+          threadId: lead.conversationId,
           kind: "thread",
           space: { id: space.id, name: "Billing migration" },
         },
         {
-          conversationId: "slack:C123:1700000000.000600",
+          threadId: "slack:C123:1700000000.000600",
           kind: "thread",
           space: undefined,
         },

@@ -22,13 +22,13 @@ export function registerListThreadMessagesTool(
   { app, user }: McpToolContext,
 ): void {
   server.registerTool(
-    "listConversationMessages",
+    "listThreadMessages",
     {
-      title: "List conversation messages",
+      title: "List thread messages",
       description:
-        "List the user and assistant messages of one conversation, oldest first, ending with the newest. Tool calls are not included.",
+        "List the user and assistant messages of one thread, oldest first, ending with the newest. Tool calls are not included.",
       inputSchema: {
-        conversationId: mcpThreadIdSchema,
+        threadId: mcpThreadIdSchema,
         before: z
           .string()
           .min(1)
@@ -59,17 +59,17 @@ export function registerListThreadMessagesTool(
         readOnlyHint: true,
       },
     },
-    async ({ before, conversationId, limit }) => {
+    async ({ before, threadId, limit }) => {
       const record = (await isThreadParticipant(
         app.sql.db(),
         user,
-        conversationId,
+        threadId,
       ))
-        ? await readThreadRecordFromSql(app.sql.db(), conversationId)
+        ? await readThreadRecordFromSql(app.sql.db(), threadId)
         : undefined;
-      if (!record) return mcpToolError("Conversation not found.");
+      if (!record) return mcpToolError("Thread not found.");
       const beforeSeq = before
-        ? decodeThreadCursor(app, { conversationId, cursor: before })?.seq
+        ? decodeThreadCursor(app, { conversationId: threadId, cursor: before })?.seq
         : undefined;
       if (before && beforeSeq === undefined) {
         return mcpToolError(
@@ -83,12 +83,12 @@ export function registerListThreadMessagesTool(
       const page = await readThreadEventPage(app, {
         beforeSeq,
         canExposePayload: true,
-        conversationId,
+        conversationId: threadId,
         limit: EVENT_SCAN_LIMIT,
       });
       const scanned = mcpMessages(
         page.events,
-        (await readThreadAuthors(app.sql.db(), conversationId)).authors,
+        (await readThreadAuthors(app.sql.db(), threadId)).authors,
       );
       const messages = scanned.slice(-limit);
       const olderSeq =
@@ -99,7 +99,7 @@ export function registerListThreadMessagesTool(
           ? undefined
           : {
               nextCursor: encodeThreadCursor(app, {
-                conversationId,
+                conversationId: threadId,
                 seq: olderSeq,
               }),
             }),

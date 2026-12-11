@@ -9,7 +9,7 @@ import { archiveThreads } from "../archive";
 export const archiveThreadsOperation = defineOperation({
   name: "archiveThreads",
   description:
-    'Archive or restore conversations for everyone in them. Pass `conversations` to change the ones you list, or `filter: "done"` to archive all of your done conversations once. Archiving a conversation hides it and its child conversations and stops their running work. A restore fails while a conversation above it is archived. A new message from a person restores the conversation and the archived conversations above it.',
+    'Archive or restore conversations for everyone in them. Pass `threads` to change the ones you list, or `filter: "done"` to archive all of your done conversations once. Archiving a conversation hides it and its child conversations and stops their running work. A restore fails while a conversation above it is archived. A new message from a person restores the conversation and the archived conversations above it.',
   input: archiveThreadsBodySchema,
   output: archiveThreadsResponseSchema,
   annotations: writeAnnotations,

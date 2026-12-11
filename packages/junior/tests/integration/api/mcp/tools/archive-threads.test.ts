@@ -13,8 +13,8 @@ const THREAD_ID = "slack:C123:1700000000.000300";
 
 function threadIds(structuredContent: unknown): string[] {
   return (
-    structuredContent as { conversations: { conversationId: string }[] }
-  ).conversations.map((conversation) => conversation.conversationId);
+    structuredContent as { threads: { threadId: string }[] }
+  ).threads.map((thread) => thread.threadId);
 }
 
 describe("archiveThreads MCP tool", () => {
@@ -26,15 +26,15 @@ describe("archiveThreads MCP tool", () => {
     });
     const call = await connectMcpTools();
     const lastSeenAt = (
-      (await call("getConversation", { conversationId: THREAD_ID }))
-        .structuredContent as { conversation: { lastSeenAt: string } }
-    ).conversation.lastSeenAt;
+      (await call("getThread", { threadId: THREAD_ID }))
+        .structuredContent as { thread: { lastSeenAt: string } }
+    ).thread.lastSeenAt;
 
     const archived = await call("archiveThreads", {
       threads: [{ threadId: THREAD_ID, lastSeenAt }],
     });
-    const active = await call("searchConversations");
-    const archivedList = await call("searchConversations", {
+    const active = await call("searchThreads");
+    const archivedList = await call("searchThreads", {
       status: "archived",
     });
     const restored = await call("archiveThreads", {
@@ -70,13 +70,13 @@ describe("archiveThreads MCP tool", () => {
       parentConversationId: threadId,
     });
     const call = await connectMcpTools();
-    const readConversation = async (conversationId: string) =>
+    const readConversation = async (threadId: string) =>
       (
-        (await call("getConversation", { conversationId }))
+        (await call("getThread", { threadId }))
           .structuredContent as {
-          conversation: { archivedAt?: string; lastSeenAt: string };
+          thread: { archivedAt?: string; lastSeenAt: string };
         }
-      ).conversation;
+      ).thread;
 
     const lastSeenAt = (await readConversation(threadId)).lastSeenAt;
     await expect(
@@ -100,8 +100,8 @@ describe("archiveThreads MCP tool", () => {
     expect(archived.structuredContent).toEqual({
       threads: [{ archivedAt: expect.any(String), threadId }],
     });
-    for (const conversationId of [threadId, `${threadId}:task`]) {
-      expect((await readConversation(conversationId)).archivedAt).toEqual(
+    for (const id of [threadId, `${threadId}:task`]) {
+      expect((await readConversation(id)).archivedAt).toEqual(
         expect.any(String),
       );
     }
@@ -157,7 +157,7 @@ describe("archiveThreads MCP tool", () => {
     const call = await connectMcpTools();
 
     const result = await call("archiveThreads", { filter: "done" });
-    const listed = await call("searchConversations");
+    const listed = await call("searchThreads");
 
     expect(result.structuredContent).toEqual({ threads: [] });
     expect(threadIds(listed.structuredContent)).toEqual([THREAD_ID]);

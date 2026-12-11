@@ -5988,7 +5988,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/tools/create-thread.test.ts",
-        "line": 53,
+        "line": 52,
         "name": "is not available without the conversations:write scope",
         "path": "engine-neutral"
       }
@@ -5999,12 +5999,12 @@
     "id": "intake:mcp-create-conversation",
     "domain": "intake",
     "area": "mcp",
-    "behavior": "MCP createConversation starts a private Conversation by default with the user's first message, dedupes a retry by idempotency key, and returns the unread pending messages and a cursor.",
+    "behavior": "MCP createThread starts a private Conversation by default with the user's first message, dedupes a retry by idempotency key, and returns the unread pending messages and a cursor.",
     "sources": [
       "packages/junior/src/api/mcp/tools/create-thread.ts",
       "packages/junior/src/api/mcp/thread.ts:readMcpPendingWorkAfterSend"
     ],
-    "entryPoints": ["MCP tool createConversation"],
+    "entryPoints": ["MCP tool createThread"],
     "mainCases": [
       {
         "kind": "integration-test",
@@ -6034,7 +6034,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/tools/send-message.test.ts",
-        "line": 111,
+        "line": 110,
         "name": "reports another person's Conversation as not found",
         "path": "engine-neutral"
       }
@@ -7808,7 +7808,7 @@
     "entryPoints": [
       "POST /api/threads",
       "POST /api/threads/:id/messages",
-      "MCP createConversation/sendMessage"
+      "MCP createThread/sendMessage"
     ],
     "mainCases": [
       {
@@ -7839,13 +7839,13 @@
     ],
     "entryPoints": [
       "POST /api/threads[/:id/messages]",
-      "MCP sendMessage/createConversation"
+      "MCP sendMessage/createThread"
     ],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/tools/send-message.test.ts",
-        "line": 72,
+        "line": 71,
         "name": "returns a cursor before the reply on a retry after the Turn",
         "path": "main-only"
       }
@@ -20605,7 +20605,7 @@
     ],
     "entryPoints": [
       "scheduled auto-archive",
-      "manual archiveConversations",
+      "manual archiveThreads",
       "reports"
     ],
     "mainCases": [
@@ -20846,7 +20846,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-intake.test.ts",
-        "line": 166,
+        "line": 165,
         "name": "lets only the author steer a queued message into the running Turn",
         "path": "switchable"
       }

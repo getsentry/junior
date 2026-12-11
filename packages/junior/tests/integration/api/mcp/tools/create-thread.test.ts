@@ -5,30 +5,29 @@ import {
   MCP_TEST_VIEWER,
 } from "../../../../fixtures/mcp-http";
 
-describe("createConversation MCP tool", () => {
+describe("createThread MCP tool", () => {
   it("starts a Conversation, queues its Turn, and dedupes a retry", async () => {
     const queue = createThreadWorkQueueTestAdapter();
     const call = await connectMcpTools(MCP_TEST_VIEWER, "", {
       conversationWorkQueue: () => queue,
     });
 
-    const created = await call("createConversation", {
+    const created = await call("createThread", {
       idempotencyKey: "first-question",
       message: "Is ingestion healthy?",
       title: "Ingestion health",
     });
-    const retried = await call("createConversation", {
+    const retried = await call("createThread", {
       idempotencyKey: "first-question",
       message: "Is ingestion healthy?",
     });
-    const { conversationId } = created.structuredContent as {
-      conversationId: string;
+    const { threadId } = created.structuredContent as {
+      threadId: string;
     };
-    const listed = await call("searchConversations");
+    const listed = await call("searchThreads");
 
     expect(created.structuredContent).toEqual({
-      threadId: conversationId,
-      conversationId: expect.any(String),
+      threadId,
       cursor: expect.any(String),
       messageId: expect.any(String),
       pendingMessages: [
@@ -41,11 +40,11 @@ describe("createConversation MCP tool", () => {
       ...(created.structuredContent as object),
       status: "duplicate",
     });
-    expect(queue.takeMessageFor(conversationId)).toBeDefined();
+    expect(queue.takeMessageFor(threadId)).toBeDefined();
     expect(listed.structuredContent).toEqual({
       // The passed title names the Conversation instead of the message.
-      conversations: [
-        expect.objectContaining({ conversationId, title: "Ingestion health" }),
+      threads: [
+        expect.objectContaining({ threadId, title: "Ingestion health" }),
       ],
     });
   });
@@ -53,7 +52,7 @@ describe("createConversation MCP tool", () => {
   it("is not available without the conversations:write scope", async () => {
     const call = await connectMcpTools(MCP_TEST_VIEWER, "conversations:read");
 
-    const result = await call("createConversation", { message: "Hello" });
+    const result = await call("createThread", { message: "Hello" });
 
     expect(result).toMatchObject({ isError: true });
   });

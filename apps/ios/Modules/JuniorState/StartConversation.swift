@@ -2,7 +2,7 @@ import Foundation
 import JuniorKit
 
 extension AppModel {
-  /// Start a Conversation with its first message (`createConversation`),
+  /// Start a Conversation with its first message (`createThread`),
   /// after the upload of its `files`.
   public func startConversation(
     _ message: String, files: [AttachmentFile] = [], visibility: ConversationVisibility, idempotencyKey: UUID
@@ -16,7 +16,7 @@ extension AppModel {
       let ids = try await upload(files, conversationId: nil, idempotencyKey: key)
       arguments["uploadIds"] = .array(ids.map { .string($0) })
     }
-    let accepted = try await call("createConversation", arguments, as: AcceptedMessage.self)
+    let accepted = try await call("createThread", arguments, as: AcceptedMessage.self)
     didWrite()
     return accepted
   }

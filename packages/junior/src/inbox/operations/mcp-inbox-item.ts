@@ -26,8 +26,6 @@ export const mcpInboxItemSchema = z
         "True when it waits on you: an open action item assigned to you that you did not snooze.",
       ),
     threadIds: z.array(z.string()),
-    /** Deprecated: use `threadIds`. */
-    conversationIds: z.array(z.string()).optional().meta({ deprecated: true }),
     subject: z
       .object({
         id: z.string(),

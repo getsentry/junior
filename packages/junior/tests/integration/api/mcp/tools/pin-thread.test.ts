@@ -23,7 +23,7 @@ describe("pinThread MCP tool", () => {
     const pinned = await call("pinThread", {
       threadId: THREAD_ID,
     });
-    const listed = await call("searchConversations");
+    const listed = await call("searchThreads");
     const unpinned = await call("pinThread", {
       threadId: THREAD_ID,
       pinned: false,
@@ -33,8 +33,8 @@ describe("pinThread MCP tool", () => {
       .pinnedAt;
     expect(pinnedAt).toEqual(expect.any(String));
     expect(listed.structuredContent).toEqual({
-      conversations: [
-        expect.objectContaining({ conversationId: THREAD_ID, pinnedAt }),
+      threads: [
+        expect.objectContaining({ threadId: THREAD_ID, pinnedAt }),
       ],
     });
     expect(unpinned.structuredContent).toEqual({ pinnedAt: null });

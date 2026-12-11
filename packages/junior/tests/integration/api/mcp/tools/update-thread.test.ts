@@ -24,13 +24,13 @@ describe("updateThread MCP tool", () => {
       threadId: THREAD_ID,
       title: "  Checkout fix  ",
     });
-    const read = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const read = await call("getThread", {
+      threadId: THREAD_ID,
     });
 
     expect(renamed.structuredContent).toEqual({ title: "Checkout fix" });
     expect(read.structuredContent).toMatchObject({
-      conversation: { title: "Checkout fix" },
+      thread: { title: "Checkout fix" },
     });
   });
 

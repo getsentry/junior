@@ -44,31 +44,31 @@ describe("createAttachmentUpload MCP tool", () => {
 
     const first = await reserve({ idempotencyKey: "new-with-image" });
     expect(await writeUpload(first)).toBe(200);
-    const created = await call("createConversation", {
+    const created = await call("createThread", {
       idempotencyKey: "new-with-image",
       message: "",
       uploadIds: [first.uploadId],
     });
-    const { conversationId } = created.structuredContent as {
-      conversationId: string;
+    const { threadId } = created.structuredContent as {
+      threadId: string;
     };
     const reply = await reserve({
-      conversationId,
+      threadId,
       idempotencyKey: "reply-with-image",
     });
     expect(await writeUpload(reply)).toBe(200);
     const sent = await call("sendMessage", {
-      conversationId,
+      threadId,
       idempotencyKey: "reply-with-image",
       message: "Same error again",
       uploadIds: [reply.uploadId],
     });
     const withoutKey = await call("sendMessage", {
-      conversationId,
+      threadId,
       message: "",
       uploadIds: [reply.uploadId],
     });
-    const empty = await call("sendMessage", { conversationId, message: " " });
+    const empty = await call("sendMessage", { threadId, message: " " });
 
     const attachments = [file];
     expect(created.structuredContent).toMatchObject({

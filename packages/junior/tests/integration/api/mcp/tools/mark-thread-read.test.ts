@@ -27,8 +27,8 @@ describe("markThreadRead MCP tool", () => {
     ]);
     const call = await connectMcpTools();
     const { messages } = (
-      await call("listConversationMessages", {
-        conversationId: THREAD_ID,
+      await call("listThreadMessages", {
+        threadId: THREAD_ID,
       })
     ).structuredContent as { messages: { seq: number }[] };
 

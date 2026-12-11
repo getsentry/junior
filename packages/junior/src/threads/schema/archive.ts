@@ -6,23 +6,12 @@ const archiveThreadTargetSchema = z
     threadId: z
       .string()
       .min(1)
-      .describe(
-        "Conversation id from searchConversations or createConversation.",
-      ),
-    /** Deprecated: use `threadId`. */
-    conversationId: z
-      .string()
-      .min(1)
-      .describe(
-        "Conversation id from searchConversations or createConversation.",
-      )
-      .optional()
-      .meta({ deprecated: true }),
+      .describe("Thread id from searchThreads or createThread."),
     lastSeenAt: z
       .string()
       .datetime()
       .describe(
-        "`lastSeenAt` from searchConversations or getConversation. The archive fails when the conversation has newer activity.",
+        "`lastSeenAt` from searchThreads or getThread. The archive fails when the thread has newer activity.",
       ),
   })
   .strict();
@@ -40,7 +29,7 @@ export const archiveThreadsBodySchema = z
       .boolean()
       .default(true)
       .describe(
-        "False restores the listed conversations. A restore takes `conversations`, not `filter`.",
+        "False restores the listed conversations. A restore takes `threads`, not `filter`.",
       ),
     applyToChildren: z
       .boolean()
@@ -56,11 +45,6 @@ export const archiveThreadsBodySchema = z
       .describe(
         "The conversations to change, in order. The first one that fails stops the request, and the ones before it stay changed.",
       ),
-    /** Deprecated: use `threads`. */
-    conversations: z
-      .array(archiveThreadTargetSchema)
-      .optional()
-      .meta({ deprecated: true, description: "Deprecated: use `threads`." }),
     filter: z
       .literal("done")
       .optional()
@@ -71,10 +55,10 @@ export const archiveThreadsBodySchema = z
   .strict()
   .refine(
     (body) => (body.threads === undefined) !== (body.filter === undefined),
-    { message: "Pass `conversations` or `filter`, not both." },
+    { message: "Pass `threads` or `filter`, not both." },
   )
   .refine((body) => body.archived || body.filter === undefined, {
-    message: "A restore takes `conversations`, not `filter`.",
+    message: "A restore takes `threads`, not `filter`.",
   });
 
 const archivedThreadSchema = z

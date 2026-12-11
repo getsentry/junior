@@ -47,8 +47,6 @@ export function registerGetAutomationTool(
               status: automationExecutionStatusSchema,
               error: z.string().optional(),
               threadId: z.string().optional(),
-              /** Deprecated: use `threadId`. */
-              conversationId: z.string().optional().meta({ deprecated: true }),
             })
             .strict(),
         ),
@@ -73,13 +71,11 @@ export function registerGetAutomationTool(
           settings,
           runs: list.executions
             .slice(0, RECENT_RUN_LIMIT)
-            .map(({ threadId: conversationId, error, executedAt, status }) => ({
+            .map(({ threadId, error, executedAt, status }) => ({
               executedAt,
               status,
               ...(error ? { error } : undefined),
-              ...(conversationId
-                ? { threadId: conversationId, conversationId }
-                : undefined),
+              ...(threadId ? { threadId } : undefined),
             })),
         });
       } catch (error) {

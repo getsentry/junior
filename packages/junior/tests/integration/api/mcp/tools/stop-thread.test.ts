@@ -30,27 +30,6 @@ describe("stopThread MCP tool", () => {
     });
   });
 
-  it("keeps the old name, input key, and output key until the next release", async () => {
-    await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000300",
-      email: MCP_TEST_VIEWER,
-      title: "Viewer incident",
-    });
-    const call = await connectMcpTools();
-
-    const result = await call("stopConversation", {
-      conversationId: "slack:C123:1700000000.000300",
-    });
-
-    expect(result.structuredContent).toEqual({
-      threadId: "slack:C123:1700000000.000300",
-      conversationId: "slack:C123:1700000000.000300",
-      status: "no_work",
-      stoppedInboundMessageIds: [],
-      stoppedMessages: [],
-    });
-  });
-
   it("reports another person's Conversation as not found", async () => {
     await seedMcpThread(testApp(), {
       conversationId: "slack:C123:1700000000.000400",

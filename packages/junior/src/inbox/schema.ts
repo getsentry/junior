@@ -222,14 +222,6 @@ export const inboxItemListQuerySchema = z
       .min(1)
       .optional()
       .describe("List only the items linked to this conversation."),
-    /** Deprecated: use `threadId`. */
-    conversationId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("List only the items linked to this conversation.")
-      .optional()
-      .meta({ deprecated: true }),
     cursor: z
       .string()
       .min(1)

@@ -162,7 +162,7 @@ describe("remote MCP HTTP", () => {
     });
     const tokens = (await issued.json()) as McpTokenBody;
     const listed = await withMcpClient(app, tokens.access_token, (client) =>
-      client.callTool({ name: "searchConversations", arguments: {} }),
+      client.callTool({ name: "searchThreads", arguments: {} }),
     );
     const rotated = await refresh(app, tokens.refresh_token);
     const rotatedTokens = (await rotated.json()) as McpTokenBody;
@@ -171,7 +171,7 @@ describe("remote MCP HTTP", () => {
       rotatedTokens.access_token,
       (client) =>
         client.callTool({
-          name: "searchConversations",
+          name: "searchThreads",
           arguments: { q: "roadmap" },
         }),
     );
@@ -227,16 +227,16 @@ describe("remote MCP HTTP", () => {
       token_type: "Bearer",
     });
     expect(listed.structuredContent).toEqual({
-      conversations: [
+      threads: [
         expect.objectContaining({
-          conversationId: "slack:C123:1700000000.000100",
+          threadId: "slack:C123:1700000000.000100",
         }),
       ],
     });
     expect(rotated.status).toBe(200);
     expect(rotatedTokens.refresh_token).not.toBe(tokens.refresh_token);
     expect(rotatedSearch).toMatchObject({
-      structuredContent: { conversations: [] },
+      structuredContent: { threads: [] },
     });
   });
 
@@ -494,48 +494,40 @@ describe("remote MCP HTTP", () => {
     expect(everyTokens.scope).toBe(ALL_SCOPES);
     expect(await toolNames(everyTokens.access_token)).toEqual([
       "activateAutomationVersion",
-      "archiveConversations",
       "archiveThreads",
       "cancelQueuedMessages",
       "createAttachmentUpload",
       "createAutomation",
-      "createConversation",
+      "createThread",
       "deleteAutomation",
       "getAutomation",
-      "getConversation",
       "getCurrentUser",
       "getInboxItem",
-      "joinConversation",
+      "getThread",
       "joinThread",
-      "leaveConversation",
       "leaveThread",
       "listAutomationRuns",
       "listAutomationVersions",
-      "listConversationMessages",
-      "markConversationRead",
+      "listThreadMessages",
       "markThreadRead",
-      "pinConversation",
       "pinThread",
       "runAutomationNow",
       "searchAutomations",
-      "searchConversations",
       "searchInboxItems",
+      "searchThreads",
       "sendMessage",
       "setAutomationLifecycle",
-      "setConversationAutoArchive",
       "setThreadAutoArchive",
-      "stopConversation",
       "stopThread",
       "updateAutomation",
-      "updateConversation",
       "updateSpace",
       "updateThread",
     ]);
     expect(await toolNames(readOnly)).toEqual([
-      "getConversation",
       "getCurrentUser",
-      "listConversationMessages",
-      "searchConversations",
+      "getThread",
+      "listThreadMessages",
+      "searchThreads",
     ]);
     expect(
       new URL(invalidScope.headers.get("location") ?? "").searchParams.get(

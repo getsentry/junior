@@ -38,9 +38,9 @@ export function registerSendMessageTool(
     {
       title: "Send message",
       description:
-        "Send a message as you to one of your conversations. The agent answers in the background. When a turn is running, the message waits for it unless `delivery` is `interrupt`. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getConversation to read the reply.",
+        "Send a message as you to one of your threads. The agent answers in the background. When a turn is running, the message waits for it unless `delivery` is `interrupt`. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getThread to read the reply.",
       inputSchema: {
-        conversationId: mcpThreadIdSchema,
+        threadId: mcpThreadIdSchema,
         message: mcpMessageTextSchema,
         idempotencyKey: mcpIdempotencyKeySchema,
         uploadIds: mcpUploadIdsSchema.optional(),
@@ -59,7 +59,7 @@ export function registerSendMessageTool(
       },
     },
     async ({
-      conversationId,
+      threadId,
       delivery,
       idempotencyKey,
       message,
@@ -71,17 +71,17 @@ export function registerSendMessageTool(
         uploadIds,
       });
       if (inputError) return mcpToolError(inputError);
-      if (!(await isThreadParticipant(app.sql.db(), user, conversationId))) {
-        return mcpToolError("Conversation not found.");
+      if (!(await isThreadParticipant(app.sql.db(), user, threadId))) {
+        return mcpToolError("Thread not found.");
       }
       // Read the position before the send, so the reply always comes after it.
-      const lastSeq = await readThreadLastEventSeq(app.sql, conversationId);
+      const lastSeq = await readThreadLastEventSeq(app.sql, threadId);
       let accepted;
       try {
         accepted = await appendThreadMessageForViewer(
           app,
           user,
-          conversationId,
+          threadId,
           {
             idempotencyKey: idempotencyKey ?? randomUUID(),
             message,
@@ -103,10 +103,8 @@ export function registerSendMessageTool(
               accepted.messageId,
             )
           : undefined;
-      const { threadId } = accepted;
       return mcpToolResult({
         ...accepted,
-        conversationId: threadId,
         ...(await readMcpPendingWorkAfterSend(app, user, accepted.threadId)),
         cursor: encodeThreadCursor(app, {
           conversationId: threadId,

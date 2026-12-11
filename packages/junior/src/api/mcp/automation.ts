@@ -28,8 +28,6 @@ export const mcpAutomationSchema = z
     lastRunAt: z.string().optional(),
     lastRunStatus: z.enum(["blocked", "completed", "failed"]).optional(),
     lastThreadId: z.string().optional(),
-    /** Deprecated: use `lastThreadId`. */
-    lastConversationId: z.string().optional().meta({ deprecated: true }),
     url: z.string().optional(),
   })
   .strict();
@@ -77,10 +75,7 @@ export function mcpAutomation(
       ? { lastRunStatus: automation.lastRunStatus }
       : undefined),
     ...(automation.lastThreadId
-      ? {
-          lastThreadId: automation.lastThreadId,
-          lastConversationId: automation.lastThreadId,
-        }
+      ? { lastThreadId: automation.lastThreadId }
       : undefined),
     ...(url ? { url } : undefined),
   };

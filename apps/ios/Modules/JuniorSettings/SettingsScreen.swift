@@ -87,7 +87,7 @@ public struct SettingsScreen: View {
     Task {
       defer { archiving = false }
       do {
-        let result = try await app.call("archiveConversations", ["filter": "done"], as: Archived.self)
+        let result = try await app.call("archiveThreads", ["filter": "done"], as: Archived.self)
         let count = result.conversations.count
         archiveResult = count == 1 ? "Archived 1 conversation." : "Archived \(count) conversations."
         app.didWrite()
