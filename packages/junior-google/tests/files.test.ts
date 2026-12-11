@@ -377,8 +377,8 @@ describe("Google Docs, Sheets, and Slides tools", () => {
       }),
       Response.json({
         id: DOC_ID,
-        mimeType: "application/pdf",
-        name: "Scan",
+        mimeType: "application/vnd.google-apps.drawing",
+        name: "Org chart",
       }),
       Response.json({
         id: DOC_ID,
@@ -410,7 +410,7 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     await expect(
       run(tools, "readGoogleFile", { file: DOC_ID }),
     ).rejects.toThrow(
-      '"Scan" is not a Google Doc or Google Slides presentation or Google Sheet (application/pdf).',
+      '"Org chart" is not a Google Doc or Google Slides presentation or Google Sheet (application/vnd.google-apps.drawing).',
     );
     // A range is only for a Sheet, so the Doc is not read.
     await expect(
@@ -422,7 +422,7 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     ).rejects.toThrow("An admin must reconnect it");
   });
 
-  it("saves a PowerPoint file stored in Drive in the sandbox", async () => {
+  it("saves any other Drive file in the sandbox, in parts", async () => {
     const pptx = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
     const { fetch, sandbox, tools } = docsTools(
       Response.json({
@@ -443,11 +443,12 @@ describe("Google Docs, Sheets, and Slides tools", () => {
       file: `https://docs.google.com/presentation/d/${SLIDES_ID}/edit?rtpof=true&resourcekey=0-key`,
     });
 
-    const path = `/sandbox/google-files/${SLIDES_ID}/Offsite_deck.pptx`;
+    const directory = `/sandbox/google-files/${SLIDES_ID}`;
+    const path = `${directory}/Offsite_deck.pptx`;
     expect(result).toMatchObject({
       path,
       title: "Offsite deck.pptx",
-      type: "office_file",
+      type: "file",
     });
     const download = fetch.mock.calls[1][0];
     expect(download.operation).toBe("google.drive.file.download");
@@ -455,7 +456,44 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     expect(download.request.headers.get("X-Goog-Drive-Resource-Keys")).toBe(
       `${SLIDES_ID}/0-key`,
     );
-    expect(sandbox.writeFile).toHaveBeenCalledWith({ content: pptx, path });
+    const part = `${directory}/.parts/00000`;
+    const [written] = sandbox.writeFile.mock.calls.map(([input]) => input);
+    expect(written.path).toBe(part);
+    expect(Buffer.from(written.content)).toEqual(Buffer.from(pptx));
+    expect(sandbox.run).toHaveBeenLastCalledWith({
+      args: ["-c", expect.any(String), "sh", path, `${directory}/.parts`, part],
+      cmd: "sh",
+    });
+
+    // A download larger than one part is written as several parts.
+    sandbox.writeFile.mockClear();
+    fetch
+      .mockResolvedValueOnce(
+        Response.json({
+          id: SLIDES_ID,
+          mimeType: "video/mp4",
+          name: "Demo.mp4",
+        }),
+      )
+      .mockResolvedValueOnce(new Response(new Uint8Array(9 * 1024 * 1024)));
+    await run(tools, "readGoogleFile", { file: SLIDES_ID });
+    expect(
+      sandbox.writeFile.mock.calls.map(([input]) => input.content.byteLength),
+    ).toEqual([8 * 1024 * 1024, 1024 * 1024]);
+
+    // A file too large for the sandbox is refused before the download.
+    fetch.mockResolvedValueOnce(
+      Response.json({
+        id: SLIDES_ID,
+        mimeType: "video/mp4",
+        name: "Meet recording",
+        size: "3000000000",
+      }),
+    );
+    await expect(
+      run(tools, "readGoogleFile", { file: SLIDES_ID }),
+    ).rejects.toThrow('"Meet recording" is larger than 2 GB');
+    expect(fetch).toHaveBeenCalledTimes(5);
   });
 
   it("reads every tab of a Sheet as CSV, and the text and notes of each slide", async () => {

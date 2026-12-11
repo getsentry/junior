@@ -18,7 +18,7 @@ import { docOutputFields, readDocContent } from "../docs/read";
 import { readSheetContent, sheetOutputFields } from "../sheets/read";
 import { readSlidesContent, slidesOutputFields } from "../slides/read";
 import { readRequesterFileMetadata } from "../drive/file-access";
-import { officeFileExtension, saveOfficeFile } from "../drive/office-file";
+import { isDriveBinaryFile, saveDriveFile } from "../drive/download";
 import type { GoogleToolContext } from "../google-api";
 
 const inputSchema = z
@@ -46,14 +46,17 @@ const outputSchema = pluginToolOutputSchema.extend({
     .describe(
       `True when the content is longer than ${MAX_CONTENT_CHARS} characters and the end is left out. For a Sheet, pass a smaller range to read the rest.`,
     ),
-  type: z.enum([...GOOGLE_FILE_TYPES, "office_file"]),
+  type: z.enum([...GOOGLE_FILE_TYPES, "file"]),
   url: z.string().optional(),
-  mime_type: z.string().optional().describe("Only for an Office file."),
+  mime_type: z
+    .string()
+    .optional()
+    .describe("Only for a file of type `file`: its Drive MIME type."),
   path: z
     .string()
     .optional()
     .describe(
-      "Only for an Office file: where it is saved in the sandbox. The result has no content; read the file there.",
+      "Only for a file of type `file`: where it is saved in the sandbox. The result has no content; read the file there.",
     ),
   ...docOutputFields,
   ...sheetOutputFields,
@@ -76,7 +79,7 @@ export const readGoogleFileTool = definePluginTool({
     readOnlyHint: true,
   },
   description:
-    "Read one Google Doc, Sheet, or Slides file by link or file id, as your own Google account sees it. A Doc returns Markdown and a revision_id for the Doc edit tools, a Sheet cells as CSV, and Slides slide text and speaker notes. A Word, PowerPoint, or Excel file in Drive is saved in the sandbox instead. Only for files that the requester can open too. No comments; use listGoogleFileComments. Contents can be private: share only what the requester needs, and avoid repeating them in public channels.",
+    "Read one Google Doc, Sheet, or Slides file by link or file id, as your own Google account sees it. A Doc returns Markdown and a revision_id for the Doc edit tools, a Sheet cells as CSV, and Slides slide text and speaker notes. Any other Drive file, such as a PDF or video, is saved in the sandbox. Only for files the requester can open too. No comments; use listGoogleFileComments. Contents can be private: share only what the requester needs, and avoid repeating them in public channels.",
   inputSchema,
   outputSchema,
   async execute(input, _options, ctx: GoogleToolContext) {
@@ -85,7 +88,6 @@ export const readGoogleFileTool = definePluginTool({
       ? googleLinkFileType(new URL(input.file))
       : undefined;
     const metadata = await readRequesterFileMetadata(ctx, ref);
-    const extension = officeFileExtension(metadata.mimeType);
     if (
       input.range &&
       metadata.mimeType !== googleFileMimeType("spreadsheet")
@@ -94,16 +96,16 @@ export const readGoogleFileTool = definePluginTool({
         `"${metadata.name}" is not a Google Sheet, so it has no range. Read it without one.`,
       );
     }
-    if (extension) {
+    if (isDriveBinaryFile(metadata.mimeType)) {
       return {
         target: "readGoogleFile" as const,
         ...fileOutputFields(metadata),
         file_id: metadata.id,
         mime_type: metadata.mimeType,
-        path: await saveOfficeFile(ctx, ref, { ...metadata, extension }),
+        path: await saveDriveFile(ctx, ref, metadata),
         title: metadata.name,
         truncated: false,
-        type: "office_file" as const,
+        type: "file" as const,
       };
     }
     const file = requireFileType(

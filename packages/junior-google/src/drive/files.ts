@@ -126,7 +126,7 @@ export async function googleFileRequest(
     operation: GoogleOperation;
     path: string;
     query?: Record<string, string | string[]>;
-    responseBody?: "bytes";
+    responseBody?: "stream";
   },
 ): Promise<{ body: unknown; status: number }> {
   const response = await googleApiRequest(ctx, {
