@@ -85,7 +85,6 @@ export function createOpenArtifactPreviewTool(
       target: { ref: `artifact ${slug} dev preview`, audience: "internal" },
     }),
     describeProposal: ({ slug }) => `Open a dev preview of artifact ${slug}.`,
-    executionMode: "sequential",
     inputSchema: z
       .object({
         slug: z.string().min(1).describe("Slug of the artifact to preview."),

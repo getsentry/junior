@@ -29,6 +29,10 @@ import { ThreadParticipants } from "../../threads/ThreadParticipants";
 import { ThreadAgents } from "../../threads/ThreadAgents";
 import { ThreadTodoList, useListedTodos } from "../../threads/ThreadTodos";
 import {
+  ThreadArtifacts,
+  threadArtifacts,
+} from "../../threads/ThreadArtifacts";
+import {
   ThreadDrawer,
   type ThreadDrawerTarget,
 } from "../../threads/ThreadDrawer";
@@ -255,6 +259,7 @@ export function ThreadDetails(props: {
               onOpenTask={openTask}
               onShowAll={() => setView("agents")}
             />
+            <ThreadArtifacts artifacts={threadArtifacts(detail)} />
             <ThreadLinkedWork
               links={props.links}
               onShowAll={() => setView("links")}
