@@ -21,9 +21,8 @@ Use only for GitHub issues. For pull requests, branches, pushes, or PR creation 
 ### 1. Resolve operation and target
 
 - Determine whether the task is `create`, `update`, `comment`, `labels`, `state`, or read-only inspection.
-- Resolve repository from the requested action: explicit target wins; otherwise use `<configuration>` `github.repo`. If absent, run standalone `jr-rpc config get github.repo`.
+- Resolve repository from the requested action: explicit target wins; otherwise use `<configuration>` `github.repo`.
 - Preserve non-target GitHub references that materially support created issue or comment bodies.
-- Run `jr-rpc config get github.repo` as its own bash command. Do not combine it with `cd`, `&&`, pipes, or any `gh` command.
 - After resolving a configured repo, pass it explicitly to the next `gh` command with `--repo owner/repo`; do not rely on implicit GitHub CLI repository discovery.
 - Resolve the issue number for non-create operations.
 - Keep `--repo owner/repo` explicit on `gh` commands so the command itself targets the intended repository, not a stale default.

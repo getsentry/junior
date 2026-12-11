@@ -571,8 +571,8 @@ instead of the raw structured result.
 `tools()` cannot read the Turn, so the tool list stays the same in every Turn.
 A change to the tool list invalidates the model provider's prompt cache. When
 one Turn cannot use a tool, return a reason for it from `disabledTools(ctx)`.
-Junior keeps the tool in the tool list, lists it as disabled in the Turn
-context, and rejects its calls before review or execution.
+Junior keeps the tool in the tool list. A call to it fails with the reason
+before Junior checks its arguments, reviews it, or runs it.
 
 ```ts
 disabledTools(ctx) {

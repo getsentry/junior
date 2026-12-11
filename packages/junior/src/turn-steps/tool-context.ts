@@ -17,7 +17,7 @@ import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { resolveThreadPrivacy } from "@/chat/thread-privacy";
 import {
   answersInThread,
-  promptModeTurnTools,
+  LISTED_TURN_TOOLS,
   type TurnBehavior,
 } from "@/threads/kind-behavior";
 import { credentialAuditSource } from "@/chat/credentials/audit";
@@ -201,7 +201,7 @@ export async function buildTurnToolContext(
         ? { postsToLocation: false }
         : undefined),
     },
-    listedTools: promptModeTurnTools(behavior.promptMode),
+    listedTools: LISTED_TURN_TOOLS,
     ...agentToolsFor(deps, turn, requester, credentialContext, behavior),
     // As on main, tools and plugins get a Slack Destination's channel, with
     // no thread (`chat/providers/slack/turn.ts:1055`).

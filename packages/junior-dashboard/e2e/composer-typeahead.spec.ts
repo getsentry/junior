@@ -269,6 +269,20 @@ test("$ suggests skills and inserts the skill name", async ({
   await composer.press("Tab");
   await expect(skills).toBeHidden();
   await expect(composer).toHaveText("use $triage-incident ");
+
+  // A `/` opens the same menu and inserts the `$` form.
+  await composer.pressSequentially("and /");
+  await expect(skills.getByRole("gridcell", { name: /^\$/ })).toHaveText([
+    /\$tpm/,
+    /\$triage-incident/,
+  ]);
+  await composer.pressSequentially("tp");
+  await expect(skills.getByRole("gridcell", { name: /^\$/ })).toHaveText([
+    /\$tpm/,
+  ]);
+  await composer.press("Enter");
+  await expect(skills).toBeHidden();
+  await expect(composer).toHaveText("use $triage-incident and $tpm ");
 });
 
 test("$ finds a skill by its words, and the words after it are text", async ({

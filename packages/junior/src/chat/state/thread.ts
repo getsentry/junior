@@ -189,7 +189,7 @@ const storedThreadStateSchema = z.object({
     .catch(() => ({ processing: {}, vision: { byFileId: {} } })),
 });
 
-/** Safely coerce an unknown persisted value into a ThreadConversationState. */
+/** Safely coerce an unknown persisted value into a ThreadState. */
 export function coerceThreadState(value: unknown): ThreadState {
   const parsed = storedThreadStateSchema.safeParse(value);
   if (!parsed.success) {
