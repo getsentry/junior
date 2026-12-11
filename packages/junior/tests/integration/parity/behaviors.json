@@ -3974,7 +3974,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/kept-system-prompt.test.ts",
-        "line": 41,
+        "line": 116,
         "name": "keeps the first request's system prompt while the cache is warm",
         "path": "engine-neutral"
       },
