@@ -46,7 +46,7 @@ export function ArtifactVersionPicker(props: {
               className="size-2 flex-none rounded-full bg-emerald-400"
             />
           ) : null}
-          <span className="max-w-48 truncate">
+          <span className="max-w-48 truncate leading-normal">
             {!selected
               ? "Unpublished changes"
               : live
