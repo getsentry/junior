@@ -4594,14 +4594,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 306,
+        "line": 327,
         "name": "shows no processing reaction while the Turn waits for a sign-in, and adds it again on resume",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 328,
+        "line": 349,
         "name": "completes the processing reaction while a restored provider's sign-in parks a Turn before its prompt",
         "path": "switchable"
       }
@@ -14206,7 +14206,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 881,
+        "line": 883,
         "name": "rethrows disabled authorization errors",
         "path": "main-only"
       }
@@ -14425,7 +14425,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 486,
+        "line": 488,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       }
@@ -14496,12 +14496,12 @@
     "engineNeutral": true
   },
   {
-    "id": "tools-guardian:call-mcp-inactive-tool",
+    "id": "tools-guardian:call-mcp-connects-provider",
     "domain": "tools-guardian",
     "area": "mcp-and-auth",
-    "behavior": "callMcpTool with a tool that is not active this Turn fails with 'MCP tool is not active for this turn: <name>' and says to call searchMcpTools (with the provider) and retry.",
+    "behavior": "callMcpTool connects the configured provider that its tool name names when it is not active, and runs the call. An unknown tool name fails with the tool names of its provider, and an error result for arguments that break the tool's input schema carries that schema.",
     "sources": [
-      "packages/junior/src/chat/tools/skill/call-mcp-tool.ts:missingToolMessage"
+      "packages/junior/src/chat/tools/skill/call-mcp-tool.ts:activateNamedProvider, missingToolMessage"
     ],
     "entryPoints": ["callMcpTool"],
     "mainCases": []
@@ -15129,7 +15129,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 551,
+        "line": 553,
         "name": "reviews each attempt and interrupts after three consecutive rejections",
         "path": "main-only"
       }
@@ -15151,7 +15151,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 460,
+        "line": 504,
         "name": "starts the count again after a sign-in wait",
         "path": "switchable"
       }
@@ -15390,7 +15390,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 486,
+        "line": 488,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       },
@@ -16086,14 +16086,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 199,
+        "line": 220,
         "name": "parks the Turn again when the provider rejects its grant during a call",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 240,
+        "line": 261,
         "name": "gives the sign-in wait only to the call whose provider needs it",
         "path": "switchable"
       }
@@ -16177,7 +16177,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 520,
+        "line": 541,
         "name": "answers no message whose sign-in link expired, and keeps it out of later requests",
         "path": "switchable"
       }
@@ -16199,7 +16199,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 739,
+        "line": 783,
         "name": "answers a person who never connected, until the Admin disconnects it",
         "path": "switchable"
       }
@@ -16595,7 +16595,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 798,
+        "line": 800,
         "name": "rethrows plugin auth pauses",
         "path": "main-only"
       },
@@ -17022,7 +17022,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 653,
+        "line": 655,
         "name": "escalates unavailable Guardian review to the run boundary",
         "path": "main-only"
       },
@@ -17036,7 +17036,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 657,
+        "line": 701,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17058,7 +17058,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 657,
+        "line": 701,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17079,7 +17079,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 763,
+        "line": 765,
         "name": "runs reviewed tools and sandbox bash in parallel",
         "path": "main-only"
       },
@@ -17816,7 +17816,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 695,
+        "line": 697,
         "name": "reports thrown tool errors to observers",
         "path": "main-only"
       }
@@ -17981,21 +17981,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 855,
+        "line": 876,
         "name": "asks the person to sign in again after they disconnect the provider on App Home",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 878,
+        "line": 899,
         "name": "sends a new link when the provider revokes the grant before the Turn resumes",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 896,
+        "line": 917,
         "name": "sends a new link that asks for the scope that the provider needs",
         "path": "switchable"
       }
@@ -18251,7 +18251,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 694,
+        "line": 715,
         "name": "resumes a Turn after its sign-in with its own person's credentials, also after another person's message",
         "path": "switchable"
       }
@@ -18275,14 +18275,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 776,
+        "line": 797,
         "name": "sends a second private link when one step needs the same sign-in twice",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 795,
+        "line": 816,
         "name": "sends a new link when a later step needs the sign-in after the person's next message",
         "path": "switchable"
       }
@@ -19900,7 +19900,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 740,
+        "line": 761,
         "name": "parks a Turn whose last tool call asks for a sign-in while another person's mention replaces it, and answers both",
         "path": "switchable"
       }

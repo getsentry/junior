@@ -432,6 +432,8 @@ describe("Pi tool adapter", () => {
     }));
     const callMcpTool = createCallMcpToolTool(
       {
+        activateProvider: async () => false,
+        getAvailableProviderCatalog: () => [],
         getResolvedActiveTools: () => activeTools,
       },
       createToolState(),

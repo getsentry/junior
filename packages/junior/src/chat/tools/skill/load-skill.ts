@@ -110,7 +110,7 @@ export function createLoadSkillTool(
       readOnlyHint: false,
     },
     description:
-      "Load a skill by name for this turn. The result includes working_directory; resolve skill paths there and run skill-owned bash commands from there or with absolute paths. When the skill instructions name an MCP provider, use searchMcpTools before callMcpTool. Use when a request clearly matches a known skill.",
+      "Load a skill by name for this turn. The result includes working_directory; resolve skill paths there and run skill-owned bash commands from there or with absolute paths. Use when a request clearly matches a known skill.",
     inputSchema: z.object({
       skill_name: z
         .string()
