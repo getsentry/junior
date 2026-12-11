@@ -669,8 +669,9 @@ export const ThreadComposer = memo(function ConversationComposer(
           // A compact form has only the send button: keep it beside the text.
           replyLayout && "md:block",
           dashboardComposerSurfaceClass,
-          "relative",
-          dragging && "ring-2 ring-dashboard-focus",
+          // Positioned only while the drop hint shows. A positioned form
+          // changes how the text in and around it renders.
+          dragging && "relative ring-2 ring-dashboard-focus",
         )}
         onSubmit={submit}
         ref={formRef}
