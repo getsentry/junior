@@ -735,12 +735,6 @@ export function readPluginContributions(
     .map((block) => unescapeTagText(block.body).trim());
 }
 
-/** One tool that the current Turn cannot run. */
-export interface DisabledToolPromptContext {
-  name: string;
-  reason: string;
-}
-
 const TURN_INPUT_FACTS: Record<TurnInputSender, string> = {
   person: "A person sent the input of this Turn.",
   agent: "An agent sent the input of this Turn.",
@@ -756,34 +750,6 @@ function buildTurnInputSection(
   return renderTagBlock(
     REQUEST_CONTEXT_SECTION_TAG.turnInput,
     TURN_INPUT_FACTS[sender],
-  );
-}
-
-function buildDisabledToolsSection(
-  tools: DisabledToolPromptContext[] | undefined,
-): string | null {
-  if (!tools || tools.length === 0) {
-    return null;
-  }
-  // Disabled tools stay in the cached tool list. Tell the model here, in the
-  // request, so it does not call them.
-  const namesByReason = new Map<string, string[]>();
-  for (const tool of tools) {
-    namesByReason.set(tool.reason, [
-      ...(namesByReason.get(tool.reason) ?? []),
-      tool.name,
-    ]);
-  }
-  const lines = [
-    "These tools are disabled in this Turn. Do not call them.",
-    ...[...namesByReason].map(
-      ([reason, names]) =>
-        `- ${names.map((name) => `\`${name}\``).join(", ")}: ${reason}`,
-    ),
-  ];
-  return renderTagBlock(
-    REQUEST_CONTEXT_SECTION_TAG.disabledTools,
-    escapeTagTextAndQuotes(lines.join("\n")),
   );
 }
 
@@ -845,7 +811,6 @@ type TurnContextPromptInput = {
   askerTimezone?: string | undefined;
   includeSessionContext?: boolean;
   conversationNotes?: string[];
-  disabledTools?: DisabledToolPromptContext[];
   pluginPromptContributions?: PluginPromptContributionContext[];
   /** Text the current actor saved to change how Junior replies to them. */
   userCustomization?: string;
@@ -910,7 +875,6 @@ export function buildTurnContextPrompt(
     params.pluginPromptContributions,
   );
   const conversationNotes = buildThreadNotesSection(params.conversationNotes);
-  const disabledTools = buildDisabledToolsSection(params.disabledTools);
   const userCustomization = buildUserCustomizationSection(
     params.userCustomization,
   );
@@ -928,7 +892,6 @@ export function buildTurnContextPrompt(
     !includeSessionContext &&
     !pluginPromptContributions &&
     !conversationNotes &&
-    !disabledTools &&
     !userCustomization &&
     !askerTimezone &&
     !turnInput
@@ -939,7 +902,6 @@ export function buildTurnContextPrompt(
   const runtimeSections = [
     pluginPromptContributions,
     conversationNotes,
-    disabledTools,
     userCustomization,
     askerTimezone,
     turnInput,

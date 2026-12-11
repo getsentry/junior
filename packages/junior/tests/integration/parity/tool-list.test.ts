@@ -2,12 +2,15 @@
 // each kind of Turn disables. Core lists main's tools from main's registry.
 import { describe, expect, it } from "vitest";
 import {
+  callEach,
   calls,
   delegate,
+  disabledResults,
+  PERSON_TEXT,
+  promptWith,
   SPARE_STEPS,
   startAgent,
 } from "../../fixtures/agent-teams";
-import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
@@ -22,71 +25,98 @@ async function listedTools(engine: Engine): Promise<string[]> {
   return fixture.model.agentPrompts()[0]!.tools.map(({ name }) => name);
 }
 
-/** The disabled-tools block of the Turn context in a request's latest input. */
-function disabledTools(prompt: AgentPrompt): string | undefined {
-  const context = messageTexts(prompt)
-    .filter((text) => text.includes("<runtime-turn-context>"))
-    .at(-1);
-  return /<disabled-tools>\n[\s\S]*?\n<\/disabled-tools>/.exec(
-    context ?? "",
-  )?.[0];
-}
-
-const disabled = (...lines: string[]) =>
-  [
-    "<disabled-tools>",
-    "These tools are disabled in this Turn. Do not call them.",
-    ...lines,
-    "</disabled-tools>",
-  ].join("\n");
-
-const REPORT_BLOCKED =
-  "- `reportBlocked`: This Turn cannot send a blocked report.";
+const REPORT_BLOCKED = "This Turn cannot send a blocked report.";
 const SLACK_SEARCH =
-  "- `slackPublicSearch`: Slack gives a search token only for a new message or mention.";
+  "Slack gives a search token only for a new message or mention.";
+const PERSON_TURN = "It needs a Turn that a person started.";
+const POSTS_NOTHING =
+  "This Turn answers in its Conversation and posts nothing to Slack.";
+const NO_INBOX =
+  "A child agent cannot use the Inbox. Use reportBlocked to tell the parent agent what needs a person.";
+const MEMORY =
+  "Only a person's message in a public Conversation can write memory.";
+
+// Each tool that a child cannot use, with the reason that its call returns.
+// The calls have no arguments, so each refusal comes before the argument
+// check.
+const NO_REPLY = "An agent's Turn reports to its parent with its final text.";
+const CHILD_DIRECT = {
+  slackPublicSearch: SLACK_SEARCH,
+  askUserQuestion: NO_INBOX,
+};
+const CHILD_DEFERRED = {
+  createAutomation: PERSON_TURN,
+  activateAutomationVersion: PERSON_TURN,
+  joinConversation: "Only a person's Turn can join a conversation.",
+  leaveConversation: "Only a person's Turn can leave a conversation.",
+  moveConversationToSpace:
+    "Only a person's request moves a conversation to a Space.",
+  setConversationSpaceRoot: "Only a person's request makes or removes a Space.",
+  updateSpace: "Only a person's request changes a Space.",
+  setConfiguration: "Only a person's request changes configuration.",
+  slackCanvasCreate: POSTS_NOTHING,
+  addReaction: POSTS_NOTHING,
+  searchInboxItems: NO_INBOX,
+  updateInboxItem: NO_INBOX,
+  memory_createMemory: MEMORY,
+};
 
 describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
   describe("tools-guardian:turn-tool-limits", () => {
     it("disables each tool that the Turn's sender and kind cannot use, with its reason", async () => {
       const { fixture, run } = await delegate(
         engine,
+        // An answer tool must be the only call of its step.
+        callEach(["reportBlocked"]),
+        callEach(["slackPublicSearch"]),
         calls(startAgent({ task: "TASK-LIMITS." })),
       );
-      fixture.model.replyIn("TASK-LIMITS", "CHILD-DONE", ...SPARE_STEPS);
+      fixture.model.replyIn(
+        "TASK-LIMITS",
+        callEach(Object.keys(CHILD_DIRECT), Object.keys(CHILD_DEFERRED)),
+        callEach(["noReply"]),
+        "CHILD-DONE",
+        ...SPARE_STEPS,
+      );
       await run();
-      fixture.model.reply("Web.");
+      fixture.model.replyIn(
+        "hello",
+        callEach(["reportBlocked"]),
+        callEach([], ["setConfiguration"]),
+        "Web.",
+      );
       await fixture.webMessage({ text: "hello" });
       await fixture.drain();
 
       const prompts = fixture.model.agentPrompts();
-      const child = prompts.find((prompt) =>
-        messageTexts(prompt).some((text) => text.includes("TASK-LIMITS.")),
-      )!;
+      // The tools that the requests of one Conversation refused.
+      const refused = (text: string, not?: string) =>
+        Object.assign(
+          {},
+          ...prompts
+            .filter(
+              (prompt) =>
+                promptWith([prompt], text) &&
+                !(not && promptWith([prompt], not)),
+            )
+            .map(disabledResults),
+        );
       expect({
-        slack: disabledTools(prompts[0]!),
-        child: disabledTools(child),
-        web: disabledTools(prompts.at(-1)!),
+        slack: refused(PERSON_TEXT),
+        child: refused("TASK-LIMITS.", PERSON_TEXT),
+        web: refused("hello"),
       }).toEqual({
-        slack: disabled(REPORT_BLOCKED, SLACK_SEARCH),
+        slack: {
+          reportBlocked: REPORT_BLOCKED,
+          slackPublicSearch: SLACK_SEARCH,
+        },
         // A child lists its root's tools, so a fork reads the root's cache.
-        child: disabled(
-          "- `createAutomation`, `searchAutomations`, `updateAutomation`, `deleteAutomation`, `runAutomationNow`, `listAutomationVersions`, `activateAutomationVersion`: It needs a Turn that a person started.",
-          "- `joinConversation`: Only a person&apos;s Turn can join a conversation.",
-          "- `leaveConversation`: Only a person&apos;s Turn can leave a conversation.",
-          "- `moveConversationToSpace`: Only a person&apos;s request moves a conversation to a Space.",
-          "- `setConversationSpaceRoot`: Only a person&apos;s request makes or removes a Space.",
-          "- `updateSpace`: Only a person&apos;s request changes a Space.",
-          "- `setConfiguration`: Only a person&apos;s request changes configuration.",
-          "- `noReply`: An agent&apos;s Turn reports to its parent with its final text.",
-          SLACK_SEARCH,
-          "- `slackCanvasCreate`, `addReaction`: This Turn answers in its Conversation and posts nothing to Slack.",
-          "- `askUserQuestion`, `searchInboxItems`, `updateInboxItem`: A child agent cannot use the Inbox. Use reportBlocked to tell the parent agent what needs a person.",
-          "- `memory_createMemory`, `memory_archiveMemory`, `memory_restoreMemory`: Only a person&apos;s message in a public Conversation can write memory.",
-        ),
-        web: disabled(
-          "- `setConfiguration`: This conversation has no Slack channel or Space, so it has no configuration to change.",
-          REPORT_BLOCKED,
-        ),
+        child: { ...CHILD_DIRECT, ...CHILD_DEFERRED, noReply: NO_REPLY },
+        web: {
+          setConfiguration:
+            "This conversation has no Slack channel or Space, so it has no configuration to change.",
+          reportBlocked: REPORT_BLOCKED,
+        },
       });
     });
   });

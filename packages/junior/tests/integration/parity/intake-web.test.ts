@@ -13,10 +13,12 @@ import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
+  callEach,
   calls,
-  promptWith,
+  resultsIn,
   rootResults,
   startAgent,
+  toolResults,
 } from "../../fixtures/agent-teams";
 import {
   createEngineFixture,
@@ -83,15 +85,16 @@ async function startedTurns(fixture: Fixture, conversationId: string) {
   );
 }
 
-// As the Turn context escapes it.
 const MEMORY_WRITE_REFUSAL =
-  "Only a person&apos;s message in a public Conversation can write memory.";
+  "memory_createMemory is disabled in this Turn. Only a person's message in a public Conversation can write memory.";
+// A first step that tries a memory write, which a private Source refuses.
+const MEMORY_PROBE = callEach([], ["memory_createMemory"]);
+const refusesMemory = (results: string[]) =>
+  results.some((result) => result.startsWith(MEMORY_WRITE_REFUSAL));
 
-/** The last model request disables memory writes, as a private Source does. */
+/** The last model request shows a refused memory write. */
 const privateSource = (fixture: Fixture) =>
-  JSON.stringify(fixture.model.agentPrompts().at(-1)?.messages).includes(
-    MEMORY_WRITE_REFUSAL,
-  );
+  refusesMemory(toolResults(fixture.model.agentPrompts().at(-1)));
 
 /** A new private Conversation whose first Turn waits after one step. */
 async function runningThread(engine: Engine) {
@@ -278,7 +281,12 @@ describe.each(ENGINES)(
     describe("intake:web-source-privacy", () => {
       it("gives a root's message its Conversation's privacy", async () => {
         const fixture = await createEngineFixture({ engine });
-        fixture.model.reply("PUBLIC-DONE", "PRIVATE-DONE");
+        fixture.model.reply(
+          MEMORY_PROBE,
+          "PUBLIC-DONE",
+          MEMORY_PROBE,
+          "PRIVATE-DONE",
+        );
         await post(fixture, "/api/conversations", {
           idempotencyKey: "public",
           message: "WEB-PUBLIC",
@@ -296,9 +304,11 @@ describe.each(ENGINES)(
         expect(privateSource(fixture)).toBe(true);
       });
 
-      it("makes a message to a public root's Thread private", async () => {
+      // A Thread stores its public root's visibility, so a person's message
+      // in it is a message in a public Conversation.
+      it("gives a message to a public root's Thread the Thread's privacy", async () => {
         const fixture = await createEngineFixture({ engine });
-        fixture.model.replyIn("IN-THREAD", "THREAD-DONE");
+        fixture.model.replyIn("IN-THREAD", MEMORY_PROBE, "THREAD-DONE");
         fixture.model.replyIn("TASK-THREAD", "TASK-DONE");
         fixture.model.reply(
           calls(
@@ -318,13 +328,9 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        const threadPrompt = promptWith(
-          fixture.model.agentPrompts(),
-          "IN-THREAD",
-        );
-        expect(JSON.stringify(threadPrompt?.messages)).toContain(
-          MEMORY_WRITE_REFUSAL,
-        );
+        const results = resultsIn(fixture.model.agentPrompts(), "IN-THREAD");
+        expect(results).toHaveLength(1);
+        expect(refusesMemory(results)).toBe(false);
       });
     });
 

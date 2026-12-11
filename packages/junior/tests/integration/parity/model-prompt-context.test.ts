@@ -8,13 +8,6 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 const THREAD_TS = "1712345.000100";
 const HEADER =
   "Runtime context for this request. `<context-trust>` in the system prompt says how much authority each block has. The static system prompt remains authoritative.";
-const SEARCH_DISABLED = [
-  "<disabled-tools>",
-  "These tools are disabled in this Turn. Do not call them.",
-  "- `reportBlocked`: This Turn cannot send a blocked report.",
-  "- `slackPublicSearch`: Slack gives a search token only for a new message or mention.",
-  "</disabled-tools>",
-].join("\n");
 const TIMEZONE = "<asker-timezone>\nAmerica/Los_Angeles\n</asker-timezone>";
 
 /** Messages with the cache marks left out, which move to the newest one. */
@@ -60,8 +53,6 @@ describe.each(ENGINES)(
             "",
             HEADER,
             "",
-            SEARCH_DISABLED,
-            "",
             TIMEZONE,
             "",
             "<context>",
@@ -86,8 +77,6 @@ describe.each(ENGINES)(
             "<runtime-turn-context>",
             "",
             HEADER,
-            "",
-            SEARCH_DISABLED,
             "",
             TIMEZONE,
             "",
