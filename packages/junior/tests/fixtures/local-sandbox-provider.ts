@@ -242,7 +242,7 @@ export function createLocalSandboxProvider({
         return previewUrl(port);
       },
       previewUrls: () => [...ports].map(previewUrl),
-      extendTimeout: async () => {},
+      keepRunningUntil: async () => {},
       mkDir: async (dirPath) => {
         await fs.mkdir(hostPath(root, dirPath), { recursive: true });
       },
