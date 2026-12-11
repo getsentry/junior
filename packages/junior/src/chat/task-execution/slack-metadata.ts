@@ -346,6 +346,8 @@ const slackInstallationSchema = z
   .strict() satisfies z.ZodType<SlackInstallationContext>;
 
 const slackConversationMessageMetadataBaseSchema = z.object({
+  // Ingress found the author on the allowed domains.
+  authorTrusted: z.literal(true).optional(),
   installation: slackInstallationSchema.optional(),
   message: serializedMessageSchema,
   platform: z.literal("slack"),

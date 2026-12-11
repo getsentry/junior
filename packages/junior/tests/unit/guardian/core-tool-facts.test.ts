@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deleteAutomationOperation } from "@/api/automations/operations";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { memoryArchiveTool } from "@/chat/memory/tools/archive";
 import { memoryRestoreTool } from "@/chat/memory/tools/restore";

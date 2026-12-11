@@ -707,9 +707,9 @@ describe("conversation detail API", () => {
     const { createSqlStore } = await import("@/chat/conversations/sql/store");
     const { resolveViewerUserFromSql } = await import("@/chat/plugins/viewer");
     const { saveScheduledAutomation } =
-      await import("@/chat/scheduled-automations/tasks");
+      await import("@/automations/schedules/tasks");
     const { recordAutomationExecution } =
-      await import("@/chat/automations/execution-stats");
+      await import("@/automations/execution-stats");
     const { createAgentDispatchTestRecord } =
       await import("../../../fixtures/agent-dispatch");
     const { getDispatchConversationId } =

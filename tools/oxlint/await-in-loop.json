@@ -9,8 +9,8 @@
     },
     {
       "files": [
-        "packages/junior/src/chat/automations/edit-rules.ts",
-        "packages/junior/src/chat/automations/edit.ts"
+        "packages/junior/src/automations/edit-rules.ts",
+        "packages/junior/src/automations/edit.ts"
       ],
       "rules": {
         "no-await-in-loop": "off"

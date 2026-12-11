@@ -28,7 +28,7 @@ import {
   slackParentConversationId,
 } from "../fixtures/child-agents";
 import { createTestApp } from "../fixtures/test-app";
-import { automationDestinationId } from "@/chat/automations/destination-id";
+import { automationDestinationId } from "@/automations/destination-id";
 
 const person = slackSpawnInput.actor;
 const checksFailedSource = createEventSource({

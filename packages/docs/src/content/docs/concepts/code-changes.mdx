@@ -1,0 +1,83 @@
+---
+title: Code Changes
+description: How Junior turns a request into a pull request and brings it to a person to merge.
+type: conceptual
+summary: Understand how Junior delivers code changes, which steps it owns, and how it gets guidance at each step.
+prerequisites:
+  - /concepts/conversations/
+  - /concepts/watches/
+related:
+  - /extend/github-plugin/
+  - /concepts/automations/
+  - /concepts/skills-and-plugins/just-in-time-steering/
+  - /concepts/security-and-authority/guardian/
+next: "Security & Authority"
+---
+
+import Diagram from "../../../components/Diagram.astro";
+
+A **code change** is a change that Junior proposes to a repository, such as a GitHub pull request. Junior does the routine work. A person reviews and merges.
+
+## Intent
+
+- Every code change ends in a pull request. Junior never pushes to the default branch.
+- Junior never merges. A person does.
+- The requester reviews first, before code owners or other teammates.
+- Junior fixes failed checks, merge conflicts, and review feedback without a message. It posts only when a person must decide or act.
+
+## How It Works
+
+<Diagram
+  label="How a code change moves from request to merge"
+  caption="Junior repeats the fix step until the checks pass and the review is done."
+  code={`flowchart TB
+  request([Request]) --> pr[Junior opens a draft pull request]
+  pr --> upkeep[Junior fixes checks, conflicts, and feedback]
+  upkeep --> review([Requester reviews])
+  review --> merge([A person merges])`}
+/>
+
+Junior makes the change in a Sandbox, runs the checks, and opens a draft pull request. Then it [watches](/concepts/watches/) the pull request. Each Event, such as a failed check or a review comment, starts a turn in the same conversation, so Junior keeps the context of the request.
+
+When the required checks pass, Junior asks the requester to review, on GitHub and in their Inbox. When the pull request merges and the request has work left, Junior continues it.
+
+The parts:
+
+- **Sandbox**: runs the edits and checks. It has no real token. The runtime adds credentials when a command leaves it.
+- **GitHub App**: pushes branches and opens pull requests as Junior.
+- **Watch**: sends pull request Events to the conversation that opened the pull request.
+- **Webhooks**: store the pull request state, and decide what to ask of a person.
+- **Inbox**: shows each review or merge ask to the person who must act.
+
+## Inference Only When Needed
+
+A model turn costs time and money, so code handles each step that does not need judgment. Most pull request activity starts no turn.
+
+- A watch drops Events that do not match its filters before the agent wakes.
+- Approvals and closes are quiet Events. They start no turn. Junior saves each one as a conversation note.
+- Code decides each Inbox ask, such as "Review" or "Ready to merge", from webhook data. No turn runs to ask a person.
+- A scheduled check finds merge conflicts. It starts a turn only when a watched pull request has a conflict.
+- Passing checks wake only a draft, so Junior can mark it ready. A ready pull request does not wake on each passing check.
+- Events that arrive together run in one turn.
+
+## Quiet by Default
+
+When a turn runs but nobody needs to know the result, such as a check fix that worked, Junior ends the turn with no reply. It posts nothing in Slack and keeps a short note in the conversation. Junior posts only when a person must decide or act.
+
+Quiet does not mean out of date. Each Event goes to the same conversation, so the agent keeps the full history. The next turn reads the notes from quiet Events, and its history shows each quiet turn, so Junior does not call an approved pull request unreviewed, or a closed one open.
+
+## Just-in-Time Steering
+
+Junior gets each rule at the step where it applies, not all up front. The `github-code` skill gives the steps to open a pull request. A denied push says to push a new branch. A failed check says to fix only failures that the pull request caused. See [Just-in-Time Steering](/concepts/skills-and-plugins/just-in-time-steering/).
+
+## Automations
+
+An [automation](/concepts/automations/) can start code changes with no person present. Its pull requests follow the same rules.
+
+```text
+every weekday at 9am, find flaky tests in CI and fix each one in its own pull request
+```
+
+## Next Step
+
+Read the [GitHub plugin](/extend/github-plugin/) page to set up the App and pull request watches.

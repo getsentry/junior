@@ -71,6 +71,8 @@ export function webConversationMessage(
         ? { reviewItemChanges: [reviewItemChange] }
         : undefined),
       source: "web",
+      // Web input comes from a signed-in person.
+      trustedAuthor: true,
     },
   };
 }

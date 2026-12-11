@@ -1,11 +1,9 @@
 import { createSearchInboxItemsTool } from "@/inbox/tools/search";
-import {
-  activateAutomationVersionOperation,
-  deleteAutomationOperation,
-  searchAutomationsOperation,
-  listAutomationVersionsOperation,
-  runAutomationNowOperation,
-} from "@/api/automations/operations";
+import { activateAutomationVersionOperation } from "@/automations/operations/activate-automation-version";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
+import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
+import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
@@ -91,10 +89,10 @@ import {
   automationToolContext,
   automationToolsDisabledReason,
   type AutomationToolContext,
-} from "@/chat/automations/tool-access";
-import { createAutomationTool } from "@/chat/automations/tools/create";
-import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
+} from "@/automations/tool-access";
+import { createAutomationTool } from "@/automations/tools/create";
+import { createListAutomationRunsTool } from "@/automations/tools/list-runs";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { createListWatchesTool } from "@/chat/tools/list-watches";
 import { createSearchEventTypesTool } from "@/chat/tools/search-event-types";

@@ -6,8 +6,9 @@ summary: Install the GitHub plugin, configure the App, then use repository workf
 prerequisites:
   - /extend/
 related:
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
   - /concepts/watches/
+  - /concepts/code-changes/
   - /reference/config-and-env/
   - /reference/runtime-commands/
 ---

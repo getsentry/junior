@@ -4,7 +4,7 @@ import {
   subscribableResourceSchema,
   type PluginEmbedder,
 } from "@sentry/junior-plugin-api";
-import { readConversationAutomationRun } from "@/chat/automations/conversation-run";
+import { readConversationAutomationRun } from "@/automations/conversation-run";
 import { listAgentRelatives } from "@/chat/child-agents/list";
 import {
   searchConversations,

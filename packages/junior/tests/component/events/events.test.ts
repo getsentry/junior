@@ -10,7 +10,7 @@ import { upsertIdentity } from "@/chat/identities/sql";
 import {
   createEventAutomation,
   deleteEventAutomation,
-} from "@/chat/event-automations/store";
+} from "@/automations/events/store";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { ingestEvent } from "@/chat/events/ingest";

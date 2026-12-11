@@ -31,7 +31,7 @@ import {
 import { inboxItemNeedsInput } from "@/inbox/access";
 import { inboxItemOwnedByConversation } from "@/inbox/owner";
 import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
-import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
+import { readAutomationTitlesByConversationId } from "@/automations/execution-stats";
 import { conversationSummaryFromStoredConversation } from "./projection";
 import {
   conversationAccessFromRows,

@@ -27,7 +27,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     await harness.close();
   });
 
-  it("writes a bot's message with no author Identity, so Guardian reads it as another person's", async () => {
+  it("writes a bot's message with no author Identity, so Guardian reads it as an agent's", async () => {
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Done." }),
     ]);
@@ -88,7 +88,7 @@ describe("advanceTurn with a Slack bot's input", () => {
       }),
     ).resolves.toMatchObject({
       messages: [
-        { author: "other person", text: message.text },
+        { author: "agent", text: message.text },
         { author: "assistant", text: "Done." },
       ],
     });

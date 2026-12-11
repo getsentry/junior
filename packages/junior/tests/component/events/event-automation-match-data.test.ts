@@ -5,7 +5,7 @@ import { defineJuniorPlugins } from "@/app";
 import {
   createEventAutomation,
   deleteEventAutomation,
-} from "@/chat/event-automations/store";
+} from "@/automations/events/store";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { SLACK_DESTINATION } from "../../fixtures/conversation-work";

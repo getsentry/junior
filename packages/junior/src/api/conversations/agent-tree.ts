@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { getChildAgentLabel } from "@/chat/child-agents/store";
-import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
+import { readAutomationTitlesByConversationId } from "@/automations/execution-stats";
 import { readConversationLineage } from "@/chat/conversations/lineage";
 import type { ConversationKind } from "@/chat/conversations/store";
 import type { ConversationAgentTreeNode } from "../schema/conversation";
