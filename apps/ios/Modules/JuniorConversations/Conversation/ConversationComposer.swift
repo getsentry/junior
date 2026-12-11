@@ -5,8 +5,8 @@ import SwiftUI
 /// The Conversation composer: field, Stop while a Turn runs, and a column
 /// of expand, dictation, and Send. While a Turn runs, Send queues the
 /// message; "Send now" joins the running Turn. During dictation, Send and
-/// Return stop it and send the final text. Pasted images show above the
-/// field and send with the message.
+/// Return stop it and send the final text. Pasted and attached images show
+/// above the field and send with the message.
 struct ConversationComposer: View {
   @Environment(AppModel.self) private var app
   let model: ConversationModel
@@ -47,6 +47,8 @@ struct ConversationComposer: View {
             onPasteImages: { images = ComposerImage.adding($0, to: images) },
             sendDictation: { if canSend { send(interrupt: false) } }
           )
+          // Keeps the text clear of the attach button.
+          .padding(.bottom, 44)
           .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
           } action: { height in
@@ -86,6 +88,9 @@ struct ConversationComposer: View {
             }
           }
           .padding(8)
+        }
+        .overlay(alignment: .bottomLeading) {
+          ComposerPhotoButton(images: $images, disabled: model.sending).padding(8)
         }
       }
     }
