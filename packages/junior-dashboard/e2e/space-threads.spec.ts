@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import type { ConversationChildAgent } from "@sentry/junior/api/schema";
+import type { ThreadChildAgent } from "@sentry/junior/api/schema";
 
 import { NOW_MS } from "../src/mock-reporting/fixtures";
-import { conversationMenuRow } from "./conversationMenu";
+import { threadMenuRow } from "./conversationMenu";
 import { desktop, mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 
@@ -26,8 +26,8 @@ async function seedThreads(page: Page) {
       const row = (
         index: number,
         title: string,
-        fields: Partial<ConversationChildAgent>,
-      ): ConversationChildAgent => ({
+        fields: Partial<ThreadChildAgent>,
+      ): ThreadChildAgent => ({
         archivedAt: null,
         conversationId: `internal:space-thread-${index}`,
         cumulativeDurationMs: (index + 1) * 60_000,
@@ -128,7 +128,7 @@ test("a phone shows a Space's Threads in its details sheet", async ({
   await page.setViewportSize(mobile);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Conversation details").click();
+  await threadMenuRow(page, "Conversation details").click();
   const work = page
     .getByRole("dialog", { name: "Conversation details" })
     .getByRole("region", { exact: true, name: "Agents" });

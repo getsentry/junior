@@ -9,10 +9,10 @@ import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { watchDestination, watchDestinationKey } from "@/delivery/destination";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
 import {
-  juniorConversationBindings,
-  juniorConversations,
+  juniorThreadBindings,
+  juniorThreads,
   juniorTurnOutbox,
   juniorTurns,
 } from "@/db/schema";
@@ -164,21 +164,21 @@ describe("Turn delivery", () => {
       inputId,
       payload: {},
     });
-    await createSqlConversationEventStore(
-      engineCtx.executor,
-      testApp().state,
-    ).append(conversationId, [
-      {
-        idempotencyKey: `message:${inputMessageId}`,
-        createdAtMs: Date.now(),
-        data: {
-          type: "message",
-          messageId: inputMessageId,
-          role: "user",
-          text: "How many Turns?",
+    await createSqlThreadEventStore(engineCtx.executor, testApp().state).append(
+      conversationId,
+      [
+        {
+          idempotencyKey: `message:${inputMessageId}`,
+          createdAtMs: Date.now(),
+          data: {
+            type: "message",
+            messageId: inputMessageId,
+            role: "user",
+            text: "How many Turns?",
+          },
         },
-      },
-    ]);
+      ],
+    );
     await harness.runUntilIdle();
     // Compat: the Turn has a pending reply, so it has no end yet.
     await expect(compatReplyEvents(harness)).resolves.toEqual([]);
@@ -225,8 +225,8 @@ describe("Turn delivery", () => {
       engineCtx.executor
         .db()
         .select()
-        .from(juniorConversationBindings)
-        .where(eq(juniorConversationBindings.conversationId, conversationId)),
+        .from(juniorThreadBindings)
+        .where(eq(juniorThreadBindings.conversationId, conversationId)),
     ).resolves.toEqual([]);
 
     await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
@@ -445,8 +445,8 @@ describe("Turn delivery", () => {
       engineCtx.executor
         .db()
         .select()
-        .from(juniorConversationBindings)
-        .where(eq(juniorConversationBindings.conversationId, conversationId)),
+        .from(juniorThreadBindings)
+        .where(eq(juniorThreadBindings.conversationId, conversationId)),
     ).resolves.toEqual([
       expect.objectContaining({
         provider: "slack",
@@ -816,9 +816,9 @@ describe("Turn delivery", () => {
       .from(juniorTurns)
       .where(eq(juniorTurns.id, turnId));
     await db
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ automatedTurnLimitAt: sql`(${turnEnd})` })
-      .where(eq(juniorConversations.conversationId, conversationId));
+      .where(eq(juniorThreads.conversationId, conversationId));
     while ((await harness.turn(turnId))?.endHandleAttempts !== 26) {
       await harness.advanceTime(10);
       await queue.runUntilIdle(TURN_ENDED_TOPIC);

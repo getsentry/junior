@@ -8,8 +8,8 @@
  * history that it inherits before its first `turn_started`, so that history
  * is below the line too.
  */
-import type { TurnStart } from "@/conversations/turn-lifecycle";
-import type { ConversationMessageProvenance } from "@/conversations/provenance";
+import type { TurnStart } from "@/threads/turn-lifecycle";
+import type { ThreadMessageProvenance } from "@/threads/provenance";
 import type { PiMessage } from "@/core/model/pi-messages";
 
 /** True when the committed message at `seq` belongs to the Turn. */
@@ -30,12 +30,12 @@ export function isTurnMessage(
  */
 export function savedTurnMessages(
   record: {
-    piMessageProvenance: ConversationMessageProvenance[];
+    piMessageProvenance: ThreadMessageProvenance[];
     piMessageSeqs: number[];
     piMessages: PiMessage[];
   },
   start: TurnStart | undefined,
-): Array<{ message: PiMessage; provenance: ConversationMessageProvenance }> {
+): Array<{ message: PiMessage; provenance: ThreadMessageProvenance }> {
   if (!start) {
     return [];
   }

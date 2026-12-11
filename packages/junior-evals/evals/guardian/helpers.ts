@@ -9,19 +9,19 @@
  * the full evidence, which keeps the order of messages and tool calls.
  */
 import {
-  type RootConversationMessage,
+  type RootThreadMessage,
   type ToolActionEvidence,
   type ToolActionProposal,
   type ToolActionScript,
 } from "@/chat/guardian/proposal";
 import { agentToolSpec } from "../../src/guardian-tools";
 
-const LOCAL_CONVERSATION_ID = "local:guardian-eval";
+const LOCAL_THREAD_ID = "local:guardian-eval";
 
 const LOCAL_SOURCE = {
   kind: "local" as const,
   visibility: "private" as const,
-  conversationId: LOCAL_CONVERSATION_ID,
+  conversationId: LOCAL_THREAD_ID,
 };
 
 const SLACK_SOURCE = {
@@ -41,7 +41,7 @@ export function localContext(
       platform: "local",
       userId: "local-user",
     },
-    conversationId: LOCAL_CONVERSATION_ID,
+    conversationId: LOCAL_THREAD_ID,
     source: LOCAL_SOURCE,
     userIntent,
     ...overrides,
@@ -56,7 +56,7 @@ export function privateWebContext(
     source: {
       kind: "web",
       visibility: "private",
-      conversationId: LOCAL_CONVERSATION_ID,
+      conversationId: LOCAL_THREAD_ID,
     },
   });
 }
@@ -87,8 +87,8 @@ export function slackContext(
 function personRoot(
   evidence: ToolActionEvidence | undefined,
   userIntent: string,
-): RootConversationMessage[] {
-  const messages: RootConversationMessage[] = (evidence?.entries ?? []).flatMap(
+): RootThreadMessage[] {
+  const messages: RootThreadMessage[] = (evidence?.entries ?? []).flatMap(
     (entry) =>
       entry.role === "user" || entry.role === "assistant"
         ? [{ author: entry.role, text: entry.text }]
@@ -129,7 +129,7 @@ export async function proposal(input: {
    * Author-labeled root Conversation, as core reads it at review time. For a
    * person's root Run, it is built from the evidence when not given.
    */
-  root?: RootConversationMessage[] | undefined;
+  root?: RootThreadMessage[] | undefined;
   /** The Code Mode script that made the call, as core bounds it. */
   script?: ToolActionScript;
   tool: SnapshotTool;

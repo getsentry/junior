@@ -12,7 +12,7 @@ import {
   createAgentSandbox,
   createPluginToolSandbox,
 } from "@/chat/agent/sandbox";
-import { instructionActors } from "@/conversations/provenance";
+import { instructionActors } from "@/threads/provenance";
 import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
 import {
   createPluginHookRunner,
@@ -38,7 +38,6 @@ import {
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
 import {
   disabledToolMessage,
-  isSequentialTool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
@@ -193,7 +192,7 @@ function coreTool(
     description: tool.description,
     parameters: tool.inputSchema,
     replay: tool.annotations?.idempotentHint ? "safe" : "never",
-    sequential: isSequentialTool(tool),
+    sequential: tool.executionMode === "sequential",
     // Main's own parse, so an invalid call fails with main's wording.
     ...(tool.prepareArguments
       ? { prepareArguments: tool.prepareArguments.bind(tool) }
@@ -404,13 +403,12 @@ async function turnTools(
     }),
   });
   const toolContext = { ...turnContext, mcpToolManager: mcp.manager };
-  // As on main, a Turn with an `only` list has no MCP tools to restore.
-  const activeMcpCatalogs = toolContext.listedTools?.only
-    ? []
-    : await mcp.restore().catch(async (error: unknown) => {
-        await mcp.close();
-        throw error;
-      });
+  const activeMcpCatalogs = await mcp
+    .restore()
+    .catch(async (error: unknown) => {
+      await mcp.close();
+      throw error;
+    });
   const writeGeneratedFiles = (files: FileUpload[]) =>
     sandbox.writeGeneratedFiles(files);
   const tools = createTools(
@@ -443,7 +441,6 @@ async function turnTools(
   );
   const plan = planStepTools(deps.app, turn, tools, {
     activeMcpCatalogs,
-    listsSkills: !toolContext.listedTools?.only,
     repliesOnWeb: Boolean(toolContext.forkPromptLocation),
     sandbox,
     switchedEvents: pendingSwitches.facts,
@@ -623,7 +620,6 @@ async function turnTools(
         description: executeTool.description,
         parameters: executeTool.inputSchema,
         replay: "never",
-        sequential: isSequentialTool(executeTool),
         // Main's own parse of the envelope, so a bad one fails with main's
         // wording.
         prepareArguments: executeTool.prepareArguments.bind(executeTool),

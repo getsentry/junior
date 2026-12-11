@@ -6,13 +6,13 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, ne } from "drizzle-orm";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
-import { deliverAgentUpdate } from "@/conversations/agent-update-delivery";
-import { updateEventKey } from "@/conversations/watch-events";
+import { deliverAgentUpdate } from "@/threads/agent-update-delivery";
+import { updateEventKey } from "@/threads/watch-events";
 import { getWatch, isQuietEvent, type Watch } from "@/chat/events/store";
 import { mapBounded } from "@/fan-out";
 import { logException } from "@/chat/logging";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
-import { juniorConversationEvents, juniorTurnOutbox } from "@/db/schema";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { juniorThreadEvents, juniorTurnOutbox } from "@/db/schema";
 import { watchDestinationSchema } from "@/delivery/destination";
 import { readAgentUpdate } from "@/turn-steps/agent-update";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
@@ -39,15 +39,15 @@ export async function deliverToWatch(
   const db = executor.db();
   const [event] = await db
     .select({
-      createdAt: juniorConversationEvents.createdAt,
-      payload: juniorConversationEvents.payload,
-      type: juniorConversationEvents.type,
+      createdAt: juniorThreadEvents.createdAt,
+      payload: juniorThreadEvents.payload,
+      type: juniorThreadEvents.type,
     })
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, row.conversationId),
-        eq(juniorConversationEvents.seq, row.eventSeq),
+        eq(juniorThreadEvents.conversationId, row.conversationId),
+        eq(juniorThreadEvents.seq, row.eventSeq),
       ),
     );
   const update =
@@ -71,7 +71,7 @@ export async function deliverToWatch(
           }),
           // As main, the Watch must be active when the Turn ended.
           nowMs: event.createdAt.getTime(),
-          queue: createVercelConversationWorkQueue(app),
+          queue: createVercelThreadWorkQueue(app),
           state,
           update: { status: update.status, text: update.text },
           watches: [

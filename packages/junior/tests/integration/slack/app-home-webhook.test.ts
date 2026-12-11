@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryState } from "@chat-adapter/state-memory";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
@@ -13,10 +13,10 @@ import {
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
 import {
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   deferred,
-} from "../../fixtures/conversation-work";
+} from "../../fixtures/thread-work";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { createSlackWebhookTestClient } from "../../fixtures/slack/webhook-client";
 import { resetTestEnv } from "../../fixtures/stub-env";
@@ -91,7 +91,7 @@ describe("Slack webhook: App Home events", () => {
     const client = createSlackWebhookTestClient({
       signingSecret: SIGNING_SECRET,
     });
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const slackAdapter = createSlackAdapter();
     const waitUntil = client.waitUntil();
 
@@ -128,7 +128,7 @@ describe("Slack webhook: App Home events", () => {
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = client.waitUntil();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const finishQueueSend = deferred();
     let responseSettled = false;
     const queueSendEntered = queue.holdNextSendUntil(finishQueueSend.promise);
@@ -181,7 +181,7 @@ describe("Slack webhook: App Home events", () => {
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = client.waitUntil();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const slackAdapter = createSlackAdapter();
 
     const response = await handleSlackWebhook({
@@ -224,7 +224,7 @@ describe("Slack webhook: App Home events", () => {
     expect(waitUntil.pendingCount()).toBe(0);
     expect(queue.queuedMessages()).toEqual([]);
     expect(
-      await getConversationWorkState({
+      await getThreadWorkState({
         conversationId: "slack:C123:1712345.0002",
         state,
       }),
@@ -278,7 +278,7 @@ describe("Slack webhook: App Home events", () => {
       services: {
         app: testApp(),
         getSlackAdapter: createSlackAdapter,
-        queue: createConversationWorkQueueTestAdapter(),
+        queue: createThreadWorkQueueTestAdapter(),
         runtime: createNoopSlackWebhookRuntime(),
         state,
         getUserTokenStore: () => userTokenStore,
@@ -349,7 +349,7 @@ describe("Slack webhook: App Home events", () => {
       services: {
         app: testApp(),
         getSlackAdapter: createSlackAdapter,
-        queue: createConversationWorkQueueTestAdapter(),
+        queue: createThreadWorkQueueTestAdapter(),
         runtime: createNoopSlackWebhookRuntime(),
         state,
         getUserTokenStore: () => userTokenStore,
@@ -379,7 +379,7 @@ describe("Slack webhook: App Home events", () => {
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = client.waitUntil();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const workspaceTeamIds: Array<string | undefined> = [];
     const deleteToken = vi.fn(async () => {
       workspaceTeamIds.push(getWorkspaceTeamId());
@@ -419,7 +419,7 @@ describe("Slack webhook: App Home events", () => {
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = client.waitUntil();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const deleteToken = vi.fn(async () => {});
     const userTokenStore = createTokenStore({ delete: deleteToken });
     const slackAdapter = createSlackAdapter();

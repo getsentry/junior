@@ -11,7 +11,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { TodoStatus } from "@/chat/todos/types";
-import { juniorConversations } from "./conversations";
+import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
 
@@ -72,7 +72,7 @@ export const juniorTodos = pgTable(
     foreignKey({
       name: "junior_todos_conversation_id_fk",
       columns: [table.conversationId],
-      foreignColumns: [juniorConversations.conversationId],
+      foreignColumns: [juniorThreads.conversationId],
     }).onDelete("cascade"),
     check(
       "junior_todos_status_check",

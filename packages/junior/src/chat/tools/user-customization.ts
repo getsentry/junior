@@ -17,7 +17,6 @@ const USER_CUSTOMIZATION_TOOL_SOURCE = {
 export const updateUserCustomizationToolDefinition = zodToolDefinition({
   exposure: "deferred",
   source: USER_CUSTOMIZATION_TOOL_SOURCE,
-  executionMode: "sequential",
   annotations: {
     destructiveHint: false,
     idempotentHint: true,

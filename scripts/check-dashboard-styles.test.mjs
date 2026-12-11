@@ -126,7 +126,7 @@ test("reports the Conversation icon glyph size outside the Conversation icon", (
   assert.deepEqual(
     findIconGlyphTextSizes([
       {
-        path: "packages/junior-dashboard/src/client/conversations/ConversationIcon.tsx",
+        path: "packages/junior-dashboard/src/client/threads/ThreadIcon.tsx",
         contents,
       },
       { path: "src/example.tsx", contents },
@@ -228,7 +228,7 @@ test("reports composer footers that reintroduce bottom safe-area math", () => {
   assert.deepEqual(
     findComposerSafeAreaBottomPadding([
       {
-        path: "src/client/conversations/ConversationPage.tsx",
+        path: "src/client/threads/ThreadPage.tsx",
         contents: [
           'const bad = "pb-[max(0.5rem,env(safe-area-inset-bottom))]";',
           "// ComposerDock owns --dashboard-composer-dock-padding",
@@ -245,7 +245,7 @@ test("reports composer footers that reintroduce bottom safe-area math", () => {
       },
     ]),
     [
-      'src/client/conversations/ConversationPage.tsx:1: const bad = "pb-[max(0.5rem,env(safe-area-inset-bottom))]";',
+      'src/client/threads/ThreadPage.tsx:1: const bad = "pb-[max(0.5rem,env(safe-area-inset-bottom))]";',
     ],
   );
 });

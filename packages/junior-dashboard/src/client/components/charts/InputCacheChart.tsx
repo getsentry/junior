@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
-import type { ConversationMetricDay } from "@sentry/junior/api/schema";
+import type { ThreadMetricDay } from "@sentry/junior/api/schema";
 
 import { Card } from "../layout/Card";
 import {
@@ -43,7 +43,7 @@ const chartConfig = {
 /** Show cache reuse and write volume without treating missing counters as zero. */
 export function InputCacheChart(props: {
   bucketUnit: TimeRangeBucketUnit;
-  days: ConversationMetricDay[];
+  days: ThreadMetricDay[];
 }) {
   const [mode, setMode] = useState<"share" | "tokens">("share");
   const summary = summarizeCacheInput(props.days);

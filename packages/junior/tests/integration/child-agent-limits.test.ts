@@ -8,10 +8,7 @@ import {
   messageChildAgent,
   spawnChildAgent,
 } from "@/chat/child-agents/create";
-import {
-  slackSpawnInput,
-  slackParentConversationId,
-} from "../fixtures/child-agents";
+import { slackSpawnInput, slackParentThreadId } from "../fixtures/child-agents";
 import {
   createHarness,
   finishRun,
@@ -59,7 +56,7 @@ async function message(
       childConversationId,
       idempotencyKey,
       input: "More work.",
-      parentConversationId: slackParentConversationId,
+      parentConversationId: slackParentThreadId,
       parentToolCallId: idempotencyKey,
       parentTurnId: idempotencyKey,
     },

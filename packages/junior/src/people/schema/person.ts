@@ -2,10 +2,10 @@ import * as z from "zod";
 import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import {
   actorIdentitySchema,
-  conversationSummaryReportSchema,
-} from "@/conversations/schema/conversation";
+  threadSummaryReportSchema,
+} from "@/threads/schema/thread";
 import { codeChangeSummaryReportSchema } from "@/api/schema/code";
-import { conversationStatsItemSchema } from "@/conversations/schema/stats";
+import { threadStatsItemSchema } from "@/threads/schema/stats";
 
 /** The `:email` route param, which an operation input extends. */
 export const personEmailFields = { email: z.string().trim().min(1) };
@@ -43,8 +43,9 @@ export const avatarParamsSchema = z
   .object({ identityId: z.string().min(1).max(200) })
   .strict();
 
-export const peopleConversationStatsItemSchema =
-  conversationStatsItemSchema.omit({ costUsd: true });
+export const peopleThreadStatsItemSchema = threadStatsItemSchema.omit({
+  costUsd: true,
+});
 
 /** UTC day (`YYYY-MM-DD`) or hour (`YYYY-MM-DDTHH`) activity bucket key. */
 export const peopleMetricBucketSchema = z
@@ -138,11 +139,11 @@ export const actorProfileReportSchema = z
     activityHours: z.array(actorActivityDayReportSchema).optional(),
     activitySixHours: z.array(actorActivityDayReportSchema).optional(),
     generatedAt: z.string(),
-    locations: z.array(peopleConversationStatsItemSchema),
-    recentConversations: z.array(conversationSummaryReportSchema),
+    locations: z.array(peopleThreadStatsItemSchema),
+    recentConversations: z.array(threadSummaryReportSchema),
     actor: identifiedActorSchema,
     source: z.literal("conversation_index"),
-    surfaces: z.array(peopleConversationStatsItemSchema),
+    surfaces: z.array(peopleThreadStatsItemSchema),
     totals: actorTotalsReportSchema,
     windowEnd: z.string(),
     windowStart: z.string(),
@@ -161,12 +162,8 @@ export const personalSpendReportSchema = z
   .strict();
 
 export type ActorIdentity = z.infer<typeof actorIdentitySchema>;
-export type ConversationSummaryReport = z.infer<
-  typeof conversationSummaryReportSchema
->;
-export type ConversationStatsItem = z.infer<
-  typeof peopleConversationStatsItemSchema
->;
+export type ThreadSummaryReport = z.infer<typeof threadSummaryReportSchema>;
+export type ThreadStatsItem = z.infer<typeof peopleThreadStatsItemSchema>;
 export type ActorActivityDayReport = z.infer<
   typeof actorActivityDayReportSchema
 >;

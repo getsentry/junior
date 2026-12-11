@@ -15,13 +15,13 @@ import {
 import {
   HighlightText,
   useTranscriptSearch,
-} from "../conversations/transcriptSearch";
+} from "../threads/transcriptSearch";
 import { cn } from "../styles";
 import { safeHref, slackLinksToMarkdown, useAnchorClass } from "./links";
 import { MessageLink } from "../components/MessageLink";
 import { objectUrlKey } from "./knownObjects";
 import { renderTextTokens } from "./mentions";
-import { ObjectRow } from "../conversations/ObjectRow";
+import { ObjectRow } from "../threads/ObjectRow";
 import {
   mediaThumbnail,
   ObjectLinkPreview,

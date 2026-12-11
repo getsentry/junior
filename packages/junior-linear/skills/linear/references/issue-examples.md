@@ -13,8 +13,6 @@ Good body (flat bullets, no headings):
 > - Sentry issue: https://sentry.io/issues/12345
 > - Proxy logs show `payload_too_large` but no alert fires
 > - Reported by the oncall engineer during weekend incident
->
-> Action taken by Junior.
 
 Bad body (over-structured for a simple bug):
 
@@ -43,8 +41,6 @@ Good body:
 > `legacyAuth` middleware is unused since SDK v2.1 migration. 7 of 8 patches in `process*.ts` exist solely for scheduling compatibility and can be removed.
 >
 > - Flagged by Bob during PR #312 review
->
-> Action taken by Junior.
 
 Bad title: "Clean up some auth code"
 
@@ -59,8 +55,6 @@ Good body:
 > During incidents, each config change adds 2-3 minutes of mitigation delay and requires an operator to coordinate the restart.
 >
 > Requested by the platform team after repeated incident delays.
->
-> Action taken by Junior.
 
 ## Distinct reporter/requester
 
@@ -73,8 +67,6 @@ Good body:
 > - Original warning still applied after the thread was resolved
 > - The related PR remained blocked
 > - No evidence in the thread showed that the underlying condition had cleared
->
-> Action taken by Junior.
 
 ## Anti-patterns
 

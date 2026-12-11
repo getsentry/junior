@@ -16,21 +16,19 @@ import {
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { getDashboardAgentName } from "../../agentName";
-import { HeaderIconButton } from "../../conversations/ConversationHeaderActions";
+import { HeaderIconButton } from "../../threads/ThreadHeaderActions";
 import {
   PANE_WIDTH,
   readPaneWidth,
   savePaneWidth,
   useSidebarFits,
-} from "../../conversations/conversationSidebarLayout";
+} from "../../threads/threadSidebarLayout";
 import { isPlatformShortcut, platformShortcut } from "../../keyboard";
 import { DESKTOP_LAYOUT_QUERY } from "../../layoutMedia";
-import {
-  FOCUS_REPLY_STATE,
-  COMPOSER_PATH,
-} from "../../conversations/conversationRoutes";
-import { paneRowLinkState } from "../../inbox/conversationOrigin";
-import { useInboxConversationOrigin } from "../../inbox/inboxListState";
+import { FOCUS_REPLY_STATE, COMPOSER_PATH } from "../../threads/threadRoutes";
+import { useNewThreadShortcutText } from "../../threads/newThreadShortcut";
+import { paneRowLinkState } from "../../inbox/threadOrigin";
+import { useInboxThreadOrigin } from "../../inbox/inboxListState";
 import { cn } from "../../styles";
 import {
   COMMAND_PALETTE_LABEL,
@@ -156,7 +154,7 @@ export function PaneNavProvider(props: {
   // Remember where each row was, so going back reopens its selection, its
   // search, and (through `scroll`) its list position.
   const [lastRow, setLastRow] = useState<PaneRow>("inbox");
-  const origin = useInboxConversationOrigin();
+  const origin = useInboxThreadOrigin();
   const row = paneRowForPath(location, props.navItems, origin);
   const here = `${location.pathname}${location.search}`;
   const [rowPaths, setRowPaths] = useState<Partial<Record<PaneRow, string>>>(
@@ -394,10 +392,11 @@ export function PaneCollapsedControls() {
 }
 
 /** What "New" does on the page that shows now. */
-export type PaneNewAction = { label: string } & (
-  | { onClick(): void; to?: undefined }
-  | { onClick?: undefined; to: string }
-);
+export type PaneNewAction = {
+  label: string;
+  /** Key that does the same, shown in the tooltip. */
+  shortcut?: string;
+} & ({ onClick(): void; to?: undefined } | { onClick?: undefined; to: string });
 
 function runNewAction(
   action: PaneNewAction,
@@ -409,7 +408,7 @@ function runNewAction(
 }
 
 /** New where a page names nothing else, such as the Inbox and areas. */
-const NEW_CONVERSATION_ACTION: PaneNewAction = {
+const NEW_THREAD_ACTION: PaneNewAction = {
   label: "New conversation",
   to: COMPOSER_PATH,
 };
@@ -419,8 +418,10 @@ function NewButton(props: { action: PaneNewAction }) {
   const navigate = useNavigate();
   return (
     <HeaderIconButton
+      keyShortcuts={props.action.shortcut}
       label={props.action.label}
       onClick={() => runNewAction(props.action, navigate)}
+      shortcut={props.action.shortcut}
     >
       <Plus aria-hidden="true" size={16} strokeWidth={2.2} />
     </HeaderIconButton>
@@ -630,6 +631,7 @@ export function ListPane(props: {
 }) {
   const pane = usePaneNav();
   const scroll = usePaneScrollMemory(props.scrollList);
+  const newConversationShortcut = useNewThreadShortcutText();
   return (
     <div
       className={cn(
@@ -638,7 +640,14 @@ export function ListPane(props: {
         props.className,
       )}
     >
-      <PaneNavHeader newAction={props.newAction ?? NEW_CONVERSATION_ACTION} />
+      <PaneNavHeader
+        newAction={
+          props.newAction ?? {
+            ...NEW_THREAD_ACTION,
+            shortcut: newConversationShortcut,
+          }
+        }
+      />
       <div
         className={cn(
           "relative min-h-0 flex-1",

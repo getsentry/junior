@@ -11,30 +11,29 @@ import {
 import { buildTurnResult } from "@/chat/services/turn-result";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { TurnAnswer } from "@/chat/turn-answer";
-import { appendAndEnqueueWebMessage } from "@/conversations/web-input";
-import { openConversationProjection } from "@/conversations/projection";
+import { appendAndEnqueueWebMessage } from "@/threads/web-input";
+import { openThreadProjection } from "@/threads/projection";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import {
   listTurnSummaries,
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
 import {
-  prepareSlackParentConversation,
+  prepareSlackParentThread,
   slackDestination,
   slackSpawnInput,
-  slackParentConversationId,
+  slackParentThreadId,
 } from "./child-agents";
-import { webTestActor } from "./conversation";
-import { createConversationWorkHarness } from "./conversation-work";
-import { createWebAuthorization } from "@/conversations/web-authorization";
-import type { ConversationPendingAuthState } from "@/chat/state/conversation";
+import { webTestActor } from "./thread";
+import { createThreadWorkHarness } from "./thread-work";
+import { createWebAuthorization } from "@/threads/web-authorization";
+import type { ThreadPendingAuthState } from "@/chat/state/thread";
 
 /** Compose production Conversation work with a Slack root. */
 export async function createHarness(app: AppContext) {
-  const { conversationStore, fixture } =
-    await prepareSlackParentConversation(app);
+  const { conversationStore, fixture } = await prepareSlackParentThread(app);
   // The name keys the Thread's Conversation id. Work that an earlier test
   // left running can still write that Conversation, so each test has its own.
   const agentName = `researcher-${randomUUID().slice(0, 8)}`;
@@ -46,7 +45,7 @@ export async function createHarness(app: AppContext) {
   // starts lands here.
   const otherOpenTurns: string[] = [];
   let onRun: ((run: AgentRun) => Promise<AgentRunOutcome>) | undefined;
-  const work = await createConversationWorkHarness(app, {
+  const work = await createThreadWorkHarness(app, {
     run: async (run) => {
       const stored = await conversationStore.get({
         conversationId: run.conversationId,
@@ -286,7 +285,7 @@ export async function startFinishedThread(
 export function slackParentRun(overrides: Partial<AgentRun> = {}): AgentRun {
   return {
     actor: slackSpawnInput.actor,
-    conversationId: slackParentConversationId,
+    conversationId: slackParentThreadId,
     destination: slackDestination,
     instruction: { text: "Coordinate the work." },
     source: createSlackSource({
@@ -345,9 +344,9 @@ async function savePersonMessage(
   slackThreadId: string,
   messageId: string | undefined,
   createdAtMs: number,
-  pendingAuth?: ConversationPendingAuthState,
+  pendingAuth?: ThreadPendingAuthState,
 ) {
-  const conversation = coerceThreadConversationState({});
+  const conversation = coerceThreadState({});
   await persistThreadStateById(app, slackThreadId, {
     conversation: {
       ...conversation,
@@ -421,7 +420,7 @@ export async function savePersonTurn(
   // The Turn's prompt follows the Thread's committed history, such as its
   // parent's task.
   const history = (
-    await openConversationProjection(app, {
+    await openThreadProjection(app, {
       conversationId: slackThreadId,
     })
   ).messages;

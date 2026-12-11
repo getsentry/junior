@@ -8,13 +8,13 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { CONVERSATION_QUEUE_SCHEMA_VERSION } from "@/chat/task-execution/queue";
-import { createVercelConversationWorkCallback } from "@/chat/task-execution/vercel-callback";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { THREAD_QUEUE_SCHEMA_VERSION } from "@/chat/task-execution/queue";
+import { createVercelThreadWorkCallback } from "@/chat/task-execution/vercel-callback";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import type { Env } from "@/config/fields";
 import { publishWake } from "@/core/turn/wake";
 import {
-  JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
+  JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
 } from "@/deployment";
 import {
@@ -34,7 +34,7 @@ import { mswServer } from "../../msw/server";
 import { createRecordingDelivery } from "../../fixtures/recording-delivery";
 
 const THREAD_TS = "1712345.000100";
-const CONVERSATION_ID = "slack:C123:1712345.000100";
+const THREAD_ID = "slack:C123:1712345.000100";
 const WORK_TOPIC_ENV = { JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC: "preview_work" };
 
 // Each test starts its own local queue server on this port.
@@ -57,7 +57,7 @@ const configure = (env: Env = {}): AppContext =>
 
 /** The route that runs each engine's wakes. */
 const WAKE_ROUTE: Record<Engine, string> = {
-  main: JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
+  main: JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   core: JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
 };
 
@@ -84,19 +84,19 @@ function recordQueueRequests() {
 /** Sends one wake of the Conversation, as the engine's ingress does. */
 async function sendWake(engine: Engine, app: AppContext): Promise<void> {
   if (engine === "main") {
-    await createVercelConversationWorkQueue(app).send({
-      schemaVersion: CONVERSATION_QUEUE_SCHEMA_VERSION,
-      conversationId: CONVERSATION_ID,
+    await createVercelThreadWorkQueue(app).send({
+      schemaVersion: THREAD_QUEUE_SCHEMA_VERSION,
+      conversationId: THREAD_ID,
     });
   } else {
-    await publishWake(createEngineContext(app), CONVERSATION_ID);
+    await publishWake(createEngineContext(app), THREAD_ID);
   }
 }
 
 /** The engine's wake callback, which records each run. */
 async function wakeCallback(engine: Engine, app: AppContext, run: () => void) {
   if (engine === "main") {
-    return createVercelConversationWorkCallback(app, {
+    return createVercelThreadWorkCallback(app, {
       run: () => {
         run();
         throw new Error("The wake ran");
@@ -110,7 +110,7 @@ async function wakeCallback(engine: Engine, app: AppContext, run: () => void) {
       client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: app.config.bot,
       delivery: createRecordingDelivery().delivery,
-      compat__mainWorkQueue: createVercelConversationWorkQueue(app),
+      compat__mainWorkQueue: createVercelThreadWorkQueue(app),
       tools: (_turn, _inputs, _wake, client) => {
         run();
         return Promise.resolve({
@@ -192,7 +192,7 @@ describe.each(ENGINES)("Wake queue on %s", { timeout: 60_000 }, (engine) => {
 
       // Without a secret, the signature check would retry this message.
       await app.queue.send(topic, {
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         signature: "signature",
         signatureVersion: "v1",
         signedAtMs: Date.now(),

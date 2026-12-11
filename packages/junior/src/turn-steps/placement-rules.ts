@@ -5,14 +5,8 @@
 // drops a person's input or a parent message sent by it.
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import {
-  isFromStoredParent,
-  isPersonInput,
-} from "@/conversations/kind-behavior";
-import {
-  getConversationHolds,
-  resumeConversationTree,
-} from "@/conversations/stop-state";
+import { isFromStoredParent, isPersonInput } from "@/threads/kind-behavior";
+import { getThreadHolds, resumeThreadTree } from "@/threads/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import { eventBatchWaitMs } from "@/chat/task-execution/mailbox-turn";
 import type { EngineContext } from "@/core/engine-context";
@@ -21,7 +15,7 @@ import type {
   PlacementRules,
   WaitingInput,
 } from "@/core/turn/place";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { endsAutomatedTurnLimit } from "./automated-turn-limit";
 import {
   compat__endMainWaitsForPlaced,
@@ -176,7 +170,7 @@ export function createTurnPlacementRules(
         storedParent: inputs.some(isParentMessage)
           ? await readStoredParent(context, conversationId)
           : undefined,
-        ...(await getConversationHolds(app, conversationId)),
+        ...(await getThreadHolds(app, conversationId)),
         eventWaitMs: app.config.bot.eventWaitMs,
         nowMs: context.nowMs,
       });
@@ -189,7 +183,7 @@ export function createTurnPlacementRules(
       if (resumeAtMs !== undefined) {
         // Core holds the Conversation lock, and the resume takes it first, so
         // the lock order matches every other writer's.
-        await resumeConversationTree(app, conversationId, resumeAtMs);
+        await resumeThreadTree(app, conversationId, resumeAtMs);
       }
       return {
         decisions: await compat__holdWhileMainRuns(
@@ -220,8 +214,8 @@ async function readStoredParent(
 ): Promise<string | undefined> {
   const [row] = await executor
     .db()
-    .select({ parentConversationId: juniorConversations.parentConversationId })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId));
+    .select({ parentConversationId: juniorThreads.parentConversationId })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, conversationId));
   return row?.parentConversationId ?? undefined;
 }

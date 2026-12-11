@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   createWebSource,
@@ -24,7 +24,7 @@ const rootTurnTools = turnBehavior({
   personInput: true,
 }).tools;
 
-const CONVERSATION_ID = "local:test:tool-search-ranking";
+const THREAD_ID = "local:test:tool-search-ranking";
 
 // Each query has a tool that fits it in this catalog.
 const RANKING_CASES = [
@@ -195,14 +195,14 @@ function catalogToolDefinitions(app: AppContext) {
     {
       app: app,
       turnTools: rootTurnTools,
-      conversationId: CONVERSATION_ID,
-      destination: { platform: "local", conversationId: CONVERSATION_ID },
+      conversationId: THREAD_ID,
+      destination: { platform: "local", conversationId: THREAD_ID },
       egress: {
         async fetch() {
           return new Response("ok");
         },
       },
-      source: createWebSource(CONVERSATION_ID, "public"),
+      source: createWebSource(THREAD_ID, "public"),
       workspace: {} as Parameters<typeof createTools>[2]["workspace"],
     },
     { toolState: createToolState() },

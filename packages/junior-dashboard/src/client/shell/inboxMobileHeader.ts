@@ -1,8 +1,5 @@
 import { returnPathLabel, isCodePath } from "../components/layout/paneRows";
-import {
-  COMPOSER_PATH,
-  isNewConversationPath,
-} from "../conversations/conversationRoutes";
+import { COMPOSER_PATH, isNewThreadPath } from "../threads/threadRoutes";
 import { INBOX_VIEW_LABELS, parseInboxView } from "../inbox/inboxModel";
 import { NAV_PAGES } from "../navPages";
 import { CODE_ALL_PATH } from "../pages/code/codeRepositoryRoutes";
@@ -25,7 +22,7 @@ export function inboxMobileHeader(
   });
   if (pathname === COMPOSER_PATH)
     return { ...back(returnPath), title: "New conversation" };
-  if (conversationIdFromPath(pathname)) return back(returnPath);
+  if (threadIdFromPath(pathname)) return back(returnPath);
   if (pathname === NAV_PAGES.code.to)
     return {
       backLabel: "Back to the Inbox entries",
@@ -51,8 +48,8 @@ export function inboxMobileHeader(
 }
 
 /** Read the selected conversation id from a workspace detail path. */
-export function conversationIdFromPath(pathname: string): string | undefined {
-  if (isNewConversationPath(pathname)) return undefined;
+export function threadIdFromPath(pathname: string): string | undefined {
+  if (isNewThreadPath(pathname)) return undefined;
   const match = pathname.match(/^\/conversations\/([^/]+)$/);
   if (!match?.[1]) return undefined;
   try {

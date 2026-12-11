@@ -10,23 +10,20 @@ import {
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 import { isSpaceRoot } from "../spaces/spaceRoot";
 
-import {
-  needsViewer,
-  statusIndicatorState,
-} from "../conversations/StatusIndicator";
+import { needsViewer, statusIndicatorState } from "../threads/StatusIndicator";
 import {
   attentionOrder,
   newestFirst,
   pinnedFirst,
-} from "../conversations/conversationSections";
-import { useInboxConversations } from "../conversations/useInboxConversations";
-import type { Conversation } from "../types";
+} from "../threads/threadSections";
+import { useInboxThreads } from "../threads/useInboxThreads";
+import type { Thread } from "../types";
 import { foldNotices, fyiRows, type InboxView } from "./inboxModel";
 import { inboxCounts } from "./inboxCounts";
 import { useLinkedInboxItems } from "./inboxListState";
 import { useInboxSnoozes } from "./inboxSnoozes";
 import {
-  useLinkedConversationTitles,
+  useLinkedThreadTitles,
   useInboxItemData,
   useInboxItemStates,
   useInboxItemsData,
@@ -41,14 +38,14 @@ import {
 import { useInboxSweep } from "./useInboxSweep";
 
 /** A Conversation row, with what it asks of the viewer when it asks. */
-export type ConversationRow = {
+export type ThreadRow = {
   bundle?: InboxBundle;
-  conversation?: Conversation;
+  conversation?: Thread;
   conversationId: string;
   time: string;
 };
 
-const activityAt = (conversation: Conversation) =>
+const activityAt = (conversation: Thread) =>
   conversation.lastMessageAt ?? conversation.lastProgressAt;
 
 // The idle roots that Show more adds under In flight. Conversations lists
@@ -58,14 +55,11 @@ const IDLE_ROWS_LIMIT = 10;
 // Asks from Conversations outside the loaded feed, such as an Automation
 // run, take their place by time among the feed rows. Appended, they would
 // sit below every loaded Conversation, however new they are.
-function withRowsByTime(
-  feedRows: ConversationRow[],
-  rows: ConversationRow[],
-): ConversationRow[] {
+function withRowsByTime(feedRows: ThreadRow[], rows: ThreadRow[]): ThreadRow[] {
   const pending = [...rows].sort(
     (left, right) => Date.parse(right.time) - Date.parse(left.time),
   );
-  const merged: ConversationRow[] = [];
+  const merged: ThreadRow[] = [];
   for (const row of feedRows) {
     while (pending[0] && Date.parse(pending[0].time) > Date.parse(row.time))
       merged.push(pending.shift()!);
@@ -90,7 +84,7 @@ export type InboxFeedPages = {
 };
 
 function useBuildInboxData(input: {
-  conversations: Conversation[];
+  conversations: Thread[];
   /** The first feed page has not loaded yet. */
   conversationsPending: boolean;
   feed: InboxFeedPages;
@@ -267,7 +261,7 @@ function useBuildInboxData(input: {
           ],
     [conversationById, conversationsPending, list],
   );
-  const missingTitles = useLinkedConversationTitles(missingIds);
+  const missingTitles = useLinkedThreadTitles(missingIds);
   // An item that no Conversation owns has no Conversation title.
   const titleOf = (id: string | undefined) =>
     id === undefined
@@ -331,7 +325,7 @@ function useBuildInboxData(input: {
       bundles.map((bundle) => [bundle.conversationId, bundle]),
     );
     return withRowsByTime(
-      newestFirst(conversations).map((conversation): ConversationRow => ({
+      newestFirst(conversations).map((conversation): ThreadRow => ({
         bundle: bundleByConversation.get(conversation.id),
         conversation,
         conversationId: conversation.id,
@@ -339,7 +333,7 @@ function useBuildInboxData(input: {
       })),
       bundles
         .filter((bundle) => !conversationById.has(bundle.conversationId))
-        .map((bundle): ConversationRow => ({
+        .map((bundle): ThreadRow => ({
           bundle,
           conversationId: bundle.conversationId,
           time: bundle.newest.createdAt,
@@ -357,10 +351,10 @@ function useBuildInboxData(input: {
   const pinned = pinnedFirst(
     conversations.filter((conversation) => conversation.pinnedAt),
   );
-  const inFlightRoot = (conversation: Conversation) =>
+  const inFlightRoot = (conversation: Thread) =>
     !conversation.parentConversationId && !isSpaceRoot(conversation);
   const inFlightPinned = pinned.filter(inFlightRoot);
-  const busy = (conversation: Conversation) => {
+  const busy = (conversation: Thread) => {
     const state = statusIndicatorState(conversation);
     return (
       needsViewer(state) ||
@@ -416,7 +410,7 @@ function useBuildInboxData(input: {
     conversationById,
     conversationRows,
     /**
-     * `conversationRows` hold the first feed page. A list waits on this, not
+     * `threadRows` hold the first feed page. A list waits on this, not
      * on its own feed query: for one render, that query can show the page
      * loaded while these rows do not have it yet.
      */
@@ -489,7 +483,7 @@ export function InboxDataProvider(props: {
   children: ReactNode;
   signedIn: boolean;
 }) {
-  const { conversations, feed } = useInboxConversations();
+  const { conversations, feed } = useInboxThreads();
   const value = useBuildInboxData({
     conversations,
     conversationsPending: feed.isPending,

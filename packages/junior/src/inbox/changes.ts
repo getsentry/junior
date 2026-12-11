@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { withSpan } from "@/chat/logging";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { sendInboxItemMessages, type InboxItemChange } from "./messages";
 import type { InboxItem } from "./store";
 
@@ -15,7 +15,7 @@ export type ShowInboxItem = (itemId: string, item?: InboxItem) => Promise<void>;
 
 /** Where an Inbox item change goes after it is saved. */
 export interface InboxItemDelivery {
-  queue: ConversationWorkQueue;
+  queue: ThreadWorkQueue;
   show: ShowInboxItem;
 }
 

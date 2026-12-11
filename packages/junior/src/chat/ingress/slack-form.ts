@@ -10,7 +10,7 @@ import {
   type SlackInstallationContext,
 } from "@/chat/slack/adapter-context";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { WaitUntilFn } from "@/handlers/types";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import {
@@ -67,7 +67,7 @@ export async function handleSlackForm(
       installation: SlackInstallationContext,
       facts?: SlackInteractionInputFacts,
     ) => Promise<void>;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     state: StateAdapter;
     waitUntil: WaitUntilFn;
   },

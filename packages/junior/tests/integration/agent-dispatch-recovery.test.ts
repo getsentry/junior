@@ -1,7 +1,7 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  getDispatchConversationId,
+  getDispatchThreadId,
   getDispatchRecord,
   getDispatchTurnId,
   listPendingDispatchMailboxAppends,
@@ -11,13 +11,13 @@ import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
-import { CONVERSATION_WORK_MAX_RETRIES } from "@/chat/task-execution/store";
+import { THREAD_WORK_MAX_RETRIES } from "@/chat/task-execution/store";
 import {
-  createConversationWorkHarness,
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkHarness,
+  createThreadWorkQueueTestAdapter,
   runHeartbeatAfterLeasesExpire,
-} from "../fixtures/conversation-work";
-import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
+} from "../fixtures/thread-work";
+import { processThreadQueueMessage } from "@/chat/task-execution/vercel-callback";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
@@ -65,7 +65,7 @@ describe("agent dispatch recovery", () => {
       ]),
     );
     const runAgent = vi.spyOn(agentRunner, "run");
-    const { queue, run, runtime, state } = await createConversationWorkHarness(
+    const { queue, run, runtime, state } = await createThreadWorkHarness(
       testApp(),
       agentRunner,
     );
@@ -87,7 +87,7 @@ describe("agent dispatch recovery", () => {
     await expect(
       getTurnRecord(
         testApp(),
-        getDispatchConversationId(dispatch),
+        getDispatchThreadId(dispatch),
         getDispatchTurnId(dispatch.id),
       ),
     ).resolves.toMatchObject({
@@ -99,7 +99,7 @@ describe("agent dispatch recovery", () => {
     const unresumable = await createDispatch(testApp(), "resume-failure");
     await saveTurnCheckpoint(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
-      conversationId: getDispatchConversationId(unresumable),
+      conversationId: getDispatchThreadId(unresumable),
       dispatchId: unresumable.id,
       messages: [
         {
@@ -111,7 +111,7 @@ describe("agent dispatch recovery", () => {
       mode: "paused",
       reason: "yield",
       sliceId: 1,
-      source: createWebSource(getDispatchConversationId(unresumable)),
+      source: createWebSource(getDispatchThreadId(unresumable)),
       turnId: getDispatchTurnId(unresumable.id),
     });
     // A thrown runtime error fails the turn without a dispatch outcome, so
@@ -128,7 +128,7 @@ describe("agent dispatch recovery", () => {
       if (deliveries > 6) {
         throw new Error("Dispatch queue did not drain");
       }
-      await processConversationQueueMessage(testApp(), queue.takeMessage(), {
+      await processThreadQueueMessage(testApp(), queue.takeMessage(), {
         queue,
         run,
       });
@@ -202,7 +202,7 @@ describe("agent dispatch recovery", () => {
       ]),
     );
     const runAgent = vi.spyOn(agentRunner, "run");
-    const { queue, run, state } = await createConversationWorkHarness(
+    const { queue, run, state } = await createThreadWorkHarness(
       testApp(),
       agentRunner,
     );
@@ -222,17 +222,13 @@ describe("agent dispatch recovery", () => {
       await runWithTurnRequestDeadline(
         testApp(),
         async () =>
-          await processConversationQueueMessage(
-            testApp(),
-            queue.takeMessage(),
-            {
-              queue,
-              run,
-              // In the resumed slice, a yield is due after the `reply` result.
-              // No step follows it, so the Turn ends instead.
-              softYieldAfterMs: deliveries === 2 ? 0 : undefined,
-            },
-          ),
+          await processThreadQueueMessage(testApp(), queue.takeMessage(), {
+            queue,
+            run,
+            // In the resumed slice, a yield is due after the `reply` result.
+            // No step follows it, so the Turn ends instead.
+            softYieldAfterMs: deliveries === 2 ? 0 : undefined,
+          }),
         // The first slice gets only 2.5s of the host request.
         deliveries === 1 ? Date.now() - requestBudgetMs + 2_500 : Date.now(),
       );
@@ -289,17 +285,15 @@ describe("agent dispatch recovery", () => {
       toFake: ["Date", "setInterval", "clearInterval"],
     });
     const dispatch = await createDispatch(testApp(), "killed-worker");
-    const { killWorker, queue, state } = await createConversationWorkHarness(
+    const { killWorker, queue, state } = await createThreadWorkHarness(
       testApp(),
       neverRunAgentRunner(),
     );
 
     await enqueueAgentDispatch(testApp(), dispatch, { queue, state });
-    for (let tries = 1; tries <= CONVERSATION_WORK_MAX_RETRIES; tries++) {
+    for (let tries = 1; tries <= THREAD_WORK_MAX_RETRIES; tries++) {
       // Injected fault: the worker of this try is killed mid-run.
-      await killWorker(
-        queue.takeMessageFor(getDispatchConversationId(dispatch)),
-      );
+      await killWorker(queue.takeMessageFor(getDispatchThreadId(dispatch)));
       await runHeartbeatAfterLeasesExpire(testApp(), queue);
     }
 
@@ -313,7 +307,7 @@ describe("agent dispatch recovery", () => {
 
   it("repairs a pending mailbox append without owning execution recovery", async () => {
     const dispatch = await createDispatch(testApp(), "mailbox-append-repair");
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const nowMs = Date.now();
     await expect(
       listPendingDispatchMailboxAppends(testApp()),

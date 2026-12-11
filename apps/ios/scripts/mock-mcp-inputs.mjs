@@ -26,9 +26,16 @@ export const conversationId = {
 export const messageText = {
   type: "string",
   trim: true,
-  min: 1,
   max: 32_000,
-  description: "Message text.",
+  description: "Message text. It can be empty when the message attaches files.",
+};
+export const uploadIds = {
+  type: "array",
+  items: { type: "string", minLength: 1, maxLength: 64 },
+  max: 10,
+  optional: true,
+  description:
+    "Files to attach: each `uploadId` from createAttachmentUpload, reserved with the same `idempotencyKey`.",
 };
 export const conversationTitle = {
   type: "string",

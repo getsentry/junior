@@ -1,11 +1,11 @@
 import type { StateAdapter } from "chat";
 import type { ChatConfig } from "@/chat/config";
-import { createSqlStore } from "@/conversations/sql/store";
-import type { ConversationStore } from "@/conversations/store";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
-import type { ConversationEventStore } from "@/conversations/history";
-import { createSqlConversationMessageSearchStore } from "@/conversations/sql/message-search";
-import type { ConversationMessageSearchStore } from "@/conversations/message-search";
+import { createSqlStore } from "@/threads/sql/store";
+import type { ThreadStore } from "@/threads/store";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import type { ThreadEventStore } from "@/threads/history";
+import { createSqlThreadMessageSearchStore } from "@/threads/sql/message-search";
+import type { ThreadMessageSearchStore } from "@/threads/message-search";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { createJuniorSqlExecutor } from "@/db/executor";
@@ -48,9 +48,9 @@ export function createAppSql(config: ChatConfig["sql"]): JuniorSqlExecutor {
 
 /** The SQL-backed stores of an app context, built once on its executor. */
 export interface AppStores {
-  conversations: ConversationStore;
-  events: ConversationEventStore;
-  search: ConversationMessageSearchStore;
+  conversations: ThreadStore;
+  events: ThreadEventStore;
+  search: ThreadMessageSearchStore;
 }
 
 /** Build the SQL-backed stores of an app context. */
@@ -61,7 +61,7 @@ export function createAppStores(
 ): AppStores {
   return {
     conversations: createSqlStore(sql, state),
-    events: createSqlConversationEventStore(sql, state),
-    search: createSqlConversationMessageSearchStore(sql, plugins),
+    events: createSqlThreadEventStore(sql, state),
+    search: createSqlThreadMessageSearchStore(sql, plugins),
   };
 }

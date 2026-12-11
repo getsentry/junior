@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   foreignKey,
+  index,
   jsonb,
   pgTable,
   primaryKey,
@@ -10,6 +11,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { ArtifactManifest } from "@/artifacts/types";
+import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
 
@@ -70,5 +72,44 @@ export const juniorArtifactVersions = pgTable(
     uniqueIndex("junior_artifact_versions_published_uidx")
       .on(table.slug)
       .where(sql`${table.published}`),
+  ],
+);
+
+/**
+ * The dev preview of an artifact: its dev server in the sandbox of one
+ * Conversation, served at `dev--<slug>.<artifact domain>` to the people who
+ * can read that Conversation. A new preview of the artifact replaces it.
+ */
+export const juniorArtifactPreviews = pgTable(
+  "junior_artifact_previews",
+  {
+    slug: text("slug").primaryKey(),
+    conversationId: text("conversation_id").notNull(),
+    sandboxId: text("sandbox_id").notNull(),
+    /** The sandbox's public URL of the dev server port. */
+    upstreamUrl: text("upstream_url").notNull(),
+    /** The checkout of the dev server, so a viewer can start it again. */
+    checkoutPath: text("checkout_path"),
+    updatedAt: timestamptz("updated_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "junior_artifact_previews_slug_fk",
+      columns: [table.slug],
+      foreignColumns: [juniorArtifacts.slug],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "junior_artifact_previews_conversation_id_fk",
+      columns: [table.conversationId],
+      foreignColumns: [juniorThreads.conversationId],
+    }).onDelete("cascade"),
+    // A Conversation delete cascades here.
+    index("junior_artifact_previews_conversation_id_idx").on(
+      table.conversationId,
+    ),
+    check(
+      "junior_artifact_previews_upstream_url_check",
+      sql`${table.upstreamUrl} ~ '^https://'`,
+    ),
   ],
 );

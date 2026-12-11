@@ -34,7 +34,7 @@ const BUILT_INSTRUMENTATION = pathToFileURL(
  * load reads its first detail on the server, where `page.route` cannot answer
  * it. Here the client reads it.
  */
-export async function openConversationInApp(
+export async function openThreadInApp(
   page: Page,
   baseURL: string,
   conversationId: string,
@@ -71,7 +71,7 @@ export function withRequestedMailbox<T extends { conversationId: string }>(
 }
 
 /** The Conversation ids that a versions poll asks tokens for. */
-export function requestedConversationIds(route: Route): string[] {
+export function requestedThreadIds(route: Route): string[] {
   const ids = new URL(route.request().url()).searchParams.get(
     "conversationIds",
   );
@@ -84,7 +84,7 @@ export function requestedConversationIds(route: Route): string[] {
  * it moves, as on the server. Mock details send no token, so the others do
  * not refresh. The other tokens stay fixed.
  */
-export async function routeConversationVersion(
+export async function routeThreadVersion(
   page: Page,
   conversationVersion: () => string,
 ): Promise<void> {
@@ -92,10 +92,7 @@ export async function routeConversationVersion(
     route.fulfill({
       json: {
         conversationDetails: Object.fromEntries(
-          requestedConversationIds(route).map((id) => [
-            id,
-            conversationVersion(),
-          ]),
+          requestedThreadIds(route).map((id) => [id, conversationVersion()]),
         ),
         conversations: "mock",
         inboxItems: "mock",
@@ -521,6 +518,10 @@ export async function mockDashboardApis(
   } else {
     await page.clock.setFixedTime(NOW_MS);
   }
+  // Mock dev previews run. A spec that opens a stopped one routes its own.
+  await page.route("**/api/artifacts/*/preview", async (route) => {
+    await route.fulfill({ json: { status: "running" } });
+  });
   await page.route("**/api/user-pages", async (route) => {
     await route.fulfill({
       json: {

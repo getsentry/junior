@@ -17,7 +17,7 @@ import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
 import { inputSource } from "./input-source";
 import type { SourcedTurnInput, TurnRequester } from "./requester";
-import { readTurnConversation } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
 
 // The states of a Turn that has not ended yet. The failed Turn is not one.
 const OPEN_TURN_STATES: TurnState[] = ["queued", "running", "waiting"];
@@ -131,11 +131,7 @@ export async function logMissingAnswer(
   if (report.outcome === "cancelled") {
     return;
   }
-  const { behavior } = await readTurnConversation(
-    deps,
-    report,
-    requester.requester,
-  );
+  const { behavior } = await readTurnThread(deps, report, requester.requester);
   if (!behavior.gated) {
     return;
   }
