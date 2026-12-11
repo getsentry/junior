@@ -11,10 +11,12 @@ import { threadKindSql } from "@/threads/sql/thread-row";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
 import { withThreadMutationLock } from "@/threads/sql/store";
 import { juniorThreads, juniorSpaces } from "@/db/schema";
+import type { SpaceKind } from "./schema/space";
 
 /**
  * Make one unarchived root `thread` with no Space the root of a new Space,
- * and give it `name` as its title when set. Every new Space starts here.
+ * and give it `name` as its title when set. `kind` changes the root's kind,
+ * such as to a Lead. Every new Space starts here.
  * Returns the new Space's id, or undefined when the Conversation is no
  * longer such a root.
  */
@@ -24,6 +26,7 @@ export async function makeSpaceRoot(
     conversationId: string;
     creatorUserId: string;
     instructions?: string | null;
+    kind?: SpaceKind | undefined;
     name?: string;
   },
 ): Promise<string | undefined> {
@@ -49,6 +52,7 @@ export async function makeSpaceRoot(
         .set({
           spaceId: id,
           ...(args.name ? { title: args.name } : undefined),
+          ...(args.kind ? { kind: args.kind } : undefined),
           detailVersion: nextDetailVersion,
         })
         .where(

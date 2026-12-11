@@ -379,6 +379,7 @@ export type {
   SpaceListReport,
   SpaceRefReport,
   SpaceReport,
+  SpaceKind,
   SpaceVisibilityReport,
 } from "../spaces/schema/space";
 export {
