@@ -207,6 +207,23 @@ describe("updatePullRequestFeedback", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("keeps the thread open when the reply waits on the reviewer", async () => {
+    const { fetch, tool } = toolContext([
+      ...pullRequestLookup("review"),
+      response([]),
+      response({ id: 12, content: "+1", user: { id: BOT_USER_ID } }, 201),
+    ]);
+
+    await expect(
+      tool.execute?.(
+        { ...ADDRESSED_REPLY, waiting_on_reviewer: true },
+        { toolCallId: "mark-question" },
+      ),
+    ).resolves.toMatchObject({ status: "addressed" });
+
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
   it("skips a thread that is already resolved", async () => {
     const { fetch, tool } = toolContext([
       ...pullRequestLookup("review"),

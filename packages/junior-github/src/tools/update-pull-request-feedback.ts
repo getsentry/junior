@@ -80,6 +80,12 @@ const inputSchema = z
       .describe(
         'Feedback outcome. "addressed" (+1): you made the change, answered it, or agree and wait on the reviewer to confirm or choose. "declined" (-1), which reviewers read as disagreement: you push back or defer the change to later work.',
       ),
+    waiting_on_reviewer: z
+      .boolean()
+      .optional()
+      .describe(
+        "Set true when you asked the reviewer a question, or wait on them to confirm or choose. The thread of an inline review comment then stays open.",
+      ),
   })
   .strict();
 
@@ -562,7 +568,7 @@ function failed(response: GitHubApiResponse): boolean {
 /**
  * Set Junior's feedback reaction on a pull request comment or review body.
  * Replace only state reactions Junior previously added to the same comment.
- * Resolve the thread of an inline review comment marked addressed.
+ * Resolve the thread of an addressed inline comment that is done.
  * When the comments of a change request are all marked, ask its reviewer to
  * review again.
  */
@@ -598,6 +604,7 @@ export function createGitHubUpdatePullRequestFeedbackTool(
         comment_kind: commentKind,
         pull_request: pullRequest,
         status,
+        waiting_on_reviewer: waitingOnReviewer,
       } = parsedInput.data;
       const repo = parseRepo(parsedInput.data.repo);
       const botUserId = botUserIdFromEmail(botEmail);
@@ -664,8 +671,12 @@ export function createGitHubUpdatePullRequestFeedbackTool(
           );
         }
       }
-      // A declined comment stays open, so the reviewer sees the pushback.
-      if (status === "addressed" && reactions.threadRootId !== undefined) {
+      // An open thread shows the reviewer that the comment is not done.
+      if (
+        status === "addressed" &&
+        !waitingOnReviewer &&
+        reactions.threadRootId !== undefined
+      ) {
         await resolveAddressedThread(ctx, {
           name: repo.name,
           owner: repo.owner,
