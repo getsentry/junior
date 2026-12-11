@@ -24,7 +24,7 @@ import type { MailboxDelivery, WaitingInput } from "@/core/turn/place";
 import type { Turn } from "@/core/turn/state";
 import { juniorTurns } from "@/db/schema/turns";
 import { juniorTurnInbox } from "@/db/schema/turn-inbox";
-import { juniorConversationEvents } from "@/db/schema/conversation-events";
+import { juniorThreadEvents } from "@/db/schema/thread-events";
 import type {
   TurnDestination,
   TurnInputTraceContext,
@@ -215,7 +215,7 @@ export async function findOpenInputKeys(
  * in the last `staleMs`, whose wake can still be on its way. A wake for such
  * a Conversation was lost.
  */
-export async function findUnplacedConversations(
+export async function findUnplacedThreads(
   { executor }: Pick<EngineContext, "executor">,
   { staleMs, limit }: { staleMs: number; limit: number },
 ): Promise<Array<{ conversationId: string; stalledMs: number }>> {
@@ -397,14 +397,11 @@ export async function findInputsReadBefore(
     .select({ source: juniorTurnInbox.source })
     .from(juniorTurnInbox)
     .innerJoin(
-      juniorConversationEvents,
+      juniorThreadEvents,
       and(
+        eq(juniorThreadEvents.conversationId, juniorTurnInbox.conversationId),
         eq(
-          juniorConversationEvents.conversationId,
-          juniorTurnInbox.conversationId,
-        ),
-        eq(
-          juniorConversationEvents.idempotencyKey,
+          juniorThreadEvents.idempotencyKey,
           sql`${INPUT_EVENT_KEY_PREFIX}::text || ${juniorTurnInbox.id}::text`,
         ),
       ),
@@ -412,7 +409,7 @@ export async function findInputsReadBefore(
     .where(
       and(
         eq(juniorTurnInbox.turnId, args.turnId),
-        lt(juniorConversationEvents.seq, args.seq),
+        lt(juniorThreadEvents.seq, args.seq),
       ),
     )
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
@@ -451,15 +448,12 @@ function notRead({ executor }: Pick<EngineContext, "executor">) {
   const readEvent = executor
     .db()
     .select({ one: sql`1` })
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
+        eq(juniorThreadEvents.conversationId, juniorTurnInbox.conversationId),
         eq(
-          juniorConversationEvents.conversationId,
-          juniorTurnInbox.conversationId,
-        ),
-        eq(
-          juniorConversationEvents.idempotencyKey,
+          juniorThreadEvents.idempotencyKey,
           sql`${INPUT_EVENT_KEY_PREFIX}::text || ${juniorTurnInbox.id}::text`,
         ),
       ),

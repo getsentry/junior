@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { conversationReportStatusSchema } from "@/conversations/schema/status";
+import { threadReportStatusSchema } from "@/threads/schema/status";
 
 /** The longest Space name, so a form can stop at it. */
 export const SPACE_NAME_MAX_CHARS = 80;
@@ -104,7 +104,7 @@ export const spaceSchema = z
     /** The Space's root Conversation. */
     rootConversationId: z.string().min(1),
     /** The roll-up of the root's tree. List rows only. */
-    treeState: conversationReportStatusSchema.optional(),
+    treeState: threadReportStatusSchema.optional(),
   })
   .strict();
 

@@ -16,12 +16,12 @@ import {
   validateConfigValue,
 } from "@/chat/configuration/validation";
 import {
-  juniorConversations,
+  juniorThreads,
   juniorSpaceConfigurations,
   juniorSpaces,
 } from "@/db/schema";
 
-const rootConversation = alias(juniorConversations, "space_config_root");
+const rootThread = alias(juniorThreads, "space_config_root");
 
 /** One configuration value of a Space. */
 export interface SpaceConfigEntry {
@@ -104,35 +104,35 @@ export async function unsetSpaceConfiguration(
 }
 
 /** The Space that a Conversation's root is in. Its name is the root's title. */
-export interface ConversationSpace {
+export interface ThreadSpace {
   id: string;
   name: string;
   instructions: string | null;
 }
 
 /** Return the Space that a Conversation's root is in, if any. */
-export async function readConversationSpace(
+export async function readThreadSpace(
   app: Pick<AppContext, "sql">,
   conversationId: string,
-): Promise<ConversationSpace | undefined> {
+): Promise<ThreadSpace | undefined> {
   const [row] = await app.sql
     .db()
     .select({
       id: juniorSpaces.id,
-      name: sql<string>`coalesce(${rootConversation.title}, '')`,
+      name: sql<string>`coalesce(${rootThread.title}, '')`,
       instructions: juniorSpaces.instructions,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .innerJoin(
-      rootConversation,
+      rootThread,
       // An older root has no root id, so it matches by its own id.
       eq(
-        rootConversation.conversationId,
-        sql`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId})`,
+        rootThread.conversationId,
+        sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
       ),
     )
-    .innerJoin(juniorSpaces, eq(juniorSpaces.id, rootConversation.spaceId))
-    .where(eq(juniorConversations.conversationId, conversationId))
+    .innerJoin(juniorSpaces, eq(juniorSpaces.id, rootThread.spaceId))
+    .where(eq(juniorThreads.conversationId, conversationId))
     .limit(1);
   return row;
 }
@@ -141,7 +141,7 @@ export async function readConversationSpace(
  * Return the configuration of the Space that a Conversation's root is in. A
  * child is in the Space of its root. A Conversation outside a Space has none.
  */
-export async function readConversationSpaceConfiguration(
+export async function readThreadSpaceConfiguration(
   app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<Record<string, ConfigValue>> {
@@ -151,20 +151,20 @@ export async function readConversationSpaceConfiguration(
       key: juniorSpaceConfigurations.key,
       value: juniorSpaceConfigurations.value,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .innerJoin(
-      rootConversation,
+      rootThread,
       // An older root has no root id, so it matches by its own id.
       eq(
-        rootConversation.conversationId,
-        sql`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId})`,
+        rootThread.conversationId,
+        sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
       ),
     )
     .innerJoin(
       juniorSpaceConfigurations,
-      eq(juniorSpaceConfigurations.spaceId, rootConversation.spaceId),
+      eq(juniorSpaceConfigurations.spaceId, rootThread.spaceId),
     )
-    .where(eq(juniorConversations.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, conversationId));
   return Object.fromEntries(
     rows.map((row) => [
       row.key,

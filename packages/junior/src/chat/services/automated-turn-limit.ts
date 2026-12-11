@@ -58,7 +58,7 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-function conversationKey(conversationId: string): string {
+function threadKey(conversationId: string): string {
   return `${AUTOMATED_TURN_LIMIT_PREFIX}:conversation:${conversationId}`;
 }
 
@@ -71,7 +71,7 @@ function parseState(value: unknown): AutomatedTurnLimitState | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-async function acquireConversationLock(
+async function acquireThreadLock(
   state: StateAdapter,
   key: string,
   waitDeadlineMs = Date.now() + AUTOMATED_TURN_LIMIT_LOCK_WAIT_MS,
@@ -93,12 +93,12 @@ async function acquireConversationLock(
   /* oxlint-enable no-await-in-loop */
 }
 
-async function withConversationLock<T>(
+async function withThreadLock<T>(
   state: StateAdapter,
   key: string,
   callback: () => Promise<T>,
 ): Promise<T> {
-  const lock = await acquireConversationLock(state, key);
+  const lock = await acquireThreadLock(state, key);
   try {
     return await callback();
   } finally {
@@ -132,9 +132,7 @@ export async function getAutomatedTurnLimitState(
 ): Promise<{ automatedTurns: number }> {
   const state = args.state ?? app.state;
   await state.connect();
-  const stored = parseState(
-    await state.get(conversationKey(args.conversationId)),
-  );
+  const stored = parseState(await state.get(threadKey(args.conversationId)));
   return { automatedTurns: stored?.turnEndedAtMs.length ?? 0 };
 }
 
@@ -158,8 +156,8 @@ export async function countAutomatedTurn(
   const state = args.state ?? app.state;
   await state.connect();
   const nowMs = args.nowMs ?? Date.now();
-  const key = conversationKey(args.conversationId);
-  return await withConversationLock(state, key, async () => {
+  const key = threadKey(args.conversationId);
+  return await withThreadLock(state, key, async () => {
     const earlier = parseState(await state.get(key))?.turnEndedAtMs ?? [];
     // The limit needs only the latest `maxTurns` Turns in the window.
     const turnEndedAtMs = [
@@ -188,8 +186,8 @@ export async function resetAutomatedTurnLimit(
 ): Promise<void> {
   const state = args.state ?? app.state;
   await state.connect();
-  const key = conversationKey(args.conversationId);
-  await withConversationLock(state, key, async () => {
+  const key = threadKey(args.conversationId);
+  await withThreadLock(state, key, async () => {
     await state.delete(key);
   });
 }

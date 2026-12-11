@@ -13,10 +13,10 @@ import { http, HttpResponse } from "msw";
 import { onTestFinished, vi } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
-import type { ConversationWorkQueue } from "@/api";
+import type { ThreadWorkQueue } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { attachmentUploadSchema } from "@/conversations/schema/attachment-upload";
-import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
+import { attachmentUploadSchema } from "@/threads/schema/attachment-upload";
+import { acceptedThreadMessageSchema } from "@/threads/schema/create";
 import { spaceSchema } from "@/spaces/schema/space";
 import type { RuntimeLimits } from "@/chat/config";
 import {
@@ -27,7 +27,7 @@ import {
 import { resolveAppPaths } from "@/chat/discovery";
 import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
@@ -94,7 +94,7 @@ export const OTHER_WEB_VIEWER_EMAIL = "bob@example.com";
 const IDLE_TIMEOUT_MS = 10_000;
 
 /** One stored Conversation event, as the dashboard transcript reads it. */
-export interface ConversationEvent {
+export interface ThreadEvent {
   type: string;
   payload: Record<string, unknown>;
 }
@@ -199,7 +199,7 @@ export async function createEngineFixture({
   const workQueue = createInProcessWorkQueue();
   const backgroundTasks = createBackgroundTasks();
   const { errors, tasks: background, track } = backgroundTasks;
-  let appWorkQueue: ConversationWorkQueue | undefined;
+  let appWorkQueue: ThreadWorkQueue | undefined;
   const runsCoreQueue =
     engine === "core" || flippable === true || cachedPrefixTokens !== undefined;
   // Sandboxes are temp directories on this host, on both engines. Their
@@ -751,7 +751,7 @@ export async function createEngineFixture({
             args.viewerEmail,
           )
         : await postJson("/api/conversations", body, args.viewerEmail);
-      return acceptedConversationMessageSchema.parse(await response.json())
+      return acceptedThreadMessageSchema.parse(await response.json())
         .conversationId;
     },
     /**
@@ -765,11 +765,9 @@ export async function createEngineFixture({
       );
       await deployed.context.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({ kind: "lead" })
-        .where(
-          eq(juniorConversations.conversationId, space.rootConversationId),
-        );
+        .where(eq(juniorThreads.conversationId, space.rootConversationId));
       return { spaceId: space.id, leadId: space.rootConversationId };
     },
     /** The web viewer joins a public root Conversation, as Join does. */

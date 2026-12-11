@@ -7,10 +7,10 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { conversationKindSql } from "@/conversations/sql/conversation-row";
-import { nextDetailVersion } from "@/conversations/sql/detail-version";
-import { withConversationMutationLock } from "@/conversations/sql/store";
-import { juniorConversations, juniorSpaces } from "@/db/schema";
+import { threadKindSql } from "@/threads/sql/thread-row";
+import { nextDetailVersion } from "@/threads/sql/detail-version";
+import { withThreadMutationLock } from "@/threads/sql/store";
+import { juniorThreads, juniorSpaces } from "@/db/schema";
 
 /**
  * Make one unarchived root `thread` with no Space the root of a new Space,
@@ -30,7 +30,7 @@ export async function makeSpaceRoot(
   const executor = app.sql;
   // A move into a Space takes the same lock, so it cannot give the new root
   // a parent.
-  return await withConversationMutationLock(
+  return await withThreadMutationLock(
     executor,
     args.conversationId,
     async () => {
@@ -45,7 +45,7 @@ export async function makeSpaceRoot(
         updatedAt: now,
       });
       const [root] = await db
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({
           spaceId: id,
           ...(args.name ? { title: args.name } : undefined),
@@ -53,16 +53,16 @@ export async function makeSpaceRoot(
         })
         .where(
           and(
-            eq(juniorConversations.conversationId, args.conversationId),
+            eq(juniorThreads.conversationId, args.conversationId),
             // An older writer can leave a root's kind null, which reads as
             // `thread`.
-            eq(conversationKindSql(juniorConversations), "thread"),
-            isNull(juniorConversations.parentConversationId),
-            isNull(juniorConversations.spaceId),
-            isNull(juniorConversations.archivedAt),
+            eq(threadKindSql(juniorThreads), "thread"),
+            isNull(juniorThreads.parentConversationId),
+            isNull(juniorThreads.spaceId),
+            isNull(juniorThreads.archivedAt),
           ),
         )
-        .returning({ id: juniorConversations.conversationId });
+        .returning({ id: juniorThreads.conversationId });
       if (root) return id;
       await db.delete(juniorSpaces).where(eq(juniorSpaces.id, id));
       return undefined;
@@ -80,21 +80,21 @@ export async function removeSpaceFromRoot(
   args: { conversationId: string; spaceId: string },
 ): Promise<boolean> {
   const executor = app.sql;
-  return await withConversationMutationLock(
+  return await withThreadMutationLock(
     executor,
     args.conversationId,
     async () => {
       const db = executor.db();
       const [root] = await db
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({ spaceId: null, detailVersion: nextDetailVersion })
         .where(
           and(
-            eq(juniorConversations.conversationId, args.conversationId),
-            eq(juniorConversations.spaceId, args.spaceId),
+            eq(juniorThreads.conversationId, args.conversationId),
+            eq(juniorThreads.spaceId, args.spaceId),
           ),
         )
-        .returning({ id: juniorConversations.conversationId });
+        .returning({ id: juniorThreads.conversationId });
       if (!root) return false;
       await db.delete(juniorSpaces).where(eq(juniorSpaces.id, args.spaceId));
       return true;

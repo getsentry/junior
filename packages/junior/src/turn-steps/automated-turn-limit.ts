@@ -5,8 +5,8 @@
 // replies (`automated-turn-limit-notice.ts`).
 import { eq, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { isPersonInput } from "@/conversations/kind-behavior";
-import { setAutomatedTurnLimit } from "@/conversations/stop-state";
+import { isPersonInput } from "@/threads/kind-behavior";
+import { setAutomatedTurnLimit } from "@/threads/stop-state";
 import { recordFinishedTurnForAutomatedLimit } from "@/chat/services/automated-turn-limit";
 import type { EngineContext } from "@/core/engine-context";
 import { findWaitingInputs } from "@/core/turn/inbox";

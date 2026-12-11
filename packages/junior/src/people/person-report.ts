@@ -1,24 +1,24 @@
 import type { JuniorDatabase } from "@/db/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { notSpaceRoot } from "@/conversations/sql/listed";
+import { notSpaceRoot } from "@/threads/sql/listed";
 import {
-  juniorConversationMetrics,
-  juniorConversations,
+  juniorThreadMetrics,
+  juniorThreads,
   juniorDestinations,
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
 import {
-  conversationExecutionStatusSql,
-  conversationIsActiveSql,
-} from "@/conversations/sql/status";
-import { conversationStatusColumn } from "@/conversations/sql/stored-status";
-import type { ConversationMetric } from "@/db/schema/conversation-metrics";
+  threadExecutionStatusSql,
+  threadIsActiveSql,
+} from "@/threads/sql/status";
+import { threadStatusColumn } from "@/threads/sql/stored-status";
+import type { ThreadMetric } from "@/db/schema/thread-metrics";
 import { microUsdSql } from "@/db/micro-usd";
 import type {
   ActorActivityDayReport,
-  ConversationStatsItem,
+  ThreadStatsItem,
   ActorTotalsReport,
 } from "./schema/person";
 import {
@@ -31,10 +31,10 @@ import {
 export const RECENT_LIMIT = 25;
 export const ACTIVITY_DAYS = 365;
 
-const metrics = juniorConversationMetrics;
+const metrics = juniorThreadMetrics;
 
 /** Sum the values of one metric among grouped metric rows. */
-export function metricSum(metric: ConversationMetric) {
+export function metricSum(metric: ThreadMetric) {
   return sql`sum(${metrics.value}) FILTER (WHERE ${metrics.metric} = ${metric})`;
 }
 
@@ -44,12 +44,12 @@ export const turnMetricColumns = {
 };
 
 /** Root Conversation of a person's Turn, for status, location, and surface. */
-export const turnRoot = alias(juniorConversations, "person_turn_root");
+export const turnRoot = alias(juniorThreads, "person_turn_root");
 
 /** Root of a Conversation row: itself when it has no root. */
-export const conversationRootId = sql<string>`coalesce(
-  ${juniorConversations.rootConversationId},
-  ${juniorConversations.conversationId}
+export const threadRootId = sql<string>`coalesce(
+  ${juniorThreads.rootConversationId},
+  ${juniorThreads.conversationId}
 )`;
 
 /**
@@ -93,7 +93,7 @@ export function personRoots(db: JuniorDatabase, email?: string) {
   return db
     .select({
       userId: sql<string>`${juniorIdentities.userId}`.as("root_user_id"),
-      rootConversationId: conversationRootId.as("person_root_id"),
+      rootConversationId: threadRootId.as("person_root_id"),
       firstAt: sql<Date>`min(${conversations.firstAt})`.as("root_first_at"),
       lastAt: sql<Date>`max(${conversations.lastAt})`.as("root_last_at"),
       durationMs: sql`sum(${conversations.durationMs})`.as("root_duration_ms"),
@@ -116,10 +116,10 @@ export function personRoots(db: JuniorDatabase, email?: string) {
       eq(juniorIdentities.id, conversations.identityId),
     )
     .innerJoin(
-      juniorConversations,
-      eq(juniorConversations.conversationId, conversations.conversationId),
+      juniorThreads,
+      eq(juniorThreads.conversationId, conversations.conversationId),
     )
-    .groupBy(juniorIdentities.userId, conversationRootId)
+    .groupBy(juniorIdentities.userId, threadRootId)
     .as("person_roots");
 }
 
@@ -140,7 +140,7 @@ export function personRootJoin(roots: PersonRoots) {
  */
 export function rootAggregateColumns(roots: PersonRoots) {
   return {
-    active: sql<number>`(count(*) FILTER (WHERE ${conversationIsActiveSql(turnRoot)}))::integer`,
+    active: sql<number>`(count(*) FILTER (WHERE ${threadIsActiveSql(turnRoot)}))::integer`,
     conversations: sql<number>`count(*)::integer`,
     durationMs: sql<number>`COALESCE(sum(${roots.durationMs}), 0)::double precision`,
     failed: sql<number>`(count(*) FILTER (WHERE ${turnRoot.status} = 'failed'))::integer`,
@@ -271,7 +271,7 @@ export function activitySixHours(
 }
 
 /** Return deterministic stats rows for people API responses. */
-export function statsItems(map: Map<string, ConversationStatsItem>) {
+export function statsItems(map: Map<string, ThreadStatsItem>) {
   return [...map.values()].sort(
     (left, right) =>
       right.conversations - left.conversations ||
@@ -320,50 +320,47 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
     .as("person_last_turns");
   return db
     .select({
-      channelName: juniorConversations.channelName,
-      conversationId: juniorConversations.conversationId,
-      createdAt: juniorConversations.createdAt,
+      channelName: juniorThreads.channelName,
+      conversationId: juniorThreads.conversationId,
+      createdAt: juniorThreads.createdAt,
       destinationId: juniorDestinations.id,
-      durationMs: juniorConversations.durationMs,
+      durationMs: juniorThreads.durationMs,
       email: juniorUsers.primaryEmailNormalized,
-      executionStatus: conversationExecutionStatusSql(juniorConversations),
-      executionUpdatedAt: juniorConversations.executionUpdatedAt,
+      executionStatus: threadExecutionStatusSql(juniorThreads),
+      executionUpdatedAt: juniorThreads.executionUpdatedAt,
       fullName: juniorUsers.displayName,
-      kind: juniorConversations.kind,
-      parentConversationId: juniorConversations.parentConversationId,
-      archivedAt: juniorConversations.archivedAt,
+      kind: juniorThreads.kind,
+      parentConversationId: juniorThreads.parentConversationId,
+      archivedAt: juniorThreads.archivedAt,
       // Web identities use the email as the subject. Only Slack fills these.
       handle: sql<
         string | null
       >`CASE WHEN ${juniorIdentities.provider} = 'slack' THEN ${juniorIdentities.handle} END`,
-      lastActivityAt: juniorConversations.lastActivityAt,
+      lastActivityAt: juniorThreads.lastActivityAt,
       providerSubjectId: sql<
         string | null
       >`CASE WHEN ${juniorIdentities.provider} = 'slack' THEN ${juniorIdentities.providerSubjectId} END`,
-      source: juniorConversations.source,
-      status: conversationStatusColumn(juniorConversations),
-      title: juniorConversations.title,
-      updatedAt: juniorConversations.updatedAt,
-      usage: juniorConversations.usage,
+      source: juniorThreads.source,
+      status: threadStatusColumn(juniorThreads),
+      title: juniorThreads.title,
+      updatedAt: juniorThreads.updatedAt,
+      usage: juniorThreads.usage,
     })
     .from(lastTurns)
     .innerJoin(
-      juniorConversations,
-      eq(juniorConversations.conversationId, lastTurns.conversationId),
+      juniorThreads,
+      eq(juniorThreads.conversationId, lastTurns.conversationId),
     )
     .leftJoin(
       juniorIdentities,
-      eq(juniorIdentities.id, juniorConversations.actorIdentityId),
+      eq(juniorIdentities.id, juniorThreads.actorIdentityId),
     )
     .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .leftJoin(
       juniorDestinations,
-      eq(juniorDestinations.id, juniorConversations.destinationId),
+      eq(juniorDestinations.id, juniorThreads.destinationId),
     )
     .where(notSpaceRoot())
-    .orderBy(
-      desc(lastTurns.lastTurnAt),
-      asc(juniorConversations.conversationId),
-    )
+    .orderBy(desc(lastTurns.lastTurnAt), asc(juniorThreads.conversationId))
     .limit(RECENT_LIMIT);
 }

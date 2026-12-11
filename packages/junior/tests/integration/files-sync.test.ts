@@ -13,7 +13,7 @@ import {
   type LocalJuniorSqlFixture,
 } from "../fixtures/sql";
 
-const CONVERSATION_ID = "slack:C-files:1";
+const THREAD_ID = "slack:C-files:1";
 const MIB = 1024 * 1024;
 
 describe("conversation files", () => {
@@ -47,7 +47,7 @@ describe("conversation files", () => {
   /** The run-scoped sync that Junior creates for each Run. */
   function newRun(storage: ReturnType<typeof createMemoryAttachmentStorage>) {
     return createFileSync({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db: fixture.sql,
       storage,
     });
@@ -62,7 +62,7 @@ describe("conversation files", () => {
         visibility: juniorFiles.visibility,
       })
       .from(juniorFiles)
-      .where(eq(juniorFiles.conversationId, CONVERSATION_ID))
+      .where(eq(juniorFiles.conversationId, THREAD_ID))
       .orderBy(juniorFiles.path);
   }
 
@@ -209,7 +209,7 @@ describe("conversation files", () => {
 
     const second = await newSandbox();
     const secondRun = createFileSync({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db: fixture.sql,
       // Injected fault: attachment storage is unavailable for reads.
       storage: {

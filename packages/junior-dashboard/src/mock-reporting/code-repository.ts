@@ -1,6 +1,6 @@
 import type {
   CodeRepositoryReport,
-  ConversationFeed,
+  ThreadFeed,
 } from "@sentry/junior/api/schema";
 
 import type { CodeChangeState } from "@sentry/junior-plugin-api";
@@ -77,10 +77,10 @@ export function readMockCodeRepository(
  * Keep mock conversations whose code change annotations name the repository.
  * The real API links conversations through recorded code changes.
  */
-export function filterMockConversationsByRepository(
-  feed: ConversationFeed,
+export function filterMockThreadsByRepository(
+  feed: ThreadFeed,
   repositoryId: string,
-): ConversationFeed {
+): ThreadFeed {
   const name = readMockCodeRepository(repositoryId)?.repository.name;
   return {
     ...feed,

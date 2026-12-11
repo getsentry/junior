@@ -8,7 +8,7 @@ import {
 import { compat__TURN_ENGINE_KEY } from "@/chat/configuration/compat__turn-engine";
 import {
   listSpaceConfiguration,
-  readConversationSpace,
+  readThreadSpace,
   setSpaceConfiguration,
   unsetSpaceConfiguration,
 } from "@/spaces/configuration";
@@ -103,7 +103,7 @@ export function createSetConfigurationTool(
       const location = context.locationConfiguration;
       // A move earlier in the Turn can change the Space, so read it now.
       const spaceId = (
-        await readConversationSpace(context.app, context.conversationId)
+        await readThreadSpace(context.app, context.conversationId)
       )?.id;
       if (!location && !spaceId) {
         throw new ToolInputError(

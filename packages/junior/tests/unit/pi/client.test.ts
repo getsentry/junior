@@ -548,8 +548,7 @@ describe("completeText", () => {
       }),
     );
     const { completeDecision } = await import("@/chat/pi/client");
-    const { runWithConversationPrivacy } =
-      await import("@/chat/conversation-privacy");
+    const { runWithThreadPrivacy } = await import("@/chat/thread-privacy");
     const call = () =>
       completeDecision({
         gatewayApiKey,
@@ -560,7 +559,7 @@ describe("completeText", () => {
         },
       });
     await call();
-    await runWithConversationPrivacy("public", call);
+    await runWithThreadPrivacy("public", call);
 
     expect(spanAttributes(0)["app.conversation.privacy"]).toBe("private");
     expect(JSON.stringify(spanAttributes(0))).not.toContain("thread text");

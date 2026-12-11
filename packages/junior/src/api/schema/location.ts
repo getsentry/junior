@@ -1,17 +1,17 @@
 import * as z from "zod";
 import {
   actorIdentitySchema,
-  conversationSummaryReportSchema,
-} from "@/conversations/schema/conversation";
-import { conversationStatsItemSchema } from "@/conversations/schema/stats";
-import { dailyConversationActivitySchema } from "../activity";
+  threadSummaryReportSchema,
+} from "@/threads/schema/thread";
+import { threadStatsItemSchema } from "@/threads/schema/stats";
+import { dailyThreadActivitySchema } from "../activity";
 import { juniorDestinationKindSchema } from "@/db/schema/destination-kind";
 
 export const locationParamsSchema = z
   .object({ locationId: z.string().min(1) })
   .strict();
 
-export const locationSummaryReportSchema = conversationStatsItemSchema
+export const locationSummaryReportSchema = threadStatsItemSchema
   .extend({
     id: z.string(),
     firstSeenAt: z.string(),
@@ -23,7 +23,7 @@ export const locationSummaryReportSchema = conversationStatsItemSchema
   })
   .strict();
 
-export const locationActorSummaryReportSchema = conversationStatsItemSchema
+export const locationActorSummaryReportSchema = threadStatsItemSchema
   .extend({ actor: actorIdentitySchema })
   .strict();
 
@@ -47,7 +47,7 @@ export const locationDirectoryReportSchema = z
     activitySixHours: z.array(locationActivityDayReportSchema).optional(),
     generatedAt: z.string(),
     locations: z.array(locationSummaryReportSchema),
-    privateActivity: conversationStatsItemSchema,
+    privateActivity: threadStatsItemSchema,
     source: z.literal("conversation_index"),
     windowEnd: z.string(),
     windowStart: z.string(),
@@ -56,12 +56,12 @@ export const locationDirectoryReportSchema = z
 
 export const locationDetailReportSchema = locationSummaryReportSchema
   .extend({
-    activityDays: z.array(dailyConversationActivitySchema),
-    activityHours: z.array(dailyConversationActivitySchema).optional(),
-    activitySixHours: z.array(dailyConversationActivitySchema).optional(),
+    activityDays: z.array(dailyThreadActivitySchema),
+    activityHours: z.array(dailyThreadActivitySchema).optional(),
+    activitySixHours: z.array(dailyThreadActivitySchema).optional(),
     actors: z.array(locationActorSummaryReportSchema),
     generatedAt: z.string(),
-    recentConversations: z.array(conversationSummaryReportSchema),
+    recentConversations: z.array(threadSummaryReportSchema),
     source: z.literal("conversation_index"),
     windowEnd: z.string(),
     windowStart: z.string(),

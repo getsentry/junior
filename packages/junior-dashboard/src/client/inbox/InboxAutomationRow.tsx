@@ -5,10 +5,10 @@ import type { AutomationListItem } from "@sentry/junior/api/schema";
 
 import { useAutomationData, useAutomationExecutionsData } from "../api";
 import { FormNotice } from "../components/FormNotice";
-import { useConversationDensity } from "../conversations/conversationDensity";
+import { useThreadDensity } from "../threads/threadDensity";
 import { Button } from "../components/ui/button";
 import { StableLabel } from "../components/ui/stable-label";
-import { conversationPath } from "../conversations/conversationRoutes";
+import { threadPath } from "../threads/threadRoutes";
 import { automationPath } from "../format";
 import { DashboardApiError } from "../http";
 import { useAutomationLifecycle } from "../pages/automations/useAutomationLifecycle";
@@ -74,7 +74,7 @@ export function InboxAutomationRow(props: {
   children?: ReactNode;
 }) {
   const { automation } = props;
-  const [density] = useConversationDensity();
+  const [density] = useThreadDensity();
   const comfortable = density === "comfortable";
   const status = attentionStatus(automation);
   const detail = attentionDetail(automation);
@@ -233,7 +233,7 @@ function AutomationAttentionDetails(props: {
         {automation.lastConversationId ? (
           <Link
             className="inline-flex items-center gap-1.5 text-sm font-medium text-dashboard-text no-underline hover:underline"
-            to={conversationPath(automation.lastConversationId)}
+            to={threadPath(automation.lastConversationId)}
           >
             Open last run
             <ArrowUpRight aria-hidden="true" size={14} />

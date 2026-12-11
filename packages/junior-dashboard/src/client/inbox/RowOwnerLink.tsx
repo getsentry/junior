@@ -3,9 +3,9 @@ import { Link } from "react-router";
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 
 import { buttonVariants } from "../components/ui/button";
-import { conversationPath } from "../conversations/conversationRoutes";
+import { threadPath } from "../threads/threadRoutes";
 import { cn } from "../styles";
-import { itemConversationId } from "./inboxItemFormat";
+import { itemThreadId } from "./inboxItemFormat";
 import { useInboxItemTurnMessage } from "./InboxItemTurnMessage";
 import { LOOK_CLASSES, type ButtonLook } from "./RowDismissButton";
 import { onLinkOpen } from "./rowClick";
@@ -61,7 +61,7 @@ export function ReplyNoticeLink(props: {
   open: RowOpenTarget;
 }) {
   const reply = useInboxItemTurnMessage(props.item);
-  const conversationId = itemConversationId(props.item);
+  const conversationId = itemThreadId(props.item);
   return (
     <RowOwnerLink
       // As tall as a code change card's main action on a phone.
@@ -70,7 +70,7 @@ export function ReplyNoticeLink(props: {
       open={props.open}
       path={
         reply && conversationId
-          ? conversationPath(conversationId, { messageId: reply.messageId })
+          ? threadPath(conversationId, { messageId: reply.messageId })
           : undefined
       }
     />

@@ -9,7 +9,7 @@ import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { Delivery } from "@/delivery/deliver";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
@@ -25,10 +25,7 @@ import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import { createVisionContextService } from "@/chat/slack/vision-context";
 import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import { modelClient, type ModelClient } from "@/core/model/client";
-import {
-  advanceConversation,
-  type AdvanceTurnOptions,
-} from "@/core/turn/advance";
+import { advanceThread, type AdvanceTurnOptions } from "@/core/turn/advance";
 import { createWakeConsumer, type RunWake } from "@/core/turn/wake";
 import type { ClaimedTurn } from "@/core/turn/state";
 import {
@@ -56,7 +53,7 @@ import { findTurnRequesterSource } from "./requester";
 import { inSourceSlackWorkspace } from "./slack-installation";
 import { gatewayModelSpans } from "./model-spans";
 import {
-  inConversationLogContext,
+  inThreadLogContext,
   recordWakeOutcome,
   stepTelemetry,
   withToolPayloadAttributes,
@@ -129,7 +126,7 @@ export async function turnWakeConsumer(
     tools: TurnToolsBuilder;
     attachmentStorage?: AttachmentStorage | undefined;
     delivery: Delivery;
-    compat__mainWorkQueue: ConversationWorkQueue;
+    compat__mainWorkQueue: ThreadWorkQueue;
   },
 ): Promise<QueueConsumer> {
   const prompt = turnPromptLayout(
@@ -176,7 +173,7 @@ export async function turnWakeConsumer(
       { executor: engineCtx.executor, app },
       client,
     );
-    const advance = advanceConversation(
+    const advance = advanceThread(
       engineCtx,
       { conversationId: message.conversationId },
       {
@@ -336,7 +333,7 @@ export async function turnWakeConsumer(
       await routeHeldSlackMessages(app, engineCtx, message.conversationId);
     }
   };
-  return createWakeConsumer(engineCtx, inConversationLogContext(run), {
+  return createWakeConsumer(engineCtx, inThreadLogContext(run), {
     skip,
   });
 }

@@ -4,7 +4,7 @@
  * a failed post must not fail the Turn or undo the hold.
  */
 import type { AppContext } from "@/app/context-types";
-import type { AutomatedTurnLimitNotice } from "@/conversations/automated-turn-limit";
+import type { AutomatedTurnLimitNotice } from "@/threads/automated-turn-limit";
 import { logException } from "@/chat/logging";
 import type { Source } from "@sentry/junior-plugin-api";
 import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";

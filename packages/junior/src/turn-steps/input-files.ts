@@ -15,18 +15,18 @@ import {
 } from "@/chat/attachments/model-input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
-import { hydrateConversationMessages } from "@/conversations/messages";
+import { hydrateThreadMessages } from "@/threads/messages";
 import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
 import { listSlackThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
-import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
+import { loadThreadVisionCache } from "@/chat/slack/vision-cache";
 import {
   canReadImages,
   countPotentialImageAttachments,
   createVisionContextService,
   hasPotentialImageAttachment,
 } from "@/chat/slack/vision-context";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import { loader, type Loader } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
@@ -130,12 +130,12 @@ export function stepInputsLoader(
     rehydrateAttachmentFetchers(app, { attachments });
     const source = inputSource(input.source);
     const slack = source.kind === "slack" ? source : undefined;
-    const conversation = coerceThreadConversationState(undefined);
-    conversation.vision = await loadConversationVisionCache(
+    const conversation = coerceThreadState(undefined);
+    conversation.vision = await loadThreadVisionCache(
       app,
       context.conversationId,
     );
-    await hydrateConversationMessages(app, {
+    await hydrateThreadMessages(app, {
       conversation,
       conversationId: context.conversationId,
     });

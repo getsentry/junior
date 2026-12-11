@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { createAutomationTool } from "@/automations/tools/create";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { createUpdateAutomationTool } from "@/automations/tools/update";
@@ -25,7 +25,7 @@ import {
 } from "@/automations/schedules/tasks";
 import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { listConversationAnnotations } from "@/chat/plugins/annotations";
+import { listThreadAnnotations } from "@/chat/plugins/annotations";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolExecuteOptions } from "@/chat/tool-support/definition";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -49,7 +49,7 @@ import {
 } from "../msw/handlers/slack-api";
 import {
   authTestOk,
-  conversationsInfoOk,
+  threadsInfoOk,
   usersInfoOk,
 } from "../fixtures/slack/factories/api";
 import { createTestAppContext, useAppContext } from "../fixtures/app-context";
@@ -467,10 +467,7 @@ describe("Scheduled automation tools", () => {
     });
     // The saved card names the Automation as its subject.
     expect(
-      await listConversationAnnotations(
-        testApp().sql.db(),
-        "test:schedule-cards",
-      ),
+      await listThreadAnnotations(testApp().sql.db(), "test:schedule-cards"),
     ).toEqual([
       expect.objectContaining({
         key: created.automation.id,
@@ -939,7 +936,7 @@ describe("Scheduled automation tools", () => {
     expect(deleted).not.toHaveProperty("objectCards");
     // A delete keeps the Automation's Annotation.
     await expect(
-      listConversationAnnotations(testApp().sql.db(), context.conversationId!),
+      listThreadAnnotations(testApp().sql.db(), context.conversationId!),
     ).resolves.toMatchObject([{ key: taskId, objectType: "automation" }]);
 
     const listed = await executeTool(
@@ -1161,7 +1158,7 @@ describe("Scheduled automation tools", () => {
     // A reader can move it to a public channel that they name and that
     // Junior is in. The move drops the creator's credentials.
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({ channelId: "CPRIVATE", isPrivate: true }),
+      body: threadsInfoOk({ channelId: "CPRIVATE", isPrivate: true }),
     });
     await expect(
       executeTool(
@@ -1173,7 +1170,7 @@ describe("Scheduled automation tools", () => {
       ),
     ).rejects.toThrow("Only a public channel can be named as a destination.");
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({ channelId: "CPUBLIC", isMember: false }),
+      body: threadsInfoOk({ channelId: "CPUBLIC", isMember: false }),
     });
     await expect(
       executeTool(
@@ -1185,7 +1182,7 @@ describe("Scheduled automation tools", () => {
       ),
     ).rejects.toThrow(`${testApp().config.bot.name} is not in that channel.`);
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({ channelId: "CPUBLIC", isMember: true }),
+      body: threadsInfoOk({ channelId: "CPUBLIC", isMember: true }),
     });
     await expect(
       executeTool(
@@ -2555,19 +2552,19 @@ describe("Scheduled automation tool wiring via createTools", () => {
         "Unknown `destination` `dm`.",
       );
       queueSlackApiResponse("conversations.info", {
-        body: conversationsInfoOk({ channelId: "CPRIVATE", isPrivate: true }),
+        body: threadsInfoOk({ channelId: "CPRIVATE", isPrivate: true }),
       });
       await expect(createFromWeb("<#CPRIVATE>")).rejects.toThrow(
         "Only a public channel can be named as a destination.",
       );
       queueSlackApiResponse("conversations.info", {
-        body: conversationsInfoOk({ channelId: "CPUBLIC", isMember: false }),
+        body: threadsInfoOk({ channelId: "CPUBLIC", isMember: false }),
       });
       await expect(createFromWeb("<#CPUBLIC>")).rejects.toThrow(
         `${testApp().config.bot.name} is not in that channel.`,
       );
       queueSlackApiResponse("conversations.info", {
-        body: conversationsInfoOk({ channelId: "CPUBLIC", isMember: true }),
+        body: threadsInfoOk({ channelId: "CPUBLIC", isMember: true }),
       });
       const shared = await createFromWeb("<#CPUBLIC>");
       expect(shared.automation.is_creator).toBe(true);

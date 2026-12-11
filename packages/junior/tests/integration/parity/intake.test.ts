@@ -7,14 +7,11 @@ import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
   type Engine,
 } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
-import {
-  conversationsInfoOk,
-  usersInfoOk,
-} from "../../fixtures/slack/factories/api";
+import { threadsInfoOk, usersInfoOk } from "../../fixtures/slack/factories/api";
 import {
   TEST_BOT_USER_ID,
   TEST_CHANNEL_ID,
@@ -30,7 +27,7 @@ const THREAD_TS = "1712345.000100";
 const LATER_TS = "1712345.000200";
 const REPLY = "The deploy looks fine.";
 
-const personMessages = (events: ConversationEvent[]) =>
+const personMessages = (events: ThreadEvent[]) =>
   events.filter(
     (event) => event.type === "message" && event.payload["role"] === "user",
   );
@@ -42,7 +39,7 @@ const PNG = Buffer.from(
   "base64",
 );
 
-const completedTurns = (events: ConversationEvent[]) =>
+const completedTurns = (events: ThreadEvent[]) =>
   events.filter((event) => event.type === "turn_completed");
 
 // As the Turn context escapes it.
@@ -91,7 +88,7 @@ const statusClears = (fixture: Fixture) =>
         call.params["status"] === "",
     );
 
-const turnOutcomes = (events: ConversationEvent[]) =>
+const turnOutcomes = (events: ThreadEvent[]) =>
   completedTurns(events).map((event) => event.payload["outcome"]);
 
 describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
@@ -381,7 +378,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(REPLY);
       queueSlackApiResponse("conversations.info", {
-        body: conversationsInfoOk({ isPrivate: true, isGroup: true }),
+        body: threadsInfoOk({ isPrivate: true, isGroup: true }),
       });
 
       await mentionFrom(fixture, {

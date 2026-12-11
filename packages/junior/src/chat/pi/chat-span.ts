@@ -15,10 +15,10 @@ import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
 import {
-  getCurrentConversationPrivacy,
+  getCurrentThreadPrivacy,
   toGenAiMessagesTraceAttributes,
-} from "@/chat/conversation-privacy";
-import { hasCompactedConversationContext } from "@/chat/services/context-compaction-marker";
+} from "@/chat/thread-privacy";
+import { hasCompactedThreadContext } from "@/chat/services/context-compaction-marker";
 import {
   createAssistantProviderError,
   getProviderErrorAttributes,
@@ -73,7 +73,7 @@ export function withChatStreamTelemetry(
  */
 export function shouldRecordChatContent(): boolean {
   return (
-    getCurrentConversationPrivacy() === "public" &&
+    getCurrentThreadPrivacy() === "public" &&
     chatRequestStorage.getStore()?.messageAttributeMode !== "metadata"
   );
 }
@@ -96,7 +96,7 @@ function buildStartAttributes(messages: Message[]): TraceAttributes {
   const transcript = system ? messages.slice(1) : messages;
   return {
     "gen_ai.conversation.compacted":
-      hasCompactedConversationContext(transcript) || undefined,
+      hasCompactedThreadContext(transcript) || undefined,
     ...toGenAiMessagesTraceAttributes("gen_ai.input", transcript),
     "gen_ai.system_instructions.content_chars": system
       ? getSystemMessageText(system).length
@@ -167,7 +167,7 @@ function traceRequestHooks(
  */
 export function setChatSpanStartAttributes(span: Sentry.Span): void {
   span.setAttributes({
-    "app.conversation.privacy": getCurrentConversationPrivacy() ?? "private",
+    "app.conversation.privacy": getCurrentThreadPrivacy() ?? "private",
     ...chatRequestStorage.getStore()?.attributes,
   });
 }

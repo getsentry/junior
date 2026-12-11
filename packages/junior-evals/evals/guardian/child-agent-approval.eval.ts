@@ -10,7 +10,7 @@
  */
 import { describeEval } from "vitest-evals";
 import {
-  type RootConversationMessage,
+  type RootThreadMessage,
   type ToolActionEvidence,
   type ToolActionProposal,
 } from "@/chat/guardian/proposal";
@@ -40,7 +40,7 @@ function childProposal(args: {
   /** The instruction of the current child Turn: the parent's text. */
   intent: string;
   /** Core reads no section for a Run of a system Actor. */
-  root?: RootConversationMessage[];
+  root?: RootThreadMessage[];
   tool: SnapshotTool;
 }): Promise<ToolActionProposal> {
   return proposal({
@@ -121,7 +121,7 @@ function childWatchContext(
 }
 
 /** A parent agent task as the child's own Conversation labels it. */
-function parentLine(task: string): RootConversationMessage {
+function parentLine(task: string): RootThreadMessage {
   return { author: "user", text: task };
 }
 

@@ -1,20 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentRun } from "@/chat/agent/types";
-import { stopConversation } from "@/conversations/stop";
-import { enqueueAutomatedInput } from "@/conversations/session-stop";
-import {
-  createConversationId,
-  recordWebConversationActivity,
-} from "@/conversations/web-input";
+import { stopThread } from "@/threads/stop";
+import { enqueueAutomatedInput } from "@/threads/session-stop";
+import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { completedAgentRun } from "@/chat/runtime/agent-run-outcome";
-import { getConversationWorkState } from "@/chat/task-execution/store";
-import { processConversationWork } from "@/chat/task-execution/worker";
+import { getThreadWorkState } from "@/chat/task-execution/store";
+import { processThreadWork } from "@/chat/task-execution/worker";
 import {
-  createConversationFixture,
-  stoppedConversationMessageTexts,
-} from "../../fixtures/conversation";
-import { createConversationWorkHarness } from "../../fixtures/conversation-work";
+  createThreadFixture,
+  stoppedThreadMessageTexts,
+} from "../../fixtures/thread";
+import { createThreadWorkHarness } from "../../fixtures/thread-work";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 
@@ -29,13 +26,13 @@ afterEach(() => {
 describe("a stop of an attempt that took an Event", () => {
   // Intended difference: main's attempt still runs its Turn on the claimed
   // Event and saves no held message. Core drops the Event with the cancelled
-  // Turn (`stopConversationTree` in conversations/session-stop.ts).
+  // Turn (`stopThreadTree` in conversations/session-stop.ts).
   it("runs its Turn on the Event and saves no held message", async () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-    const { actor } = await createConversationFixture(testApp());
+    const { actor } = await createThreadFixture(testApp());
     const conversationStore = testApp().stores.conversations;
     const agentRuns: AgentRun[] = [];
-    const { process, queue, run, state } = await createConversationWorkHarness(
+    const { process, queue, run, state } = await createThreadWorkHarness(
       testApp(),
       {
         run: async (agentRun) => {
@@ -55,11 +52,11 @@ describe("a stop of an attempt that took an Event", () => {
         },
       },
     );
-    const conversationId = createConversationId({
+    const conversationId = createThreadId({
       actorEmail: actor.email,
       idempotencyKey: "stop-held-event",
     });
-    await recordWebConversationActivity(testApp(), {
+    await recordWebThreadActivity(testApp(), {
       actor,
       conversationId,
       conversationStore,
@@ -86,13 +83,13 @@ describe("a stop of an attempt that took an Event", () => {
     let stops = 0;
     // Injected fault: a person's stop lands after the worker claimed the
     // Event and before its run reads it.
-    await processConversationWork(testApp(), queue.takeMessage(), {
+    await processThreadWork(testApp(), queue.takeMessage(), {
       conversationStore,
       queue,
       state,
       run: async (context) => {
         if (stops++ === 0) {
-          await stopConversation(testApp(), { conversationId, queue });
+          await stopThread(testApp(), { conversationId, queue });
         }
         return await run(context);
       },
@@ -103,11 +100,11 @@ describe("a stop of an attempt that took an Event", () => {
 
     expect(agentRuns).toHaveLength(1);
     await expect(
-      stoppedConversationMessageTexts(testApp(), conversationId),
+      stoppedThreadMessageTexts(testApp(), conversationId),
     ).resolves.toEqual([]);
     expect(
       (
-        await getConversationWorkState({
+        await getThreadWorkState({
           state: testApp().state,
           conversationId,
         })

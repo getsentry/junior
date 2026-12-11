@@ -3,12 +3,12 @@
 // main's failure labels and wording, so this maps a core Turn's stored
 // failure to them.
 import {
-  type ConversationTurnFailureCode,
-  type ConversationTurnFailureReason,
-  conversationTurnFailureReasonSchema,
-} from "@/conversations/history";
+  type ThreadTurnFailureCode,
+  type ThreadTurnFailureReason,
+  threadTurnFailureReasonSchema,
+} from "@/threads/history";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
-import { failedTurnUpdate } from "@/conversations/turn-update";
+import { failedTurnUpdate } from "@/threads/turn-update";
 import { CUT_OFF_ERRORS } from "@/chat/services/turn-result";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
@@ -21,17 +21,15 @@ export function compat__turnFailureLabels(failure: {
   failureCode?: TurnFailureCode | null;
   failureReason?: string | null;
 }): {
-  failureCode: ConversationTurnFailureCode;
-  failureReason?: ConversationTurnFailureReason;
+  failureCode: ThreadTurnFailureCode;
+  failureReason?: ThreadTurnFailureReason;
 } {
   // Main fails a Turn whose post failed with no reason
   // (src/chat/providers/slack/turn.ts:897-912).
   if (failure.failureReason === REPLY_REFUSED_FAILURE_REASON) {
     return { failureCode: "delivery_failed" };
   }
-  const reason = conversationTurnFailureReasonSchema.safeParse(
-    failure.failureReason,
-  );
+  const reason = threadTurnFailureReasonSchema.safeParse(failure.failureReason);
   // Main has no label for some core reasons, such as the time limit: main
   // stores its slice limit as `agent_run_failed` with no reason.
   const failureReason = reason.success ? reason.data : undefined;

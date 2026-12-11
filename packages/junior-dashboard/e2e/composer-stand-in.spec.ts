@@ -3,14 +3,12 @@ import type { Page } from "@playwright/test";
 import { pasteText } from "./paste-text";
 import { expect, test } from "./test";
 
-const CONVERSATION_ID = "slack:CQA123:1770000000.000100";
+const THREAD_ID = "slack:CQA123:1770000000.000100";
 const EDITOR_CHUNK = "**/chunks/ComposerEditor-*.js";
 
 // The textarea that stands in until the editor chunk loads.
 async function openStandIn(page: Page, baseURL: string) {
-  await page.goto(
-    `${baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
-  );
+  await page.goto(`${baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`);
   const composer = page.getByRole("textbox", {
     name: "Continue this conversation",
   });

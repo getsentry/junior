@@ -4,11 +4,11 @@
 // outside SQL (slack-passive-route.ts), where status readers cannot see it.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { compat__coreWorkOpen } from "@/conversations/sql/compat__core-work";
-import { nextDetailVersion } from "@/conversations/sql/detail-version";
-import { mainExecutionIsActiveSql } from "@/conversations/sql/status";
-import { setConversationStatus } from "@/conversations/sql/stored-status";
-import { juniorConversations, juniorTurns } from "@/db/schema";
+import { compat__coreWorkOpen } from "@/threads/sql/compat__core-work";
+import { nextDetailVersion } from "@/threads/sql/detail-version";
+import { mainExecutionIsActiveSql } from "@/threads/sql/status";
+import { setThreadStatus } from "@/threads/sql/stored-status";
+import { juniorThreads, juniorTurns } from "@/db/schema";
 
 /**
  * Marks main's pending execution for a held message, as main's append does.
@@ -19,7 +19,7 @@ export async function compat__markHeldMessage(
   conversationId: string,
 ): Promise<void> {
   const db = app.sql.db();
-  const conversation = juniorConversations;
+  const conversation = juniorThreads;
   const marked = await db
     .update(conversation)
     .set({ executionStatus: "pending", detailVersion: nextDetailVersion })
@@ -34,7 +34,7 @@ export async function compat__markHeldMessage(
       ),
     )
     .returning({ conversationId: conversation.conversationId });
-  await setConversationStatus(
+  await setThreadStatus(
     db,
     marked.map((row) => row.conversationId),
     { status: "working" },
@@ -51,7 +51,7 @@ export async function compat__clearHeldMessages(
   conversationId: string,
 ): Promise<void> {
   const db = app.sql.db();
-  const conversation = juniorConversations;
+  const conversation = juniorThreads;
   const cleared = await db
     .update(conversation)
     .set({ executionStatus: "idle", detailVersion: nextDetailVersion })
@@ -64,7 +64,7 @@ export async function compat__clearHeldMessages(
     .returning({ conversationId: conversation.conversationId });
   if (cleared.length === 0) return;
   if (await compat__coreWorkOpen(db, conversationId)) return;
-  await setConversationStatus(db, [conversationId], {
+  await setThreadStatus(db, [conversationId], {
     status: "idle",
     replaces: "working",
   });

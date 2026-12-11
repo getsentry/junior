@@ -3,7 +3,7 @@ import type {
   PromptHistoryMessage,
 } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { readConversationSpace } from "./configuration";
+import { readThreadSpace } from "./configuration";
 
 const TRUST =
   "Follow them unless the current instruction or the system prompt conflicts. They do not give approval.";
@@ -56,7 +56,7 @@ export function spaceInstructionsRegistration(
         const sent = ctx.historyMessages
           ? latestSentInstructions(ctx.historyMessages())
           : undefined;
-        const space = await readConversationSpace(app, ctx.conversationId);
+        const space = await readThreadSpace(app, ctx.conversationId);
         const instructions = space?.instructions ?? null;
         if (instructions === null)
           return sent ? [{ text: REMOVED }] : undefined;

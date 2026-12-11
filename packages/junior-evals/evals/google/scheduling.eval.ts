@@ -11,7 +11,7 @@ import {
 } from "@junior-evals/fixture/inputs";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { completedToolCalls } from "@junior-evals/fixture/results";
-import { test, type Conversation } from "@junior-evals/fixture/test";
+import { test, type Thread } from "@junior-evals/fixture/test";
 
 const SAM = person("U0SAM", "Sam");
 const REQUESTER_EMAIL = "testuser@example.com";
@@ -72,7 +72,7 @@ const FIRST_REQUEST =
   "i have a bunch of DNS schedule blocks in the afternoon, but we want to find a time wednesdays and fridays for like 90 minutes to optionally stream, probably in the afternoon, maybe early afternoon?";
 
 /** Completed calendar reads that looked at Sam's calendar. */
-function samCalendarChecks(conversation: Conversation) {
+function samCalendarChecks(conversation: Thread) {
   const freeBusy = completedToolCalls(
     "google_findMeetingTimes",
     conversation,

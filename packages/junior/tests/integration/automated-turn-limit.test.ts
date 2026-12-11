@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readConversationDetail } from "@/conversations/detail";
-import { holdAtAutomatedTurnLimit } from "@/conversations/automated-turn-limit";
+import { readThreadDetail } from "@/threads/detail";
+import { holdAtAutomatedTurnLimit } from "@/threads/automated-turn-limit";
 import {
-  pauseConversationDelivery,
-  resumeConversationDelivery,
-} from "@/conversations/delivery-pause";
-import { getConversationStoppedAtMs } from "@/conversations/stop-state";
+  pauseThreadDelivery,
+  resumeThreadDelivery,
+} from "@/threads/delivery-pause";
+import { getThreadStoppedAtMs } from "@/threads/stop-state";
 import {
   appendAndEnqueueWebMessage,
-  createAndEnqueueConversation,
-} from "@/conversations/web-input";
-import { setConversationStatus } from "@/conversations/sql/stored-status";
-import { juniorConversations } from "@/db/schema";
+  createAndEnqueueThread,
+} from "@/threads/web-input";
+import { setThreadStatus } from "@/threads/sql/stored-status";
+import { juniorThreads } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import {
@@ -21,10 +21,7 @@ import {
 import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
 import { spawnChildAgent } from "../fixtures/child-agents";
-import {
-  stoppedConversationMessageTexts,
-  webTestActor,
-} from "../fixtures/conversation";
+import { stoppedThreadMessageTexts, webTestActor } from "../fixtures/thread";
 import { createHarness, finishRun } from "../fixtures/thread-input";
 import { context, execute } from "../fixtures/event-automations";
 import { signedInViewer } from "../fixtures/user";
@@ -47,7 +44,7 @@ describe("automated-turn limit", () => {
       harness.onRun((run) => finishRun(testApp(), run));
       const viewer = await signedInViewer(testApp(), webTestActor.email);
       const actor = { ...webTestActor, userId: viewer.id };
-      const { conversationId } = await createAndEnqueueConversation(
+      const { conversationId } = await createAndEnqueueThread(
         testApp(),
         {
           actor,
@@ -86,7 +83,7 @@ describe("automated-turn limit", () => {
         limit.maxTurns - 1
       );
       const readDetail = async (id: string) =>
-        (await readConversationDetail(testApp(), id, { viewer }))!;
+        (await readThreadDetail(testApp(), id, { viewer }))!;
 
       // The root's timer Turn reaches the limit.
       const runsBefore = runs.length;
@@ -98,7 +95,7 @@ describe("automated-turn limit", () => {
       const detail = await readDetail(conversationId);
       expect(detail.status).toBe("needs_input");
       await expect(
-        getConversationStoppedAtMs(testApp(), conversationId),
+        getThreadStoppedAtMs(testApp(), conversationId),
       ).resolves.toBeUndefined();
       // The dashboard shows the notice. A web root has no Slack thread.
       expect(detail.events.map((event) => event.data)).toContainEqual(
@@ -127,16 +124,14 @@ describe("automated-turn limit", () => {
         runs.slice(runsBefore + 1).map((run) => run.conversationId),
       ).toEqual([childConversationId]);
       await expect(
-        getConversationStoppedAtMs(testApp(), childConversationId),
+        getThreadStoppedAtMs(testApp(), childConversationId),
       ).resolves.toBeUndefined();
       expect((await readDetail(childConversationId)).status).not.toBe(
         "stopped",
       );
       expect((await readDetail(conversationId)).status).toBe("needs_input");
       expect(
-        (await stoppedConversationMessageTexts(testApp(), conversationId)).join(
-          "\n",
-        ),
+        (await stoppedThreadMessageTexts(testApp(), conversationId)).join("\n"),
       ).toContain("Check the root deploy again.");
 
       // A person's message ends the hold. Its Turn reads the held input,
@@ -181,7 +176,7 @@ describe("automated-turn limit", () => {
       title: "Watched pull request",
       visibility: "private",
     });
-    await pauseConversationDelivery(testApp(), conversationId);
+    await pauseThreadDelivery(testApp(), conversationId);
 
     const { maxTurns } = testApp().config.bot.automatedTurnLimit;
     const reached = { automatedTurns: maxTurns, reached: true };
@@ -198,16 +193,16 @@ describe("automated-turn limit", () => {
       (
         await testApp()
           .sql.db()
-          .select({ status: juniorConversations.status })
-          .from(juniorConversations)
-          .where(eq(juniorConversations.conversationId, conversationId))
+          .select({ status: juniorThreads.status })
+          .from(juniorThreads)
+          .where(eq(juniorThreads.conversationId, conversationId))
       )[0]?.status;
     await expect(storedStatus()).resolves.toBe("needs_input");
-    await setConversationStatus(testApp().sql.db(), [conversationId], {
+    await setThreadStatus(testApp().sql.db(), [conversationId], {
       status: "working",
     });
     await expect(storedStatus()).resolves.toBe("working");
-    await setConversationStatus(testApp().sql.db(), [conversationId], {
+    await setThreadStatus(testApp().sql.db(), [conversationId], {
       status: "idle",
     });
     await expect(storedStatus()).resolves.toBe("needs_input");
@@ -216,11 +211,11 @@ describe("automated-turn limit", () => {
       notice: notice!,
     });
     await expect(
-      getConversationStoppedAtMs(testApp(), conversationId),
+      getThreadStoppedAtMs(testApp(), conversationId),
     ).resolves.toBeUndefined();
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);
 
-    await resumeConversationDelivery(testApp(), conversationId);
+    await resumeThreadDelivery(testApp(), conversationId);
     await postAutomatedTurnLimitNotice(testApp(), {
       conversationId,
       notice: notice!,

@@ -7,28 +7,25 @@ import type { AppContext } from "@/app/context-types";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
 import * as z from "zod";
-import type {
-  ConversationEvent,
-  NewConversationEvent,
-} from "@/conversations/history";
-import { toStoredConversationMessage } from "@/conversations/messages";
-import { selectMessageCardRefs } from "@/conversations/pending-cards";
-import { conversationTakesDestination } from "@/conversations/destination-rule";
-import { claimProviderConversation } from "@/conversations/sql/bindings";
-import { compat__recordCoreProgress } from "@/conversations/sql/compat__core-work";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
-import { createSqlStore } from "@/conversations/sql/store";
-import { startLocationSlackThread } from "@/conversations/sql/location";
+import type { ThreadEvent, NewThreadEvent } from "@/threads/history";
+import { toStoredThreadMessage } from "@/threads/messages";
+import { selectMessageCardRefs } from "@/threads/pending-cards";
+import { threadTakesDestination } from "@/threads/destination-rule";
+import { claimProviderThread } from "@/threads/sql/bindings";
+import { compat__recordCoreProgress } from "@/threads/sql/compat__core-work";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { createSqlStore } from "@/threads/sql/store";
+import { startLocationSlackThread } from "@/threads/sql/location";
 import {
   turnEndStatus,
-  type ConversationStatusWrite,
-} from "@/conversations/sql/stored-status";
-import { turnTerminalKey } from "@/conversations/turn-lifecycle";
+  type ThreadStatusWrite,
+} from "@/threads/sql/stored-status";
+import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { mapBounded } from "@/fan-out";
-import { normalizeConversationText } from "@/chat/services/conversation-memory";
+import { normalizeThreadText } from "@/chat/services/thread-memory";
 import { asksPerson } from "@/chat/services/turn-result";
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnEndedMessage } from "@/core/turn/ended";
@@ -39,9 +36,9 @@ import {
   turnEventKeyPrefix,
 } from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
-import { juniorConversationEvents, juniorTurnOutbox } from "@/db/schema";
+import { juniorThreadEvents, juniorTurnOutbox } from "@/db/schema";
 import {
-  conversationDestinationSchema,
+  threadDestinationSchema,
   watchDestinationSchema,
 } from "@/delivery/destination";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
@@ -54,7 +51,7 @@ import { findReplyFailure, type ReplyFailure } from "@/delivery/reply-failed";
 import { TurnRepliesPendingError } from "@/delivery/turn-replies";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { findTurnRequesterSource } from "@/turn-steps/requester";
-import { readTurnConversation } from "@/turn-steps/turn-behavior";
+import { readTurnThread } from "@/turn-steps/turn-behavior";
 
 type Executor = Pick<EngineContext, "executor">;
 
@@ -123,7 +120,7 @@ export async function compat__writeReplySettled(
     return;
   }
   const destination = destinationSchema.safeParse(last.destination).data;
-  await createSqlConversationEventStore(executor, state).append(
+  await createSqlThreadEventStore(executor, state).append(
     args.conversationId,
     await compatReplyEvents(
       { executor, state },
@@ -175,13 +172,13 @@ export async function compat__writeOpenTurnReplies(
     return;
   }
   // As main, a gated Turn keeps only its `reply`, which its end writes.
-  const { behavior } = await readTurnConversation({ executor }, turn, {
+  const { behavior } = await readTurnThread({ executor }, turn, {
     source: await findTurnRequesterSource({ executor }, turn),
   });
   if (behavior.gated) {
     return;
   }
-  await createSqlConversationEventStore(executor, state).append(
+  await createSqlThreadEventStore(executor, state).append(
     turn.conversationId,
     await compatReplyEvents(
       { executor, state },
@@ -211,7 +208,7 @@ export async function compat__bindReplySlackThread(
   const { destination } = args;
   if (
     destination.platform !== "slack" ||
-    !conversationTakesDestination(
+    !threadTakesDestination(
       await createSqlStore(executor, state).get({
         conversationId: args.conversationId,
       }),
@@ -228,7 +225,7 @@ export async function compat__bindReplySlackThread(
     providerConversationId: args.providerConversationId,
   };
   // A reply into a thread that another Conversation started leaves it there.
-  if (await claimProviderConversation(executor, binding)) {
+  if (await claimProviderThread(executor, binding)) {
     await startLocationSlackThread(executor, binding);
   }
 }
@@ -259,13 +256,13 @@ export async function compat__hasFailureNotice(
 ): Promise<boolean> {
   const [row] = await executor
     .db()
-    .select({ seq: juniorConversationEvents.seq })
-    .from(juniorConversationEvents)
+    .select({ seq: juniorThreadEvents.seq })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, turn.conversationId),
+        eq(juniorThreadEvents.conversationId, turn.conversationId),
         eq(
-          juniorConversationEvents.idempotencyKey,
+          juniorThreadEvents.idempotencyKey,
           `message:${failureNoticeMessageId(turn.turnId)}`,
         ),
       ),
@@ -291,49 +288,46 @@ export async function compat__writeFailureNotice(
     slack: boolean;
   },
 ): Promise<number> {
-  const message = toStoredConversationMessage({
+  const message = toStoredThreadMessage({
     id: failureNoticeMessageId(args.turnId),
     role: "assistant",
-    text: normalizeConversationText(args.text),
+    text: normalizeThreadText(args.text),
     createdAtMs: args.createdAtMs,
     author: { userName: args.botName, isBot: true },
     ...(args.slack ? { meta: { source: "slack" as const } } : undefined),
   });
   const idempotencyKey = `message:${message.messageId}`;
-  await createSqlConversationEventStore(executor, state).append(
-    args.conversationId,
-    [
-      // As main, the notice is the Turn's reply, so the inputs are handled
-      // before it (chat/services/conversation-memory.ts:146-182).
-      ...(await compatReplyEvents(
-        { executor, state },
-        args.conversationId,
-        args.turnId,
-        [],
-        args.botName,
-        true,
-      )),
-      {
-        idempotencyKey,
-        createdAtMs: message.createdAtMs,
-        data: {
-          type: "message",
-          messageId: message.messageId,
-          role: message.role,
-          text: message.text,
-          ...(message.meta ? { meta: message.meta } : undefined),
-        },
+  await createSqlThreadEventStore(executor, state).append(args.conversationId, [
+    // As main, the notice is the Turn's reply, so the inputs are handled
+    // before it (chat/services/conversation-memory.ts:146-182).
+    ...(await compatReplyEvents(
+      { executor, state },
+      args.conversationId,
+      args.turnId,
+      [],
+      args.botName,
+      true,
+    )),
+    {
+      idempotencyKey,
+      createdAtMs: message.createdAtMs,
+      data: {
+        type: "message",
+        messageId: message.messageId,
+        role: message.role,
+        text: message.text,
+        ...(message.meta ? { meta: message.meta } : undefined),
       },
-    ],
-  );
+    },
+  ]);
   const [row] = await executor
     .db()
-    .select({ seq: juniorConversationEvents.seq })
-    .from(juniorConversationEvents)
+    .select({ seq: juniorThreadEvents.seq })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, args.conversationId),
-        eq(juniorConversationEvents.idempotencyKey, idempotencyKey),
+        eq(juniorThreadEvents.conversationId, args.conversationId),
+        eq(juniorThreadEvents.idempotencyKey, idempotencyKey),
       ),
     );
   if (!row) {
@@ -344,7 +338,7 @@ export async function compat__writeFailureNotice(
 
 /** The text of a failure notice's message event, or undefined for any other. */
 export function compat__failureNoticeText(
-  row: Pick<typeof juniorConversationEvents.$inferSelect, "type" | "payload">,
+  row: Pick<typeof juniorThreadEvents.$inferSelect, "type" | "payload">,
 ): string | undefined {
   return row.type === "message"
     ? failureNoticePayloadSchema.safeParse(row.payload).data?.text
@@ -388,7 +382,7 @@ export async function compat__writeTurnEnded(
   }
   // As main, a gated Turn keeps only its `reply`, so its text stops are no
   // Messages (automations/dispatch-result.ts:finishedRunReply).
-  const { behavior } = await readTurnConversation({ executor }, turn, {
+  const { behavior } = await readTurnThread({ executor }, turn, {
     source: await findTurnRequesterSource({ executor }, turn),
   });
   const replies = behavior.gated
@@ -407,7 +401,7 @@ export async function compat__writeTurnEnded(
       .where(eq(juniorTurnOutbox.turnId, turn.turnId))
   ).filter(
     (row) =>
-      !conversationDestinationSchema.safeParse(row.destination).success &&
+      !threadDestinationSchema.safeParse(row.destination).success &&
       !watchDestinationSchema.safeParse(row.destination).success,
   );
   // As main, a reply that a detached Conversation skipped stays in the
@@ -462,7 +456,7 @@ export async function compat__writeTurnEnded(
     turn.state === "failed" &&
     (await compat__hasFailureNotice({ executor }, turn));
   await executor.transaction(async () => {
-    await createSqlConversationEventStore(executor, state).append(
+    await createSqlThreadEventStore(executor, state).append(
       turn.conversationId,
       [
         ...(await compatReplyEvents(
@@ -496,9 +490,9 @@ export async function compat__writeTurnEnded(
 // completed Turn sets knows what only the Turn knows: an open question, or
 // a live Watch that will start more work.
 function compatEndStatus(
-  end: NewConversationEvent,
+  end: NewThreadEvent,
   facts: { awaitingAnswer: boolean; liveWatch: boolean },
-): { status?: ConversationStatusWrite } {
+): { status?: ThreadStatusWrite } {
   if (end.data.type !== "turn_completed") return {};
   const status = turnEndStatus({
     outcome: end.data.outcome,
@@ -520,11 +514,11 @@ async function findAnswerEvents(
   const rows = await executor
     .db()
     .select()
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        inArray(juniorConversationEvents.seq, seqs),
+        eq(juniorThreadEvents.conversationId, conversationId),
+        inArray(juniorThreadEvents.seq, seqs),
       ),
     );
   return rows.filter((row) => runAnswerReplyText(row) !== undefined);
@@ -543,7 +537,7 @@ async function compatReplyEvents(
   replies: CompatReply[],
   botName: string,
   markInputs = false,
-): Promise<NewConversationEvent[]> {
+): Promise<NewThreadEvent[]> {
   if (replies.length === 0 && !markInputs) {
     return [];
   }
@@ -554,13 +548,13 @@ async function compatReplyEvents(
   const inputMessageIds = inputs.map(compat__personMessageId);
   const stored = await executor
     .db()
-    .select({ key: juniorConversationEvents.idempotencyKey })
-    .from(juniorConversationEvents)
+    .select({ key: juniorThreadEvents.idempotencyKey })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, conversationId),
         inArray(
-          juniorConversationEvents.idempotencyKey,
+          juniorThreadEvents.idempotencyKey,
           inputMessageIds.map((id) => `message:${id}`),
         ),
       ),
@@ -569,7 +563,7 @@ async function compatReplyEvents(
   const handledAtMs = Date.now();
   const handled = (messageId: string) => handledEvent(messageId, handledAtMs);
   // As main's Message, a reply keeps the references of the cards it carries.
-  const events = createSqlConversationEventStore(executor, state);
+  const events = createSqlThreadEventStore(executor, state);
   const cards = await mapBounded(replies, (reply) =>
     selectMessageCardRefs(
       { events, executor, state },
@@ -598,10 +592,10 @@ async function compatReplyEvents(
             ? { source: "web" as const }
             : undefined),
       };
-      const message = toStoredConversationMessage({
+      const message = toStoredThreadMessage({
         id: compat__replyMessageId(turnId, reply.eventSeq),
         role: "assistant",
-        text: normalizeConversationText(reply.text),
+        text: normalizeThreadText(reply.text),
         createdAtMs: reply.createdAtMs,
         author: { userName: botName, isBot: true },
         ...(Object.keys(meta).length > 0 ? { meta } : undefined),
@@ -625,10 +619,7 @@ async function compatReplyEvents(
 }
 
 // Main's event that marks a visible message handled.
-function handledEvent(
-  messageId: string,
-  createdAtMs: number,
-): NewConversationEvent {
+function handledEvent(messageId: string, createdAtMs: number): NewThreadEvent {
   return {
     idempotencyKey: `message:${messageId}:handled`,
     createdAtMs,
@@ -646,7 +637,7 @@ function compatEndEvent(
   replied: boolean,
   blocked: boolean,
   replyFailure: Pick<ReplyFailure, "eventId"> | undefined,
-): NewConversationEvent {
+): NewThreadEvent {
   const base = {
     idempotencyKey: turnTerminalKey(turn.turnId),
     createdAtMs: endedAtMs,
@@ -704,15 +695,12 @@ export async function compat__hasWrittenTurnEnd(
 ): Promise<boolean> {
   const [row] = await executor
     .db()
-    .select({ seq: juniorConversationEvents.seq })
-    .from(juniorConversationEvents)
+    .select({ seq: juniorThreadEvents.seq })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, turn.conversationId),
-        eq(
-          juniorConversationEvents.idempotencyKey,
-          turnTerminalKey(turn.turnId),
-        ),
+        eq(juniorThreadEvents.conversationId, turn.conversationId),
+        eq(juniorThreadEvents.idempotencyKey, turnTerminalKey(turn.turnId)),
       ),
     )
     .limit(1);
@@ -734,20 +722,20 @@ export async function compat__loadReplyAgentMessage(
   app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   messageId: string,
-): Promise<ConversationEvent | undefined> {
+): Promise<ThreadEvent | undefined> {
   // Nine digits keep the seq within the integer column.
   const match = /^(.+):assistant:(\d{1,9})$/.exec(messageId);
   if (!match) return undefined;
   const [, turnId, seq] = match;
   const [row] = await app.sql
     .db()
-    .select({ idempotencyKey: juniorConversationEvents.idempotencyKey })
-    .from(juniorConversationEvents)
+    .select({ idempotencyKey: juniorThreadEvents.idempotencyKey })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.seq, Number(seq)),
-        eq(juniorConversationEvents.type, "assistant_message"),
+        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.seq, Number(seq)),
+        eq(juniorThreadEvents.type, "assistant_message"),
       ),
     );
   const key = row?.idempotencyKey;

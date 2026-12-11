@@ -12,26 +12,26 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
-import { useConversationActionToasts } from "../conversations/conversationActionToasts";
-import { usePrefetchConversation } from "../conversations/conversationPrefetch";
-import { conversationPath } from "../conversations/conversationRoutes";
+import { useThreadActionToasts } from "../threads/threadActionToasts";
+import { usePrefetchThread } from "../threads/threadPrefetch";
+import { threadPath } from "../threads/threadRoutes";
 import {
   StatusIndicator,
   statusIndicatorState,
-} from "../conversations/StatusIndicator";
+} from "../threads/StatusIndicator";
 import {
-  PinnedConversationOrder,
+  PinnedThreadOrder,
   usePinnedRowDrag,
-} from "../conversations/PinnedConversationOrder";
+} from "../threads/PinnedThreadOrder";
 import {
   ROW_ACTION_BUTTON_CLASS,
   ROW_ACTIONS_REVEAL_CLASS,
-} from "../conversations/sidebarRowActions";
-import { useInboxRowActions } from "../conversations/useInboxRowActions";
-import { useReorderPinnedConversations } from "../conversations/useReorderPinnedConversations";
-import { SlackMark } from "../conversations/SlackMark";
+} from "../threads/sidebarRowActions";
+import { useInboxRowActions } from "../threads/useInboxRowActions";
+import { useReorderPinnedThreads } from "../threads/useReorderPinnedThreads";
+import { SlackMark } from "../threads/SlackMark";
 import { cn, dashboardCountClass } from "../styles";
-import type { Conversation } from "../types";
+import type { Thread } from "../types";
 import { useInboxData } from "./inboxData";
 import { useInboxReturnHere, useInFlightExpanded } from "./inboxListState";
 import { inboxViewPath } from "./inboxModel";
@@ -47,7 +47,7 @@ import { SpacesNav } from "../spaces/SpacesNav";
  * Where an In flight Conversation started, when that is not the dashboard:
  * an Automation, scheduled or event, or Slack.
  */
-function OriginMark(props: { conversation: Conversation }) {
+function OriginMark(props: { conversation: Thread }) {
   const className = "size-4 text-dashboard-text-faint";
   if (props.conversation.kind === "automation")
     return (
@@ -59,7 +59,7 @@ function OriginMark(props: { conversation: Conversation }) {
 }
 
 function InFlightRow(props: {
-  conversation: Conversation;
+  conversation: Thread;
   phone?: boolean;
   selected: boolean;
 }) {
@@ -71,7 +71,7 @@ function InFlightRow(props: {
     selected: props.selected,
   });
   // A resting pointer reads the detail, so the row menu opens with it.
-  const prefetch = usePrefetchConversation(conversation.id);
+  const prefetch = usePrefetchThread(conversation.id);
   return (
     <ContextMenu onOpenChange={actions.onMenuOpenChange}>
       <ContextMenuTrigger
@@ -105,7 +105,7 @@ function InFlightRow(props: {
           )}
           data-row-menu=""
           draggable={drag ? false : undefined}
-          to={conversationPath(conversation.id)}
+          to={threadPath(conversation.id)}
         >
           {/* The pin takes the origin's place. Its Unpin button sits over
               this cell, outside the link. */}
@@ -213,10 +213,10 @@ export function InboxNav(props: {
   // On a phone the entries are a screen of their own, so Back from what
   // they open returns here.
   useInboxReturnHere(props.phone ? inboxViewPath("inbox") : undefined);
-  const reorderPins = useReorderPinnedConversations();
-  const { showActionError } = useConversationActionToasts();
+  const reorderPins = useReorderPinnedThreads();
+  const { showActionError } = useThreadActionToasts();
   const onReorderError = useCallback(
-    (conversation: Conversation) =>
+    (conversation: Thread) =>
       showActionError(conversation, "Could not reorder"),
     [showActionError],
   );
@@ -247,7 +247,7 @@ export function InboxNav(props: {
           </h2>
           {/* Every pin here shows, in the stored order. The API places
               the pins that a drop leaves out after the ones it lists. */}
-          <PinnedConversationOrder
+          <PinnedThreadOrder
             conversations={data.inFlightPinned}
             onError={onReorderError}
             reorder={reorderPins}
@@ -266,7 +266,7 @@ export function InboxNav(props: {
                 />
               ))}
             </ul>
-          </PinnedConversationOrder>
+          </PinnedThreadOrder>
           {data.idleRows.length > 0 ? (
             // A row of its own, so its text starts where a title does,
             // after the icon column and its gap.
