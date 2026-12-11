@@ -137,6 +137,24 @@ public final class AppModel {
     return ids
   }
 
+  /// Start a Conversation with its first message (`createThread`),
+  /// after the upload of its `files`.
+  public func startConversation(
+    _ message: String, files: [AttachmentFile] = [], visibility: ConversationVisibility, idempotencyKey: UUID
+  ) async throws -> AcceptedMessage {
+    let accepted: AcceptedMessage
+    do {
+      accepted = try await client.startConversation(
+        message, files: files, visibility: visibility, idempotencyKey: idempotencyKey)
+    } catch JuniorAPIError.signedOut {
+      signedIn = false
+      throw JuniorAPIError.signedOut
+    }
+    await noteServerVersion()
+    didWrite()
+    return accepted
+  }
+
   /// Sign in to `baseURL` in the system browser sheet, then load the shell.
   public func signIn(to baseURL: URL) async throws {
     let server = JuniorServer(baseURL: baseURL)

@@ -1,7 +1,6 @@
 import Foundation
-import JuniorKit
 
-extension AppModel {
+extension MCPClient {
   /// Start a Conversation with its first message (`createThread`),
   /// after the upload of its `files`.
   public func startConversation(
@@ -13,11 +12,10 @@ extension AppModel {
       "idempotencyKey": .string(key),
     ]
     if !files.isEmpty {
-      let ids = try await upload(files, conversationId: nil, idempotencyKey: key)
-      arguments["uploadIds"] = .array(ids.map { .string($0) })
+      var ids: [JSONValue] = []
+      for file in files { ids.append(.string(try await upload(file, conversationId: nil, idempotencyKey: key))) }
+      arguments["uploadIds"] = .array(ids)
     }
-    let accepted = try await call("createThread", arguments, as: AcceptedMessage.self)
-    didWrite()
-    return accepted
+    return try await call("createThread", arguments, as: AcceptedMessage.self)
   }
 }

@@ -3,7 +3,8 @@ import JuniorState
 import SwiftUI
 
 /// The home composer: start a new Conversation (`createThread`).
-/// Pasted images show above the field and send with the message. `docked`
+/// Pasted and attached images show above the field and send with the
+/// message. `docked`
 /// puts it at the bottom of the screen, under the list. Ask Junior passes
 /// `listens`, to listen at once with Junior under the composer, and
 /// `onSent`, to leave after a send.
@@ -62,7 +63,8 @@ public struct NewConversationComposer: View {
       ComposerSurface(focused: $focused, dictation: dictation) {
         if !images.isEmpty { ComposerImageStrip(images: $images, disabled: sending) }
         HStack(alignment: .top, spacing: 0) {
-          // The bottom padding keeps the text clear of the visibility menu.
+          // The bottom padding keeps the text clear of the attach button and
+          // the visibility menu.
           ComposerField(
             text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
             size: $size, onPasteImages: { images = ComposerImage.adding($0, to: images) },
@@ -83,7 +85,11 @@ public struct NewConversationComposer: View {
           .padding(8)
         }
         .overlay(alignment: .bottomLeading) {
-          VisibilityMenu(visibility: $visibility).padding(8)
+          HStack(spacing: 4) {
+            ComposerPhotoButton(images: $images, disabled: sending)
+            VisibilityMenu(visibility: $visibility)
+          }
+          .padding(8)
         }
       }
     }

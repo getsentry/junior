@@ -137,6 +137,7 @@ targets:
       - target: JuniorAutomations
       - target: JuniorSettings
       - target: JuniorStickers
+      - target: JuniorShare
     configFiles:
       Debug: Config/Junior.xcconfig
       Test: Config/Junior.xcconfig
@@ -151,6 +152,22 @@ targets:
       Debug: Config/JuniorStickers.xcconfig
       Test: Config/JuniorStickers.xcconfig
       Release: Config/JuniorStickers.xcconfig
+  # Junior in the share sheet: shared images and a message start a
+  # Conversation, with the app's sign-in.
+  JuniorShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: JuniorShare
+      - path: Junior/App/SentryReporting.swift
+    dependencies:
+      - package: JuniorKit
+      - package: Sentry
+        product: Sentry
+    configFiles:
+      Debug: Config/JuniorShare.xcconfig
+      Test: Config/JuniorShare.xcconfig
+      Release: Config/JuniorShare.xcconfig
   JuniorUITests:
     type: bundle.ui-testing
     platform: iOS

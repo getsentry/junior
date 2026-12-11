@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The app's application identifier, which is the default access group
+	     of the app's Keychain items. Listed first, it is also the default
+	     group of this extension's items, so both share the sign-in
+	     (KeychainCredentialStore). -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(JUNIOR_BUNDLE_ID)</string>
+	</array>
+</dict>
+</plist>
