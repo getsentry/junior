@@ -93,4 +93,24 @@ image that stops serving after 5 minutes, gives Google its URL, and
 unpublishes it when the edit ends. If the install cannot publish public images,
 only public image URLs work.
 
+## Drive pick
+
+`getGoogleDrivePickLink` returns a link to
+`/api/plugins/google/pick/start` for the current conversation. The person
+opens it while signed in to the dashboard. Google asks them for `drive.file`
+only and shows the Google Picker. The Picker lists only files that they can
+open, so Google does the access check, and access through a group counts.
+Nobody shares the file with Junior's account.
+
+The pick uses the OAuth client, scope, and redirect URI from the setup
+above, so it needs no new Google Cloud setting.
+
+The Picker grants the file to the person's token, not to Junior's account.
+So the callback downloads the file once with that token and sends it to the
+conversation as the person's message with an attachment. The token is
+online only, with no refresh token, and Junior does not store it. Docs arrive
+as Markdown, Sheets as CSV of the first sheet, and Slides as PDF. Other files
+arrive as stored, up to the attachment size limit. The attachment is a copy:
+to get a newer version, pick the file again.
+
 Plugin setup: https://junior.sentry.dev/extend/

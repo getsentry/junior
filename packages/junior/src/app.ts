@@ -545,7 +545,8 @@ async function mountApp({
   });
   let pluginApiRoutes: PluginApiRouteRegistration[] = [];
   if (dashboard && !dashboard.disabled) {
-    pluginApiRoutes = getPluginApiRoutes(context);
+    // The queue is chosen below, before any route runs.
+    pluginApiRoutes = getPluginApiRoutes(context, () => conversationWorkQueue);
     // Fail at load when two link types claim the same URLs.
     readObjectLinkTypes(context, plugins);
   }

@@ -15,6 +15,10 @@ export interface GoogleToolContext {
   /** The Workspace account Junior acts as, in lowercase. */
   accountEmail: string;
   allowedDomains: string[];
+  /** Absent outside a Conversation. */
+  conversationId?: string;
+  /** Dashboard link to this Conversation, when the dashboard is enabled. */
+  conversationLink?: { url: string };
   /** Absent when the install cannot publish public images. */
   publicImages?: PluginPublicImages;
   egress: PluginEgress;

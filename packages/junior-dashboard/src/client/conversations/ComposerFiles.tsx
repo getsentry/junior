@@ -1,6 +1,7 @@
 import { FileText, X } from "lucide-react";
 import {
   MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENT_SIZE_LABEL,
   MAX_INPUT_ATTACHMENTS,
   type MessageAttachment,
 } from "@sentry/junior/api/schema";
@@ -18,7 +19,7 @@ import {
 } from "./TranscriptAttachment";
 
 /** What a reader can attach to one message. */
-export const COMPOSER_FILE_LIMIT = `up to ${MAX_INPUT_ATTACHMENTS} files, ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB each`;
+export const COMPOSER_FILE_LIMIT = `up to ${MAX_INPUT_ATTACHMENTS} files, ${MAX_ATTACHMENT_SIZE_LABEL} each`;
 
 /** True when these files fit the message file count and size limits. */
 export function composerFilesFit(files: readonly File[]): boolean {

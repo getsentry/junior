@@ -251,9 +251,45 @@ export interface RouteRegistrationHookContext extends PluginContext {
   users: PluginUsers;
 }
 
+/** One file that core stores as a Conversation attachment. */
+export interface PluginMessageFile {
+  /** Streamed once. Its length must equal `bytes`. */
+  body: ReadableStream<Uint8Array>;
+  bytes: number;
+  contentType: string;
+  filename: string;
+}
+
+/** A Message that one signed-in person sends through a plugin page. */
+export interface PluginWebMessage {
+  conversationId: string;
+  files: PluginMessageFile[];
+  /** A retry with the same key sends nothing new. */
+  idempotencyKey: string;
+  message: string;
+  /** Verified email of the signed-in person who sends it. */
+  userEmail: string;
+}
+
+export type PluginWebMessageResult =
+  | { status: "accepted" | "duplicate" }
+  /** `error` is safe to show to the person. */
+  | { error: string; status: "rejected" };
+
+/** Dashboard Messages that a plugin route sends for the signed-in person. */
+export interface PluginWebMessages {
+  /**
+   * Send a Message with files, like a dashboard send with uploads: the person
+   * must be able to add messages to the Conversation. Core stores each file
+   * as a Conversation attachment, and the Message starts or steers a Turn.
+   */
+  send(message: PluginWebMessage): Promise<PluginWebMessageResult>;
+}
+
 export interface ApiRouteRegistrationHookContext extends PluginContext {
   conversationEvents: PluginConversationEventReader;
   eventStats: PluginConversationEventStats;
+  messages: PluginWebMessages;
   users: {
     /** Resolve or create the canonical user for one verified email. */
     resolve(email: string): Promise<User | undefined>;

@@ -2,12 +2,12 @@ import * as z from "zod";
 
 /**
  * Largest file that Junior stores from Slack or the web, or loads into the
- * sandbox.
- *
- * Every path streams the bytes, so this cap does not depend on function
- * memory. It bounds transfer time and sandbox disk use.
+ * sandbox. Every path streams the bytes, so the cap bounds transfer time and
+ * sandbox disk use, not memory. Sizes are Postgres `integer`s, below 2^31.
  */
-export const MAX_ATTACHMENT_BYTES = 250 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = 2_000_000_000;
+/** `MAX_ATTACHMENT_BYTES` for people to read. */
+export const MAX_ATTACHMENT_SIZE_LABEL = "2 GB";
 /** Most files on one web Message, as in one Slack message. */
 export const MAX_INPUT_ATTACHMENTS = 10;
 

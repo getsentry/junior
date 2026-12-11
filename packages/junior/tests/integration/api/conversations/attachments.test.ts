@@ -348,7 +348,8 @@ describe("conversation attachment API", () => {
     const oversized = await app.request(
       `${uploadPath}/${crypto.randomUUID()}`,
       {
-        body: new Uint8Array(MAX_ATTACHMENT_BYTES + 1),
+        // This route holds the body in memory, so it has its own limit.
+        body: new Uint8Array(250 * 1024 * 1024 + 1),
         method: "PUT",
       },
     );

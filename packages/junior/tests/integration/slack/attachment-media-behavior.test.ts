@@ -382,7 +382,7 @@ describe("Slack behavior: mixed attachment media", () => {
     expect(files).toHaveLength(4);
     for (const file of files) {
       expect(file.attachmentId).toBeUndefined();
-      expect(file.promptText).toContain("larger than the 250 MB file limit");
+      expect(file.promptText).toContain("larger than the 2 GB file limit");
     }
   });
 });
