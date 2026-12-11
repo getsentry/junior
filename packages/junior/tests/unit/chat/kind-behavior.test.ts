@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   isPersonInput,
-  promptModeTurnTools,
+  listedTurnTools,
+  treeToolList,
   turnBehavior,
 } from "@/conversations/kind-behavior";
 
@@ -163,19 +164,26 @@ describe("turnBehavior", () => {
     },
   );
 
-  // A root, a Thread, and a child agent list the tools of all their
-  // senders, so a fork sends its parent's tool list.
-  it("lists the same tools on every Turn of a root, a Thread, or a child agent", () => {
+  // Every Turn of a tree lists the tools of all its senders, so a fork
+  // sends its parent's tool list.
+  it("lists one tool set for each tree, by its root's kind", () => {
     const shared = { ...rootTurn.tools, reportBlocked: "parent" };
-    for (const mode of ["conversation", "thread", "child_agent"] as const) {
-      expect(promptModeTurnTools(mode)).toEqual(shared);
+    for (const kind of ["thread", "task", "quick_question"] as const) {
+      expect(listedTurnTools(treeToolList(kind))).toEqual(shared);
     }
-  });
-
-  // A person's reply lists the run's tools, so the Automation Conversation's
-  // tool list stays the same.
-  it("lists the run's tools on every Turn of an Automation Conversation", () => {
-    expect(promptModeTurnTools("automation")).toEqual(automationTurn.tools);
+    expect(listedTurnTools(treeToolList("automation"))).toEqual({
+      ...shared,
+      reply: true,
+      reportBlocked: "automation",
+    });
+    expect(listedTurnTools(treeToolList("lead"))).toEqual({
+      ...shared,
+      direct: turnBehavior({
+        kind: "lead",
+        hasParent: false,
+        personInput: true,
+      }).tools.direct,
+    });
   });
 
   it("rejects a person's input on a task", () => {
@@ -199,7 +207,6 @@ describe("turnBehavior", () => {
       tools: { ...personTurn.tools, settings: false },
     });
     expect(personTurn.promptMode).toBe("lead");
-    expect(promptModeTurnTools("lead")).toEqual(personTurn.tools);
   });
 
   it("counts only Slack and web input as a person's", () => {

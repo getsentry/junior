@@ -211,9 +211,7 @@ const AGENT_IN_THREAD: TurnBehavior = {
   conversationMetadata: true,
 };
 
-// Every Turn of a root, a Thread, or a child agent lists the tools of all of
-// their senders, so a fork sends its parent's tool list and reads its
-// parent's prompt cache. The Turn's own tools say which of them it can use.
+// The tools of a root's, a Thread's, and a child agent's senders.
 const SHARED_TOOLS: TurnBehavior["tools"] = {
   ...ROOT.tools,
   reportBlocked: CHILD_AGENT_TURN.tools.reportBlocked,
@@ -315,20 +313,42 @@ export function turnBehavior(args: {
 }
 
 /**
- * Return the tools that every Turn of one Prompt mode lists. A Turn can list
- * more than its own tools. The listed tools that it cannot use are disabled.
+ * The tool list of a tree, named by its root's kind. An Automation run also
+ * lists `reply`, and a Lead lists its steering tools directly.
  */
-export function promptModeTurnTools(mode: PromptMode): TurnBehavior["tools"] {
-  switch (mode) {
+export type ToolList = "shared" | "automation" | "lead";
+
+const TOOL_LISTS: Record<ToolList, TurnBehavior["tools"]> = {
+  shared: SHARED_TOOLS,
+  automation: {
+    ...SHARED_TOOLS,
+    reply: AUTOMATION_RUN.tools.reply,
+    reportBlocked: AUTOMATION_RUN.tools.reportBlocked,
+  },
+  lead: { ...SHARED_TOOLS, direct: LEAD.tools.direct },
+};
+
+/**
+ * Return the tool list of every Turn in a tree with a root of this kind. A
+ * tree lists the tools of all its senders, so a fork child sends its parent's
+ * tool list and reads its parent's prompt cache. The listed tools that a
+ * Turn's own tools do not allow are disabled.
+ */
+export function treeToolList(rootKind: ConversationKind): ToolList {
+  switch (rootKind) {
     case "automation":
-      return AUTOMATION_RUN.tools;
-    case "child_agent":
-    case "thread":
-    case "conversation":
-      return SHARED_TOOLS;
     case "lead":
-      return LEAD.tools;
+      return rootKind;
+    case "thread":
+    case "task":
+    case "quick_question":
+      return "shared";
   }
+}
+
+/** Return the tools that a tool list lists. */
+export function listedTurnTools(list: ToolList): TurnBehavior["tools"] {
+  return TOOL_LISTS[list];
 }
 
 /**

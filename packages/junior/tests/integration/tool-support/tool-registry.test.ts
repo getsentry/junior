@@ -12,10 +12,7 @@ import { promptPlatform } from "@/chat/agent/prompt";
 import { bindTurnTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import {
-  promptModeTurnTools,
-  turnBehavior,
-} from "@/conversations/kind-behavior";
+import { listedTurnTools, turnBehavior } from "@/conversations/kind-behavior";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
@@ -29,6 +26,7 @@ import {
   RUN_BUILT_TOOL_NAMES,
   staticToolDefinitions,
 } from "@/chat/tool-support/registry";
+import { toolListOf } from "../../fixtures/cache-warming-idle";
 import { createTestApp } from "../../fixtures/test-app";
 
 type ToolContext = Parameters<typeof createTools>[2];
@@ -57,7 +55,7 @@ function fullContext(
   const base = {
     conversationPrivacy: "public" as const,
     egress: { fetch: unavailable },
-    turnTools: promptModeTurnTools(mode),
+    turnTools: listedTurnTools(toolListOf(mode)),
     workspace: {
       activeSandboxId: unavailable,
       createPreview: unavailable,
@@ -168,7 +166,12 @@ async function sentTurn(
     {
       ...fullContext(app, "slack", behavior.promptMode),
       // No Turn here is a Lead's child.
-      ...bindTurnTools(run, behavior, app.config.bot.maxAgentDepth),
+      ...bindTurnTools(
+        run,
+        behavior,
+        toolListOf(behavior.promptMode),
+        app.config.bot.maxAgentDepth,
+      ),
     },
     { toolState: createToolState() },
   );
@@ -262,7 +265,7 @@ describe("static tool registry", () => {
 
       const definitions = staticToolDefinitions(app, {
         platform,
-        mode,
+        toolList: toolListOf(mode),
       });
 
       expect(Object.keys(definitions)).toEqual(Object.keys(staticBuilt));
@@ -429,13 +432,18 @@ describe("static tool registry", () => {
     ]).then((turns) => turns as [SentTurn, SentTurn, SentTurn]);
 
     expectSameCachedPrefix([person, watch]);
-    // A Lead's Participants are the Space's members, so it does not join or
+    // A Lead lists its children's tools, so a fork child reads its cache.
+    // Its Participants are the Space's members, so it does not join or
     // leave. It is never a child, so it does not report blocked.
-    const notLead = ["joinConversation", "leaveConversation", "reportBlocked"];
     expect(Object.keys(person.tools).sort()).toEqual(
-      Object.keys(root.tools)
-        .filter((name) => !notLead.includes(name))
-        .sort(),
+      Object.keys(root.tools).sort(),
+    );
+    expect(person.disabled).toEqual(
+      expect.arrayContaining([
+        "joinConversation",
+        "leaveConversation",
+        "reportBlocked",
+      ]),
     );
     // This Lead has no Slack channel and no Space, so it has no
     // configuration to change.

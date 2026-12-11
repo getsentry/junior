@@ -113,9 +113,13 @@ async function startRecorder(
 ): Promise<CacheWarmingRecorder> {
   // A Turn can have no inputs, such as one that supersedes another first.
   const source = await findTurnRequesterSource(deps, turn);
-  const { location, behavior } = await readTurnConversation(deps, turn, {
-    source,
-  });
+  const { location, behavior, toolList } = await readTurnConversation(
+    deps,
+    turn,
+    {
+      source,
+    },
+  );
   return createCacheWarmingRecorder(
     deps.app,
     turn.conversationId,
@@ -128,7 +132,7 @@ async function startRecorder(
     },
     {
       platform: turnPromptPlatform(location, behavior.promptMode),
-      mode: behavior.promptMode,
+      toolList,
     },
   );
 }

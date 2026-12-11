@@ -81,6 +81,26 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       );
       expect(toolNames(promptWith(prompts, "LEAD-CHILD-DONE"))).toEqual(member);
     });
+
+    // A fork child sends its Lead's tool list, so it reads the Lead's
+    // prompt cache.
+    it("lists the Lead's tools for a fork child", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.replyIn("TASK-FORK", "FORK-DONE", ...SPARE_STEPS);
+      fixture.model.reply(
+        calls(startAgent({ task: "TASK-FORK.", fork: true })),
+        "Started.",
+        ...SPARE_STEPS,
+      );
+      const { leadId } = await fixture.createLead({ name: "Deploys" });
+      await fixture.webMessage({ text: MEMBER_TEXT, conversationId: leadId });
+      await settle(fixture);
+
+      const prompts = fixture.model.agentPrompts();
+      const child = promptWith(prompts, "TASK-FORK")!;
+      expect(child.tools).toEqual(prompts[0]!.tools);
+      expect(child.system).toBe(prompts[0]!.system);
+    });
   });
 
   describe("agent-teams:lead-runtime-turn-no-settings", () => {
@@ -89,18 +109,28 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       await settle(fixture);
 
       const prompts = fixture.model.agentPrompts();
-      expect(disabledTools(prompts[0]!)).toEqual([]);
+      // A Lead lists its children's tools too, and cannot use these.
+      const childOnly = [
+        "joinConversation",
+        "leaveConversation",
+        "reportBlocked",
+      ];
+      expect(disabledTools(prompts[0]!)).toEqual(childOnly);
       const result = prompts.find(
         (prompt) =>
           messageTexts(prompt).some((text) => text.includes("<agent-result")) &&
           prompt.tools.some(({ name }) => name === "setConfiguration"),
       );
-      expect(disabledTools(result!)).toEqual([
-        "moveConversationToSpace",
-        "setConversationSpaceRoot",
-        "updateSpace",
-        "setConfiguration",
-      ]);
+      // The first Turn's disabled tools come first in the history.
+      expect(disabledTools(result!).slice(childOnly.length).sort()).toEqual(
+        [
+          ...childOnly,
+          "moveConversationToSpace",
+          "setConversationSpaceRoot",
+          "updateSpace",
+          "setConfiguration",
+        ].sort(),
+      );
     });
   });
 

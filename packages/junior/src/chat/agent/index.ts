@@ -136,7 +136,11 @@ import {
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
 import type { ConversationKind } from "@/conversations/store";
-import { isPersonInput, turnBehavior } from "@/conversations/kind-behavior";
+import {
+  isPersonInput,
+  treeToolList,
+  turnBehavior,
+} from "@/conversations/kind-behavior";
 import {
   RetryableDeliveryError,
   assertRunConsistency,
@@ -264,6 +268,17 @@ export async function executeAgentRun(
       `Child Conversation ${run.conversationId} has no Conversation row`,
     );
   }
+  // TODO(dcramer): Remove the `thread` case one release after #3060 step 3.
+  // An Automation run in progress at deploy is stored as `thread`.
+  const kind = run.dispatch?.declaresResult
+    ? "automation"
+    : (conversation?.kind ?? "thread");
+  const rootId = conversation?.rootConversationId ?? run.conversationId;
+  const rootKind =
+    rootId === run.conversationId
+      ? kind
+      : ((await app.stores.conversations.get({ conversationId: rootId }))
+          ?.kind ?? "thread");
   const visibility = conversation?.visibility;
   const conversationPrivacy = resolveConversationPrivacy({
     visibility,
@@ -301,13 +316,9 @@ export async function executeAgentRun(
           app,
           run,
           {
-            // TODO(dcramer): Remove the `thread` case one release after #3060
-            // step 3. An Automation run in progress at deploy is stored as
-            // `thread`.
-            kind: run.dispatch?.declaresResult
-              ? "automation"
-              : (conversation?.kind ?? "thread"),
+            kind,
             hasParent: Boolean(conversation?.parentConversationId),
+            rootKind,
           },
           conversationPrivacy,
           runLogContext,
@@ -345,6 +356,8 @@ async function executeAgentRunInPrivacyContext(
   storedConversation: {
     kind: ConversationKind;
     hasParent: boolean;
+    /** The kind of the tree's root, which picks the tool list. */
+    rootKind: ConversationKind;
   },
   conversationPrivacy: ConversationPrivacy | undefined,
   runLogContext: LogContext,
@@ -357,6 +370,7 @@ async function executeAgentRunInPrivacyContext(
   const turnId = run.turnId;
   const personInput = isPersonInput(run.source.kind);
   const behavior = turnBehavior({ ...storedConversation, personInput });
+  const toolList = treeToolList(storedConversation.rootKind);
   const input = {
     actor: run.instruction.actor,
     messageText: run.instruction.text,
@@ -768,6 +782,7 @@ async function executeAgentRunInPrivacyContext(
       abortAgent: () => agent?.abort(),
       app,
       behavior,
+      toolList,
       currentActor: actor,
       currentAgentMessages,
       currentTurnMessages,
@@ -1099,7 +1114,7 @@ async function executeAgentRunInPrivacyContext(
         idleNeedsPendingWork: behavior.idleNeedsPendingWork,
         engine: "main",
       },
-      { platform: promptPlatform, mode: behavior.promptMode },
+      { platform: promptPlatform, toolList },
     );
     // Batch counts go on the `gen_ai.invoke_agent` span, because production
     // drops info logs.

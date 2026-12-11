@@ -13,7 +13,8 @@ import type { AppContext } from "@/app/context-types";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   answersInConversation,
-  promptModeTurnTools,
+  listedTurnTools,
+  type ToolList,
   type AgentTools,
   type TurnBehavior,
 } from "@/conversations/kind-behavior";
@@ -223,6 +224,8 @@ interface ToolWiringArgs {
   abortAgent: () => void;
   app: AppContext;
   behavior: TurnBehavior;
+  /** The tool list of the Conversation's tree (`treeToolList`). */
+  toolList: ToolList;
   currentActor?: Actor | undefined;
   /** Live Pi transcript used to give Guardian bounded action context. */
   currentAgentMessages: () => PiMessage[];
@@ -553,6 +556,7 @@ export async function wireAgentTools(
     ...bindTurnTools(
       args.run,
       args.behavior,
+      args.toolList,
       args.app.config.bot.maxAgentDepth,
     ),
   };
@@ -817,13 +821,13 @@ export async function wireAgentTools(
 
 /**
  * Bind the tools that one Turn lists and the tools that it can use. Every
- * Turn of a Prompt mode lists the same tools, so a Conversation keeps one
- * tool list. `createTools` disables each listed tool that the Turn cannot
- * use.
+ * Turn of a tree lists its tool list. `createTools` disables each listed
+ * tool that the Turn cannot use.
  */
 export function bindTurnTools(
   run: AgentRun,
   behavior: TurnBehavior,
+  toolList: ToolList,
   maxAgentDepth: number,
 ): Pick<
   ToolRuntimeContext,
@@ -836,10 +840,10 @@ export function bindTurnTools(
   // `finishedRunReply` when automation dispatches require `outcomes`.
   // Automations have stored outcomes since #1788, and older dispatch records
   // have passed the 7-day state TTL.
-  // The listed tools come from the Prompt mode only. A run with no outcomes
-  // still lists `reply`, like every other Turn of its Conversation, and
-  // cannot call it.
-  const listedTools = promptModeTurnTools(behavior.promptMode);
+  // The listed tools come from the tree only. A run with no outcomes still
+  // lists `reply`, like every other Turn of its Conversation, and cannot
+  // call it.
+  const listedTools = listedTurnTools(toolList);
   return {
     turnTools: {
       ...behavior.tools,

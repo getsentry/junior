@@ -83,7 +83,6 @@ import type {
 } from "@/chat/tool-support/definition";
 import {
   coreToolSlots,
-  enabledMode,
   type RunBuiltToolSlot,
   type StaticToolName,
 } from "@/chat/tool-support/registry";
@@ -272,8 +271,7 @@ const ANSWER_TOOL_BINDERS: Record<
   (listedTools: TurnTools) => AnyToolDefinition
 > = {
   [REPLY_TOOL_NAME]: () => createReplyTool(),
-  [REPORT_BLOCKED_TOOL_NAME]: (listedTools) =>
-    createReportBlockedTool(enabledMode(listedTools.reportBlocked)),
+  [REPORT_BLOCKED_TOOL_NAME]: () => createReportBlockedTool(),
   [NO_REPLY_TOOL_NAME]: () => createNoReplyTool(),
 };
 

@@ -22,6 +22,7 @@ import {
 } from "../../fixtures/app-context";
 import {
   scheduledWarmup,
+  toolListOf,
   type QueuedApp,
 } from "../../fixtures/cache-warming-idle";
 import { useInProcessQueue } from "../../fixtures/in-process-queue";
@@ -63,7 +64,7 @@ const finalReply: AssistantMessage = {
   timestamp: 1,
 };
 
-const definitionsKey = { platform: "local", mode: "conversation" } as const;
+const definitionsKey = { platform: "local", toolList: "shared" } as const;
 
 // A test plugin with one static tool, whose description a deploy can change.
 function lookupPlugin(description: string) {
@@ -122,7 +123,7 @@ async function endTurn(
   userActor: boolean,
   id = conversationId,
   turnContext = context,
-  mode: PromptMode = definitionsKey.mode,
+  mode: PromptMode = "conversation",
 ) {
   const recorder = createCacheWarmingRecorder(
     app,
@@ -130,7 +131,7 @@ async function endTurn(
     { userActor, idleNeedsPendingWork: false, engine: "main" },
     {
       ...definitionsKey,
-      mode,
+      toolList: toolListOf(mode),
     },
   );
   void recorder.wrap((() => undefined) as never)(model, turnContext, {});

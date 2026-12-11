@@ -32,7 +32,7 @@ const RECORD_TTL_MS = 7 * 24 * 60 * MINUTE_MS;
 const firstSeenKey = (deploymentId: string) =>
   `${KEY_PREFIX}:defs:first_seen:${deploymentId}`;
 const fingerprintKey = (key: ToolDefinitionsKey) =>
-  `${KEY_PREFIX}:defs:fingerprint:${key.platform}:${key.mode}`;
+  `${KEY_PREFIX}:defs:fingerprint:${key.platform}:${key.toolList}`;
 
 // The configured MCP providers, as their plugin manifests declare them.
 function configuredMcpProviders(app: Pick<AppContext, "catalog">) {
@@ -49,7 +49,7 @@ function configuredMcpProviders(app: Pick<AppContext, "catalog">) {
 
 /**
  * Hash the tool definitions that this deployment sets for one platform and
- * Prompt mode. It builds them on each call, because a module cache would be
+ * tool list. It builds them on each call, because a module cache would be
  * a mutable runtime global; it runs once per idle start.
  */
 function definitionsFingerprint(

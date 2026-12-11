@@ -26,7 +26,8 @@ import type { ZodTypeAny } from "zod";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { listAutomationRunsToolDefinition } from "@/automations/tools/list-runs";
 import {
-  promptModeTurnTools,
+  listedTurnTools,
+  type ToolList,
   type TurnBehavior,
 } from "@/conversations/kind-behavior";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
@@ -47,7 +48,6 @@ import { slackListGetItemsToolDefinition } from "@/chat/slack/tools/list/get-ite
 import { slackListUpdateItemToolDefinition } from "@/chat/slack/tools/list/update-item";
 import { slackPublicSearchToolDefinition } from "@/chat/slack/tools/public-search";
 import { slackThreadReadToolDefinition } from "@/chat/slack/tools/thread-read";
-import type { PromptMode } from "@/chat/system-prompt-rules";
 import {
   type StaticZodToolDefinition,
   zodTool,
@@ -101,7 +101,7 @@ import { updateWorkspaceToolDefinition } from "@/workspaces/tools/update";
 /** The platform and Prompt mode that a definitions snapshot is for. */
 export interface ToolDefinitionsKey {
   platform: Platform;
-  mode: PromptMode;
+  toolList: ToolList;
 }
 
 /**
@@ -130,12 +130,6 @@ interface RunBuiltToolEntry {
 }
 
 const RUN_BUILT = { runBuilt: true } as const;
-
-/** Narrow a Turn tool mode that a registry gate has already checked. */
-export function enabledMode<T extends string>(mode: T | "none"): T {
-  if (mode === "none") throw new Error("The Turn does not have this tool");
-  return mode;
-}
 
 function always(definition: StaticZodToolDefinition): StaticToolEntry {
   return { definition: () => definition };
@@ -284,8 +278,7 @@ const CORE_TOOLS = {
   },
   [REPORT_BLOCKED_TOOL_NAME]: {
     when: ({ listedTools }) => listedTools.reportBlocked !== "none",
-    definition: ({ listedTools }) =>
-      reportBlockedToolDefinition(enabledMode(listedTools.reportBlocked)),
+    definition: () => reportBlockedToolDefinition(),
   },
   [NO_REPLY_TOOL_NAME]: {
     when: ({ listedTools }) => listedTools.noReply,
@@ -433,7 +426,7 @@ export function staticToolDefinitions(
   const scope = {
     app,
     platform: key.platform,
-    listedTools: promptModeTurnTools(key.mode),
+    listedTools: listedTurnTools(key.toolList),
   };
   const core: ToolRegistry = {};
   for (const [name, entry] of CORE_TOOL_ENTRIES) {

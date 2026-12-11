@@ -13,7 +13,7 @@ import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
 import { runCacheWarmup } from "@/chat/cache-warming/warmup";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { IDLE_HORIZON_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior, type ToolList } from "@/conversations/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 
@@ -54,17 +54,19 @@ export const finalReply: AssistantMessage = {
 
 export const definitionsKey = {
   platform: "local",
-  mode: "conversation",
+  toolList: "shared",
 } as const;
+
+/** The tool list of a tree whose Turns have this Prompt mode. */
+export function toolListOf(mode: PromptMode): ToolList {
+  return mode === "automation" || mode === "lead" ? mode : "shared";
+}
 
 /**
  * The recorder input of a Turn in the Conversation kind that has this mode,
  * from `turnBehavior`.
  */
-export function turnOf(
-  userActor: boolean,
-  mode: PromptMode = definitionsKey.mode,
-) {
+export function turnOf(userActor: boolean, mode: PromptMode = "conversation") {
   const kind =
     mode === "automation"
       ? "automation"
@@ -88,16 +90,13 @@ export async function endTurn(
   userActor: boolean,
   id = conversationId,
   turnContext = context,
-  mode: PromptMode = definitionsKey.mode,
+  mode: PromptMode = "conversation",
 ) {
   const recorder = createCacheWarmingRecorder(
     app,
     id,
     turnOf(userActor, mode),
-    {
-      ...definitionsKey,
-      mode,
-    },
+    { ...definitionsKey, toolList: toolListOf(mode) },
   );
   void recorder.wrap((() => undefined) as never)(model, turnContext, {});
   await recorder.record(finalReply);
@@ -122,10 +121,7 @@ export async function endTurnWithAnswerTool(
     app,
     conversationId,
     turnOf(false, mode),
-    {
-      ...definitionsKey,
-      mode,
-    },
+    { ...definitionsKey, toolList: toolListOf(mode) },
   );
   const stream = recorder.wrap((() => undefined) as never);
   void stream(model, context, {});

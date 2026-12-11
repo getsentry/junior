@@ -54,7 +54,7 @@ const unstorableContext: Context = {
     },
   ],
 };
-const definitionsKey = { platform: "local", mode: "conversation" } as const;
+const definitionsKey = { platform: "local", toolList: "shared" } as const;
 // The summary replaces this tool result, which is over the compaction
 // threshold on its own.
 const OVERSIZED_TEXT = "x".repeat(1_600_000);

@@ -2,8 +2,13 @@
 // its requester's input. The tools, Guardian review and prompt read it.
 import type { Platform, Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { promptPlatform } from "@/chat/agent/prompt";
-import { isPersonSource, turnBehavior } from "@/conversations/kind-behavior";
+import {
+  isPersonSource,
+  treeToolList,
+  turnBehavior,
+} from "@/conversations/kind-behavior";
 import { locationSchema, type Location } from "@/conversations/location";
 import { conversationKindFromRow } from "@/conversations/sql/conversation-row";
 import type { PromptMode } from "@/chat/system-prompt-rules";
@@ -20,6 +25,7 @@ export async function readTurnConversation(
   turn: Pick<ClaimedTurn, "conversationId">,
   requester: { source: Source | undefined },
 ) {
+  const root = alias(juniorConversations, "root");
   const [conversation] = await executor
     .db()
     .select({
@@ -27,10 +33,24 @@ export async function readTurnConversation(
       location: juniorConversations.location,
       parentConversationId: juniorConversations.parentConversationId,
       visibility: juniorConversations.visibility,
+      rootKind: root.kind,
     })
     .from(juniorConversations)
+    .leftJoin(
+      root,
+      eq(root.conversationId, juniorConversations.rootConversationId),
+    )
     .where(eq(juniorConversations.conversationId, turn.conversationId));
   return {
+    // Only a root can run before its row exists.
+    toolList: treeToolList(
+      conversation
+        ? conversationKindFromRow({
+            kind: conversation.rootKind,
+            parentConversationId: null,
+          })
+        : "thread",
+    ),
     location: conversation?.location
       ? locationSchema.parse(conversation.location)
       : undefined,

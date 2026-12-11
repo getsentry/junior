@@ -131,7 +131,7 @@ async function endIdleTurn(conversationId: string) {
       }).idleNeedsPendingWork,
       engine: "core",
     },
-    { platform: "local", mode: "conversation" },
+    { platform: "local", toolList: "shared" },
   );
   const context = {
     systemPrompt: "Answer the person.",
