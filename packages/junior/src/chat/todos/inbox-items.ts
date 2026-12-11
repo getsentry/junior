@@ -11,24 +11,21 @@
  * item.
  */
 import type { AppContext } from "@/app/context-types";
-import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
+import { inboxItemOwnedByThread } from "@/inbox/owner";
 import { and, eq, inArray } from "drizzle-orm";
-import {
-  conversationAccessFromRows,
-  readConversationAccessRows,
-} from "@/api/conversations/access";
-import { conversationIdsWithParticipantUser } from "@/api/conversations/membership";
+import { threadAccessFromRows, readThreadAccessRows } from "@/threads/access";
+import { threadIdsWithParticipantUser } from "@/threads/membership";
 import {
   clearInboxItemDeliveries,
   deleteInboxItemDeliveries,
-} from "@/chat/inbox-items/deliveries";
+} from "@/inbox/deliveries";
 import {
-  closeInboxItem,
   insertInboxItem,
   updateInboxItemContent,
   type InboxItemContent,
-} from "@/chat/inbox-items/store";
-import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
+} from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
+import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorInboxItemAssignees,
@@ -91,7 +88,7 @@ export async function syncTodoInboxItems(
     .from(juniorInboxItems)
     .where(
       and(
-        inboxItemOwnedByConversation(conversationId),
+        inboxItemOwnedByThread(conversationId),
         eq(juniorInboxItems.status, "open"),
         eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
       ),
@@ -131,13 +128,11 @@ export async function syncTodoInboxItems(
   ];
   const canSee = new Map<string, boolean>();
   const accessRows =
-    people.length > 0
-      ? await readConversationAccessRows(db, [conversationId])
-      : [];
+    people.length > 0 ? await readThreadAccessRows(db, [conversationId]) : [];
   const shown: string[] = [];
   /* oxlint-disable no-await-in-loop -- Reads share one transaction; a list has few people. */
   for (const userId of people) {
-    const participantRoots = await conversationIdsWithParticipantUser(
+    const participantRoots = await threadIdsWithParticipantUser(
       db,
       accessRows.flatMap((row) => [
         row.conversationId,
@@ -145,7 +140,7 @@ export async function syncTodoInboxItems(
       ]),
       userId,
     );
-    const access = conversationAccessFromRows(accessRows, participantRoots).get(
+    const access = threadAccessFromRows(accessRows, participantRoots).get(
       conversationId,
     );
     canSee.set(userId, access?.canViewPrivateContent ?? false);
@@ -178,8 +173,6 @@ export async function syncTodoInboxItems(
       conversationIds: [],
       kind: "action",
       subject: { id: key, kind: INBOX_SUBJECT_KINDS.todo },
-      // The item's name comes from the To-do (`subject-heads.ts`).
-      title: "",
     };
     if (!item) {
       const inserted = await insertInboxItem(app, db, {

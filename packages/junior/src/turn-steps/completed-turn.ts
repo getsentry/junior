@@ -1,17 +1,17 @@
 // A completed core Turn as the work after a Turn reads it, from the rows that
 // core already stores: the Turn, its inputs, and the history it wrote.
 import type { AppContext } from "@/app/context-types";
-import type { CompletedTurn } from "@/chat/conversations/completed-turn";
+import type { CompletedTurn } from "@/threads/completed-turn";
 import {
-  conversationMessageProvenanceSchema,
+  threadMessageProvenanceSchema,
   instructionActors,
-  type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
+  type ThreadMessageProvenance,
+} from "@/threads/provenance";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { findTurn } from "@/core/turn/state";
 import { findTurnRequester, inputProvenance } from "./requester";
 
-const CONTEXT: ConversationMessageProvenance = { authority: "context" };
+const CONTEXT: ThreadMessageProvenance = { authority: "context" };
 
 /** Read a core Turn. Undefined when it is unknown or did not complete. */
 export async function readCoreCompletedTurn(
@@ -41,7 +41,7 @@ export async function readCoreCompletedTurn(
             {
               message,
               provenance: provenance
-                ? conversationMessageProvenanceSchema.parse(provenance)
+                ? threadMessageProvenanceSchema.parse(provenance)
                 : CONTEXT,
             },
           ],

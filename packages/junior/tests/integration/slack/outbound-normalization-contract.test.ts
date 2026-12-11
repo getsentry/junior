@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as Sentry from "@/chat/sentry";
-import { runWithConversationPrivacy } from "@/chat/conversation-privacy";
+import { runWithThreadPrivacy } from "@/chat/thread-privacy";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import type { SlackEntity } from "@/chat/slack/work-object";
 import {
@@ -11,7 +11,7 @@ import {
   addReactionToMessage,
   postSlackEphemeralMessage,
   postSlackMessage,
-  uploadFilesToThread,
+  uploadFilesToSlackThread,
 } from "@/chat/slack/outbound";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import {
@@ -134,7 +134,7 @@ describe("Slack contract: outbound normalization", () => {
           entities,
         });
       const result = await (privacy
-        ? runWithConversationPrivacy(privacy, post)
+        ? runWithThreadPrivacy(privacy, post)
         : post());
       await client?.flush();
       expect(result.ts).toBe("1700000000.000200");
@@ -324,7 +324,7 @@ describe("Slack contract: outbound normalization", () => {
       }),
     });
 
-    await uploadFilesToThread(testApp(), {
+    await uploadFilesToSlackThread(testApp(), {
       channelId: "slack:C123",
       threadTs: "1700000000.000100",
       files: [{ data: Buffer.from("hello"), filename: "hello.txt" }],

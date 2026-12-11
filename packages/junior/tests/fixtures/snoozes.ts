@@ -4,13 +4,13 @@ import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { vi } from "vitest";
-import type { InboxSnoozeSubjectBody } from "@/api/schema/inbox-snooze";
+import type { InboxSnoozeSubjectBody } from "@/inbox/snoozes/schema";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import { insertInboxItem } from "@/chat/inbox-items/store";
+import { insertInboxItem } from "@/inbox/store";
 import { mswServer } from "../msw/server";
-import type { ConversationFixture } from "./conversation";
+import type { ThreadFixture } from "./thread";
 
 export const ROOT = "slack:CSNOOZE:1.000001";
 export const PRIVATE_ROOT = "slack:CSNOOZE:2.000001";
@@ -30,7 +30,7 @@ export async function user(app: AppContext, email: string): Promise<User> {
 }
 
 /** Record a Slack root Conversation. */
-export async function conversation(
+export async function thread(
   app: AppContext,
   conversationId: string,
   visibility: "private" | "public",
@@ -241,7 +241,7 @@ export async function addNotice(
 /** Call the dashboard API as one viewer. */
 export function api(
   appContext: AppContext,
-  fixture: ConversationFixture,
+  fixture: ThreadFixture,
   viewer: User,
 ) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();

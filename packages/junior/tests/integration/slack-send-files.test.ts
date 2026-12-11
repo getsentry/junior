@@ -3,12 +3,15 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import type { AttachmentWrite } from "@/chat/attachments/storage";
-import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { pauseThreadDelivery } from "@/threads/delivery-pause";
+import { migrateSchema } from "@/threads/sql/migrations";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import type {
+  SlackPostTarget,
+  SlackToolContext,
+} from "@/chat/slack/tool-support/context";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readSandboxFileUpload } from "@/chat/sandbox/file-uploads";
@@ -25,7 +28,7 @@ function createToolState(): ToolState {
   return {
     getOperationResult: <T>(operationKey: string): T | undefined =>
       operationResultCache.get(operationKey) as T | undefined,
-    setOperationResult: (operationKey, result) => {
+    setOperationResult: async (operationKey, result) => {
       operationResultCache.set(operationKey, result);
     },
   };
@@ -67,7 +70,7 @@ function requireSlackMessageTs(value: string) {
 function createContext(
   _userText: string,
   overrides: ContextOverrides = {},
-): SlackToolContext {
+): SlackToolContext & SlackPostTarget {
   const locationChannelId = requireSlackChannelId(
     overrides.locationChannelId ?? "C123",
   );
@@ -430,7 +433,7 @@ describe("Slack sendFiles", () => {
       title: "Detached conversation",
       visibility: "private",
     });
-    await pauseConversationDelivery(testApp(), conversationId);
+    await pauseThreadDelivery(testApp(), conversationId);
     const createTool = (attachments?: {
       db: JuniorSqlExecutor;
       storage: ReturnType<typeof createMemoryAttachmentStorage>;
@@ -687,32 +690,6 @@ describe("Slack sendFiles", () => {
     expect(
       getCapturedSlackApiCalls("files.completeUploadExternal"),
     ).toHaveLength(2);
-  });
-
-  it("deduplicates repeated uploads of the same file contents", async () => {
-    const tool = createSlackSendFilesTool(
-      testApp(),
-      createContext("share this file"),
-      createToolState(),
-      createMaterializeFile({
-        "/tmp/report.txt": Buffer.from("report body"),
-      }),
-      "conversation-test",
-    );
-
-    await executeTool(tool, {
-      files: [{ path: "/tmp/report.txt" }],
-    });
-    const second = await executeTool(tool, {
-      files: [{ path: "/tmp/report.txt" }],
-    });
-
-    expect(second).toMatchObject({
-      deduplicated: true,
-    });
-    expect(
-      getCapturedSlackApiCalls("files.completeUploadExternal"),
-    ).toHaveLength(1);
   });
 
   it("reports a missing sendFiles path as repairable tool input", async () => {

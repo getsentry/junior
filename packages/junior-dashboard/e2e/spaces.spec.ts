@@ -1,6 +1,7 @@
-import { conversationMenuRow, viewAsParticipant } from "./conversationMenu";
+import { threadMenuRow, viewAsParticipant } from "./conversationMenu";
 import { desktop, mobile, screenshot } from "./screenshot";
-import { findMockConversationDetail, mockSpaceList } from "./mock-reports";
+import { openThreadInApp } from "./harness";
+import { findMockThreadDetail, mockSpaceList } from "./mock-reports";
 import { expect, test } from "./test";
 
 const BILLING = "/spaces/6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
@@ -116,7 +117,7 @@ test("the pane marks the Space of an open Conversation", async ({
       decodeURIComponent(url.pathname) === `/api/conversations/${CHILD_ID}`,
     async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
-      const detail = await findMockConversationDetail(route);
+      const detail = await findMockThreadDetail(route);
       if (!detail) return route.fallback();
       await route.fulfill({
         json: {
@@ -138,9 +139,7 @@ test("the pane marks the Space of an open Conversation", async ({
   };
   // The page heading shows the detail, which names the Space.
   const open = async (conversationId: string, title: string) => {
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-    );
+    await openThreadInApp(page, dashboard.baseURL, conversationId);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   };
   // A phone shows no pane beside a Conversation, so only the desktop pane
@@ -272,28 +271,12 @@ test("a member leaves a public Space from the Conversation menu", async ({
   });
   await expect(pane).toBeVisible();
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Leave").click();
+  await threadMenuRow(page, "Leave").click();
   await expect(pane).toHaveCount(0);
   await page.keyboard.press("Escape");
   // A public Space stays open. Leave keeps them a Participant of its Lead,
   // so they can still post.
   await expect(page.getByLabel("Continue this conversation")).toBeVisible();
-});
-
-test("a phone header names the Space and holds its menu", async ({
-  dashboard,
-  page,
-}) => {
-  await page.setViewportSize(mobile);
-  await page.goto(`${dashboard.baseURL}${BILLING}`);
-  await expect(
-    page.getByRole("heading", { name: "Billing migration" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Conversation menu" }).click();
-  await expect(conversationMenuRow(page, "Leave")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: "Back to the Inbox entries" }).click();
-  await expect(page).toHaveURL(/\/inbox$/);
 });
 
 test("archiving a Space asks first and takes it out of the pane until a restore", async ({
@@ -302,7 +285,7 @@ test("archiving a Space asks first and takes it out of the pane until a restore"
 }) => {
   await page.goto(`${dashboard.baseURL}${BILLING}`);
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Archive").click();
+  await threadMenuRow(page, "Archive").click();
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("stops and archives every conversation");
   await confirm.getByRole("button", { name: "Archive" }).click();
@@ -337,6 +320,12 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
   await dialog
     .getByRole("textbox", { name: "Instructions" })
     .fill("Keep checkout fast and error-free.");
+  const lead = dialog.getByRole("checkbox", { name: /Coordinator/ });
+  // A new Space gets a Thread root unless the person picks a Coordinator,
+  // a Lead root.
+  await expect(lead).not.toBeChecked();
+  await lead.click();
+  await expect(lead).toBeChecked();
   await screenshot(page, "space-create", { view: "desktop" });
   await create.click();
   await expect(page).toHaveURL(/\/spaces\/[0-9a-f-]{36}$/);
@@ -365,7 +354,7 @@ test("a member edits a Space from its Lead and from the pane", async ({
   );
   await screenshot(page, "space-instructions", { view: "desktop" });
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Edit Space").click();
+  await threadMenuRow(page, "Edit Space").click();
   const leadDialog = page.getByRole("dialog", { name: "Edit Space" });
   await leadDialog
     .getByRole("textbox", { name: "Name" })
@@ -449,7 +438,7 @@ test("Move to Space moves a top-level Conversation", async ({
     page.getByRole("link", { name: "Space: Billing migration" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Move to Space").click();
+  await threadMenuRow(page, "Move to Space").click();
   const picker = page.getByRole("dialog", { name: "Move to Space" });
   // The current Space is checked, so Move waits for another choice.
   await expect(picker.getByRole("button", { name: "Move" })).toBeDisabled();
@@ -467,7 +456,7 @@ test("Move to Space moves a top-level Conversation", async ({
 
   // No Space takes it out of every Space.
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Move to Space").click();
+  await threadMenuRow(page, "Move to Space").click();
   // The click returns before the dialog moves focus to its search. A key
   // sent sooner misses the picker.
   await expect(picker.getByRole("combobox", { name: "Space" })).toBeFocused();
@@ -493,8 +482,8 @@ for (const [kind, conversationId] of [
       `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
     );
     await page.getByRole("button", { name: "Conversation menu" }).click();
-    await expect(conversationMenuRow(page, "Copy as Markdown")).toBeVisible();
-    await expect(conversationMenuRow(page, "Move to Space")).toHaveCount(0);
+    await expect(threadMenuRow(page, "Copy as Markdown")).toBeVisible();
+    await expect(threadMenuRow(page, "Move to Space")).toHaveCount(0);
   });
 }
 
@@ -571,7 +560,7 @@ test("leaving a private Space leaves the page, and a non-member cannot find it",
   await expect(page.getByLabel("Continue this conversation")).toBeVisible();
   // Leaving a private Lead asks first, like any private root.
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Leave").click();
+  await threadMenuRow(page, "Leave").click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Leave" })
@@ -599,7 +588,7 @@ test("leaving a private Space from the pane leaves a Conversation in it", async 
     `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:questions-qa")}`,
   );
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Move to Space").click();
+  await threadMenuRow(page, "Move to Space").click();
   const picker = page.getByRole("dialog", { name: "Move to Space" });
   await picker.getByRole("combobox", { name: "Space" }).fill("pricing");
   await expect(

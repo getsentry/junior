@@ -6,7 +6,7 @@ import {
 } from "./DashboardChrome";
 import { HeaderBar } from "./HeaderBar";
 import { PageLayout } from "./PageLayout";
-import { useSidebarFits } from "../../conversations/conversationSidebarLayout";
+import { useSidebarFits } from "../../threads/threadSidebarLayout";
 import { useDocumentTitle } from "../../documentTitle";
 import { useInboxReturnHere } from "../../inbox/inboxListState";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../../textFade";

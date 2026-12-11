@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import {
-  getConversationInfo,
+  getThreadInfo,
   isPublicSlackChannel,
   joinPublicChannel,
 } from "@/chat/slack/channel";
@@ -75,7 +75,7 @@ export async function checkSlackChannelReadAccess(
   // Live Slack metadata is the only proof a non-current channel is public.
   // Persisted public visibility may be stale after a channel is converted.
   try {
-    const info = await getConversationInfo(app, args.targetChannelId);
+    const info = await getThreadInfo(app, args.targetChannelId);
     if (!isPublicSlackChannel(info)) {
       return deny("private", DENIED_PRIVATE);
     }

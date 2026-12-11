@@ -1,14 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { logAudit, logInfo, logWarn, withLogContext } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
-import { useLogRecords } from "../../fixtures/logging";
+import { configureTestLogging, useLogRecords } from "../../fixtures/logging";
 import { useSentryCapture } from "../../fixtures/sentry";
 
 const sentry = useSentryCapture();
 const records = useLogRecords();
 
 describe("structured log events", () => {
-  it("inherits bound context and active trace correlation", async () => {
+  it("inherits bound context and leaves trace ids to the SDK", async () => {
     const span = await Sentry.startSpan(
       { name: "test", op: "test" },
       async (active) => {
@@ -37,15 +37,20 @@ describe("structured log events", () => {
           "app.run.id": "run-123",
           "event.name": "agent.turn.empty_output.exhausted",
           "gen_ai.conversation.id": "conversation-123",
-          span_id: span.span_id,
-          trace_id: span.trace_id,
         }),
       }),
     ]);
+    const attributes = sentry.logs[0]?.attributes;
+    expect(attributes).toMatchObject({
+      "sentry.trace.parent_span_id": span.span_id,
+    });
+    expect(attributes).not.toHaveProperty("span_id");
+    expect(attributes).not.toHaveProperty("trace_id");
   });
 
   it("sends audit events to Sentry in production but not other info events", () => {
-    vi.stubEnv("SENTRY_ENVIRONMENT", "production");
+    onTestFinished(() => configureTestLogging());
+    configureTestLogging({ SENTRY_ENVIRONMENT: "production" });
 
     logInfo("sandbox.egress.upstream.requested", {
       "app.grant.access": "read",

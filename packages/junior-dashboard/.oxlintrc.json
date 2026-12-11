@@ -135,11 +135,11 @@
           {
             "group": ["**/conversationSections"],
             "importNames": ["buildTimeSections"],
-            "message": "Render a conversation list through ConversationSectionList, so every list groups, sorts, and holds its rows the same way."
+            "message": "Render a conversation list through ThreadSectionList, so every list groups, sorts, and holds its rows the same way."
           },
           {
             "group": ["**/heldListOrder"],
-            "message": "Render a conversation list through ConversationSectionList, so every list groups, sorts, and holds its rows the same way."
+            "message": "Render a conversation list through ThreadSectionList, so every list groups, sorts, and holds its rows the same way."
           }
         ]
       }
@@ -207,7 +207,7 @@
       }
     },
     {
-      "files": ["src/client/shell/conversations/ConversationSectionList.tsx"],
+      "files": ["src/client/shell/threads/ThreadSectionList.tsx"],
       "rules": {
         "no-restricted-imports": "off"
       }
@@ -242,20 +242,6 @@
       "rules": {
         "react/rules-of-hooks": "off",
         "eslint/no-empty-pattern": "off"
-      }
-    },
-    {
-      "files": [
-        "tests/dashboard-plugin-routes.test.ts",
-        "tests/dashboard-shell-routes.test.ts",
-        "tests/dashboard-host-routes.test.ts",
-        "tests/dashboard-routes.test.ts",
-        "tests/route-name-telemetry.test.ts",
-        "tests/telemetry-components.test.tsx",
-        "tests/telemetry-metrics.test.tsx"
-      ],
-      "rules": {
-        "anti-slop/no-module-mocking": "off"
       }
     }
   ]

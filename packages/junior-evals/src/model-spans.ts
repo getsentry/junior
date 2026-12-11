@@ -8,15 +8,22 @@ import { randomUUID } from "node:crypto";
 import { afterEach, aroundEach } from "vitest";
 import * as Sentry from "@/chat/sentry";
 import { createSentryOptions } from "@/instrumentation";
+import { aiIntegrations } from "../../junior/tests/fixtures/sentry";
 import { JUDGE_PROMPT_NAME } from "./fixture/judge";
 
 type SpanJSON = ReturnType<typeof Sentry.spanToJSON>;
 
-const MODEL_OPS = new Set(["gen_ai.chat", "gen_ai.decide"]);
+// AI SDK calls that are not decisions record a `gen_ai.generate_content` span
+// for each model request.
+const MODEL_OPS = new Set([
+  "gen_ai.chat",
+  "gen_ai.decide",
+  "gen_ai.generate_content",
+]);
 const CONVERSATION_ATTRIBUTE = "gen_ai.conversation.id";
 const dsn = process.env["SENTRY_DSN"]?.trim() || undefined;
 
-const callsByConversation = new Map<string, SpanJSON[]>();
+const callsByThread = new Map<string, SpanJSON[]>();
 
 function opOf(span: SpanJSON): string | undefined {
   const op = span.attributes?.["sentry.op"];
@@ -26,6 +33,14 @@ function opOf(span: SpanJSON): string | undefined {
 function number(span: SpanJSON, key: string): number {
   const value = span.attributes?.[key];
   return typeof value === "number" ? value : 0;
+}
+
+// AI SDK spans have the AI Gateway cost in USD under the SDK's key.
+function costUsd(span: SpanJSON): number {
+  const value = span.attributes?.["app.cost.total_usd"];
+  return typeof value === "number"
+    ? value
+    : number(span, "gen_ai.cost.total_tokens");
 }
 
 /** Sum the model calls of one test in the vitest-evals usage shape. */
@@ -50,7 +65,7 @@ function usageOf(calls: SpanJSON[]) {
     reasoningTokens: sum("gen_ai.usage.reasoning.output_tokens"),
     totalTokens: inputTokens + outputTokens,
     metadata: {
-      costUsd: sum("app.cost.total_usd"),
+      costUsd: calls.reduce((total, span) => total + costUsd(span), 0),
       cachedInputTokens: sum("gen_ai.usage.cache_read.input_tokens"),
       cacheCreationTokens: sum("gen_ai.usage.cache_creation.input_tokens"),
       llmCalls: calls.length,
@@ -100,9 +115,10 @@ if (!Sentry.getClient()) {
     environment: "evals",
     tracesSampleRate: 1,
     transport: roachTransport,
-    // Default integrations patch Node and fetch for the whole worker.
+    // Default integrations patch Node and fetch for the whole worker. The
+    // AI integrations record the model spans that this file reads.
     defaultIntegrations: false,
-    integrations: [],
+    integrations: aiIntegrations(),
   });
   if (!client) throw new Error("model-spans: Sentry.init made no client");
   // As the SDK's ConversationId integration does, which needs the defaults.
@@ -119,7 +135,7 @@ if (!Sentry.getClient()) {
   client.on("spanEnd", (span) => {
     const json = Sentry.spanToJSON(span);
     const op = opOf(json);
-    const calls = callsByConversation.get(
+    const calls = callsByThread.get(
       String(json.attributes?.[CONVERSATION_ATTRIBUTE]),
     );
     if (
@@ -134,27 +150,27 @@ if (!Sentry.getClient()) {
 }
 
 // Tests of one worker run one at a time.
-let testConversationId: string | undefined;
+let testThreadId: string | undefined;
 
 aroundEach(async (runTest) => {
   const conversationId = randomUUID();
-  testConversationId = conversationId;
-  callsByConversation.set(conversationId, []);
+  testThreadId = conversationId;
+  callsByThread.set(conversationId, []);
   try {
     await Sentry.withIsolationScope(async (scope) => {
       scope.setConversationId(conversationId);
       await runTest();
     });
   } finally {
-    callsByConversation.delete(conversationId);
+    callsByThread.delete(conversationId);
   }
 });
 
 afterEach(async ({ task }) => {
   // Before Roach ends the session of the test and its proxy.
   if (dsn) await Sentry.flush(10_000);
-  const conversationId = testConversationId;
-  const calls = conversationId ? callsByConversation.get(conversationId) : [];
+  const conversationId = testThreadId;
+  const calls = conversationId ? callsByThread.get(conversationId) : [];
   const run = task.meta.harness?.run;
   if (!conversationId || !run || !calls?.length) return;
   const usage = usageOf(calls);

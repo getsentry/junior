@@ -7,7 +7,7 @@ import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
   type Engine,
 } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -41,7 +41,7 @@ const budgetPlugin = defineJuniorPlugin({
 });
 
 /** The skip reason of the Conversation's newest Message with `text`. */
-function skipReason(events: ConversationEvent[], text: string): unknown {
+function skipReason(events: ThreadEvent[], text: string): unknown {
   const message = [...events]
     .reverse()
     .find(
@@ -55,7 +55,7 @@ function skipReason(events: ConversationEvent[], text: string): unknown {
     : undefined;
 }
 
-const turnsStarted = (events: ConversationEvent[]) =>
+const turnsStarted = (events: ThreadEvent[]) =>
   events.filter((event) => event.type === "turn_started").length;
 
 /** A thread with passive routing whose first Turn waits after one step. */
@@ -127,6 +127,12 @@ describe.each(ENGINES)(
         expect(fixture.model.agentRequests()).toBe(1);
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["Deploy is done."]);
         expect(fixture.slackReactionsShown(CHATTER_TS)).toEqual([]);
+        // No Turn ran for the message, and the heartbeat indexes it.
+        const conversationId = fixture.conversationId(THREAD_TS);
+        expect(await fixture.unindexedEvents(conversationId)).not.toEqual([]);
+        await fixture.heartbeat();
+        await fixture.drain();
+        expect(await fixture.unindexedEvents(conversationId)).toEqual([]);
       });
 
       it("answers a follow-up that the decision routes to Junior, with its receipt", async () => {
@@ -220,9 +226,15 @@ describe.each(ENGINES)(
           "Checked the deploy.",
           "Checked the logs too.",
         ]);
-        expect(
-          messageTexts(fixture.model.agentPrompts()[2]!).join("\n"),
-        ).toContain("also check the logs");
+        const prompt = messageTexts(fixture.model.agentPrompts()[2]!).join(
+          "\n",
+        );
+        expect(prompt).toContain("also check the logs");
+        // As main's worker, a skipped message names its author with their
+        // Slack profile in the thread context.
+        expect(prompt).toContain(
+          `author_id="${OTHER_USER}" author_name="Test User"`,
+        );
         expect(fixture.slackReactionsShown(CHATTER_TS)).toEqual([]);
         expect(fixture.slackReactionsShown(REPLY_TS)).toEqual([]);
         expect(fixture.slackReactionsShown(FOLLOW_UP_TS)).toEqual(COMPLETED);
@@ -349,17 +361,64 @@ describe.each(ENGINES)(
           "side_conversation:stay_quiet p=1.00",
         );
       });
-    });
-    describe("turn-lifecycle:slack-bang-bang-override", () => {
-      it("gives the author's `!!` reply without a mention to the running Turn", async () => {
-        const { replyWhileRunning } = await runningThread(engine);
 
-        const { requests, turns, posts } =
-          await replyWhileRunning("!! BANG-STEER");
+      // An accepted input whose Turn does not exist yet holds the decision
+      // until its Turn ends, so "why?" follows that Turn's reply.
+      it("decides a thread message after the Turn of an input that waits", async () => {
+        const fixture = await answeredThread(engine);
+        fixture.model.reply("Logs are clean.", "The deploy finished first.");
+        fixture.model.decide({ route: "stay_quiet" });
 
-        expect(turns).toBe(1);
-        expect(requests).toEqual([false, true]);
-        expect(posts).toEqual(["FIRST-DONE"]);
+        await fixture.wakesWait(async () => {
+          await fixture.mention({
+            text: "check the logs",
+            ts: FOLLOW_UP_TS,
+            threadTs: THREAD_TS,
+          });
+          await fixture.threadMessage({
+            text: "why?",
+            ts: LATER_TS,
+            threadTs: THREAD_TS,
+          });
+        });
+        await fixture.drain();
+
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(turnsStarted(events)).toBe(3);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          "Deploy is done.",
+          "Logs are clean.",
+          "The deploy finished first.",
+        ]);
+      });
+
+      // A reply that waits to send holds the decision, so "why?" right
+      // after it is a follow-up to Junior.
+      it("decides a thread message after Junior's pending reply is sent", async () => {
+        const fixture = await createEngineFixture({
+          engine,
+          experimental: { "passive-routing": true },
+        });
+        fixture.model.reply("Deploy is done.", "It finished at noon.");
+        fixture.model.decide({ route: "stay_quiet" });
+
+        await fixture.postsWait(async (posted) => {
+          await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+          await posted;
+          await fixture.threadMessage({
+            text: "why?",
+            ts: FOLLOW_UP_TS,
+            threadTs: THREAD_TS,
+          });
+        });
+        await fixture.drain();
+
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(turnsStarted(events)).toBe(2);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          "Deploy is done.",
+          "It finished at noon.",
+        ]);
       });
     });
 

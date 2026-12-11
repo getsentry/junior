@@ -1,0 +1,81 @@
+import { ArrowRight, BookmarkPlus, Brain } from "lucide-react";
+
+import { Button } from "../components/ui/button";
+import type { ThreadMemoryEntry } from "./threadMemory";
+import { PrivateMemoryIcon } from "./MemoryIcons";
+
+/** One memory with its full text, its visibility, and a jump to its Turn. */
+function MemoryCard(props: {
+  entry: ThreadMemoryEntry;
+  onSelect(entry: ThreadMemoryEntry): void;
+}) {
+  const { entry } = props;
+  return (
+    <li className="grid overflow-hidden rounded-lg border border-dashboard-border-subtle bg-dashboard-surface-panel">
+      {/* Break long URLs so the card keeps the panel width. */}
+      <p className="m-0 whitespace-pre-wrap px-3 py-2.5 text-sm leading-relaxed text-dashboard-text [overflow-wrap:anywhere]">
+        {entry.memory.content}
+      </p>
+      <div className="flex min-h-8 items-center justify-between gap-2 border-t border-dashboard-border-subtle bg-dashboard-fill-faint px-3 py-1 text-xs text-dashboard-text-muted">
+        {entry.memory.visibility === "private" ? (
+          <PrivateMemoryIcon />
+        ) : (
+          <span />
+        )}
+        <Button
+          className="-mr-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium hover:bg-dashboard-fill-hover focus-visible:-outline-offset-2"
+          onClick={() => props.onSelect(entry)}
+          size="bare"
+          variant="ghost"
+        >
+          Go to message
+          <ArrowRight aria-hidden="true" size={13} />
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/**
+ * List every memory that a Conversation recalled or captured, with its full
+ * text. Selecting one shows its Turn in the transcript.
+ */
+export function ThreadMemoryEntries(props: {
+  entries: ThreadMemoryEntry[];
+  onSelect(entry: ThreadMemoryEntry): void;
+}) {
+  const groups = (["recalled", "captured"] as const)
+    .map((source) => ({
+      entries: props.entries.filter((entry) => entry.source === source),
+      source,
+    }))
+    .filter((group) => group.entries.length > 0);
+  return (
+    <div className="grid gap-5">
+      {groups.map((group) => (
+        <section className="grid gap-2" key={group.source}>
+          <h3 className="m-0 flex items-center gap-1.5 font-sans text-xs font-semibold text-dashboard-text">
+            {group.source === "recalled" ? (
+              <Brain aria-hidden="true" size={13} strokeWidth={1.8} />
+            ) : (
+              <BookmarkPlus aria-hidden="true" size={13} strokeWidth={1.8} />
+            )}
+            {group.source === "recalled" ? "Recalled" : "Captured"}
+            <span className="font-normal tabular-nums text-dashboard-text-muted">
+              {group.entries.length}
+            </span>
+          </h3>
+          <ol className="m-0 grid list-none gap-2 p-0">
+            {group.entries.map((entry) => (
+              <MemoryCard
+                entry={entry}
+                key={`${entry.source}:${entry.memory.id}`}
+                onSelect={props.onSelect}
+              />
+            ))}
+          </ol>
+        </section>
+      ))}
+    </div>
+  );
+}

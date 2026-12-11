@@ -2,9 +2,10 @@ import type { JsonObject } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { MISSING_ANSWER_REMINDER, readTurnAnswer } from "@/chat/turn-answer";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createTurnTools } from "@/turn-steps/tools";
-import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import {
   modelCalls,
   setModelReplies,
@@ -17,8 +18,16 @@ import {
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
+import { useLogRecords } from "../fixtures/logging";
 
 const testApp = useAppContext();
+const records = useLogRecords();
+
+function eventNames(): string[] {
+  return records
+    .map((record) => record.eventName)
+    .filter((name) => name.startsWith("agent.turn.answer."));
+}
 
 let harness: TurnHarness;
 
@@ -34,9 +43,9 @@ async function automationHarness(tools = hostTurnTools(testApp())) {
   harness = await createTurnHarness(testApp(), { tools });
   await harness.engineCtx.executor
     .db()
-    .update(juniorConversations)
+    .update(juniorThreads)
     .set({ kind: "automation" })
-    .where(eq(juniorConversations.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.conversationId, harness.conversationId));
   return harness;
 }
 
@@ -94,6 +103,7 @@ describe("main's answer tools on core Turns", () => {
     expect(requests).toHaveLength(2);
     expect(userTexts(requests[1]).at(-1)).toBe(MISSING_ANSWER_REMINDER);
     expect(readTurnAnswer(await harness.history())).toEqual({ noReply: {} });
+    expect(eventNames()).toEqual(["agent.turn.answer.reminded"]);
   });
 
   it("completes a gated run with no answer when it stops with text after the reminder", async () => {
@@ -110,6 +120,10 @@ describe("main's answer tools on core Turns", () => {
       state: "completed",
     });
     expect(await modelCalls()).toHaveLength(2);
+    expect(eventNames()).toEqual([
+      "agent.turn.answer.reminded",
+      "agent.turn.answer.missing",
+    ]);
     const history = await harness.history();
     expect(readTurnAnswer(history)).toBeUndefined();
     expect(
@@ -163,7 +177,11 @@ describe("main's answer tools on core Turns", () => {
     const app = testApp();
     await automationHarness(
       createTurnTools(
-        { executor: testApp().sql, app },
+        {
+          executor: testApp().sql,
+          app,
+          compat__mainWorkQueue: createVercelThreadWorkQueue(app),
+        },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
     );
@@ -197,7 +215,11 @@ describe("main's answer tools on core Turns", () => {
     const app = testApp();
     await automationHarness(
       createTurnTools(
-        { executor: testApp().sql, app },
+        {
+          executor: testApp().sql,
+          app,
+          compat__mainWorkQueue: createVercelThreadWorkQueue(app),
+        },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
     );
@@ -216,6 +238,8 @@ describe("main's answer tools on core Turns", () => {
       state: "completed",
     });
     expect(await modelCalls()).toHaveLength(2);
+    // Main reminds no run past the limit.
+    expect(eventNames()).toEqual(["agent.turn.answer.missing"]);
     const history = await harness.history();
     expect(readTurnAnswer(history)).toBeUndefined();
     expect(history.at(-1)).toMatchObject({
@@ -266,7 +290,7 @@ describe("main's answer tools on core Turns", () => {
 
   it("fails the step when a text stop continues and no prompt message follows the reply", async () => {
     const host = hostTurnTools(testApp());
-    const alwaysContinue: AdvanceTurnOptions["tools"] = async (...args) => ({
+    const alwaysContinue: TestToolsBuilder = async (...args) => ({
       ...(await host(...args)),
       onTextStop: () => Promise.resolve("continue"),
     });

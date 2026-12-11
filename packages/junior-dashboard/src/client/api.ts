@@ -16,8 +16,8 @@ import type {
 import type { LocationDetailReport } from "@sentry/junior/api/schema";
 import {
   CONTENT_VERSION_HEADER,
-  conversationFeedSchema,
-  conversationStatsReportSchema,
+  threadFeedSchema,
+  threadStatsReportSchema,
   codeOverviewReportSchema,
   codePersonReportSchema,
   codeRepositoryReportSchema,
@@ -39,26 +39,24 @@ import {
   automationVersionListSchema,
 } from "@sentry/junior/api/schema";
 import {
-  joinConversationFeedPages,
-  type ConversationFeedPage,
-} from "./conversations/conversationFeedCache";
+  joinThreadFeedPages,
+  type ThreadFeedPage,
+} from "./threads/threadFeedCache";
 import {
   pluginOperationalReportFeedSchema,
   pluginsSchema,
   skillDetailReportSchema,
   skillReportsSchema,
+  userPageListSchema,
 } from "@sentry/junior/api/schema";
-import {
-  pluginUserPageLinksSchema,
-  type CodeChangeState,
-} from "@sentry/junior-plugin-api";
+import type { CodeChangeState } from "@sentry/junior-plugin-api";
 
 import {
   dashboardBootstrapSchema,
   dashboardConfigSchema,
   dashboardIdentitySchema,
 } from "../api/schema";
-import { usePinOrderSaving } from "./conversations/useReorderPinnedConversations";
+import { usePinOrderSaving } from "./threads/useReorderPinnedThreads";
 import { fetchDashboardJson } from "./http";
 import { readRevalidated, revalidatedJsonQuery } from "./revalidation";
 import { readResponseJson } from "./sentry";
@@ -125,14 +123,16 @@ export function usePluginUserPagesData() {
   return useQuery({
     queryKey: ["dashboard", "plugin-user-pages"],
     queryFn: ({ signal }) =>
-      fetchDashboardJson(pluginUserPageLinksSchema, "/api/user-pages", signal),
+      fetchDashboardJson(userPageListSchema, "/api/user-pages", signal).then(
+        ({ pages }) => pages,
+      ),
     retry: false,
     staleTime: dashboardMetadataStaleTimeMs,
   });
 }
 
 /** Fetch the conversation summary feed used by list-oriented dashboard routes. */
-export function useConversationsData(search = "") {
+export function useThreadsData(search = "") {
   const pinOrderSaving = usePinOrderSaving();
   // The rows show files and link cards, which cost the server a query.
   // A search asks for neither.
@@ -152,12 +152,12 @@ export function useConversationsData(search = "") {
       // of the cached page with the same cursor, so an unchanged page comes
       // back with no body.
       const cached =
-        client.getQueryData<
-          InfiniteData<ConversationFeedPage, string | undefined>
-        >(queryKey);
+        client.getQueryData<InfiniteData<ThreadFeedPage, string | undefined>>(
+          queryKey,
+        );
       const index = cached?.pageParams.indexOf(pageParam) ?? -1;
       const page = index >= 0 ? cached?.pages[index] : undefined;
-      return readRevalidated<ConversationFeedPage>(
+      return readRevalidated<ThreadFeedPage>(
         {
           header: CONTENT_VERSION_HEADER,
           path: `/api/conversations${query ? `?${query}` : ""}`,
@@ -165,16 +165,18 @@ export function useConversationsData(search = "") {
         },
         page && { data: page, version: page.pageVersion },
         async (response, pageVersion) => {
-          const read = await readResponseJson(response, conversationFeedSchema);
+          const read = await readResponseJson(response, threadFeedSchema);
           return pageVersion ? { ...read, pageVersion } : read;
         },
       );
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor,
-    select: joinConversationFeedPages,
+    select: joinThreadFeedPages,
     placeholderData: keepPreviousData,
-    // The versions poll refreshes the feed when it changes.
+    // The versions poll refreshes the feed when it changes, and it checks
+    // again when the tab gets focus.
+    refetchOnWindowFocus: false,
     retry: false,
   });
 }
@@ -217,7 +219,7 @@ export function useCodeRepositoryData(
  * Fetch conversations linked to one repository through its code changes,
  * optionally matching `search` on the server.
  */
-export function useCodeRepositoryConversationsData(
+export function useCodeRepositoryThreadsData(
   repositoryId: string | undefined,
   search = "",
 ) {
@@ -233,7 +235,7 @@ export function useCodeRepositoryConversationsData(
       const params = new URLSearchParams({ codeRepositoryId: repositoryId! });
       if (search) params.set("q", search);
       return fetchDashboardJson(
-        conversationFeedSchema,
+        threadFeedSchema,
         `/api/conversations?${params.toString()}`,
         signal,
       );
@@ -621,13 +623,13 @@ export function usePluginReportsData() {
 }
 
 /** Fetch conversation activity and model usage for the System overview. */
-export function useConversationStatsData(options: { enabled?: boolean } = {}) {
+export function useThreadStatsData(options: { enabled?: boolean } = {}) {
   return useQuery({
     enabled: options.enabled ?? true,
     queryKey: ["dashboard", "conversation-stats"],
     queryFn: ({ signal }) =>
       fetchDashboardJson(
-        conversationStatsReportSchema,
+        threadStatsReportSchema,
         "/api/conversations/stats",
         signal,
       ),

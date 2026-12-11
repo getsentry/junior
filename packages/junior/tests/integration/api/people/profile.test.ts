@@ -1,25 +1,22 @@
 import { describe, expect, test, vi } from "vitest";
 import { signedInViewer } from "../../../fixtures/user";
+import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { eq } from "drizzle-orm";
-import { createJuniorApi } from "@/api";
-import { readPeopleListFromSql } from "@/api/people/list.query";
-import { readPeopleProfileFromSql } from "@/api/people/profile.query";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readPeopleListFromSql } from "@/people/list.query";
+import { readPeopleProfileFromSql } from "@/people/profile.query";
+import { readThreadDetail } from "@/threads/detail";
 import { actorProfileReportSchema, apiErrorSchema } from "@/api/schema";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
+import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
 import {
-  createConversationId,
-  recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
-import {
-  juniorConversationMetrics,
-  juniorConversations,
+  juniorThreadMetrics,
+  juniorThreads,
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createConfiguredJuniorSqlFixture,
 } from "../../../fixtures/sql";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
@@ -39,12 +36,13 @@ describe("people profile API", () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      const app = createJuniorApi({ app: testApp() });
+      const app = await signedInJuniorApi(testApp(), "reader@example.com");
 
       const invalid = await app.request("http://localhost/api/people/%20");
       expect(invalid.status).toBe(400);
       expect(apiErrorSchema.parse(await invalid.json())).toEqual({
-        error: "Invalid route parameters.",
+        error:
+          "Invalid request parameters. email: Too small: expected string to have >=1 characters.",
       });
 
       const encoded = await app.request(
@@ -120,26 +118,24 @@ describe("people profile API", () => {
       });
       await fixture.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({
           kind: "task",
           parentConversationId: rootConversationId,
           rootConversationId,
           visibility: null,
         })
-        .where(eq(juniorConversations.conversationId, childConversationId));
+        .where(eq(juniorThreads.conversationId, childConversationId));
       await fixture.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({
           kind: "task",
           parentConversationId: rootConversationId,
           rootConversationId,
           visibility: null,
         })
-        .where(
-          eq(juniorConversations.conversationId, ownerChildConversationId),
-        );
+        .where(eq(juniorThreads.conversationId, ownerChildConversationId));
       // Each Turn records its own Actor. The child participant's Turn is
       // theirs, not the root owner's.
       const owner = { email: "owner@example.com", slackUserId: "U-owner" };
@@ -240,13 +236,9 @@ describe("people profile API", () => {
         tokens: 7,
       });
       expect(report.recentConversations[0]).not.toHaveProperty("locationId");
-      const detail = await readConversationDetail(
-        testApp(),
-        childConversationId,
-        {
-          viewer: await signedInViewer(testApp(), "owner@example.com"),
-        },
-      );
+      const detail = await readThreadDetail(testApp(), childConversationId, {
+        viewer: await signedInViewer(testApp(), "owner@example.com"),
+      });
       expect(detail).toMatchObject(report.recentConversations[0] ?? {});
 
       const malformedConversationId = "slack:C-public:malformed-root";
@@ -268,9 +260,9 @@ describe("people profile API", () => {
       });
       await fixture.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({ rootConversationId })
-        .where(eq(juniorConversations.conversationId, malformedConversationId));
+        .where(eq(juniorThreads.conversationId, malformedConversationId));
       await recordTurn(testApp(), fixture, {
         actor: { email: "malformed@example.com", slackUserId: "U-malformed" },
         atMs: Date.now(),
@@ -429,11 +421,11 @@ describe("people profile API", () => {
         platform: "web",
         userId: "web@example.com",
       } as const;
-      const webConversationId = createConversationId({
+      const webConversationId = createThreadId({
         actorEmail: "web@example.com",
         idempotencyKey: "web-profile",
       });
-      await recordWebConversationActivity(testApp(), {
+      await recordWebThreadActivity(testApp(), {
         actor: webActor,
         conversationId: webConversationId,
         conversationStore: store,
@@ -514,7 +506,7 @@ describe("people profile API", () => {
 
       const now = new Date(nowMs);
       const conversations = Array.from({ length: 5_000 }, (_, index) =>
-        buildJuniorSqlConversation({
+        buildJuniorSqlThread({
           actorIdentityId: identity?.id,
           conversationId: `slack:C1:aggregate:${index}`,
           destination: null,
@@ -544,13 +536,13 @@ describe("people profile API", () => {
       for (let offset = 0; offset < conversations.length; offset += 500) {
         await fixture.sql
           .db()
-          .insert(juniorConversations)
+          .insert(juniorThreads)
           .values(conversations.slice(offset, offset + 500));
       }
       for (let offset = 0; offset < metrics.length; offset += 1_000) {
         await fixture.sql
           .db()
-          .insert(juniorConversationMetrics)
+          .insert(juniorThreadMetrics)
           .values(metrics.slice(offset, offset + 1_000));
       }
 

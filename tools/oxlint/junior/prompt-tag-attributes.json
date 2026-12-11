@@ -26,7 +26,14 @@
     "plugin-contribution": ["id", "plugin"],
     "tool": ["name"]
   },
-  "packages/junior/src/chat/inbox-items/prompt-input.ts": {
+  "packages/junior/src/chat/skill-load.ts": {
+    "invoked-skill": ["name"]
+  },
+  "packages/junior/src/artifacts/comments.ts": {
+    "artifact-comments": ["artifact"],
+    "comment": ["element", "source"]
+  },
+  "packages/junior/src/inbox/prompt-input.ts": {
     "question-answer": ["tool_use_id"]
   },
   "packages/junior/src/chat/slack/thread-context.ts": {

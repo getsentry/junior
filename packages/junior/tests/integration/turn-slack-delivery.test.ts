@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
-import { createSlackAdapterFixture } from "../fixtures/conversation-work";
+import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import {
   getCapturedSlackApiCalls,
   queueSlackApiError,
@@ -13,7 +13,7 @@ const testApp = useAppContext();
 
 // The deployment's Delivery of core Turn replies, against the fake Slack API.
 
-const CONVERSATION_ID = "slack:C123:1700000000.000100";
+const THREAD_ID = "slack:C123:1700000000.000100";
 const SLACK_DESTINATION = {
   platform: "slack",
   teamId: "T123",
@@ -27,6 +27,10 @@ function delivery() {
   });
 }
 
+// The Turn of each reply; it has no inputs, so its replies have no
+// attribution.
+const TURN_ID = "turn-1";
+
 describe("deployment Delivery", () => {
   beforeEach(() => {
     resetSlackApiMockState();
@@ -38,9 +42,10 @@ describe("deployment Delivery", () => {
 
   it("posts a reply to its Slack thread", async () => {
     const sent = await delivery().send({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       destination: SLACK_DESTINATION,
       text: "Three.",
+      turnId: TURN_ID,
     });
 
     const posts = getCapturedSlackApiCalls("chat.postMessage");
@@ -62,9 +67,10 @@ describe("deployment Delivery", () => {
 
     await expect(
       delivery().send({
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         destination: SLACK_DESTINATION,
         text: "Three.",
+        turnId: TURN_ID,
       }),
     ).rejects.toBeInstanceOf(DeliveryRetryableError);
   });
@@ -73,9 +79,10 @@ describe("deployment Delivery", () => {
     queueSlackApiError("chat.postMessage", { error: "channel_not_found" });
 
     const send = delivery().send({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       destination: SLACK_DESTINATION,
       text: "Three.",
+      turnId: TURN_ID,
     });
 
     await expect(send).rejects.toThrow(/channel_not_found/);
@@ -88,6 +95,7 @@ describe("deployment Delivery", () => {
         conversationId: "local:1",
         destination: { platform: "local", conversationId: "local:1" },
         text: "Three.",
+        turnId: TURN_ID,
       }),
     ).rejects.toThrow("No sender for local Destinations");
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);

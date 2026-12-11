@@ -2,12 +2,10 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./test";
 
-const CONVERSATION_ID = "slack:CQA123:1770000000.000100";
+const THREAD_ID = "slack:CQA123:1770000000.000100";
 
 async function openComposer(page: Page, baseURL: string) {
-  await page.goto(
-    `${baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
-  );
+  await page.goto(`${baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`);
   const composer = page.getByRole("textbox", {
     name: "Continue this conversation",
   });
@@ -56,20 +54,7 @@ test("Markdown markers show only while the caret is at their span", async ({
   await expect.poll(() => sent).toEqual(["Ship **this** now"]);
 });
 
-test("deleting a marker turns its span back into text", async ({
-  page,
-  dashboard,
-}) => {
-  const composer = await openComposer(page, dashboard.baseURL);
-  await composer.pressSequentially("run `make test`");
-  await expect(composer.getByRole("code")).toHaveText("make test");
-  await page.keyboard.press("Backspace");
-  await expect(composer).toHaveText("run `make test");
-  await expect(composer.getByRole("code")).toHaveCount(0);
-  await expect(composer.getByText("`", { exact: true })).toHaveCount(0);
-});
-
-test("arrow keys reach a span's edge from either side, then move one character", async ({
+test("arrow keys and a click reach a span's edge, then move one character", async ({
   page,
   dashboard,
 }) => {
@@ -91,23 +76,19 @@ test("arrow keys reach a span's edge from either side, then move one character",
   // Undo gives back the text before the last edit.
   await page.keyboard.press("ControlOrMeta+z");
   await expect(composer).toHaveText("a **b**X c");
-});
 
-test("a click at a span's start keeps the caret inside its markers", async ({
-  page,
-  dashboard,
-}) => {
-  const composer = await openComposer(page, dashboard.baseURL);
+  // A click at a span's start keeps the caret inside its markers.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
   await composer.pressSequentially("go **abc** now");
   await page.keyboard.press("Home");
   const bold = composer.getByRole("strong").filter({ hasText: /^abc$/ });
-
   await bold.click({ position: { x: 1, y: 5 } });
   await page.keyboard.type("x");
   await expect(composer).toHaveText("go **xabc** now");
 });
 
-test("Enter continues a numbered list, and Enter on an empty item ends it", async ({
+test("Enter continues a list or leaves a rule, and sends only after the block ends", async ({
   page,
   dashboard,
 }) => {
@@ -123,17 +104,31 @@ test("Enter continues a numbered list, and Enter on an empty item ends it", asyn
   expect(sent).toEqual([]);
   await page.keyboard.press("Enter");
   await expect.poll(() => sent).toEqual(["1. Item one\n2. Item two\nThanks"]);
-});
 
-test("Shift+Enter continues a bullet list", async ({ page, dashboard }) => {
-  const sent = await recordSent(page);
-  const composer = await openComposer(page, dashboard.baseURL);
+  // Shift+Enter continues a bullet list. A new item, then the end of the
+  // list, then send.
+  await expect(composer).toHaveText("");
   await composer.pressSequentially("- one");
   await page.keyboard.press("Shift+Enter");
   await composer.pressSequentially("two");
-  // A new item, then the end of the list, then send.
   for (let step = 0; step < 3; step++) await page.keyboard.press("Enter");
-  await expect.poll(() => sent).toEqual(["- one\n- two"]);
+  await expect.poll(() => sent.at(-1)).toBe("- one\n- two");
+
+  // Three dashes become a rule. Enter leaves it for a new line and does not
+  // send. Backspace shows the dashes again.
+  await expect(composer).toHaveText("");
+  await composer.pressSequentially("---");
+  const rule = composer.getByText("---", { exact: true });
+  await expect(rule).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(rule).toHaveAttribute("data-hidden");
+  await page.keyboard.press("Backspace");
+  await expect(rule).not.toHaveAttribute("data-hidden");
+  await page.keyboard.press("Enter");
+  await composer.pressSequentially("logs");
+  expect(sent).toHaveLength(2);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => sent.at(-1)).toBe("---\nlogs");
 });
 
 test("turning off the live Markdown preview gives a plain composer", async ({

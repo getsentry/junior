@@ -6,8 +6,8 @@ import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner"
 import { hash as workspaceProfileHash } from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { loadSnapshotsForProfile } from "@/chat/sandbox/snapshot/store";
-import { createWorkspace, getWorkspace } from "@/chat/workspaces/store";
-import type { Workspace } from "@/chat/workspaces/types";
+import { createWorkspace, getWorkspace } from "@/workspaces/store";
+import type { Workspace } from "@/workspaces/types";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();

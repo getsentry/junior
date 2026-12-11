@@ -6,7 +6,7 @@ summary: Connect Junior to Amplitude for read-only product analytics in Slack.
 prerequisites:
   - /extend/
 related:
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
   - /operate/security-hardening/
 ---
 
@@ -144,4 +144,4 @@ Render, create, update, archive, delete, launch, stop, sync-trigger, and configu
 
 ## Next step
 
-Review [Credentials & OAuth](/concepts/credentials-and-oauth/) and [Security Hardening](/operate/security-hardening/).
+Review [Credentials & OAuth](/concepts/security-and-authority/credentials-and-oauth/) and [Security Hardening](/operate/security-hardening/).

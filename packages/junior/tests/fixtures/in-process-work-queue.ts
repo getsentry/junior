@@ -15,28 +15,30 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type {
-  ConversationQueueMessage,
-  ConversationQueueSendOptions,
-  ConversationQueueSendResult,
-  ConversationWorkQueue,
+  ThreadQueueMessage,
+  ThreadQueueSendOptions,
+  ThreadQueueSendResult,
+  ThreadWorkQueue,
 } from "@/chat/task-execution/queue";
 
 type Consume = (
-  message: ConversationQueueMessage,
+  message: ThreadQueueMessage,
   delivery: { messageId: string },
 ) => Promise<void>;
 
 /** Queue that the fixture gives to `createApp({ conversationWorkQueue })`. */
-export interface InProcessWorkQueue extends ConversationWorkQueue {
+export interface InProcessWorkQueue extends ThreadWorkQueue {
   /**
    * Bind the worker of an app. Each `createApp()` call binds its own worker,
    * and later deliveries run on the last one, as after a deploy.
    */
-  connect(consume: Consume): ConversationWorkQueue;
+  connect(consume: Consume): ThreadWorkQueue;
   /** Deliveries that are waiting for their delay or running. */
   pending(): Promise<void>[];
   /** Pending deliveries, except those that wait for the clock to move. */
   running(): Promise<void>[];
+  /** Deliveries that run or are about to, not ones that wait for a delay. */
+  started(): Promise<void>[];
   /** When the last delivery was due to start, or 0 before the first one. */
   latestStartAtMs(): number;
   /**
@@ -85,6 +87,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
   const waiting: Array<() => void> = [];
   const pending = new Set<Promise<void>>();
   const waitingForTime = new Set<Promise<void>>();
+  const waitingForDelay = new Set<Promise<void>>();
   const errors: unknown[] = [];
   const sentConversationIds: string[] = [];
   // Set while the worker runs a delivery. `early` is true when the delivery
@@ -98,7 +101,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
   let requeueHook: ((conversationId: string) => Promise<void>) | undefined;
 
   const deliver = (
-    message: ConversationQueueMessage,
+    message: ThreadQueueMessage,
     messageId: string,
     delayMs: number,
     sender: { early: boolean } | undefined,
@@ -136,6 +139,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
             clearTimeout(timer);
             delayed.delete(wait);
             waitingForTime.delete(delivery);
+            waitingForDelay.delete(delivery);
             startAndSettle(early);
           },
         };
@@ -152,15 +156,16 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     });
     pending.add(delivery);
     if (waitsForTime) waitingForTime.add(delivery);
+    if (delayMs > 0) waitingForDelay.add(delivery);
     void delivery.finally(() => pending.delete(delivery));
   };
 
   let rejectNext = false;
   const queue: InProcessWorkQueue = {
     async send(
-      message: ConversationQueueMessage,
-      options?: ConversationQueueSendOptions,
-    ): Promise<ConversationQueueSendResult> {
+      message: ThreadQueueMessage,
+      options?: ThreadQueueSendOptions,
+    ): Promise<ThreadQueueSendResult> {
       if (rejectNext) {
         rejectNext = false;
         throw new Error("The queue refused the message");
@@ -194,6 +199,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     },
     pending: () => [...pending],
     running: () => [...pending].filter((each) => !waitingForTime.has(each)),
+    started: () => [...pending].filter((each) => !waitingForDelay.has(each)),
     latestStartAtMs: () => latestStartAtMs,
     startDelayedDelivery() {
       // A pending delivery that does not wait for its delay runs or is held.

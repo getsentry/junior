@@ -24,7 +24,7 @@ import { evalTurnEngine } from "./engine";
 import type { RunAgent } from "./call";
 
 export type { AppContext } from "@/app/context";
-export type { CallOptions, Conversation, RunAgent, TurnProgress } from "./call";
+export type { CallOptions, Thread, RunAgent, TurnProgress } from "./call";
 export type { Reply, ToolCall, Turn, TurnStatus } from "./results";
 
 declare module "vitest" {
@@ -66,7 +66,10 @@ export const test = baseTest.extend<AgentFixtures>({
   agentOptionsModule: [undefined, { injected: true }],
   // oxlint-disable-next-line no-empty-pattern -- Vitest reads the fixtures that a fixture uses from this pattern.
   app: async ({}, use) => {
-    await use(createTestAppContext());
+    // Like the agent's app, events wake their agent without the batch wait.
+    await use(
+      createTestAppContext({ options: { limits: { eventWaitMs: 0 } } }),
+    );
   },
   agent: async ({ agentOptionsModule, task }, use) => {
     let created: FixtureAgent | undefined;

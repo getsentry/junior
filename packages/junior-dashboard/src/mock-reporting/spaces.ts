@@ -2,23 +2,20 @@ import { Hono } from "hono";
 import { jsonResponse, type JuniorApiVariables } from "@sentry/junior/api";
 import {
   archiveSpaceBodySchema,
-  conversationLeaveResponseSchema,
-  conversationSubscriptionBodySchema,
-  conversationSubscriptionResponseSchema,
-  conversationParamsSchema,
+  threadLeaveResponseSchema,
+  threadJoinResponseSchema,
+  threadParamsSchema,
   createSpaceBodySchema,
-  setConversationSpaceBodySchema,
-  setConversationSpaceResponseSchema,
   spaceListQuerySchema,
   spaceListSchema,
   spaceParamsSchema,
   spaceSchema,
   updateSpaceBodySchema,
   type ActorIdentity,
-  type ConversationDetailReport,
-  type ConversationFeed,
-  type ConversationFeedItem,
-  type ConversationReportEvent,
+  type ThreadDetailReport,
+  type ThreadFeed,
+  type ThreadFeedItem,
+  type ThreadReportEvent,
   type SpaceRefReport,
   type SpaceReport,
   type SpaceVisibilityReport,
@@ -27,10 +24,10 @@ import type { User } from "@sentry/junior-plugin-api";
 import { errorResponse } from "./errors";
 import {
   NOW_MS,
-  readMockConversationDetail,
-  readMockConversationFeed,
+  readMockThreadDetail,
+  readMockThreadFeed,
   readMockLeadFeedRows,
-  setMockConversationArchived,
+  setMockThreadArchived,
 } from "./fixtures";
 import { mockLeadEvents } from "./lead-transcript";
 import { createMockLead, mockLeadId, mockLeadSpaceId } from "./sends";
@@ -144,7 +141,7 @@ function seedSpaces(): MockSpace[] {
   ];
 }
 
-const SEEDED_CONVERSATION_SPACES = [
+const SEEDED_THREAD_SPACES = [
   ["internal:questions-qa", MOCK_SPACE_IDS.billing],
   ["internal:history-6", MOCK_SPACE_IDS.billing],
   ["internal:history-8", MOCK_SPACE_IDS.ios],
@@ -153,19 +150,19 @@ const SEEDED_CONVERSATION_SPACES = [
 
 // Only a public Conversation can join a Space, so the seeded ones are public.
 const SEEDED_PUBLIC_IDS = new Set<string>(
-  SEEDED_CONVERSATION_SPACES.map(([conversationId]) => conversationId),
+  SEEDED_THREAD_SPACES.map(([conversationId]) => conversationId),
 );
 
 const mockSpaces = new Map<string, MockSpace>();
 /** The Space of each root, by Conversation id. */
-const mockConversationSpaces = new Map<string, string>();
+const mockThreadSpaces = new Map<string, string>();
 
 /** A root in a private Space is private, as the API makes it. */
 function visibilityOf(
   conversationId: string,
   visibility: "private" | "public" | undefined,
 ) {
-  const spaceId = mockConversationSpaces.get(conversationId);
+  const spaceId = mockThreadSpaces.get(conversationId);
   if (spaceId && mockSpaces.get(spaceId)?.visibility === "private")
     return "private";
   return SEEDED_PUBLIC_IDS.has(conversationId) ? "public" : visibility;
@@ -175,9 +172,9 @@ function visibilityOf(
 export function resetMockSpaces(): void {
   mockSpaces.clear();
   for (const space of seedSpaces()) mockSpaces.set(space.id, space);
-  mockConversationSpaces.clear();
-  for (const [conversationId, spaceId] of SEEDED_CONVERSATION_SPACES) {
-    mockConversationSpaces.set(conversationId, spaceId);
+  mockThreadSpaces.clear();
+  for (const [conversationId, spaceId] of SEEDED_THREAD_SPACES) {
+    mockThreadSpaces.set(conversationId, spaceId);
   }
 }
 
@@ -192,11 +189,11 @@ function spaceRef(spaceId: string | undefined): SpaceRefReport | null {
  * Label each feed row with its Space, as the API does. A row in a Space is
  * a child of its Lead there.
  */
-export function withMockSpaces(feed: ConversationFeed): ConversationFeed {
+export function withMockSpaces(feed: ThreadFeed): ThreadFeed {
   return {
     ...feed,
     conversations: feed.conversations.map((row) => {
-      const spaceId = mockConversationSpaces.get(row.conversationId);
+      const spaceId = mockThreadSpaces.get(row.conversationId);
       return {
         ...row,
         ...(spaceId
@@ -213,7 +210,7 @@ export function withMockSpaces(feed: ConversationFeed): ConversationFeed {
  * The Leads that a search may find: those of the Spaces that the viewer is a
  * member of, labeled with their Space, as in the API.
  */
-export function readMockSearchedLeads(): ConversationFeedItem[] {
+export function readMockSearchedLeads(): ThreadFeedItem[] {
   return readMockLeadFeedRows().flatMap((row) => {
     const space = readMockSpace(mockLeadSpaceId(row.conversationId) ?? "");
     return space?.viewerMember
@@ -224,6 +221,10 @@ export function readMockSearchedLeads(): ConversationFeedItem[] {
             displayTitle: space.name,
             space: { id: space.id, name: space.name },
             visibility: space.visibility,
+            // Match the API: Leave ends a member's access to a private Space.
+            ...(space.visibility === "private"
+              ? { leaveEndsAccess: true as const }
+              : undefined),
           },
         ]
       : [];
@@ -231,20 +232,20 @@ export function readMockSearchedLeads(): ConversationFeedItem[] {
 }
 
 /** Keep the feed rows of one Space. */
-export function filterMockConversationsBySpace(
-  feed: ConversationFeed,
+export function filterMockThreadsBySpace(
+  feed: ThreadFeed,
   spaceId: string,
-): ConversationFeed {
+): ThreadFeed {
   return {
     ...feed,
     conversations: feed.conversations.filter(
-      (row) => mockConversationSpaces.get(row.conversationId) === spaceId,
+      (row) => mockThreadSpaces.get(row.conversationId) === spaceId,
     ),
   };
 }
 
 /** A mock row's roll-up. A row with none reads its own status. */
-export function mockTreeState(row: ConversationFeed["conversations"][number]) {
+export function mockTreeState(row: ThreadFeed["conversations"][number]) {
   return row.treeState ?? row.status;
 }
 
@@ -252,15 +253,13 @@ export function mockTreeState(row: ConversationFeed["conversations"][number]) {
  * Label a detail with the Space of its root. A child is in its root's, and
  * a Lead is in its own.
  */
-export function withMockSpace<T extends ConversationDetailReport>(
-  detail: T,
-): T {
+export function withMockSpace<T extends ThreadDetailReport>(detail: T): T {
   const rootId = detail.agentTree?.[0]?.conversationId ?? detail.conversationId;
   const leadSpaceId = mockLeadSpaceId(detail.conversationId);
   const leadSpace = leadSpaceId ? readMockSpace(leadSpaceId) : undefined;
   const rootSpace = mockSpaces.get(mockLeadSpaceId(rootId) ?? "");
   const movedSpace = mockSpaces.get(
-    mockConversationSpaces.get(detail.conversationId) ?? "",
+    mockThreadSpaces.get(detail.conversationId) ?? "",
   );
   return {
     ...detail,
@@ -283,13 +282,11 @@ export function withMockSpace<T extends ConversationDetailReport>(
               label: detail.displayTitle,
             },
           ],
-          canFork: false,
+          canAskQuickQuestion: false,
           parentConversationId: mockLeadId(movedSpace.id),
         }
       : undefined),
-    space: spaceRef(
-      mockConversationSpaces.get(rootId) ?? mockLeadSpaceId(rootId),
-    ),
+    space: spaceRef(mockThreadSpaces.get(rootId) ?? mockLeadSpaceId(rootId)),
     visibility: visibilityOf(detail.conversationId, detail.visibility),
     ...(rootSpace ? leadParticipation(rootSpace, detail) : undefined),
   };
@@ -301,8 +298,8 @@ export function withMockSpace<T extends ConversationDetailReport>(
  */
 function leadParticipation(
   space: MockSpace,
-  detail: ConversationDetailReport,
-): Partial<ConversationDetailReport> {
+  detail: ThreadDetailReport,
+): Partial<ThreadDetailReport> {
   const member = space.viewerMember;
   const participants: ActorIdentity[] = [
     ...(member && detail.actorIdentity ? [detail.actorIdentity] : []),
@@ -317,7 +314,7 @@ function leadParticipation(
     canInvite: space.viewerParticipant ? true : undefined,
     isParticipant: space.viewerParticipant,
     participants,
-    subscribed: member,
+    joined: member,
     visibility: space.visibility,
     ...(space.visibility === "private" && member
       ? { leaveEndsAccess: true as const }
@@ -379,102 +376,98 @@ export function mockSpaceForWork(
 }
 
 /** Put a new root in a Space. */
-export function startMockConversationInSpace(
+export function startMockThreadInSpace(
   conversationId: string,
   spaceId: string,
 ): void {
-  mockConversationSpaces.set(conversationId, spaceId);
+  mockThreadSpaces.set(conversationId, spaceId);
 }
 
 /**
- * Add `PUT /conversations/:conversationId/space`, which moves a root into a
- * Space, or into none with null, with the API's rules, and Leave and
- * Subscribe of a Lead, which change its Space's membership.
+ * Add Join and Leave of a Lead, which change its Space's membership. Other
+ * roots fall through to the plain Join and Leave routes.
  */
-export function addMockConversationSpaceRoutes(
+export function addMockThreadSpaceRoutes(
   app: Hono<{ Variables: JuniorApiVariables }>,
 ): void {
-  app.post("/conversations/:conversationId/leave", (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) return errorResponse("Invalid route parameters.", 400);
-    const space = mockSpaces.get(
-      mockLeadSpaceId(params.data.conversationId) ?? "",
-    );
-    if (!space?.viewerMember)
-      return errorResponse("Conversation not found.", 404);
-    space.viewerMember = false;
-    if (space.visibility === "private") space.viewerParticipant = false;
-    return jsonResponse(conversationLeaveResponseSchema, { archivedAt: null });
-  });
-  app.patch("/conversations/:conversationId/subscription", async (c, next) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
+  app.delete("/conversations/:conversationId/participants/me", (c, next) => {
+    const params = threadParamsSchema.safeParse(c.req.param());
     const space = params.success
       ? mockSpaces.get(mockLeadSpaceId(params.data.conversationId) ?? "")
       : undefined;
     if (!space) return next();
-    const body = conversationSubscriptionBodySchema.safeParse(
-      await c.req.json(),
-    );
-    if (!body.success) return errorResponse("Invalid request body.", 400);
+    if (!space.viewerMember)
+      return errorResponse("Conversation not found.", 404);
+    space.viewerMember = false;
+    if (space.visibility === "private") space.viewerParticipant = false;
+    return jsonResponse(threadLeaveResponseSchema, { archivedAt: null });
+  });
+  app.put("/conversations/:conversationId/participants/me", (c, next) => {
+    const params = threadParamsSchema.safeParse(c.req.param());
+    const space = params.success
+      ? mockSpaces.get(mockLeadSpaceId(params.data.conversationId) ?? "")
+      : undefined;
+    if (!space) return next();
     // Match the API: only a public Lead takes a Join from a non-Participant.
     if (!space.viewerParticipant && space.visibility === "private")
       return errorResponse("Conversation not found.", 404);
-    space.viewerMember = body.data.subscribed;
-    if (body.data.subscribed) space.viewerParticipant = true;
-    return jsonResponse(conversationSubscriptionResponseSchema, {
-      archivedAt: null,
-      subscribed: body.data.subscribed,
-    });
+    space.viewerMember = true;
+    space.viewerParticipant = true;
+    return jsonResponse(threadJoinResponseSchema, { archivedAt: null });
   });
-  app.put("/conversations/:conversationId/space", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    const body = setConversationSpaceBodySchema.safeParse(await c.req.json());
-    if (!params.success || !body.success)
-      return errorResponse("Invalid request.", 400);
-    const { conversationId } = params.data;
-    const conversation = readMockConversationDetail(conversationId, 1);
-    if (!conversation?.isParticipant)
-      return errorResponse("Conversation not found.", 404);
-    if (
-      (conversation.kind !== "thread" && conversation.kind !== "automation") ||
-      conversation.parentConversationId ||
-      mockLeadSpaceId(conversationId)
-    )
-      return errorResponse(
+}
+
+/**
+ * Put one mock top-level Conversation in a Space, or in none with null, as
+ * `updateThread` does with `spaceId`.
+ */
+export function moveMockThreadToSpace(
+  conversationId: string,
+  spaceId: string | null,
+):
+  | { space: SpaceRefReport | null }
+  | { error: string; status: 403 | 404 | 409 } {
+  const conversation = readMockThreadDetail(conversationId, 1);
+  if (!conversation?.isParticipant)
+    return { error: "Conversation not found.", status: 404 };
+  if (
+    (conversation.kind !== "thread" && conversation.kind !== "automation") ||
+    conversation.parentConversationId ||
+    mockLeadSpaceId(conversationId)
+  )
+    return {
+      error:
         "Only a top-level conversation moves. A child is in the Space of its root.",
-        409,
-      );
-    const { spaceId } = body.data;
-    const from = mockConversationSpaces.get(conversationId);
-    if (from && mockSpaces.get(from)?.visibility === "private")
-      return errorResponse(
-        "A conversation in a private Space stays in it.",
-        409,
-      );
-    if (spaceId) {
-      const target = mockSpaceForWork(spaceId);
-      if ("error" in target) return errorResponse(target.error, target.status);
-      if (visibilityOf(conversationId, conversation.visibility) !== "public")
-        return errorResponse(
-          "Only a public conversation can join a Space.",
-          409,
-        );
-      if (
-        target.space.visibility === "private" &&
-        conversation.surface === "slack"
-      )
-        return errorResponse(
-          "A Slack conversation can't join a private Space.",
-          409,
-        );
-      mockConversationSpaces.set(conversationId, spaceId);
-    } else {
-      mockConversationSpaces.delete(conversationId);
-    }
-    return jsonResponse(setConversationSpaceResponseSchema, {
-      space: spaceRef(spaceId ?? undefined),
-    });
-  });
+      status: 409,
+    };
+  const from = mockThreadSpaces.get(conversationId);
+  if (from && mockSpaces.get(from)?.visibility === "private")
+    return {
+      error: "A conversation in a private Space stays in it.",
+      status: 409,
+    };
+  if (spaceId) {
+    const target = mockSpaceForWork(spaceId);
+    if ("error" in target)
+      return { error: target.error, status: target.status };
+    if (visibilityOf(conversationId, conversation.visibility) !== "public")
+      return {
+        error: "Only a public conversation can join a Space.",
+        status: 409,
+      };
+    if (
+      target.space.visibility === "private" &&
+      conversation.surface === "slack"
+    )
+      return {
+        error: "A Slack conversation can't join a private Space.",
+        status: 409,
+      };
+    mockThreadSpaces.set(conversationId, spaceId);
+  } else {
+    mockThreadSpaces.delete(conversationId);
+  }
+  return { space: spaceRef(spaceId ?? undefined) };
 }
 
 const identity = (member: { displayName: string; email: string }) => ({
@@ -491,7 +484,7 @@ const identity = (member: { displayName: string; email: string }) => ({
 function seededLeadEvents(
   spaceId: string,
   viewer: ActorIdentity,
-): ConversationReportEvent[] | undefined {
+): ThreadReportEvent[] | undefined {
   if (spaceId === MOCK_SPACE_IDS.billing) {
     return mockLeadEvents(viewer, identity(AVERY));
   }
@@ -566,10 +559,9 @@ const TREE_STATE_ORDER = ["needs_input", "failed", "working", "idle"] as const;
  * does.
  */
 function spaceState(spaceId: string): Pick<SpaceReport, "treeState"> {
-  const rows = readMockConversationFeed().conversations.filter(
+  const rows = readMockThreadFeed().conversations.filter(
     (row) =>
-      !row.archivedAt &&
-      mockConversationSpaces.get(row.conversationId) === spaceId,
+      !row.archivedAt && mockThreadSpaces.get(row.conversationId) === spaceId,
   );
   const states = rows.map(mockTreeState);
   return {
@@ -602,14 +594,14 @@ function setArchived(space: MockSpace, archived: boolean): void {
   if (archived === Boolean(space.archivedAt)) return;
   if (archived) {
     space.archivedAt = new Date().toISOString();
-    space.archived = [...mockConversationSpaces]
+    space.archived = [...mockThreadSpaces]
       .filter(
         ([conversationId, spaceId]) =>
           spaceId === space.id &&
-          !readMockConversationDetail(conversationId, 1)?.archivedAt,
+          !readMockThreadDetail(conversationId, 1)?.archivedAt,
       )
       .flatMap(([conversationId]) =>
-        setMockConversationArchived(conversationId, true, true)
+        setMockThreadArchived(conversationId, true, true)
           ? [conversationId]
           : [],
       );
@@ -617,7 +609,7 @@ function setArchived(space: MockSpace, archived: boolean): void {
   }
   space.archivedAt = null;
   for (const conversationId of space.archived) {
-    setMockConversationArchived(conversationId, false, true);
+    setMockThreadArchived(conversationId, false, true);
   }
   space.archived = [];
 }

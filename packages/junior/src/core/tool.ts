@@ -3,13 +3,23 @@ import type {
   ImageContent,
   JsonObject,
   JsonValue,
+  Message,
   TextContent,
   Tool,
   ToolCall,
+  UserMessage,
 } from "@earendil-works/pi-ai";
+import type { AgentHistoryEntry } from "@/core/history/read";
+import type { ModelClient } from "@/core/model/client";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { TurnFailure } from "@/core/turn/state";
 import type { TurnWait } from "@/core/turn/step";
+
+/** A step's wake, with the agent history that its model request reads. */
+export type ToolsWake = {
+  startSeq: number;
+  history: readonly AgentHistoryEntry["message"][];
+};
 
 /**
  * A tool: the declaration that the model sees, and the code that runs one
@@ -62,12 +72,23 @@ export type ToolExecutionContext = {
 };
 
 /**
+ * One more step after a silent end. `answers` is the host's key for what it
+ * answers, such as an ask, and `reason` says why. Core stores both.
+ */
+export type SilentEndContinuation = { reason: string; answers: string };
+
+/**
  * The tools of one step, which the host builds for the claimed Turn. Core
  * calls `close` when the step ends, so the host can let go of what the tools
  * hold, such as a sandbox handle.
  */
 export type StepTools = {
   definitions: ToolDefinition[];
+  /**
+   * Makes the step's model request. The host gives its default client, or
+   * one that wraps it, such as to record the request for cache warming.
+   */
+  client: ModelClient;
   /** Host code that core runs around the step's tool calls. */
   hooks?: ToolExecutionHooks;
   /**
@@ -80,11 +101,28 @@ export type StepTools = {
     signal: AbortSignal,
   ): Promise<"complete" | "continue">;
   /**
+   * When the Turn would end with nothing anyone sees: an empty reply, or a
+   * tool batch that ends it, the continuations in order. The first whose key
+   * no continuation in the Turn answered runs one more step, with the empty
+   * reply dropped. When none is left, the Turn ends as it would.
+   */
+  onSilentEnd(
+    messages: Message[],
+    signal: AbortSignal,
+  ): Promise<SilentEndContinuation[]>;
+  /**
    * Before the step's model request: a wait that the Turn needs first, such
-   * as a sign-in that the step's tools need, or undefined. On a wait, the
-   * step reads no input and saves nothing.
+   * as access that the step's tools need, or undefined. On a wait, the step
+   * reads no input and saves nothing.
    */
   waitBeforeRequest(signal: AbortSignal): Promise<TurnWait | undefined>;
+  /**
+   * After each model reply: a text reply, or the tool batch of a reply with
+   * tool calls. Gets the messages so far, and gives host messages that the
+   * step commits after them. A tool batch that the deadline cut off commits
+   * without it.
+   */
+  afterReply(messages: Message[], signal: AbortSignal): Promise<UserMessage[]>;
   close(): void | Promise<void>;
 };
 
@@ -111,19 +149,27 @@ export type ToolExecutionHooks = {
     call: ToolCall,
     signal: AbortSignal,
   ): Promise<BeforeCallResult | undefined>;
+  /** After each call, skipped ones included. */
+  afterCall?(input: AfterCallInput): Promise<ToolCallEnd>;
+};
+
+/**
+ * One call's end, as `afterCall` gets it. Every field is required, so a
+ * wrapper that builds a new input cannot drop one.
+ */
+export type AfterCallInput = {
+  call: ToolCall;
+  result: ToolResult;
+  signal: AbortSignal;
+  /** The tool ran and returned `result`; it did not throw, time out or skip. */
+  returned: boolean;
+  /** The step's deadline cut the running call off, so `result` has no text. */
+  timedOut: boolean;
   /**
-   * After each call, skipped ones included. `returned` says the tool ran and
-   * returned `result`, rather than threw, timed out or was skipped.
-   * `timedOut` says the step's deadline cut the running call off, so core's
-   * `result` holds no text.
+   * Core's checks refused the call before `beforeCall`: no tool has its
+   * name, or its arguments do not match the tool's schema.
    */
-  afterCall?(
-    call: ToolCall,
-    result: ToolResult,
-    signal: AbortSignal,
-    returned: boolean,
-    timedOut: boolean,
-  ): Promise<ToolCallEnd>;
+  rejected: boolean;
 };
 
 /** What `afterCall` gives for one call. */
@@ -152,17 +198,17 @@ export type ToolResult<TDetails extends JsonValue = JsonValue> = {
   isError?: boolean;
   /**
    * Hint that the Turn should end after the current tool batch, such as when
-   * the user must sign in first. The Turn ends only when every result in the
-   * batch sets this to true. Otherwise the Turn continues and the model sees
-   * every result. Same rule as pi-agent-core's `terminate`.
+   * the user must grant access first. The Turn ends only when every result
+   * in the batch sets this to true. Otherwise the Turn continues and the
+   * model sees every result. Same rule as pi-agent-core's `terminate`.
    */
   endsTurn?: boolean;
   /**
    * The Turn waits after this batch, with its results committed, until the
-   * host clears `reason` with `clearWait` or `untilMs` (epoch ms) passes.
-   * One result that waits is enough. Core only compares `reason`.
+   * host clears `reason` with `clearWait` or `untilMs` (epoch ms), if set,
+   * passes. One result that waits is enough. Core only compares `reason`.
    */
-  waits?: { reason: string; untilMs: number };
+  waits?: { reason: string; untilMs?: number };
   /**
    * The Turn fails after this batch, with its results committed, and stores
    * `failure`, with `reason` as its end reason. It wins over `waits`, and

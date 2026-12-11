@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import {
-  openRepositoryConversations,
-  pinFirstRepositoryConversation,
+  openRepositoryThreads,
+  pinFirstRepositoryThread,
 } from "../repositoryConversations";
 import {
   mockInboxItems,
@@ -35,7 +35,7 @@ test.describe("new UI", () => {
     ).toHaveAttribute("aria-current", "page");
 
     // A Conversation opened from a repository keeps Code as its origin.
-    const list = await openRepositoryConversations(page, dashboard.baseURL);
+    const list = await openRepositoryThreads(page, dashboard.baseURL);
     await expect(code).toHaveAttribute("aria-current", "page");
     await list
       .getByRole("link", { name: /^Open / })
@@ -336,55 +336,6 @@ test.describe("new UI", () => {
 
   test.describe("on a phone", () => {
     test.use({ viewport: { height: 844, width: 390 } });
-
-    test("the header holds the way back, the title, and Mine · All", async ({
-      page,
-      dashboard,
-    }) => {
-      await page.goto(`${dashboard.baseURL}/inbox`);
-      await page
-        .getByRole("navigation", { name: "Primary" })
-        .getByRole("link", { exact: true, name: "Code" })
-        .click();
-      await expect(page).toHaveURL(`${dashboard.baseURL}/code`);
-      // The phone header holds the title and the scope tabs, as an Inbox
-      // list holds its filters. The page body has neither.
-      const header = page.getByRole("main");
-      const body = header.getByRole("region", { exact: true, name: "Code" });
-      const scopes = header.getByRole("navigation", { name: "Code to show" });
-      await expect(
-        header.getByRole("heading", { exact: true, name: "Code" }),
-      ).toBeVisible();
-      await expect(scopes).toBeVisible();
-      await expect(
-        body.getByRole("heading", { exact: true, name: "Code" }),
-      ).toHaveCount(0);
-      await expect(
-        body.getByRole("navigation", { name: "Code to show" }),
-      ).toHaveCount(0);
-      await expect(
-        scopes.getByRole("link", { exact: true, name: "Mine" }),
-      ).toHaveAttribute("aria-current", "page");
-      await scopes.getByRole("link", { exact: true, name: "All" }).click();
-      await expect(page).toHaveURL(/\/code\?scope=all$/);
-      // The repository table leads the page body.
-      await page
-        .getByRole("main")
-        .getByRole("link", { name: "getsentry/junior", exact: true })
-        .click();
-      await expect(
-        header.getByRole("heading", { exact: true, name: "getsentry/junior" }),
-      ).toBeVisible();
-      await expect(
-        header.getByRole("navigation", { name: "Repository navigation" }),
-      ).toBeVisible();
-      await header.getByRole("link", { name: "Back to Code" }).click();
-      await expect(page).toHaveURL(/\/code\?scope=all$/);
-      await header
-        .getByRole("link", { name: "Back to the Inbox entries" })
-        .click();
-      await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
-    });
   });
 
   test("counts every open code change past the listed ones", async ({
@@ -561,8 +512,8 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    await pinFirstRepositoryConversation(page);
-    const list = await openRepositoryConversations(page, dashboard.baseURL);
+    await pinFirstRepositoryThread(page);
+    const list = await openRepositoryThreads(page, dashboard.baseURL);
     const pinned = list.getByRole("link", { name: "Open Pinned conversation" });
     const unpinned = list.getByRole("link", {
       name: "Open Unpinned conversation",
@@ -596,7 +547,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const list = await openRepositoryConversations(page, dashboard.baseURL);
+    const list = await openRepositoryThreads(page, dashboard.baseURL);
     await expect(
       list.getByRole("link", { name: /^Open / }).first(),
     ).toBeVisible();
@@ -635,7 +586,7 @@ test.describe("new UI", () => {
         });
       },
     );
-    const list = await openRepositoryConversations(page, dashboard.baseURL);
+    const list = await openRepositoryThreads(page, dashboard.baseURL);
     const working = list.getByRole("link", {
       name: "Open Working conversation",
     });
@@ -735,7 +686,7 @@ test.describe("new UI", () => {
       await page.clock.install({ time: NOW_MS });
       await page.setViewportSize(desktop);
       const setMoved = await mockMovingConversations(page);
-      const list = await openRepositoryConversations(page, dashboard.baseURL);
+      const list = await openRepositoryThreads(page, dashboard.baseURL);
       const rows = list.getByRole("link", { name: /^Open \w+ conversation$/ });
       const older = list.getByRole("link", {
         name: "Open Older conversation",

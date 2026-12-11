@@ -60,8 +60,8 @@ packages/junior-vimeo/src/tool-support/vimeo-api.ts	throw new Error(message);
 packages/junior-vimeo/src/tools/set-thumbnail.ts	throw new Error( `Vimeo thumbnail upload failed with HTTP ${response.status}`, );
 packages/junior-vimeo/src/tools/upload.ts	throw new Error( `Vimeo video ${id} was created, but the upload did not finish: ${String(error)}`, { cause: error }, );
 packages/junior/src/chat/slack/tools/canvas/create.ts	throw new Error( "Cannot create a canvas without an active assistant channel context (C/G/D).", );
-packages/junior/src/chat/slack/tools/conversation-message-search.ts	throw new Error( "Stored Slack conversation search returned an invalid destination", );
-packages/junior/src/chat/automations/tools/create.ts	throw new Error("Automation creation requires a tool-call identity.");
+packages/junior/src/chat/slack/tools/thread-message-search.ts	throw new Error( "Stored Slack conversation search returned an invalid destination", );
+packages/junior/src/automations/tools/create.ts	throw new Error("Automation creation requires a tool-call identity.");
 packages/junior/src/chat/tool-support/create-tools.ts	throw new Error(`Plugin tool "${name}" conflicts with a core tool`);
 packages/junior/src/chat/tools/load-attachment.ts	throw new Error( `Attachment ${args.attachmentId} read ${total} bytes, expected ${args.expectedBytes}.`, );
 packages/junior/src/chat/tools/load-attachment.ts	throw new Error( `Attachment ${attachment.id} wrote ${written} bytes to the sandbox, expected ${content.bytes}.`, );
@@ -72,7 +72,6 @@ packages/junior/src/chat/tools/sandbox/bash.ts	throw new Error("bash can only ru
 packages/junior/src/chat/tools/sandbox/edit-file.ts	throw new Error( "editFile can only run when sandbox execution is enabled.", );
 packages/junior/src/chat/tools/sandbox/read-file.ts	throw new Error( "readFile can only run when sandbox execution is enabled.", );
 packages/junior/src/chat/tools/sandbox/write-file.ts	throw new Error( "writeFile can only run when sandbox execution is enabled.", );
-packages/junior/src/chat/tools/skill/load-skill.ts	throw new Error(`failed to load ${skill.name}`);
 packages/junior/src/chat/tools/watch-timer.ts	throw new Error("Timer creation requires a tool-call identity");
 packages/junior/src/chat/tool-support/web/fetch-content.ts	throw new Error(message);
 packages/junior/src/chat/tools/web/image-generate.ts	throw new Error( `image generation failed: configured model "${model}" is not an image generation model. Set AI_IMAGE_MODEL to an AI Gateway image model.`, { cause: error }, );

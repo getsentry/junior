@@ -1,12 +1,12 @@
 // The automated-Turn limit: automated Turns in a row with no person Turn
 // hold the Conversation's Events, with one notice, until a person writes.
 import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
   type Engine,
 } from "../../fixtures/engine";
 
@@ -17,21 +17,21 @@ const NOTICE =
   `Turns with no reply also count. ` +
   `Send a message or @mention me in this thread to continue.`;
 
-const limitNotices = (events: ConversationEvent[]) =>
+const limitNotices = (events: ThreadEvent[]) =>
   events.filter((event) => event.payload["name"] === "automated_turn_limit");
 
 /** A Conversation whose Events have reached the limit. */
 async function reachLimit(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
-    limits: { maxConsecutiveAutomatedTurns: MAX_TURNS },
+    limits: { automatedTurnLimit: { maxTurns: MAX_TURNS } },
   });
   const timerFires = async (intent: string) => {
     await fixture.timerFires({
       conversationId: fixture.conversationId(THREAD_TS),
       intent,
     });
-    await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     await fixture.drain();
   };
   fixture.model.reply("Watching the deploy.");
@@ -68,7 +68,7 @@ describe.each(ENGINES)(
       it("counts an Event Turn whose model run failed, as main counts its returned run", async () => {
         const fixture = await createEngineFixture({
           engine,
-          limits: { maxConsecutiveAutomatedTurns: MAX_TURNS },
+          limits: { automatedTurnLimit: { maxTurns: MAX_TURNS } },
         });
         fixture.model.reply("Watching the deploy.");
         await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
@@ -82,7 +82,7 @@ describe.each(ENGINES)(
             conversationId: fixture.conversationId(THREAD_TS),
             intent,
           });
-          await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+          await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
           await fixture.drain();
         }
 

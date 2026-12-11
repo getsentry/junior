@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { engineQueue } from "@/core/engine-context";
 import * as z from "zod";
 import {
   afterAll,
@@ -14,12 +15,9 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import {
-  createQueueProvider,
-  type QueueConsumer,
-  type QueueMessageMetadata,
-} from "@/chat/queue/provider";
-import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
+import { createQueueProvider } from "@/chat/queue/provider";
+import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
+import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/queue/sign";
 import * as Sentry from "@/chat/sentry";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createWakeConsumer, publishWake } from "@/core/turn/wake";
@@ -56,7 +54,7 @@ type Run = {
 // The topic is fixed, so each test uses its own Conversation id and reads
 // only the runs of that id. A message left by another test or run does not
 // count.
-let conversationId: string;
+let threadId: string;
 let runs: Run[];
 let server: LocalVercelQueueServer | undefined;
 const spans: ReturnType<typeof Sentry.spanToJSON>[] = [];
@@ -91,7 +89,7 @@ afterAll(async () => {
 // scope does not have this client, so bind the client to each test.
 beforeEach(() => {
   if (client) Sentry.setCurrentClient(client);
-  conversationId = `slack:C123:${randomUUID()}`;
+  threadId = `slack:C123:${randomUUID()}`;
   runs = [];
   spans.length = 0;
 });
@@ -105,7 +103,7 @@ afterEach(async () => {
 // The queue and lease parts of the engine context. The consumer only records
 // its runs, so it needs no database.
 const queueConfig = loadConfig({ env: process.env });
-const queue = createQueueProvider(queueConfig);
+const queue = engineQueue(createQueueProvider(queueConfig), TURN_WAKE_TOPIC);
 const engineCtx = {
   queue,
   queueSecret: queueConfig.secrets.juniorSecret,
@@ -164,9 +162,9 @@ async function stopConsumer(): Promise<void> {
 const carriedPayloadSchema = z.looseObject({ conversationId: z.string() });
 
 /** Returns the payload when it is a wake of this test's Conversation. */
-function thisConversationPayload(payload: unknown) {
+function thisThreadPayload(payload: unknown) {
   const parsed = carriedPayloadSchema.safeParse(payload);
-  return parsed.success && parsed.data.conversationId === conversationId
+  return parsed.success && parsed.data.conversationId === threadId
     ? parsed.data
     : undefined;
 }
@@ -177,7 +175,7 @@ async function recordPayloads(): Promise<Record<string, unknown>[]> {
   await startConsumer({
     ...turnWake,
     handler: async (payload) => {
-      const carried = thisConversationPayload(payload);
+      const carried = thisThreadPayload(payload);
       if (carried) {
         payloads.push(carried);
       }
@@ -186,15 +184,15 @@ async function recordPayloads(): Promise<Record<string, unknown>[]> {
   return payloads;
 }
 
-function runsOfThisConversation(): Run[] {
-  return runs.filter((run) => run.conversationId === conversationId);
+function runsOfThisThread(): Run[] {
+  return runs.filter((run) => run.conversationId === threadId);
 }
 
-function spansOfThisConversation(op: string) {
+function spansOfThisThread(op: string) {
   return spans.filter(
     (span) =>
       span.attributes?.["sentry.op"] === op &&
-      span.attributes["gen_ai.conversation.id"] === conversationId,
+      span.attributes["gen_ai.conversation.id"] === threadId,
   );
 }
 
@@ -212,7 +210,7 @@ function publishFromRequest(
   options?: Parameters<typeof publishWake>[2],
 ): Promise<void> {
   return Sentry.startSpan({ name: "http.server", op: "http.server" }, () =>
-    publishWake(engineCtx, conversationId, options),
+    publishWake(engineCtx, threadId, options),
   );
 }
 
@@ -225,7 +223,7 @@ describe("turn wake queue on the local Vercel Queues server", () => {
 
     expect(payloads).toEqual([
       {
-        conversationId,
+        conversationId: threadId,
         traceContext: { trace: expect.any(String) },
         signature: expect.any(String),
         signatureVersion: "v1",
@@ -238,13 +236,13 @@ describe("turn wake queue on the local Vercel Queues server", () => {
     await startConsumer(turnWake);
 
     await publishFromRequest();
-    await waitFor(() => spansOfThisConversation("queue.process").length > 0);
+    await waitFor(() => spansOfThisThread("queue.process").length > 0);
 
-    const [publish] = spansOfThisConversation("queue.publish");
-    const [processed] = spansOfThisConversation("queue.process");
-    expect(runsOfThisConversation()).toEqual([
+    const [publish] = spansOfThisThread("queue.publish");
+    const [processed] = spansOfThisThread("queue.process");
+    expect(runsOfThisThread()).toEqual([
       expect.objectContaining({
-        conversationId,
+        conversationId: threadId,
         metadata: expect.objectContaining({
           deliveryCount: 1,
           topicName: TURN_WAKE_TOPIC,
@@ -270,7 +268,7 @@ describe("turn wake queue on the local Vercel Queues server", () => {
       attributes: expect.objectContaining({
         "app.turn.id": "turn_1",
         "app.turn.step_seq": 3,
-        "gen_ai.conversation.id": conversationId,
+        "gen_ai.conversation.id": threadId,
         "messaging.destination.name": TURN_WAKE_TOPIC,
         "messaging.system": "vercel_queue",
         "messaging.message.id": publish?.attributes?.["messaging.message.id"],
@@ -284,10 +282,10 @@ describe("turn wake queue on the local Vercel Queues server", () => {
 
     const sentAtMs = Date.now();
     await publishFromRequest({ delayMs: 1_500 });
-    await waitFor(() => runsOfThisConversation().length > 0);
+    await waitFor(() => runsOfThisThread().length > 0);
 
     // The queue counts delays in whole seconds, so 1.5 s becomes 2 s.
-    expect(runsOfThisConversation()[0]!.atMs - sentAtMs).toBeGreaterThanOrEqual(
+    expect(runsOfThisThread()[0]!.atMs - sentAtMs).toBeGreaterThanOrEqual(
       1_900,
     );
   });
@@ -295,13 +293,13 @@ describe("turn wake queue on the local Vercel Queues server", () => {
   it("drops a second send with the same idempotency key", async () => {
     await startConsumer(turnWake);
 
-    const idempotencyKey = `${conversationId}:1`;
+    const idempotencyKey = `${threadId}:1`;
     await publishFromRequest({ idempotencyKey });
     await publishFromRequest({ idempotencyKey });
-    await waitFor(() => runsOfThisConversation().length > 0);
+    await waitFor(() => runsOfThisThread().length > 0);
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    expect(runsOfThisConversation()).toHaveLength(1);
+    expect(runsOfThisThread()).toHaveLength(1);
   });
 
   it("acknowledges a changed message without running it", async () => {
@@ -318,13 +316,13 @@ describe("turn wake queue on the local Vercel Queues server", () => {
       conversationId: otherConversationId,
     });
     await queue.send(TURN_WAKE_TOPIC, payloads[0]);
-    await waitFor(() => runsOfThisConversation().length > 0);
+    await waitFor(() => runsOfThisThread().length > 0);
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     expect(
       runs.filter((run) => run.conversationId === otherConversationId),
     ).toEqual([]);
-    expect(runsOfThisConversation()).toHaveLength(1);
+    expect(runsOfThisThread()).toHaveLength(1);
   });
 
   it("retries a message that it cannot check, and runs it once it can", async () => {
@@ -336,7 +334,7 @@ describe("turn wake queue on the local Vercel Queues server", () => {
     await startConsumer({
       ...turnWake,
       handler: (payload, metadata) => {
-        if (thisConversationPayload(payload) && metadata.deliveryCount === 1) {
+        if (thisThreadPayload(payload) && metadata.deliveryCount === 1) {
           return unchecked.handler(payload, metadata);
         }
         return turnWake.handler(payload, metadata);
@@ -344,9 +342,9 @@ describe("turn wake queue on the local Vercel Queues server", () => {
     });
     await publishFromRequest();
 
-    await waitFor(() => runsOfThisConversation().length > 0);
+    await waitFor(() => runsOfThisThread().length > 0);
 
-    expect(runsOfThisConversation()).toEqual([
+    expect(runsOfThisThread()).toEqual([
       expect.objectContaining({
         metadata: expect.objectContaining({ deliveryCount: 2 }),
       }),
@@ -372,6 +370,6 @@ describe("turn wake queue on the local Vercel Queues server", () => {
       }),
     ).resolves.toBeUndefined();
 
-    expect(runsOfThisConversation()).toEqual([]);
+    expect(runsOfThisThread()).toEqual([]);
   });
 });

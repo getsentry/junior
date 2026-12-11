@@ -30,6 +30,28 @@ const BUILT_INSTRUMENTATION = pathToFileURL(
 ).href;
 
 /**
+ * Open a Conversation from another page, as a link in the app does. A direct
+ * load reads its first detail on the server, where `page.route` cannot answer
+ * it. Here the client reads it.
+ */
+export async function openThreadInApp(
+  page: Page,
+  baseURL: string,
+  conversationId: string,
+  search = "",
+): Promise<void> {
+  await page.goto(`${baseURL}/conversations/new`);
+  await page.getByRole("heading", { name: "What do you need?" }).waitFor();
+  await page.evaluate(
+    (url) => {
+      history.pushState(null, "", url);
+      dispatchEvent(new PopStateEvent("popstate"));
+    },
+    `/conversations/${encodeURIComponent(conversationId)}${search}`,
+  );
+}
+
+/**
  * Add the mailbox that a first detail read asks for, so a mocked detail report
  * answers that read the way the server does. The mailbox is empty by default.
  */
@@ -49,7 +71,7 @@ export function withRequestedMailbox<T extends { conversationId: string }>(
 }
 
 /** The Conversation ids that a versions poll asks tokens for. */
-export function requestedConversationIds(route: Route): string[] {
+export function requestedThreadIds(route: Route): string[] {
   const ids = new URL(route.request().url()).searchParams.get(
     "conversationIds",
   );
@@ -62,7 +84,7 @@ export function requestedConversationIds(route: Route): string[] {
  * it moves, as on the server. Mock details send no token, so the others do
  * not refresh. The other tokens stay fixed.
  */
-export async function routeConversationVersion(
+export async function routeThreadVersion(
   page: Page,
   conversationVersion: () => string,
 ): Promise<void> {
@@ -70,10 +92,7 @@ export async function routeConversationVersion(
     route.fulfill({
       json: {
         conversationDetails: Object.fromEntries(
-          requestedConversationIds(route).map((id) => [
-            id,
-            conversationVersion(),
-          ]),
+          requestedThreadIds(route).map((id) => [id, conversationVersion()]),
         ),
         conversations: "mock",
         inboxItems: "mock",
@@ -499,18 +518,24 @@ export async function mockDashboardApis(
   } else {
     await page.clock.setFixedTime(NOW_MS);
   }
+  // Mock dev previews run. A spec that opens a stopped one routes its own.
+  await page.route("**/api/artifacts/*/preview", async (route) => {
+    await route.fulfill({ json: { status: "running" } });
+  });
   await page.route("**/api/user-pages", async (route) => {
     await route.fulfill({
-      json: [
-        {
-          description: "Public memories Junior can use across conversations.",
-          id: "memories",
-          label: "Memories",
-          navigation: "profile",
-          pluginDisplayName: "Memory",
-          pluginName: "memory",
-        },
-      ],
+      json: {
+        pages: [
+          {
+            description: "Public memories Junior can use across conversations.",
+            id: "memories",
+            label: "Memories",
+            navigation: "profile",
+            pluginDisplayName: "Memory",
+            pluginName: "memory",
+          },
+        ],
+      },
     });
   });
   await page.route("**/api/memory/conversations/*/memories", async (route) => {

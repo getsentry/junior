@@ -6,8 +6,8 @@
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { AppContext } from "@/app/context-types";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
-import type { PiMessage } from "@/chat/pi/messages";
-import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
+import type { PiMessage } from "@/core/model/pi-messages";
+import type { ThreadMessageProvenance } from "@/threads/provenance";
 import {
   CooperativeTurnYieldError,
   TurnInputCommitLostError,
@@ -29,7 +29,7 @@ import {
   hasAgentTurnUsage,
   type AgentTurnUsage,
   extractGenAiUsageSummary,
-} from "@/chat/usage";
+} from "@/usage";
 import { logWarn } from "@/chat/logging";
 import {
   isAssistantMessage,
@@ -44,7 +44,7 @@ import {
   isTurnExecutionLimitExceededError,
 } from "@/chat/services/turn-limit";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import type { TurnStart } from "@/chat/conversations/turn-lifecycle";
+import type { TurnStart } from "@/threads/turn-lifecycle";
 import { isTurnMessage } from "@/chat/task-execution/turn-membership";
 
 interface ResumeStateArgs {
@@ -116,6 +116,7 @@ export function createResumeState(
   let latestSafeBoundaryMessages: PiMessage[] = [];
   let timedOut = false;
   let resumeMessages: PiMessage[] = [];
+  let yieldPrepared = false;
   let pausedBeforePrompt = false;
   // Length of the slice's messages once it added its prompt. A checkpoint
   // that saves at least that many messages saves the prompt.
@@ -249,6 +250,11 @@ export function createResumeState(
       resumeMessages = [...messages];
     },
     captureResumeSnapshot(messages: PiMessage[]): void {
+      // A yield keeps the boundary it chose. A hard timeout in the same step
+      // sees live history that can end in Pi's aborted message.
+      if (yieldPrepared) {
+        return;
+      }
       resumeMessages = [...messages];
     },
     /**
@@ -276,7 +282,7 @@ export function createResumeState(
     },
     async persistSafeBoundary(
       messages: PiMessage[],
-      trailingMessageProvenance?: ConversationMessageProvenance[],
+      trailingMessageProvenance?: ThreadMessageProvenance[],
     ): Promise<boolean> {
       const saved = await saveTurnCheckpoint(app, {
         mode: "running",
@@ -304,7 +310,7 @@ export function createResumeState(
     },
     async requireDurableInputCheckpoint(
       messages: PiMessage[],
-      trailingMessageProvenance?: ConversationMessageProvenance[],
+      trailingMessageProvenance?: ThreadMessageProvenance[],
     ): Promise<boolean> {
       const persisted = await this.persistSafeBoundary(
         messages,
@@ -328,6 +334,7 @@ export function createResumeState(
         return undefined;
       }
       resumeMessages = next;
+      yieldPrepared = true;
       return new CooperativeTurnYieldError(
         `Agent turn yielded at a safe boundary after ${durationMs()}ms`,
       );

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runAdmin } from "@/cli/admin";
 import { CLI_USAGE } from "@/cli/run";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import {
   listAdminUsersFromSql,
@@ -27,7 +27,9 @@ describe("junior admin CLI", () => {
       await migrateSchema(fixture.sql);
 
       // Granting works before the person first signs in.
-      await expect(runAdmin(["grant", "Person@Example.com"])).resolves.toBe(0);
+      await expect(
+        runAdmin(["grant", "Person@Example.com"], process.env),
+      ).resolves.toBe(0);
       await expect(
         resolveViewerUserFromSql(
           testApp(),
@@ -36,7 +38,7 @@ describe("junior admin CLI", () => {
         ),
       ).resolves.toMatchObject({ isAdmin: true });
 
-      await expect(runAdmin(["list"])).resolves.toBe(0);
+      await expect(runAdmin(["list"], process.env)).resolves.toBe(0);
       expect(log).toHaveBeenLastCalledWith("Person@Example.com");
 
       // The list reads the identities of every admin in one query.
@@ -53,7 +55,9 @@ describe("junior admin CLI", () => {
         provider: "github",
         providerSubjectId: "42",
       });
-      await expect(runAdmin(["grant", "other@example.com"])).resolves.toBe(0);
+      await expect(
+        runAdmin(["grant", "other@example.com"], process.env),
+      ).resolves.toBe(0);
       const admins = await listAdminUsersFromSql(testApp().sql.db());
       expect(
         admins.map((admin) => [
@@ -64,9 +68,13 @@ describe("junior admin CLI", () => {
         ["other@example.com", []],
         ["Person@Example.com", ["github", "slack"]],
       ]);
-      await expect(runAdmin(["revoke", "other@example.com"])).resolves.toBe(0);
+      await expect(
+        runAdmin(["revoke", "other@example.com"], process.env),
+      ).resolves.toBe(0);
 
-      await expect(runAdmin(["revoke", "person@example.com"])).resolves.toBe(0);
+      await expect(
+        runAdmin(["revoke", "person@example.com"], process.env),
+      ).resolves.toBe(0);
       const revoked = await resolveViewerUserFromSql(
         testApp(),
         testApp().sql.db(),
@@ -75,16 +83,16 @@ describe("junior admin CLI", () => {
       expect(revoked?.isAdmin).toBeUndefined();
 
       // Revoking an unknown email fails without creating a user.
-      await expect(runAdmin(["revoke", "nobody@example.com"])).resolves.toBe(1);
+      await expect(
+        runAdmin(["revoke", "nobody@example.com"], process.env),
+      ).resolves.toBe(1);
       expect(error).toHaveBeenLastCalledWith(
         'No User has the email "nobody@example.com".',
       );
       // Bad arguments print usage before the CLI loads any config.
-      vi.stubEnv("DATABASE_URL", "");
-      await expect(runAdmin(["grant"])).resolves.toBe(1);
+      await expect(runAdmin(["grant"], {})).resolves.toBe(1);
       expect(error).toHaveBeenLastCalledWith(CLI_USAGE);
     } finally {
-      vi.unstubAllEnvs();
       await fixture.close();
     }
   });

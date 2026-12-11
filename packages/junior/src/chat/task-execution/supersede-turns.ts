@@ -1,17 +1,14 @@
 import type { AppContext } from "@/app/context-types";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
+import { createTurnLifecycle } from "@/threads/turn-lifecycle";
+import { deleteWebAuthorization } from "@/threads/web-authorization";
 
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateThreadMessages } from "@/threads/messages";
 import {
   getPersistedThreadState,
   persistThreadStateById,
 } from "@/chat/runtime/thread-state";
 import { markTurnClosed } from "@/chat/runtime/turn";
-import {
-  coerceThreadConversationState,
-  type ThreadConversationState,
-} from "@/chat/state/conversation";
+import { coerceThreadState, type ThreadState } from "@/chat/state/thread";
 import { canJoinTurn } from "@/chat/task-execution/attempt-selection";
 import {
   abandonTurnRecord,
@@ -35,7 +32,7 @@ export async function supersedeOpenMailboxTurns(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversation: ThreadConversationState;
+    conversation: ThreadState;
     conversationId: string;
     isStopped?: () => boolean;
     keepTurnId?: string;
@@ -60,7 +57,7 @@ export async function supersedeTurns(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversation: ThreadConversationState;
+    conversation: ThreadState;
     conversationId: string;
     isStopped?: () => boolean;
     turns: readonly TurnRecord[];
@@ -134,7 +131,7 @@ export async function supersedeTurnForInput(
     message: InboundMessage;
   },
 ): Promise<void> {
-  const conversation = coerceThreadConversationState(
+  const conversation = coerceThreadState(
     await getPersistedThreadState(app, args.conversationId),
   );
   const turnId = conversation.processing.activeTurnId;
@@ -149,7 +146,7 @@ export async function supersedeTurnForInput(
   }
   const turn = await getTurnRecord(app, args.conversationId, turnId);
   if (!turn?.actor || canJoinTurn(turn, args.message)) return;
-  await hydrateConversationMessages(app, {
+  await hydrateThreadMessages(app, {
     conversation,
     conversationId: args.conversationId,
   });

@@ -88,8 +88,9 @@ export function createSlackListAddItemsTool(
         list_id: list_id,
         created_item_ids: result.createdItemIds,
         created_count: result.createdItemIds.length,
+        ...(result.permalink ? { url: result.permalink } : undefined),
       };
-      state.setOperationResult(operationKey, response);
+      await state.setOperationResult(operationKey, response);
       return response;
     },
   });

@@ -3,18 +3,15 @@ import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
-  mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
-import { seedMcpConversation } from "../../../../fixtures/mcp-tools";
+import { seedMcpThread } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-mockMcpDashboardConfig();
-
 describe("cancelQueuedMessages MCP tool", () => {
   it("reports no cancelled messages when none wait", async () => {
-    await seedMcpConversation(testApp(), {
+    await seedMcpThread(testApp(), {
       conversationId: "slack:C123:1700000000.000300",
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
@@ -33,7 +30,7 @@ describe("cancelQueuedMessages MCP tool", () => {
   });
 
   it("reports another person's Conversation as not found", async () => {
-    await seedMcpConversation(testApp(), {
+    await seedMcpThread(testApp(), {
       conversationId: "slack:C123:1700000000.000400",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",

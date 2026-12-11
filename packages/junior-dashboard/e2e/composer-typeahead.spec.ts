@@ -3,7 +3,7 @@ import type { Locator, Page, Request } from "@playwright/test";
 import { pasteText } from "./paste-text";
 import { expect, test } from "./test";
 
-const PUBLIC_CONVERSATION_ID = "slack:CQA123:1770000000.000100";
+const PUBLIC_THREAD_ID = "slack:CQA123:1770000000.000100";
 
 async function openComposer(page: Page, baseURL: string, id: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(id)}`);
@@ -55,7 +55,7 @@ test("text typed before the editor loads stays in the editor", async ({
     await route.fallback();
   });
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(PUBLIC_CONVERSATION_ID)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(PUBLIC_THREAD_ID)}`,
   );
   const composer = page.getByRole("textbox", {
     name: "Continue this conversation",
@@ -94,7 +94,7 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   const composer = await openComposer(
     page,
     dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
+    PUBLIC_THREAD_ID,
   );
 
   await composer.pressSequentially("Hi @c");
@@ -142,66 +142,10 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   await expect.poll(() => sent).toEqual(["Hi <@U789> can you look?"]);
   await expect(composer).toHaveText("");
   // The API finds people of this Conversation's Slack workspace.
-  expect(new Set(searches)).toEqual(new Set([PUBLIC_CONVERSATION_ID]));
+  expect(new Set(searches)).toEqual(new Set([PUBLIC_THREAD_ID]));
 });
 
-test("@ searches a name with a space until two spaces end it", async ({
-  page,
-  dashboard,
-}) => {
-  const composer = await openComposer(
-    page,
-    dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
-  );
-  const mentions = page.getByRole("listbox", { name: "Mentions" });
-
-  // A space keeps the menu open, and the next word narrows it.
-  await typeMention(composer, "Hi @avery ", /Avery Chen/);
-  await typeMention(composer, "ch", /Avery Chen/);
-  await expect(
-    mentions.getByRole("group", { name: "People" }).getByRole("option"),
-  ).toHaveText([/Avery Chen/]);
-  await composer.press("Enter");
-  await expect(composer).toHaveText("Hi @Avery Chen ");
-  await expect(
-    composer.getByRole("button", { name: "@Avery Chen" }),
-  ).toBeVisible();
-
-  await typeMention(composer, "and @casey ", /Casey Nguyen/);
-  await composer.pressSequentially(" ");
-  await expect(mentions).toBeHidden();
-});
-
-test("an earlier row cannot be inserted while the next search loads", async ({
-  page,
-  dashboard,
-}) => {
-  const composer = await openComposer(
-    page,
-    dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
-  );
-  await composer.pressSequentially("@av");
-  const mentions = page.getByRole("listbox", { name: "Mentions" });
-  await expect(
-    mentions.getByRole("group", { name: "People" }).getByRole("option"),
-  ).toHaveText([/Avery Chen/]);
-
-  // The next search does not answer yet. Only the API knows whether it
-  // matches Avery, by a name the menu may not show.
-  const answer = await holdSearches(page);
-  await composer.pressSequentially("e");
-  await expect(mentions).toHaveAttribute("aria-busy", "true");
-  // Neither inserts the earlier row nor sends the half-typed mention.
-  await composer.press("Tab");
-  await composer.press("Enter");
-  await expect(composer.locator("[data-mention]")).toHaveCount(0);
-  await expect(composer).toHaveText("@ave");
-  await answer();
-});
-
-test("Enter and Tab wait while the first people search loads", async ({
+test("Enter and Tab wait while a people search loads", async ({
   page,
   dashboard,
 }) => {
@@ -217,7 +161,7 @@ test("Enter and Tab wait while the first people search loads", async ({
   const composer = await openComposer(
     page,
     dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
+    PUBLIC_THREAD_ID,
   );
   const searched = page.waitForRequest("**/api/people/search?*");
   await composer.pressSequentially("@ca");
@@ -228,6 +172,28 @@ test("Enter and Tab wait while the first people search loads", async ({
   await expect(composer).toHaveText("@ca");
   expect(sent).toEqual([]);
   await answer();
+
+  // A later search: an earlier row cannot be inserted while it loads.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await composer.pressSequentially("@av");
+  const mentions = page.getByRole("listbox", { name: "Mentions" });
+  await expect(
+    mentions.getByRole("group", { name: "People" }).getByRole("option"),
+  ).toHaveText([/Avery Chen/]);
+
+  // The next search does not answer yet. Only the API knows whether it
+  // matches Avery, by a name the menu may not show.
+  const answerNext = await holdSearches(page);
+  await composer.pressSequentially("e");
+  await expect(mentions).toHaveAttribute("aria-busy", "true");
+  // Neither inserts the earlier row nor sends the half-typed mention.
+  await composer.press("Tab");
+  await composer.press("Enter");
+  await expect(composer.locator("[data-mention]")).toHaveCount(0);
+  await expect(composer).toHaveText("@ave");
+  await answerNext();
+  expect(sent).toEqual([]);
 });
 
 test("a person without a People page still has a card", async ({
@@ -237,7 +203,7 @@ test("a person without a People page still has a card", async ({
   const composer = await openComposer(
     page,
     dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
+    PUBLIC_THREAD_ID,
   );
   await typeMention(composer, "@sam", /Sam Ortiz/);
   await composer.press("Tab");
@@ -252,7 +218,7 @@ test("a pasted Slack mention becomes a mention", async ({
   const composer = await openComposer(
     page,
     dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
+    PUBLIC_THREAD_ID,
   );
   await composer.pressSequentially("ask first");
   // A key pressed before the editor applies the typed text loses its move.
@@ -289,7 +255,7 @@ test("$ suggests skills and inserts the skill name", async ({
   const composer = await openComposer(
     page,
     dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
+    PUBLIC_THREAD_ID,
   );
   await composer.pressSequentially("use $t");
   const skills = page.getByRole("grid", { name: "Skills" });
@@ -335,7 +301,7 @@ test("$ finds a skill by its words, and the words after it are text", async ({
   const composer = await openComposer(
     page,
     dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
+    PUBLIC_THREAD_ID,
   );
   const skills = page.getByRole("grid", { name: "Skills" });
 

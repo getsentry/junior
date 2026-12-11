@@ -1,6 +1,6 @@
 // The host code that core runs around the tool calls of a core Turn step.
 import type { AppContext } from "@/app/context-types";
-import { recordToolExecutionStarted } from "@/chat/conversations/projection";
+import { recordToolExecutionStarted } from "@/threads/projection";
 import { logException } from "@/chat/logging";
 import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
@@ -99,6 +99,7 @@ export function turnToolHooks(options: {
       } catch (error) {
         return { result: errorResult(error) };
       }
+      const before = dispatchedCallSpan(call, prepared);
       let reviews;
       try {
         reviews = await reviewToolActions(
@@ -108,27 +109,27 @@ export function turnToolHooks(options: {
         );
       } catch (error) {
         if (!(error instanceof TurnFailedError)) throw error;
-        return { result: preemptedResult(prepared.toolName, error) };
+        return { ...before, result: preemptedResult(prepared.toolName, error) };
       }
       const review = reviews.get(call.id);
       if (!review) {
-        return undefined;
+        return before;
       }
-      const before: BeforeCallResult = {};
       if (!review.allowed) {
         before.result = errorResult(review.error);
       }
       const spanAttributes = guardianSpanAttributes(review);
       if (spanAttributes) {
-        before.spanAttributes = spanAttributes;
+        before.spanAttributes = { ...before.spanAttributes, ...spanAttributes };
       }
       return before;
     },
-    async afterCall(call, result, _signal, _returned, timedOut) {
+    async afterCall({ call, result, timedOut, rejected }) {
       // Main writes each call's start before its checks run, so a call that
-      // `beforeBatch` replaced starts too, in message order. A call after a
-      // wait gets core's result instead and no start, as on main.
-      if (batchResults.get(call.id) === result) {
+      // `beforeBatch` replaced or core's checks refused starts too, in
+      // message order. A call after a wait gets core's result instead and no
+      // start, as on main.
+      if (batchResults.get(call.id) === result || rejected) {
         await options.recordStart(call);
       }
       const source = timedOut ? timedOutResult() : result;
@@ -151,6 +152,24 @@ export function turnToolHooks(options: {
             ? await failedAnswerPastLimit(options.ctx, options.turnId, capped)
             : capped,
       };
+    },
+  };
+}
+
+// As main, the span of an `executeTool` call names the catalog tool that it
+// runs, and the dispatcher apart.
+function dispatchedCallSpan(
+  call: ToolCall,
+  prepared: PreparedCall,
+): BeforeCallResult {
+  if (call.name === prepared.toolName) {
+    return {};
+  }
+  return {
+    spanAttributes: {
+      "gen_ai.tool.dispatcher.name": call.name,
+      "gen_ai.tool.name": prepared.toolName,
+      "gen_ai.tool.description": prepared.tool.description,
     },
   };
 }

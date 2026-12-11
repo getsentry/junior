@@ -15,7 +15,7 @@ import * as readline from "node:readline/promises";
 import { createJiti } from "jiti";
 import { loadAppPluginSet } from "@/plugin-module";
 import type { ConfigInput } from "@/config";
-import { normalizeLocalConversationId } from "@/chat/local/conversation";
+import { normalizeLocalThreadId } from "@/chat/local/thread";
 import type {
   LocalAgentReply,
   LocalAgentTurnDeps,
@@ -158,7 +158,7 @@ async function withLocalChatContext<T>(
     },
   };
   return await withCliAppContext(
-    { config, pluginSet: resolvedPluginSet },
+    { config, env: process.env, pluginSet: resolvedPluginSet },
     async (context) => {
       if (resolvedPluginSet || pluginCatalogConfigFromEnv()) {
         const registrations = resolvedPluginSet?.registrations ?? [];
@@ -202,8 +202,8 @@ function formatReply(reply: LocalAgentReply): string {
 }
 
 /** Create a fresh local conversation id for one CLI process invocation. */
-function newRunConversationId(): string {
-  const conversationId = normalizeLocalConversationId({
+function newRunThreadId(): string {
+  const conversationId = normalizeLocalThreadId({
     alias: `run-${randomUUID()}`,
   });
   if (!conversationId) {
@@ -226,25 +226,21 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
     await import("@/chat/local/sandbox-egress-signals");
   const { bindSpawnAgent } = await import("@/chat/child-agents/spawn");
   const { bindMessageAgent } = await import("@/chat/child-agents/message");
-  const { runConversation } =
-    await import("@/chat/task-execution/run-conversation");
-  const { createConversationTurnWorker } =
-    await import("@/chat/task-execution/conversation-turn");
-  const { resumeForPersonInput } =
-    await import("@/chat/conversations/session-stop");
-  const { createLocalConversationWork } =
-    await import("@/chat/local/conversation-work");
-  const { processConversationWork } =
-    await import("@/chat/task-execution/worker");
+  const { runThread } = await import("@/chat/task-execution/run-thread");
+  const { createThreadTurnWorker } =
+    await import("@/chat/task-execution/thread-turn");
+  const { resumeForPersonInput } = await import("@/threads/session-stop");
+  const { createLocalThreadWork } = await import("@/chat/local/thread-work");
+  const { processThreadWork } = await import("@/chat/task-execution/worker");
   let agentRunner: ReturnType<typeof createAgentRunner> | undefined;
-  const localConversationWork = createLocalConversationWork(async (message) => {
+  const localConversationWork = createLocalThreadWork(async (message) => {
     if (!agentRunner) {
       throw new Error("Local agent runner is not ready");
     }
-    const runTurn = createConversationTurnWorker(app, agentRunner, undefined, {
+    const runTurn = createThreadTurnWorker(app, agentRunner, undefined, {
       queue: localConversationWork.queue,
     });
-    await processConversationWork(app, message, {
+    await processThreadWork(app, message, {
       state: app.state,
       queue: localConversationWork.queue,
       // The local queue carries only child Conversation work.
@@ -254,7 +250,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
           context.conversationId,
           context.attempt.messages,
         );
-        return await runConversation(app, context, { runTurn });
+        return await runThread(app, context, { runTurn });
       },
     });
   });
@@ -312,7 +308,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
         await oauthCallback.close();
       }
     },
-    conversationId: newRunConversationId(),
+    conversationId: newRunThreadId(),
     runLocalAgentTurn,
     deps,
   };
@@ -356,9 +352,13 @@ async function runCorePrompt(
   const config: ConfigInput = { turnEngine: "core" };
   return await withLocalChatContext(pluginSet, config, async (context) => {
     const { runCoreEnginePrompt } = await import("./chat-core-engine");
+    const { createLocalSandboxEgressSignalTransport } =
+      await import("@/chat/local/sandbox-egress-signals");
     const result = await runCoreEnginePrompt(context, {
-      conversationId: newRunConversationId(),
+      conversationId: newRunThreadId(),
       message: options.message,
+      sandboxEgressSignals:
+        createLocalSandboxEgressSignalTransport(localDevServerUrl()),
     });
     if (result.outcome !== "completed") {
       await reportStatus(io, `Turn ${result.outcome}: ${result.reason}`);

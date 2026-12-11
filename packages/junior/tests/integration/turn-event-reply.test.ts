@@ -5,27 +5,23 @@ import { eq, sql } from "drizzle-orm";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
-  pauseConversationDelivery,
-  resumeConversationDelivery,
-} from "@/chat/conversations/delivery-pause";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+  pauseThreadDelivery,
+  resumeThreadDelivery,
+} from "@/threads/delivery-pause";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import {
-  juniorConversations,
-  juniorTurnInbox,
-  juniorTurnOutbox,
-} from "@/db/schema";
+} from "@/automations/schedules/tasks";
+import { juniorThreads, juniorTurnInbox, juniorTurnOutbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
 import { patchConfig } from "../fixtures/config";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   ACTOR,
@@ -51,16 +47,16 @@ async function fireTimer(harness: TurnHarness, intent: string) {
   });
   await runTimerWatchHeartbeat(harness.withAppQueue(app), {
     nowMs: Date.now(),
-    queue: createConversationWorkQueueTestAdapter(),
+    queue: createThreadWorkQueueTestAdapter(),
   });
   await harness.engineCtx.executor
     .db()
     .update(juniorTurnInbox)
     .set({
-      createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
+      createdAt: sql`${juniorTurnInbox.createdAt} - ${DEFAULT_EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
     })
     .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
-  await harness.advanceTime(EVENT_WAIT_MS / 1000);
+  await harness.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await harness.runUntilIdle();
 }
 
@@ -84,9 +80,9 @@ async function automationRunHarness(): Promise<TurnHarness> {
   onTestFinished(() => harness.close());
   await harness.engineCtx.executor
     .db()
-    .update(juniorConversations)
+    .update(juniorThreads)
     .set({ kind: "automation" })
-    .where(eq(juniorConversations.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.conversationId, harness.conversationId));
   return harness;
 }
 
@@ -160,10 +156,10 @@ describe("a Watch Event's Turn on core", () => {
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Detached digest." }),
       ]);
-      await pauseConversationDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.conversationId);
 
       await fireTimer(harness, "Send the digest.");
-      await resumeConversationDelivery(testApp(), harness.conversationId);
+      await resumeThreadDelivery(testApp(), harness.conversationId);
       await harness.runUntilIdle();
 
       expect(harness.sends()).toEqual([]);
@@ -186,9 +182,9 @@ describe("a Watch Event's Turn on core", () => {
         createAssistantMessage({ type: "text", text: "Detached digest." }),
         createAssistantMessage({ type: "text", text: "Attached digest." }),
       ]);
-      await pauseConversationDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.conversationId);
       await fireTimer(harness, "Send the digest.");
-      await resumeConversationDelivery(testApp(), harness.conversationId);
+      await resumeThreadDelivery(testApp(), harness.conversationId);
 
       await fireTimer(harness, "Send the next digest.");
 
@@ -202,7 +198,7 @@ describe("a Watch Event's Turn on core", () => {
       onTestFinished(() => harness.close());
       // Injected fault: the model provider rejects the request.
       await setModelReplies([modelRejected()]);
-      await pauseConversationDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.conversationId);
 
       await fireTimer(harness, "Send the digest.");
 
@@ -213,10 +209,10 @@ describe("a Watch Event's Turn on core", () => {
     it("never posts an Automation run's reply", async () => {
       const harness = await automationRunHarness();
       await setModelReplies([answer("reply", { text: "Detached digest." })]);
-      await pauseConversationDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.conversationId);
 
       await fireTimer(harness, "Send the digest.");
-      await resumeConversationDelivery(testApp(), harness.conversationId);
+      await resumeThreadDelivery(testApp(), harness.conversationId);
       await harness.runUntilIdle();
 
       expect(harness.sends()).toEqual([]);
@@ -238,7 +234,7 @@ describe("a Watch Event's Turn on core", () => {
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Here it is." }),
       ]);
-      await pauseConversationDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.conversationId);
 
       await harness.send({ text: "Show me the digest." });
       await harness.runUntilIdle();

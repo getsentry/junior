@@ -1,44 +1,26 @@
 /**
  * The exact request that Guardian reviews for one tool action.
  *
- * The gate builds it, the reviewer renders it into the prompt, and the
- * Guardian evals build it as snapshots. Only `context` is authoritative and
+ * The gate builds it, Guardian reads it, and the Guardian evals build it as
+ * snapshots. Only `context` is authoritative and
  * comes from core. Each other field is untrusted evidence.
  */
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import type {
-  Destination,
-  Source,
-  ToolAnnotations,
-} from "@sentry/junior-plugin-api";
-import type { ToolActionPriorRejection } from "@/chat/guardian/history";
+import type { Source, ToolAnnotations } from "@sentry/junior-plugin-api";
 
 /** Outcome available to the action reviewer. */
 export type ToolActionDecision = "allow" | "ask" | "deny";
 
-/** Intrinsic risk of one action, as Guardian rates it. */
+/** Risk levels in rejection markers of an earlier Guardian. */
 export const RISK_LEVELS = ["low", "medium", "high", "critical"] as const;
-export type RiskLevel = (typeof RISK_LEVELS)[number];
 
-/** How clearly the user authorized one action, as Guardian rates it. */
+/** Authorization levels in rejection markers of an earlier Guardian. */
 export const USER_AUTHORIZATION_LEVELS = [
   "high",
   "medium",
   "low",
   "unknown",
 ] as const;
-export type UserAuthorization = (typeof USER_AUTHORIZATION_LEVELS)[number];
-
-/** Guardian result for one action, with the decision that code derived. */
-export interface ToolActionReviewDecision {
-  costUsd?: number;
-  decision: ToolActionDecision;
-  reason: string;
-  riskLevel: RiskLevel;
-  /** Named policy rule that set the decision, or `none`. Diagnostic only. */
-  rule?: string;
-  userAuthorization: UserAuthorization;
-}
 
 /** Bounded transcript entries of the Run, without aligned authors. */
 export interface ToolActionEvidence {
@@ -54,12 +36,21 @@ export interface ToolActionEvidence {
 }
 
 /** One root Conversation message, labeled with its real author. */
-export interface RootConversationMessage {
+export interface RootThreadMessage {
   /**
-   * `user` is a message from the Run's own Actor. Only it can authorize an
-   * action. Each other label is only context.
+   * `user` is a message from the Run's own Actor, and `other person` one from
+   * any other person in the Conversation. Both can authorize an action. Each
+   * other label is context: `agent` for a bot or a parent agent, and
+   * `untrusted person` for an author who failed the allowed-domain check.
    */
-  author: "user" | "assistant" | "other person" | "event" | "system";
+  author:
+    | "user"
+    | "assistant"
+    | "other person"
+    | "untrusted person"
+    | "agent"
+    | "event"
+    | "system";
   text: string;
 }
 
@@ -67,8 +58,8 @@ export interface RootConversationMessage {
  * Bounded projection of the Run's own Conversation, read by core when
  * Guardian reviews one action.
  */
-export interface RootConversation {
-  messages: RootConversationMessage[];
+export interface RootThread {
+  messages: RootThreadMessage[];
   /** Older root messages are not in `messages`. */
   truncated: boolean;
 }
@@ -97,34 +88,17 @@ export interface ToolActionProposal {
       | { platform: "slack"; teamId: string; userId: string }
       | { platform: "system"; name: string };
     conversationId: string;
-    credential?: {
-      actor:
-        | { type: "user"; userId: string }
-        | { platform: "system"; name: string };
-      subject?: {
-        allowedWhen:
-          | "private-direct-conversation"
-          | "scheduled-automation"
-          | "event-automation"
-          | "timer-watch";
-        taskId?: string;
-        type: "user";
-        userId: string;
-      };
-    };
-    destination: Destination;
     /** Set when the Run is a Space's Lead. Core sets it from the Turn. */
     lead?: true;
     source: Source;
     userIntent: string;
-    /** The Watch that started the Turn. Only the agent Guardian reads it. */
+    /** The Watch that started the Turn. */
     watch?: TurnWatch;
   };
   evidence?: ToolActionEvidence;
   input: Record<string, unknown>;
-  priorRejectedActions?: ToolActionPriorRejection[];
   /** The root Conversation, with each message labeled by its real author. */
-  rootConversation?: RootConversation;
+  rootConversation?: RootThread;
   /** Set when a Code Mode script made the call. */
   script?: ToolActionScript;
   tool: {
@@ -143,12 +117,4 @@ export interface ToolActionProposal {
       id: string;
     };
   };
-}
-
-/** Guardian capability for one schema-constrained action proposal. */
-export interface ToolActionReviewer {
-  review(
-    proposal: ToolActionProposal,
-    options?: { signal?: AbortSignal },
-  ): Promise<ToolActionReviewDecision>;
 }

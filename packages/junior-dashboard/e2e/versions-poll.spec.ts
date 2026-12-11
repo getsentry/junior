@@ -1,18 +1,23 @@
 import { CONVERSATION_VERSION_HEADER } from "@sentry/junior/api/schema";
-import { requestedConversationIds, withRequestedMailbox } from "./harness";
+import {
+  openThreadInApp,
+  requestedThreadIds,
+  withRequestedMailbox,
+} from "./harness";
 import { mockInboxItems, prReview, rowHead } from "./inbox/inbox-fixture";
 import { expect, test } from "./test";
-import { mockConversationDetail, mockObjectLinks } from "./mock-reports";
+import { mockThreadDetail, mockObjectLinks } from "./mock-reports";
 
-const DASHBOARD_QA_CONVERSATION_ID = "internal:dashboard-qa";
+const DASHBOARD_QA_ROOT_THREAD_ID = "internal:dashboard-qa";
+
+// Every test moves the page clock past the 5s poll.
+test.use({ controlTimers: true });
 
 test("refreshes idle reads only when their version moves", async ({
   page,
   dashboard,
 }) => {
-  // Real poll intervals.
-  test.setTimeout(60_000);
-  const detailPath = `/api/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`;
+  const detailPath = `/api/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`;
   const versions = {
     conversation: "1:1",
     conversationIds: [] as string[],
@@ -25,9 +30,8 @@ test("refreshes idle reads only when their version moves", async ({
   let feedReads = 0;
   let slackReply = false;
   await page.route("**/api/versions*", async (route) => {
-    versionReads += 1;
     const { conversation, conversationIds: _, ...tokens } = versions;
-    versions.conversationIds = requestedConversationIds(route);
+    versions.conversationIds = requestedThreadIds(route);
     await route.fulfill({
       json: {
         ...tokens,
@@ -36,7 +40,14 @@ test("refreshes idle reads only when their version moves", async ({
         ),
       },
     });
+    versionReads += 1;
   });
+  // Move the clock one poll and wait for the check it starts.
+  const tick = async () => {
+    const count = versionReads;
+    await page.clock.runFor(5_000);
+    await expect.poll(() => versionReads).toBeGreaterThan(count);
+  };
   const feedStatuses: number[] = [];
   await page.route(
     (url) => url.pathname === "/api/conversations",
@@ -58,10 +69,7 @@ test("refreshes idle reads only when their version moves", async ({
     (url) => url.pathname === detailPath,
     async (route) => {
       detailReads += 1;
-      const report = withRequestedMailbox(
-        route,
-        await mockConversationDetail(route),
-      );
+      const report = withRequestedMailbox(route, await mockThreadDetail(route));
       if (slackReply) {
         report.events.push({
           seq: 100_000,
@@ -80,16 +88,15 @@ test("refreshes idle reads only when their version moves", async ({
       });
     },
   );
-  await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`,
-  );
-  await expect.poll(() => versionReads).toBeGreaterThanOrEqual(2);
+  await openThreadInApp(page, dashboard.baseURL, DASHBOARD_QA_ROOT_THREAD_ID);
+  await expect.poll(() => versionReads).toBeGreaterThanOrEqual(1);
+  await tick();
   const settled = { detailReads, feedReads, versionReads };
 
   // Unchanged tokens refresh nothing.
-  await expect
-    .poll(() => versionReads, { timeout: 15_000 })
-    .toBeGreaterThanOrEqual(settled.versionReads + 2);
+  await tick();
+  await tick();
+  expect(versionReads).toBeGreaterThanOrEqual(settled.versionReads + 2);
   expect({ detailReads, feedReads }).toEqual({
     detailReads: settled.detailReads,
     feedReads: settled.feedReads,
@@ -98,16 +105,14 @@ test("refreshes idle reads only when their version moves", async ({
   // Each moved token refreshes its own read.
   slackReply = true;
   versions.conversation = "1:2";
+  await tick();
   await expect(
     page.getByText("A reply from Slack", { exact: true }),
-  ).toBeVisible({
-    timeout: 15_000,
-  });
+  ).toBeVisible();
   expect(feedReads).toBe(settled.feedReads);
   versions.conversations = "feed-2";
-  await expect
-    .poll(() => feedReads, { timeout: 15_000 })
-    .toBeGreaterThan(settled.feedReads);
+  await tick();
+  await expect.poll(() => feedReads).toBeGreaterThan(settled.feedReads);
   // The mock feed did not change, so the page comes back with no body and
   // the list keeps its rows.
   await expect.poll(() => feedStatuses.at(-1)).toBe(304);
@@ -117,13 +122,13 @@ test("refreshes idle reads only when their version moves", async ({
   // The Inbox item reads did not change either.
   const inboxItemReads = inboxItemStatuses.length;
   versions.inboxItems = "review-2";
+  await tick();
   await expect
-    .poll(() => inboxItemStatuses.slice(inboxItemReads), { timeout: 15_000 })
+    .poll(() => inboxItemStatuses.slice(inboxItemReads))
     .toContain(304);
 });
 
 test.describe("checks less often while the reader is away", () => {
-  test.use({ controlTimers: true });
   test("checks less often while the reader is away", async ({
     page,
     dashboard,
@@ -149,7 +154,7 @@ test.describe("checks less often while the reader is away", () => {
       checks.push(at);
     });
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`,
     );
     await answered(1);
     await page.clock.fastForward(5_000);
@@ -172,7 +177,6 @@ test.describe("checks less often while the reader is away", () => {
 });
 
 test.describe("refreshes each Conversation on screen from its token", () => {
-  test.use({ controlTimers: true });
   test("an Inbox card shows its pull request merged when the token moves", async ({
     page,
     dashboard,
@@ -199,7 +203,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     // first, so this one comes after it to see each check.
     await mockInboxItems(page, { open: [item] });
     await page.route("**/api/versions*", async (route) => {
-      const ids = requestedConversationIds(route);
+      const ids = requestedThreadIds(route);
       await route.fulfill({
         json: {
           conversationDetails: Object.fromEntries(
@@ -218,7 +222,7 @@ test.describe("refreshes each Conversation on screen from its token", () => {
         detailReads += 1;
         const report = withRequestedMailbox(
           route,
-          await mockConversationDetail(route),
+          await mockThreadDetail(route),
         );
         if (merged) {
           for (const annotation of report.annotations) {
@@ -275,6 +279,107 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     await page.clock.fastForward(5_000);
     await expect(card.getByText("merged", { exact: true })).toBeVisible();
     expect(detailReads).toBe(settled + 1);
+  });
+
+  test("an Inbox row leaves with its merged card, before the list read", async ({
+    page,
+    dashboard,
+  }) => {
+    // The release Conversation saved the card of this pull request.
+    const releaseId = "slack:CQA456:1770021600.000600";
+    const detailPath = `/api/conversations/${encodeURIComponent(releaseId)}`;
+    const item = {
+      ...prReview,
+      owner: { id: releaseId, kind: "conversation" },
+      id: "item-pr-merged",
+      rootConversationId: releaseId,
+    };
+    let token = "1:1";
+    let merged = false;
+    let checks = 0;
+    // The list read after the merge waits for this, as a slow server does.
+    let releaseList = () => {};
+    const listHeld = new Promise<void>((resolve) => {
+      releaseList = resolve;
+    });
+    let heldListReads = 0;
+    let heldListDone = 0;
+    await mockInboxItems(page, { open: [item] });
+    await page.route("**/api/versions*", async (route) => {
+      const ids = requestedThreadIds(route);
+      // The merge webhook moves both tokens: the card's Conversation and,
+      // as it closes the item, the Inbox items.
+      await route.fulfill({
+        json: {
+          conversationDetails: Object.fromEntries(
+            ids.filter((id) => id === releaseId).map((id) => [id, token]),
+          ),
+          conversations: "mock",
+          inboxItems: merged ? "closed" : "mock",
+          spend: "mock",
+        },
+      });
+      checks += 1;
+    });
+    await page.route(
+      (url) => url.pathname === detailPath,
+      async (route) => {
+        await route.fulfill({
+          headers: { [CONVERSATION_VERSION_HEADER]: token },
+          json: withRequestedMailbox(route, await mockThreadDetail(route)),
+        });
+      },
+    );
+    await page.route(/\/api\/objects\?/, async (route) => {
+      const report = await mockObjectLinks(route);
+      await route.fulfill({
+        json: {
+          objects: report.objects.map((entry) =>
+            merged &&
+            entry.object &&
+            entry.url.endsWith("/getsentry/payments/pull/91")
+              ? { ...entry, object: { ...entry.object, status: "merged" } }
+              : entry,
+          ),
+        },
+      });
+    });
+    // After the merge, the item reads closed, and the list leaves it out
+    // only once the held read answers.
+    await page.route("**/api/inbox-items**", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (!merged || path.endsWith("/count")) return route.fallback();
+      if (path.endsWith(`/inbox-items/${item.id}`)) {
+        return route.fulfill({ json: { ...item, status: "done" } });
+      }
+      if (!path.endsWith("/inbox-items")) return route.fallback();
+      heldListReads += 1;
+      await listHeld;
+      await route.fulfill({ json: { items: [] } });
+      heldListDone += 1;
+    });
+    await page.goto(`${dashboard.baseURL}/inbox?type=prs`);
+    await rowHead(page, "Pin the release train").click();
+    const card = page.getByRole("region", {
+      name: "Pull request: Pin the release train to payments 4.2",
+    });
+    await expect(card.getByText("open", { exact: true })).toBeVisible();
+    const row = rowHead(page, "Pin the release train");
+    // The first check sets the baseline.
+    await page.clock.fastForward(5_000);
+    await expect.poll(() => checks).toBeGreaterThan(0);
+
+    merged = true;
+    token = "1:2";
+    await page.clock.fastForward(5_000);
+    await expect.poll(() => heldListReads).toBeGreaterThan(0);
+    // The row leaves while the list read is still held.
+    await expect(row).toHaveCount(0);
+    expect(heldListDone).toBe(0);
+
+    releaseList();
+    await expect.poll(() => heldListDone).toBe(heldListReads);
+    await expect(row).toHaveCount(0);
   });
 
   test("a card whose Conversation read failed reads it again", async ({

@@ -8,7 +8,7 @@ import type { SlackChannelId } from "@/chat/slack/ids";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import type { AppContext } from "@/app/context-types";
 
-type SlackChannelMessage = NonNullable<
+export type SlackChannelMessage = NonNullable<
   ConversationsHistoryResponse["messages"]
 >[number];
 // The replies response omits subtype, although history includes it.
@@ -80,7 +80,7 @@ export async function listChannelMessages(
 }
 
 /** Read replies from a Slack thread identified by a validated native thread timestamp. */
-export async function listThreadReplies(
+export async function listSlackThreadReplies(
   app: Pick<AppContext, "config">,
   input: {
     channelId: SlackChannelId;
@@ -163,7 +163,7 @@ export function isPublicSlackChannel(info: SlackConversationInfo): boolean {
 }
 
 /** Load conversation metadata used for cross-channel read access checks. */
-export async function getConversationInfo(
+export async function getThreadInfo(
   app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
 ): Promise<SlackConversationInfo> {
@@ -225,7 +225,7 @@ export async function joinPublicChannel(
 const MAX_MEMBER_PAGES = 5;
 
 /** Return whether a Slack user is a member of a channel, DM, or group DM. */
-export async function isConversationMember(
+export async function isThreadMember(
   app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
   userId: string,

@@ -5,9 +5,15 @@
 // message. Each find is a warning: a publish or a redelivery is failing.
 import { and, eq, lt, notExists, or, sql } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
-import { findStaleUnpublishedEnds, publishEndedTurns } from "@/core/turn/ended";
-import { findUnplacedConversations } from "@/core/turn/inbox";
-import { pastNotBefore, turnAhead } from "@/core/turn/state";
+import {
+  findStaleUnhandledEnds,
+  findStaleUnpublishedEnds,
+  publishEndedTurns,
+  resendUnhandledEnd,
+} from "@/core/turn/ended";
+import { findUnplacedThreads } from "@/core/turn/inbox";
+import { endWorkPending, turnAhead } from "@/core/turn/run-order";
+import { pastNotBefore } from "@/core/turn/state";
 import { expireWaits, findExpiredWaits } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema/turns";
@@ -27,7 +33,7 @@ type Stalled = {
 /**
  * Wakes, once each, the Conversations of Turns that no message will reach
  * and of inputs that no placement will reach, ends expired waits, and sends
- * the Turn-ended messages that are not sent.
+ * the Turn-ended messages that are not sent, or whose work has not finished.
  */
 export async function sweepTurns(
   ctx: Pick<
@@ -40,12 +46,14 @@ export async function sweepTurns(
     {},
     async (span) => {
       const options = { staleMs: STALE_MS, limit: BATCH };
-      const [turns, unplaced, expired, unpublished] = await Promise.all([
-        findStalledTurns(ctx, options),
-        findUnplacedConversations(ctx, options),
-        findExpiredWaits(ctx, { limit: BATCH }),
-        findStaleUnpublishedEnds(ctx, options),
-      ]);
+      const [turns, unplaced, expired, unpublished, unhandled] =
+        await Promise.all([
+          findStalledTurns(ctx, options),
+          findUnplacedThreads(ctx, options),
+          findExpiredWaits(ctx, { limit: BATCH }),
+          findStaleUnpublishedEnds(ctx, options),
+          findStaleUnhandledEnds(ctx, options),
+        ]);
       // A wait too long for a queue delay ends here. The heartbeat runs the
       // sweep each minute.
       let ended = 0;
@@ -62,6 +70,15 @@ export async function sweepTurns(
         }
         reportRequeued(ctx, { ...found, reason: "end_unpublished" });
       }
+      // The next Turn waits for this work, so a lost message would hold it.
+      for (const found of unhandled) {
+        // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
+        await resendUnhandledEnd(ctx, {
+          conversationId: found.conversationId,
+          turnId: found.turnId,
+        });
+        reportRequeued(ctx, { ...found, reason: "end_unhandled" });
+      }
       const byConversation = new Map<string, Stalled>();
       for (const found of [
         ...turns,
@@ -74,9 +91,14 @@ export async function sweepTurns(
           byConversation.set(found.conversationId, found);
         }
       }
+      // One wake each time the stall grows by `STALE_MS`, not one each
+      // minute: an input that a hold keeps waiting stays unplaced, and the
+      // hold already wakes it.
       for (const found of byConversation.values()) {
         // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
-        await publishWake(ctx, found.conversationId);
+        await publishWake(ctx, found.conversationId, {
+          idempotencyKey: `sweep:${found.conversationId}:${Math.floor(found.stalledMs / STALE_MS)}`,
+        });
         reportRequeued(ctx, found);
       }
       span.setAttributes({
@@ -86,7 +108,8 @@ export async function sweepTurns(
           turns.length === BATCH ||
           unplaced.length === BATCH ||
           expired.length === BATCH ||
-          unpublished.length === BATCH,
+          unpublished.length === BATCH ||
+          unhandled.length === BATCH,
       });
     },
     { newTrace: true },
@@ -145,6 +168,7 @@ async function findStalledTurns(
           lt(juniorTurns.updatedAt, staleBefore),
           pastNotBefore(),
           notExists(turnAhead({ executor })),
+          notExists(endWorkPending({ executor })),
         ),
         and(
           eq(juniorTurns.state, "running"),

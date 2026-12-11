@@ -7,12 +7,12 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { and, eq, inArray } from "drizzle-orm";
-import { readAgentConfig } from "@/chat/conversations/agent-config";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { readAgentConfig } from "@/threads/agent-config";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { findOpenInputKeys, findTurnInputs } from "@/core/turn/inbox";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import { readChildConversationSender } from "./child-input";
+import { readChildThreadSender } from "./child-input";
 
 // The dashboard labels each child row with this kind.
 const SUBAGENT_KIND = "agent";
@@ -92,7 +92,7 @@ export async function recordChildAgentEnded(
   if (!(await readAgentConfig(app, childConversationId))) {
     return;
   }
-  const work = await getConversationWorkState({
+  const work = await getThreadWorkState({
     conversationId: childConversationId,
     state: options.state ?? app.state,
   });
@@ -142,21 +142,19 @@ export async function recordCoreChildAgentEnded(
 /**
  * Record in the parent Conversation that a child agent stops: the parent
  * messages that it runs or that wait for it end as `aborted`. Call it before
- * the stop cancels them. Each engine reads its own state of the child's work.
+ * the stop cancels them. It reads both engines' state of the child's work:
+ * after a flip of the configured engine, either can hold it.
  */
 export async function recordStoppedChildAgentEnded(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   childConversationId: string,
   options: { nowMs?: number | undefined; state?: StateAdapter | undefined },
 ): Promise<void> {
-  if (app.config.turnEngine !== "core") {
-    await recordChildAgentEnded(app, childConversationId, "aborted", {
-      includeWaiting: true,
-      nowMs: options.nowMs,
-      state: options.state,
-    });
-    return;
-  }
+  await recordChildAgentEnded(app, childConversationId, "aborted", {
+    includeWaiting: true,
+    nowMs: options.nowMs,
+    state: options.state,
+  });
   await endTakenMarkers(
     app,
     childConversationId,
@@ -177,22 +175,19 @@ async function endTakenMarkers(
   if (taken.length === 0) {
     return;
   }
-  const sender = await readChildConversationSender(app, childConversationId);
+  const sender = await readChildThreadSender(app, childConversationId);
   if (!sender) {
     return;
   }
   const keys = await app.sql
     .db()
-    .select({ idempotencyKey: juniorConversationEvents.idempotencyKey })
-    .from(juniorConversationEvents)
+    .select({ idempotencyKey: juniorThreadEvents.idempotencyKey })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(
-          juniorConversationEvents.conversationId,
-          sender.parentConversationId,
-        ),
+        eq(juniorThreadEvents.conversationId, sender.parentConversationId),
         inArray(
-          juniorConversationEvents.idempotencyKey,
+          juniorThreadEvents.idempotencyKey,
           taken.flatMap((id) => [
             `${SUBAGENT_STARTED_KEY_PREFIX}${id}`,
             `${SUBAGENT_ENDED_KEY_PREFIX}${id}`,

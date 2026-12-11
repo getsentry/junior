@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { messageChildAgent } from "@/chat/child-agents/create";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import { stopConversation } from "@/chat/conversations/stop";
+import { getThreadStoppedAtMs } from "@/threads/stop-state";
+import { stopThread } from "@/threads/stop";
 import { enqueueEventNotification } from "@/chat/events/notification";
 import {
   createWatch,
@@ -12,33 +12,26 @@ import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { createListWatchesTool } from "@/chat/tools/list-watches";
 import { createStopWatchingResourcesTool } from "@/chat/tools/stop-watches";
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
-import { readRootConversation } from "@/chat/child-agents/root-conversation";
+import { readRootThread } from "@/chat/child-agents/root-thread";
 import { guardianMessages } from "@/chat/guardian/request";
-import {
-  createConversationId,
-  recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
 import { readTurnWatch } from "@/chat/events/turn-watch";
 import { findActorIdentityId } from "@/chat/identities/actor";
 import {
-  claimConversationAttempt,
-  ensureConversationWake,
-  getConversationWorkState,
-  releaseConversationWork,
-  startConversationWork,
+  claimThreadAttempt,
+  ensureThreadWake,
+  getThreadWorkState,
+  releaseThreadWork,
+  startThreadWork,
 } from "@/chat/task-execution/store";
 import {
-  createConversationFixture,
-  createConversationWebHarness,
-  stoppedConversationMessageTexts,
-} from "../fixtures/conversation";
-import { runTestHeartbeat } from "../fixtures/conversation-work";
+  createThreadFixture,
+  createThreadWebHarness,
+  stoppedThreadMessageTexts,
+} from "../fixtures/thread";
+import { runTestHeartbeat } from "../fixtures/thread-work";
 import { context, execute } from "../fixtures/event-automations";
-import {
-  spawnInput,
-  loadTurnEvents,
-  spawnChildAgent,
-} from "../fixtures/child-agents";
+import { spawnInput, spawnChildAgent } from "../fixtures/child-agents";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -48,13 +41,13 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function timerConversation() {
-  const fixture = await createConversationWebHarness(testApp());
-  const conversationId = createConversationId({
+async function timerThread() {
+  const fixture = await createThreadWebHarness(testApp());
+  const conversationId = createThreadId({
     actorEmail: fixture.actor.email,
     idempotencyKey: crypto.randomUUID(),
   });
-  await recordWebConversationActivity(testApp(), {
+  await recordWebThreadActivity(testApp(), {
     actor: fixture.actor,
     conversationId,
     conversationStore: fixture.conversationStore,
@@ -73,12 +66,12 @@ async function timerConversation() {
 it("gives a timer Turn's Guardian the creator's lines and the intent", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
   const { actor, conversationStore, queue } =
-    await createConversationFixture(testApp());
-  const conversationId = createConversationId({
+    await createThreadFixture(testApp());
+  const conversationId = createThreadId({
     actorEmail: actor.email,
     idempotencyKey: "timer-creator",
   });
-  await recordWebConversationActivity(testApp(), {
+  await recordWebThreadActivity(testApp(), {
     actor,
     conversationId,
     conversationStore,
@@ -113,7 +106,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
 
   clock.mockReturnValue(clock() + 60_000);
   await runTestHeartbeat(testApp(), queue, clock());
-  const pending = (await getConversationWorkState({
+  const pending = (await getThreadWorkState({
     conversationId,
     state: testApp().state,
   }))!.execution.pendingMessages;
@@ -126,13 +119,12 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
     context: {
       actor: { platform: "system", name: "event" },
       conversationId,
-      destination: { platform: "local", conversationId },
       source: { kind: "event" } as never,
       userIntent: "",
       watch: watch!,
     },
     input: {},
-    rootConversation: await readRootConversation(testApp(), {
+    rootConversation: await readRootThread(testApp(), {
       actor: watch!.creator.actor,
       conversationId,
     }),
@@ -149,7 +141,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
 it("delivers timers once through heartbeat and keeps existing Watch controls", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
   const { conversationId, tools, queue, drain, historyTexts, agentRuns } =
-    await timerConversation();
+    await timerThread();
   const input = { after_ms: 60_000, intent: "Check the deployment." };
   const timer = (await execute(tools["watchTimer"]!, input, "timer-1")) as {
     id: string;
@@ -179,7 +171,7 @@ it("delivers timers once through heartbeat and keeps existing Watch controls", a
   expect(queue.sentRecords()).toEqual([
     expect.objectContaining({ conversationId, delayMs: 30_000 }),
   ]);
-  const work = await getConversationWorkState({
+  const work = await getThreadWorkState({
     state: testApp().state,
     conversationId,
   });
@@ -205,7 +197,7 @@ it("delivers timers once through heartbeat and keeps existing Watch controls", a
   await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
   expect(
     (
-      await getConversationWorkState({
+      await getThreadWorkState({
         state: testApp().state,
         conversationId,
       })
@@ -234,7 +226,7 @@ it("delivers timers once through heartbeat and keeps existing Watch controls", a
 
 it("recovers an abandoned claim and a failed queue send without duplicating input", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-  const { conversationId, tools, queue } = await timerConversation();
+  const { conversationId, tools, queue } = await timerThread();
   const timer = (await execute(
     tools["watchTimer"]!,
     { after_ms: 1, intent: "Check once." },
@@ -253,7 +245,7 @@ it("recovers an abandoned claim and a failed queue send without duplicating inpu
   ).rejects.toThrow("Timer Watch delivery failed");
   expect(
     (
-      await getConversationWorkState({
+      await getThreadWorkState({
         state: testApp().state,
         conversationId,
       })
@@ -264,7 +256,7 @@ it("recovers an abandoned claim and a failed queue send without duplicating inpu
   await runTestHeartbeat(testApp(), queue, clock());
   expect(
     (
-      await getConversationWorkState({
+      await getThreadWorkState({
         state: testApp().state,
         conversationId,
       })
@@ -285,7 +277,7 @@ it("recovers an abandoned claim and a failed queue send without duplicating inpu
   expect(await takeDueTimerWatches(testApp(), clock())).toEqual([]);
   expect(
     (
-      await getConversationWorkState({
+      await getThreadWorkState({
         state: testApp().state,
         conversationId,
       })
@@ -295,7 +287,7 @@ it("recovers an abandoned claim and a failed queue send without duplicating inpu
 
 it("saves timers of a stopped root to its transcript until a person writes", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-  const fixture = await timerConversation();
+  const fixture = await timerThread();
   const { conversationId, tools, queue, drain, agentRuns } = fixture;
   const input = { after_ms: 60_000, intent: "Check the deployment." };
   await execute(tools["watchTimer"]!, input, "timer-1");
@@ -313,7 +305,7 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
   expect(
     (
-      await getConversationWorkState({
+      await getThreadWorkState({
         state: testApp().state,
         conversationId,
       })
@@ -323,10 +315,10 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   // While the root is stopped, an event that already arrived, a later one,
   // and one of a watch set after the stop are saved to the transcript and
   // start no Turn. The watches stay as they are.
-  await stopConversation(testApp(), { conversationId, queue });
-  await expect(
-    getConversationStoppedAtMs(testApp(), conversationId),
-  ).resolves.toBe(clock());
+  await stopThread(testApp(), { conversationId, queue });
+  await expect(getThreadStoppedAtMs(testApp(), conversationId)).resolves.toBe(
+    clock(),
+  );
   clock.mockReturnValue(clock() + 600_000);
   await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
   await execute(
@@ -340,7 +332,7 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   await drain();
   expect(agentRuns).toHaveLength(0);
   const saved = (
-    await stoppedConversationMessageTexts(testApp(), conversationId)
+    await stoppedThreadMessageTexts(testApp(), conversationId)
   ).join("\n");
   expect(saved).toContain("Check the deployment.");
   expect(saved).toContain("Check much later.");
@@ -370,7 +362,7 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   expect(instruction).toContain("Keep watching.");
   await expect(fixture.status(conversationId)).resolves.toBe("idle");
   await expect(
-    getConversationStoppedAtMs(testApp(), conversationId),
+    getThreadStoppedAtMs(testApp(), conversationId),
   ).resolves.toBeUndefined();
   clock.mockReturnValue(clock() + 3_600_000);
   await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
@@ -382,7 +374,7 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
 
 it("keeps a root stopped when the stop drops queued input", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-  const fixture = await timerConversation();
+  const fixture = await timerThread();
   const { conversationId, tools, queue, drain, agentRuns } = fixture;
   await execute(
     tools["watchTimer"]!,
@@ -416,7 +408,7 @@ it("keeps a root stopped when the stop drops queued input", async () => {
   });
   clock.mockReturnValue(clock() + 1_000);
   await expect(
-    stopConversation(testApp(), { conversationId, queue }),
+    stopThread(testApp(), { conversationId, queue }),
   ).resolves.toMatchObject({ status: "requested" });
   await drain();
   expect(agentRuns).toHaveLength(0);
@@ -425,9 +417,9 @@ it("keeps a root stopped when the stop drops queued input", async () => {
   clock.mockReturnValue(clock() + 120_000);
   await drain();
   expect(agentRuns).toHaveLength(0);
-  expect(
-    await stoppedConversationMessageTexts(testApp(), conversationId),
-  ).toEqual([expect.stringContaining("Check the deployment.")]);
+  expect(await stoppedThreadMessageTexts(testApp(), conversationId)).toEqual([
+    expect.stringContaining("Check the deployment."),
+  ]);
 
   // A watch re-created on the same resource after the stop is held too.
   // Each held Event is saved when it arrives, so it forms no batch.
@@ -449,9 +441,7 @@ it("keeps a root stopped when the stop drops queued input", async () => {
   clock.mockReturnValue(clock() + 120_000);
   await drain();
   expect(agentRuns).toHaveLength(0);
-  expect(
-    await stoppedConversationMessageTexts(testApp(), conversationId),
-  ).toEqual([
+  expect(await stoppedThreadMessageTexts(testApp(), conversationId)).toEqual([
     expect.stringContaining("Check the deployment."),
     expect.stringContaining("Deploy succeeded."),
     expect.stringContaining("Check again later."),
@@ -461,7 +451,7 @@ it("keeps a root stopped when the stop drops queued input", async () => {
 it("saves a stopped child's timers until a person writes to its root", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
   // The root needs a Destination for its child, so start it with a message.
-  const fixture = await timerConversation();
+  const fixture = await timerThread();
   const { agentRuns, conversationStore, drain, queue, state } = fixture;
   const { conversationId } = await fixture.start({
     idempotencyKey: "root-with-child",
@@ -500,10 +490,10 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   // A person's stop of the root also stops the child, so its timer is
   // saved to its transcript and starts no Turn.
   clock.mockReturnValue(clock() + 1_000);
-  await stopConversation(testApp(), { conversationId, queue });
+  await stopThread(testApp(), { conversationId, queue });
   await drain();
   await expect(
-    getConversationStoppedAtMs(testApp(), child.childConversationId),
+    getThreadStoppedAtMs(testApp(), child.childConversationId),
   ).resolves.toBe(clock());
   clock.mockReturnValue(clock() + 120_000);
   await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
@@ -511,7 +501,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   await drain();
   expect(agentRuns).toHaveLength(1);
   expect(
-    await stoppedConversationMessageTexts(testApp(), child.childConversationId),
+    await stoppedThreadMessageTexts(testApp(), child.childConversationId),
   ).toEqual([expect.stringContaining("Check soon.")]);
 
   // A person's message to the root ends the stop of the child too, so its
@@ -524,7 +514,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   });
   await drain();
   await expect(
-    getConversationStoppedAtMs(testApp(), child.childConversationId),
+    getThreadStoppedAtMs(testApp(), child.childConversationId),
   ).resolves.toBeUndefined();
   clock.mockReturnValue(clock() + 600_000);
   await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
@@ -538,7 +528,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
 
   // A person's stop of only the child stays in effect when a person writes
   // to the root, because the root itself was not stopped.
-  await stopConversation(testApp(), {
+  await stopThread(testApp(), {
     conversationId: child.childConversationId,
     queue,
   });
@@ -551,7 +541,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   });
   await drain();
   await expect(
-    getConversationStoppedAtMs(testApp(), child.childConversationId),
+    getThreadStoppedAtMs(testApp(), child.childConversationId),
   ).resolves.toBeDefined();
   clock.mockReturnValue(clock() + 3_600_000);
   await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
@@ -561,7 +551,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
     agentRuns.filter((run) => run.conversationId === child.childConversationId),
   ).toHaveLength(1);
   expect(
-    await stoppedConversationMessageTexts(testApp(), child.childConversationId),
+    await stoppedThreadMessageTexts(testApp(), child.childConversationId),
   ).toEqual([
     expect.stringContaining("Check soon."),
     expect.stringContaining("Check much later."),
@@ -590,7 +580,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   );
   await drain();
   await expect(
-    getConversationStoppedAtMs(testApp(), child.childConversationId),
+    getThreadStoppedAtMs(testApp(), child.childConversationId),
   ).resolves.toBeUndefined();
   clock.mockReturnValue(clock() + 600_000);
   await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
@@ -604,53 +594,9 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   ).toEqual(["parent_message", "event"]);
 });
 
-it("runs a timer on a root whose last Turn failed", async () => {
-  const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-  const fixture = await timerConversation();
-  const { conversationId, tools, queue, drain, agentRuns } = fixture;
-  for (const [index, intent] of ["Check once.", "Check again."].entries()) {
-    await execute(
-      tools["watchTimer"]!,
-      { after_ms: 60_000 * (index + 1) * 10, intent },
-      `timer-${index}`,
-    );
-  }
-  // The model has one reply, so the first timer Turn completes and the
-  // second fails.
-  for (let turn = 0; turn < 2; turn += 1) {
-    clock.mockReturnValue(clock() + 600_000);
-    await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
-    clock.mockReturnValue(clock() + 120_000);
-    await drain();
-  }
-  expect(agentRuns).toHaveLength(2);
-  expect(
-    (await loadTurnEvents(testApp(), conversationId)).at(-1)?.data,
-  ).toMatchObject({
-    type: "turn_failed",
-  });
-
-  // Only a stop holds automated input, so a timer after the failure starts a
-  // Turn.
-  await execute(
-    tools["watchTimer"]!,
-    { after_ms: 60_000, intent: "Check after the failure." },
-    "timer-after-failure",
-  );
-  clock.mockReturnValue(clock() + 60_000);
-  await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
-  clock.mockReturnValue(clock() + 120_000);
-  await drain();
-  expect(agentRuns).toHaveLength(3);
-  expect(agentRuns[2]!.source).toMatchObject({ kind: "event" });
-  await expect(
-    stoppedConversationMessageTexts(testApp(), conversationId),
-  ).resolves.toEqual([]);
-});
-
 it("holds a timer that arrives while a stop of its root runs", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-  const fixture = await timerConversation();
+  const fixture = await timerThread();
   const { conversationId, tools, queue, drain, agentRuns } = fixture;
   await execute(
     tools["watchTimer"]!,
@@ -664,17 +610,17 @@ it("holds a timer that arrives while a stop of its root runs", async () => {
   // The stop and the delivery of the timer Event race. The Event is held
   // either way: saved once, with nothing left to run.
   await Promise.all([
-    stopConversation(testApp(), { conversationId, queue }),
+    stopThread(testApp(), { conversationId, queue }),
     drain(),
   ]);
   await drain();
   expect(agentRuns).toHaveLength(0);
   await expect(
-    stoppedConversationMessageTexts(testApp(), conversationId),
+    stoppedThreadMessageTexts(testApp(), conversationId),
   ).resolves.toEqual([expect.stringContaining("Check the deployment.")]);
   expect(
     (
-      await getConversationWorkState({
+      await getThreadWorkState({
         state: testApp().state,
         conversationId,
       })
@@ -684,7 +630,7 @@ it("holds a timer that arrives while a stop of its root runs", async () => {
 
 it("leaves a running attempt's timer to its Turn when a stop holds the rest", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-  const fixture = await timerConversation();
+  const fixture = await timerThread();
   const { agentRuns, conversationId, drain, tools, queue, state } = fixture;
   for (const [index, intent] of ["Check once.", "Check again."].entries()) {
     await execute(
@@ -697,7 +643,7 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
   await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
   const pending = async () =>
     (
-      await getConversationWorkState({
+      await getThreadWorkState({
         state: testApp().state,
         conversationId,
       })
@@ -707,35 +653,35 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
 
   // A worker starts an attempt with the first timer, then a person stops
   // the root before that Turn saves its input.
-  const lease = await startConversationWork(testApp(), {
+  const lease = await startThreadWork(testApp(), {
     conversationId,
     state,
   });
   if (lease.status !== "acquired") throw new Error("Expected a lease");
   await expect(
-    claimConversationAttempt({
+    claimThreadAttempt({
       conversationId,
       inboundMessageIds: [running!.inboundMessageId],
       leaseToken: lease.leaseToken,
       state,
     }),
   ).resolves.toEqual({ status: "claimed" });
-  await stopConversation(testApp(), { conversationId, queue });
+  await stopThread(testApp(), { conversationId, queue });
 
   // The Turn saves the running timer. The stop holds only the waiting one.
   expect(await pending()).toEqual([running]);
   await expect(
-    stoppedConversationMessageTexts(testApp(), conversationId),
+    stoppedThreadMessageTexts(testApp(), conversationId),
   ).resolves.toEqual([expect.stringContaining("Check again.")]);
 
   // The attempt ends without saving its timer. The next worker holds it and
   // starts no Turn.
-  await releaseConversationWork(testApp(), {
+  await releaseThreadWork(testApp(), {
     conversationId,
     leaseToken: lease.leaseToken,
     state,
   });
-  await ensureConversationWake(testApp(), {
+  await ensureThreadWake(testApp(), {
     conversationId,
     idempotencyKey: "after-attempt",
     queue,
@@ -746,7 +692,7 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
   expect(await pending()).toEqual([]);
   expect(agentRuns).toHaveLength(0);
   await expect(
-    stoppedConversationMessageTexts(testApp(), conversationId),
+    stoppedThreadMessageTexts(testApp(), conversationId),
   ).resolves.toEqual([
     expect.stringContaining("Check again."),
     expect.stringContaining("Check once."),

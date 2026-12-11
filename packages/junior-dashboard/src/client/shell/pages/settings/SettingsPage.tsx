@@ -10,6 +10,7 @@ import {
   type DashboardIdentity,
 } from "../../../../api/schema";
 import { Button } from "../../../components/ui/button";
+import { StableLabel } from "../../../components/ui/stable-label";
 import { Input } from "../../../components/ui/input";
 import { Textarea } from "../../../components/ui/textarea";
 import { Checkbox } from "../../../components/ui/checkbox";
@@ -21,13 +22,14 @@ import {
 } from "../../../components/ui/field";
 import { RadioGroup, RadioGroupItem } from "../../../components/ui/radio-group";
 import {
-  useConversationStartPosition,
-  type ConversationStartPosition,
-} from "../../../conversations/transcriptReadPosition";
-import { useComposerAutocorrect } from "../../../conversations/composerAutocorrect";
-import { useComposerLiveMarkdown } from "../../../conversations/composerLiveMarkdownSetting";
+  useThreadStartPosition,
+  type ThreadStartPosition,
+} from "../../../threads/transcriptReadPosition";
+import { useComposerAutocorrect } from "../../../threads/composerAutocorrect";
+import { useComposerLiveMarkdown } from "../../../threads/composerLiveMarkdownSetting";
 import { useInboxTabCountSetting } from "../../../inbox/inboxTabIcon";
 import { useInboxMagnify } from "../../../inbox/inboxFocus";
+import { useSingleKeyShortcutsSetting } from "../../../singleKeyShortcut";
 import { InlineError } from "../../../components/InlineError";
 import { AnchorHeading } from "../../../components/layout/AnchorHeading";
 import { Card } from "../../../components/layout/Card";
@@ -136,7 +138,9 @@ function GeneralSettings({ identity }: SettingsPageProps) {
           </Field>
           <div className="mt-5 flex items-center gap-3">
             <Button variant="outline" disabled={!canSave} type="submit">
-              {updateProfile.isPending ? "Saving…" : "Save changes"}
+              <StableLabel labels={["Saving…", "Save changes"]}>
+                {updateProfile.isPending ? "Saving…" : "Save changes"}
+              </StableLabel>
             </Button>
             {updateProfile.isSuccess ? (
               <p className="m-0 text-sm text-emerald-300">Changes saved.</p>
@@ -169,9 +173,10 @@ function InterfaceSettings() {
         padding="md"
         variant="raised"
       >
-        <ConversationStartSetting />
+        <ThreadStartSetting />
         <TranscriptScrollerSetting frame="row" />
         <MessageBoxSetting />
+        <KeyboardShortcutsSetting />
         <InboxTabCountSetting />
         <InboxMagnifySetting />
       </Card>
@@ -182,7 +187,7 @@ function InterfaceSettings() {
 const startPositionOptions: {
   description: string;
   label: string;
-  value: ConversationStartPosition;
+  value: ThreadStartPosition;
 }[] = [
   {
     description: "Open at the first new message, below a “New” line.",
@@ -197,8 +202,8 @@ const startPositionOptions: {
 ];
 
 /** Let the user choose where a Conversation opens on this browser. */
-function ConversationStartSetting() {
-  const [startPosition, setStartPosition] = useConversationStartPosition();
+function ThreadStartSetting() {
+  const [startPosition, setStartPosition] = useThreadStartPosition();
   return (
     <SettingFrame
       anchor="open-conversations-at"
@@ -209,7 +214,7 @@ function ConversationStartSetting() {
         {getDashboardAgentName()} keeps your place in each conversation on all
         your devices.
       </p>
-      <RadioGroup<ConversationStartPosition>
+      <RadioGroup<ThreadStartPosition>
         aria-label="Open conversations at"
         className="grid gap-3"
         onValueChange={setStartPosition}
@@ -274,6 +279,39 @@ function MessageBoxSetting() {
           </FieldLabel>
           <FieldDescription id="composer-live-markdown-help">
             Style Markdown as you type, and continue lists when you press Enter.
+          </FieldDescription>
+        </FieldContent>
+      </Field>
+    </SettingFrame>
+  );
+}
+
+/**
+ * Let the user turn off the shortcuts that are one letter, such as N for New
+ * conversation, on this browser.
+ */
+function KeyboardShortcutsSetting() {
+  const [enabled, setEnabled] = useSingleKeyShortcutsSetting();
+  return (
+    <SettingFrame
+      anchor="keyboard-shortcuts"
+      frame="row"
+      title="Keyboard shortcuts"
+    >
+      <Field className="mt-4" orientation="horizontal">
+        <Checkbox
+          aria-describedby="single-key-shortcuts-help"
+          checked={enabled}
+          id="single-key-shortcuts"
+          onCheckedChange={setEnabled}
+        />
+        <FieldContent>
+          <FieldLabel htmlFor="single-key-shortcuts">
+            Single-key shortcuts
+          </FieldLabel>
+          <FieldDescription id="single-key-shortcuts-help">
+            Press one letter when you are not typing, such as N for a new
+            conversation. Turn this off if you use speech input.
           </FieldDescription>
         </FieldContent>
       </Field>
@@ -410,7 +448,9 @@ function CustomizationForm() {
         </Field>
         <div className="mt-5 flex items-center gap-3">
           <Button variant="outline" disabled={!canSave} type="submit">
-            {save.isPending ? "Saving…" : "Save customization"}
+            <StableLabel labels={["Saving…", "Save customization"]}>
+              {save.isPending ? "Saving…" : "Save customization"}
+            </StableLabel>
           </Button>
           {save.isSuccess ? (
             <p className="m-0 text-sm text-emerald-300">Changes saved.</p>

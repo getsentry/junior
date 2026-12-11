@@ -12,17 +12,17 @@ import {
 } from "drizzle-orm";
 import { alias, union } from "drizzle-orm/pg-core";
 import { codeChangeUrl, linkedCodeProviders } from "@/chat/code/links";
-import { listedConversation } from "@/chat/conversations/sql/listed";
+import { listedThread } from "@/threads/sql/listed";
 import {
   juniorCodeChanges,
   juniorCodeRepositories,
-  juniorConversations,
+  juniorThreads,
 } from "@/db/schema";
 import {
   codeChangeSearchDocument,
   codeRepositorySearchDocument,
 } from "@/db/schema/code";
-import { conversationVisibleTo } from "../conversations/membership";
+import { threadVisibleTo } from "@/threads/membership";
 import type { MentionableCodeChange } from "../schema/code";
 
 // One menu of changes. More rows do not help a person who is still typing.
@@ -33,7 +33,7 @@ const CODE_CHANGE_SEARCH_TERMS = 4;
 const CODE_CHANGE_SEARCH_TIMEOUT_MS = 3_000;
 
 const matched = alias(juniorCodeChanges, "matched");
-const linked = alias(juniorConversations, "linked_conversation");
+const linked = alias(juniorThreads, "linked_conversation");
 
 /**
  * Find code changes for the composer `#` menu, newest activity first. A
@@ -111,20 +111,20 @@ export async function readCodeChangeSearchFromSql(
   // cost does not grow with the number of Conversations.
   const visible = exists(
     db
-      .select({ conversationId: juniorConversations.conversationId })
+      .select({ conversationId: juniorThreads.conversationId })
       .from(linked)
       .innerJoin(
-        juniorConversations,
+        juniorThreads,
         eq(
-          juniorConversations.conversationId,
+          juniorThreads.conversationId,
           sql`coalesce(${linked.rootConversationId}, ${linked.conversationId})`,
         ),
       )
       .where(
         and(
           sql`${linked.conversationId} = any(${juniorCodeChanges.conversationIds})`,
-          listedConversation(),
-          conversationVisibleTo(juniorConversations, viewerUserId),
+          listedThread(),
+          threadVisibleTo(juniorThreads, viewerUserId),
         ),
       ),
   );

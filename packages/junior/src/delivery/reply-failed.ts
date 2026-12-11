@@ -1,6 +1,7 @@
 // A reply that its Destination refused for good. Delivery records it as its
-// own event, as the Turn has already ended, and sends the Turn's thread
-// main's failure notice unless the refusal says not to.
+// own event, and sends the Turn's thread main's failure notice unless the
+// refusal says not to. A Turn that still runs fails at its next step, as main
+// stops a Turn whose post failed (src/chat/agent/index.ts:1011-1028).
 import { and, eq, sql } from "drizzle-orm";
 import type * as z from "zod";
 import type { AppContext } from "@/app/context-types";
@@ -8,15 +9,18 @@ import {
   JUNIOR_NATIVE_EVENT_NAMESPACE,
   replyFailedContentSchema,
   replyFailedEvent,
-} from "@/chat/conversations/structured-events";
+} from "@/threads/structured-events";
 import { buildTurnFailureResponse } from "@/chat/services/turn-failure-response";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { findTurnPlace } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
-type EventRow = typeof juniorConversationEvents.$inferSelect;
+type EventRow = typeof juniorThreadEvents.$inferSelect;
+
+/** The `failureReason` of a Turn that failed after a reply was refused. */
+export const REPLY_REFUSED_FAILURE_REASON = "reply_refused";
 
 /** One recorded refusal of a Turn's reply. */
 export type ReplyFailure = z.output<typeof replyFailedContentSchema>;
@@ -38,34 +42,31 @@ export async function recordReplyFailed(
 ): Promise<void> {
   const idempotencyKey = `reply_failed:${args.rowId}`;
   const { eventName, version } = replyFailedEvent;
-  await createSqlConversationEventStore(executor, state).append(
-    args.conversationId,
-    [
-      {
-        idempotencyKey,
-        createdAtMs: Date.now(),
-        data: {
-          type: "structured_event",
-          namespace: JUNIOR_NATIVE_EVENT_NAMESPACE,
-          name: eventName,
-          version,
-          turnId: args.turnId,
-          content: replyFailedContentSchema.parse(args.failure),
-        },
+  await createSqlThreadEventStore(executor, state).append(args.conversationId, [
+    {
+      idempotencyKey,
+      createdAtMs: Date.now(),
+      data: {
+        type: "structured_event",
+        namespace: JUNIOR_NATIVE_EVENT_NAMESPACE,
+        name: eventName,
+        version,
+        turnId: args.turnId,
+        content: replyFailedContentSchema.parse(args.failure),
       },
-    ],
-  );
+    },
+  ]);
   if (!args.failure.notify || !args.failure.eventId) return;
   const place = await findTurnPlace({ executor }, args.turnId);
   if (!place) return;
   const [row] = await executor
     .db()
-    .select({ seq: juniorConversationEvents.seq })
-    .from(juniorConversationEvents)
+    .select({ seq: juniorThreadEvents.seq })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, args.conversationId),
-        eq(juniorConversationEvents.idempotencyKey, idempotencyKey),
+        eq(juniorThreadEvents.conversationId, args.conversationId),
+        eq(juniorThreadEvents.idempotencyKey, idempotencyKey),
       ),
     );
   if (!row) throw new Error(`No reply failure for row ${args.rowId}`);
@@ -91,17 +92,17 @@ export async function findReplyFailure(
   const rows = await executor
     .db()
     .select({
-      type: juniorConversationEvents.type,
-      payload: juniorConversationEvents.payload,
+      type: juniorThreadEvents.type,
+      payload: juniorThreadEvents.payload,
     })
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
         ...replyFailedConditions(turn.conversationId),
-        eq(sql`${juniorConversationEvents.payload}->>'turnId'`, turn.turnId),
+        eq(sql`${juniorThreadEvents.payload}->>'turnId'`, turn.turnId),
       ),
     )
-    .orderBy(juniorConversationEvents.seq)
+    .orderBy(juniorThreadEvents.seq)
     .limit(1);
   return rows[0] ? readReplyFailure(rows[0]) : undefined;
 }
@@ -117,10 +118,10 @@ export async function findRefusedReplySeqs(
   const rows = await executor
     .db()
     .select({
-      type: juniorConversationEvents.type,
-      payload: juniorConversationEvents.payload,
+      type: juniorThreadEvents.type,
+      payload: juniorThreadEvents.payload,
     })
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(and(...replyFailedConditions(conversationId)));
   return new Set(
     rows.flatMap((row) => {
@@ -132,16 +133,13 @@ export async function findRefusedReplySeqs(
 
 function replyFailedConditions(conversationId: string) {
   return [
-    eq(juniorConversationEvents.conversationId, conversationId),
-    eq(juniorConversationEvents.type, "structured_event"),
+    eq(juniorThreadEvents.conversationId, conversationId),
+    eq(juniorThreadEvents.type, "structured_event"),
     eq(
-      sql`${juniorConversationEvents.payload}->>'namespace'`,
+      sql`${juniorThreadEvents.payload}->>'namespace'`,
       JUNIOR_NATIVE_EVENT_NAMESPACE,
     ),
-    eq(
-      sql`${juniorConversationEvents.payload}->>'name'`,
-      replyFailedEvent.eventName,
-    ),
+    eq(sql`${juniorThreadEvents.payload}->>'name'`, replyFailedEvent.eventName),
   ];
 }
 

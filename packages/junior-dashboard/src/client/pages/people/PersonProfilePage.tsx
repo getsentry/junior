@@ -1,11 +1,10 @@
-import { useState } from "react";
 import { Duration } from "../../components/Duration";
 import { ArrowLeft, Clock3, Coins, MessageSquare } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import type {
   ActorProfileReport,
   CodePersonReport,
-  ConversationStatsItem,
+  ThreadStatsItem,
   PluginOperationalReport,
 } from "@sentry/junior/api/schema";
 
@@ -19,6 +18,7 @@ import { SystemMetricCharts } from "../../components/charts/SystemMetricCharts";
 import {
   selectTimeSeries,
   timeRangeBucketUnit,
+  timeRangeLabel,
   type TimeRangeDays,
 } from "../../components/controls/TimeRangeSelector";
 import { EmptyTelemetry } from "../../components/EmptyTelemetry";
@@ -36,12 +36,17 @@ import { formatCompactNumber } from "../../format";
 import { ProfileCodeActivity } from "./ProfileCodeActivity";
 import { ProfilePluginReports } from "./ProfilePluginReports";
 import { formatDuration } from "../../time";
-import { NAV_PAGES } from "../../navPages";
+import { NAV_PAGES, PROFILE_RANGE_PARAM } from "../../navPages";
+import { useSearchParamEnum } from "../../searchParams";
 
 function runtimeLabel(durationMs: number, conversations: number): string {
   if (durationMs <= 0 && conversations > 0) return "unknown";
   return formatDuration(durationMs);
 }
+
+const RANGES: TimeRangeDays[] = [1, 7, 30, 90];
+// The URL names a window by its label, such as `range=7d`.
+const RANGE_PARAMS = RANGES.map(timeRangeLabel);
 
 /** Render one actor's profile and activity summary. */
 export function PersonProfilePage() {
@@ -93,7 +98,14 @@ export function Profile(props: {
   pluginReportsLoading?: boolean;
   profile: ActorProfileReport;
 }) {
-  const [range, setRange] = useState<TimeRangeDays>(30);
+  const [rangeParam, setRangeParam] = useSearchParamEnum(
+    PROFILE_RANGE_PARAM,
+    timeRangeLabel(30),
+    RANGE_PARAMS,
+  );
+  const range =
+    RANGES.find((days) => timeRangeLabel(days) === rangeParam) ?? 30;
+  const setRange = (days: TimeRangeDays) => setRangeParam(timeRangeLabel(days));
   const profile = props.profile;
   const pluginReports = props.pluginReports ?? [];
   const displayName =
@@ -211,7 +223,7 @@ export function Profile(props: {
 }
 
 function LeaderboardSection(props: {
-  items: ConversationStatsItem[];
+  items: ThreadStatsItem[];
   title: string;
 }) {
   if (props.items.length <= 1) return null;

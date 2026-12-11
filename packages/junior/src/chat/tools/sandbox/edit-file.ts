@@ -36,7 +36,6 @@ export const editFileToolDefinition = zodToolDefinition({
   description:
     "Edit one sandbox workspace file with exact text replacements. Use for precise changes to existing files; prefer this over writeFile for targeted changes. Returns a diff. Multiple changes to the same file: use one edits[] call.",
   prepareArguments: prepareEditFileArguments,
-  executionMode: "sequential",
   inputSchema: z.object({
     path: z.string().min(1).describe("Path to edit in the sandbox workspace."),
     edits: z

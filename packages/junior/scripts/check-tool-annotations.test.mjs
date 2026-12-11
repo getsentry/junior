@@ -38,6 +38,19 @@ describe("checkToolAnnotationSource", () => {
     ]);
   });
 
+  it("accepts the hints of an operation and requires openWorldHint", () => {
+    const errors = checkToolAnnotationSource(`
+      zodToolDefinition({
+        annotations: { ...operation.annotations, openWorldHint: false },
+      });
+      zodToolDefinition({ annotations: { ...operation.annotations } });
+    `);
+
+    assert.deepEqual(errors, [
+      "tool.ts:5: repo tool annotations missing openWorldHint",
+    ]);
+  });
+
   it("rejects omitted annotations", () => {
     const errors = checkToolAnnotationSource(
       `zodTool({ description: "demo" });`,

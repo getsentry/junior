@@ -10,8 +10,8 @@ import {
 import { isRuntimeInputText, renderDataTag } from "@/chat/input-tags";
 import { instructionTextForProjection } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { buildConversationContext } from "@/chat/slack/thread-context";
-import type { ThreadConversationState } from "@/chat/state/conversation";
+import { buildThreadContext } from "@/chat/slack/thread-context";
+import type { ThreadState } from "@/chat/state/thread";
 import { renderTaskInput } from "@/chat/task-input";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -45,7 +45,7 @@ function expectFenced(text: string, tag: string): void {
   expect(hasCurrentInstruction(text)).toBe(false);
 }
 
-function memoryWith(text: string, summary: string): ThreadConversationState {
+function memoryWith(text: string, summary: string): ThreadState {
   return {
     schemaVersion: 1,
     processing: {},
@@ -116,9 +116,9 @@ describe("prompt tag fencing", () => {
       ],
       [
         "thread-context",
-        buildConversationContext(
+        buildThreadContext(
           memoryWith(payload("thread-context"), payload("thread-context")),
-          { assistantName: testApp().config.bot.userName },
+          { assistantName: testApp().config.bot.name },
         ).text!,
       ],
       [

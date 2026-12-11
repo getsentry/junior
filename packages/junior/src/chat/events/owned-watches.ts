@@ -6,12 +6,12 @@
  * that created it.
  */
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   listDescendantAgents,
   type DescendantAgent,
 } from "@/chat/child-agents/list";
-import { addConversationNote } from "@/chat/conversations/notes";
+import { addThreadNote } from "@/threads/notes";
 import {
   cancelWatch,
   getWatch,
@@ -91,7 +91,7 @@ export async function stopOwnedWatch(
     stopped?.status === "cancelled" &&
     stopped.conversationId !== input.conversationId
   ) {
-    await addConversationNote(app, {
+    await addThreadNote(app, {
       conversationId: stopped.conversationId,
       createdAtMs: stopped.updatedAtMs,
       key: `watch_stopped:${stopped.id}`,

@@ -1,11 +1,11 @@
-import type { Message, StateAdapter, Thread } from "chat";
+import type { Message, StateAdapter, Thread as SlackThread } from "chat";
 import { getSlackErrorObservabilityAttributes } from "@/chat/slack/errors";
 import { normalizeSlackEmojiName } from "@/chat/slack/emoji";
 import {
   addReactionToMessage,
   removeReactionFromMessage,
 } from "@/chat/slack/outbound";
-import { getChannelId, getMessageTs } from "@/chat/runtime/thread-context";
+import { getChannelId, getMessageTs } from "@/chat/runtime/slack-message";
 import type { TurnToolInvocation } from "@/chat/runtime/turn-input";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import { logException, logWarn } from "@/chat/logging";
@@ -95,12 +95,12 @@ export function processingReactionReceiptKey(args: {
 
 function getProcessingReactionTarget(args: {
   message: Message;
-  thread: Thread;
+  slackThread: SlackThread;
 }): ProcessingReactionTarget | undefined {
   if (args.message.author.isMe) {
     return undefined;
   }
-  const channelId = getChannelId(args.thread, args.message);
+  const channelId = getChannelId(args.slackThread, args.message);
   const timestamp = getMessageTs(args.message);
   return channelId && timestamp ? { channelId, timestamp } : undefined;
 }
@@ -151,7 +151,7 @@ export async function startProcessingReaction(
     message: Message;
     state: StateAdapter;
     teamId: string;
-    thread: Thread;
+    slackThread: SlackThread;
     timeoutMs?: number;
   },
 ): Promise<ProcessingReaction> {
@@ -212,7 +212,7 @@ export async function takeOverProcessingReaction(
     message: Message;
     state: StateAdapter;
     teamId: string;
-    thread: Thread;
+    slackThread: SlackThread;
   },
 ): Promise<ProcessingReaction> {
   const target = getProcessingReactionTarget(args);

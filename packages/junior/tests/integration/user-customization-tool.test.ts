@@ -1,12 +1,12 @@
 import type { AppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { readUserCustomization } from "@/chat/identities/customization";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
 import { SUITE_EXPERIMENTAL } from "../fixtures/suite-experimental";
 import { patchConfig } from "../fixtures/config";
@@ -14,7 +14,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "local:user-customization:current";
+const THREAD_ID = "local:user-customization:current";
 const IDENTITY: Identity = {
   id: "identity-1",
   provider: "slack",
@@ -26,9 +26,9 @@ function context(
   overrides: Partial<ToolRuntimeContext> = {},
 ): ToolRuntimeContext {
   return {
-    conversationId: CONVERSATION_ID,
-    destination: { platform: "local", conversationId: CONVERSATION_ID },
-    source: createLocalSource(CONVERSATION_ID),
+    conversationId: THREAD_ID,
+    destination: { platform: "local", conversationId: THREAD_ID },
+    source: createLocalSource(THREAD_ID),
     egress: {
       async fetch() {
         return new Response("ok");
@@ -59,7 +59,9 @@ async function updateCustomization(
 describe("user customization tool", () => {
   it("exists only when the app opts in, and never for child agents", () => {
     const toolNames = (runtime: ToolRuntimeContext): string[] =>
-      Object.keys(createTools([], {}, runtime));
+      Object.keys(
+        createTools([], {}, runtime, { toolState: createToolState() }),
+      );
     expect(toolNames(context(testApp()))).not.toContain(
       "updateUserCustomization",
     );

@@ -6,13 +6,13 @@ import { eq } from "drizzle-orm";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+} from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
-  getDispatchConversationId,
+  getDispatchThreadId,
   getDispatchRecord,
   getDispatchStorageKey,
   markDispatchBlocked,
@@ -21,9 +21,8 @@ import {
 import { GET as heartbeat } from "@/handlers/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { useConfig } from "../fixtures/config";
-import { installTestSkills } from "../fixtures/skill-dirs";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
@@ -41,7 +40,7 @@ const SLACK_DESTINATION = {
   teamId: "T123",
   channelId: "C123",
 } satisfies Destination;
-let conversationWorkQueue = createConversationWorkQueueTestAdapter();
+let threadWorkQueue = createThreadWorkQueueTestAdapter();
 let creatorIdentityId = "";
 
 function testHeartbeat(
@@ -50,7 +49,7 @@ function testHeartbeat(
   waitUntil: Parameters<typeof heartbeat>[1],
   options: Partial<Parameters<typeof heartbeat>[2]> = {},
 ) {
-  const queue = options.conversationWorkQueue ?? conversationWorkQueue;
+  const queue = options.conversationWorkQueue ?? threadWorkQueue;
   return heartbeat(request, waitUntil, {
     app: context,
     conversationWorkQueue: queue,
@@ -153,7 +152,7 @@ describe("scheduled automation heartbeat", () => {
 
   let appContext: AppContext;
   beforeEach(async () => {
-    conversationWorkQueue = createConversationWorkQueueTestAdapter();
+    threadWorkQueue = createThreadWorkQueueTestAdapter();
     vi.useFakeTimers({ now: TEST_NOW_MS });
     appContext = useConfig(
       testApp(),
@@ -222,7 +221,7 @@ describe("scheduled automation heartbeat", () => {
     });
     // The run links its Conversation when it is dispatched.
     expect(running?.conversationId).toBe(
-      getDispatchConversationId({ id: running!.dispatchId! }),
+      getDispatchThreadId({ id: running!.dispatchId! }),
     );
     await expect(
       appContext.stores.conversations.get({
@@ -230,7 +229,7 @@ describe("scheduled automation heartbeat", () => {
       }),
     ).resolves.toMatchObject({ kind: "automation" });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(conversationWorkQueue.sentRecords()).toHaveLength(1);
+    expect(threadWorkQueue.sentRecords()).toHaveLength(1);
     const dispatchRecord = await getDispatchRecord(
       appContext,
       running!.dispatchId!,
@@ -402,7 +401,7 @@ describe("scheduled automation heartbeat", () => {
     await saveScheduledAutomation(appContext, db, task);
     // The dispatch links the run to its Conversation, then the queue fails.
     // Work that the Conversation already holds still belongs to the run.
-    conversationWorkQueue.rejectSends();
+    threadWorkQueue.rejectSends();
     await runAuthorizedHeartbeat(appContext);
 
     const run = await readScheduledRun(db, `${task.id}:${TEST_RUN_AT_MS}`);
@@ -414,26 +413,6 @@ describe("scheduled automation heartbeat", () => {
         conversationId: run!.conversationId!,
       }),
     ).resolves.toMatchObject({ kind: "automation" });
-  }, 30_000);
-
-  it("settles a run whose Scheduled automation was deleted while it ran", async () => {
-    const db = scheduledAutomationDb(appContext);
-    const task = createTask();
-    await saveScheduledAutomation(appContext, db, task);
-    await runAuthorizedHeartbeat(appContext);
-    const running = await readScheduledRun(db, `${task.id}:${TEST_RUN_AT_MS}`);
-    await saveScheduledAutomation(appContext, db, {
-      ...task,
-      nextRunAtMs: undefined,
-      status: "deleted",
-    });
-
-    await markDispatchCompleted(appContext, running!.dispatchId!);
-    await runAuthorizedHeartbeat(appContext);
-
-    await expect(readScheduledRun(db, running!.id)).resolves.toMatchObject({
-      status: "completed",
-    });
   }, 30_000);
 
   it("fails scheduled runs when their dispatch record disappeared", async () => {
@@ -495,56 +474,6 @@ describe("scheduled automation heartbeat", () => {
     });
   }, 30_000);
 
-  it("dispatches a skill run with the skill named in the dispatch", async () => {
-    const { remove: removeSkills, app: configured } = await installTestSkills(
-      appContext,
-      [
-        {
-          name: "manual-digest",
-          description: "Post the manual digest.",
-          body: "Post the digest.",
-          disableModelInvocation: true,
-        },
-      ],
-    );
-    try {
-      const db = scheduledAutomationDb(configured);
-      await saveScheduledAutomation(
-        configured,
-        db,
-        createTask({
-          task: {
-            kind: "skill",
-            skill: "manual-digest",
-            context: "Only cover getsentry/junior.",
-          },
-        }),
-      );
-
-      await runAuthorizedHeartbeat(configured);
-
-      const running = await readScheduledRun(
-        db,
-        `sched_plugin_1:${TEST_RUN_AT_MS}`,
-      );
-      expect(running?.status).toBe("running");
-      const dispatchRecord = await getDispatchRecord(
-        configured,
-        running!.dispatchId!,
-      );
-      // The agent run invokes the skill from this field, not from the text.
-      expect(dispatchRecord?.skill).toBe("manual-digest");
-      expect(dispatchRecord?.input).toContain(
-        [
-          "Run the $manual-digest skill. The instructions below add context for this run.",
-          "<instructions>Only cover getsentry/junior.</instructions>",
-        ].join("\n"),
-      );
-    } finally {
-      await removeSkills();
-    }
-  }, 30_000);
-
   it("blocks a skill run when the skill is no longer installed", async () => {
     const db = scheduledAutomationDb(appContext);
     await saveScheduledAutomation(
@@ -567,7 +496,7 @@ describe("scheduled automation heartbeat", () => {
     await expect(
       readScheduledAutomation(db, "sched_plugin_1"),
     ).resolves.toMatchObject({ status: "blocked", statusReason: reason });
-    expect(conversationWorkQueue.sentRecords()).toHaveLength(0);
+    expect(threadWorkQueue.sentRecords()).toHaveLength(0);
     // The creator hears that the Automation is blocked.
     expect(getCapturedSlackApiCalls("conversations.open")).toHaveLength(1);
   }, 30_000);

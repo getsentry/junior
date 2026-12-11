@@ -1,8 +1,8 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import { getInboxItem } from "@/chat/inbox-items/store";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { projectThreadMessages } from "@/threads/message-projection";
+import { getInboxItem } from "@/inbox/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { mswServer } from "../../msw/server";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { linkSlackUser } from "../../fixtures/slack-user";
@@ -36,7 +36,6 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     await linkSlackUser(testApp(), "ben@example.com", "U456");
 
     const { item } = await addItem(testApp(), ana, {
-      assignees: ["ana@example.com"],
       questions: ask("Rotate the deploy key?"),
     });
 
@@ -69,12 +68,12 @@ describe("Slack webhook: who answers an Inbox item card", () => {
       "ana@example.com dismissed this",
     );
     // A dismiss starts no Turn. The thread saves it as a handled Message.
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       conversationId: THREAD,
       state,
     });
     expect(work?.messages ?? []).toEqual([]);
-    const saved = projectConversationMessages(
+    const saved = projectThreadMessages(
       await testApp().stores.events.loadMessageHistory(THREAD),
     );
     expect(saved.map((message) => message.meta?.reviewItemChanges)).toEqual([
@@ -164,7 +163,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
       status: "done",
     });
     // The answer is Ben's own Slack input, so its Turn runs as him.
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       conversationId: THREAD,
       state,
     });

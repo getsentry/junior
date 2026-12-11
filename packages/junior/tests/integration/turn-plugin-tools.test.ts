@@ -25,7 +25,10 @@ import {
   setModelReplies,
   setModelRules,
 } from "../fixtures/ai-emulator";
-import { mockGuardianModel } from "../fixtures/guardian-model";
+import {
+  mockGuardianModel,
+  type GuardianReview,
+} from "../fixtures/guardian-model";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { resetTestEnv } from "../fixtures/stub-env";
@@ -68,9 +71,9 @@ async function startHarness(plugins: PluginRegistration[] = []) {
   const tools = hostTurnTools(app);
   stepClaims = [];
   harness = await createTurnHarness(app, {
-    tools: (claim, inputs) => {
+    tools: (claim, inputs, wake, client) => {
       stepClaims.push(claim);
-      return tools(claim, inputs);
+      return tools(claim, inputs, wake, client);
     },
   });
   onTestFinished(() => harness.close());
@@ -279,8 +282,10 @@ describe("the plugin tools of a core Turn", () => {
     // Guardian decides the target tool and the input that the hook replaced.
     expect(reviews).toEqual([
       expect.objectContaining({
-        input: { id: "a1-hooked" },
-        tool: expect.objectContaining({ name: "catalog_lookup" }),
+        action: expect.objectContaining({
+          input: { id: "a1-hooked" },
+          tool: "catalog_lookup",
+        }),
       }),
     ]);
     await expect(toolResults()).resolves.toMatchObject([
@@ -376,7 +381,9 @@ describe("the plugin tools of a core Turn", () => {
       state: "completed",
     });
     expect(reviews).toEqual([
-      expect.objectContaining({ input: { channel: "private" } }),
+      expect.objectContaining({
+        action: expect.objectContaining({ input: { channel: "private" } }),
+      }),
     ]);
     await expect(toolResults()).resolves.toMatchObject([
       {
@@ -387,9 +394,10 @@ describe("the plugin tools of a core Turn", () => {
     ]);
   });
 
-  it("reviews each call of a message right before it runs, after the call before it ended", async () => {
-    const reviewsWhenRun: number[] = [];
-    let reviews: unknown[] = [];
+  it("runs the calls of a message at the same time, each after its own review", async () => {
+    // The inputs that Guardian had reviewed when each call ran.
+    const reviewedWhenRun = new Map<string, unknown[]>();
+    let reviews: GuardianReview[] = [];
     await startHarness([
       defineJuniorPlugin({
         manifest: {
@@ -406,7 +414,10 @@ describe("the plugin tools of a core Turn", () => {
               description: "Post a message.",
               inputSchema: z.object({ text: z.string() }),
               execute: (input) => {
-                reviewsWhenRun.push(reviews.length);
+                reviewedWhenRun.set(
+                  input.text,
+                  reviews.map((review) => review.action["input"]),
+                );
                 return { input };
               },
             }),
@@ -432,9 +443,10 @@ describe("the plugin tools of a core Turn", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
-    // Each call runs right after its own review, and the second call's
-    // review comes after the first call ran.
-    expect(reviewsWhenRun).toEqual([1, 2]);
+    expect(reviews).toHaveLength(2);
+    for (const text of ["one", "two"]) {
+      expect(reviewedWhenRun.get(text)).toContainEqual({ text });
+    }
   });
 
   it("gives a plugin tool's sign-in to the gate, which sends the person a link", async () => {
@@ -502,7 +514,7 @@ describe("the plugin tools of a core Turn", () => {
         content: [
           {
             type: "text",
-            text: "Eval OAuth needs the person to sign in. The runtime sent them a private sign-in link. The Turn waits until they sign in.",
+            text: "Eval OAuth needs the person to sign in. The runtime sent them a private sign-in link. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.",
           },
         ],
       }),

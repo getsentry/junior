@@ -2,19 +2,19 @@ import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EngineContext } from "@/core/engine-context";
+import { engineQueue, type EngineContext } from "@/core/engine-context";
 import type { PlacementDecision, PlacementRules } from "@/core/turn/place";
 import { placeInputs } from "@/core/turn/schedule";
 import { claimTurn, createTurn, releaseTurn } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
-  juniorConversations,
+  juniorThreads,
   juniorIdentities,
   juniorTurnInbox,
   juniorTurns,
 } from "@/db/schema";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createJuniorSqlFixture,
   hasJuniorPostgresTestDatabase,
   type LocalJuniorSqlFixture,
@@ -53,7 +53,8 @@ function rules(
         ),
       };
     },
-    dropped: async () => {},
+    committed: async () => {},
+    endsWait: () => false,
   };
 }
 
@@ -68,7 +69,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     fixture = await createJuniorSqlFixture();
     engineCtx = {
       executor: fixture.sql,
-      queue: testApp().queue,
+      queue: engineQueue(testApp().queue, TURN_WAKE_TOPIC),
       queueSecret: testApp().config.secrets.juniorSecret,
       log: engineLogger,
       tracer: engineTracer,
@@ -88,8 +89,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     });
     await fixture.sql
       .db()
-      .insert(juniorConversations)
-      .values(buildJuniorSqlConversation({ conversationId: CONVERSATION_ID }));
+      .insert(juniorThreads)
+      .values(buildJuniorSqlThread({ conversationId: CONVERSATION_ID }));
     sent = [];
     // The queue is the external edge, so the test takes its sends.
     vi.spyOn(testApp().queue, "send").mockImplementation(
@@ -217,7 +218,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
 
     await placeInputs(engineCtx, CONVERSATION_ID, {
       decide,
-      dropped: async () => {},
+      committed: async () => {},
+      endsWait: () => false,
     });
 
     expect(decide).not.toHaveBeenCalled();

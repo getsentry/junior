@@ -1,0 +1,12 @@
+# Core's comments describe a generic Turn runner. They do not cite main's
+# engine, its `chat/` files, or one host's platforms and features. Parity
+# notes about main belong with the host code that keeps the parity.
+id: no-core-host-comments
+language: TypeScript
+severity: error
+message: Core comments must not name main, chat/ files, Slack, MCP or sign-in. Say what the code does in generic words, and keep parity notes in the host.
+files:
+  - packages/junior/src/core/**/*.ts
+rule:
+  kind: comment
+  regex: (?i)\bslack\b|\bmcp\b|\bsign[- ]in\b|\bmain's\b|\b(as|on|than|like) main\b|\bchat/

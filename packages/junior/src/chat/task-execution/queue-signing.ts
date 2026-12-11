@@ -3,60 +3,57 @@ import {
   signQueueMessage,
   verifyQueueMessage,
   type QueueVerifyResult,
-} from "@/chat/queue/sign";
-import {
-  conversationQueueMessageSchema,
-  type ConversationQueueMessage,
-} from "./queue";
+} from "@/queue/sign";
+import { threadQueueMessageSchema, type ThreadQueueMessage } from "./queue";
 import type { AppContext } from "@/app/context-types";
 
-const conversationQueueSign = {
+const threadQueueSign = {
   context: "junior.conversation_work_queue.v2",
-  schema: conversationQueueMessageSchema,
+  schema: threadQueueMessageSchema,
   separator: ":",
   signatureVersion: "v2" as const,
-  parts: (message: ConversationQueueMessage) => [message.conversationId],
+  parts: (message: ThreadQueueMessage) => [message.conversationId],
 };
 
-export const CONVERSATION_WORK_QUEUE_SIGNATURE_MAX_SKEW_MS =
+export const THREAD_WORK_QUEUE_SIGNATURE_MAX_SKEW_MS =
   QUEUE_SIGNATURE_MAX_AGE_MS;
-export type ConversationQueueMessageVerificationResult =
-  QueueVerifyResult<ConversationQueueMessage>;
+export type ThreadQueueMessageVerificationResult =
+  QueueVerifyResult<ThreadQueueMessage>;
 
 /** Sign a conversation queue payload before it crosses the public callback route. */
-export function signConversationQueueMessage(
+export function signThreadQueueMessage(
   app: Pick<AppContext, "config">,
-  message: ConversationQueueMessage,
+  message: ThreadQueueMessage,
   nowMs = Date.now(),
 ) {
   return signQueueMessage(
     app.config.secrets.juniorSecret,
-    conversationQueueSign,
+    threadQueueSign,
     message,
     nowMs,
   );
 }
 
 /** Explain whether a queue payload is verified, rejected, or unavailable. */
-export function verifyConversationQueueMessage(
+export function verifyThreadQueueMessage(
   app: Pick<AppContext, "config">,
   value: unknown,
   nowMs = Date.now(),
-): ConversationQueueMessageVerificationResult {
+): ThreadQueueMessageVerificationResult {
   return verifyQueueMessage(
     app.config.secrets.juniorSecret,
-    conversationQueueSign,
+    threadQueueSign,
     value,
     nowMs,
   );
 }
 
 /** Verify a signed conversation queue payload from the Vercel Queue callback. */
-export function verifySignedConversationQueueMessage(
+export function verifySignedThreadQueueMessage(
   app: Pick<AppContext, "config">,
   value: unknown,
   nowMs = Date.now(),
-): ConversationQueueMessage | undefined {
-  const result = verifyConversationQueueMessage(app, value, nowMs);
+): ThreadQueueMessage | undefined {
+  const result = verifyThreadQueueMessage(app, value, nowMs);
   return result.status === "verified" ? result.message : undefined;
 }

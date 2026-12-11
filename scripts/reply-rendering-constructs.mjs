@@ -27,7 +27,7 @@ export const SURFACES = {
 const SLACK = "packages/junior/src/chat/slack";
 const DASHBOARD = "packages/junior-dashboard/src/client";
 const IOS_KIT = "apps/ios/Packages/JuniorKit/Sources/JuniorKit/Markdown";
-const IOS_APP = "apps/ios/Junior";
+const IOS_MODULES = "apps/ios/Modules";
 
 const SLACK_BLOCK = {
   file: `${SLACK}/footer.ts`,
@@ -35,24 +35,24 @@ const SLACK_BLOCK = {
 };
 const SLACK_MRKDWN = `${SLACK}/mrkdwn.ts`;
 const DASHBOARD_MARKDOWN = `${DASHBOARD}/display-text/markdown.tsx`;
-const DASHBOARD_MESSAGE = `${DASHBOARD}/conversations/TranscriptMessageView.tsx`;
+const DASHBOARD_MESSAGE = `${DASHBOARD}/threads/TranscriptMessageView.tsx`;
 const DASHBOARD_MENTIONS = `${DASHBOARD}/display-text/mentions.tsx`;
-const IOS_BLOCKS = `${IOS_KIT}/MarkdownBlocks.swift`;
-const IOS_INLINE = `${IOS_APP}/Components/InlineMarkdown.swift`;
+const IOS_BLOCKS = `${IOS_KIT}/MarkdownBlock.swift`;
+const IOS_INLINE = `${IOS_MODULES}/JuniorComponents/Components/InlineMarkdown.swift`;
 const IOS_SLACK_LINKS = {
   file: `${IOS_KIT}/MarkdownInline.swift`,
   marker: "func normalizeSlackLinks",
 };
 const IOS_MESSAGE = {
-  file: `${IOS_APP}/Conversation/TranscriptRows.swift`,
+  file: `${IOS_MODULES}/JuniorConversations/Conversation/MessageRow.swift`,
   marker: "struct MessageRow",
 };
 const MCP_TEXT = {
-  file: "packages/junior/src/api/mcp/conversation.ts",
+  file: "packages/junior/src/api/mcp/thread.ts",
   marker: 'const text = data.text ?? "";',
 };
 const MCP_MESSAGES = {
-  file: "packages/junior/src/api/mcp/conversation.ts",
+  file: "packages/junior/src/api/mcp/thread.ts",
   marker: "export function mcpMessages(",
 };
 const ACP_TEXT = {
@@ -189,7 +189,10 @@ export const CONSTRUCTS = [
     slack: native(SLACK_BLOCK),
     dashboard: native(at(DASHBOARD_MARKDOWN, "task-list-item")),
     ios: native(
-      at(`${IOS_APP}/Conversation/MarkdownView.swift`, "checkmark.square.fill"),
+      at(
+        `${IOS_MODULES}/JuniorComponents/Markdown/ListBlockView.swift`,
+        "checkmark.square.fill",
+      ),
     ),
   }),
   markdown("table", {
@@ -322,12 +325,15 @@ export const CONSTRUCTS = [
       ),
       ios: fallback(
         "the question, with a button that opens it on the web to answer",
-        at(`${IOS_APP}/Inbox/InboxItemScreen.swift`, '"answer-on-web"'),
+        at(
+          `${IOS_MODULES}/JuniorInbox/InboxItemScreen.swift`,
+          '"answer-on-web"',
+        ),
       ),
       mcp: fallback(
         "the title, body, and question as text, with a dashboard link to answer; no answer fields",
         at(
-          "packages/junior/src/api/mcp/inbox-item.ts",
+          "packages/junior/src/inbox/operations/mcp-inbox-item.ts",
           "question: userInputQuestionText(question)",
         ),
       ),
@@ -343,12 +349,12 @@ export const CONSTRUCTS = [
       slack: native(
         at(
           `${SLACK}/outbound.ts`,
-          "export async function uploadFilesToConversation(",
+          "export async function uploadFilesToThread(",
         ),
       ),
       dashboard: native(
         at(
-          `${DASHBOARD}/conversations/TranscriptAttachmentsDeliveredView.tsx`,
+          `${DASHBOARD}/threads/TranscriptAttachmentsDeliveredView.tsx`,
           "export function TranscriptAttachmentsDeliveredView(",
         ),
       ),

@@ -114,9 +114,10 @@ describe("Event automation credentials", () => {
           credentialMode(call) === "creator",
       ),
     ).toEqual([]);
+    // The agent may search more than one scope before it finds the task.
     expect(
       completedToolCalls("searchAutomations", conversation).map(toolOutput),
-    ).toEqual([
+    ).toContainEqual(
       expect.objectContaining({
         automations: [
           expect.objectContaining({
@@ -126,7 +127,7 @@ describe("Event automation credentials", () => {
           }),
         ],
       }),
-    ]);
+    );
   });
 
   test("when the creator requests credential use, enable creator mode", async ({

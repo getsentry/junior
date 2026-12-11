@@ -5,14 +5,14 @@ import { HTTPException } from "hono/http-exception";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { readConversationAccessFromSql } from "@/api/conversations/access";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
+import { readThreadAccessFromSql } from "@/threads/access";
 
 /** Services and the authenticated user for one MCP request. */
 export interface McpToolContext {
   app: AppContext;
   attachmentStorage: AttachmentStorage;
-  queue: ConversationWorkQueue;
+  queue: ThreadWorkQueue;
   user: User;
 }
 
@@ -48,17 +48,13 @@ export function apiToolError(error: unknown): CallToolResult {
 /**
  * Return whether `user` started or takes part in a Conversation. MCP tools
  * read and change only these Conversations, the same set that
- * `searchConversations` shows.
+ * `searchThreads` shows.
  */
-export async function isConversationParticipant(
+export async function isThreadParticipant(
   db: JuniorDatabase,
   user: User,
   conversationId: string,
 ): Promise<boolean> {
-  const access = await readConversationAccessFromSql(
-    db,
-    [conversationId],
-    user,
-  );
+  const access = await readThreadAccessFromSql(db, [conversationId], user);
   return access.get(conversationId)?.isParticipant ?? false;
 }

@@ -110,7 +110,6 @@ export const sandboxEgressSignalsResponseSchema = z
 export type SandboxEgressCredentialContext = z.output<
   typeof sandboxEgressCredentialContextSchema
 >;
-export type SandboxEgressGrant = z.output<typeof sandboxEgressGrantSchema>;
 export type SandboxEgressCredentialLease = z.output<
   typeof sandboxEgressCredentialLeaseSchema
 >;

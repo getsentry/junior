@@ -9,31 +9,28 @@ import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { defineJuniorPlugins } from "@/app";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { juniorInboxItems } from "@/db/schema";
 import {
   createEventAutomation,
   deleteEventAutomation,
   getEventAutomation,
   setEventAutomationStatus,
-} from "@/chat/event-automations/store";
-import { automationRevision } from "@/chat/automations/revision";
+} from "@/automations/events/store";
+import { automationRevision } from "@/automations/revision";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import {
   blockScheduledAutomation,
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+} from "@/automations/schedules/tasks";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { measureSql } from "../../fixtures/sql-budget";
-import {
-  createConversationFixture,
-  type ConversationFixture,
-} from "../../fixtures/conversation";
+import { createThreadFixture, type ThreadFixture } from "../../fixtures/thread";
 import {
   addItem,
   api,
-  conversation,
+  thread,
   NOTHING_SNOOZED,
   NOW_MS,
   PRIVATE_ROOT,
@@ -100,7 +97,7 @@ function scheduled(
 }
 
 /** The dashboard API as one viewer, with the Automation alert reads. */
-function alertApi(app: AppContext, fixture: ConversationFixture, viewer: User) {
+function alertApi(app: AppContext, fixture: ThreadFixture, viewer: User) {
   const hono = new Hono<{ Variables: JuniorApiVariables }>();
   hono.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -166,7 +163,7 @@ function alertApi(app: AppContext, fixture: ConversationFixture, viewer: User) {
 }
 
 describe("Automation alerts", () => {
-  let fixture: ConversationFixture;
+  let fixture: ThreadFixture;
   const heartbeat = (app: AppContext) =>
     runHeartbeat({
       app: app,
@@ -184,9 +181,9 @@ describe("Automation alerts", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW_MS);
-    fixture = await createConversationFixture(testApp());
+    fixture = await createThreadFixture(testApp());
     // Record the public and private channels as Destinations.
-    await conversation(testApp(), ROOT, "public");
+    await thread(testApp(), ROOT, "public");
   });
 
   afterEach(async () => {
@@ -433,7 +430,7 @@ describe("Automation alerts", () => {
   });
 
   it("keeps the alert of a private Destination from other people", async () => {
-    await conversation(testApp(), PRIVATE_ROOT, "private");
+    await thread(testApp(), PRIVATE_ROOT, "private");
     const creator = await user(testApp(), "creator@example.com");
     const reader = await user(testApp(), "reader@example.com");
     const task = scheduled(creator, {

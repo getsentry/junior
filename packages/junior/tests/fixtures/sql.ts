@@ -1,5 +1,5 @@
 import { type AppContext } from "@/app/context";
-import type { juniorConversations } from "@/db/schema";
+import type { juniorThreads } from "@/db/schema";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import {
   createLocalPgliteFixture,
@@ -19,10 +19,9 @@ import {
   type JuniorPostgresDatabaseFixture,
   hasJuniorPostgresTestDatabase as hasJuniorPostgresTestDatabaseFixture,
 } from "./postgres/fixture";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { applyMigrations } from "@/db/migrate";
-export type JuniorSqlConversationInsert =
-  typeof juniorConversations.$inferInsert;
+export type JuniorSqlThreadInsert = typeof juniorThreads.$inferInsert;
 
 export interface LocalJuniorSqlFixture {
   client?: LocalPgliteFixture<JuniorDatabase>["client"];
@@ -151,9 +150,9 @@ export function createConfiguredJuniorSqlFixture(
 /**
  * Build a conversation record row for tests that need scalable SQL fixtures.
  */
-export function buildJuniorSqlConversation(
-  overrides: Partial<JuniorSqlConversationInsert> = {},
-): JuniorSqlConversationInsert {
+export function buildJuniorSqlThread(
+  overrides: Partial<JuniorSqlThreadInsert> = {},
+): JuniorSqlThreadInsert {
   const now = new Date("2026-06-11T12:00:00.000Z");
   const conversationId =
     overrides.conversationId ?? "slack:C123:1718123456.000000";

@@ -6,12 +6,9 @@ import {
   text,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import type {
-  InboxItemNoticeRequest,
-  InboxItemRequest,
-} from "@/chat/inbox-items/request";
-import type { UserInputAnswer } from "@/chat/inbox-items/user-input-request";
-import { juniorConversations } from "./conversations";
+import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
+import type { UserInputAnswer } from "@/inbox/user-input-request";
+import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
 
@@ -44,7 +41,7 @@ export const juniorQuestions = pgTable(
     id: text("id").primaryKey(),
     conversationId: text("conversation_id")
       .notNull()
-      .references(() => juniorConversations.conversationId, {
+      .references(() => juniorThreads.conversationId, {
         onDelete: "cascade",
       }),
     /** The Turn that asked it, or last asked it again. */

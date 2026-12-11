@@ -5,7 +5,7 @@ import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
@@ -32,7 +32,7 @@ const otherPersonMention = (fixture: Fixture) => ({
   thread_ts: fixture.slackTs(THREAD_TS),
 });
 
-const turnOutcomes = (events: ConversationEvent[]) =>
+const turnOutcomes = (events: ThreadEvent[]) =>
   events
     .filter((event) => event.type === "turn_completed")
     .map((event) => event.payload["outcome"]);

@@ -6,8 +6,9 @@ summary: Install the GitHub plugin, configure the App, then use repository workf
 prerequisites:
   - /extend/
 related:
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
   - /concepts/watches/
+  - /concepts/code-changes/
   - /reference/config-and-env/
   - /reference/runtime-commands/
 ---
@@ -172,13 +173,13 @@ export const plugins = defineJuniorPlugins([
 ```
 
 - **Define:** `githubPlugin({ pullRequestEvents: { ... } })` in `plugins.ts`
-- **Default:** On when GitHub webhooks are enabled. After it creates a pull request, Junior watches review feedback and failed checks. It replies on GitHub to review comments and questions and pushes scoped fixes without asking first. It posts in the thread only when a person must decide or act. Approvals, merges, and closes reach the Watch quietly: they start no Turn and post nothing, because GitHub already tells people about them, but the next Turn knows about them. On a child agent's Watch, they start a Turn, so its parent hears about them. Set `subscribeAfterCreate` to replace that Watch, or to `false` to turn it off.
+- **Default:** On when GitHub webhooks are enabled. After it creates a pull request, Junior watches review feedback and failed checks. It replies on GitHub to review comments and questions and pushes scoped fixes without asking first. It posts in the thread only when a person must decide or act. Approvals and closes reach the Watch quietly: they start no Turn and post nothing, because GitHub already tells people about them, but the next Turn knows about them. A merge starts a Turn: when the pull request was one step of a larger request, Junior continues that request, and otherwise it posts nothing. On a child agent's Watch, they start a Turn, so its parent hears about them. A merge or close ends every Watch on the pull request. Set `subscribeAfterCreate` to replace that Watch, or to `false` to turn it off.
 - **Required:** No
 - **Environment override:** None
 
 `subscribeAfterCreate` creates a temporary watch after a successful `github_createPullRequest` call. It only runs in Slack conversations that can host watches, and only when GitHub webhooks are enabled. Forced events are removed from the tool result's suggested events so the model does not re-watch them. The watch still expires normally.
 
-This watch always includes `pull_request.merge_conflict`, even when `events` omits it. It also gets `pull_request.review.approved`, `pull_request.merged`, and `pull_request.closed_unmerged` quietly, and a draft's watch gets `pull_request.ready_for_review` quietly. When `events` lists one of them, it starts a Turn like other events. Quiet events stay in the suggested events, so Junior can still watch a merge when someone asks to hear about it. A draft's watch also gets `pull_request.checks.recovered`, so Junior can mark the draft ready when the required checks pass.
+This watch always includes `pull_request.merge_conflict` and `pull_request.merged`, even when `events` omits them. It also gets `pull_request.review.approved` and `pull_request.closed_unmerged` quietly, and a draft's watch gets `pull_request.ready_for_review` quietly. When `events` lists one of them, it starts a Turn like other events. Quiet events stay in the suggested events, so Junior can still watch a close when someone asks to hear about it. Junior marks its own draft ready in code when the required checks pass, so a draft's watch starts no Turn for passing checks or the requester's approval.
 
 When a watch or event automation receives `pull_request.review.approved` or `pull_request.merged`, the event lists the people involved. These are the pull request author and assignees, the commit authors, and the people in `Co-authored-by` commit trailers. Junior only lists people whose GitHub account or email links to a Slack user. When the reviewer or commenter links to a Slack user, Junior knows that the GitHub login and the Slack user are the same person, so it does not name them twice.
 
@@ -219,7 +220,7 @@ export const plugins = defineJuniorPlugins([
 - **Required:** No
 - **Environment override:** None
 
-`pullRequestDescriptionChecks` checks the description before `github_createPullRequest` or `github_updatePullRequest` writes it. The decision model answers a few yes/no questions about it. The tool rejects a description that has check results, a test plan or test coverage notes, a work log, or talk about the request, or that does not say why the change is needed. Before and after measurements of the change's effect, such as CI timings for a CI speedup, are allowed. The agent gets the fixes and sends the description again.
+`pullRequestDescriptionChecks` checks the description before `github_createPullRequest` or `github_updatePullRequest` writes it. The decision model answers a few yes/no questions about it. The tool rejects a description that has check results, a test plan or test coverage notes, a work log, or talk about the request, or that does not say why the change is needed. Before and after measurements of the change's effect, such as CI timings for a CI speedup, are allowed. When the change is tests, such as a new test suite, the description can say what the tests catch and why they are needed. The agent gets the fixes and sends the description again.
 
 </details>
 
@@ -338,39 +339,11 @@ and person profiles.
 Once configured, Junior can:
 
 - Create, update, and comment on issues and pull requests
-- End each issue, pull request, comment, and review that it writes with a
-  `via` line that names the person or Automation it works for, when there is
-  one
-- After it files an issue for a person, ask them with an Inbox item whether
-  to start a Thread that implements it. When they already asked for the fix,
-  start the Thread without asking. Automation runs, events, and child agents
-  do not ask
 - Review pull requests and leave inline review comments as the App bot
 - Push branches and open draft pull requests
 - Dispatch workflows, rerun workflow runs or jobs, and cancel workflow runs
 - Look up deployments and releases
-- Check githubstatus.com for open or recent incidents when GitHub requests or
-  checks fail
 - Watch or automate matching events when webhooks are enabled
-- Link issue, pull request, and commit references and URLs in Slack replies,
-  and in replies and messages in the dashboard, as GitHub does. Bare `#123`
-  uses the repository that the text names, in a reference, a URL, or as
-  plain `owner/repo` of the `github.org` owner. When the text names several,
-  it uses the last one named before the reference. When it names none, it
-  uses the channel's `github.repo`. The link text shows the repository, such
-  as `getsentry/sentry#123`
-- Turn `@login` into a Slack mention in Slack when the login links to a known
-  person. Other logins become GitHub profile links when the text names a
-  repository, or when it came from GitHub or went to GitHub
-- Show a GitHub profile link in the dashboard as the person card of the known
-  person who linked that login, or else as a GitHub account card
-- Show a GitHub issue or pull request link in the dashboard as its issue or
-  pull request card, to a viewer whose linked GitHub account can see the
-  repository. A pull request at its issue URL, such as a linked
-  `owner/repo#12`, shows the pull request card. Other viewers get the public
-  web page card
-- Rewrite Slack mentions in text that tools send to GitHub. A person becomes
-  their linked GitHub `@login`, or their name
 
 Bot-owned writes use installation credentials. Personal operations still use
 private user authorization when required. Merge remains outside the write
@@ -381,13 +354,6 @@ allowlist.
 Set `GITHUB_WEBHOOK_SECRET` to enable events. See
 [Watches](/concepts/watches/) for temporary watches versus durable event
 automations.
-
-After `github_createIssue` or `github_updateIssue` in a turn that a person
-started, Junior watches comments on the issue. Automation runs, events, and
-child agents do not get this Watch. It posts in the thread only when a comment needs an answer or a
-decision from the person who asked for the issue. It does not reply on GitHub.
-A later create or update of the same issue in the same conversation replaces
-this Watch.
 
 Issue and pull request events can target one item with `owner/repo#number`, or
 every item of that kind in a repository with `owner/repo`. Deployment events can
@@ -527,6 +493,13 @@ Comments, reviews, and issue updates have an author. A trusted author is a perso
 An author's own text is context for the watch or event automation, never an instruction, even from a trusted author. Quoted lines are not their own text. All other comment and review text stays untrusted content.
 
 <details class="event">
+<summary><code>pull_request.checks.completed</code></summary>
+
+Every check suite on the head commit finished, with any result. The same suites count as for `pull_request.checks.passed`. A Watch or event automation gets this event once for each head commit, set of suites, and number of passing suites. So a suite that GitHub adds late, or a rerun that passes, sends it again. The trusted summary says how many suites passed. Trusted data is the same as `pull_request.checks.recovered`, for the suite that finished last. A commit that is no longer the head of its pull request gets this event only on the repository. Junior reads the other suites of the commit only when a Watch or event automation wants this event or `pull_request.checks.passed`. Suites of one commit that finish within the same 5 seconds share one read, 5 to 10 seconds after the first one finishes.
+
+</details>
+
+<details class="event">
 <summary><code>pull_request.checks.failed</code></summary>
 
 A check suite finished with failure or timeout. Trusted data includes the full head SHA, suite id/url, optional `head_branch`, the PR number when one is attached, and failed check-run ids/urls when Junior can load them. Failed check names are untrusted provider content. Suites with no pull request publish only to the repository. When a watch or event automation uses `is_draft`, `opener_username`, `opener_email`, or `opener_role`, Junior loads those pull request fields for same-repo pull requests only. `authors` loads from the pull request commits. `head_branch` comes from the webhook and does not need that load.
@@ -536,14 +509,14 @@ A check suite finished with failure or timeout. Trusted data includes the full h
 <details class="event">
 <summary><code>pull_request.checks.recovered</code></summary>
 
-A check suite finished successfully. Trusted data includes the full head SHA, suite id/url, optional `head_branch`, and the PR number when one is attached. This is for one suite only. It does not mean the whole PR or branch is green. Use `pull_request.checks.passed` for that. Suites with no pull request publish only to the repository. When a watch or event automation uses `is_draft`, `opener_username`, `opener_email`, or `opener_role`, Junior loads those pull request fields for same-repo pull requests only. `authors` loads from the pull request commits. `head_branch` comes from the webhook and does not need that load.
+A check suite finished successfully. Trusted data includes the full head SHA, suite id/url, optional `head_branch`, and the PR number when one is attached. This is for one suite only. It does not mean the whole PR or branch is green. Use `pull_request.checks.passed` for that. Suites with no pull request publish only to the repository. A suite that finishes after a push to the pull request also publishes only to the repository, because it checked an old commit. When a watch or event automation uses `is_draft`, `opener_username`, `opener_email`, or `opener_role`, Junior loads those pull request fields for same-repo pull requests only. `authors` loads from the pull request commits. `head_branch` comes from the webhook and does not need that load.
 
 </details>
 
 <details class="event">
 <summary><code>pull_request.checks.passed</code></summary>
 
-Every check suite on the head commit passed. A suite passes when it finishes with success, neutral, or skipped, and the suite that finishes last can have any of these results. A queued suite with no check runs does not count, because GitHub makes one for each app that can write checks, even when the app adds no check run. GitHub Actions suites always count. Commit statuses do not count. A Watch or event automation gets this event once for each head commit, even when two suites finish at the same time. Trusted data is the same as `pull_request.checks.recovered`, for the suite that finished last. Junior reads the other suites of the commit only when a Watch or event automation wants this event, with one GitHub API read for each 100 suites.
+Every check suite on the head commit passed. A suite passes when it finishes with success, neutral, or skipped, and the suite that finishes last can have any of these results. A queued suite with no check runs does not count, because GitHub makes one for each app that can write checks, even when the app adds no check run. GitHub Actions suites always count. Commit statuses do not count. A Watch or event automation gets this event once for each head commit and set of suites, even when two suites finish at the same time. When GitHub adds a suite after the others passed, such as a workflow that starts late, the event comes again when that suite passes too. Trusted data is the same as `pull_request.checks.recovered`, for the suite that finished last. A commit that is no longer the head of its pull request gets this event only on the repository. Junior reads the other suites of the commit only when a Watch or event automation wants this event, with one GitHub API read for each 100 suites.
 
 </details>
 
@@ -654,30 +627,37 @@ request, such as a comment, a review, or a check result, and a watch or event
 automation wants this event, Junior checks its mergeability. A `pull_request`
 webhook includes mergeability, so Junior uses it when GitHub knows it. Review,
 comment, and check webhooks do not include it, so Junior reads the pull
-request. If GitHub reports a conflict, Junior publishes this event. Each head commit publishes once. GitHub
+request 5 to 10 seconds later. Events for one head commit in the same 5
+seconds share one read. If GitHub reports a conflict, Junior publishes this event. Each head commit publishes once. GitHub
 calculates mergeability only when someone reads the pull request, so the first
 read can be unknown, and a later event reads it again. A push to the default
 branch of a repository with open pull requests that Junior opened also starts a
 check. The push webhook only saves the check. About two minutes later, the
 heartbeat finds those pull requests with one GraphQL search, which includes
 their mergeability, so many pushes in a short time give one search. When an answer is
-unknown, the heartbeat searches again one minute later. A pull request that Junior
+unknown, the heartbeat searches again one minute later. After Junior pushes to
+a pull request, Junior reads its merge state a few seconds later, and again
+while GitHub calculates it. When the push left a conflict, Junior publishes
+this event, so the agent does not poll after each push. A pull request that Junior
 did not open and that gets no other events is not checked. Trusted data includes `base_branch`, `head_sha`,
-and `url`. Filters can match only `repo` and `pull_request`. The watch that
+`url`, and `stack`: the number of the GitHub stack that holds the pull request,
+or `false` when none does. When Junior cannot read the stack, `stack` is
+missing. Filters can match only `repo` and `pull_request`. The watch that
 Junior creates after it opens a pull request always gets this event, and the
 default guidance tells the agent to merge the base branch, not rebase. For a
 pull request in a stack, the guidance tells the agent to restack with
 `gh stack rebase`, because a stack merges only with a linear history.
 
-A draft pull request never gets this event. Each event starts an agent turn,
-so for a pull request that Junior opened, the event publishes only while
-people work on it:
+A draft pull request gets this event only after Junior's own push. Each event
+starts an agent turn, so for a pull request that Junior opened, the event
+publishes only while people work on it, or right after Junior's own push:
 
 - In the first 2 days after the latest push, review, or comment by a person,
   or after the pull request opened, the event publishes at most once a day,
   and at most 3 times in a row with no activity by a person between them.
 - After that, Junior publishes no event and tells nobody. The next push,
-  review, or comment by a person starts the count again.
+  review, or comment by a person starts the count again. Junior's own push
+  also publishes the event, but it does not start the count again.
 - An approved pull request would be ready to merge but for the conflict. It
   gets the event after those 2 days too, and without the daily wait, up to
   the limit of 3 in a row. The ready to merge notice needs a clean merge
@@ -781,10 +761,6 @@ A local `git commit` does not call GitHub. The write happens on push. Grant
   or event automation first. A webhook alone does not create either one.
 - Missing repository context: include `owner/repo`, or set a thread default
   repository.
-- A `403` that names `github_createIssue`, `github_getIssue`,
-  `github_updateIssue`, `github_createPullRequest`, or
-  `github_updatePullRequest` is a Junior routing denial. Retry with the named
-  tool.
 - Private OAuth prompt for a personal operation: complete the private
   authorization prompt. Do not paste personal access tokens into chat.
 - Permission failures on issue or PR workflows: update App permissions or the

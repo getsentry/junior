@@ -1,17 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { deleteAutomationToolDefinition } from "@/chat/automations/tools/delete";
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import { memoryArchiveTool } from "@/chat/memory/tools/archive";
 import { memoryRestoreTool } from "@/chat/memory/tools/restore";
 import { slackListCreateToolDefinition } from "@/chat/slack/tools/list/create";
-import { moveConversationToSpaceToolDefinition } from "@/chat/tools/move-conversation-to-space";
+import { moveThreadToSpaceToolDefinition } from "@/chat/tools/move-thread-to-space";
+import { setThreadSpaceRootToolDefinition } from "@/chat/tools/set-thread-space-root";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import { submitFeedbackToolDefinition } from "@/chat/tools/submit-feedback";
 import { createUnpublishImageTool } from "@/chat/tools/unpublish-image";
 import { updateUserCustomizationToolDefinition } from "@/chat/tools/user-customization";
-import { createWorkspaceToolDefinition } from "@/chat/workspaces/tools/create";
-import { deleteWorkspaceToolDefinition } from "@/chat/workspaces/tools/delete";
-import { updateWorkspaceToolDefinition } from "@/chat/workspaces/tools/update";
+import { createWorkspaceToolDefinition } from "@/workspaces/tools/create";
+import { deleteWorkspaceToolDefinition } from "@/workspaces/tools/delete";
+import { updateWorkspaceToolDefinition } from "@/workspaces/tools/update";
 
 const WORKSPACE_ID = "6f1c1d4e-0d2b-4c7a-9a59-2f3e1f0b6c11";
 
@@ -19,7 +21,12 @@ describe("core tool Guardian facts", () => {
   it.each([
     [
       "moveConversationToSpace",
-      moveConversationToSpaceToolDefinition.guardian?.({ space: "s1" }),
+      moveThreadToSpaceToolDefinition.guardian?.({ space: "s1" }),
+      { ref: "Space of this Conversation", audience: "internal" },
+    ],
+    [
+      "setConversationSpaceRoot",
+      setThreadSpaceRootToolDefinition.guardian?.({ space_root: true }),
       { ref: "Space of this Conversation", audience: "internal" },
     ],
     [
@@ -44,7 +51,10 @@ describe("core tool Guardian facts", () => {
     ],
     [
       "deleteAutomation",
-      deleteAutomationToolDefinition.guardian?.({ automation_id: "a1" }),
+      createAgentOperationTool(
+        deleteAutomationOperation,
+        {} as never,
+      ).guardian?.({ automation_id: "a1" }),
       { ref: "Automation a1", audience: "internal" },
     ],
     [

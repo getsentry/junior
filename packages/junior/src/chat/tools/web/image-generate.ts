@@ -10,7 +10,7 @@ import type {
 import {
   completeText,
   generateImages,
-  type ConversationModelCost,
+  type ThreadModelCost,
 } from "@/chat/core-model";
 import { logInfo, logWarn } from "@/chat/logging";
 import { readDeploymentPersonality } from "@/chat/system-prompt";
@@ -18,7 +18,7 @@ import { generatedFileRefSchema } from "@/chat/sandbox/file-uploads";
 import { readSandboxImage } from "@/chat/sandbox/image-files";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import { IMAGES_TOOL_SOURCE } from "@/chat/artifacts/tool-source";
+import { IMAGES_TOOL_SOURCE } from "@/chat/files/tool-source";
 
 // AI Gateway rejects request bodies over 4.5 MB with HTTP 413. Base64 makes
 // images a third larger, so 3 MB of images keeps the body under that limit.
@@ -67,13 +67,14 @@ async function enrichImagePrompt(
   app: Pick<
     AppContext,
     | "builtSystemPrompts"
+    | "config"
     | "gatewayProviderCopies"
     | "paths"
     | "state"
     | "stores"
   >,
   rawPrompt: string,
-  cost: ConversationModelCost,
+  cost: ThreadModelCost,
   modelId: string,
 ): Promise<string> {
   const system = enrichmentSystemPrompt(readDeploymentPersonality(app));
@@ -192,6 +193,7 @@ export function createImageGenerateTool(
   app: Pick<
     AppContext,
     | "builtSystemPrompts"
+    | "config"
     | "gatewayProviderCopies"
     | "paths"
     | "state"
@@ -203,7 +205,7 @@ export function createImageGenerateTool(
     enrichmentModelId: string;
     modelId: string;
     canSendFilesToActiveConversation?: boolean;
-    modelCost: ConversationModelCost;
+    modelCost: ThreadModelCost;
     sandbox: SandboxWorkspace;
   },
   deps: ImageGenerateToolDeps = {},

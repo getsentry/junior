@@ -11,13 +11,13 @@ import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import type * as Junior from "@/app";
 import type * as JuniorInstrumentation from "@/instrumentation";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { createAppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { loadConfig } from "@/config";
-import { createConversationWebHarness } from "../tests/fixtures/conversation";
-import { streamScript } from "../tests/fixtures/conversation-work";
+import { createThreadWebHarness } from "../tests/fixtures/thread";
+import { streamScript } from "../tests/fixtures/thread-work";
 
 const DEFAULT_PORT = 3099;
 const DEFAULT_REPLY = "Local Junior ACP completed this Turn.";
@@ -80,12 +80,11 @@ const { createApp } = built;
 // context, so the app and the harness use one state.
 const harnessContext = createAppContext({
   config: loadConfig({ env: process.env }),
-  env: process.env,
   paths: resolveAppPaths(),
   sandboxProvider: createSandboxProvider,
 });
 await migrateSchema(harnessContext.sql);
-const harness = await createConversationWebHarness(
+const harness = await createThreadWebHarness(
   harnessContext,
   streamScript(process.env["JUNIOR_ACP_LOCAL_REPLY"]?.trim() || DEFAULT_REPLY),
 );

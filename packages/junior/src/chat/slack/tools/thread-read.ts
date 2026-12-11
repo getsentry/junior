@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { SlackActionError } from "@/chat/slack/client";
-import { listThreadReplies } from "@/chat/slack/channel";
+import { listSlackThreadReplies } from "@/chat/slack/channel";
 import {
   checkSlackChannelReadAccess,
   joinPublicChannelForRead,
@@ -20,78 +20,18 @@ import {
 } from "@/chat/slack/timestamp-param";
 import type { SlackChannelId, SlackTeamId } from "@/chat/slack/ids";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
-import type { SlackFileRef, SlackThreadReply } from "@/chat/slack/channel";
+import type { SlackThreadReply } from "@/chat/slack/channel";
 import {
-  extractAttachmentFiles,
-  renderAttachmentText,
-} from "@/chat/slack/message/attachments";
+  collectMessageFiles,
+  slackMessageFields,
+} from "@/chat/slack/tool-support/message-fields";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
 
-interface ThreadReadAttachmentDeps {
+interface SlackThreadReadAttachmentDeps {
   conversationId: string;
   db: JuniorSqlDatabase;
-}
-
-/**
- * Combine top-level `files` with files nested inside `attachments`
- * (forwarded/shared messages carry their files there), deduped by id.
- */
-function collectMessageFiles(msg: SlackThreadReply): SlackFileRef[] {
-  const seen = new Set<string>();
-  const files: SlackFileRef[] = [];
-  for (const file of [
-    ...(msg.files ?? []),
-    ...extractAttachmentFiles(msg.attachments),
-  ]) {
-    if (!file.id || seen.has(file.id)) continue;
-    seen.add(file.id);
-    files.push(file);
-  }
-  return files;
-}
-
-/** Project a thread reply to safe output fields (strips url_private etc). */
-function sanitizeMessage(
-  msg: SlackThreadReply,
-  attachmentIdsBySlackFileId: ReadonlyMap<string, string>,
-) {
-  const attachmentText = renderAttachmentText(msg.attachments);
-  const files = collectMessageFiles(msg);
-
-  return {
-    slack_ts: msg.ts,
-    user: msg.user,
-    text: msg.text,
-    thread_ts: msg.thread_ts,
-    subtype: msg.subtype,
-    bot_id: msg.bot_id,
-    type: msg.type,
-    ...(msg.reactions?.length
-      ? {
-          reactions: msg.reactions.map((reaction) => ({
-            name: reaction.name,
-            count: reaction.count,
-            users: reaction.users,
-          })),
-        }
-      : undefined),
-    ...(attachmentText ? { attachment_text: attachmentText } : undefined),
-    ...(files.length
-      ? {
-          files: files.map((f) => ({
-            id: f.id,
-            name: f.name,
-            mimetype: f.mimetype,
-            size: f.size,
-            ...(f.id && attachmentIdsBySlackFileId.get(f.id)
-              ? { attachment_id: attachmentIdsBySlackFileId.get(f.id) }
-              : undefined),
-          })),
-        }
-      : undefined),
-  };
 }
 
 /**
@@ -100,7 +40,7 @@ function sanitizeMessage(
  * A thread that an automation run started is bound to the run's Conversation.
  * Other threads use `slack:<channel>:<threadTs>`. Return both when both exist.
  */
-async function findThreadConversationIds(
+async function findThreadIdsForSlackThread(
   app: Pick<AppContext, "config" | "stores">,
   args: {
     channelId: SlackChannelId;
@@ -115,10 +55,13 @@ async function findThreadConversationIds(
     providerTenantId: args.teamId,
     providerConversationId: args.threadTs,
   });
-  const threadId = `slack:${args.channelId}:${args.threadTs}`;
+  const slackThreadId = `slack:${args.channelId}:${args.threadTs}`;
   const ids = boundId ? [boundId] : [];
-  if (threadId !== boundId && (await store.get({ conversationId: threadId }))) {
-    ids.push(threadId);
+  if (
+    slackThreadId !== boundId &&
+    (await store.get({ conversationId: slackThreadId }))
+  ) {
+    ids.push(slackThreadId);
   }
   return ids;
 }
@@ -169,7 +112,7 @@ export const slackThreadReadToolDefinition = zodToolDefinition({
 export function createSlackThreadReadTool(
   app: Pick<AppContext, "config" | "stores">,
   context: SlackToolContext,
-  attachmentDeps?: ThreadReadAttachmentDeps,
+  attachmentDeps?: SlackThreadReadAttachmentDeps,
 ) {
   return zodTool({
     ...slackThreadReadToolDefinition,
@@ -220,7 +163,7 @@ export function createSlackThreadReadTool(
 
       const lookupTs = threadTs ?? messageTs;
       const readReplies = async () =>
-        listThreadReplies(app, {
+        listSlackThreadReplies(app, {
           channelId,
           threadTs: lookupTs,
           limit: limit ?? 1000,
@@ -313,9 +256,9 @@ export function createSlackThreadReadTool(
         ),
       );
       const messages = replies.map((reply) =>
-        sanitizeMessage(reply, attachmentIdsBySlackFileId),
+        slackMessageFields(reply, attachmentIdsBySlackFileId),
       );
-      const conversationIds = await findThreadConversationIds(app, {
+      const conversationIds = await findThreadIdsForSlackThread(app, {
         channelId,
         teamId: context.teamId,
         threadTs: resolvedThreadTs,

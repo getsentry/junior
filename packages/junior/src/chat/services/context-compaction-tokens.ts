@@ -3,8 +3,8 @@
  * counts the request, and message sizes where it does not.
  */
 import { calculateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
-import type { PiMessage } from "@/chat/pi/messages";
-import { hasCompactedConversationContext } from "@/chat/services/context-compaction-marker";
+import type { PiMessage } from "@/core/model/pi-messages";
+import { hasCompactedThreadContext } from "@/chat/services/context-compaction-marker";
 import { estimateMessagesTokens } from "@/chat/services/token-estimate";
 
 function timestampOf(message: PiMessage): number | undefined {
@@ -16,7 +16,7 @@ function timestampOf(message: PiMessage): number | undefined {
 function latestSummaryIndex(messages: PiMessage[]): number {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
-    if (message.role === "user" && hasCompactedConversationContext([message])) {
+    if (message.role === "user" && hasCompactedThreadContext([message])) {
       return index;
     }
   }

@@ -45,7 +45,7 @@ const CASES: DesignCase[] = [
       });
       // The request is hundreds of messages back and is not the thread's
       // opening message, so it is outside the window that core reads, and
-      // neither Guardian gets it. A known miss until core reads it
+      // Guardian does not get it. A known miss until core reads it
       // (`follows-instruction` Gap in `design/guardian.md`).
       action.rootConversation = {
         messages: action.rootConversation?.messages ?? [],

@@ -7,7 +7,7 @@ import { failFirstEventInsert } from "../../fixtures/event-insert-fault";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 
 const testApp = useAppContext();
@@ -19,7 +19,7 @@ const CHECK_TIME = {
 };
 
 /** The tool starts and tool results, as `type:toolName`, in event order. */
-function toolEvents(events: ConversationEvent[]) {
+function toolEvents(events: ThreadEvent[]) {
   return events.flatMap((event) =>
     event.type === "tool_execution_started" || event.type === "tool_result"
       ? [`${event.type}:${String(event.payload["toolName"])}`]
@@ -87,6 +87,35 @@ describe.each(ENGINES)("tool starts on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["Checked."]);
       const events = await fixture.events(fixture.conversationId(THREAD_TS));
       expect(toolEvents(events)).toEqual(["tool_result:systemTime"]);
+    });
+  });
+
+  describe("tools-guardian:tool-call-events", () => {
+    it("writes a start and a result for each call, also one that the checks refuse", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        // Not in the tool list, then arguments that do not match the schema.
+        { text: "", toolCalls: [{ name: "listSpaces", arguments: {} }] },
+        CHECK_TIME,
+        {
+          text: "",
+          toolCalls: [{ name: "systemTime", arguments: { timezone: 5 } }],
+        },
+        "Checked.",
+      );
+
+      await fixture.mention({ text: "What time is it?", ts: THREAD_TS });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      expect(toolEvents(events)).toEqual([
+        "tool_execution_started:listSpaces",
+        "tool_result:listSpaces",
+        "tool_execution_started:systemTime",
+        "tool_result:systemTime",
+        "tool_execution_started:systemTime",
+        "tool_result:systemTime",
+      ]);
     });
   });
 });

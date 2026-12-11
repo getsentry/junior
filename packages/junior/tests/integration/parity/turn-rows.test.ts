@@ -2,20 +2,29 @@
 // Turn leaves: its note, and its late input and own input for the next one.
 import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
+import {
+  calls,
+  delegate,
+  resultChild,
+  rootPrompts,
+  SPARE_STEPS,
+  startAgent,
+} from "../../fixtures/agent-teams";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
 const LATER_TS = "1712345.000200";
+const OTHER_TS = "1712345.000300";
 const MODEL_DOWN = { text: "", error: { status: 400, message: "Bad request" } };
 
-const ofType = (events: ConversationEvent[], type: string) =>
+const ofType = (events: ThreadEvent[], type: string) =>
   events.filter((event) => event.type === type);
 
 const testApp = useAppContext();
@@ -26,13 +35,13 @@ async function threadContextTexts(conversationId: string) {
   const rows = await testApp()
     .sql.db()
     .select({
-      seq: juniorConversationEvents.seq,
-      type: juniorConversationEvents.type,
-      payload: juniorConversationEvents.payload,
+      seq: juniorThreadEvents.seq,
+      type: juniorThreadEvents.type,
+      payload: juniorThreadEvents.payload,
     })
-    .from(juniorConversationEvents)
-    .where(eq(juniorConversationEvents.conversationId, conversationId))
-    .orderBy(asc(juniorConversationEvents.seq));
+    .from(juniorThreadEvents)
+    .where(eq(juniorThreadEvents.conversationId, conversationId))
+    .orderBy(asc(juniorThreadEvents.seq));
   return rows
     .filter((row) => row.type === "turn_started")
     .map((row) => {
@@ -146,6 +155,84 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
       ].map((event) => event.payload["turnId"]);
       expect(turnIds).toHaveLength(2);
       expect([...ends].sort()).toEqual([...turnIds].sort());
+    });
+  });
+
+  describe("turn-lifecycle:turn-end-outcomes", () => {
+    it("ends each Turn with the outcome of how it ended", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        "Answer.",
+        { text: "", toolCalls: [{ name: "noReply", arguments: {} }] },
+        MODEL_DOWN,
+      );
+      const ends = [];
+      for (const ts of [THREAD_TS, LATER_TS, OTHER_TS]) {
+        await fixture.mention({ text: "check the deploy", ts });
+        await fixture.drain();
+        const events = await fixture.events(fixture.conversationId(ts));
+        ends.push(
+          ...events
+            .filter(
+              ({ type }) => type === "turn_completed" || type === "turn_failed",
+            )
+            .map(({ type, payload }) => [
+              type,
+              payload["outcome"] ?? payload["failureCode"],
+            ]),
+        );
+      }
+
+      expect(ends).toEqual([
+        ["turn_completed", "success"],
+        ["turn_completed", "no_reply"],
+        ["turn_failed", "model_execution_failed"],
+      ]);
+    });
+
+    it("ends a child agent's Turn that reports itself blocked as blocked", async () => {
+      const { fixture, run } = await delegate(
+        engine,
+        calls(startAgent({ task: "TASK-STUCK." })),
+      );
+      fixture.model.replyIn(
+        "TASK-STUCK",
+        calls({
+          name: "reportBlocked",
+          arguments: { missing: "The deploy id." },
+        }),
+        ...SPARE_STEPS,
+      );
+
+      const prompts = await run();
+
+      const child = resultChild(rootPrompts(prompts)[1]!).conversation_id;
+      const outcomes = ofType(
+        await fixture.events(child),
+        "turn_completed",
+      ).map(({ payload }) => payload["outcome"]);
+      expect(outcomes).toEqual(["blocked"]);
+    });
+  });
+
+  describe("model-prompt:provider-error-terminal", () => {
+    it("replies with a reference and no provider text, then answers the next message", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(MODEL_DOWN, "Back up.");
+
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.mention({
+        text: "try again",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const [failure, next] = fixture.slackPosts(THREAD_TS);
+      expect(failure).toMatch(/Reference: `event_id=[0-9a-f]{32}`\.$/);
+      expect(failure).not.toContain(MODEL_DOWN.error.message);
+      expect(next).toBe("Back up.");
     });
   });
 

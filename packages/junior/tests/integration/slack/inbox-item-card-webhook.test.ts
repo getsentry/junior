@@ -1,29 +1,29 @@
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  pauseConversationDelivery,
-  resumeConversationDelivery,
-} from "@/chat/conversations/delivery-pause";
+  pauseThreadDelivery,
+  resumeThreadDelivery,
+} from "@/threads/delivery-pause";
 import { defineJuniorPlugins } from "@/app";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
+import { actOnInboxItem } from "@/inbox/actions";
 import {
-  closeInboxItem,
   getInboxItem,
   INBOX_ITEM_REPLIED_REASON,
   insertInboxItem,
-} from "@/chat/inbox-items/store";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+} from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { juniorInboxItems } from "@/db/schema";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { SLACK_MAX_MARKDOWN_CHARS } from "@/chat/slack/limits";
 import { mswServer } from "../../msw/server";
 import {
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   createSlackAdapterFixture,
-} from "../../fixtures/conversation-work";
+} from "../../fixtures/thread-work";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { linkSlackUser } from "../../fixtures/slack-user";
 import { usersInfoOk } from "../../fixtures/slack/factories/api";
@@ -63,8 +63,7 @@ describe("Slack webhook: Inbox item cards", () => {
     const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     await linkSlackUser(testApp(), "ben@example.com", "U456");
 
-    const { item } = await addItem(testApp(), ana, {
-      assignees: ["everyone"],
+    const { item } = await addItem(testApp(), undefined, {
       questions: [SHIP_QUESTION],
       conversation_ids: [OTHER_THREAD],
     });
@@ -140,7 +139,7 @@ describe("Slack webhook: Inbox item cards", () => {
     });
 
     // The thread of the card gets the answer as Slack input from the person.
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       conversationId: THREAD,
       state,
     });
@@ -166,7 +165,7 @@ describe("Slack webhook: Inbox item cards", () => {
       }),
     ).resolves.toBe(THREAD);
     // The other linked thread learns about it once, from the person.
-    const other = await getConversationWorkState({
+    const other = await getThreadWorkState({
       conversationId: OTHER_THREAD,
       state,
     });
@@ -227,7 +226,6 @@ describe("Slack webhook: Inbox item cards", () => {
       testApp(),
       ana,
       {
-        assignees: ["ana@example.com"],
         questions: [SHIP_QUESTION],
       },
       run,
@@ -248,7 +246,7 @@ describe("Slack webhook: Inbox item cards", () => {
 
     // The run gets the answer once, as Slack input from Ana, not as a
     // relayed event.
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       conversationId: run,
       state,
     });
@@ -337,7 +335,7 @@ describe("Slack webhook: Inbox item cards", () => {
       status: "done",
     });
     // The plugin does the work, so the thread starts no Turn.
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       conversationId: THREAD,
       state,
     });
@@ -358,7 +356,6 @@ describe("Slack webhook: Inbox item cards", () => {
     });
     const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     const input = {
-      assignees: ["ana@example.com"],
       questions: [SHIP_QUESTION],
     };
     // The child adds the item first, and the parent links it later. The
@@ -382,7 +379,7 @@ describe("Slack webhook: Inbox item cards", () => {
 
     // A click acts for the parent, which owns the thread, so the parent gets
     // the answer once.
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       conversationId: THREAD,
       state,
     });
@@ -402,10 +399,9 @@ describe("Slack webhook: Inbox item cards", () => {
       parentConversationId: THREAD,
       source: "internal",
     });
-    await pauseConversationDelivery(testApp(), THREAD);
+    await pauseThreadDelivery(testApp(), THREAD);
     const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     const input = {
-      assignees: ["ana@example.com"],
       questions: [SHIP_QUESTION],
     };
     const { item } = await addItem(testApp(), ana, input, child);
@@ -415,7 +411,7 @@ describe("Slack webhook: Inbox item cards", () => {
     });
     expect(slackApiOutbox.messages()).toHaveLength(0);
 
-    await resumeConversationDelivery(testApp(), THREAD);
+    await resumeThreadDelivery(testApp(), THREAD);
     await updateItem(testApp(), ana, {
       id: item.id,
       questions: [{ ...SHIP_QUESTION, question: "Ship release 1.2.3 now?" }],
@@ -426,9 +422,8 @@ describe("Slack webhook: Inbox item cards", () => {
   it("shows each question of a card with its own choices", async () => {
     inboxItemCardHarness(testApp());
     await slackThread(testApp(), THREAD, "public");
-    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
-    await addItem(testApp(), ana, {
-      assignees: ["everyone"],
+    await linkSlackUser(testApp(), "ana@example.com", "U123");
+    await addItem(testApp(), undefined, {
       questions: [
         {
           question: "When should the rollout start?",
@@ -548,9 +543,8 @@ describe("Slack webhook: Inbox item cards", () => {
     });
     inboxItemCardHarness(configured);
     await slackThread(configured, THREAD, "public");
-    const ana = await linkSlackUser(configured, "ana@example.com", "U123");
-    const { item } = await addItem(configured, ana, {
-      assignees: ["everyone"],
+    await linkSlackUser(configured, "ana@example.com", "U123");
+    const { item } = await addItem(configured, undefined, {
       questions: [SHIP_QUESTION],
     });
 
@@ -585,7 +579,6 @@ describe("Slack webhook: Inbox item cards", () => {
     await slackThread(configured, THREAD, "public");
     const ana = await linkSlackUser(configured, "ana@example.com", "U123");
     const { item } = await addItem(configured, ana, {
-      assignees: ["ana@example.com"],
       questions: [SHIP_QUESTION],
     });
 
@@ -614,11 +607,10 @@ describe("Slack webhook: Inbox item cards", () => {
   it("shortens the body of a long item to fit Slack's markdown limit", async () => {
     inboxItemCardHarness(testApp());
     await slackThread(testApp(), THREAD, "public");
-    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
+    await linkSlackUser(testApp(), "ana@example.com", "U123");
     const question = (id: string) =>
       `Which checks of ${id} should block the release? `.repeat(22).trim();
-    await addItem(testApp(), ana, {
-      assignees: ["everyone"],
+    await addItem(testApp(), undefined, {
       questions: ["a", "b", "c", "d"].map((id) => ({
         question: question(id),
         header: `Checks ${id}`,
@@ -688,7 +680,7 @@ describe("Slack webhook: Inbox item cards", () => {
       },
       createSlackInboxItemToolServices(
         testApp(),
-        createConversationWorkQueueTestAdapter,
+        createThreadWorkQueueTestAdapter,
       ),
     ) as any;
     const unassigned = await unassignedTool.execute(
@@ -722,7 +714,7 @@ describe("Slack webhook: Inbox item cards", () => {
     ).toBe("open");
 
     // Every reply still reaches the agent.
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       conversationId: THREAD,
       state,
     });

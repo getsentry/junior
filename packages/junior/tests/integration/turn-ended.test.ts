@@ -14,6 +14,7 @@ import type { ToolDefinition } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
 import { findUnreadInputs } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
+import { markEndWorkDone } from "@/core/turn/state";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {
   modelCalls,
@@ -32,7 +33,7 @@ import {
 } from "../fixtures/turn-harness";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   MAX_ATTEMPTS,
   MODEL,
   MOVE_EVERY_INPUT,
@@ -189,7 +190,9 @@ describe("advanceTurn when host code fails the Turn", () => {
                 }),
               ),
           },
+          onSilentEnd: () => Promise.resolve([]),
           waitBeforeRequest: () => Promise.resolve(undefined),
+          afterReply: () => Promise.resolve([]),
           close: () => {},
         }),
     });
@@ -245,7 +248,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
 
     await expect(engine.readTurn()).resolves.toMatchObject({ state: "failed" });
     await expect(
-      readOtherTurn(engine.engineCtx, CONVERSATION_ID, turnId),
+      readOtherTurn(engine.engineCtx, THREAD_ID, turnId),
     ).resolves.toBeUndefined();
     const claimed = {
       id: claimedId,
@@ -253,22 +256,25 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
       idempotencyKey: `slack-event:${claimedId}`,
     };
     const late = { id: lateId, idempotencyKey: `slack-event:${lateId}` };
-    await expect(
-      readInputs(engine.engineCtx, CONVERSATION_ID),
-    ).resolves.toEqual([claimed, { ...late, turnId: null }]);
+    await expect(readInputs(engine.engineCtx, THREAD_ID)).resolves.toEqual([
+      claimed,
+      { ...late, turnId: null },
+    ]);
     // One pass sends no wake: its loop places the input at the next pass.
     expect(engine.sentWakes()).toBe(0);
 
-    // The next pass places the late input in a new Turn, whose request has
-    // the failed Turn's input before its own.
+    // Once the failed Turn's end work is done, the next pass places the late
+    // input in a new Turn, whose request has the failed Turn's input first.
+    await markEndWorkDone(engine.engineCtx, turnId);
     // Injected fault: the model provider rejects the request.
     await engine.advance(stepWith(testApp(), [modelRejected()]));
 
-    const next = await readOtherTurn(engine.engineCtx, CONVERSATION_ID, turnId);
+    const next = await readOtherTurn(engine.engineCtx, THREAD_ID, turnId);
     expect(next).toMatchObject({ state: "failed" });
-    await expect(
-      readInputs(engine.engineCtx, CONVERSATION_ID),
-    ).resolves.toEqual([claimed, { ...late, turnId: next!.id }]);
+    await expect(readInputs(engine.engineCtx, THREAD_ID)).resolves.toEqual([
+      claimed,
+      { ...late, turnId: next!.id },
+    ]);
     await expect(
       fixture.sql.db().select({ id: juniorTurns.id }).from(juniorTurns),
     ).resolves.toHaveLength(2);
@@ -329,7 +335,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     await expect(engine.readTurn()).resolves.toMatchObject({ state: "failed" });
     // The input waits in the fail commit, so the sweep finds it.
     await expect(
-      readInputs(engine.engineCtx, CONVERSATION_ID),
+      readInputs(engine.engineCtx, THREAD_ID),
     ).resolves.toContainEqual(
       expect.objectContaining({ id: lateId, turnId: null }),
     );
@@ -376,7 +382,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
       client: { complete },
       // A stop lands after the prompt is built, before the save.
       modelSettings: async () => {
-        await stopTurns(engine.engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
+        await stopTurns(engine.engineCtx, THREAD_ID, MOVE_EVERY_INPUT);
         return MODEL;
       },
     });
@@ -410,19 +416,15 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
       ]),
     );
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-      await expect(engine.advance({ prompt })).rejects.toThrow(
-        'Loader "memory" failed',
-      );
+      await engine.advance({ prompt });
     }
-
-    await engine.advance(stepWith(testApp(), []));
 
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
-      endReason: "attempts_exhausted",
+      endReason: 'Loader "memory" failed',
     });
     await expect(
-      readOtherTurn(engine.engineCtx, CONVERSATION_ID, turnId),
+      readOtherTurn(engine.engineCtx, THREAD_ID, turnId),
     ).resolves.toBeUndefined();
     await expect(findUnreadInputs(engine.engineCtx, turnId)).resolves.toEqual([
       expect.objectContaining({ inputId, attemptedAt: expect.any(Date) }),

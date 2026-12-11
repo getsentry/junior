@@ -1,3 +1,4 @@
+import type { Message } from "@earendil-works/pi-ai";
 import type { ModelFailure } from "@/core/model/failure";
 import type { TurnFailure } from "@/core/turn/state";
 
@@ -20,7 +21,7 @@ export class TurnFailedError extends Error {
 
 /**
  * The `failureReason` of a Turn whose last try the time limit of its
- * `advanceConversation` call cut off, so its step had no tries left.
+ * `advanceThread` call cut off, so its step had no tries left.
  */
 export const TIME_LIMIT_FAILURE_REASON = "time_limit";
 
@@ -51,6 +52,8 @@ export type FailureReport =
       error: Error;
       turnId: string;
       failure: ModelFailure;
+      /** The Turn's messages, with the failed reply last. */
+      messages: Message[];
     };
 
 /**
@@ -58,3 +61,14 @@ export type FailureReport =
  * stores as the Turn's `failure_event_id` when the failure ends the Turn.
  */
 export type CaptureFailure = (report: FailureReport) => string | undefined;
+
+/**
+ * A step fact: the step's model request failed in a way that can work later,
+ * and its try `attempt` queued the Turn again after a backoff.
+ */
+export type ModelRetry = {
+  kind: "model_retrying";
+  turnId: string;
+  failure: ModelFailure;
+  attempt: number;
+};

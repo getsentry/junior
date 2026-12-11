@@ -12,12 +12,9 @@ import type { AppContext } from "@/app/context";
 import * as z from "zod";
 import {
   DEFAULT_EVENT_SEARCH_LIMIT,
-  searchConversationEventText,
-} from "@/chat/conversations/event-search";
-import {
-  KNOWN_CONVERSATION_EVENT_TYPES,
-  type ConversationEvent,
-} from "@/chat/conversations/history";
+  searchThreadEventText,
+} from "@/threads/event-search";
+import { KNOWN_THREAD_EVENT_TYPES, type ThreadEvent } from "@/threads/history";
 
 // The fields of the tool input that change what the search returns.
 const searchInputSchema = z.object({
@@ -25,7 +22,7 @@ const searchInputSchema = z.object({
   before_seq: z.number().int().nullish(),
   limit: z.number().int().nullish(),
   query: z.string().nullish(),
-  types: z.array(z.enum(KNOWN_CONVERSATION_EVENT_TYPES)).nullish(),
+  types: z.array(z.enum(KNOWN_THREAD_EVENT_TYPES)).nullish(),
 });
 
 /** Return the events that keyword search alone finds for the agent's search input. */
@@ -33,7 +30,7 @@ export async function keywordSearchEvents(
   app: AppContext,
   conversationId: string,
   input: unknown,
-): Promise<ConversationEvent[]> {
+): Promise<ThreadEvent[]> {
   const search = searchInputSchema.parse(input ?? {});
   if (!search.query) return [];
   const latestTurn = await app.stores.events.query(conversationId, {
@@ -45,7 +42,7 @@ export async function keywordSearchEvents(
     turnSeq === undefined
       ? (search.before_seq ?? undefined)
       : Math.min(turnSeq, search.before_seq ?? turnSeq);
-  const matches = await searchConversationEventText(app.sql.db(), {
+  const matches = await searchThreadEventText(app.sql.db(), {
     conversationId,
     limit: search.limit ?? DEFAULT_EVENT_SEARCH_LIMIT,
     query: search.query,

@@ -8,27 +8,27 @@ import type {
   CodeChangeFilter,
   CodeChangeInput,
 } from "@sentry/junior-plugin-api";
-import { createJuniorApi } from "@/api";
+import { signedInJuniorApi } from "../../fixtures/viewer-api";
 import {
   apiErrorSchema,
   codeOverviewReportSchema,
   codePersonReportSchema,
   codeRepositoryReportSchema,
-  conversationFeedSchema,
+  threadFeedSchema,
 } from "@/api/schema";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { recordCodeChange, recordCodeChangeActivity } from "@/chat/code/store";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import {
   juniorCodeChanges,
   juniorCodeRepositories,
-  juniorConversations,
+  juniorThreads,
   juniorWorkspaceRepos,
   juniorWorkspaces,
 } from "@/db/schema";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createConfiguredJuniorSqlFixture,
 } from "../../fixtures/sql";
 import { createTestApp } from "../../fixtures/test-app";
@@ -66,13 +66,13 @@ describe("code API", () => {
       // A change costs its whole linked tree, child Conversations included.
       await fixture.sql
         .db()
-        .insert(juniorConversations)
+        .insert(juniorThreads)
         .values([
-          buildJuniorSqlConversation({
+          buildJuniorSqlThread({
             conversationId: "conversation-1",
             usage: { cost: { total: 0.5 } },
           }),
-          buildJuniorSqlConversation({
+          buildJuniorSqlThread({
             conversationId: "conversation-1-child",
             parentConversationId: "conversation-1",
             rootConversationId: "conversation-1",
@@ -97,9 +97,9 @@ describe("code API", () => {
         repositoryId: repositories[0]?.id,
       });
 
-      const response = await createJuniorApi({ app: app }).request(
-        "http://localhost/api/code",
-      );
+      const response = await (
+        await signedInJuniorApi(app, "reader@example.com")
+      ).request("http://localhost/api/code");
       expect(response.status).toBe(200);
       const report = codeOverviewReportSchema.parse(await response.json());
       expect(report.summary).toEqual({
@@ -227,7 +227,7 @@ describe("code API", () => {
         .select()
         .from(juniorCodeRepositories)
         .where(eq(juniorCodeRepositories.providerId, "repository-1"));
-      const api = createJuniorApi({ app: app });
+      const api = await signedInJuniorApi(app, "reader@example.com");
 
       const report = codeRepositoryReportSchema.parse(
         await (
@@ -388,7 +388,7 @@ describe("code API", () => {
         .select()
         .from(juniorCodeRepositories)
         .where(eq(juniorCodeRepositories.providerId, "repository-1"));
-      const api = createJuniorApi({ app: app });
+      const api = await signedInJuniorApi(app, "reader@example.com");
 
       const response = await api.request(
         `http://localhost/api/code/repositories/${repository!.id}`,
@@ -412,7 +412,7 @@ describe("code API", () => {
         { id: "workspace-1", name: "junior" },
       ]);
 
-      const conversations = conversationFeedSchema.parse(
+      const conversations = threadFeedSchema.parse(
         await (
           await api.request(
             `http://localhost/api/conversations?codeRepositoryId=${repository!.id}`,

@@ -2,11 +2,11 @@
 // person's message, and the Turn's end settles it. Each test reads the
 // reactions that are left on the message.
 import { describe, expect, it } from "vitest";
-import { heldReply } from "../../fixtures/ai-gateway";
+import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
   type Engine,
 } from "../../fixtures/engine";
 import { queueSlackApiError } from "../../msw/handlers/slack-api";
@@ -31,6 +31,18 @@ const ADD_PROCESSING_REACTION = {
     },
   ],
 };
+// The same reaction from a codemode script.
+const SCRIPT_PROCESSING_REACTION = {
+  text: "",
+  toolCalls: [
+    {
+      name: "codemode",
+      arguments: {
+        code: `await tools.addReaction({ emoji: "${PROCESSING_EMOJI}" });`,
+      },
+    },
+  ],
+};
 const NO_REPLY = {
   text: "",
   toolCalls: [{ name: "noReply", arguments: {} }],
@@ -40,7 +52,7 @@ const MODEL_FAILS = {
   error: { status: 400, message: "Invalid request" },
 };
 
-const turnOutcomes = (events: ConversationEvent[]) =>
+const turnOutcomes = (events: ThreadEvent[]) =>
   events
     .filter((event) => event.type === "turn_completed")
     .map((event) => event.payload["outcome"]);
@@ -121,6 +133,31 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
+        expect(fixture.slackReactionsShown(THREAD_TS)).toEqual(PROCESSING);
+      });
+
+      it("keeps it when a script adds it", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(SCRIPT_PROCESSING_REACTION, NO_REPLY);
+
+        await fixture.mention({ text: "just ack this", ts: THREAD_TS });
+        await fixture.drain();
+
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
+        expect(fixture.slackReactionsShown(THREAD_TS)).toEqual(PROCESSING);
+      });
+
+      it("keeps it when a script's `addReaction` fails", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const reaction = heldReply(SCRIPT_PROCESSING_REACTION);
+        fixture.model.reply(reaction, NO_REPLY);
+        await fixture.mention({ text: "just ack this", ts: THREAD_TS });
+        await reaction.requested;
+
+        queueSlackApiError("reactions.add", { error: "invalid_name" });
+        reaction.release();
+        await fixture.drain();
+
         expect(fixture.slackReactionsShown(THREAD_TS)).toEqual(PROCESSING);
       });
 
@@ -207,11 +244,8 @@ describe.each(ENGINES)(
       });
     });
 
-    // Intended difference: core sends only a Turn's final reply, so it
-    // throws away a final reply that missed a newer input and reruns the
-    // step. Main posts both replies.
     describe("delivery:reply-input-during-final-reply", () => {
-      it("posts the reply that missed a newer input and then the next one on main, and only the next one on core", async () => {
+      it("posts the reply that missed a newer input, then the reply to that input", async () => {
         const fixture = await createEngineFixture({ engine });
         const reply = heldReply("Done.");
         fixture.model.reply(reply, "Also done.");
@@ -226,9 +260,16 @@ describe.each(ENGINES)(
         reply.release();
         await fixture.drain();
 
-        expect(fixture.slackPosts(THREAD_TS)).toEqual(
-          engine === "main" ? ["Done.", "Also done."] : ["Also done."],
-        );
+        expect(fixture.slackPosts(THREAD_TS)).toEqual(["Done.", "Also done."]);
+        // The newer input steers into the same Turn, after the first reply.
+        expect(
+          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        ).toEqual(["success"]);
+        const second = messageTexts(fixture.model.agentPrompts()[1]!);
+        expect(second.slice(second.indexOf("Done."))).toEqual([
+          "Done.",
+          expect.stringContaining("and the logs"),
+        ]);
       });
     });
 

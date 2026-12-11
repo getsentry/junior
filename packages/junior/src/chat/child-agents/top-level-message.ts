@@ -2,26 +2,27 @@
  * Agent messages between top-level agents: root Conversations that are not
  * in the same agent tree. A message wakes the target like any other Event.
  * The target runs it as the event system Actor, so the sender's Actor and
- * credentials never reach the target.
+ * credentials never reach the target. The Event stores only who that Actor
+ * is, so the dashboard can name them.
  */
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
-import {
-  canAccessConversation,
-  readConversationAccessFromSql,
-} from "@/api/conversations/access";
+import { canAccessThread, readThreadAccessFromSql } from "@/threads/access";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
-import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
+import type { Actor } from "@/chat/actor";
+import {
+  findActorIdentityId,
+  SYSTEM_IDENTITY_ID,
+} from "@/chat/identities/actor";
 import {
   renderDataTag,
   TOP_LEVEL_AGENT_USE,
   TOP_LEVEL_AGENT_WRITER,
 } from "@/chat/input-tags";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { InboundMessage } from "@/chat/task-execution/store";
-import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
+import { enqueueAutomatedInput } from "@/threads/session-stop";
 import { AgentMessageTargetError } from "./errors";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "./result-event-type";
 import { PARENT_AGENT_TARGET } from "./types";
@@ -60,7 +61,7 @@ async function requireTopLevelAgentAccess(
   if (!target || target.parentConversationId) {
     throw notReachable;
   }
-  const access = await readConversationAccessFromSql(app.sql.db(), [
+  const access = await readThreadAccessFromSql(app.sql.db(), [
     args.senderConversationId,
     args.to,
   ]);
@@ -69,7 +70,7 @@ async function requireTopLevelAgentAccess(
   if (
     !sender ||
     !receiver ||
-    !canAccessConversation({ requester: sender, target: receiver })
+    !canAccessThread({ requester: sender, target: receiver })
   ) {
     throw notReachable;
   }
@@ -105,10 +106,22 @@ function renderTopLevelMessageInput(args: {
 type TopLevelAgentMessage = {
   messageKey: string;
   nowMs?: number;
+  /** The Actor of the sender's Turn. The target only names them. */
+  senderActor: Actor;
   senderConversationId: string;
   text: string;
   to: string;
 };
+
+// The stored Identity of the person the sender's Turn acted for. The system
+// Identity names nobody.
+async function readSenderIdentityId(
+  app: Pick<AppContext, "sql">,
+  actor: Actor,
+): Promise<string | undefined> {
+  const id = await findActorIdentityId(app.sql.db(), actor);
+  return id === SYSTEM_IDENTITY_ID ? undefined : id;
+}
 
 /**
  * The target's input for one message from a top-level agent to another
@@ -119,7 +132,10 @@ export async function topLevelAgentMessageInput(
   app: Pick<AppContext, "sql" | "stores">,
   args: TopLevelAgentMessage,
 ): Promise<InboundMessage> {
-  await requireTopLevelAgentAccess(app, args);
+  const [, senderIdentityId] = await Promise.all([
+    requireTopLevelAgentAccess(app, args),
+    readSenderIdentityId(app, args.senderActor),
+  ]);
   const nowMs = args.nowMs ?? Date.now();
   const inboundMessageId = `agent-message:${args.senderConversationId}:${args.messageKey}`;
   const summary = `Top-level agent ${args.senderConversationId} sent a message.`;
@@ -131,6 +147,7 @@ export async function topLevelAgentMessageInput(
       identifier: args.senderConversationId,
       namespace: CORE_EVENT_NAMESPACE,
       trustedSummary: summary,
+      ...(senderIdentityId ? { senderIdentityId } : undefined),
     },
   };
   return {
@@ -167,14 +184,14 @@ export async function enqueueTopLevelAgentMessage(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: TopLevelAgentMessage & {
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {
   await enqueueAutomatedInput(app, {
     message: await topLevelAgentMessageInput(app, args),
     queue: args.queue,
-    queueDelayMs: EVENT_WAIT_MS,
+    queueDelayMs: app.config.bot.eventWaitMs,
     state: args.state ?? app.state,
   });
 }

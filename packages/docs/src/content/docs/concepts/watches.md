@@ -4,9 +4,10 @@ description: Follow plugin events temporarily, or turn them into durable automat
 type: conceptual
 summary: Choose a temporary watch for updates or an event automation for automation.
 prerequisites:
-  - /concepts/skills-and-plugins/
+  - /concepts/conversations/
 related:
   - /concepts/automations/
+  - /concepts/code-changes/
   - /extend/
 ---
 
@@ -17,7 +18,7 @@ Plugins can publish events for resources such as issues, pull requests, and depl
 - **Watch** for “watch this” or “tell me when”. Use it when you want temporary, thread-bound updates in the current conversation.
 - **Event automation** for “whenever this happens, do this”. Use it when you want durable automation that stays attached to a Slack channel or DM.
 
-An install can also create a temporary subscription after a successful provider action, or add short event guidance in `plugins.ts`. That install policy is separate from a user-authored watch or event automation. See the [GitHub plugin](/extend/github-plugin/) for a concrete example.
+An install can also create a temporary subscription after a successful provider action, or add short [event guidance](/concepts/skills-and-plugins/just-in-time-steering/) in `plugins.ts`. That install policy is separate from a user-authored watch or event automation. See the [GitHub plugin](/extend/github-plugin/) for a concrete example.
 
 ## Examples
 
@@ -57,4 +58,4 @@ Each plugin page lists its supported resources, events, and webhook setup.
 
 ## Next Step
 
-Choose a provider from [Plugins](/extend/), or read [Automations](/concepts/automations/) for durable automation.
+Read [Automations](/concepts/automations/) for durable automation, or choose a provider from [Plugins](/extend/).

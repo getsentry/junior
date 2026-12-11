@@ -1,6 +1,6 @@
-import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
+import type { ThreadMessageProvenance } from "@/threads/provenance";
 import type { UserContentPart } from "@/chat/agent/prompt";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { withSpan } from "@/chat/logging";
 import {
   AGENTS_REMOVAL_NOTICE,
@@ -28,7 +28,7 @@ type RepositoryInstructionsContextOptions = {
     instructions: RepositoryInstructions | undefined,
   ) => void | Promise<void>;
   restoredMessages?: PiMessage[] | undefined;
-  restoredProvenance?: ConversationMessageProvenance[] | undefined;
+  restoredProvenance?: ThreadMessageProvenance[] | undefined;
   promptContextContentParts: UserContentPart[];
   /** History before a new prompt. It can hold AGENTS.md from earlier Turns. */
   promptHistoryMessages: PiMessage[];
@@ -38,7 +38,7 @@ type RepositoryInstructionsContextOptions = {
 
 function findRestoredInstructions(
   messages: PiMessage[] | undefined,
-  provenance: ConversationMessageProvenance[] | undefined,
+  provenance: ThreadMessageProvenance[] | undefined,
 ) {
   const restoredContext = messages
     ?.map((message, index) => ({ message, provenance: provenance?.[index] }))

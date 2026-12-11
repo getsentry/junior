@@ -25,6 +25,10 @@ import {
 } from "./permissions.js";
 import { createGitHubTools, type GitHubPluginExperiments } from "./tools.js";
 import { loadGitHubStatusIncidents } from "./github-status.js";
+import {
+  GITHUB_COMMIT_CHECKS_TASK,
+  githubCommitChecksTask,
+} from "./webhooks/commit-checks-task.js";
 import { createGitHubWebhookRoute } from "./webhooks/handler.js";
 import { botLoginFromEmail } from "./webhooks/ownership.js";
 import { runGitHubConflictChecks } from "./merge-conflict-checks/heartbeat.js";
@@ -40,7 +44,9 @@ import { gitHubResourceUrl, gitHubUrlResource } from "./events/resource-url.js";
 import {
   loadGitHubObjectNames,
   loadPullRequest,
+  loadPullRequestConflictHistories,
   loadPullRequestConflictHistory,
+  loadPullRequestStacks,
   loadPullRequestLifecycles,
   loadRepositoryFullNames,
   loadPullRequestCommitPages,
@@ -113,7 +119,6 @@ import {
   githubAnnotationNamesTask,
   startGitHubAnnotationNames,
 } from "./annotation-names.js";
-import { dismissGitHubItem } from "./inbox-dismiss.js";
 import { githubImageSource } from "./images.js";
 import { listGitHubConversationWork } from "./pull-request-outcomes/conversation-work.js";
 import {
@@ -122,7 +127,7 @@ import {
   prepareSandboxGit,
   setGitHooksPathEnv,
 } from "./git-config.js";
-import { linkifyGitHubReferences } from "./reply-markdown.js";
+import { mentionGitHubLogins } from "./login-mentions.js";
 import { loadGitHubConversationTitleContext } from "./conversation-title-context.js";
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
@@ -253,6 +258,10 @@ export function githubPlugin(
           botEmail: () => readEnv(botEmailEnv),
           env: { appIdEnv, installationIdEnv, privateKeyEnv },
         }),
+      [GITHUB_COMMIT_CHECKS_TASK]: githubCommitChecksTask({
+        botEmail: () => readEnv(botEmailEnv),
+        env: { appIdEnv, installationIdEnv, privateKeyEnv },
+      }),
       [GITHUB_PULL_REQUEST_ACTION_SYNC_TASK]: githubPullRequestActionSyncTask({
         botEmail: () => readEnv(botEmailEnv),
         env: { appIdEnv, installationIdEnv, privateKeyEnv },
@@ -264,10 +273,20 @@ export function githubPlugin(
             { appIdEnv, installationIdEnv, privateKeyEnv },
             refs,
           ),
+        loadConflictHistory: async (ref) =>
+          await loadPullRequestConflictHistory(
+            { appIdEnv, installationIdEnv, privateKeyEnv },
+            ref,
+          ),
         loadHeadFacts: async (refs) =>
           await loadPullRequestHeadFacts(
             { appIdEnv, installationIdEnv, privateKeyEnv },
             refs,
+          ),
+        loadStacks: async (ref) =>
+          await loadPullRequestStacks(
+            { appIdEnv, installationIdEnv, privateKeyEnv },
+            ref,
           ),
       }),
       [GITHUB_PULL_REQUEST_REQUESTER_BACKFILL_TASK]:
@@ -431,29 +450,10 @@ export function githubPlugin(
           ),
         };
       },
-      formatMarkdown({ config, mention, platform, provider, text }) {
-        return linkifyGitHubReferences(text, {
-          // The dashboard shows a bare GitHub link as a card.
-          bareUrls: platform === "web",
-          config,
-          githubText: provider === "github",
-          mention: (login) => mention({ provider: "github", handle: login }),
-        });
-      },
-      systemPrompt() {
-        // formatMarkdown links bare `#123` only when a reply names one repository.
-        return [
-          {
-            text: "Write each GitHub issue, pull request, or commit reference with its repository, such as owner/repo#123 or owner/repo@abc1234, and not in code formatting. A bare #123, GH-123, or SHA is ambiguous when a conversation spans several repositories.",
-          },
-        ];
-      },
-      async inboxItemDismissed(ctx) {
-        await dismissGitHubItem(ctx, {
-          appIdEnv,
-          installationIdEnv,
-          privateKeyEnv,
-        });
+      formatMarkdown({ mention, text }) {
+        return mentionGitHubLogins(text, (login) =>
+          mention({ provider: "github", handle: login }),
+        );
       },
       async inboxItemAction(ctx) {
         if (
@@ -490,6 +490,9 @@ export function githubPlugin(
           itemId: ctx.itemId,
           loadPullRequest: async (pullRequest) =>
             await loadPullRequest(installationEnv, pullRequest),
+          loadStacks: async (pullRequest) =>
+            await loadPullRequestStacks(installationEnv, pullRequest),
+          log: ctx.log,
           nowMs: ctx.nowMs,
           pullRequestId,
           ref: {
@@ -504,15 +507,23 @@ export function githubPlugin(
       },
       async heartbeat(ctx) {
         const db = gitHubDbSchema.parse(ctx.db);
-        const installationEnv = { appIdEnv, installationIdEnv, privateKeyEnv };
+        const installationEnv = {
+          appIdEnv,
+          installationIdEnv,
+          privateKeyEnv,
+          // One run reads a repository's pages and histories with one token.
+          tokens: new Map(),
+        };
         await runGitHubConflictChecks({
           cache: ctx.cache,
           codeChanges: ctx.codeChanges,
           conversationChanges: ctx.conversationChanges,
           db,
           events: ctx.events,
-          loadHistory: async (ref) =>
-            await loadPullRequestConflictHistory(installationEnv, ref),
+          loadHistories: async (refs) =>
+            await loadPullRequestConflictHistories(installationEnv, refs),
+          loadStacks: async (ref) =>
+            await loadPullRequestStacks(installationEnv, ref),
           log: ctx.log,
           now: new Date(ctx.nowMs),
           inboxItems: ctx.inboxItems,
@@ -614,13 +625,13 @@ export function githubPlugin(
               ),
             findLinkedIdentityIds: async (logins) =>
               await ctx.users.findLinkedIdentityIds(logins),
-            loadPullRequest: async (pullRequest) =>
-              await loadPullRequest(installationEnv, pullRequest),
             loadPullRequestConflictHistory: async (pullRequest) =>
               await loadPullRequestConflictHistory(
                 installationEnv,
                 pullRequest,
               ),
+            loadPullRequestStacks: async (pullRequest) =>
+              await loadPullRequestStacks(installationEnv, pullRequest),
             loadPullRequestCommitPages: async (pullRequest) =>
               await loadPullRequestCommitPages(installationEnv, pullRequest),
             log: ctx.log,
@@ -653,14 +664,21 @@ export function githubPlugin(
           return;
         }
         const command = ctx.tool.input["command"];
-        const commandRedirect =
-          typeof command === "string"
-            ? githubCloneCommandRedirect(command) ||
-              gitHooksPathOverrideRedirect(command)
-            : undefined;
-        if (commandRedirect) {
-          ctx.decision.redirect(commandRedirect);
-          return;
+        if (typeof command === "string") {
+          const cloneRedirect = await githubCloneCommandRedirect(command, ctx);
+          if (cloneRedirect) {
+            ctx.decision.redirect(cloneRedirect, {
+              reason: "github_clone_in_bash",
+            });
+            return;
+          }
+          const hooksPathRedirect = gitHooksPathOverrideRedirect(command);
+          if (hooksPathRedirect) {
+            ctx.decision.redirect(hooksPathRedirect, {
+              reason: "git_hooks_path_override",
+            });
+            return;
+          }
         }
         const botName = requireEnv(botNameEnv);
         const botEmail = requireEnv(botEmailEnv);

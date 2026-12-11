@@ -1,21 +1,21 @@
-import { createAutomationTool } from "@/chat/automations/tools/create";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { automationToolContext } from "@/chat/automations/tool-access";
+import { createAutomationTool } from "@/automations/tools/create";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { automationToolContext } from "@/automations/tool-access";
 import { githubPlugin } from "@sentry/junior-github";
 import { sentryPlugin } from "@sentry/junior-sentry";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { ingestEventAutomations } from "@/chat/event-automations/ingest";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { ingestEventAutomations } from "@/automations/events/ingest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import type { EventAutomationRecord } from "@/chat/event-automations/types";
+import type { EventAutomationRecord } from "@/automations/events/types";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../fixtures/thread-work";
 import { context, execute, teamId } from "../fixtures/event-automations";
 import {
   createConfiguredJuniorSqlFixture,
@@ -32,13 +32,13 @@ vi.hoisted(() => {
 });
 
 let fixture: LocalJuniorSqlFixture;
-let queue: ConversationWorkQueueTestAdapter;
+let queue: ThreadWorkQueueTestAdapter;
 
 describe("event automations with no identifier", () => {
   beforeEach(async () => {
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    queue = createConversationWorkQueueTestAdapter();
+    queue = createThreadWorkQueueTestAdapter();
     // The automation tools save cards to the creation Conversation.
     await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",

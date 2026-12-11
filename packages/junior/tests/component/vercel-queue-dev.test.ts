@@ -1,6 +1,14 @@
+import { http, HttpResponse, passthrough } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MessageMetadata, QueueClient } from "@vercel/queue";
-import { PLUGIN_TASK_QUEUE_TOPIC } from "@/chat/queue/topics";
+import type { AppContext } from "@/app/context";
+import {
+  startLocalVercelQueueServer,
+  type LocalVercelQueueServer,
+} from "@/chat/queue/local-server";
+import {
+  PLUGIN_TASK_QUEUE_TOPIC,
+  WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC,
+} from "@/chat/queue/topics";
 import {
   pluginTaskId,
   createVercelPluginTaskSender,
@@ -10,104 +18,133 @@ import {
   sendNextWorkspaceSnapshotJob,
   sendWorkspaceSnapshotJob,
 } from "@/chat/sandbox/snapshot/job-queue";
-import { createVercelConversationWorkCallback } from "@/chat/task-execution/vercel-callback";
+import { createVercelThreadWorkCallback } from "@/chat/task-execution/vercel-callback";
 import {
   createGatewayModelClient,
   turnWakeConsumer,
 } from "@/turn-steps/consumer";
 import { createEngineContext } from "@/turn-steps/engine-context";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
+import type { ConfigInput } from "@/config";
+import type { Env } from "@/config/fields";
 import { useConfig } from "../fixtures/config";
 import { useAppContext } from "../fixtures/app-context";
+import { freeLocalPort } from "../fixtures/local-port";
+import { mswServer } from "../msw/server";
+import { createRecordingDelivery } from "../fixtures/recording-delivery";
 
-const testApp = useAppContext();
+// Each test starts its own local queue server on this port.
+const port = await freeLocalPort();
+const QUEUE_API_URL = `http://127.0.0.1:${port}`;
+const testApp = useAppContext({
+  options: { queue: { apiUrl: QUEUE_API_URL } },
+});
 
-// Mock the SDK once for the file and import statically. Per-test
-// `vi.doMock` needs `vi.resetModules`, and then a parallel import can load
-// the real SDK.
-const mocks = vi.hoisted(() => {
-  const send = vi.fn(
-    async (
-      _topic: string,
-      _message: Record<string, unknown>,
-      _options?: { idempotencyKey?: string; retentionSeconds: number },
-    ) => ({ messageId: "msg_1" }),
+let server: LocalVercelQueueServer | undefined;
+
+/** The test app with `options` over its config, on the local queue server. */
+function configure(options: ConfigInput, env: Env = {}): AppContext {
+  return useConfig(
+    testApp(),
+    { ...options, queue: { apiUrl: QUEUE_API_URL } },
+    env,
   );
-  const handleCallback = vi.fn<QueueClient["handleCallback"]>();
-  class DuplicateMessageError extends Error {}
-  return {
-    DuplicateMessageError,
-    send,
-    queueClient: { handleCallback, send },
-    handleCallback,
-  };
-});
-
-vi.mock("@vercel/queue", () => ({
-  DuplicateMessageError: mocks.DuplicateMessageError,
-  QueueClient: vi.fn(function QueueClientMock() {
-    return mocks.queueClient;
-  }),
-}));
-
-const originalJuniorSecret = process.env["JUNIOR_SECRET"];
-const originalConversationWorkEnabled =
-  process.env["JUNIOR_CONVERSATION_WORK_ENABLED"];
-
-afterEach(() => {
-  vi.clearAllMocks();
-  if (originalJuniorSecret === undefined) {
-    delete process.env["JUNIOR_SECRET"];
-  } else {
-    process.env["JUNIOR_SECRET"] = originalJuniorSecret;
-  }
-  if (originalConversationWorkEnabled === undefined) {
-    delete process.env["JUNIOR_CONVERSATION_WORK_ENABLED"];
-  } else {
-    process.env["JUNIOR_CONVERSATION_WORK_ENABLED"] =
-      originalConversationWorkEnabled;
-  }
-});
-
-function queueMetadata(overrides: Partial<MessageMetadata> = {}) {
-  return {
-    consumerGroup: "consumer",
-    createdAt: new Date(1_000),
-    deliveryCount: 1,
-    expiresAt: new Date(2_000),
-    messageId: "msg_1",
-    region: "iad1",
-    topicName: "topic",
-    ...overrides,
-  } satisfies MessageMetadata;
 }
 
-/** Return the handler and retry hook passed to the client's last `handleCallback`. */
-function lastPushCallback() {
-  const call = mocks.handleCallback.mock.lastCall;
-  const handler = call?.[0];
-  const retry = call?.[1]?.retry;
-  if (!handler || !retry) {
-    throw new Error("Expected a queue handler and retry hook");
+afterEach(async () => {
+  await server?.close();
+  server = undefined;
+});
+
+interface SentMessage {
+  topic: string;
+  body: unknown;
+  idempotencyKey: string | null;
+  retentionSeconds: string | null;
+}
+
+/**
+ * Record what the app sends to the queue server, and pass each request on:
+ * each message, each receive's lease, and each acknowledgement.
+ */
+function recordQueueRequests() {
+  const sent: SentMessage[] = [];
+  const leaseSeconds: string[] = [];
+  let acks = 0;
+  const path = (request: Request) =>
+    new URL(request.url).pathname.replace("/api/v3/topic/", "").split("/");
+  mswServer.use(
+    http.post(`${QUEUE_API_URL}/api/v3/topic/*`, async ({ request }) => {
+      const parts = path(request);
+      if (parts.length === 1) {
+        sent.push({
+          topic: decodeURIComponent(parts[0]!),
+          body: await request.clone().json(),
+          idempotencyKey: request.headers.get("vqs-idempotency-key"),
+          retentionSeconds: request.headers.get("vqs-retention-seconds"),
+        });
+      } else if (parts[3] === "id") {
+        leaseSeconds.push(
+          request.headers.get("vqs-visibility-timeout-seconds") ?? "",
+        );
+      }
+      return passthrough();
+    }),
+    http.delete(`${QUEUE_API_URL}/api/v3/topic/*`, () => {
+      acks += 1;
+      return passthrough();
+    }),
+  );
+  return { sent, leaseSeconds, acks: () => acks };
+}
+
+/** Push each message of `topic` to `callback`, as the app routes it. */
+async function deliver(
+  topic: string,
+  consumerGroup: string,
+  callback: (request: Request) => Promise<Response>,
+) {
+  const url = `http://app.localhost/api/queue/${topic}`;
+  server = await startLocalVercelQueueServer({
+    consumers: [{ consumerGroup, topic, url }],
+    fetch: async (request) =>
+      request.url === url
+        ? await callback(request)
+        : new Response(null, { status: 404 }),
+    // The SDK leases each message for at least 30 seconds.
+    maxLeaseSeconds: 1,
+    port,
+  });
+}
+
+async function waitFor(check: () => boolean, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!check()) {
+    if (Date.now() > deadline) {
+      throw new Error("Timed out waiting for queue delivery");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
   }
-  return { handler, retry };
 }
 
 describe("Vercel queue provider", () => {
   it("sends a key over 256 characters as its start and a stable hash", async () => {
+    server = await startLocalVercelQueueServer({ consumers: [], port });
+    const requests = recordQueueRequests();
     const send = (idempotencyKey: string) =>
       testApp().queue.send("topic", {}, { idempotencyKey });
-    const sentKey = () => mocks.send.mock.lastCall?.[2]?.idempotencyKey;
+    const sentKey = () => requests.sent.at(-1)?.idempotencyKey;
     const longKey = `duplicate:${"a".repeat(260)}`;
 
     await send(longKey);
-    const first = sentKey();
+    const firstKey = sentKey();
     await send(longKey);
-    expect(sentKey()).toBe(first);
-    expect(first).toHaveLength(256);
-    expect(first?.startsWith(longKey.slice(0, 191))).toBe(true);
+    expect(sentKey()).toBe(firstKey);
+    expect(firstKey).toHaveLength(256);
+    expect(firstKey?.startsWith(longKey.slice(0, 191))).toBe(true);
 
     await send(`${longKey}b`);
-    expect(sentKey()).not.toBe(first);
+    expect(sentKey()).not.toBe(firstKey);
 
     const maxKey = "k".repeat(256);
     await send(maxKey);
@@ -115,73 +152,98 @@ describe("Vercel queue provider", () => {
   });
 
   it("treats a duplicate idempotency key as sent, and throws other errors", async () => {
+    const responses = [
+      new HttpResponse("Duplicate idempotency key", { status: 409 }),
+      new HttpResponse("queue unavailable", { status: 500 }),
+    ];
+    mswServer.use(
+      http.post(`${QUEUE_API_URL}/api/v3/topic/topic`, () => responses.shift()),
+    );
     const send = () =>
       testApp().queue.send("topic", {}, { idempotencyKey: "wake:a:b" });
-    mocks.send.mockRejectedValueOnce(
-      new mocks.DuplicateMessageError("Duplicate idempotency key"),
-    );
-    await expect(send()).resolves.toEqual({});
 
-    mocks.send.mockRejectedValueOnce(new Error("queue unavailable"));
+    await expect(send()).resolves.toEqual({});
     await expect(send()).rejects.toThrow("queue unavailable");
   });
 });
 
 describe("Workspace snapshot Vercel queue integration", () => {
   it("runs only messages signed by the snapshot queue sender", async () => {
-    const routeHandler = vi.fn(async () => new Response());
-    mocks.handleCallback.mockReturnValueOnce(routeHandler);
-
-    const app = testApp();
-    const runJob = vi.fn(async () => undefined);
-    expect(createVercelWorkspaceSnapshotJobCallback(app, runJob)).toBe(
-      routeHandler,
+    const requests = recordQueueRequests();
+    const runs: unknown[] = [];
+    let app: AppContext = testApp();
+    await deliver(
+      WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC,
+      "workspace-snapshots",
+      (request) =>
+        createVercelWorkspaceSnapshotJobCallback(app, async (message) => {
+          runs.push(message);
+        })(request),
     );
-    const { handler, retry } = lastPushCallback();
-    const metadata = queueMetadata({
-      consumerGroup: "workspace-snapshots",
-      messageId: "msg_snapshot",
-      topicName: "junior_workspace_snapshots",
-    });
     const message = {
       workspaceId: "11111111-1111-4111-8111-111111111111",
       profileHash: "profile-hash",
     };
 
-    await expect(handler(message, metadata)).resolves.toBeUndefined();
-    expect(runJob).not.toHaveBeenCalled();
+    // An unsigned message is acknowledged without a run.
+    await app.queue.send(WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC, message);
+    await waitFor(() => requests.acks() === 1);
+    expect(runs).toEqual([]);
 
-    useConfig(testApp(), {
+    app = configure({
       secrets: { juniorSecret: "workspace-snapshot-secret" },
     });
     await sendWorkspaceSnapshotJob(app, message);
-    const signedMessage = mocks.send.mock.lastCall?.[1];
-    if (!signedMessage) throw new Error("Expected signed queue message");
-    await expect(handler(signedMessage, metadata)).resolves.toBeUndefined();
-    expect(runJob).toHaveBeenCalledWith(message, metadata);
+    await waitFor(() => runs.length === 1);
+    expect(runs).toEqual([message]);
+    const signedMessage = requests.sent.at(-1)?.body as Record<string, unknown>;
 
-    await expect(
-      handler({ ...signedMessage, profileHash: "tampered" }, metadata),
-    ).resolves.toBeUndefined();
-    expect(runJob).toHaveBeenCalledTimes(1);
+    await app.queue.send(WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC, {
+      ...signedMessage,
+      profileHash: "tampered",
+    });
+    await waitFor(() => requests.acks() === 3);
+    expect(runs).toHaveLength(1);
 
     await sendNextWorkspaceSnapshotJob(app, message);
-    expect(mocks.send).toHaveBeenLastCalledWith(
-      "junior_workspace_snapshots",
-      expect.objectContaining(message),
-      { retentionSeconds: 3_600 },
+    expect(requests.sent.at(-1)).toEqual({
+      topic: WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC,
+      body: expect.objectContaining(message),
+      idempotencyKey: null,
+      retentionSeconds: "3600",
+    });
+    await waitFor(() => runs.length === 2);
+  });
+
+  it("keeps retrying a failed snapshot build past five deliveries", async () => {
+    const app = configure({
+      secrets: { juniorSecret: "workspace-snapshot-secret" },
+    });
+    let runs = 0;
+    await deliver(
+      WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC,
+      "workspace-snapshots",
+      createVercelWorkspaceSnapshotJobCallback(app, async () => {
+        runs += 1;
+        throw new Error("build failed");
+      }),
     );
 
-    expect(retry(new Error("build failed"), metadata)).toBeUndefined();
-    expect(
-      retry(new Error("build failed"), { ...metadata, deliveryCount: 5 }),
-    ).toBeUndefined();
-  });
+    await sendWorkspaceSnapshotJob(app, {
+      workspaceId: "11111111-1111-4111-8111-111111111111",
+      profileHash: "profile-hash",
+    });
+
+    // The sixth delivery shows that the fifth failure did not drop the job.
+    await waitFor(() => runs === 6, 15_000);
+  }, 20_000);
 });
 
 describe("plugin task Vercel queue integration", () => {
   it("sends plugin task messages with the derived idempotency key", async () => {
-    const configured = useConfig(testApp(), {
+    server = await startLocalVercelQueueServer({ consumers: [], port });
+    const requests = recordQueueRequests();
+    const configured = configure({
       secrets: { juniorSecret: "plugin-task-secret" },
     });
     const message = {
@@ -195,91 +257,98 @@ describe("plugin task Vercel queue integration", () => {
 
     await createVercelPluginTaskSender(configured)(message);
 
-    expect(mocks.send).toHaveBeenCalledWith(
-      PLUGIN_TASK_QUEUE_TOPIC,
+    expect(requests.sent).toEqual([
       {
-        ...message,
-        signedAtMs: expect.any(Number),
-        signatureVersion: "v1",
-        signature: expect.any(String),
-      },
-      {
+        topic: PLUGIN_TASK_QUEUE_TOPIC,
+        body: {
+          ...message,
+          signedAtMs: expect.any(Number),
+          signatureVersion: "v1",
+          signature: expect.any(String),
+        },
         idempotencyKey: pluginTaskId(message),
-        retentionSeconds: 3600,
+        retentionSeconds: "3600",
       },
-    );
+    ]);
   });
 });
 
 describe("conversation work Vercel queue integration", () => {
-  it("creates the push callback with the Queue SDK", () => {
-    const routeHandler = vi.fn(async () => new Response());
-    mocks.handleCallback.mockReturnValueOnce(routeHandler);
-
-    expect(
-      createVercelConversationWorkCallback(testApp(), {
+  it("leases each message for the consumer's visibility timeout", async () => {
+    const requests = recordQueueRequests();
+    const app = testApp();
+    await deliver(
+      "junior_test_conversation_work",
+      "conversation-work",
+      createVercelThreadWorkCallback(app, {
         run: vi.fn(),
         visibilityTimeoutSeconds: 45,
       }),
-    ).toBe(routeHandler);
-    expect(mocks.handleCallback).toHaveBeenCalledWith(expect.any(Function), {
-      retry: expect.any(Function),
-      visibilityTimeoutSeconds: 45,
-    });
+    );
+
+    await app.queue.send("junior_test_conversation_work", {});
+
+    await waitFor(() => requests.acks() === 1);
+    expect(requests.leaseSeconds).toEqual(["45"]);
   });
 
   it("acks disabled conversation work before sign checks", async () => {
-    const configured = useConfig(
-      testApp(),
+    const requests = recordQueueRequests();
+    const configured = configure(
       {},
       { JUNIOR_CONVERSATION_WORK_ENABLED: "false", JUNIOR_SECRET: undefined },
     );
     const run = vi.fn();
-    createVercelConversationWorkCallback(configured, { run });
-    const { handler } = lastPushCallback();
+    await deliver(
+      "junior_test_conversation_work",
+      "conversation-work",
+      createVercelThreadWorkCallback(configured, { run }),
+    );
 
-    await expect(
-      handler(
-        {
-          schemaVersion: 2,
-          conversationId: "slack:C123:1712345.0001",
-          signature: "signature",
-          signatureVersion: "v2",
-          signedAtMs: 1_000,
-        },
-        queueMetadata({ deliveryCount: 3 }),
-      ),
-    ).resolves.toBeUndefined();
+    // Without a secret, the sign check would retry this message.
+    await configured.queue.send("junior_test_conversation_work", {
+      schemaVersion: 2,
+      conversationId: "slack:C123:1712345.0001",
+      signature: "signature",
+      signatureVersion: "v2",
+      signedAtMs: 1_000,
+    });
+
+    await waitFor(() => requests.acks() === 1);
+    expect(requests.leaseSeconds).toHaveLength(1);
     expect(run).not.toHaveBeenCalled();
   });
 });
 
 describe("Turn wake Vercel queue integration", () => {
   it("uses the app's max duration in the visibility timeout", async () => {
+    const requests = recordQueueRequests();
     // createApp installs the host's max duration after this module loads.
-    const configured = useConfig(testApp(), {
-      functionMaxDurationSeconds: 600,
-    });
-
-    const chatConfig = configured.config;
+    const configured = configure({ functionMaxDurationSeconds: 600 });
     const engineCtx = createEngineContext(configured);
-    engineCtx.queue.createCallback(
+    const callback = engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
         app: configured,
-        client: createGatewayModelClient(configured),
-        bot: chatConfig.bot,
-        tools: () =>
+        client: (wrapSend) => createGatewayModelClient(configured, wrapSend),
+        bot: configured.config.bot,
+        delivery: createRecordingDelivery().delivery,
+        compat__mainWorkQueue: createVercelThreadWorkQueue(configured),
+        tools: (_turn, _inputs, _wake, client) =>
           Promise.resolve({
+            client,
             definitions: [],
+            onSilentEnd: () => Promise.resolve([]),
             waitBeforeRequest: () => Promise.resolve(undefined),
+            afterReply: () => Promise.resolve([]),
             close: () => {},
           }),
       }),
     );
+    await deliver("junior_test_turn_wake", "turn-wake", callback);
 
-    expect(mocks.handleCallback).toHaveBeenCalledWith(expect.any(Function), {
-      retry: expect.any(Function),
-      visibilityTimeoutSeconds: 630,
-    });
+    await configured.queue.send("junior_test_turn_wake", {});
+
+    await waitFor(() => requests.leaseSeconds.length === 1);
+    expect(requests.leaseSeconds).toEqual(["630"]);
   });
 });

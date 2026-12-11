@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { createJuniorApi } from "@/api";
+import { signedInJuniorApi } from "../../fixtures/viewer-api";
 import { statsReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { incrementStat } from "@/stats";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";
@@ -39,9 +39,9 @@ describe("stats API", () => {
         { nowMs: Date.parse("2026-07-27T23:00:00.000Z") },
       );
 
-      const response = await createJuniorApi({ app: testApp() }).request(
-        "http://localhost/api/stats",
-      );
+      const response = await (
+        await signedInJuniorApi(testApp(), "viewer@example.com")
+      ).request("http://localhost/api/stats");
       expect(response.status).toBe(200);
       const report = statsReportSchema.parse(await response.json());
 

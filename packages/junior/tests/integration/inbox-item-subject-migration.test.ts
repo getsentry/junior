@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { describe, expect, it } from "vitest";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -31,12 +31,12 @@ const PULL_REQUEST = "getsentry/junior#946";
 
 /** Add an open item as a worker of the last release does: with no subject. */
 function legacyItem(id: string, prefix: string, updatedAt: string): string {
-  return `INSERT INTO junior_inbox_items (id, kind, status, visibility, title, body, dedupe_key, owner_id, created_at, updated_at) VALUES ('${id}', 'action', 'open', 'public', 'PR #946', 'GitHub asks about #946.', 'plugin:github:${prefix}:${PULL_REQUEST}', 'slack:C123:1.000001', '${updatedAt}', '${updatedAt}')`;
+  return `INSERT INTO junior_inbox_items (id, kind, status, visibility, body, dedupe_key, owner_id, created_at, updated_at) VALUES ('${id}', 'action', 'open', 'public', 'GitHub asks about #946.', 'plugin:github:${prefix}:${PULL_REQUEST}', 'slack:C123:1.000001', '${updatedAt}', '${updatedAt}')`;
 }
 
 /** Add an agent's open question as a worker of the last release does. */
 function legacyQuestion(id: string, key: string): string {
-  return `INSERT INTO junior_inbox_items (id, kind, status, visibility, title, body, dedupe_key, subject_id, owner_id, created_at, updated_at, request) VALUES ('${id}', 'action', 'open', 'public', 'Roll out?', 'The canary is clean.', '${key}', 'release:payments-v42', 'slack:C123:1.000002', now(), now(), '{"question":"Roll out?","fields":[]}')`;
+  return `INSERT INTO junior_inbox_items (id, kind, status, visibility, body, dedupe_key, subject_id, owner_id, created_at, updated_at, request) VALUES ('${id}', 'action', 'open', 'public', 'The canary is clean.', '${key}', 'release:payments-v42', 'slack:C123:1.000002', now(), now(), '{"question":"Roll out?","fields":[]}')`;
 }
 
 describe("inbox item subject migration", () => {
@@ -47,12 +47,8 @@ describe("inbox item subject migration", () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      // Before the `inbox_questions` migration, a question item keeps its
-      // own content. `inbox-question-migration.test.ts` covers that step.
-      await fixture.sql.execute(
-        `ALTER TABLE junior_inbox_items DISABLE TRIGGER junior_inbox_items_legacy_subject_question`,
-      );
-      // Before that migration, the old dedupe keys of one pull request's asks differ.
+      // Before the `inbox_item_subjects` migration, the old dedupe keys of one
+      // pull request's asks differ.
       await fixture.sql.execute(
         `DROP INDEX "junior_inbox_items_open_subject_key_uidx"`,
       );
@@ -88,23 +84,23 @@ describe("inbox item subject migration", () => {
       await fixture.sql.execute(legacyQuestion("hold", "hold:v42"));
       // A question about a pull request had that link as its subject.
       await fixture.sql.execute(
-        `INSERT INTO junior_inbox_items (id, kind, status, visibility, title, body, dedupe_key, subject_url, subject_title, owner_id, created_at, updated_at, request) VALUES ('ship', 'action', 'open', 'public', 'Ship it?', 'Checks are green.', 'ship:946', 'https://github.com/${PULL_REQUEST.replace("#", "/pull/")}', 'PR #946', 'slack:C123:1.000003', now(), now(), '{"question":"Ship it?","fields":[],"evidence":[{"label":"CI run","url":"https://ci.example.com/1"}]}')`,
+        `INSERT INTO junior_inbox_items (id, kind, status, visibility, body, dedupe_key, subject_url, subject_title, owner_id, created_at, updated_at, request) VALUES ('ship', 'action', 'open', 'public', 'Checks are green.', 'ship:946', 'https://github.com/${PULL_REQUEST.replace("#", "/pull/")}', 'PR #946', 'slack:C123:1.000003', now(), now(), '{"question":"Ship it?","fields":[],"evidence":[{"label":"CI run","url":"https://ci.example.com/1"}]}')`,
       );
 
       // Another kept the link of its pull request as its subject id. Its
       // links have an upper case scheme or host, or no path.
       await fixture.sql.execute(
-        `INSERT INTO junior_inbox_items (id, kind, status, visibility, title, body, dedupe_key, subject_id, owner_id, created_at, updated_at, request) VALUES ('deploy', 'action', 'open', 'public', 'Deploy it?', 'It merged.', 'deploy:947', 'https://GitHub.com/getsentry/junior/pull/947', 'slack:C123:1.000004', now(), now(), '{"question":"Deploy it?","fields":[],"evidence":[{"label":"Docs","url":"HTTPS://Docs.Example.com?page=Deploy"},{"label":"Dashboard","url":"https://Dash.Example.com"}]}')`,
+        `INSERT INTO junior_inbox_items (id, kind, status, visibility, body, dedupe_key, subject_id, owner_id, created_at, updated_at, request) VALUES ('deploy', 'action', 'open', 'public', 'It merged.', 'deploy:947', 'https://GitHub.com/getsentry/junior/pull/947', 'slack:C123:1.000004', now(), now(), '{"question":"Deploy it?","fields":[],"evidence":[{"label":"Docs","url":"HTTPS://Docs.Example.com?page=Deploy"},{"label":"Dashboard","url":"https://Dash.Example.com"}]}')`,
       );
 
       // A closed question already cites its subject link, in a form that
       // new code does not store.
       await fixture.sql.execute(
-        `INSERT INTO junior_inbox_items (id, kind, status, visibility, title, body, dedupe_key, subject_url, owner_id, created_at, updated_at, closed_at, request) VALUES ('shipped', 'action', 'done', 'public', 'Ship the site?', 'It is live.', 'shipped:site', 'https://Example.com', 'slack:C123:1.000005', now(), now(), now(), '{"question":"Ship the site?","fields":[],"evidence":[{"label":"Site","url":"https://Example.com"}]}')`,
+        `INSERT INTO junior_inbox_items (id, kind, status, visibility, body, dedupe_key, subject_url, owner_id, created_at, updated_at, closed_at, request) VALUES ('shipped', 'action', 'done', 'public', 'It is live.', 'shipped:site', 'https://Example.com', 'slack:C123:1.000005', now(), now(), now(), '{"question":"Ship the site?","fields":[],"evidence":[{"label":"Site","url":"https://Example.com"}]}')`,
       );
       // A notice had no request, only its subject link.
       await fixture.sql.execute(
-        `INSERT INTO junior_inbox_items (id, kind, status, visibility, title, body, dedupe_key, subject_url, subject_title, owner_id, created_at, updated_at) VALUES ('heads-up', 'notice', 'open', 'public', 'Docs moved', 'The guide has a new home.', 'docs:moved', 'https://Docs.Example.com/guide', 'New guide', 'slack:C123:1.000006', now(), now())`,
+        `INSERT INTO junior_inbox_items (id, kind, status, visibility, body, dedupe_key, subject_url, subject_title, owner_id, created_at, updated_at) VALUES ('heads-up', 'notice', 'open', 'public', 'The guide has a new home.', 'docs:moved', 'https://Docs.Example.com/guide', 'New guide', 'slack:C123:1.000006', now(), now())`,
       );
 
       for (const statement of migration.sql.slice(start, end + 1)) {
@@ -232,7 +228,7 @@ describe("inbox item subject migration", () => {
       ).rejects.toThrow(/duplicate key/);
     } finally {
       // The worker database outlives this test, so undo the schema changes:
-      // the trigger and index that it removed, and the index of the older
+      // the index that it removed, and the index of the older
       // migration that it ran.
       await fixture.sql.execute(
         `DROP INDEX IF EXISTS "junior_inbox_items_open_subject_uidx"`,
@@ -244,9 +240,6 @@ describe("inbox item subject migration", () => {
       );
       await fixture.sql.execute(
         `CREATE UNIQUE INDEX IF NOT EXISTS "junior_inbox_items_open_subject_key_uidx" ON "junior_inbox_items" USING btree ("subject_kind","subject_id") WHERE "junior_inbox_items"."status" = 'open'`,
-      );
-      await fixture.sql.execute(
-        `ALTER TABLE junior_inbox_items ENABLE TRIGGER junior_inbox_items_legacy_subject_question`,
       );
       await fixture.close();
     }
@@ -299,7 +292,7 @@ describe("inbox item subject migration", () => {
         ),
       );
       await fixture.sql.execute(
-        `INSERT INTO junior_inbox_items (id, kind, status, visibility, title, body, dedupe_key, owner_id, created_at, updated_at) VALUES ('ambiguous', 'action', 'open', 'public', 'PR #950', 'GitHub asks about #950.', 'plugin:github:pull-request-ready:getsentry/junior#950', 'slack:C123:1.000009', now(), now())`,
+        `INSERT INTO junior_inbox_items (id, kind, status, visibility, body, dedupe_key, owner_id, created_at, updated_at) VALUES ('ambiguous', 'action', 'open', 'public', 'GitHub asks about #950.', 'plugin:github:pull-request-ready:getsentry/junior#950', 'slack:C123:1.000009', now(), now())`,
       );
 
       expect(

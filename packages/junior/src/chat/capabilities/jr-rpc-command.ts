@@ -3,7 +3,7 @@
 import type { AppContext } from "@/app/context-types";
 import parse from "shell-quote/parse.js";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { readConversationSpaceConfiguration } from "@/chat/spaces/configuration";
+import { readThreadSpaceConfiguration } from "@/spaces/configuration";
 
 type JrRpcDeps = {
   locationConfiguration?: LocationConfigurationService | undefined;
@@ -51,7 +51,7 @@ async function readConfigRows(
   const [location, space] = await Promise.all([
     deps.locationConfiguration?.list() ?? [],
     deps.conversationId
-      ? readConversationSpaceConfiguration(app, deps.conversationId)
+      ? readThreadSpaceConfiguration(app, deps.conversationId)
       : {},
   ]);
   return [

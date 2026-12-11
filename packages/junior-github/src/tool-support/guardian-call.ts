@@ -34,26 +34,25 @@ export async function repositoryCall(
 
 /**
  * What a call on one pull request touches, for Guardian. The call gets
- * `allow` only when it sets nothing but the fields in `textFields`, such as
- * text or a review marker, on a pull request that this work created, as
- * core's code-change records say. Any other field, such as a new state or a
- * review request, changes what the pull request waits on.
+ * `allow` only when it sets nothing but the fields in `ownFields`, the
+ * upkeep that the tool may do on Junior's own PR, on a pull request that
+ * this work created, as core's code-change records say.
  */
 export async function pullRequestCall(
   input: { repo: string; pull_request: number } & Record<string, unknown>,
   ctx: GuardianContext,
-  textFields: readonly string[],
+  ownFields: readonly string[],
 ): Promise<GuardianResult> {
   const result = await repositoryCall(input.repo, ctx, input.pull_request);
-  const allowed = new Set(["repo", "pull_request", ...textFields]);
-  const textOnly = Object.entries(input).every(
+  const allowed = new Set(["repo", "pull_request", ...ownFields]);
+  const ownOnly = Object.entries(input).every(
     ([field, value]) => value === undefined || allowed.has(field),
   );
   const repo = result.target.slice(0, -`#${input.pull_request}`.length);
   // An empty repository has nothing to look up; the tool call reports it.
   if (
     !repo ||
-    !textOnly ||
+    !ownOnly ||
     !(await isOwnPullRequest(repo, input.pull_request, ctx))
   ) {
     return result;
@@ -61,7 +60,7 @@ export async function pullRequestCall(
   return {
     ...result,
     decision: "allow",
-    reason: "own-pr-text",
+    reason: "own-pr",
   };
 }
 

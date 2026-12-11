@@ -67,9 +67,11 @@ describe("advanceTurn at the step deadline", () => {
         tools: () =>
           Promise.resolve({
             definitions: [build, time],
+            onSilentEnd: () => Promise.resolve([]),
             waitBeforeRequest: () => Promise.resolve(undefined),
+            afterReply: () => Promise.resolve([]),
             hooks: {
-              afterCall: (call, result, _signal, _returned, didTimeOut) => {
+              afterCall: ({ call, result, timedOut: didTimeOut }) => {
                 timedOut[call.name] = didTimeOut;
                 return Promise.resolve({ result });
               },
@@ -204,7 +206,7 @@ describe("advanceTurn at the step deadline", () => {
     // its prompt.
     const stalled = (): Step => ({
       ...stepWith(testApp(), []),
-      compactHistory: (_turn, _request, signal) =>
+      beforeModelCall: (_turn, _request, signal) =>
         new Promise((_resolve, reject) => {
           signal.addEventListener("abort", () => reject(signal.reason), {
             once: true,

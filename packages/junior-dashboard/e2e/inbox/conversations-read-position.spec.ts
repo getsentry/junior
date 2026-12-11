@@ -3,7 +3,7 @@ import { openRow } from "./inbox-fixture";
 import { scrollTranscriptUntil } from "./scroll-until";
 import { expect, test } from "../test";
 import {
-  mockReadPositionConversation,
+  mockReadPositionThread,
   recordPageRequests,
 } from "../read-position-fixture";
 import { desktop, mobile, screenshot } from "../screenshot";
@@ -14,12 +14,13 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockReadPositionConversation(page, {
+    const mock = await mockReadPositionThread(page, {
       eventCount: 60,
       lastReadSeq: 20,
     });
     const { reported } = mock;
-    // The page shell starts the first read before the client loads.
+    // The server cannot read this mocked Conversation, so the end of the
+    // page has no detail and the shell reads it before the client loads.
     let releaseClient!: () => void;
     const clientHeld = new Promise<void>((resolve) => {
       releaseClient = resolve;
@@ -84,7 +85,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockReadPositionConversation(page, {
+    const mock = await mockReadPositionThread(page, {
       eventCount: 60,
       lastReadSeq: 20,
     });
@@ -142,7 +143,7 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.setViewportSize(mobile);
-      const mock = await mockReadPositionConversation(page, {
+      const mock = await mockReadPositionThread(page, {
         eventCount: 40,
         lastReadSeq: 39,
       });
@@ -253,7 +254,7 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.setViewportSize(desktop);
-      const mock = await mockReadPositionConversation(page, {
+      const mock = await mockReadPositionThread(page, {
         eventCount: 120,
         lastReadSeq: 20,
       });
@@ -306,7 +307,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockReadPositionConversation(page, {
+    const mock = await mockReadPositionThread(page, {
       eventCount: 80,
       lastReadSeq: 79,
     });
@@ -376,7 +377,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockReadPositionConversation(page, {
+    const mock = await mockReadPositionThread(page, {
       eventCount: 200,
       lastReadSeq: 20,
     });

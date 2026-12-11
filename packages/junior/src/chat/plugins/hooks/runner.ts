@@ -9,7 +9,7 @@ import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import {
   assertToolChangesObjects,
   saveObjectAnnotations,
-} from "@/chat/conversations/annotation-results";
+} from "@/threads/annotation-results";
 import { logInfo, logWarn } from "@/chat/logging";
 import {
   runAfterToolExecuteHooks,
@@ -20,6 +20,7 @@ import {
 } from "@/chat/plugins/after-tool-hooks";
 import {
   basePluginContext,
+  createPluginWorkspaces,
   createSandboxCapability,
   withPluginHookSpan,
 } from "@/chat/plugins/hook-context";
@@ -27,11 +28,11 @@ import { SANDBOX_JUNIOR_ROOT } from "@/chat/sandbox/paths";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { resolveWorkOwner } from "@/chat/conversations/work-owner";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+import { resolveWorkOwner } from "@/threads/work-owner";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
-import { workspaceRepoCheckoutPath } from "@/chat/workspaces/checkout-path";
+import { workspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
 import { getRegistrations } from "./registry";
 
 export interface ToolHookInput {
@@ -158,16 +159,14 @@ export function createPluginHookRunner(
       );
       const hook = plugin?.hooks?.beforeMcpTool;
       if (!plugin || !hook) return tool.arguments;
-      const conversationUrl = getDashboardConversationLink(
-        app,
-        tool.conversationId,
-      );
+      const conversationUrl = getDashboardThreadLink(app, tool.conversationId);
       const replaced = await withPluginHookSpan(
         plugin.manifest.name,
         "beforeMcpTool",
         async () =>
           await hook({
             ...basePluginContext(app, plugin),
+            agentName: app.config.bot.name,
             ...(conversationUrl
               ? { conversationLink: { url: conversationUrl } }
               : undefined),
@@ -362,6 +361,9 @@ export function createPluginHookRunner(
                     : undefined,
               },
               juniorRoot: SANDBOX_JUNIOR_ROOT,
+              workspaces: createPluginWorkspaces(app, app.sql.db(), () =>
+                input.toolRun?.sandbox().workspaceId(),
+              ),
               env: {
                 get(key) {
                   return env[key] ?? normalizeEnv(nextInput["env"])[key];
@@ -374,8 +376,10 @@ export function createPluginHookRunner(
                 deny(reason) {
                   blocked = new PluginToolDeniedError(reason);
                 },
-                redirect(message) {
-                  blocked = new ToolInputError(message);
+                redirect(message, options) {
+                  blocked = new ToolInputError(message, {
+                    reason: options?.reason ?? "plugin_redirect",
+                  });
                 },
                 replaceInput(input) {
                   replacement = input;

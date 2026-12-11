@@ -13,12 +13,12 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { findLegacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
+import { findLegacyWebActorUserId } from "@/threads/legacy-web-actor-id";
 import {
   createEncryptedState,
   readEncryptedState,
 } from "@/chat/encryption/state";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { CoreTurnLink } from "@/chat/oauth-flow";
 
 const MCP_AUTH_SESSION_PREFIX = "junior:mcp_oauth_attempt:v2";

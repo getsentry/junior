@@ -1,24 +1,28 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createConversationId,
-  recordWebConversationActivity,
+  createThreadId,
+  recordWebThreadActivity,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
+} from "@/threads/web-input";
+import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
+import { createUserTokenStore } from "@/chat/capabilities/factory";
+import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import {
-  juniorConversationEvents,
-  juniorConversations,
+  juniorThreadEvents,
+  juniorThreads,
   juniorIdentities,
 } from "@/db/schema";
 import { GET as handleOAuthCallback } from "@/handlers/oauth-callback";
-import { createEvalOAuthAccountApp } from "../fixtures/eval-oauth-account";
+import { createEvalProviderAccountApp } from "../fixtures/eval-provider-account";
 import { testWaitUntil } from "../fixtures/oauth-callback-after-harness";
 import { usersInfoOk } from "../fixtures/slack/factories/api";
 import {
   queueSlackApiResponse,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
+import { seedLinkedPerson } from "../fixtures/slack-user";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 describe("oauth identity link", () => {
@@ -36,7 +40,7 @@ describe("oauth identity link", () => {
   });
 
   it("links a Slack connection through a provider-verified email when Slack has no email", async () => {
-    const configured = await createEvalOAuthAccountApp({
+    const configured = await createEvalProviderAccountApp({
       id: "eval-account-1",
       verifiedEmails: ["personal@example.net", "person@example.com"],
     });
@@ -58,7 +62,7 @@ describe("oauth identity link", () => {
       "eval-oauth",
       testWaitUntil,
       {
-        botName: configured.config.bot.userName,
+        botName: configured.config.bot.name,
         catalog: configured.catalog,
       },
     );
@@ -85,7 +89,7 @@ describe("oauth identity link", () => {
   });
 
   it("links a web connection to the identity that the viewer and message events use", async () => {
-    const configured = await createEvalOAuthAccountApp({
+    const configured = await createEvalProviderAccountApp({
       id: "eval-account-web",
     });
     const actor = webActorFromUser({
@@ -107,7 +111,7 @@ describe("oauth identity link", () => {
       "eval-oauth",
       testWaitUntil,
       {
-        botName: configured.config.bot.userName,
+        botName: configured.config.bot.name,
         catalog: configured.catalog,
       },
     );
@@ -128,11 +132,11 @@ describe("oauth identity link", () => {
       .where(eq(juniorIdentities.provider, "eval-oauth"));
     expect(linked?.userId).toBe(viewer?.user?.id);
 
-    const conversationId = createConversationId({
+    const conversationId = createThreadId({
       actorEmail: actor.email!,
       idempotencyKey: "web-identity-link",
     });
-    await recordWebConversationActivity(configured, {
+    await recordWebThreadActivity(configured, {
       actor,
       conversationId,
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
@@ -158,22 +162,22 @@ describe("oauth identity link", () => {
     ]);
     const [conversation] = await configured.sql
       .db()
-      .select({ actorIdentityId: juniorConversations.actorIdentityId })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, conversationId));
+      .select({ actorIdentityId: juniorThreads.actorIdentityId })
+      .from(juniorThreads)
+      .where(eq(juniorThreads.conversationId, conversationId));
     const [event] = await configured.sql
       .db()
-      .select({ actorIdentityId: juniorConversationEvents.actorIdentityId })
-      .from(juniorConversationEvents)
-      .where(eq(juniorConversationEvents.conversationId, conversationId));
+      .select({ actorIdentityId: juniorThreadEvents.actorIdentityId })
+      .from(juniorThreadEvents)
+      .where(eq(juniorThreadEvents.conversationId, conversationId));
     expect(conversation?.actorIdentityId).toBe(viewer?.identity.id);
     expect(event?.actorIdentityId).toBe(viewer?.identity.id);
   });
 
   it("does not link a plugin OAuth account as a native Google identity", async () => {
-    const configured = await createEvalOAuthAccountApp(
+    const configured = await createEvalProviderAccountApp(
       { id: "google-sub-1", verifiedEmails: ["person@example.com"] },
-      "google",
+      { name: "google" },
     );
     await resolveViewerUser(configured, "person@example.com");
     queueSlackApiResponse("users.info", {
@@ -193,7 +197,7 @@ describe("oauth identity link", () => {
       "google",
       testWaitUntil,
       {
-        botName: configured.config.bot.userName,
+        botName: configured.config.bot.name,
         catalog: configured.catalog,
       },
     );
@@ -204,5 +208,37 @@ describe("oauth identity link", () => {
       .select({ provider: juniorIdentities.provider })
       .from(juniorIdentities);
     expect(providers).not.toContainEqual({ provider: "google" });
+  });
+  it("expires tokens that reached no linked identity so the person connects again", async () => {
+    const configured = await createEvalProviderAccountApp({ id: "unused" });
+    await seedLinkedPerson(configured, {
+      email: "slack.person@example.com",
+      slackUserId: "U0OLD",
+    });
+    const webPerson = await resolveViewerUser(
+      configured,
+      "web.person@example.com",
+    );
+    await seedLinkedPerson(configured, {
+      email: "linked@example.com",
+      linked: { provider: "eval-oauth", subjectId: "linked-account" },
+      slackUserId: "U0LINKED",
+    });
+    const tokens = createUserTokenStore(configured);
+    const saved = { accessToken: "access", refreshToken: "refresh" };
+    const legacyWebKey = legacyWebActorUserId(webPerson!.email);
+    await tokens.set("U0OLD", "eval-oauth", saved);
+    await tokens.set(legacyWebKey, "eval-oauth", saved);
+    await tokens.set("U0LINKED", "eval-oauth", saved);
+
+    await runLegacyUnlinkedOAuthTokenExpiry(configured);
+
+    await expect(tokens.get("U0OLD", "eval-oauth")).resolves.toBeUndefined();
+    await expect(
+      tokens.get(legacyWebKey, "eval-oauth"),
+    ).resolves.toBeUndefined();
+    await expect(tokens.get("U0LINKED", "eval-oauth")).resolves.toMatchObject(
+      saved,
+    );
   });
 });

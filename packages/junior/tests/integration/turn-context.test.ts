@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { addConversationNote } from "@/chat/conversations/notes";
+import { addThreadNote } from "@/threads/notes";
 import { changeTodos } from "@/chat/todos/store";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
@@ -96,7 +96,7 @@ describe("the Turn context of a core Turn", () => {
     await setModelReplies([reply("One."), reply("Two."), reply("Three.")]);
     await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
-    await addConversationNote(testApp(), {
+    await addThreadNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -194,13 +194,13 @@ describe("the Turn context of a core Turn", () => {
     ]);
   });
 
-  it("shows the notes once, also when an input arrives in the running Turn", async () => {
+  it("shows the Turn context once, not again for an input steered into the Turn", async () => {
     harness = await createTurnHarness(testApp(), {
       tools: [sendTool([])],
       leaseMs: ONE_STEP_LEASE_MS,
     });
     await setModelReplies([sendCallReply(), reply("Sent.")]);
-    await addConversationNote(testApp(), {
+    await addThreadNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -215,7 +215,6 @@ describe("the Turn context of a core Turn", () => {
     const calls = await modelCalls();
     expect(contextBlocks(calls.at(-1))).toEqual([
       turnContextText("<conversation-notes>", "- The deploy finished."),
-      expect.not.stringContaining("<conversation-notes>"),
     ]);
   });
 
@@ -234,7 +233,7 @@ describe("the Turn context of a core Turn", () => {
       .update(juniorTurns)
       .set({ state: "failed", endedAt: sql`now()` })
       .where(eq(juniorTurns.id, first.turnId));
-    await addConversationNote(testApp(), {
+    await addThreadNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -269,7 +268,7 @@ describe("the Turn context of a core Turn", () => {
     expect(embedded.flat().join("\n")).not.toContain("answered inbox item");
   });
 
-  it("gives the channel id's type and the name for an input saved before ingress kept the other Slack facts", async () => {
+  it("gives the channel id's type, the name and the adapter's bot id for an input saved before ingress kept the other Slack facts", async () => {
     harness = await createTurnHarness(testApp());
     await setModelReplies([reply("Done.")]);
     const { inputId } = await harness.send({ text: "Check the deploy." });
@@ -293,6 +292,6 @@ describe("the Turn context of a core Turn", () => {
     const [context] = contextBlocks((await modelCalls())[0]);
     expect(context).toContain("- slack.conversation.type: public_channel");
     expect(context).toContain("- slack.conversation.name: #deploys");
-    expect(context).not.toContain("slack.bot_user_id");
+    expect(context).toContain("- slack.bot_user_id: U0BOT");
   });
 });

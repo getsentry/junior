@@ -1,10 +1,7 @@
 import { expect, test } from "../test";
 import { waitForRequestsToEnd } from "../harness";
 import { readMockCacheHealth } from "../../src/mock-reporting/cache-warming";
-import {
-  NOW_MS,
-  readMockConversationStats,
-} from "../../src/mock-reporting/fixtures";
+import { NOW_MS, readMockThreadStats } from "../../src/mock-reporting/fixtures";
 import { expectRequestBudget } from "../request-budget";
 import { screenshot } from "../screenshot";
 import { mockFeedPage } from "../mock-reports";
@@ -39,7 +36,7 @@ test.describe("new UI", () => {
   test("shows system usage and plugin details", async ({ page, dashboard }) => {
     await page.setViewportSize({ height: 900, width: 1600 });
     await page.route("**/api/conversations/stats", async (route) => {
-      const report = readMockConversationStats();
+      const report = readMockThreadStats();
       const metricDays = Array.from({ length: 30 }, (_, index) => ({
         date: new Date(NOW_MS - (29 - index) * 86_400_000)
           .toISOString()
@@ -190,33 +187,6 @@ test.describe("new UI", () => {
     await screenshot(page, "system-plugin-github", { view: "desktop" });
   });
 
-  test("lists Workspaces with the baseline snapshot", async ({
-    page,
-    dashboard,
-  }) => {
-    await page.goto(`${dashboard.baseURL}/system/workspaces`);
-
-    await expect(
-      page.getByRole("heading", { name: "Workspaces", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Base Sandbox", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText("4 vCPUs · 8 GB", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "View Workspace details: sentry" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "View Workspace details: sentry" }),
-    ).toContainText("2 repos · 4 vCPUs · 8 GB");
-    await expect(
-      page.getByRole("link", { name: "New Workspace" }),
-    ).toBeVisible();
-    await screenshot(page, "workspaces");
-  });
-
   test("creates a Workspace recipe", async ({ page, dashboard }) => {
     let createdBody: unknown;
     await page.route("**/api/workspaces", async (route) => {
@@ -294,13 +264,32 @@ test.describe("new UI", () => {
     await pageReads;
   });
 
-  test("opens Workspace details beside the list and edits on a full page", async ({
+  test("lists Workspaces, opens details beside the list, and edits on a full page", async ({
     page,
     dashboard,
   }) => {
     const workspaceId = "11111111-1111-4111-8111-111111111111";
     await page.setViewportSize({ height: 900, width: 1440 });
     await page.goto(`${dashboard.baseURL}/system/workspaces`);
+    await expect(
+      page.getByRole("heading", { name: "Workspaces", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Base Sandbox", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("4 vCPUs · 8 GB", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "View Workspace details: sentry" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "View Workspace details: sentry" }),
+    ).toContainText("2 repos · 4 vCPUs · 8 GB");
+    await expect(
+      page.getByRole("link", { name: "New Workspace" }),
+    ).toBeVisible();
+    await screenshot(page, "workspaces");
 
     const row = page.getByRole("button", {
       name: "View Workspace details: sentry",
@@ -378,11 +367,13 @@ test.describe("new UI", () => {
     ).toBeLessThanOrEqual(390);
   });
 
-  test("shows what cache warming saved in the range", async ({
+  test("shows what cache warming saved, and cache health from Sentry, in the range", async ({
     page,
     dashboard,
   }) => {
+    const week = page.waitForResponse("**/api/cache-warming/health?window=7d");
     await page.goto(`${dashboard.baseURL}/system`);
+    expect((await week).ok()).toBe(true);
     const panel = page.getByRole("region", { name: "Cache warming" });
     await expect(panel.getByText("Net savings", { exact: true })).toBeVisible();
     await expect(
@@ -406,19 +397,13 @@ test.describe("new UI", () => {
       view: "desktop",
     });
 
-    const week = page.waitForResponse("**/api/cache-warming/savings?days=7");
+    const savingsWeek = page.waitForResponse(
+      "**/api/cache-warming/savings?days=7",
+    );
     await page.getByRole("button", { name: "7d", exact: true }).click();
-    expect((await week).ok()).toBe(true);
+    expect((await savingsWeek).ok()).toBe(true);
     await expect(panel.getByText("Net savings", { exact: true })).toBeVisible();
-  });
 
-  test("shows cache health and warmup outcomes from Sentry", async ({
-    page,
-    dashboard,
-  }) => {
-    const week = page.waitForResponse("**/api/cache-warming/health?window=7d");
-    await page.goto(`${dashboard.baseURL}/system`);
-    expect((await week).ok()).toBe(true);
     const health = page.getByRole("region", { name: "Cache health" });
     await expect(
       health.getByText(/^Write share, [\d.]+% last week$/),

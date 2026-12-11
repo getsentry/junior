@@ -8,22 +8,19 @@ import {
 } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { juniorConversationEvents } from "@/db/schema";
-import { rootConversationIdsForParticipant } from "@/chat/conversations/sql/participants";
-import {
-  createConversationId,
-  recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+import { juniorThreadEvents } from "@/db/schema";
+import { rootThreadIdsForParticipant } from "@/threads/sql/participants";
+import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
 
 import { defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import {
   EVENT_AUTHOR_ID,
   EVENT_SYSTEM_ACTOR,
-  isEventConversationMessage,
+  isEventThreadMessage,
 } from "@/chat/events/actor";
 import {
   canJoinTurn,
@@ -38,17 +35,17 @@ import {
   resolveActorIdentityId,
 } from "@/chat/identities/actor";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   SLACK_DESTINATION,
-  createConversationWorkQueueTestAdapter,
-} from "../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+} from "../fixtures/thread-work";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { usersInfoOk } from "../fixtures/slack/factories/api";
 import {
   getCapturedSlackApiCalls,
   queueSlackApiResponse,
 } from "../msw/handlers/slack-api";
-import { createConversationFixture } from "../fixtures/conversation";
+import { createThreadFixture } from "../fixtures/thread";
 import { useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
 
@@ -64,7 +61,7 @@ function count(text: string, part: string): number {
 
 describe("Event author trust", () => {
   it("makes a Trusted author the Message author and marks Untrusted authors as context", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     let watches: ToolRegistrationHookContext["events"] | undefined;
     let publisher: EventPublisher | undefined;
     const { context: appContext } = await createTestApp({
@@ -128,7 +125,7 @@ describe("Event author trust", () => {
     getPluginTools({
       app: appContext,
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       destination: SLACK_DESTINATION,
       egress: { fetch: async () => new Response("ok") },
       source: createSlackSource({
@@ -221,9 +218,9 @@ describe("Event author trust", () => {
       untrustedText: "Check output: failed.",
     });
 
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       state: appContext.state,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
     });
     const messages = work?.messages ?? [];
     // Every Event still runs. Only the trust decision differs.
@@ -297,7 +294,7 @@ describe("Event author trust", () => {
     expect(byBot!.input.authorIdentityId).toBeUndefined();
     // Resume still reads the bot's Message as an Event.
     expect(
-      isEventConversationMessage({ author: { userId: byBot!.input.authorId } }),
+      isEventThreadMessage({ author: { userId: byBot!.input.authorId } }),
     ).toBe(true);
     const systemTurn = {
       actor: EVENT_SYSTEM_ACTOR,
@@ -362,13 +359,12 @@ describe("Event author trust", () => {
 
 describe("Event author Message", () => {
   it("lets a Trusted author write the Event Message without joining the Conversation", async () => {
-    const { actor, conversationStore } =
-      await createConversationFixture(testApp());
-    const conversationId = createConversationId({
+    const { actor, conversationStore } = await createThreadFixture(testApp());
+    const conversationId = createThreadId({
       actorEmail: actor.email,
       idempotencyKey: "event-author-1",
     });
-    await recordWebConversationActivity(testApp(), {
+    await recordWebThreadActivity(testApp(), {
       actor,
       conversationId,
       conversationStore,
@@ -411,19 +407,19 @@ describe("Event author Message", () => {
 
     const [row] = await testApp()
       .sql.db()
-      .select({ actorIdentityId: juniorConversationEvents.actorIdentityId })
-      .from(juniorConversationEvents)
+      .select({ actorIdentityId: juniorThreadEvents.actorIdentityId })
+      .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorConversationEvents.conversationId, conversationId),
-          eq(juniorConversationEvents.type, "message"),
+          eq(juniorThreadEvents.conversationId, conversationId),
+          eq(juniorThreadEvents.type, "message"),
         ),
       );
     expect(row?.actorIdentityId).toBe(identityId);
     // The author did not address this Conversation, so they get no access
     // and no feed entry from it.
     await expect(
-      rootConversationIdsForParticipant(testApp().sql, {
+      rootThreadIdsForParticipant(testApp().sql, {
         rootConversationIds: [conversationId],
         userId: authorUserId,
       }),

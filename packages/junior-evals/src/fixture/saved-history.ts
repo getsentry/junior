@@ -4,16 +4,16 @@
  */
 import type { AppContext } from "@/app/context";
 import {
-  type ConversationMessageProvenance,
-  conversationMessageProvenanceSchema,
-} from "@/chat/conversations/provenance";
+  type ThreadMessageProvenance,
+  threadMessageProvenanceSchema,
+} from "@/threads/provenance";
 
 /** One saved agent-history item, in commit order. */
 export type SavedHistoryItem =
   | {
       type: "user_message";
       seq: number;
-      provenance: ConversationMessageProvenance;
+      provenance: ThreadMessageProvenance;
       text: string;
     }
   | { type: "assistant_message"; seq: number; text: string }
@@ -42,9 +42,7 @@ export async function savedAgentHistory(
         {
           type: data.type,
           seq,
-          provenance: conversationMessageProvenanceSchema.parse(
-            data.provenance,
-          ),
+          provenance: threadMessageProvenanceSchema.parse(data.provenance),
           text: textOf(data["content"]),
         },
       ];

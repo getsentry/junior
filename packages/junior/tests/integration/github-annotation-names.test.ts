@@ -3,18 +3,18 @@ import { githubPlugin } from "@sentry/junior-github";
 import { and, asc, eq } from "drizzle-orm";
 import { delay, http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readConversationFeedFromSql } from "@/api/conversations/list";
+import { readThreadFeedFromSql } from "@/threads/list";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { patchConfig } from "../fixtures/config";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { juniorConversationAnnotations } from "@/db/schema";
+import { juniorThreadAnnotations } from "@/db/schema";
 import {
-  prepareSlackParentConversation,
+  prepareSlackParentThread,
   slackDestination,
   slackSpawnInput,
-  slackParentConversationId,
+  slackParentThreadId,
 } from "../fixtures/child-agents";
 import {
   migrateGitHubPlugin,
@@ -46,7 +46,7 @@ async function createGitHubApp() {
     pluginTaskQueue: tasks.pluginTaskQueue,
     waitUntil: waitUntil.fn,
   }));
-  await prepareSlackParentConversation(appContext);
+  await prepareSlackParentThread(appContext);
   await migrateGitHubPlugin(appContext.sql);
 }
 
@@ -63,7 +63,7 @@ async function heartbeat(): Promise<number> {
 }
 
 /** Add a public Conversation. */
-async function conversation(app: AppContext, id: string): Promise<string> {
+async function thread(app: AppContext, id: string): Promise<string> {
   await app.stores.conversations.recordActivity({
     conversationId: id,
     destination: slackDestination,
@@ -92,7 +92,7 @@ async function saveLegacyAnnotation(
 ): Promise<void> {
   await app.sql
     .db()
-    .insert(juniorConversationAnnotations)
+    .insert(juniorThreadAnnotations)
     .values({
       annotation: { key: row.key, kind: row.kind, objectType: row.objectType },
       conversationId,
@@ -113,22 +113,19 @@ async function annotationsOf(app: AppContext, conversationId: string) {
   return await app.sql
     .db()
     .select({
-      action: juniorConversationAnnotations.action,
-      key: juniorConversationAnnotations.key,
-      subjectId: juniorConversationAnnotations.subjectId,
-      subjectKind: juniorConversationAnnotations.subjectKind,
-      url: juniorConversationAnnotations.url,
+      action: juniorThreadAnnotations.action,
+      key: juniorThreadAnnotations.key,
+      subjectId: juniorThreadAnnotations.subjectId,
+      subjectKind: juniorThreadAnnotations.subjectKind,
+      url: juniorThreadAnnotations.url,
     })
-    .from(juniorConversationAnnotations)
-    .where(eq(juniorConversationAnnotations.conversationId, conversationId))
-    .orderBy(asc(juniorConversationAnnotations.key));
+    .from(juniorThreadAnnotations)
+    .where(eq(juniorThreadAnnotations.conversationId, conversationId))
+    .orderBy(asc(juniorThreadAnnotations.key));
 }
 
-async function conversationsFound(
-  app: AppContext,
-  q: string,
-): Promise<string[]> {
-  return (await readConversationFeedFromSql(app, { q })).conversations.map(
+async function threadsFound(app: AppContext, q: string): Promise<string[]> {
+  return (await readThreadFeedFromSql(app, { q })).conversations.map(
     (row) => row.conversationId,
   );
 }
@@ -160,7 +157,7 @@ async function runTool(
   await getPluginTools({
     app: context,
     actor: person,
-    conversationId: slackParentConversationId,
+    conversationId: slackParentThreadId,
     destination: slackDestination,
     egress: {
       fetch: async () =>
@@ -196,9 +193,9 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
   });
 
   it("get the id and the current link of their issue or pull request, and a missing object stays as it is", async () => {
-    const issue = await conversation(appContext, "slack:C123:legacy-issue");
-    const attached = await conversation(appContext, "slack:C123:attached-pull");
-    const missing = await conversation(appContext, "slack:C123:missing-issue");
+    const issue = await thread(appContext, "slack:C123:legacy-issue");
+    const attached = await thread(appContext, "slack:C123:attached-pull");
+    const missing = await thread(appContext, "slack:C123:missing-issue");
     await saveLegacyAnnotation(appContext, issue, {
       key: "getsentry/junior#12",
       kind: "object",
@@ -269,7 +266,7 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
   });
 
   it("follow a rename that GitHub made before, so the new name finds the issue", async () => {
-    const issue = await conversation(appContext, "slack:C123:renamed-issue");
+    const issue = await thread(appContext, "slack:C123:renamed-issue");
     await saveLegacyAnnotation(appContext, issue, {
       key: "getsentry/roach#5",
       kind: "object",
@@ -309,15 +306,15 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
       }),
     ]);
     await expect(
-      conversationsFound(appContext, "getsentry/cockroach#5"),
+      threadsFound(appContext, "getsentry/cockroach#5"),
     ).resolves.toEqual([issue]);
   });
 
   it("follow a chain of renames, so each issue stays on its own repository", async () => {
     // `getsentry/ant` is now `getsentry/bee`, and the repository that was
     // `getsentry/bee` is now `getsentry/cat`.
-    const ant = await conversation(appContext, "slack:C123:ant-issue");
-    const bee = await conversation(appContext, "slack:C123:bee-issue");
+    const ant = await thread(appContext, "slack:C123:ant-issue");
+    const bee = await thread(appContext, "slack:C123:bee-issue");
     for (const [id, repo] of [
       [ant, "getsentry/ant"],
       [bee, "getsentry/bee"],
@@ -361,10 +358,7 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
   });
 
   it("sweep once an Annotation that has GitHub's id, so a rename before this release finds it by the new name", async () => {
-    const issue = await conversation(
-      appContext,
-      "slack:C123:renamed-named-issue",
-    );
+    const issue = await thread(appContext, "slack:C123:renamed-named-issue");
     await saveLegacyAnnotation(appContext, issue, {
       key: "getsentry/roach#7",
       kind: "object",
@@ -406,7 +400,7 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
       }),
     ]);
     await expect(
-      conversationsFound(appContext, "getsentry/cockroach#7"),
+      threadsFound(appContext, "getsentry/cockroach#7"),
     ).resolves.toEqual([issue]);
     expect(await heartbeat()).toBe(0);
     expect(reads).toBe(1);
@@ -415,7 +409,7 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
   it("read at most one batch per slice, and the next slice reads on from the cursor", async () => {
     const ids: string[] = [];
     for (let number = 1; number <= BATCH + 1; number += 1) {
-      const id = await conversation(appContext, `slack:C123:batch-${number}`);
+      const id = await thread(appContext, `slack:C123:batch-${number}`);
       ids.push(id);
       await saveLegacyAnnotation(appContext, id, {
         key: `getsentry/junior#${number}`,
@@ -445,7 +439,7 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
     for (let number = 1; number <= BATCH; number += 1) {
       await saveLegacyAnnotation(
         appContext,
-        await conversation(appContext, `slack:C123:b-${number}`),
+        await thread(appContext, `slack:C123:b-${number}`),
         {
           key: `getsentry/junior#${number}`,
           kind: "object",
@@ -456,9 +450,9 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
     }
     // `getsentry/zz` is now `getsentry/aa`, whose keys sort before the
     // cursor that the first slice leaves.
-    const failing = await conversation(appContext, "slack:C123:moved-failing");
+    const failing = await thread(appContext, "slack:C123:moved-failing");
     for (const [id, number] of [
-      [await conversation(appContext, "slack:C123:moved"), 1],
+      [await thread(appContext, "slack:C123:moved"), 1],
       [failing, 2],
     ] as const) {
       await saveLegacyAnnotation(appContext, id, {
@@ -499,7 +493,7 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
   });
 
   it("leave an object that GitHub keeps failing to read after the last delivery", async () => {
-    const issue = await conversation(appContext, "slack:C123:failing-issue");
+    const issue = await thread(appContext, "slack:C123:failing-issue");
     await saveLegacyAnnotation(appContext, issue, {
       key: "getsentry/junior#500",
       kind: "object",
@@ -582,7 +576,7 @@ describe("a GitHub issue of a renamed repository", () => {
       },
     });
 
-    expect(await annotationsOf(configured, slackParentConversationId)).toEqual([
+    expect(await annotationsOf(configured, slackParentThreadId)).toEqual([
       {
         action: "created",
         key: "getsentry/junior-next#4254",
@@ -593,14 +587,9 @@ describe("a GitHub issue of a renamed repository", () => {
     ]);
     const [saved] = await configured.sql
       .db()
-      .select({ annotation: juniorConversationAnnotations.annotation })
-      .from(juniorConversationAnnotations)
-      .where(
-        eq(
-          juniorConversationAnnotations.conversationId,
-          slackParentConversationId,
-        ),
-      );
+      .select({ annotation: juniorThreadAnnotations.annotation })
+      .from(juniorThreadAnnotations)
+      .where(eq(juniorThreadAnnotations.conversationId, slackParentThreadId));
     expect(saved?.annotation).toMatchObject({
       key: "getsentry/junior-next#4254",
     });
@@ -608,8 +597,8 @@ describe("a GitHub issue of a renamed repository", () => {
       "getsentry/junior-next#4254",
       "https://github.com/getsentry/junior-next/issues/4254",
     ]) {
-      await expect(conversationsFound(configured, q)).resolves.toEqual([
-        slackParentConversationId,
+      await expect(threadsFound(configured, q)).resolves.toEqual([
+        slackParentThreadId,
       ]);
     }
 
@@ -627,7 +616,7 @@ describe("a GitHub issue of a renamed repository", () => {
       },
     });
 
-    expect(await annotationsOf(configured, slackParentConversationId)).toEqual([
+    expect(await annotationsOf(configured, slackParentThreadId)).toEqual([
       expect.objectContaining({
         key: "sentry-labs/junior-next#4254",
         url: "https://github.com/sentry-labs/junior-next/issues/4254",
@@ -650,7 +639,7 @@ describe("a GitHub issue of a renamed repository", () => {
       },
     );
 
-    expect(await annotationsOf(configured, slackParentConversationId)).toEqual([
+    expect(await annotationsOf(configured, slackParentThreadId)).toEqual([
       {
         action: "created",
         key: "getsentry/junior-next#4254",
@@ -664,7 +653,7 @@ describe("a GitHub issue of a renamed repository", () => {
   it("keeps another issue's Annotation when it already has the new name", async () => {
     const configured = await createIssue(appContext);
     // A stale Annotation of another issue still has the new key.
-    await saveLegacyAnnotation(configured, slackParentConversationId, {
+    await saveLegacyAnnotation(configured, slackParentThreadId, {
       key: "getsentry/junior-next#4254",
       kind: "object",
       objectType: "task",
@@ -684,7 +673,7 @@ describe("a GitHub issue of a renamed repository", () => {
       },
     );
 
-    expect(await annotationsOf(configured, slackParentConversationId)).toEqual([
+    expect(await annotationsOf(configured, slackParentThreadId)).toEqual([
       {
         action: "created",
         key: "getsentry/junior#4254",
@@ -702,21 +691,16 @@ describe("a GitHub issue of a renamed repository", () => {
     // a new Annotation: the other issue's time and created action go.
     await configured.sql
       .db()
-      .update(juniorConversationAnnotations)
+      .update(juniorThreadAnnotations)
       .set({ action: "created" })
-      .where(
-        eq(juniorConversationAnnotations.key, "getsentry/junior-next#4254"),
-      );
+      .where(eq(juniorThreadAnnotations.key, "getsentry/junior-next#4254"));
     await configured.sql
       .db()
-      .delete(juniorConversationAnnotations)
+      .delete(juniorThreadAnnotations)
       .where(
         and(
-          eq(
-            juniorConversationAnnotations.conversationId,
-            slackParentConversationId,
-          ),
-          eq(juniorConversationAnnotations.key, "getsentry/junior#4254"),
+          eq(juniorThreadAnnotations.conversationId, slackParentThreadId),
+          eq(juniorThreadAnnotations.key, "getsentry/junior#4254"),
         ),
       );
     await runTool(
@@ -730,7 +714,7 @@ describe("a GitHub issue of a renamed repository", () => {
         state: "open",
       },
     );
-    expect(await annotationsOf(configured, slackParentConversationId)).toEqual([
+    expect(await annotationsOf(configured, slackParentThreadId)).toEqual([
       expect.objectContaining({
         action: "changed",
         key: "getsentry/junior-next#4254",
@@ -739,11 +723,9 @@ describe("a GitHub issue of a renamed repository", () => {
     ]);
     const [taken] = await configured.sql
       .db()
-      .select({ createdAt: juniorConversationAnnotations.createdAt })
-      .from(juniorConversationAnnotations)
-      .where(
-        eq(juniorConversationAnnotations.key, "getsentry/junior-next#4254"),
-      );
+      .select({ createdAt: juniorThreadAnnotations.createdAt })
+      .from(juniorThreadAnnotations)
+      .where(eq(juniorThreadAnnotations.key, "getsentry/junior-next#4254"));
     expect(taken!.createdAt.getTime()).toBeGreaterThan(1_000);
   });
 
@@ -773,7 +755,7 @@ describe("a GitHub issue of a renamed repository", () => {
       },
     );
 
-    expect(await annotationsOf(configured, slackParentConversationId)).toEqual([
+    expect(await annotationsOf(configured, slackParentThreadId)).toEqual([
       {
         action: "created",
         key: "getsentry/junior-next#4254",

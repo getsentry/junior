@@ -1,11 +1,15 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
-import { automationExecutionStatusSchema } from "@/api/schema/automation";
+import {
+  automationEditSchema,
+  automationExecutionStatusSchema,
+} from "@/automations/schema";
+import { readViewerAutomationEdit } from "@/automations/edit";
 import {
   readViewerAutomationExecutions,
   readViewerAutomationSummary,
   ViewerTaskNotFoundError,
-} from "@/chat/automations/read";
+} from "@/automations/read";
 import { mcpAutomation, mcpAutomationSchema } from "../automation";
 import {
   mcpToolError,
@@ -15,7 +19,10 @@ import {
 
 const RECENT_RUN_LIMIT = 10;
 
-/** Register `getAutomation`, which reads one Automation and its recent runs. */
+/**
+ * Register `getAutomation`, which reads one Automation, its settings with
+ * their revision, and its recent runs.
+ */
 export function registerGetAutomationTool(
   server: McpServer,
   { app, user }: McpToolContext,
@@ -24,12 +31,15 @@ export function registerGetAutomationTool(
     "getAutomation",
     {
       title: "Get automation",
-      description: `Get one automation and its ${RECENT_RUN_LIMIT} newest runs.`,
+      description: `Get one automation, its exact settings and their revision, and its ${RECENT_RUN_LIMIT} newest runs. Pass the settings kind and revision to updateAutomation.`,
       inputSchema: {
         id: z.string().min(1).describe("Automation id from searchAutomations."),
       },
       outputSchema: {
         automation: mcpAutomationSchema,
+        settings: automationEditSchema.describe(
+          "The values that updateAutomation changes, with the revision that a change needs.",
+        ),
         runs: z.array(
           z
             .object({
@@ -50,13 +60,15 @@ export function registerGetAutomationTool(
     },
     async ({ id }) => {
       try {
-        const [automation, list] = await Promise.all([
+        const [automation, settings, list] = await Promise.all([
           readViewerAutomationSummary(app, user, id),
+          readViewerAutomationEdit(app, user, id),
           readViewerAutomationExecutions(app, user, id),
         ]);
         if (!automation) return mcpToolError("Automation not found.");
         return mcpToolResult({
           automation: mcpAutomation(app, automation),
+          settings,
           runs: list.executions
             .slice(0, RECENT_RUN_LIMIT)
             .map(({ conversationId, error, executedAt, status }) => ({

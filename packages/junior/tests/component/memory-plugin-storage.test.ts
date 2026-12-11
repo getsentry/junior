@@ -1,20 +1,20 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import path from "node:path";
 import { readdirSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import { defineJuniorPlugins } from "@/plugins";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import { readConversationAuxiliaryCostsFromSql } from "@/api/conversations/auxiliary-costs";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { readThreadAuxiliaryCostsFromSql } from "@/threads/auxiliary-costs";
+import { migrateSchema } from "@/threads/sql/migrations";
 import {
-  createConversationId,
-  recordWebConversationActivity,
+  createThreadId,
+  recordWebThreadActivity,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
+} from "@/threads/web-input";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import { readPluginUserPage } from "@/chat/plugins/user-pages";
 import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";
@@ -68,7 +68,7 @@ async function migrateGithubSchema(
   ]);
 }
 
-async function recordPrivateConversation(args: {
+async function recordPrivateThread(args: {
   channelId: string;
   conversationId: string;
   email: string;
@@ -271,7 +271,7 @@ WHERE table_name = 'junior_github_pull_requests'
   it("reports core and nonempty plugin migration journals", async () => {
     // Upgrade opens its own connection to `DATABASE_URL`.
     const fixture = await createEmptyJuniorPostgresFixture();
-    vi.stubEnv("DATABASE_URL", fixture.connectionString);
+    const env = { ...process.env, DATABASE_URL: fixture.connectionString };
 
     try {
       const coreMigrationCount = readMigrationFiles({
@@ -300,7 +300,7 @@ WHERE table_name = 'junior_github_pull_requests'
       ]);
       await fixture.sql.query("ALTER ROLE CURRENT_USER RESET jit_above_cost");
 
-      await runUpgrade(io, { pluginSet });
+      await runUpgrade(io, { env, pluginSet });
       expect(lines).toEqual([
         "Checking database migrations...",
         `  junior: applied ${coreMigrationCount} migrations (${coreMigrationCount} total)`,
@@ -322,7 +322,7 @@ WHERE setdatabase = 0
       expect(heads?.definition).toContain("'github:pull_request'");
 
       lines.length = 0;
-      await runUpgrade(io, { pluginSet });
+      await runUpgrade(io, { env, pluginSet });
       expect(lines).toEqual([
         "Checking database migrations...",
         `  junior: up to date (${coreMigrationCount} migrations)`,
@@ -335,7 +335,7 @@ WHERE setdatabase = 0
         "ALTER ROLE CURRENT_USER SET jit_above_cost = 20000000",
       );
       lines.length = 0;
-      await runUpgrade(io, { pluginSet });
+      await runUpgrade(io, { env, pluginSet });
       expect(lines.at(-1)).toBe(
         "Set jit_above_cost to 10000000 for the app's role.",
       );
@@ -351,7 +351,7 @@ describe("memory host wiring", () => {
     const sql = testApp().sql;
     const db = sql.db() as MemoryDb;
     const viewerConversationId = "slack:D123:1718800001.000000";
-    const viewer = await recordPrivateConversation({
+    const viewer = await recordPrivateThread({
       channelId: "D123",
       conversationId: viewerConversationId,
       email: "memory-viewer@example.com",
@@ -416,11 +416,11 @@ describe("memory host wiring", () => {
       email: "memory-viewer@example.com",
       id: viewer.user.id,
     });
-    const webConversationId = createConversationId({
+    const webConversationId = createThreadId({
       actorEmail: "memory-viewer@example.com",
       idempotencyKey: "web-memory",
     });
-    await recordWebConversationActivity(testApp(), {
+    await recordWebThreadActivity(testApp(), {
       actor: webActor,
       conversationId: webConversationId,
       conversationStore: testApp().stores.conversations,
@@ -477,7 +477,7 @@ describe("memory host wiring", () => {
 
       visibility: "public",
     });
-    const userContext = await recordPrivateConversation({
+    const userContext = await recordPrivateThread({
       channelId: "C123",
       conversationId,
       email: "tool-viewer@example.com",
@@ -554,7 +554,7 @@ describe("memory host wiring", () => {
     });
     // Junior records the query embedding cost. Memory does not report it.
     await expect(
-      readConversationAuxiliaryCostsFromSql(testApp(), testApp().sql.db(), [
+      readThreadAuxiliaryCostsFromSql(testApp(), testApp().sql.db(), [
         conversationId,
       ]),
     ).resolves.toEqual(

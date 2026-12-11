@@ -43,7 +43,7 @@ import {
   workspaceSnapshotNotReadyUserMessage,
 } from "@/chat/sandbox/snapshot/not-ready-error";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
-import { tryWorkspaceRepoCheckoutPath } from "@/chat/workspaces/checkout-path";
+import { tryWorkspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
 import {
   readRepositoryInstructions,
   type RepositoryInstructions,
@@ -63,7 +63,7 @@ import {
   type SandboxWorkspace,
 } from "@/chat/sandbox/workspace";
 import type { SkillMetadata } from "@/chat/skills";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { Workspace } from "@/workspaces/types";
 import {
   isMissingPathError,
   positiveInteger,
@@ -85,8 +85,13 @@ export interface SandboxTools {
 }
 
 export interface SandboxAccess {
-  /** Resolve AGENTS.md instructions for each repository directory in the Workspace. */
-  captureRepositoryInstructions(): Promise<RepositoryInstructions | undefined>;
+  /**
+   * Resolve AGENTS.md instructions for each repository directory in the
+   * Workspace. `signal` also stops the acquisition of the sandbox.
+   */
+  captureRepositoryInstructions(
+    signal?: AbortSignal,
+  ): Promise<RepositoryInstructions | undefined>;
   readonly tools: SandboxTools;
   readonly workspace: SandboxWorkspace;
   sandboxRef(): SandboxRef | undefined;
@@ -435,6 +440,8 @@ export function createSandbox(
               response.stderr ?? "",
               "utf8",
             ),
+            "app.sandbox.session.id": activeSessionId,
+            ...response.resources,
             ...(response.aborted
               ? { "error.type": "outcome_unknown" }
               : response.exitCode !== 0
@@ -767,6 +774,11 @@ export function createSandbox(
     }
   };
   const workspace: SandboxWorkspace = {
+    activeSandboxId: async () =>
+      await runWorkspaceOperation(
+        "workspace.activeSandboxId",
+        async (sandbox) => sandbox.sandboxId,
+      ),
     createPreview: async (port) =>
       await runWorkspaceOperation(
         "workspace.createPreview",
@@ -796,11 +808,11 @@ export function createSandbox(
   };
 
   return {
-    async captureRepositoryInstructions() {
+    async captureRepositoryInstructions(signal) {
       if (!runtime.sandboxRef()) {
         return undefined;
       }
-      const { runCommand } = await runtime.tools();
+      const { runCommand } = await runtime.tools(signal);
       const workspaceDirectories =
         activeWorkspace?.repos
           .map((repo) => tryWorkspaceRepoCheckoutPath(repo.repo))
@@ -822,7 +834,11 @@ export function createSandbox(
               ...(workspaceDirectories.length > 0
                 ? { directories: workspaceDirectories }
                 : undefined),
-              runCommand: (input) => runCommand({ ...input, signal: timeout }),
+              runCommand: (input) =>
+                runCommand({
+                  ...input,
+                  signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+                }),
             }).catch((error: unknown) => {
               if (!timeout.aborted) throw error;
               throw new SandboxCallTimeoutError(

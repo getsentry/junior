@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context-types";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
-import type { InboxItemToolServices } from "@/chat/inbox-items/tool-support";
-import type { ProviderTenant } from "@/api/conversations/access";
+import type { InboxItemToolServices } from "@/inbox/tool-support";
+import type { ProviderTenant } from "@/threads/access";
 import { createSlackActor } from "@/chat/actor";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { readActorIdentityFromSql } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { parseSlackUserId } from "./ids";
@@ -51,7 +51,7 @@ export function createSlackInboxItemToolServices(
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  queue: () => ConversationWorkQueue,
+  queue: () => ThreadWorkQueue,
 ): InboxItemToolServices {
   return {
     findMentionedUserId: (text, tenant) =>

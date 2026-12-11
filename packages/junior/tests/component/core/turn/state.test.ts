@@ -1,3 +1,4 @@
+import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type {
@@ -6,23 +7,25 @@ import type {
   UserMessage,
 } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { instructionProvenanceFor } from "@/chat/conversations/provenance";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import type { EngineContext } from "@/core/engine-context";
+import { instructionProvenanceFor } from "@/threads/provenance";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { projectThreadEvents } from "@/chat/pi/thread-events";
+import { engineQueue, type EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
-import { findUnreadInputs } from "@/core/turn/inbox";
+import { findDiscardedUsage } from "@/core/turn/discarded-usage";
+import { loadTurnStepFacts, type StepFact } from "@/core/turn/step-facts";
+import { findUnreadInputs, markInputsAttempted } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn, commitStep, failTurn, holdsLease } from "@/core/turn/state";
 import {
-  juniorConversationEvents,
-  juniorConversations,
+  juniorThreadEvents,
+  juniorThreads,
   juniorIdentities,
   juniorTurnInbox,
   juniorTurns,
 } from "@/db/schema";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
   useDatabase,
@@ -36,7 +39,7 @@ useDatabase();
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "slack:C123:1718123456.000000";
+const THREAD_ID = "slack:C123:1718123456.000000";
 const ACTOR = { platform: "slack", teamId: "T123", userId: "U123" } as const;
 const LEASE_MS = 60_000;
 // A lease that has expired by the next statement.
@@ -51,7 +54,7 @@ describe("Turn state", () => {
     fixture = await createJuniorSqlFixture();
     engineCtx = {
       executor: fixture.sql,
-      queue: testApp().queue,
+      queue: engineQueue(testApp().queue, TURN_WAKE_TOPIC),
       queueSecret: testApp().config.secrets.juniorSecret,
       log: engineLogger,
       tracer: engineTracer,
@@ -72,12 +75,12 @@ describe("Turn state", () => {
     // This module does not create Turns, so the test writes a queued one.
     await fixture.sql
       .db()
-      .insert(juniorConversations)
-      .values(buildJuniorSqlConversation({ conversationId: CONVERSATION_ID }));
+      .insert(juniorThreads)
+      .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
     turnId = randomUUID();
     await fixture.sql.db().insert(juniorTurns).values({
       id: turnId,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       state: "queued",
       priority: 0,
     });
@@ -100,13 +103,13 @@ describe("Turn state", () => {
   }
 
   async function loadHistory() {
-    const events = await createSqlConversationEventStore(
+    const events = await createSqlThreadEventStore(
       fixture.sql,
       testApp().state,
-    ).loadCurrentHistory(CONVERSATION_ID);
+    ).loadCurrentHistory(THREAD_ID);
     return {
       types: events.map((event) => event.data.type),
-      messages: projectConversationEvents(events).messages,
+      messages: projectThreadEvents(events).messages,
     };
   }
 
@@ -121,7 +124,7 @@ describe("Turn state", () => {
       .insert(juniorTurnInbox)
       .values({
         id: inputId,
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         turnId,
         delivery: "defer",
         actorIdentityId: "identity:actor",
@@ -147,11 +150,12 @@ describe("Turn state", () => {
     expect(winners).toEqual([
       {
         turnId,
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         stepSeq: 0,
         leaseEpoch: 1,
         attempts: 1,
         resumedFrom: [],
+        resumed: false,
         tookOverExpiredLease: false,
       },
     ]);
@@ -173,11 +177,12 @@ describe("Turn state", () => {
     const taken = await claim("worker-b");
     expect(taken).toEqual({
       turnId,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       stepSeq: 0,
       leaseEpoch: 2,
       attempts: 2,
       resumedFrom: [],
+      resumed: false,
       tookOverExpiredLease: true,
     });
     const running = await readTurn();
@@ -192,12 +197,18 @@ describe("Turn state", () => {
     await expect(holdsLease(engineCtx, taken!)).resolves.toBe(true);
     await expect(holdsLease(engineCtx, stale)).resolves.toBe(false);
     await expect(
-      commitStep(engineCtx, stale, finishedStep(), []),
+      commitStep(engineCtx, stale, finishedStep(), [], []),
     ).resolves.toBeUndefined();
     await expect(
-      failTurn(engineCtx, stale, "late", {
-        failureCode: "model_failed",
-      }),
+      failTurn(
+        engineCtx,
+        stale,
+        "late",
+        {
+          failureCode: "model_failed",
+        },
+        [],
+      ),
     ).resolves.toBe(false);
     await expect(readTurn()).resolves.toEqual(running);
     await expect(loadHistory()).resolves.toEqual({ types: [], messages: [] });
@@ -228,11 +239,17 @@ describe("Turn state", () => {
     const claimed = (await claim())!;
 
     await expect(
-      failTurn(engineCtx, claimed, "Model request failed", {
-        failureCode: "model_failed",
-        failureReason: "rate_limit",
-        eventId: "0123456789abcdef0123456789abcdef",
-      }),
+      failTurn(
+        engineCtx,
+        claimed,
+        "Model request failed",
+        {
+          failureCode: "model_failed",
+          failureReason: "rate_limit",
+          eventId: "0123456789abcdef0123456789abcdef",
+        },
+        [],
+      ),
     ).resolves.toBe(true);
     const failed = await readTurn();
     expect(failed).toMatchObject({
@@ -251,7 +268,7 @@ describe("Turn state", () => {
     const claimed = (await claim())!;
 
     await expect(
-      stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+      stopTurns(engineCtx, THREAD_ID, MOVE_EVERY_INPUT),
     ).resolves.toMatchObject({
       turnIds: [turnId],
     });
@@ -270,7 +287,7 @@ describe("Turn state", () => {
 
   it("cancels a queued Turn so no worker can claim it", async () => {
     await expect(
-      stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+      stopTurns(engineCtx, THREAD_ID, MOVE_EVERY_INPUT),
     ).resolves.toMatchObject({
       turnIds: [turnId],
     });
@@ -295,7 +312,7 @@ describe("Turn state", () => {
     const messages = [toolCallReply(), toolResult()];
 
     await expect(
-      commitStep(engineCtx, claimed, { outcome: "continue", messages }, []),
+      commitStep(engineCtx, claimed, { outcome: "continue", messages }, [], []),
     ).resolves.toBe("continue");
 
     await expect(readTurn()).resolves.toMatchObject({
@@ -315,10 +332,47 @@ describe("Turn state", () => {
     await expect(
       fixture.sql
         .db()
-        .select({ turnId: juniorConversationEvents.turnId })
-        .from(juniorConversationEvents)
-        .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID)),
+        .select({ turnId: juniorThreadEvents.turnId })
+        .from(juniorThreadEvents)
+        .where(eq(juniorThreadEvents.conversationId, THREAD_ID)),
     ).resolves.toEqual([{ turnId }, { turnId }]);
+  });
+
+  it("adds a step's discarded usage to the Turn in its commit", async () => {
+    const claimed = (await claim())!;
+    const messages = [toolCallReply(), toolResult()];
+
+    await commitStep(
+      engineCtx,
+      claimed,
+      { outcome: "continue", messages },
+      [],
+      [],
+      { discarded: { inputTokens: 100, outputTokens: 5 }, facts: [] },
+    );
+
+    await expect(findDiscardedUsage(engineCtx, turnId)).resolves.toMatchObject({
+      tokens: { inputTokens: 100, outputTokens: 5 },
+    });
+  });
+
+  it("stores a step's facts in its commit, for the Turn's later steps", async () => {
+    const claimed = (await claim())!;
+    const facts: StepFact[] = [
+      { kind: "continuation", reason: "silent_end", answers: "ask:call-1" },
+      { kind: "refusal_fallback", modelId: "fallback-model" },
+    ];
+
+    await commitStep(
+      engineCtx,
+      claimed,
+      { outcome: "continue", messages: [toolCallReply(), toolResult()] },
+      [],
+      [],
+      { discarded: undefined, facts },
+    );
+
+    await expect(loadTurnStepFacts(engineCtx, turnId)).resolves.toEqual(facts);
   });
 
   it("lets a new claim take the next step at once, and fences out the old lease", async () => {
@@ -329,15 +383,17 @@ describe("Turn state", () => {
       first,
       { outcome: "continue", messages: [toolCallReply(), toolResult()] },
       [],
+      [],
     );
 
     await expect(claim("worker-b")).resolves.toEqual({
       turnId,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       stepSeq: 1,
       leaseEpoch: 2,
       attempts: 1,
       resumedFrom: [],
+      resumed: false,
       tookOverExpiredLease: false,
     });
     const running = await readTurn();
@@ -347,7 +403,7 @@ describe("Turn state", () => {
     expect(running.startedAt).toEqual(startedAt);
 
     await expect(
-      commitStep(engineCtx, first, finishedStep(), []),
+      commitStep(engineCtx, first, finishedStep(), [], []),
     ).resolves.toBeUndefined();
     await expect(readTurn()).resolves.toEqual(running);
   });
@@ -357,7 +413,13 @@ describe("Turn state", () => {
     const messages = [finalReply()];
 
     await expect(
-      commitStep(engineCtx, claimed, { outcome: "completed", messages }, []),
+      commitStep(
+        engineCtx,
+        claimed,
+        { outcome: "completed", messages },
+        [],
+        [],
+      ),
     ).resolves.toBe("completed");
 
     const completed = await readTurn();
@@ -377,14 +439,21 @@ describe("Turn state", () => {
 
     await expect(claim()).resolves.toBeUndefined();
     await expect(
-      failTurn(engineCtx, claimed, "late", {
-        failureCode: "model_failed",
-      }),
+      failTurn(
+        engineCtx,
+        claimed,
+        "late",
+        {
+          failureCode: "model_failed",
+        },
+        [],
+      ),
     ).resolves.toBe(false);
     await expect(
-      stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+      stopTurns(engineCtx, THREAD_ID, MOVE_EVERY_INPUT),
     ).resolves.toEqual({
       turnIds: [],
+      waitingTurnIds: [],
       dropped: [],
       returned: [],
     });
@@ -394,11 +463,17 @@ describe("Turn state", () => {
   it("rejects a second commit of the same step, and appends nothing", async () => {
     const claimed = (await claim())!;
     const messages = [toolCallReply(), toolResult()];
-    await commitStep(engineCtx, claimed, { outcome: "continue", messages }, []);
+    await commitStep(
+      engineCtx,
+      claimed,
+      { outcome: "continue", messages },
+      [],
+      [],
+    );
     const committed = await readTurn();
 
     await expect(
-      commitStep(engineCtx, claimed, { outcome: "continue", messages }, []),
+      commitStep(engineCtx, claimed, { outcome: "continue", messages }, [], []),
     ).resolves.toBeUndefined();
 
     expect(committed.stepSeq).toBe(1);
@@ -413,7 +488,7 @@ describe("Turn state", () => {
     const inputId = await addTestInput("How many Turns?");
     const input: PromptMessage = {
       source: "input",
-      inputId,
+      inputIds: [inputId],
       message: question(),
       provenance: instructionProvenanceFor(ACTOR),
     };
@@ -424,19 +499,20 @@ describe("Turn state", () => {
         first,
         { outcome: "continue", messages: [toolCallReply(), toolResult()] },
         [input],
+        [],
       ),
     ).resolves.toBe("continue");
     const second = (await claim())!;
 
     // The input again, as a step that read it a second time would pass it.
     await expect(
-      commitStep(engineCtx, second, finishedStep(), [input]),
+      commitStep(engineCtx, second, finishedStep(), [input], []),
     ).resolves.toBe("completed");
 
-    const events = await createSqlConversationEventStore(
+    const events = await createSqlThreadEventStore(
       fixture.sql,
       testApp().state,
-    ).loadCurrentHistory(CONVERSATION_ID);
+    ).loadCurrentHistory(THREAD_ID);
     expect(events.map((event) => event.idempotencyKey)).toEqual([
       `inbox:${inputId}`,
       `step:${turnId}:0:0`,
@@ -461,14 +537,51 @@ describe("Turn state", () => {
 
   it("rejects a commit after cancel, and appends nothing", async () => {
     const claimed = (await claim())!;
-    await stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
+    await stopTurns(engineCtx, THREAD_ID, MOVE_EVERY_INPUT);
     const cancelled = await readTurn();
 
     await expect(
-      commitStep(engineCtx, claimed, finishedStep(), []),
+      commitStep(engineCtx, claimed, finishedStep(), [], []),
     ).resolves.toBeUndefined();
     await expect(readTurn()).resolves.toEqual(cancelled);
     await expect(loadHistory()).resolves.toEqual({ types: [], messages: [] });
+  });
+
+  it("keeps an input that the host keeps waiting when no attempt took it", async () => {
+    const inputId = await addTestInput("CHECK FAILED");
+
+    const stopped = await stopTurns(engineCtx, THREAD_ID, {
+      canMove: () => false,
+      keepWaiting: () => true,
+    });
+
+    expect(stopped).toEqual({
+      turnIds: [turnId],
+      waitingTurnIds: [],
+      dropped: [],
+      returned: [],
+    });
+    const [input] = await fixture.sql
+      .db()
+      .select({ turnId: juniorTurnInbox.turnId })
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.id, inputId));
+    expect(input).toEqual({ turnId: null });
+  });
+
+  // turn-lifecycle:held-input-of-running-attempt: core drops what a running
+  // attempt took, also an input that the host keeps.
+  it("drops an input that the host keeps once an attempt took it", async () => {
+    const inputId = await addTestInput("CHECK FAILED");
+    await claim();
+    await markInputsAttempted(engineCtx, [inputId]);
+
+    const stopped = await stopTurns(engineCtx, THREAD_ID, {
+      canMove: () => false,
+      keepWaiting: () => true,
+    });
+
+    expect(stopped.dropped.map((input) => input.inputId)).toEqual([inputId]);
   });
 });
 

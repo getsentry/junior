@@ -1,4 +1,4 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import {
   createLocalSource,
   createSlackSource,
@@ -9,7 +9,7 @@ import { WorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-read
 import * as snapshotProfile from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { setWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/store";
-import { normalizeLocalConversationId } from "@/chat/local/conversation";
+import { normalizeLocalThreadId } from "@/chat/local/thread";
 import {
   runLocalAgentTurn,
   type LocalAgentReply,
@@ -20,12 +20,12 @@ import { juniorWorkspaceRepos, juniorWorkspaces } from "@/db/schema";
 import { createModelAgentRunner } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { workspaceProviderNames } from "@/chat/workspaces/tool-support";
-import { createWorkspaceTool } from "@/chat/workspaces/tools/create";
-import { createDeleteWorkspaceTool } from "@/chat/workspaces/tools/delete";
-import { createSwitchWorkspaceTool } from "@/chat/workspaces/tools/switch";
-import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
-import { listWorkspaceNamesByRepository } from "@/chat/workspaces/store";
+import { workspaceProviderNames } from "@/workspaces/tool-support";
+import { createWorkspaceTool } from "@/workspaces/tools/create";
+import { createDeleteWorkspaceTool } from "@/workspaces/tools/delete";
+import { createSwitchWorkspaceTool } from "@/workspaces/tools/switch";
+import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
+import { listWorkspaceNamesByRepository } from "@/workspaces/store";
 import { readStats } from "@/stats";
 import { WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC } from "@/chat/queue/topics";
 import { createTestAppContext, useAppContext } from "../fixtures/app-context";
@@ -111,7 +111,7 @@ describe("Workspace tools", () => {
         repo: "GetSentry/Sentry",
       }),
     ).resolves.toEqual(["sentry"]);
-    const conversationId = normalizeLocalConversationId({
+    const conversationId = normalizeLocalThreadId({
       alias: "workspace-tools",
       cwd: "/tmp/local-agent-workspace-tools",
     });
@@ -219,6 +219,14 @@ describe("Workspace tools", () => {
     await expect(
       createTool.execute!(createInput, { toolCallId: "create-workspace" }),
     ).resolves.toMatchObject({ workspace: { name: "relay" } });
+    await expect(
+      createTool.execute!(createInput, {
+        toolCallId: "create-workspace-again",
+      }),
+    ).rejects.toMatchObject({
+      name: "ToolInputError",
+      reason: "workspace_name_exists",
+    });
     await expect(
       updateTool.execute!(updateInput, { toolCallId: "update-workspace" }),
     ).resolves.toMatchObject({ workspace: { name: "sentry-web" } });
@@ -619,7 +627,8 @@ describe("Workspace tools", () => {
       resourceType: "workspace_snapshot",
       identifier: workspace.id,
       events: ["workspace_snapshot.ready", "workspace_snapshot.failed"],
-      intent: `Switch to Workspace ${workspace.name} when its snapshot is ready.`,
+      intent: `Continue the work that needed Workspace ${workspace.name}.`,
+      switchesWorkspace: true,
     });
   });
 });

@@ -7,17 +7,14 @@ import * as z from "zod";
 import { actorSchema } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { readChildConversationSender } from "@/chat/child-agents/child-input";
+import { readChildThreadSender } from "@/chat/child-agents/child-input";
 import { childAgentStillWorks } from "@/chat/child-agents/store";
-import { parentResultActor } from "@/chat/conversations/kind-behavior";
-import { findUpdateWatches } from "@/chat/conversations/watch-events";
+import { parentResultActor } from "@/threads/kind-behavior";
+import { findUpdateWatches } from "@/threads/watch-events";
 import { isEventInboundMessageId } from "@/chat/events/inbound-message-id";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
-import {
-  failedTurnUpdate,
-  workerLostTurnUpdate,
-} from "@/chat/conversations/turn-update";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";
+import { workerLostTurnUpdate } from "@/threads/turn-update";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { findTurnInputs } from "@/core/turn/inbox";
@@ -25,15 +22,15 @@ import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurnReplies, replyText } from "@/core/turn/replies";
 import { WORKER_LOST_FAILURE_REASON } from "@/core/turn/failure";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 import {
-  conversationDestination,
-  conversationDestinationKey,
+  threadDestination,
+  threadDestinationKey,
   watchDestination,
   watchDestinationKey,
 } from "@/delivery/destination";
 import type { HostEngineContext } from "./engine-context";
-import { compat__turnFailureLabels } from "./compat__turn-failure";
+import { compat__failedTurnUpdate } from "./compat__turn-failure";
 import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";
 
@@ -89,7 +86,7 @@ export async function recordAgentUpdate(
   }
   const { executor } = engineCtx;
   const [sender, watchIds] = await Promise.all([
-    readChildConversationSender(app, turn.conversationId),
+    readChildThreadSender(app, turn.conversationId),
     findTurnWatchIds(app, engineCtx, turn, endedAt),
   ]);
   if (!sender && watchIds.length === 0) {
@@ -108,7 +105,7 @@ export async function recordAgentUpdate(
     ),
   };
   const idempotencyKey = agentUpdateKey(turn.turnId);
-  await createSqlConversationEventStore(executor, engineCtx.state).append(
+  await createSqlThreadEventStore(executor, engineCtx.state).append(
     turn.conversationId,
     [
       {
@@ -128,12 +125,12 @@ export async function recordAgentUpdate(
   );
   const [row] = await executor
     .db()
-    .select({ seq: juniorConversationEvents.seq })
-    .from(juniorConversationEvents)
+    .select({ seq: juniorThreadEvents.seq })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, turn.conversationId),
-        eq(juniorConversationEvents.idempotencyKey, idempotencyKey),
+        eq(juniorThreadEvents.conversationId, turn.conversationId),
+        eq(juniorThreadEvents.idempotencyKey, idempotencyKey),
       ),
     );
   if (!row) {
@@ -144,10 +141,8 @@ export async function recordAgentUpdate(
       ? [
           {
             eventSeq: row.seq,
-            destination: conversationDestination(sender.parentConversationId),
-            destinationKey: conversationDestinationKey(
-              sender.parentConversationId,
-            ),
+            destination: threadDestination(sender.parentConversationId),
+            destinationKey: threadDestinationKey(sender.parentConversationId),
           },
         ]
       : []),
@@ -192,9 +187,10 @@ async function findTurnWatchIds(
   return watches.map(({ watch }) => watch.id);
 }
 
-// As main: a failed Turn reports its failure code, and one whose worker died
-// on its last try says so, as main's worker give-up does. Any other Turn
-// reports its answer, else its last reply, which is the child's final text.
+// As main: a failed Turn reports its failure as main words it, and one whose
+// worker died on its last try says so, as main's worker give-up does. Any
+// other Turn reports its answer, else its last reply, which is the child's
+// final text.
 async function turnUpdate(
   app: Pick<AppContext, "stores">,
   engineCtx: Pick<HostEngineContext, "executor">,
@@ -215,7 +211,7 @@ async function turnUpdate(
   if (turn.state === "failed") {
     return {
       status: "failed",
-      text: failedTurnUpdate(compat__turnFailureLabels(turn).failureCode).text,
+      text: (await compat__failedTurnUpdate(engineCtx, turn)).text,
     };
   }
   const answer = readTurnAnswer(

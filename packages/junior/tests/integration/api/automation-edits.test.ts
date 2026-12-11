@@ -1,4 +1,4 @@
-import { automationTaskText } from "@/chat/automations/task";
+import { automationTaskText } from "@/automations/task";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -7,20 +7,24 @@ import {
   automationEventCatalogSchema,
   automationListSchema,
   automationVersionListSchema,
-} from "@/api/schema/automation";
+} from "@/automations/schema";
 import {
   getEventAutomation,
   saveEventAutomation,
-} from "@/chat/event-automations/store";
+} from "@/automations/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
-import { automationToolContext } from "@/chat/automations/tool-access";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
+} from "@/automations/schedules/tasks";
+import { automationToolContext } from "@/automations/tool-access";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { recordAutomationExecution } from "@/automations/execution-stats";
+import {
+  getCapturedSlackApiCalls,
+  queueSlackApiResponse,
+} from "../../msw/handlers/slack-api";
+import { threadsInfoOk } from "../../fixtures/slack/factories/api";
 import {
   execute,
   context as eventContext,
@@ -56,11 +60,13 @@ describe("Automation edit API", () => {
             "test-viewer": viewer,
           },
           body: JSON.stringify({
-            kind: "recurring",
-            frequency: "weekly",
-            weekdays: ["monday"],
-            time: "09:00",
-            timezone,
+            schedule: {
+              kind: "recurring",
+              frequency: "weekly",
+              weekdays: ["monday"],
+              time: "09:00",
+              timezone,
+            },
           }),
         });
       const result = await preview("Europe/Vienna");
@@ -89,7 +95,9 @@ describe("Automation edit API", () => {
       ).request("/api/automations/event-catalog");
       expect(catalog.status).toBe(200);
       // The dashboard parses the JSON body with this same schema.
-      const choices = automationEventCatalogSchema.parse(await catalog.json());
+      const choices = automationEventCatalogSchema.parse(
+        await catalog.json(),
+      ).namespaces;
       // One entry for each namespace, with the reach of each event once.
       const github = choices.find((choice) => choice.namespace === "github");
       expect(github?.events["issue.closed"]).toEqual({
@@ -318,6 +326,10 @@ describe("Automation edit API", () => {
         expect(await executions.json()).toMatchObject({
           executions: [{ executionId: "retained-run", status: "completed" }],
         });
+        const runs = await app.request(`${url}/runs?limit=1`);
+        expect(await runs.json()).toEqual({
+          runs: [expect.objectContaining({ executionId: "retained-run" })],
+        });
         // Each saved definition change is a version. Rejected saves add none.
         const versionsResponse = await app.request(`${url}/versions`, {
           headers: { "test-viewer": "reader@example.com" },
@@ -499,9 +511,9 @@ describe("Automation edit API", () => {
           task: { kind: "instruction", instruction: " " },
         });
         expect(invalid.status).toBe(400);
-        expect(await invalid.json()).toMatchObject({
-          code: "invalid_edit",
-          fields: { "task.instruction": expect.any(Array) },
+        expect(await invalid.json()).toEqual({
+          error:
+            "Invalid request body. task.instruction: Write at least one word.",
         });
         // Dashboard edits get the same task text rules as the tools.
         const unrunnable = await patch({
@@ -632,6 +644,64 @@ describe("Automation edit API", () => {
         ).status,
       ).toBe(400);
       expect(await read()).toEqual(completed);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test("creates an event Automation in a named public channel", async () => {
+    vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
+    const appContext = createTestAppContext({ plugins: [githubPlugin()] });
+    const { app, fixture } = await setup(appContext, "event");
+    try {
+      queueSlackApiResponse("conversations.info", {
+        body: threadsInfoOk({ channelId: "CPRIVATE", isPrivate: true }),
+      });
+      queueSlackApiResponse("conversations.info", {
+        body: threadsInfoOk({ channelId: "C123", isMember: true }),
+      });
+      const trigger = {
+        namespace: "github",
+        resourceType: "pull_request",
+        identifier: "GETSENTRY/JUNIOR#42",
+        label: "PR 42",
+        events: ["pull_request.merged"],
+      };
+      const create = (body: Record<string, unknown>) =>
+        app.request("/api/automations", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            idempotencyKey: "pr-42-merged",
+            destination: "<#C123>",
+            title: "PR 42 merged",
+            task: { kind: "instruction", instruction: "Summarize the merge." },
+            kind: "event",
+            ...body,
+          }),
+        });
+
+      const hidden = await create({ destination: "<#CPRIVATE>", trigger });
+      const response = await create({ trigger });
+
+      expect(hidden.status).toBe(400);
+      expect(await hidden.json()).toMatchObject({
+        code: "invalid_edit",
+        error:
+          "Only a public channel can be named as a destination. For a private channel or DM, ask from there.",
+      });
+      expect(response.status).toBe(200);
+      const created = automationEditSchema.parse(await response.json());
+      expect(created).toMatchObject({
+        kind: "event",
+        credentialMode: "system",
+        trigger: { ...trigger, identifier: "getsentry/junior#42" },
+      });
+      expect(
+        await getEventAutomation(appContext.sql.db(), created.id),
+      ).toMatchObject({
+        destination: { channelId: "C123" },
+      });
     } finally {
       await fixture.close();
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Agent, type StreamFn } from "@earendil-works/pi-agent-core";
 import { readAgentHistory, writeAgentHistory } from "@/chat/pi/agent-history";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { isAssistantMessage } from "@/chat/pi/transcript";
 import { decideReply } from "@/chat/services/assistant-reply";
 import { ACTIVE_TURN_COMPACTION_SUMMARY_PREFIX } from "@/chat/services/context-compaction-marker";

@@ -15,22 +15,27 @@ import {
 } from "@/chat/attachments/model-input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateThreadMessages } from "@/threads/messages";
 import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
-import { listThreadReplies } from "@/chat/slack/channel";
+import { listSlackThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
-import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
+import { loadThreadVisionCache } from "@/chat/slack/vision-cache";
 import {
   canReadImages,
   countPotentialImageAttachments,
   createVisionContextService,
   hasPotentialImageAttachment,
 } from "@/chat/slack/vision-context";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import type { EventTaskFacts } from "@/chat/events/watch-creator";
+import { coerceThreadState } from "@/chat/state/thread";
+import type { EngineContext } from "@/core/engine-context";
 import { loader, type Loader } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
 import { turnInputPayloadSchema, type SlackFile } from "./input-payload";
 import { inputSource } from "./input-source";
+import { loadInvokedSkills } from "./skills";
+import { readsSteeredInputs } from "./steered-inputs";
+import { findStepToolPlan } from "./tool-plan";
 
 // Long enough for main's per-file download and image summary limits.
 const INPUT_FILES_TIMEOUT_MS = 120_000;
@@ -39,14 +44,30 @@ const INPUT_FILES_TIMEOUT_MS = 120_000;
 export type InputFiles = ReadonlyMap<string, UserContentPart[]>;
 
 /**
+ * What a step's inputs need beyond their payloads: their files, the
+ * `<invoked-skill>` parts of the skills that they invoke, by input id, and
+ * whether they were steered into a running Turn. `switchedEvents` has the
+ * task facts of each Event that the step switched the sandbox for.
+ */
+export type StepInputs = {
+  files: InputFiles;
+  invokedSkills: ReadonlyMap<string, string[]>;
+  steered: boolean;
+  switchedEvents: ReadonlyMap<string, EventTaskFacts>;
+};
+
+/**
  * Loads the files of a step's unread inputs in one batch. An input with no
  * files has no entry. A file that cannot be downloaded, stored or summarized
- * gets main's note in its place.
+ * gets main's note in its place. It also loads the skills that the inputs
+ * invoke, and tells whether the inputs were steered into a running Turn.
  */
-export function inputFilesLoader(deps: {
-  app: AppContext;
-  attachmentStorage?: AttachmentStorage | undefined;
-}): Loader<InputFiles> {
+export function stepInputsLoader(
+  deps: Pick<EngineContext, "executor"> & {
+    app: AppContext;
+    attachmentStorage?: AttachmentStorage | undefined;
+  },
+): Loader<StepInputs> {
   const { app, attachmentStorage } = deps;
   const { bot } = app.config;
   const vision = createVisionContextService(app, {
@@ -54,11 +75,12 @@ export function inputFilesLoader(deps: {
     bot,
     completeText,
     downloadFile: (url) => downloadPrivateSlackFile(app, url),
-    listThreadReplies: (input) => listThreadReplies(app, input),
+    listSlackThreadReplies: (input) => listSlackThreadReplies(app, input),
   });
   return loader(
     "input-files",
-    async ({ turn, inputs }) => {
+    async (ctx) => {
+      const { turn, inputs } = ctx;
       const files = new Map<string, UserContentPart[]>();
       // Main caps inline images per Turn, across the batch of its inputs.
       const modelImages: ModelImageCount = { used: 0 };
@@ -97,7 +119,17 @@ export function inputFilesLoader(deps: {
         }
       }
       /* oxlint-enable no-await-in-loop */
-      return files;
+      const [invokedSkills, steered] = await Promise.all([
+        loadInvokedSkills(app, turn, inputs),
+        readsSteeredInputs(deps, ctx),
+      ]);
+      return {
+        files,
+        invokedSkills,
+        steered,
+        switchedEvents:
+          findStepToolPlan(app, turn)?.switchedEvents ?? new Map(),
+      };
     },
     { timeoutMs: INPUT_FILES_TIMEOUT_MS },
   );
@@ -121,12 +153,12 @@ export function inputFilesLoader(deps: {
     rehydrateAttachmentFetchers(app, { attachments });
     const source = inputSource(input.source);
     const slack = source.kind === "slack" ? source : undefined;
-    const conversation = coerceThreadConversationState(undefined);
-    conversation.vision = await loadConversationVisionCache(
+    const conversation = coerceThreadState(undefined);
+    conversation.vision = await loadThreadVisionCache(
       app,
       context.conversationId,
     );
-    await hydrateConversationMessages(app, {
+    await hydrateThreadMessages(app, {
       conversation,
       conversationId: context.conversationId,
     });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDurableLocationConfigurationService } from "@/chat/configuration/sql";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { createJuniorSqlFixture, useDatabase } from "../../fixtures/sql";
 
 useDatabase();

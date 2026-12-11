@@ -1,23 +1,25 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { encodeConversationCursor } from "@/api/conversations/cursor";
-import { appendConversationMessageForViewer } from "@/api/conversations/create";
+import { encodeThreadCursor } from "@/threads/cursor";
+import { appendThreadMessageForViewer } from "@/threads/create";
 import {
-  readConversationLastEventSeq,
-  readConversationMessageEventSeq,
-} from "@/api/conversations/event-page";
-import { conversationPendingMessageDeliverySchema } from "@/api/schema/conversation-pending-messages";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+  readThreadLastEventSeq,
+  readThreadMessageEventSeq,
+} from "@/threads/event-page";
+import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import {
   mcpAcceptedMessageSchema,
-  mcpConversationIdSchema,
+  mcpThreadIdSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
+  mcpSendInputError,
+  mcpUploadIdsSchema,
   readMcpPendingWorkAfterSend,
-} from "../conversation";
+} from "../thread";
 import {
   apiToolError,
-  isConversationParticipant,
+  isThreadParticipant,
   mcpToolError,
   mcpToolResult,
   type McpToolContext,
@@ -38,10 +40,11 @@ export function registerSendMessageTool(
       description:
         "Send a message as you to one of your conversations. The agent answers in the background. When a turn is running, the message waits for it unless `delivery` is `interrupt`. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getConversation to read the reply.",
       inputSchema: {
-        conversationId: mcpConversationIdSchema,
+        conversationId: mcpThreadIdSchema,
         message: mcpMessageTextSchema,
         idempotencyKey: mcpIdempotencyKeySchema,
-        delivery: conversationPendingMessageDeliverySchema
+        uploadIds: mcpUploadIdsSchema.optional(),
+        delivery: threadPendingMessageDeliverySchema
           .default("defer")
           .describe(
             "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step. Use it to correct or add to the work in progress.",
@@ -55,24 +58,35 @@ export function registerSendMessageTool(
         readOnlyHint: false,
       },
     },
-    async ({ conversationId, delivery, idempotencyKey, message }) => {
-      if (
-        !(await isConversationParticipant(app.sql.db(), user, conversationId))
-      ) {
+    async ({
+      conversationId,
+      delivery,
+      idempotencyKey,
+      message,
+      uploadIds,
+    }) => {
+      const inputError = mcpSendInputError({
+        idempotencyKey,
+        message,
+        uploadIds,
+      });
+      if (inputError) return mcpToolError(inputError);
+      if (!(await isThreadParticipant(app.sql.db(), user, conversationId))) {
         return mcpToolError("Conversation not found.");
       }
       // Read the position before the send, so the reply always comes after it.
-      const lastSeq = await readConversationLastEventSeq(
-        app.sql,
-        conversationId,
-      );
+      const lastSeq = await readThreadLastEventSeq(app.sql, conversationId);
       let accepted;
       try {
-        accepted = await appendConversationMessageForViewer(
+        accepted = await appendThreadMessageForViewer(
           app,
           user,
           conversationId,
-          { idempotencyKey: idempotencyKey ?? randomUUID(), message },
+          {
+            idempotencyKey: idempotencyKey ?? randomUUID(),
+            message,
+            ...(uploadIds ? { uploadIds } : undefined),
+          },
           { attachmentStorage, queue },
           delivery,
         );
@@ -83,7 +97,7 @@ export function registerSendMessageTool(
       // before the message then, so the cursor does not skip the reply.
       const messageSeq =
         accepted.status === "duplicate"
-          ? await readConversationMessageEventSeq(
+          ? await readThreadMessageEventSeq(
               app.sql,
               accepted.conversationId,
               accepted.messageId,
@@ -96,11 +110,11 @@ export function registerSendMessageTool(
           user,
           accepted.conversationId,
         )),
-        cursor: encodeConversationCursor(app, {
+        cursor: encodeThreadCursor(app, {
           conversationId: accepted.conversationId,
           seq: messageSeq === undefined ? lastSeq : messageSeq - 1,
         }),
-        url: getDashboardConversationLink(app, accepted.conversationId),
+        url: getDashboardThreadLink(app, accepted.conversationId),
       });
     },
   );

@@ -5,6 +5,7 @@
 // `policies/security.md`). `ast-grep/rules/no-secret-env-reads.yml` blocks
 // `process.env` reads of them everywhere.
 import * as z from "zod";
+import { aiGatewaySchema, readAiGatewayEnv } from "@/config/ai-gateway";
 import {
   attachmentStorageEnvNames,
   attachmentStorageSchema,
@@ -36,7 +37,7 @@ import { experimentalSchema } from "@/config/experimental";
 import type { Env } from "@/config/fields";
 import {
   functionMaxDurationSecondsSchema,
-  resolveConversationWorkSoftYieldAfterMs,
+  resolveThreadWorkSoftYieldAfterMs,
 } from "@/config/function-duration";
 import {
   killSwitchEnvNames,
@@ -44,6 +45,7 @@ import {
   readKillSwitchesEnv,
 } from "@/config/kill-switches";
 import { memorySchema, readMemoryEnv } from "@/config/memory";
+import { pluginEnvSchema, readPluginEnv } from "@/config/plugin-env";
 import { queueEnvNames, queueSchema, readQueueEnv } from "@/config/queue";
 import {
   readSandboxEnv,
@@ -63,9 +65,12 @@ import {
   turnEngineFields,
 } from "@/config/turn-engine";
 import { readWebPushEnv, webPushSchema } from "@/config/web-push";
+import { artifactsSchema, readArtifactsEnv } from "@/config/artifacts";
 
 const configObjectSchema = z.strictObject({
-  /** Object storage for attachments and public artifacts. */
+  aiGateway: aiGatewaySchema,
+  artifacts: artifactsSchema,
+  /** Object storage for attachments, saved files, and public images. */
   attachmentStorage: attachmentStorageSchema.default({
     provider: "vercel-blob",
   }),
@@ -77,6 +82,7 @@ const configObjectSchema = z.strictObject({
   eventEmbeddings: eventEmbeddingsSchema,
   experimental: experimentalSchema,
   memory: memorySchema,
+  pluginEnv: pluginEnvSchema,
   queue: queueSchema,
   functionMaxDurationSeconds: functionMaxDurationSecondsSchema,
   limits: limitsSchema.optional(),
@@ -106,7 +112,7 @@ function derive({
     ...config,
     bot: deriveBot(bot, limits, functionMaxDurationSeconds),
     deployment: deriveDeployment(deployment),
-    conversationWorkSoftYieldAfterMs: resolveConversationWorkSoftYieldAfterMs(
+    conversationWorkSoftYieldAfterMs: resolveThreadWorkSoftYieldAfterMs(
       functionMaxDurationSeconds,
     ),
     sql: deriveSql(sql),
@@ -124,7 +130,7 @@ type DeepPartial<T> = T extends readonly unknown[]
 export type JuniorConfig = z.output<typeof configSchema>;
 /** Config values a host passes in code. Unset values come from env, then defaults. */
 export type ConfigInput = DeepPartial<z.input<typeof configSchema>>;
-/** Object storage for attachments and public artifacts. */
+/** Object storage for attachments, saved files, and public images. */
 export type AttachmentStorageConfig = JuniorConfig["attachmentStorage"];
 /** Settings for an S3-compatible object store. */
 export type S3StorageConfig = Extract<
@@ -152,11 +158,14 @@ const ENV_NAMES: Record<string, string> = {
 // env var. Groups read in this order, so the first error is the same one.
 function readEnv(env: Env): ConfigInput {
   return {
+    aiGateway: readAiGatewayEnv(env),
+    artifacts: readArtifactsEnv(env),
     attachmentStorage: readAttachmentStorage(env),
     bot: readBotEnv(env),
     deployment: readDeploymentEnv(env),
     development: readDevelopmentEnv(env),
     memory: readMemoryEnv(env),
+    pluginEnv: readPluginEnv(env),
     queue: readQueueEnv(env),
     ...readKillSwitchesEnv(env),
     ...readTurnEngineEnv(env),

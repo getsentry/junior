@@ -1,13 +1,13 @@
 import type { AppContext } from "@/app/context-types";
 import pLimit from "p-limit";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
-import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
+import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import { getSlackFileId } from "./attachments";
 import type { Attachment } from "chat";
 import type { BotConfig } from "@/chat/config";
-import type { completeText, ConversationModelCost } from "@/chat/core-model";
+import type { completeText, ThreadModelCost } from "@/chat/core-model";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { ThreadConversationState } from "@/chat/state/conversation";
+import type { ThreadState } from "@/chat/state/thread";
 import {
   detectImageMediaType,
   isVisionImageMediaType,
@@ -35,9 +35,9 @@ import {
   type SlackMessageTs,
 } from "@/chat/slack/timestamp";
 import {
-  getConversationMessageSlackTs,
-  isHumanConversationMessage,
-} from "@/chat/services/conversation-memory";
+  getThreadMessageSlackTs,
+  isHumanThreadMessage,
+} from "@/chat/services/thread-memory";
 
 export interface UserInputAttachment {
   attachmentId?: string | undefined;
@@ -47,7 +47,7 @@ export interface UserInputAttachment {
   promptText?: string;
 }
 
-interface VisionThreadFile {
+interface VisionSlackThreadFile {
   id?: string;
   mimetype?: string;
   name?: string;
@@ -56,11 +56,11 @@ interface VisionThreadFile {
   url_private_download?: string;
 }
 
-interface VisionThreadReply {
+interface VisionSlackThreadReply {
   ts?: string;
   subtype?: string;
   bot_id?: string;
-  files?: VisionThreadFile[];
+  files?: VisionSlackThreadFile[];
 }
 
 /**
@@ -82,21 +82,21 @@ export interface VisionContextDeps {
   bot: VisionBotConfig;
   completeText: typeof completeText;
   downloadFile: (url: string) => Promise<Buffer>;
-  listThreadReplies: (input: {
+  listSlackThreadReplies: (input: {
     channelId: SlackChannelId;
     threadTs: SlackMessageTs;
     limit?: number;
     maxPages?: number;
     targetMessageTs?: string[];
-  }) => Promise<VisionThreadReply[]>;
+  }) => Promise<VisionSlackThreadReply[]>;
 }
 
 export interface VisionContextService {
   hydrateConversationVisionContext: (
-    conversation: ThreadConversationState,
+    conversation: ThreadState,
     context: {
       conversationId?: string;
-      threadId?: string;
+      slackThreadId?: string;
       channelId?: string;
       actorId?: string;
       runId?: string;
@@ -111,22 +111,19 @@ export interface VisionContextService {
 
 interface ResolveUserAttachmentsContext {
   conversationId?: string;
-  threadId?: string;
+  slackThreadId?: string;
   actorId?: string;
   channelId?: string;
   runId?: string;
-  conversation?: ThreadConversationState;
+  conversation?: ThreadState;
   messageTs?: string;
   modelImages?: ModelImageCount;
 }
 
 /** Report whether a person's Message has images that are not hydrated. */
-export function hasPendingImageHydration(
-  conversation: ThreadConversationState,
-): boolean {
+export function hasPendingImageHydration(conversation: ThreadState): boolean {
   return conversation.messages.some(
-    (message) =>
-      isHumanConversationMessage(message) && !message.meta?.imagesHydrated,
+    (message) => isHumanThreadMessage(message) && !message.meta?.imagesHydrated,
   );
 }
 
@@ -247,16 +244,19 @@ function buildFileReferencePromptText(args: {
 
 // Without a stored Conversation, such as a local run, the cost stays on the
 // span.
-function visionCost(conversationId: string | undefined): ConversationModelCost {
+function visionCost(conversationId: string | undefined): ThreadModelCost {
   return conversationId ? { conversationId } : { owner: "none" };
 }
 
 async function summarizeImageWithVision(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   args: {
     completeText: typeof completeText;
     visionModelId: string | undefined;
-    cost: ConversationModelCost;
+    cost: ThreadModelCost;
     imageData: Buffer;
     mimeType: string;
     maxTokens: number;
@@ -305,7 +305,7 @@ function truncateVisionSummary(summary: string): string {
 }
 
 function getCachedImageSummaries(args: {
-  conversation?: ThreadConversationState | undefined;
+  conversation?: ThreadState | undefined;
   messageTs?: string | undefined;
 }): Array<string | undefined> {
   if (!args.conversation || !args.messageTs) {
@@ -313,7 +313,7 @@ function getCachedImageSummaries(args: {
   }
 
   const conversationMessage = args.conversation.messages.find(
-    (message) => getConversationMessageSlackTs(message) === args.messageTs,
+    (message) => getThreadMessageSlackTs(message) === args.messageTs,
   );
   if (!conversationMessage) {
     return [];
@@ -593,7 +593,7 @@ async function resolveUserAttachmentsWithDeps(
           ].join(" "),
           metadata: {
             conversationId: context.conversationId ?? "",
-            threadId: context.threadId ?? "",
+            threadId: context.slackThreadId ?? "",
             channelId: context.channelId ?? "",
             actorId: context.actorId ?? "",
             runId: context.runId ?? "",
@@ -660,15 +660,18 @@ async function resolveUserAttachmentsWithDeps(
   return results;
 }
 
-async function summarizeConversationImage(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+async function summarizeThreadImage(
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   args: {
     imageData: Buffer;
     mimeType: string;
     fileId: string;
     context: {
       conversationId?: string;
-      threadId?: string;
+      slackThreadId?: string;
       channelId?: string;
       actorId?: string;
       runId?: string;
@@ -697,7 +700,7 @@ async function summarizeConversationImage(
       ].join(" "),
       metadata: {
         conversationId: args.context.conversationId ?? "",
-        threadId: args.context.threadId ?? "",
+        threadId: args.context.slackThreadId ?? "",
         channelId: args.context.channelId ?? "",
         actorId: args.context.actorId ?? "",
         runId: args.context.runId ?? "",
@@ -719,12 +722,15 @@ async function summarizeConversationImage(
   }
 }
 
-async function hydrateConversationVisionContextWithDeps(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
-  conversation: ThreadConversationState,
+async function hydrateThreadVisionContextWithDeps(
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
+  conversation: ThreadState,
   context: {
     conversationId?: string;
-    threadId?: string;
+    slackThreadId?: string;
     channelId?: string;
     actorId?: string;
     runId?: string;
@@ -753,12 +759,12 @@ async function hydrateConversationVisionContextWithDeps(
     (typeof conversation.messages)[number]
   >();
   for (const message of conversation.messages) {
-    if (!isHumanConversationMessage(message)) continue;
+    if (!isHumanThreadMessage(message)) continue;
     const missingCachedSummary = (message.meta?.imageFileIds ?? []).some(
       (fileId) => !conversation.vision.byFileId[fileId],
     );
     if (message.meta?.imagesHydrated && !missingCachedSummary) continue;
-    const slackTs = getConversationMessageSlackTs(message);
+    const slackTs = getThreadMessageSlackTs(message);
     if (!slackTs) continue;
     messagesByTs.set(slackTs, message);
   }
@@ -766,9 +772,9 @@ async function hydrateConversationVisionContextWithDeps(
     return;
   }
 
-  let replies: VisionThreadReply[];
+  let replies: VisionSlackThreadReply[];
   try {
-    replies = await deps.listThreadReplies({
+    replies = await deps.listSlackThreadReplies({
       channelId,
       threadTs,
       limit: 1000,
@@ -892,7 +898,7 @@ async function hydrateConversationVisionContextWithDeps(
             return;
           }
 
-          const summary = await summarizeConversationImage(
+          const summary = await summarizeThreadImage(
             app,
             {
               imageData,
@@ -948,7 +954,7 @@ export function createVisionContextService(
     resolveUserAttachments: async (attachments, context) =>
       await resolveUserAttachmentsWithDeps(app, attachments, context, deps),
     hydrateConversationVisionContext: async (conversation, context) =>
-      await hydrateConversationVisionContextWithDeps(
+      await hydrateThreadVisionContextWithDeps(
         app,
         conversation,
         context,

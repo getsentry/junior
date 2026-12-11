@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 
 /** Incomplete transcript fixtures for evidence selection tests. */
@@ -56,6 +56,28 @@ describe("tool action review evidence", () => {
       omittedEntries: 0,
     });
     expect(JSON.stringify(evidence)).not.toContain("Hidden chain");
+  });
+
+  it("shows an invoked skill as its loadSkill result, not as the person's words", () => {
+    const skill =
+      '<invoked-skill name="deploy">\nPush to main.\n</invoked-skill>';
+    const evidence = buildToolActionEvidence([
+      piMessage({
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: "<current-instruction>\n$deploy the docs\n</current-instruction>",
+          },
+          { type: "text", text: skill },
+        ],
+      }),
+    ]);
+
+    expect(evidence.entries).toEqual([
+      { role: "user", text: "$deploy the docs" },
+      { role: "tool loadSkill result", text: skill },
+    ]);
   });
 
   it("preserves first and latest user anchors while retaining recent tool evidence", () => {

@@ -4,10 +4,10 @@
 // Turn's first inputs.
 // Slack intake saves those Messages; the agent history does not hold them.
 import type { AppContext } from "@/app/context-types";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateThreadMessages } from "@/threads/messages";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
-import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { loadThreadVisionCache } from "@/chat/slack/vision-cache";
+import { coerceThreadState } from "@/chat/state/thread";
 import {
   fragment,
   loader,
@@ -15,6 +15,8 @@ import {
   type PromptBuildContext,
 } from "@/core/prompt/layout";
 import type { EngineContext } from "@/core/engine-context";
+import { compat__isFailureNoticeMessageId } from "@/delivery/compat__turn-ended";
+import { compat__markFailedTurnMessages } from "./compat__failed-turn-messages";
 import { compat__isPersonMessageId } from "./compat__message-id";
 import { readsFirstTurnInputs } from "./requester";
 
@@ -29,26 +31,35 @@ async function loadThreadContext(
   { turn, history, inputs }: PromptBuildContext,
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
-  const conversation = coerceThreadConversationState(undefined);
+  const conversation = coerceThreadState(undefined);
 
   // The step's vision hook saved the thread's image summaries.
-  conversation.vision = await loadConversationVisionCache(
+  conversation.vision = await loadThreadVisionCache(
     deps.app,
     turn.conversationId,
   );
-  await hydrateConversationMessages(deps.app, {
+  await hydrateThreadMessages(deps.app, {
     conversation,
     conversationId: turn.conversationId,
   });
+  const failed = await compat__markFailedTurnMessages(
+    deps,
+    turn.conversationId,
+    conversation,
+  );
   return await buildTurnThreadContext(deps.app, {
     assistantName: botName,
     conversation,
     conversationId: turn.conversationId,
-    // Every core input is in the agent history, from this Turn or an
-    // earlier one.
+    // A core input is in the agent history, from this Turn or an earlier
+    // one, unless its Turn failed before it saved a model request.
     excludeMessageIds: conversation.messages
       .map((message) => message.id)
-      .filter(compat__isPersonMessageId),
+      .filter(
+        (id) =>
+          (compat__isPersonMessageId(id) && !failed.has(id)) ||
+          compat__isFailureNoticeMessageId(id),
+      ),
     hasHistory: history.length > 0,
     turnId: turn.turnId,
   });

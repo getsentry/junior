@@ -6,7 +6,7 @@ import type {
   PluginRegistration,
   UserPromptContext,
 } from "@sentry/junior-plugin-api";
-import { createPluginConversationEvents } from "@/chat/plugins/conversation-events";
+import { createPluginThreadEvents } from "@/chat/plugins/thread-events";
 import type { SetSpanAttributes } from "@/chat/logging";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
 import { basePluginContext } from "@/chat/plugins/hook-context";
@@ -118,7 +118,7 @@ export function invocationPluginContext(
   turnId?: string,
 ): UserPromptContext {
   const base = basePluginContext(app, plugin);
-  const models = context.app.config.bot;
+  const modelConfig = context.app.config;
   const conversationId = context.conversationId;
   const onCost = context.conversationId
     ? createPluginModelCostRecorder(app, {
@@ -132,7 +132,9 @@ export function invocationPluginContext(
     ...base,
     conversationId: context.conversationId,
     locationId: context.locationId,
-    embedder: createPluginEmbedder(models, plugin.manifest.name, { onCost }),
+    embedder: createPluginEmbedder(modelConfig, plugin.manifest.name, {
+      onCost,
+    }),
     ...(conversationId
       ? {
           loadHistory: async () =>
@@ -144,7 +146,7 @@ export function invocationPluginContext(
       : undefined),
     ...(context.conversationId && turnId
       ? {
-          events: createPluginConversationEvents(app, {
+          events: createPluginThreadEvents(app, {
             conversationId: context.conversationId,
             operationId: `user-prompt:${turnId}`,
             plugin,
@@ -152,10 +154,12 @@ export function invocationPluginContext(
           }),
         }
       : undefined),
-    model: createPluginModel(models, plugin.manifest.name, plugin.model, {
+    model: createPluginModel(modelConfig, plugin.manifest.name, plugin.model, {
       onCost,
     }),
-    reranker: createPluginReranker(models, plugin.manifest.name, { onCost }),
+    reranker: createPluginReranker(modelConfig, plugin.manifest.name, {
+      onCost,
+    }),
     setSpanAttributes: pluginSpanAttributeSetter(
       plugin.manifest.name,
       setSpanAttributes,

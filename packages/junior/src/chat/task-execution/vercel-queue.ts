@@ -1,28 +1,28 @@
 import { withSpan } from "@/chat/logging";
 import type { AppContext } from "@/app/context-types";
-import type { QueueProvider } from "@/chat/queue/provider";
+import type { QueueProvider } from "@/queue/contract";
 import { DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC } from "@/chat/queue/topics";
 import type {
-  ConversationQueueMessage,
-  ConversationQueueSendOptions,
-  ConversationQueueSendResult,
-  ConversationWorkQueue,
+  ThreadQueueMessage,
+  ThreadQueueSendOptions,
+  ThreadQueueSendResult,
+  ThreadWorkQueue,
 } from "./queue";
 import {
-  CONVERSATION_WORK_QUEUE_SIGNATURE_MAX_SKEW_MS,
-  signConversationQueueMessage,
+  THREAD_WORK_QUEUE_SIGNATURE_MAX_SKEW_MS,
+  signThreadQueueMessage,
 } from "./queue-signing";
 
-export const CONVERSATION_WORK_QUEUE_RETENTION_SECONDS =
-  CONVERSATION_WORK_QUEUE_SIGNATURE_MAX_SKEW_MS / 1000;
-export interface VercelConversationWorkQueueOptions {
+export const THREAD_WORK_QUEUE_RETENTION_SECONDS =
+  THREAD_WORK_QUEUE_SIGNATURE_MAX_SKEW_MS / 1000;
+export interface VercelThreadWorkQueueOptions {
   client?: Pick<QueueProvider, "send" | "messagingSystem">;
   retentionSeconds?: number;
   topic?: string | undefined;
 }
 
 function toDelaySeconds(
-  options: ConversationQueueSendOptions | undefined,
+  options: ThreadQueueSendOptions | undefined,
 ): number | undefined {
   if (!options?.delayMs || options.delayMs <= 0) {
     return undefined;
@@ -31,7 +31,7 @@ function toDelaySeconds(
 }
 
 /** Resolve the conversation work topic: the given topic, config, then the default. */
-export function resolveConversationWorkTopic(
+export function resolveThreadWorkTopic(
   app: Pick<AppContext, "config">,
   topic?: string,
 ): string {
@@ -46,18 +46,18 @@ export function resolveConversationWorkTopic(
  * Create the Vercel Queue implementation for conversation wake-up nudges.
  * Each send reads the topic and the queue provider of the given app.
  */
-export function createVercelConversationWorkQueue(
+export function createVercelThreadWorkQueue(
   app: Pick<AppContext, "config" | "queue">,
-  options: VercelConversationWorkQueueOptions = {},
-): ConversationWorkQueue {
+  options: VercelThreadWorkQueueOptions = {},
+): ThreadWorkQueue {
   return {
     async send(
-      message: ConversationQueueMessage,
-      sendOptions?: ConversationQueueSendOptions,
-    ): Promise<ConversationQueueSendResult> {
-      const topic = resolveConversationWorkTopic(app, options.topic);
+      message: ThreadQueueMessage,
+      sendOptions?: ThreadQueueSendOptions,
+    ): Promise<ThreadQueueSendResult> {
+      const topic = resolveThreadWorkTopic(app, options.topic);
       const client = options.client ?? app.queue;
-      const payload = signConversationQueueMessage(app, message);
+      const payload = signThreadQueueMessage(app, message);
       return await withSpan(
         "conversation.work.publish",
         "queue.publish",
@@ -67,8 +67,7 @@ export function createVercelConversationWorkQueue(
             idempotencyKey: sendOptions?.idempotencyKey,
             delaySeconds: toDelaySeconds(sendOptions),
             retentionSeconds:
-              options.retentionSeconds ??
-              CONVERSATION_WORK_QUEUE_RETENTION_SECONDS,
+              options.retentionSeconds ?? THREAD_WORK_QUEUE_RETENTION_SECONDS,
           });
           if (!result.messageId) {
             return {};

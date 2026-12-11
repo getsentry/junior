@@ -56,7 +56,7 @@ WHERE datname = $1
 }
 
 /** Drop a harness-owned test database if it exists. */
-export async function dropPostgresTestDatabase(
+async function dropPostgresTestDatabase(
   options: PostgresAdminOptions,
   databaseName: string,
 ): Promise<void> {
@@ -65,6 +65,21 @@ export async function dropPostgresTestDatabase(
     await client.query(
       `DROP DATABASE IF EXISTS ${quotedIdentifier(databaseName)}`,
     );
+  });
+}
+
+/** Whether a harness-owned test database exists. */
+export async function postgresTestDatabaseExists(
+  options: PostgresAdminOptions,
+  databaseName: string,
+): Promise<boolean> {
+  assertHarnessDatabaseName(databaseName);
+  return await withAdminClient(options, async (client) => {
+    const result = await client.query(
+      "SELECT 1 FROM pg_database WHERE datname = $1",
+      [databaseName],
+    );
+    return result.rowCount === 1;
   });
 }
 

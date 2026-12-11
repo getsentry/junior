@@ -21,11 +21,9 @@ import type {
 import { toOptionalNumber, toOptionalString } from "@/chat/coerce";
 import {
   getBoundLogAttributes,
-  getBoundLogContext,
-  logContextStorage,
   logContextToAttributes,
-  runWithLogContext as runWithScopedLogContext,
-  updateLogContext,
+  runWithLogAttributes,
+  updateLogAttributes,
   type LogAttributes,
   type LogContext,
 } from "@/chat/log-context";
@@ -40,7 +38,7 @@ import {
   withScope,
 } from "@/chat/sentry";
 import type { LogEventName } from "@/chat/log-event-name";
-import { extractGenAiUsageSummary } from "@/chat/usage";
+import { extractGenAiUsageSummary } from "@/usage";
 import { getDeploymentTelemetryAttributes } from "@/deployment";
 
 type Primitive = string | number | boolean;
@@ -180,28 +178,22 @@ const SENTRY_TAG_ATTRIBUTE_KEYS = new Set([
   "url.path",
 ]);
 
-function getSentryEnvironment(): string {
-  return (
-    process.env["SENTRY_ENVIRONMENT"] ??
-    process.env["VERCEL_ENV"] ??
-    process.env["NODE_ENV"] ??
-    ""
-  )
-    .trim()
-    .toLowerCase();
+function isProductionEnv(env: NodeJS.ProcessEnv): boolean {
+  const environment =
+    env["SENTRY_ENVIRONMENT"] ?? env["VERCEL_ENV"] ?? env["NODE_ENV"] ?? "";
+  return environment.trim().toLowerCase() === "production";
 }
 
 /** Marks an audit event. Sentry keeps it in production. */
 const AUDIT_LOG_ATTRIBUTE = "app.log.audit";
 
 function shouldSuppressInfoLog(
+  production: boolean,
   level: LogLevel,
   attributes: LogAttributes,
 ): boolean {
   return (
-    getSentryEnvironment() === "production" &&
-    level === "info" &&
-    attributes[AUDIT_LOG_ATTRIBUTE] !== true
+    production && level === "info" && attributes[AUDIT_LOG_ATTRIBUTE] !== true
   );
 }
 
@@ -384,10 +376,6 @@ function normalizeAttributeKey(key: string): string {
   if (mapped) {
     return mapped;
   }
-  if (key === "trace_id" || key === "span_id" || key === "trace_flags") {
-    return key;
-  }
-
   if (isSemanticKey(key)) {
     return key;
   }
@@ -538,8 +526,10 @@ type LogRecordWriter = (record: EmittedLogRecord) => void;
 
 /**
  * LogTape config that sends Junior's records to the console, to Sentry, and to
- * each extra writer. Deployment identity comes from `env` and wins over event
- * attributes, because the process owns it.
+ * each extra writer. Only console lines get the trace ids and deployment
+ * identity: the SDK adds the trace and the global scope attributes to Sentry
+ * logs. Deployment identity comes from `env` and wins over event attributes,
+ * because the process owns it.
  */
 export function createLogConfig(
   env: NodeJS.ProcessEnv,
@@ -548,16 +538,16 @@ export function createLogConfig(
   const deploymentAttributes = mergeAttributes(
     getDeploymentTelemetryAttributes(env),
   );
+  const production = isProductionEnv(env);
   const allWriters: Record<string, LogRecordWriter> = {
     console: (record) =>
-      emitConsole(
-        record.level,
-        record.eventName,
-        record.body,
-        record.attributes,
-      ),
+      emitConsole(record.level, record.eventName, record.body, {
+        ...getTraceCorrelationAttributes(),
+        ...record.attributes,
+        ...deploymentAttributes,
+      }),
     sentry: (record) =>
-      emitSentry(record.level, record.body, record.attributes),
+      emitSentry(production, record.level, record.body, record.attributes),
     ...writers,
   };
   const sinks: Record<string, LogTapeSink> = {};
@@ -566,7 +556,10 @@ export function createLogConfig(
       const emitted = toEmittedLogRecord(record);
       write({
         ...emitted,
-        attributes: { ...emitted.attributes, ...deploymentAttributes },
+        attributes: {
+          ...getBoundLogAttributes(),
+          ...emitted.attributes,
+        },
       });
     };
   }
@@ -580,7 +573,6 @@ export function createLogConfig(
       },
       { category: ["logtape"], sinks: ["console"], lowestLevel: "error" },
     ],
-    contextLocalStorage: logContextStorage,
   };
 }
 
@@ -603,11 +595,12 @@ export function assertLoggingConfigured(): void {
 }
 
 function emitSentry(
+  production: boolean,
   level: LogLevel,
   body: string,
   attributes: LogAttributes,
 ): void {
-  if (shouldSuppressInfoLog(level, attributes)) {
+  if (shouldSuppressInfoLog(production, level, attributes)) {
     return;
   }
   sentryLogger[level](body, attributes);
@@ -1021,7 +1014,7 @@ function emitRecord(
   const normalizedEventName = normalizeEventName(eventName);
   const message = body ? redactSecrets(body) : normalizedEventName;
   const source = getLogSource([...ROOT_LOGGER_CATEGORY, ...category]);
-  const attributes = mergeAttributes(getTraceCorrelationAttributes(), {
+  const attributes = mergeAttributes({
     "event.name": normalizedEventName,
     ...(source ? { "app.log.source": source } : undefined),
     ...attrs,
@@ -1115,8 +1108,9 @@ export const log = {
 
     let eventId: string | undefined;
     withScope((scope) => {
-      setSentryScopeContext(scope, getBoundLogContext());
-      const mergedAttributes = mergeAttributes(getBoundLogAttributes(), attrs);
+      const boundAttributes = getBoundLogAttributes();
+      setSentryScopeContext(scope, boundAttributes);
+      const mergedAttributes = mergeAttributes(boundAttributes, attrs);
       for (const [key, value] of Object.entries(mergedAttributes)) {
         scope.setExtra(key, value);
         if (
@@ -1254,41 +1248,11 @@ export function createChatSdkLogger(): ChatSdkLogger {
  * context. Nested application logs should not receive the same context again.
  */
 export function withLogContext<T>(context: LogContext, callback: () => T): T {
-  return runWithScopedLogContext(
-    context,
-    contextToAttributes(context),
-    callback,
-  );
+  return runWithLogAttributes(contextToAttributes(context), callback);
 }
 
 export function getLogContextAttributes(): LogAttributes {
   return getBoundLogAttributes();
-}
-
-/** Inherited log context, limited to attributes valid for the span op. */
-export function getLogContextAttributesForSpan(op: string): LogAttributes {
-  const attributes = { ...getLogContextAttributes() };
-  delete attributes["gen_ai.request.model"];
-  if (op !== "gen_ai.invoke_agent" && op !== "gen_ai.execute_tool") {
-    delete attributes["gen_ai.agent.name"];
-  }
-  return attributes;
-}
-
-function createLogContextFromRequest(
-  request: Request,
-  context: Partial<LogContext> = {},
-): LogContext {
-  const url = new URL(request.url);
-  return {
-    ...context,
-    requestId:
-      context.requestId ?? request.headers.get("x-request-id") ?? undefined,
-    httpMethod: request.method,
-    httpPath: url.pathname,
-    urlFull: url.toString(),
-    userAgent: request.headers.get("user-agent") ?? undefined,
-  };
 }
 
 /** Attach filterable non-user context tags to Sentry. */
@@ -1333,12 +1297,14 @@ export function setSentryUser(identity: SentryUserIdentity | undefined): void {
   Sentry.setUser(sentryUserFromIdentity(identity));
 }
 
-/** Attach scoped Sentry context for isolated exception capture. */
+/**
+ * Attach bound attributes to a scope for isolated exception capture. Error
+ * events get no scope attributes, so they become tags, user, and context.
+ */
 export function setSentryScopeContext(
   scope: Sentry.Scope,
-  context: LogContext,
+  attrs: LogAttributes,
 ): void {
-  const attrs = contextToAttributes(context);
   for (const [key, value] of Object.entries(attrs)) {
     if (!SENTRY_TAG_ATTRIBUTE_KEYS.has(key)) {
       continue;
@@ -1347,9 +1313,17 @@ export function setSentryScopeContext(
       scope.setTag(key, value);
     }
   }
-  const identity = sentryUserIdentityFromContext(context);
-  if (identity) {
-    scope.setUser(sentryUserFromIdentity(identity));
+  const id = toOptionalString(attrs["user.id"]);
+  if (id) {
+    const username = toOptionalString(attrs["user.name"]);
+    const email = toOptionalString(attrs["user.email"]);
+    scope.setUser(
+      sentryUserFromIdentity({
+        id,
+        ...(username ? { username } : undefined),
+        ...(email ? { email } : undefined),
+      }),
+    );
   }
   scope.setContext("app", attrs);
 }
@@ -1500,17 +1474,24 @@ export async function runBestEffort<const N extends string>(
 
 /** Add context to the current operation and Sentry scope. */
 export function setTags(context: LogContext = {}): void {
-  updateLogContext(context, contextToAttributes(context));
+  updateLogAttributes(contextToAttributes(context));
   setSentryTagsFromContext(context);
   setSentryUser(sentryUserIdentityFromContext(context));
 }
 
-/** Create a LogContext from an incoming HTTP request. */
+/**
+ * Create a LogContext from an incoming HTTP request. The SDK's `http.server`
+ * span already records the method, URL, and user agent.
+ */
 export function createRequestContext(
   request: Request,
   context: Partial<LogContext> = {},
 ): LogContext {
-  return createLogContextFromRequest(request, context);
+  return {
+    ...context,
+    requestId:
+      context.requestId ?? request.headers.get("x-request-id") ?? undefined,
+  };
 }
 
 /** Run a callback within a scoped log context. */
@@ -1534,12 +1515,7 @@ export async function withSpan<T>(
       {
         name,
         op,
-        attributes: {
-          // Child spans inherit the active log context so nested GenAI spans
-          // keep conversation correlation when callers pass only delta context.
-          ...getLogContextAttributesForSpan(op),
-          ...normalizeSpanAttributes(attributes),
-        },
+        attributes: normalizeSpanAttributes(attributes),
       },
       async (span) => {
         try {

@@ -12,7 +12,10 @@ import {
   SandboxCallTimeoutError,
   findInErrorChain,
 } from "@/chat/sandbox/errors";
-import { createVercelSandboxProvider } from "@/chat/sandbox/vercel/provider";
+import {
+  createVercelSandboxProvider,
+  vercelSandboxSdk,
+} from "@/chat/sandbox/vercel/provider";
 import type {
   CreateSandboxSessionInput,
   SandboxSession,
@@ -58,6 +61,12 @@ export interface SandboxProvider {
   getSession(
     input: { name: string } & SandboxSessionOptions,
   ): Promise<SandboxSession>;
+  /**
+   * Keep a named Sandbox that runs now running until at least `untilMs`, in
+   * epoch ms. It never starts a stopped Sandbox, so viewing cannot wake one.
+   * Returns false when the Sandbox is stopped or missing.
+   */
+  keepRunningUntil(input: { name: string; untilMs: number }): Promise<boolean>;
   /** Create the named, persistent Sandbox that owns one Workspace build. */
   createWorkspaceSnapshotBuilder(
     input: CreateWorkspaceSnapshotBuilderInput,
@@ -88,7 +97,7 @@ export function createSandboxProvider(
 ): SandboxProvider {
   return app.config.sandbox.provider === "docker"
     ? createDockerSandboxProvider(app)
-    : createVercelSandboxProvider(app);
+    : createVercelSandboxProvider(app, vercelSandboxSdk);
 }
 
 /**

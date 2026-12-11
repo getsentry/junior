@@ -6,13 +6,13 @@
 import {
   loadConnectedMcpProviders,
   recordMcpProviderConnected,
-} from "@/chat/conversations/projection";
+} from "@/threads/projection";
 import {
   credentialAuditAttributes,
   credentialAuditSource,
 } from "@/chat/credentials/audit";
 import { credentialUserSubjectId } from "@/chat/credentials/context";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { logWarn } from "@/chat/logging";
 import {
   getMcpAwareTelemetryMessage,
@@ -21,7 +21,7 @@ import {
 } from "@/chat/mcp/errors";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import {
   createMcpAuthOrchestration,
@@ -33,6 +33,7 @@ import {
 } from "@/chat/tool-support/skill/mcp-tool-summary";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInWaiter } from "./auth-gate";
+import { compat__staleMcpSignInProvider } from "./compat__stale-mcp-sign-in";
 import { providersAwaitingSignIn, type McpSignIn } from "./mcp-sign-in";
 import type { TurnRequester } from "./requester";
 import { requestText, type TurnContextDeps } from "./turn-context";
@@ -73,7 +74,7 @@ export function openTurnMcp(
     signIn,
   }: {
     pluginHooks: Pick<PluginHookRunner, "beforeMcpTool" | "afterMcpTool">;
-    conversationPrivacy: ConversationPrivacy | undefined;
+    conversationPrivacy: ThreadPrivacy | undefined;
     signIn: McpSignIn | undefined;
   },
 ): TurnMcp {
@@ -130,12 +131,15 @@ export function openTurnMcp(
             credentialSubjectId,
           })
         : [];
-      const awaiting = connected.length
-        ? await providersAwaitingSignIn(deps, turn)
-        : new Set<string>();
+      const [awaiting, stale] = connected.length
+        ? await Promise.all([
+            providersAwaitingSignIn(deps, turn),
+            compat__staleMcpSignInProvider(deps, turn, inputs),
+          ])
+        : [new Set<string>(), undefined];
       /* oxlint-disable no-await-in-loop -- Main restores providers in order. */
       for (const provider of connected) {
-        if (awaiting.has(provider)) continue;
+        if (awaiting.has(provider) || provider === stale) continue;
         try {
           if (await manager.activateProvider(provider)) {
             await recordConnected(provider);

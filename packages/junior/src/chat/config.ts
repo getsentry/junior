@@ -47,8 +47,16 @@ export interface RuntimeLimits {
    * agents. 0 lets only the root Conversation start them.
    */
   maxAgentDepth?: number;
-  /** Automated turns in a row before Junior stops answering automation. */
-  maxConsecutiveAutomatedTurns?: number;
+  /**
+   * Automated Turns in a sliding window before a Conversation holds its
+   * automated input until a person writes. It stops runaway loops.
+   */
+  automatedTurnLimit?: {
+    /** Turns allowed in one window. The default is 25. */
+    maxTurns?: number;
+    /** Window length in ms. The default, 3600000, is one hour. */
+    windowMs?: number;
+  };
   /** Runs one Event automation can start in a rolling window. */
   eventAutomationRunLimit?: {
     /** Runs allowed in one window. The default is 10. */
@@ -56,6 +64,11 @@ export interface RuntimeLimits {
     /** Window length in ms. The default, 60000, is one minute. */
     windowMs?: number;
   };
+  /**
+   * How long, in ms, an event waits for more events before it wakes its
+   * agent. The default is 30000. 0 wakes it at once.
+   */
+  eventWaitMs?: number;
   /** Run slices one turn may use. */
   maxSlicesPerTurn?: number;
   /** Tool calls one turn may make. */

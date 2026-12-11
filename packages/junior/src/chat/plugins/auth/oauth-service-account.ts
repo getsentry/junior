@@ -17,6 +17,10 @@ import {
   readEncryptedState,
 } from "@/chat/encryption/state";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
+import {
+  pluginEnvValue,
+  type PluginEnvSource,
+} from "@/chat/plugins/plugin-env";
 import type { PluginDefinition, PluginOAuthConfig } from "../types";
 import {
   buildOAuthTokenRequest,
@@ -173,8 +177,8 @@ function requireServiceAccountOAuth(
   return oauth;
 }
 
-function requireEnv(name: string): string {
-  const value = process.env[name]?.trim();
+function requireEnv(app: PluginEnvSource, name: string): string {
+  const value = pluginEnvValue(app, name);
   if (!value) {
     throw new Error(`Missing ${name} environment variable`);
   }
@@ -195,7 +199,7 @@ export async function startOAuthServiceAccountSignIn(
   },
 ): Promise<{ authorizationUrl: URL }> {
   const oauth = requireServiceAccountOAuth(input.plugin);
-  const clientId = requireEnv(oauth.clientIdEnv);
+  const clientId = requireEnv(app, oauth.clientIdEnv);
   const state = randomBytes(32).toString("hex");
   await createEncryptedState(app, app.state).set(
     signInKey(state),
@@ -272,8 +276,8 @@ export async function finishOAuthServiceAccountSignIn(
   }
 
   const request = buildOAuthTokenRequest({
-    clientId: requireEnv(oauth.clientIdEnv),
-    clientSecret: requireEnv(oauth.clientSecretEnv),
+    clientId: requireEnv(app, oauth.clientIdEnv),
+    clientSecret: requireEnv(app, oauth.clientSecretEnv),
     payload: {
       grant_type: "authorization_code",
       code,

@@ -4,13 +4,13 @@
 // starts no Turn, so its request and answer are only there.
 import type { Message } from "chat";
 import type { AppContext } from "@/app/context-types";
-import { appendConversationMessages } from "@/chat/conversations/messages";
-import { toConversationMessage } from "@/chat/runtime/conversation-message";
+import { appendThreadMessages } from "@/threads/messages";
+import { toThreadMessage } from "@/chat/runtime/thread-message";
 import {
-  normalizeConversationText,
-  upsertConversationMessage,
-} from "@/chat/services/conversation-memory";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+  normalizeThreadText,
+  upsertThreadMessage,
+} from "@/chat/services/thread-memory";
+import { coerceThreadState } from "@/chat/state/thread";
 import {
   buildDeterministicAssistantMessageId,
   buildDeterministicTurnId,
@@ -44,27 +44,27 @@ export async function compat__saveProviderDefaultAnswer(
     answerText: string;
   },
 ): Promise<void> {
-  const conversation = coerceThreadConversationState(undefined);
-  const request = toConversationMessage({
+  const conversation = coerceThreadState(undefined);
+  const request = toThreadMessage({
     entry: args.request,
     explicitMention: args.explicitMention,
     text: args.requestText,
   });
-  upsertConversationMessage(conversation, {
+  upsertThreadMessage(conversation, {
     ...request,
     meta: { ...request.meta, replied: true },
   });
-  upsertConversationMessage(conversation, {
+  upsertThreadMessage(conversation, {
     id: buildDeterministicAssistantMessageId(
       buildDeterministicTurnId(args.request.id),
     ),
     role: "assistant",
-    text: normalizeConversationText(args.answerText),
+    text: normalizeThreadText(args.answerText),
     createdAtMs: Date.now(),
-    author: { userName: app.config.bot.userName, isBot: true },
+    author: { userName: app.config.bot.name, isBot: true },
     meta: { replied: true, source: "slack" },
   });
-  await appendConversationMessages(app.stores.events, {
+  await appendThreadMessages(app.stores.events, {
     conversation,
     conversationId: args.conversationId,
   });

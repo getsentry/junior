@@ -1,4 +1,4 @@
-import { Wrench, type LucideIcon } from "lucide-react";
+import { Clock3, Wrench, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import {
   buttonUserInputField,
@@ -14,13 +14,18 @@ import { UserInputForm } from "../components/UserInputForm";
 import { Button } from "../components/ui/button";
 import { DisplayText } from "../display-text/DisplayText";
 import { DashboardApiError } from "../http";
-import { useFailedInboxItemAnswer, useInboxItemAction } from "./queries";
+import { inboxItemActionArgs, useInboxItemAction } from "./queries";
+import {
+  useClosingInboxItem,
+  useFailedInboxItemAction,
+} from "./viewerItemActions";
 import { InboxItemRelated } from "./InboxItemRelated";
 import { answerRows } from "./inboxItemFormat";
 import { useReportUnsentAnswer } from "./UnsentAnswers";
 import { formatRelativeTime } from "../time";
 import { InboxItemCloser } from "./InboxItemPeople";
-import { RowDismissButton } from "./RowDismissButton";
+import { ButtonLabel, RowDismissButton } from "./RowDismissButton";
+import { ATTENTION_TONE_CLASS } from "../threads/ThreadMeta";
 
 /**
  * The actions of an item's subject kind that the viewer can take, such as
@@ -49,6 +54,17 @@ const CardSnoozeButton = lazy(() =>
     default: module.CardSnoozeButton,
   })),
 );
+
+// The Snooze button while its code loads, at its size, so Take and Dismiss
+// do not move when it arrives.
+function SnoozeButtonPlaceholder() {
+  return (
+    <Button disabled variant="ghost">
+      <Clock3 aria-hidden="true" className={ATTENTION_TONE_CLASS} size={15} />
+      <ButtonLabel>Snooze</ButtonLabel>
+    </Button>
+  );
+}
 
 function actionError(error: unknown): string {
   if (error instanceof DashboardApiError && error.apiError) {
@@ -126,18 +142,23 @@ export function InboxItemActions(props: {
   /** The take button's label, or false to leave it out. */
   take?: string | false;
 }) {
-  const { item } = props;
   const action = useInboxItemAction();
-  const draft = useFailedInboxItemAnswer(item.id);
-  const [error, setError] = useState<string>();
+  // The card shows closed as the viewer's action starts. A caller with
+  // `onAction` shows its own pending state.
+  const closing = useClosingInboxItem(props.item);
+  const item = props.onAction ? props.item : closing;
+  // A closing action takes the card away at once, and a failed one brings
+  // it back, so the failure comes from the action, not from state here.
+  const failed = useFailedInboxItemAction(item.id);
   const [unsent, setUnsent] = useState(false);
   // `onAction` sends without `action`, so it keeps its own pending state.
   const [sending, setSending] = useState(false);
   useReportUnsentAnswer(item, unsent);
   // An item can close elsewhere, such as in Slack, with answers unsent here.
+  // A failed action here brings its draft back, so only the server counts.
   useEffect(() => {
-    if (item.status !== "open") clearAnswerDraft(item.id);
-  }, [item.id, item.status]);
+    if (props.item.status !== "open") clearAnswerDraft(props.item.id);
+  }, [props.item.id, props.item.status]);
 
   if (item.status !== "open") return <ClosedSummary item={item} />;
   if (!item.canAct && !item.canAnswer) {
@@ -168,13 +189,7 @@ export function InboxItemActions(props: {
         setSending(false);
       }
     }
-    setError(undefined);
-    try {
-      await action.mutateAsync({ body, id: item.id });
-    } catch (failure) {
-      setError(actionError(failure));
-      throw failure;
-    }
+    await action.mutateAsync(inboxItemActionArgs(item, body));
   }
 
   // A To-do for the viewer closes with Mark done, its main action. A plugin
@@ -209,12 +224,11 @@ export function InboxItemActions(props: {
       {dismiss ? (
         <RowDismissButton
           disabled={action.isPending || sending}
-          note={item.subject.dismissNote}
           onClick={() => void run({ action: "dismiss" }).catch(() => {})}
         />
       ) : null}
       {snooze ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<SnoozeButtonPlaceholder />}>
           <CardSnoozeButton item={item} />
         </Suspense>
       ) : null}
@@ -278,7 +292,7 @@ export function InboxItemActions(props: {
           ) : null}
           <InboxItemRelated item={item} />
           <UserInputForm
-            draft={draft}
+            draft={failed?.answer}
             mentions={item.mentions}
             onUnsentChange={setUnsent}
             onSubmit={(answer) =>
@@ -310,7 +324,9 @@ export function InboxItemActions(props: {
           </div>
         </div>
       ) : null}
-      {error ? <InlineError>{error}</InlineError> : null}
+      {failed && !props.onAction ? (
+        <InlineError>{actionError(failed.error)}</InlineError>
+      ) : null}
     </div>
   );
 }

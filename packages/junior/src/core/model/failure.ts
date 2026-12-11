@@ -184,23 +184,3 @@ export class ModelRequestError extends Error {
     this.name = "ModelRequestError";
   }
 }
-
-/** The span and log attributes of a failure, with main's names. */
-export function modelFailureAttributes(
-  failure: ModelFailure,
-): Record<string, string | number | boolean> {
-  return {
-    "app.ai.provider_error.kind": failure.kind,
-    "app.ai.provider_error.retryable": failure.retryable,
-    "app.ai.provider_error.summary": failure.message,
-    ...(failure.status !== undefined
-      ? { "app.ai.provider_error.status": failure.status }
-      : undefined),
-    ...(failure.providerType
-      ? { "app.ai.provider_error.type": failure.providerType }
-      : undefined),
-    ...(failure.retryAfterMs !== undefined
-      ? { "app.ai.provider_error.retry_after_ms": failure.retryAfterMs }
-      : undefined),
-  };
-}

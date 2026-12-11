@@ -12,14 +12,11 @@ import type {
   Source,
 } from "@sentry/junior-plugin-api";
 import {
-  getDispatchConversationId,
+  getDispatchThreadId,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
-import type {
-  Conversation,
-  ConversationStore,
-} from "@/chat/conversations/store";
-import type { Location } from "@/chat/conversations/location";
+import type { Thread, ThreadStore } from "@/threads/store";
+import type { Location } from "@/threads/location";
 import type { SessionSource } from "@/chat/source";
 
 // TODO(dcramer): Remove TurnSessionRouting and this module after every resume
@@ -37,11 +34,11 @@ export type RequiredTurnSessionRouting = TurnSessionRouting & {
   source: SessionSource;
 };
 
-async function loadConversationChain(
+async function loadThreadChain(
   conversationId: string,
-  conversationStore: ConversationStore,
-): Promise<Conversation[]> {
-  const chain: Conversation[] = [];
+  conversationStore: ThreadStore,
+): Promise<Thread[]> {
+  const chain: Thread[] = [];
   const seen = new Set<string>();
   let cursor: string | undefined = conversationId;
   /* oxlint-disable no-await-in-loop -- Each step reads the parent of the Conversation before. */
@@ -91,22 +88,19 @@ function slackSourceForDestination(args: {
  *
  * Reads parent Conversations when this Conversation has no Destination.
  */
-export async function resolveConversationRouting(
+export async function resolveThreadRouting(
   app: Pick<AppContext, "stores">,
   args: {
     conversationId: string;
-    conversationStore?: ConversationStore | undefined;
+    conversationStore?: ThreadStore | undefined;
   },
 ): Promise<TurnSessionRouting | undefined> {
   const conversationStore = args.conversationStore ?? app.stores.conversations;
-  const chain = await loadConversationChain(
-    args.conversationId,
-    conversationStore,
-  );
+  const chain = await loadThreadChain(args.conversationId, conversationStore);
 
   let destination: Destination | undefined;
   let source: SessionSource | undefined;
-  let location: Conversation["location"];
+  let location: Thread["location"];
 
   for (const conversation of chain) {
     destination ??= conversation.destination;
@@ -142,10 +136,10 @@ export async function resolveTurnSessionRouting(
   app: Pick<AppContext, "stores">,
   args: {
     conversationId: string;
-    conversationStore?: ConversationStore | undefined;
+    conversationStore?: ThreadStore | undefined;
   },
 ): Promise<RequiredTurnSessionRouting> {
-  const routing = await resolveConversationRouting(app, args);
+  const routing = await resolveThreadRouting(app, args);
   if (!routing?.destination || !routing.source) {
     throw new Error(
       `Conversation ${args.conversationId} is missing durable routing metadata`,
@@ -175,7 +169,7 @@ export async function resolveTurnResumeRouting(
   app: Pick<AppContext, "state" | "stores">,
   args: {
     conversationId: string;
-    conversationStore?: ConversationStore | undefined;
+    conversationStore?: ThreadStore | undefined;
     dispatchId?: string | undefined;
   },
 ): Promise<TurnResumeRouting> {
@@ -186,13 +180,13 @@ export async function resolveTurnResumeRouting(
   if (!dispatch) {
     throw new Error(`Dispatch record is missing for ${args.dispatchId}`);
   }
-  const dispatchConversationId = getDispatchConversationId(dispatch);
+  const dispatchConversationId = getDispatchThreadId(dispatch);
   if (dispatchConversationId !== args.conversationId) {
     throw new Error(
       `Dispatch ${dispatch.id} belongs to ${dispatchConversationId}, not ${args.conversationId}`,
     );
   }
-  const location = (await resolveConversationRouting(app, args))?.location;
+  const location = (await resolveThreadRouting(app, args))?.location;
   return {
     destination: dispatch.destination,
     ...(location ? { location } : undefined),

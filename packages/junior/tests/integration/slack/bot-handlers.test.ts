@@ -8,16 +8,16 @@ import {
 } from "@/chat/task-execution/turn-cursor";
 import { resetSlackApiMockState } from "../../msw/handlers/slack-api";
 import {
-  createTestThread,
+  createTestSlackThread,
   createTestMessage,
 } from "../../fixtures/slack-harness";
 import { createTestChatRuntime } from "../../fixtures/chat-runtime";
 import { resetAssistantTitleProjectionForTests } from "@/chat/slack/assistant-thread/title";
 import { neverRunAgentRunner } from "../../fixtures/agent-runner";
 import {
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../../fixtures/thread-work";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { recordTurnStart } from "../../fixtures/turn-start";
 import { useAppContext } from "../../fixtures/app-context";
@@ -29,7 +29,7 @@ const ORIGINAL_AI_GATEWAY_API_KEY = process.env["AI_GATEWAY_API_KEY"];
 
 function createRuntime(
   args: {
-    queue?: ConversationWorkQueueTestAdapter;
+    queue?: ThreadWorkQueueTestAdapter;
     services?: JuniorRuntimeServiceOverrides;
   } = {},
 ) {
@@ -39,7 +39,7 @@ function createRuntime(
     services: {
       ...services,
       visionContext: {
-        listThreadReplies: emptyThreadReplies,
+        listSlackThreadReplies: emptyThreadReplies,
         ...(services.visionContext ?? {}),
       },
     },
@@ -138,7 +138,7 @@ describe("bot handlers (integration)", () => {
       source: createSlackSourceForTest("C9TIMEDUP"),
       piMessages: turnPiMessages("please keep working"),
     });
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const { slackRuntime } = createRuntime({
       queue,
       services: {
@@ -146,7 +146,7 @@ describe("bot handlers (integration)", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const slackThread = await createTestSlackThread(testApp(), {
       id: conversationId,
       state: createAwaitingContinuationState({
         activeSessionId,
@@ -155,14 +155,14 @@ describe("bot handlers (integration)", () => {
     });
 
     await slackRuntime.handleNewMention(
-      thread,
+      slackThread,
       createTestMessage({
         id: "msg-duplicate",
-        threadId: conversationId,
+        slackThreadId: conversationId,
         text: "please keep working",
         isMention: true,
       }),
-      { conversationId: thread.id, destination },
+      { conversationId: slackThread.id, destination },
     );
 
     expect(queue.sentRecords()).toEqual([
@@ -190,7 +190,7 @@ describe("bot handlers (integration)", () => {
       source: createSlackSourceForTest("C9TIMEFAIL"),
       piMessages: turnPiMessages("please keep working"),
     });
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     queue.rejectSends();
     const { slackRuntime } = createRuntime({
       queue,
@@ -199,19 +199,19 @@ describe("bot handlers (integration)", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const slackThread = await createTestSlackThread(testApp(), {
       id: conversationId,
       state: createAwaitingContinuationState({ activeSessionId }),
     });
 
     const followUp = createTestMessage({
       id: "msg-retry-fail",
-      threadId: conversationId,
+      slackThreadId: conversationId,
       text: "what happened?",
       isMention: true,
     });
-    await slackRuntime.handleNewMention(thread, followUp, {
-      conversationId: thread.id,
+    await slackRuntime.handleNewMention(slackThread, followUp, {
+      conversationId: slackThread.id,
       destination,
     });
 
@@ -226,7 +226,7 @@ describe("bot handlers (integration)", () => {
     await expect(
       getTurnRecord(testApp(), conversationId, activeSessionId),
     ).resolves.toMatchObject({ state: "paused" });
-    expect(thread.posts).toEqual([
+    expect(slackThread.posts).toEqual([
       {
         markdown: expect.stringContaining(
           "I ran into an internal error while processing that.",

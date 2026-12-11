@@ -7,7 +7,7 @@ import type {
   PluginOperationalTone,
   User,
 } from "@sentry/junior-plugin-api";
-import { createPluginConversationEventStats } from "@/chat/plugins/conversation-event-stats";
+import { createPluginThreadEventStats } from "@/chat/plugins/thread-event-stats";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { runPluginHooksAtOnce } from "@/chat/plugins/hook-runner";
@@ -327,11 +327,7 @@ export async function getPluginOperationalReports(
         (() =>
           hook({
             ...basePluginContext(app, plugin),
-            eventStats: createPluginConversationEventStats(
-              app,
-              plugin,
-              () => nowMs,
-            ),
+            eventStats: createPluginThreadEventStats(app, plugin, () => nowMs),
             nowMs,
             state: pluginReadState(
               createPluginState(app, plugin.manifest.name),

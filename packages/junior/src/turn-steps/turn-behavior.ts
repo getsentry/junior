@@ -3,22 +3,19 @@
 import type { Platform, Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { promptPlatform } from "@/chat/agent/prompt";
-import {
-  isPersonSource,
-  turnBehavior,
-} from "@/chat/conversations/kind-behavior";
-import { locationSchema, type Location } from "@/chat/conversations/location";
-import { conversationKindFromRow } from "@/chat/conversations/sql/conversation-row";
+import { isPersonSource, turnBehavior } from "@/threads/kind-behavior";
+import { locationSchema, type Location } from "@/threads/location";
+import { threadKindFromRow } from "@/threads/sql/thread-row";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 
 /**
  * Reads the Turn's Conversation and the behavior that main gives its kind,
  * for the requester's input. A Turn with no inputs gets a runtime Turn's.
  */
-export async function readTurnConversation(
+export async function readTurnThread(
   { executor }: Pick<EngineContext, "executor">,
   turn: Pick<ClaimedTurn, "conversationId">,
   requester: { source: Source | undefined },
@@ -26,13 +23,13 @@ export async function readTurnConversation(
   const [conversation] = await executor
     .db()
     .select({
-      kind: juniorConversations.kind,
-      location: juniorConversations.location,
-      parentConversationId: juniorConversations.parentConversationId,
-      visibility: juniorConversations.visibility,
+      kind: juniorThreads.kind,
+      location: juniorThreads.location,
+      parentConversationId: juniorThreads.parentConversationId,
+      visibility: juniorThreads.visibility,
     })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, turn.conversationId));
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, turn.conversationId));
   return {
     location: conversation?.location
       ? locationSchema.parse(conversation.location)
@@ -40,7 +37,7 @@ export async function readTurnConversation(
     parentConversationId: conversation?.parentConversationId ?? undefined,
     visibility: conversation?.visibility ?? undefined,
     behavior: turnBehavior({
-      kind: conversation ? conversationKindFromRow(conversation) : "thread",
+      kind: conversation ? threadKindFromRow(conversation) : "thread",
       hasParent: Boolean(conversation?.parentConversationId),
       // As on main, only a person's Source is a person's input. The local
       // CLI's text is an instruction, but its Turn is a runtime Turn's.

@@ -13,14 +13,14 @@ import { GLOBAL_GAPS_TTL_MS } from "@/chat/cache-warming/warmup";
 import {
   contextProvenance,
   instructionProvenanceFor,
-} from "@/chat/conversations/provenance";
+} from "@/threads/provenance";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { createAgent } from "../fixtures/agent";
 import { useConfig } from "../fixtures/config";
 import {
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   runTestHeartbeat,
-} from "../fixtures/conversation-work";
+} from "../fixtures/thread-work";
 import { mockTitleModel } from "../fixtures/title-model";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 import { useAppContext } from "../fixtures/app-context";
@@ -98,7 +98,7 @@ const gaps = (app: AppContext, segment: string) =>
 
 async function heartbeat(app: AppContext, nowMs: number) {
   vi.setSystemTime(nowMs);
-  await runTestHeartbeat(app, createConversationWorkQueueTestAdapter(), nowMs);
+  await runTestHeartbeat(app, createThreadWorkQueueTestAdapter(), nowMs);
 }
 
 describe("cache warming gap backfill", () => {

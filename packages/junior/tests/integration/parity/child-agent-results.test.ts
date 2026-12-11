@@ -2,7 +2,7 @@
 // results from nested and parallel children, the Actor of the parent's Turn,
 // and what stays in the child's own Conversation, on each engine.
 import { describe, expect, it } from "vitest";
-import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -13,6 +13,7 @@ import {
   messageAgent,
   promptWith,
   resultChild,
+  resultsIn,
   rootPrompts,
   rootResults,
   startAgent,
@@ -23,6 +24,7 @@ import {
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
 import { ENGINES } from "../../fixtures/engine";
+import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
 
 const MODEL_ERROR = { status: 400, message: "MODEL-REFUSED" };
 
@@ -67,7 +69,7 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         expect(agentResults(fixture.model.agentPrompts())).toEqual([
@@ -91,7 +93,7 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         expect(agentResults(fixture.model.agentPrompts())).toEqual([
@@ -119,9 +121,9 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();
@@ -162,7 +164,7 @@ describe.each(ENGINES)(
 
         await run();
         for (let round = 0; round < 3; round++) {
-          await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+          await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
           await fixture.drain();
         }
 
@@ -197,7 +199,7 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         await fixture.mention({
           text: "FOLLOW-UP",
@@ -205,7 +207,7 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const results = agentResults(fixture.model.agentPrompts());
@@ -232,7 +234,7 @@ describe.each(ENGINES)(
         );
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         // A Watch lasts at most 30 days.
         await fixture.advanceTime(31 * 24 * 60 * 60);
@@ -243,7 +245,7 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         await fixture.drain();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         expect(agentResults(rootPrompts(fixture.model.agentPrompts()))).toEqual(
@@ -268,7 +270,7 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-CONTEXT", "CONTEXT-DONE", ...SPARE_STEPS);
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const result = promptWith(
@@ -296,7 +298,7 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-ACTOR", "ACTOR-DONE", ...SPARE_STEPS);
 
         await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();
@@ -325,7 +327,7 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-CANCELLED", child.step, ...SPARE_STEPS);
 
         const prompts = await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         expect(JSON.parse(rootResults(prompts, 2)[0]!)).toMatchObject({
@@ -350,7 +352,7 @@ describe.each(ENGINES)(
         const root = (await run()).length;
 
         for (let round = 0; round < 2; round++) {
-          await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+          await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
           await fixture.drain();
         }
 
@@ -363,24 +365,63 @@ describe.each(ENGINES)(
     });
 
     describe("delivery:child-final-text-stays-in-conversation", () => {
-      it("posts a child's final text to no Slack thread", async () => {
+      it("posts a child's final text and files to no Slack thread", async () => {
         const { fixture, run } = await delegate(
           engine,
           calls(startAgent({ task: "TASK-QUIET." })),
         );
-        fixture.model.replyIn("TASK-QUIET", "CHILD-FINAL-TEXT", ...SPARE_STEPS);
+        const file = "/vercel/sandbox/child-report.txt";
+        fixture.model.replyIn(
+          "TASK-QUIET",
+          calls({
+            name: "bash",
+            arguments: { command: `echo CHILD-FILE > ${file}` },
+          }),
+          calls({ name: "sendFiles", arguments: { files: [{ path: file }] } }),
+          calls({
+            name: "searchTools",
+            arguments: { query: "", source: "slack", max_results: 20 },
+          }),
+          "CHILD-FINAL-TEXT",
+          ...SPARE_STEPS,
+        );
 
         const prompts = await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
         expect(JSON.stringify(fixture.slackMessages())).not.toContain(
           "CHILD-FINAL-TEXT",
         );
-        expect(JSON.stringify(await fixture.events(childId))).toContain(
-          "CHILD-FINAL-TEXT",
+        const childEvents = await fixture.events(childId);
+        expect(JSON.stringify(childEvents)).toContain("CHILD-FINAL-TEXT");
+        // The child keeps its root's Slack Location for the read tools. It
+        // lists its root's tools that post there, disabled. Its files stay
+        // in its own Conversation, and its parent decides whether to post
+        // them.
+        expect(
+          promptWith(prompts, "TASK-QUIET")!.tools.map(({ name }) => name),
+        ).toEqual(expect.arrayContaining(["slackThreadRead", "sendFiles"]));
+        const slackCatalog = resultsIn(prompts, "TASK-QUIET").find((result) =>
+          result.includes("slackListCreate"),
         );
+        expect(slackCatalog).toBeDefined();
+        expect(messageTexts(promptWith(prompts, "TASK-QUIET")!)[0]).toContain(
+          "- `slackCanvasCreate`, `addReaction`: This Turn answers in its Conversation and posts nothing to Slack.",
+        );
+        expect(
+          getCapturedSlackApiCalls().filter(({ method }) =>
+            method.startsWith("files."),
+          ),
+        ).toEqual([]);
+        expect(
+          childEvents
+            .filter((event) => event.type === "attachments_delivered")
+            .map((event) => event.payload["attachments"]),
+        ).toEqual([
+          [expect.objectContaining({ filename: "child-report.txt" })],
+        ]);
       });
     });
 
@@ -397,7 +438,7 @@ describe.each(ENGINES)(
         fixture.model.replyIn("TASK-TASKED", "Task done.", ...SPARE_STEPS);
 
         const prompts = await run();
-        await fixture.advanceTime(EVENT_WAIT_MS / 1000);
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
         const [thread, task] = rootResults(prompts, 1).map(

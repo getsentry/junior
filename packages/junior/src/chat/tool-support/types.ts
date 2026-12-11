@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { FileUpload } from "chat";
-import type { TurnBehavior } from "@/chat/conversations/kind-behavior";
+import type { TurnBehavior } from "@/threads/kind-behavior";
 import type {
   ParentMessageSource,
   EventAutomationSource,
@@ -14,6 +14,7 @@ import type {
   PluginDispatchSource,
   PluginEgress,
   SlackDestination,
+  SlackLocation,
   SlackSource,
   Source,
   ScheduledAutomationSource,
@@ -29,9 +30,9 @@ import type { SlackActionToken } from "@/chat/slack/action-token";
 import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import type { MessageAgent, SpawnAgent } from "@/chat/agent/types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import type { Workspace } from "@/chat/workspaces/types";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
+import type { Workspace } from "@/workspaces/types";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { WatchCreator } from "@/chat/events/watch-creator";
 
@@ -81,7 +82,7 @@ interface BaseToolRuntimeContext {
   app: AppContext;
   attachmentStorage?: AttachmentStorage | undefined;
   /** Queue of the app. Without it, Inbox item tools use the Vercel queue. */
-  conversationWorkQueue?: ConversationWorkQueue | undefined;
+  conversationWorkQueue?: ThreadWorkQueue | undefined;
   messageAgent?: MessageAgent;
   spawnAgent?: SpawnAgent;
   /**
@@ -105,12 +106,18 @@ interface BaseToolRuntimeContext {
   parentConversationId?: string;
   /** Location associated with this Conversation. */
   location?: Location;
+  /**
+   * The source's Slack Location when a web fork, such as a Quick question,
+   * gets its source's tools (`loadForkPromptLocation`). It lists their Slack
+   * tools, disabled.
+   */
+  forkPromptLocation?: SlackLocation | undefined;
   // TODO(dcramer): Remove locationId after memory and plugin contexts read
   // Location directly.
   /** Legacy Location identity used by memory and plugin contexts. */
   locationId?: string;
   /** Stored Conversation visibility used by tools. */
-  conversationPrivacy?: ConversationPrivacy | undefined;
+  conversationPrivacy?: ThreadPrivacy | undefined;
   /** The Space of the Conversation's root, read when the Turn starts. */
   spaceId?: string | undefined;
 
@@ -181,7 +188,12 @@ export type ToolRuntimeContext =
       slackActionToken?: never | undefined;
     });
 
+/**
+ * The results of a Turn's side-effect tool calls, by operation key, so a
+ * repeated call returns the first result. `setOperationResult` makes the
+ * result readable before it resolves.
+ */
 export interface ToolState {
   getOperationResult: <T>(operationKey: string) => T | undefined;
-  setOperationResult: (operationKey: string, result: unknown) => void;
+  setOperationResult: (operationKey: string, result: unknown) => Promise<void>;
 }

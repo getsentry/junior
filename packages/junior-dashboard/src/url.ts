@@ -2,7 +2,7 @@ export interface DashboardBaseURLConfig {
   baseURL?: string | undefined;
 }
 
-export interface DashboardConversationURLConfig extends DashboardBaseURLConfig {
+export interface DashboardThreadURLConfig extends DashboardBaseURLConfig {
   basePath?: string;
   conversationId: string;
 }
@@ -51,17 +51,4 @@ export function resolveDashboardBaseURL(
   }
 
   return "http://localhost:3000";
-}
-
-/** Build the dashboard conversation URL shown from outside the browser app. */
-export function buildDashboardConversationURL(
-  config: DashboardConversationURLConfig,
-): string {
-  const baseURL = resolveDashboardBaseURL({ baseURL: config.baseURL });
-  const basePath = normalizeDashboardPath(config.basePath, "/");
-  const path =
-    basePath === "/"
-      ? `/conversations/${encodeURIComponent(config.conversationId)}`
-      : `${basePath}/conversations/${encodeURIComponent(config.conversationId)}`;
-  return `${baseURL}${path}`;
 }

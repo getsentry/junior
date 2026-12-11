@@ -2,8 +2,9 @@
 # `packages/junior/src/chat/todos/` as a core registration, and reaches the
 # agent only through plugin hooks. `core-registrations.ts` lists every core
 # registration, and the database schema lists every table. The Inbox,
-# Search, and the dashboard API show To-dos to people, so they compose with
-# the feature. In the Slack List tools, "todo" is Slack's own term.
+# Search, and the dashboard API show To-dos to people, and auto-archive keeps
+# a Conversation with open To-dos, so they compose with the feature. In the
+# Slack List tools, "todo" is Slack's own term.
 id: no-core-todos
 language: TypeScript
 severity: error
@@ -15,8 +16,8 @@ ignores:
   - packages/junior/src/chat/plugins/core-registrations.ts
   - packages/junior/src/db/schema.ts
   - packages/junior/src/db/schema/**
-  - packages/junior/src/chat/inbox-items/**
-  - packages/junior/src/chat/inbox-snoozes/**
+  - packages/junior/src/inbox/**
+  - packages/junior/src/threads/auto-archive.ts
   - packages/junior/src/chat/omni-search/**
   - packages/junior/src/api/**
   - packages/junior/src/chat/slack/tool-support/list/**

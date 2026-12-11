@@ -2,20 +2,20 @@ import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import { http } from "msw";
 import { describe, expect, it } from "vitest";
-import { stopConversation } from "@/chat/conversations/stop";
+import { stopThread } from "@/threads/stop";
 import { getMcpAuthSession } from "@/chat/mcp/auth-store";
 import {
   getPersistedThreadState,
   persistThreadRuntimeState,
 } from "@/chat/runtime/thread-state";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { juniorConversationEvents } from "@/db/schema";
+import { coerceThreadState } from "@/chat/state/thread";
+import { juniorThreadEvents } from "@/db/schema";
 import { createModelAgentRunnerForRun } from "../../fixtures/agent-runner";
 import {
-  createConversationWorkSlackHarness,
+  createThreadWorkSlackHarness,
   SLACK_BOT_USER_ID,
-  type ConversationWorkSlackHarness,
-} from "../../fixtures/conversation-work";
+  type ThreadWorkSlackHarness,
+} from "../../fixtures/thread-work";
 import {
   approveMcpAuthorizationLink,
   runMcpOauthCallbackRoute,
@@ -53,8 +53,8 @@ async function askForBudget(
     ts: string;
   },
   requests: string[] = [],
-): Promise<ConversationWorkSlackHarness> {
-  const harness = await createConversationWorkSlackHarness(testApp(), {
+): Promise<ThreadWorkSlackHarness> {
+  const harness = await createThreadWorkSlackHarness(testApp(), {
     agentRunner: createModelAgentRunnerForRun(testApp(), () => {
       const stream = createModelStream([
         {
@@ -82,7 +82,7 @@ async function askForBudget(
   return harness;
 }
 
-async function approve(harness: ConversationWorkSlackHarness, link: string) {
+async function approve(harness: ThreadWorkSlackHarness, link: string) {
   await approveMcpAuthorizationLink(testApp(), {
     link,
     provider: EVAL_MCP_AUTH_PROVIDER,
@@ -96,7 +96,7 @@ async function approve(harness: ConversationWorkSlackHarness, link: string) {
  * Returns the new link.
  */
 async function expectNewLinkThenAnswer(
-  harness: ConversationWorkSlackHarness,
+  harness: ThreadWorkSlackHarness,
   user: string,
 ): Promise<string> {
   const links = slackApiOutbox.authorizationLinks(user);
@@ -135,20 +135,20 @@ describe("Slack MCP authorization", () => {
     const events = await testApp()
       .sql.db()
       .select({
-        type: juniorConversationEvents.type,
-        payload: juniorConversationEvents.payload,
+        type: juniorThreadEvents.type,
+        payload: juniorThreadEvents.payload,
       })
-      .from(juniorConversationEvents)
+      .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorConversationEvents.conversationId, `slack:C123:${threadTs}`),
-          inArray(juniorConversationEvents.type, [
+          eq(juniorThreadEvents.conversationId, `slack:C123:${threadTs}`),
+          inArray(juniorThreadEvents.type, [
             "authorization_requested",
             "authorization_completed",
           ]),
         ),
       )
-      .orderBy(juniorConversationEvents.seq);
+      .orderBy(juniorThreadEvents.seq);
     const ids = events.map((event) => [
       event.type,
       event.payload["authorizationId"],
@@ -188,7 +188,7 @@ describe("Slack MCP authorization", () => {
     // The resolver returns nothing, so the provider still answers.
     mswServer.use(
       http.post(`${EVAL_MCP_AUTH_ORIGIN}/oauth/token`, async () => {
-        const conversation = coerceThreadConversationState(
+        const conversation = coerceThreadState(
           await getPersistedThreadState(testApp(), conversationId),
         );
         const pendingAuth = conversation.processing.pendingAuth;
@@ -254,7 +254,7 @@ describe("Slack MCP authorization", () => {
   it.each([
     {
       name: "the `stop` keyword",
-      stop: async (harness: ConversationWorkSlackHarness, threadTs: string) =>
+      stop: async (harness: ThreadWorkSlackHarness, threadTs: string) =>
         await harness.send({
           threadTs,
           ts: "1712345.4101",
@@ -263,13 +263,13 @@ describe("Slack MCP authorization", () => {
     },
     {
       name: "Slack's native stop button",
-      stop: async (harness: ConversationWorkSlackHarness, threadTs: string) =>
+      stop: async (harness: ThreadWorkSlackHarness, threadTs: string) =>
         await harness.sendSessionStop({ eventTs: "1712345.4101", threadTs }),
     },
     {
       name: "a dashboard stop",
-      stop: async (harness: ConversationWorkSlackHarness, threadTs: string) =>
-        await stopConversation(testApp(), {
+      stop: async (harness: ThreadWorkSlackHarness, threadTs: string) =>
+        await stopThread(testApp(), {
           conversationId: `slack:C123:${threadTs}`,
           queue: harness.wakes,
           state: harness.state,

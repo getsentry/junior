@@ -8,9 +8,14 @@ import {
   type SlackActorProfile,
   type UserActor,
 } from "@/chat/actor";
+import { mapBounded } from "@/fan-out";
 
 const messageActors = new WeakMap<Message, UserActor>();
-const messageAuthorIdentityIds = new WeakMap<Message, string>();
+// What ingress learned about a message's author.
+const messageAuthors = new WeakMap<
+  Message,
+  { identityId?: string; trusted?: true }
+>();
 interface MessageAuthorIdentity {
   email?: string;
   fullName?: string;
@@ -74,15 +79,34 @@ export function bindMessageAuthorIdentityId(
   authorIdentityId: string | undefined,
 ): void {
   if (authorIdentityId) {
-    messageAuthorIdentityIds.set(message, authorIdentityId);
+    messageAuthors.set(message, {
+      ...messageAuthors.get(message),
+      identityId: authorIdentityId,
+    });
   }
+}
+
+/**
+ * Mark a message whose author passed the allowed-domain check. Only such a
+ * Slack line can authorize, so a message without the mark fails closed.
+ */
+export function markMessageAuthorTrusted(message: Message): void {
+  messageAuthors.set(message, {
+    ...messageAuthors.get(message),
+    trusted: true,
+  });
+}
+
+/** Whether ingress marked the message's author as trusted. */
+export function isMessageAuthorTrusted(message: Message): boolean {
+  return messageAuthors.get(message)?.trusted === true;
 }
 
 /** Read the author Identity id that ingress bound to a Chat SDK message. */
 export function getMessageAuthorIdentityId(
   message: Message,
 ): string | undefined {
-  return messageAuthorIdentityIds.get(message);
+  return messageAuthors.get(message)?.identityId;
 }
 
 /** Read message identity without promoting adapter display fallbacks. */
@@ -120,4 +144,31 @@ export async function ensureSlackMessageActorIdentity(
     throw new Error("Slack message actor identity requires a Slack actor");
   }
   return actor;
+}
+
+/**
+ * Looks up the Slack profile of each fetched thread message's author that
+ * has no display name yet, as a Turn does before it seeds the thread.
+ */
+export async function ensureSlackThreadMessageActors(
+  messages: Message[],
+  teamId: string,
+  lookupSlackUser: (
+    teamId: string,
+    userId: string,
+  ) => Promise<SlackActorProfile | null | undefined>,
+): Promise<void> {
+  await mapBounded(
+    messages.filter((message) => {
+      const actor = getMessageActorIdentity(message);
+      return (
+        !message.author.isMe &&
+        Boolean(actor?.userId) &&
+        !actor?.fullName &&
+        !actor?.userName
+      );
+    }),
+    (message) =>
+      ensureSlackMessageActorIdentity(message, teamId, lookupSlackUser),
+  );
 }

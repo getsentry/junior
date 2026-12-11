@@ -1,11 +1,11 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, test, vi } from "vitest";
-import { createJuniorApi } from "@/api";
+import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { readLocationDetailFromSql } from "@/api/locations/query";
 import { apiErrorSchema, locationDetailReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
-import { juniorConversations, juniorDestinations } from "@/db/schema";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
+import { juniorThreads, juniorDestinations } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { useAppContext } from "../../../fixtures/app-context";
 
@@ -34,7 +34,7 @@ describe("location detail API", () => {
       });
       await fixture.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({ stoppedAt: new Date("2026-06-15T11:30:00.000Z") });
       const [destination] = await fixture.sql
         .db()
@@ -62,9 +62,9 @@ describe("location detail API", () => {
         detail?.activityDays.find((day) => day.date === "2026-06-15"),
       ).toMatchObject({ conversations: 1 });
 
-      const response = await createJuniorApi({ app: testApp() }).request(
-        `http://localhost/api/locations/${destination?.id}`,
-      );
+      const response = await (
+        await signedInJuniorApi(testApp(), "reader@example.com")
+      ).request(`http://localhost/api/locations/${destination?.id}`);
       expect(response.status).toBe(200);
       locationDetailReportSchema.parse(await response.json());
 
@@ -101,9 +101,9 @@ describe("location detail API", () => {
         ),
       ).toBeUndefined();
 
-      const missing = await createJuniorApi({ app: testApp() }).request(
-        "http://localhost/api/locations/missing",
-      );
+      const missing = await (
+        await signedInJuniorApi(testApp(), "reader@example.com")
+      ).request("http://localhost/api/locations/missing");
       expect(missing.status).toBe(404);
       expect(apiErrorSchema.parse(await missing.json())).toEqual({
         error: "Location not found.",

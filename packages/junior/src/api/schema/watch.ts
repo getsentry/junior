@@ -1,6 +1,5 @@
 import { eventMatchSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { conversationParamsSchema } from "./conversation";
 
 /**
  * One active Watch that a Conversation owns: its own, or one that a child agent
@@ -9,7 +8,7 @@ import { conversationParamsSchema } from "./conversation";
  * Viewers who cannot see private content get the resource type, event types,
  * and times, but not the label, intent, match filter, or url.
  */
-export const conversationWatchSchema = z
+export const threadWatchSchema = z
   .object({
     /** Absent when the Conversation itself created the Watch. */
     childAgent: z
@@ -51,19 +50,12 @@ export const conversationWatchSchema = z
   });
 
 /** Active Watches that one Conversation owns, oldest first. */
-export const conversationWatchesReportSchema = z
+export const threadWatchesReportSchema = z
   .object({
     conversationId: z.string().min(1),
-    watches: z.array(conversationWatchSchema),
+    watches: z.array(threadWatchSchema),
   })
   .strict();
 
-/** Route params that name one Watch of one Conversation. */
-export const watchParamsSchema = conversationParamsSchema
-  .extend({ watchId: z.string().min(1) })
-  .strict();
-
-export type ConversationWatch = z.infer<typeof conversationWatchSchema>;
-export type ConversationWatchesReport = z.infer<
-  typeof conversationWatchesReportSchema
->;
+export type ThreadWatch = z.infer<typeof threadWatchSchema>;
+export type ThreadWatchesReport = z.infer<typeof threadWatchesReportSchema>;

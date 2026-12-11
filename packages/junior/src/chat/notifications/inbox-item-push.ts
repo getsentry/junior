@@ -2,11 +2,11 @@ import type { AppContext } from "@/app/context-types";
 import { and, eq, or } from "drizzle-orm";
 import * as z from "zod";
 import {
-  getDashboardConversationLink,
+  getDashboardThreadLink,
   getDashboardInboxItemLink,
 } from "@/chat/dashboard-link";
 import { updateTimerIndex, type TimerIndex } from "@/chat/events/timer-index";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   claimInboxItemPush,
   clearInboxItemDeliveries,
@@ -14,23 +14,19 @@ import {
   recordInboxItemSlackCard,
   recordRepeatInboxItemPush,
   type InboxItemDeliverySkipReason,
-} from "@/chat/inbox-items/deliveries";
-import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
-import { cutInboxItemTitle } from "@/chat/inbox-items/tool-support";
-import {
-  getInboxItem,
-  isInboxItemOpen,
-  type InboxItem,
-} from "@/chat/inbox-items/store";
+} from "@/inbox/deliveries";
+import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
+import { cutInboxItemTitle } from "@/inbox/tool-support";
+import { getInboxItem, isInboxItemOpen, type InboxItem } from "@/inbox/store";
 import {
   inboxItemSnoozedBy,
   type SettledInboxSnooze,
-} from "@/chat/inbox-snoozes/store";
+} from "@/inbox/snoozes/store";
 import { logInfo, runBestEffort, withSpan } from "@/chat/logging";
 import type { JuniorDatabase } from "@/db/db";
 import {
-  juniorConversations,
-  juniorInboxItemConversations,
+  juniorThreads,
+  juniorInboxItemThreads,
   juniorInboxItemSlackCards,
   juniorInboxItems,
 } from "@/db/schema";
@@ -43,7 +39,7 @@ import {
   type PushNotificationKind,
   type WebPushConfig,
 } from "./web-push";
-import { inboxItemHeadline } from "@/chat/inbox-items/subject-heads";
+import { inboxItemHeadline } from "@/inbox/subject-heads";
 
 /**
  * How long a Slack card waits before its item pushes. A User who saw the
@@ -227,19 +223,19 @@ function pushesToAssignees(item: InboxItem) {
  * User outside their notification hours, or who snoozed the item, gets no
  * push for it. Push is optional UI, the same as a Slack card: a failure is
  * logged and never fails the change that caused it, and nothing retries
- * it.
+ * it. Pass the `item` that the caller just read, so it is not read again.
  */
 export async function syncInboxItemPush(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   itemId: string,
-  options: { slackWaited?: boolean } = {},
+  options: { item?: InboxItem | undefined; slackWaited?: boolean } = {},
 ): Promise<void> {
   const config = readWebPushConfig(app);
   if (!config) return;
   await runBestEffort(
     async () => {
       const db = app.sql.db();
-      const item = await getInboxItem(db, itemId);
+      const item = options.item ?? (await getInboxItem(db, itemId));
       if (!item) return;
       // The close marks its deliveries cleared, but in its own statement.
       // A retry of the close shows the item again, so clear here too.
@@ -302,7 +298,7 @@ function wakePushUrl(
   if (item.kind === "action") return getDashboardInboxItemLink(app, item.id);
   const [conversationId] = item.conversationIds;
   if (item.subject.kind === INBOX_SUBJECT_KINDS.reply && conversationId) {
-    return getDashboardConversationLink(app, conversationId);
+    return getDashboardThreadLink(app, conversationId);
   }
   return undefined;
 }
@@ -362,7 +358,7 @@ export async function pushInboxSnoozeWakes(
  * the Slack card wait. A User that an item pushed to already gets no
  * second push.
  */
-export async function pushConversationInboxItemsNow(
+export async function pushThreadInboxItemsNow(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   rootConversationId: string,
 ): Promise<void> {
@@ -371,25 +367,25 @@ export async function pushConversationInboxItemsNow(
     async () => {
       const rows = await app.sql
         .db()
-        .selectDistinct({ itemId: juniorInboxItemConversations.itemId })
-        .from(juniorInboxItemConversations)
+        .selectDistinct({ itemId: juniorInboxItemThreads.itemId })
+        .from(juniorInboxItemThreads)
         .innerJoin(
-          juniorConversations,
+          juniorThreads,
           eq(
-            juniorConversations.conversationId,
-            juniorInboxItemConversations.conversationId,
+            juniorThreads.conversationId,
+            juniorInboxItemThreads.conversationId,
           ),
         )
         .innerJoin(
           juniorInboxItems,
-          eq(juniorInboxItems.id, juniorInboxItemConversations.itemId),
+          eq(juniorInboxItems.id, juniorInboxItemThreads.itemId),
         )
         .where(
           and(
             eq(juniorInboxItems.status, "open"),
             or(
-              eq(juniorConversations.conversationId, rootConversationId),
-              eq(juniorConversations.rootConversationId, rootConversationId),
+              eq(juniorThreads.conversationId, rootConversationId),
+              eq(juniorThreads.rootConversationId, rootConversationId),
             ),
           ),
         );

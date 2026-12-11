@@ -8,7 +8,7 @@
 import type { AppContext } from "@/app/context";
 import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import { generateCatchUp } from "@/chat/catch-up/generate";
-import type { TranscriptEntry } from "@/chat/conversations/transcript-entries";
+import type { TranscriptEntry } from "@/threads/transcript-entries";
 import { completeText } from "@/chat/core-model";
 import {
   type CheckedOutput,

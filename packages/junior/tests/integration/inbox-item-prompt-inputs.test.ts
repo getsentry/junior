@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import type { User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -11,46 +11,44 @@ import {
 import type { AgentInstructionInput } from "@/chat/agent/types";
 import {
   appendAndEnqueueWebMessage,
-  recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+  recordWebThreadActivity,
+} from "@/threads/web-input";
 import { renderEventBatchInputs } from "@/chat/events/notification";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import { sendInboxItemMessages } from "@/chat/inbox-items/messages";
-import { eventInboxItemInputs } from "@/chat/inbox-items/prompt-input";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { actOnInboxItem } from "@/inbox/actions";
+import { sendInboxItemMessages } from "@/inbox/messages";
+import { eventInboxItemInputs } from "@/inbox/prompt-input";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { webTurnInputs } from "@/chat/task-execution/mailbox-input";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { getConversation } from "@/chat/task-execution/store";
+import { getThread } from "@/chat/task-execution/store";
 import { juniorTurnInbox } from "@/db/schema";
 import { patchConfig } from "../fixtures/config";
-import { ask } from "../fixtures/questions";
-import {
-  createConversationFixture,
-  type ConversationFixture,
-} from "../fixtures/conversation";
+import { actorAs, ask } from "../fixtures/questions";
+import { createThreadFixture, type ThreadFixture } from "../fixtures/thread";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const WEB_CONVERSATION_ID = "local:web:review-batch";
-const CLI_CONVERSATION_ID = "local:cli:review-batch";
+const WEB_THREAD_ID = "local:web:review-batch";
+const CLI_THREAD_ID = "local:cli:review-batch";
 
 async function addItem(
   appContext: AppContext,
-  fixture: ConversationFixture,
+  fixture: ThreadFixture,
   input: Record<string, unknown>,
   toolCallId?: string,
 ): Promise<string> {
   const tool = createAskUserQuestionTool(
     {
       app: appContext,
-      conversationId: WEB_CONVERSATION_ID,
-      resolveActorIdentity: async () => undefined,
+      conversationId: WEB_THREAD_ID,
+      // Alice asks, so each question goes to her.
+      resolveActorIdentity: actorAs(appContext, "alice@example.com"),
       source: { kind: "scheduled_automation" },
     },
     createSlackInboxItemToolServices(appContext, () => fixture.queue),
@@ -63,7 +61,7 @@ async function addItem(
 }
 
 async function pendingMessages(app: AppContext, conversationId: string) {
-  const conversation = await getConversation({
+  const conversation = await getThread({
     state: app.state,
     conversationId,
   });
@@ -81,16 +79,16 @@ function promptParts(inputs: AgentInstructionInput[]): string[] {
 
 describe("inbox item prompt inputs", () => {
   it("gives each answer and typed message its own part, and a dismiss none", async () => {
-    const fixture = await createConversationFixture(testApp());
-    await recordWebConversationActivity(testApp(), {
+    const fixture = await createThreadFixture(testApp());
+    await recordWebThreadActivity(testApp(), {
       actor: fixture.actor,
-      conversationId: WEB_CONVERSATION_ID,
+      conversationId: WEB_THREAD_ID,
       conversationStore: fixture.conversationStore,
       nowMs: 1,
     });
     await testApp().stores.conversations.recordActivity({
-      conversationId: CLI_CONVERSATION_ID,
-      destination: { platform: "local", conversationId: CLI_CONVERSATION_ID },
+      conversationId: CLI_THREAD_ID,
+      destination: { platform: "local", conversationId: CLI_THREAD_ID },
       nowMs: 1,
       source: "local",
       visibility: "public",
@@ -104,7 +102,6 @@ describe("inbox item prompt inputs", () => {
       testApp(),
       fixture,
       {
-        assignees: ["alice@example.com"],
         questions: [
           {
             question: "Deploy release 42 to <prod> & canary?",
@@ -123,7 +120,6 @@ describe("inbox item prompt inputs", () => {
       testApp(),
       fixture,
       {
-        assignees: ["alice@example.com"],
         questions: [
           {
             question: "Who should own the login bug?",
@@ -147,7 +143,6 @@ describe("inbox item prompt inputs", () => {
       "toolu_owner",
     );
     const cleanupId = await addItem(testApp(), fixture, {
-      assignees: ["alice@example.com"],
       questions: ask("Delete the stale staging branches?"),
     });
     // Stored before askUserQuestion. Its `ask:` id names no tool call.
@@ -155,10 +150,10 @@ describe("inbox item prompt inputs", () => {
       assignedToEveryone: false,
       assigneeUserIds: [alice.id],
       body: "Rotate the token?",
-      conversationIds: [WEB_CONVERSATION_ID],
+      conversationIds: [WEB_THREAD_ID],
       kind: "action",
       nowMs: Date.now(),
-      owner: { id: WEB_CONVERSATION_ID, kind: "conversation" },
+      owner: { id: WEB_THREAD_ID, kind: "conversation" },
       request: {
         fields: [
           {
@@ -210,7 +205,7 @@ describe("inbox item prompt inputs", () => {
       testApp(),
       {
         actor: fixture.actor,
-        conversationId: WEB_CONVERSATION_ID,
+        conversationId: WEB_THREAD_ID,
         idempotencyKey: "typed-1",
         message: "Also, what is on my calendar today?",
       },
@@ -222,7 +217,7 @@ describe("inbox item prompt inputs", () => {
     );
 
     // The web batch of one Turn, as the Conversation worker reads it.
-    const batch = await pendingMessages(testApp(), WEB_CONVERSATION_ID);
+    const batch = await pendingMessages(testApp(), WEB_THREAD_ID);
     const inputs = await webTurnInputs(
       testApp(),
       batch.map((message) => message.input),
@@ -276,12 +271,12 @@ describe("inbox item prompt inputs", () => {
       const item = await getInboxItem(testApp().sql.db(), id);
       await sendInboxItemMessages(testApp(), {
         change: { kind: "submitted", user: alice },
-        item: { ...item!, conversationIds: [CLI_CONVERSATION_ID] },
+        item: { ...item!, conversationIds: [CLI_THREAD_ID] },
         nowMs: Date.now(),
         queue: fixture.queue,
       });
     }
-    const events = await pendingMessages(testApp(), CLI_CONVERSATION_ID);
+    const events = await pendingMessages(testApp(), CLI_THREAD_ID);
     const cliInputs = renderEventBatchInputs(
       events,
       await eventInboxItemInputs(testApp(), events),
@@ -307,10 +302,10 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
   });
 
   it("stores an answer's tag as a runtime input, and keeps its text for the transcript", async () => {
-    const fixture = await createConversationFixture(testApp());
-    await recordWebConversationActivity(testApp(), {
+    const fixture = await createThreadFixture(testApp());
+    await recordWebThreadActivity(testApp(), {
       actor: fixture.actor,
-      conversationId: WEB_CONVERSATION_ID,
+      conversationId: WEB_THREAD_ID,
       conversationStore: fixture.conversationStore,
       nowMs: 1,
     });
@@ -323,7 +318,6 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
       testApp(),
       fixture,
       {
-        assignees: ["alice@example.com"],
         questions: ask("Deploy release 42?"),
       },
       "toolu_deploy",
@@ -349,7 +343,7 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
       .db()
       .select({ payload: juniorTurnInbox.payload })
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, WEB_CONVERSATION_ID));
+      .where(eq(juniorTurnInbox.conversationId, WEB_THREAD_ID));
     expect(rows).toEqual([
       {
         payload: expect.objectContaining({

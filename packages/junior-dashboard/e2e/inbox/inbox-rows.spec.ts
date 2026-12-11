@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { mockFeedPage } from "../mock-reports";
 
 import { mockAutomationCollection } from "../../src/mock-reporting/automation-collection";
-import { SENTAUR_CONVERSATION_ID } from "../../src/mock-reporting/inbox-item-seeds";
+import { SENTAUR_THREAD_ID } from "../../src/mock-reporting/inbox-item-seeds";
 import { automationReport } from "./automation-fixture";
 import {
   automationAlert,
@@ -17,7 +17,7 @@ import { screenshot } from "../screenshot";
 import { expect, test } from "../test";
 
 // The mock Conversation whose asks include a release review and notes.
-const RELEASE_CONVERSATION_ID = "slack:CQA456:1770021600.000600";
+const RELEASE_THREAD_ID = "slack:CQA456:1770021600.000600";
 
 test.describe("new UI", () => {
   const SLOTS = ["dot", "title", "summary", "meta"];
@@ -145,8 +145,8 @@ test.describe("new UI", () => {
       open: [
         {
           ...license,
-          owner: { id: RELEASE_CONVERSATION_ID, kind: "conversation" },
-          rootConversationId: RELEASE_CONVERSATION_ID,
+          owner: { id: RELEASE_THREAD_ID, kind: "conversation" },
+          rootConversationId: RELEASE_THREAD_ID,
         },
       ],
     });
@@ -157,10 +157,7 @@ test.describe("new UI", () => {
       async (route) => {
         const feed = await mockFeedPage(route);
         for (const row of feed.conversations) {
-          if (
-            row.conversationId === RELEASE_CONVERSATION_ID &&
-            row.activityPreview
-          ) {
+          if (row.conversationId === RELEASE_THREAD_ID && row.activityPreview) {
             row.activityPreview.text =
               "<@U123> asks for a review of https://github.com/getsentry/payments/pull/91";
           }
@@ -340,7 +337,7 @@ test.describe("new UI", () => {
       async (route) => {
         const feed = await mockFeedPage(route);
         for (const row of feed.conversations) {
-          if (row.conversationId === SENTAUR_CONVERSATION_ID)
+          if (row.conversationId === SENTAUR_THREAD_ID)
             row.treeState = "needs_input";
         }
         await route.fulfill({ json: feed });
@@ -614,28 +611,6 @@ test.describe("new UI", () => {
     expect(names.at(-1)).toBe("Expand");
     await row.getByRole("button", { exact: true, name: "Expand" }).click();
     await expect(row).toHaveAttribute("data-expanded", "true");
-  });
-
-  test("Dismiss closes an Automation alert on the server", async ({
-    dashboard,
-    page,
-  }) => {
-    const alert = automationAlert("event-1", "Closed issue summary");
-    const actions = await mockInboxItems(page, { open: [alert, license] });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const todo = page.getByRole("region", { name: "To do" });
-    const head = rowHead(todo, alert.title);
-    await head.hover();
-    await head
-      .locator("xpath=ancestor::*[@data-inbox-row][1]")
-      .getByRole("button", { exact: true, name: "Dismiss" })
-      .click();
-    await expect(rowHead(todo, alert.title)).toHaveCount(0);
-    expect(actions).toEqual([{ body: { action: "dismiss" }, id: alert.id }]);
-    // The server closed it, so it stays closed in a new page.
-    await page.reload();
-    await expect(rowHead(todo, license.title)).toBeVisible();
-    await expect(rowHead(todo, alert.title)).toHaveCount(0);
   });
 
   test("a failed-run alert sends Run again to the server", async ({

@@ -31,10 +31,10 @@ import {
   type ContextSummary,
 } from "@/chat/agent/context-summary";
 import {
-  runWithConversationPrivacy,
-  type ConversationPrivacy,
-} from "@/chat/conversation-privacy";
-import type { ConversationEvent } from "@/chat/conversations/history";
+  runWithThreadPrivacy,
+  type ThreadPrivacy,
+} from "@/chat/thread-privacy";
+import type { ThreadEvent } from "@/threads/history";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { logWarn, setSpanAttributes, withLogContext } from "@/chat/logging";
 import {
@@ -43,10 +43,10 @@ import {
 } from "@/chat/pi/agent-history";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import { modelStreamFor } from "@/chat/pi/model-streams";
-import { createTracedStreamFn } from "@/chat/pi/traced-stream";
-import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
+import { projectThreadEvents } from "@/chat/pi/thread-events";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
+import { withChatStreamTelemetry } from "@/chat/pi/chat-span";
+import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/queue/sign";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { withCompactionSpan } from "@/chat/services/context-compaction-telemetry";
 import { findProviderError } from "@/chat/services/provider-error";
@@ -84,7 +84,7 @@ export interface BackgroundRequestPrefix {
 
 /** What the job needs from the Turn to repeat its request prefix. */
 interface RequestSnapshot extends BackgroundRequestPrefix {
-  conversationPrivacy: ConversationPrivacy;
+  conversationPrivacy: ThreadPrivacy;
   /** Provider-reported input of the last model request. */
   inputSize: number;
   modelId: string;
@@ -137,7 +137,7 @@ export function agentRequestPrefix(agent: Agent): BackgroundRequestPrefix {
  * waits for the compaction threshold, or after the attempt limit.
  */
 function mayRequest(
-  events: ConversationEvent[],
+  events: ThreadEvent[],
   historyVersion: number,
   nowMs: number,
 ): boolean {
@@ -199,7 +199,7 @@ export async function loadLatestBackgroundCompaction(
  * Then `mayRequest` is false too, so a Turn can skip the other reads.
  * Only one request is pending at a time, so the newest fact decides it.
  */
-function waitsForUse(event: ConversationEvent, nowMs: number): boolean {
+function waitsForUse(event: ThreadEvent, nowMs: number): boolean {
   if (event.data.type === "compaction_requested") {
     return nowMs - event.createdAtMs < REQUEST_TIMEOUT_MS;
   }
@@ -222,7 +222,7 @@ export async function requestBackgroundCompaction(
   app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
     conversationId: string;
-    conversationPrivacy: ConversationPrivacy | undefined;
+    conversationPrivacy: ThreadPrivacy | undefined;
     modelId: string;
     contextWindowTokens: number;
     queue: BackgroundCompactionQueue | undefined;
@@ -262,7 +262,7 @@ async function requestAboveMark(
   app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
     conversationId: string;
-    conversationPrivacy: ConversationPrivacy | undefined;
+    conversationPrivacy: ThreadPrivacy | undefined;
     inputSize: number;
     modelId: string;
     queue: BackgroundCompactionQueue;
@@ -299,7 +299,7 @@ async function requestAboveMark(
   ) {
     return;
   }
-  const projection = projectConversationEvents(events);
+  const projection = projectThreadEvents(events);
   // Messages of a replacement carry the seqs of their source events, which
   // are older than the replacement event. The job reads events up to the
   // mark, so the mark must not fall before the replacement.
@@ -387,7 +387,10 @@ type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
  * `streamFn` replaces the model stream, for tests.
  */
 export async function processBackgroundCompaction(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   message: BackgroundCompactionMessage,
   options: { enqueuedAtMs?: number; streamFn?: AgentRequestStreamFn } = {},
 ): Promise<void> {
@@ -413,14 +416,17 @@ export async function processBackgroundCompaction(
 }
 
 async function prepareSummary(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   message: BackgroundCompactionMessage,
   streamFn: AgentRequestStreamFn | undefined,
 ): Promise<JobOutcome> {
   const eventStore = app.stores.events;
   const state = app.state;
   const events = await eventStore.loadCurrentHistory(message.conversationId);
-  const isThisRequest = (event: ConversationEvent) =>
+  const isThisRequest = (event: ThreadEvent) =>
     (event.data.type === "compaction_requested" ||
       event.data.type === "compaction_prepared") &&
     event.data.historyVersion === message.historyVersion &&
@@ -496,21 +502,25 @@ async function prepareSummary(
     });
   }
   setSpanAttributes({ "app.compaction.input.size": snapshot.inputSize });
-  const projection = projectConversationEvents(events, {
+  const projection = projectThreadEvents(events, {
     maxSeq: message.markSeq,
   });
 
   const signal = AbortSignal.timeout(remainingMs);
   let summary: ContextSummary;
   try {
-    summary = await runWithConversationPrivacy(
+    summary = await runWithThreadPrivacy(
       snapshot.conversationPrivacy,
       async () => {
-        const summaryStreamFn = createTracedStreamFn({
-          conversationPrivacy: snapshot.conversationPrivacy,
-          promptName: CONTEXT_COMPACTION_PROMPT_NAME,
-          base: streamFn ?? modelStreamFor(app),
-        });
+        const summaryStreamFn = withChatStreamTelemetry(
+          {
+            attributes: {
+              "gen_ai.agent.name": app.config.bot.name,
+              "gen_ai.prompt.name": CONTEXT_COMPACTION_PROMPT_NAME,
+            },
+          },
+          streamFn ?? tracedModelStreamFor(app),
+        );
         const tools = snapshot.tools.map((tool) => ({
           ...tool,
           execute: async () => {
@@ -520,7 +530,7 @@ async function prepareSummary(
         // The live agent sets only these request options. Keep them equal,
         // or the request prefix differs and the provider cache misses.
         const agent = new Agent({
-          getApiKey: getGatewayApiKey,
+          getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
           sessionId: message.conversationId,
           transformContext: createContextImageFitter(),
           streamFn: withAgentRequest(summaryStreamFn, {

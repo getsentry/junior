@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { mockLandingAutomationApis } from "../automation-landing-fixture";
 import {
-  conversationQuestions,
+  threadQuestions,
   expandRow,
   mockInboxItems,
   rollout,
@@ -13,7 +13,7 @@ import { waitForRequestsToEnd, waitForSettingsReads } from "../harness";
 import { desktop, mobile, screenshot } from "../screenshot";
 import { pickOption } from "../pick-option";
 import { expectRequestBudget } from "../request-budget";
-import { mockConversationDetail } from "../mock-reports";
+import { mockThreadDetail } from "../mock-reports";
 
 test.describe("new UI", () => {
   const CHECKOUT_TRIAGE_ID = "slack:CQA123:1770000000.000100";
@@ -68,7 +68,7 @@ test.describe("new UI", () => {
     await page.route(
       `**/api/conversations/${encodeURIComponent(conversationId)}*`,
       async (route) => {
-        const detail = await mockConversationDetail(route);
+        const detail = await mockThreadDetail(route);
         const last = detail.events.at(-1)!;
         const events = inboxItemId
           ? [
@@ -166,7 +166,7 @@ test.describe("new UI", () => {
       `**/api/conversations/${encodeURIComponent(CLOSED_ISSUE_ID)}/questions?*`,
       async (route) => {
         await questionHeld;
-        await route.fulfill({ json: conversationQuestions(route, [question]) });
+        await route.fulfill({ json: threadQuestions(route, [question]) });
       },
     );
     await page.goto(`${dashboard.baseURL}/inbox`);
@@ -193,28 +193,10 @@ test.describe("new UI", () => {
     await expect(composer).toHaveText("Hold on 1", { useInnerText: true });
   });
 
-  test("jumps to a page from the command palette", async ({
+  test("finds and jumps to the pages of every menu by name", async ({
     page,
     dashboard,
   }) => {
-    await page.setViewportSize({ height: 800, width: 1280 });
-    // A page outside the tabs, so no tab's rows lead.
-    await page.goto(`${dashboard.baseURL}/settings`);
-
-    await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
-    const input = palette.getByRole("combobox");
-    await expect(palette.getByRole("group", { name: "Recent" })).toBeVisible();
-    // The highlighted recent conversation still matches "co" loosely, but the
-    // page whose name starts with it ranks first and takes Enter.
-    await input.fill("co");
-    await input.press("Enter");
-
-    await expect(page).toHaveURL(/\/code$/);
-    await expect(palette).toHaveCount(0);
-  });
-
-  test("finds the pages of every menu by name", async ({ page, dashboard }) => {
     await page.setViewportSize({ height: 800, width: 1280 });
     await page.goto(`${dashboard.baseURL}/inbox`);
 
@@ -250,6 +232,16 @@ test.describe("new UI", () => {
       page.getByRole("heading", { name: "API Tokens" }),
     ).toBeVisible();
     await settingsRead;
+
+    // Settings is outside the tabs, so no tab's rows lead. The highlighted
+    // recent conversation still matches "co" loosely, but the page whose
+    // name starts with it ranks first and takes Enter.
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(palette.getByRole("group", { name: "Recent" })).toBeVisible();
+    await input.fill("co");
+    await input.press("Enter");
+    await expect(page).toHaveURL(/\/code$/);
+    await expect(palette).toHaveCount(0);
   });
 
   test("sends feedback from the command palette", async ({
@@ -639,16 +631,18 @@ test.describe("new UI", () => {
   }) => {
     await page.route("**/api/user-pages", (route) =>
       route.fulfill({
-        json: [
-          {
-            description: "Deploy checklists that a fixture plugin owns.",
-            id: "checklists",
-            label: "Checklists",
-            navigation: "profile",
-            pluginDisplayName: "Fixture",
-            pluginName: "fixture",
-          },
-        ],
+        json: {
+          pages: [
+            {
+              description: "Deploy checklists that a fixture plugin owns.",
+              id: "checklists",
+              label: "Checklists",
+              navigation: "profile",
+              pluginDisplayName: "Fixture",
+              pluginName: "fixture",
+            },
+          ],
+        },
       }),
     );
     const checklists = Array.from({ length: 24 }, (_, index) => ({

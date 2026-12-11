@@ -1,4 +1,4 @@
-import { getCurrentConversationPrivacy } from "@/chat/conversation-privacy";
+import { getCurrentThreadPrivacy } from "@/chat/thread-privacy";
 import { isPushServiceHost } from "@/chat/notifications/push-endpoint";
 import { redactSandboxEgressProxyPath } from "@/chat/sandbox/egress/proxy-path";
 import { promoteHttpRouteName } from "@/chat/sentry-route-name";
@@ -26,11 +26,16 @@ type SentryLog = Parameters<
 const PAYLOAD_ATTRIBUTE_KEYS = new Set([
   "app.message.input",
   "app.message.output",
+  // Texts sent to `embedMany`, such as memory content.
+  "gen_ai.embeddings.input",
   "gen_ai.input.messages",
   "gen_ai.output.messages",
   "gen_ai.system_instructions",
   "gen_ai.tool.call.arguments",
   "gen_ai.tool.call.result",
+  // The SDK's `piAiIntegration` records the tools that each request offers.
+  // MCP and plugin tools describe what a private Conversation connected.
+  "gen_ai.tool.definitions",
 ]);
 const URL_ATTRIBUTE_KEYS = new Set([
   "http.target",
@@ -209,7 +214,7 @@ function shouldScrubPayloads(attributes: AttributeMap): boolean {
   if (!hasPayloadAttributes(attributes)) {
     return false;
   }
-  return getCurrentConversationPrivacy() !== "public";
+  return getCurrentThreadPrivacy() !== "public";
 }
 
 function scrubPayloadAttributes(attributes: AttributeMap | undefined): void {

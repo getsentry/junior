@@ -2,23 +2,23 @@ import { createWebSource } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createOrGetDispatch,
-  getDispatchConversationId,
+  getDispatchThreadId,
   getDispatchInputMessageId,
   getDispatchRecord,
   getDispatchStorageKey,
   getDispatchTurnId,
 } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
-} from "@/chat/scheduled-automations/tasks";
+} from "@/automations/schedules/tasks";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
-import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
+import { processThreadQueueMessage } from "@/chat/task-execution/vercel-callback";
 import { turnCursorKey } from "@/chat/task-execution/turn-cursor-keys";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import {
@@ -26,10 +26,10 @@ import {
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
 import {
-  hydrateConversationMessages,
-  persistConversationMessages,
-} from "@/chat/conversations/messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+  hydrateThreadMessages,
+  persistThreadMessages,
+} from "@/threads/messages";
+import { coerceThreadState } from "@/chat/state/thread";
 import {
   getPersistedThreadState,
   persistThreadStateById,
@@ -52,12 +52,12 @@ import {
   createAgentDispatchTestRecord as createDispatch,
 } from "../fixtures/agent-dispatch";
 import {
-  createConversationWorkHarness,
+  createThreadWorkHarness,
   handleSlackWebhookAndFlush,
   SLACK_BOT_USER_ID,
   slackEnvelope,
   slackWebhookRequest,
-} from "../fixtures/conversation-work";
+} from "../fixtures/thread-work";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -97,7 +97,7 @@ describe("agent dispatch conversation work", () => {
       input,
     );
     const modelStream = vi.fn(createModelStream([sendMessage("Done")]));
-    const { queue, run, state } = await createConversationWorkHarness(
+    const { queue, run, state } = await createThreadWorkHarness(
       testApp(),
       createModelAgentRunner(testApp(), modelStream),
     );
@@ -106,7 +106,7 @@ describe("agent dispatch conversation work", () => {
     mockTitleModel("");
     await enqueueAgentDispatch(testApp(), dispatch, { queue, state });
     const titleWork: Promise<unknown>[] = [];
-    await processConversationQueueMessage(testApp(), queue.takeMessage(), {
+    await processThreadQueueMessage(testApp(), queue.takeMessage(), {
       queue,
       run,
       waitUntil: (work) => titleWork.push(work),
@@ -115,7 +115,7 @@ describe("agent dispatch conversation work", () => {
 
     // A failed run title stays unset, so the dashboard keeps its fallback label.
     const untitled = await testApp().stores.conversations.get({
-      conversationId: getDispatchConversationId(dispatch),
+      conversationId: getDispatchThreadId(dispatch),
     });
     expect(untitled?.title).toBeUndefined();
     expect(untitled?.kind).toBe("automation");
@@ -127,7 +127,7 @@ describe("agent dispatch conversation work", () => {
     await expect(
       state.get(
         turnCursorKey(
-          getDispatchConversationId(dispatch),
+          getDispatchThreadId(dispatch),
           getDispatchTurnId(dispatch.id),
         ),
       ),
@@ -177,24 +177,24 @@ describe("agent dispatch conversation work", () => {
       queue,
       run: runWork,
       state,
-    } = await createConversationWorkHarness(testApp(), agentRunner);
+    } = await createThreadWorkHarness(testApp(), agentRunner);
 
     const titleRequests: TitleModelRequest[] = [];
     mockTitleModel("Weekly digest for the platform team", {
       onRequest: (request) => titleRequests.push(request),
     });
-    const conversationId = getDispatchConversationId(dispatch);
+    const conversationId = getDispatchThreadId(dispatch);
     const titleWork: Promise<unknown>[] = [];
     const waitUntil = (work: Promise<unknown>) => titleWork.push(work);
 
     await enqueueAgentDispatch(testApp(), dispatch, { queue, state });
     const queueMessage = queue.takeMessage();
-    await processConversationQueueMessage(testApp(), queueMessage, {
+    await processThreadQueueMessage(testApp(), queueMessage, {
       queue,
       run: runWork,
       waitUntil,
     });
-    await processConversationQueueMessage(testApp(), queueMessage, {
+    await processThreadQueueMessage(testApp(), queueMessage, {
       queue,
       run: runWork,
       waitUntil,
@@ -260,7 +260,10 @@ describe("agent dispatch conversation work", () => {
         providerSubjectId: "U123",
       })
     ).id;
-    const threadDestination = { ...destination, threadTs: "1700000000.000200" };
+    const slackThreadDestination = {
+      ...destination,
+      threadTs: "1700000000.000200",
+    };
     await saveScheduledAutomation(testApp(), testApp().sql.db(), {
       id: "sched_watch_follow_up",
       conversationAccess: { audience: "channel", visibility: "public" },
@@ -293,10 +296,10 @@ describe("agent dispatch conversation work", () => {
       { kind: "scheduled_automation", automationId: "sched_watch_follow_up" },
       undefined,
       "Post the scheduled digest.",
-      [{ action: "send_message", destination: threadDestination }],
-      threadDestination,
+      [{ action: "send_message", destination: slackThreadDestination }],
+      slackThreadDestination,
     );
-    const conversationId = getDispatchConversationId(dispatch);
+    const conversationId = getDispatchThreadId(dispatch);
     const modelStream = vi.fn(
       createModelStream([
         sendMessage("Scheduled digest"),
@@ -318,12 +321,12 @@ describe("agent dispatch conversation work", () => {
       ]),
     );
     const { adapter, queue, run, runtime, state } =
-      await createConversationWorkHarness(
+      await createThreadWorkHarness(
         testApp(),
         createModelAgentRunner(testApp(), modelStream),
       );
     const processNext = async () =>
-      await processConversationQueueMessage(testApp(), queue.takeMessage(), {
+      await processThreadQueueMessage(testApp(), queue.takeMessage(), {
         queue,
         run,
       });
@@ -501,7 +504,7 @@ describe("agent dispatch conversation work", () => {
       ],
     );
     const { adapter, queue, run, runtime, state } =
-      await createConversationWorkHarness(
+      await createThreadWorkHarness(
         testApp(),
         createModelAgentRunner(
           testApp(),
@@ -512,7 +515,7 @@ describe("agent dispatch conversation work", () => {
         ),
       );
     const processNext = async () =>
-      await processConversationQueueMessage(testApp(), queue.takeMessage(), {
+      await processThreadQueueMessage(testApp(), queue.takeMessage(), {
         queue,
         run,
       });
@@ -554,10 +557,10 @@ describe("agent dispatch conversation work", () => {
 
     // The run stores its reply, and the thread stays with the person's
     // Conversation.
-    const stored = coerceThreadConversationState({});
-    await hydrateConversationMessages(testApp(), {
+    const stored = coerceThreadState({});
+    await hydrateThreadMessages(testApp(), {
       conversation: stored,
-      conversationId: getDispatchConversationId(dispatch),
+      conversationId: getDispatchThreadId(dispatch),
     });
     expect(stored.messages).toContainEqual(
       expect.objectContaining({ role: "assistant", text: "Work complete" }),
@@ -625,12 +628,12 @@ describe("agent dispatch conversation work", () => {
     );
     const agentRunner = createModelAgentRunner(testApp(), modelStream);
     const runAgent = vi.spyOn(agentRunner, "run");
-    const { queue, run, state } = await createConversationWorkHarness(
+    const { queue, run, state } = await createThreadWorkHarness(
       testApp(),
       agentRunner,
     );
     const processNext = async (softYieldAfterMs?: number) =>
-      await processConversationQueueMessage(testApp(), queue.takeMessage(), {
+      await processThreadQueueMessage(testApp(), queue.takeMessage(), {
         queue,
         run,
         softYieldAfterMs,
@@ -666,14 +669,14 @@ describe("agent dispatch conversation work", () => {
       getPersistedThreadState(testApp(), `slack:${destination.channelId}:`),
     ).resolves.toEqual({});
     for (const answered of [quietDispatch, blockedDispatch]) {
-      const conversationId = getDispatchConversationId(answered);
+      const conversationId = getDispatchThreadId(answered);
       await expect(
         getPersistedThreadState(testApp(), conversationId),
       ).resolves.toEqual({
         conversation: expect.objectContaining({ schemaVersion: 1 }),
       });
-      const stored = coerceThreadConversationState({});
-      await hydrateConversationMessages(testApp(), {
+      const stored = coerceThreadState({});
+      await hydrateThreadMessages(testApp(), {
         conversation: stored,
         conversationId,
       });
@@ -701,7 +704,7 @@ describe("agent dispatch conversation work", () => {
     // Recovery fails the run, and the failure still posts nothing.
     await enqueueAgentDispatch(testApp(), lostDispatch, { queue, state });
     await processNext(0);
-    const conversationId = getDispatchConversationId(lostDispatch);
+    const conversationId = getDispatchThreadId(lostDispatch);
     const turnId = getDispatchTurnId(lostDispatch.id);
     const paused = await getTurnRecord(testApp(), conversationId, turnId);
     if (paused?.state !== "paused") throw new Error("expected paused turn");
@@ -734,9 +737,9 @@ describe("agent dispatch conversation work", () => {
 
   it("projects a previously delivered reply without running the agent again", async () => {
     const dispatch = await createDispatch(testApp(), "delivered-replay");
-    const conversationId = getDispatchConversationId(dispatch);
+    const conversationId = getDispatchThreadId(dispatch);
     const turnId = getDispatchTurnId(dispatch.id);
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.messages.push(
       {
         id: getDispatchInputMessageId(dispatch.id),
@@ -758,17 +761,17 @@ describe("agent dispatch conversation work", () => {
         },
       },
     );
-    await persistConversationMessages(testApp(), {
+    await persistThreadMessages(testApp(), {
       conversation,
       conversationId,
     });
-    const { queue, run, state } = await createConversationWorkHarness(
+    const { queue, run, state } = await createThreadWorkHarness(
       testApp(),
       neverRunAgentRunner(),
     );
 
     await enqueueAgentDispatch(testApp(), dispatch, { queue, state });
-    await processConversationQueueMessage(testApp(), queue.takeMessage(), {
+    await processThreadQueueMessage(testApp(), queue.takeMessage(), {
       queue,
       run,
     });

@@ -1,30 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import {
-  canReadInboxItem,
-  type InboxItemReader,
-} from "@/chat/inbox-items/access";
+import { canReadInboxItem, type InboxItemReader } from "@/inbox/access";
 import {
   getInboxItem,
   insertInboxItem,
   searchInboxItems,
   type InboxItemVisibility,
-} from "@/chat/inbox-items/store";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+} from "@/inbox/store";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { juniorAutomations, juniorIdentities } from "@/db/schema";
 import { useAppContext } from "../fixtures/app-context";
-import { automationDestinationId } from "@/chat/automations/destination-id";
+import { automationDestinationId } from "@/automations/destination-id";
 
 const testApp = useAppContext();
 
 const T123 = { provider: "slack", providerTenantId: "T123" };
 const T999 = { provider: "slack", providerTenantId: "T999" };
-const PUBLIC_CONVERSATION = "slack:CPUB:1.000001";
-const PRIVATE_CONVERSATION = "slack:CPRIV:1.000002";
-const OTHER_CONVERSATION = "slack:COTHER:1.000003";
-const CONVERTED_CONVERSATION = "slack:CCONV:1.000004";
+const PUBLIC_THREAD = "slack:CPUB:1.000001";
+const PRIVATE_THREAD = "slack:CPRIV:1.000002";
+const OTHER_THREAD = "slack:COTHER:1.000003";
+const CONVERTED_THREAD = "slack:CCONV:1.000004";
 
-async function conversation(
+async function thread(
   conversationId: string,
   visibility: InboxItemVisibility,
 ): Promise<void> {
@@ -41,7 +38,7 @@ async function conversation(
   });
 }
 
-/** A Task under `parentConversationId`, which owns items of its own. */
+/** A Task under `parentThreadId`, which owns items of its own. */
 async function childTask(parentConversationId: string): Promise<string> {
   const childConversationId = `${parentConversationId}:task`;
   await testApp().stores.conversations.createChild({
@@ -76,7 +73,7 @@ async function addItem(input: {
   if (input.automationId) {
     // Each run has its own channel, so it keeps its own visibility.
     ownerId = `slack:CRUN${input.key.replaceAll("-", "").toUpperCase()}:1.000001`;
-    await conversation(ownerId, input.visibility);
+    await thread(ownerId, input.visibility);
     await recordAutomationExecution(testApp(), input.automationId, {
       conversationId: ownerId,
       executionId: `run-${input.key}`,
@@ -108,17 +105,17 @@ async function addItem(input: {
 
 describe("inbox item access", () => {
   it("gives the same readers in search and in get", async () => {
-    await conversation(PUBLIC_CONVERSATION, "public");
-    await conversation(PRIVATE_CONVERSATION, "private");
-    await conversation(OTHER_CONVERSATION, "public");
+    await thread(PUBLIC_THREAD, "public");
+    await thread(PRIVATE_THREAD, "private");
+    await thread(OTHER_THREAD, "public");
     // The private channel became public. Its Destination follows, but the
     // Conversation stays private.
-    await conversation(CONVERTED_CONVERSATION, "private");
-    await conversation(CONVERTED_CONVERSATION, "public");
+    await thread(CONVERTED_THREAD, "private");
+    await thread(CONVERTED_THREAD, "public");
     // A child reads its own row, which holds its root's visibility and
     // Destination.
-    const publicChild = await childTask(PUBLIC_CONVERSATION);
-    const convertedChild = await childTask(CONVERTED_CONVERSATION);
+    const publicChild = await childTask(PUBLIC_THREAD);
+    const convertedChild = await childTask(CONVERTED_THREAD);
     const ana = await userId("ana@example.com");
     const carl = await userId("carl@example.com");
     await testApp()
@@ -158,33 +155,33 @@ describe("inbox item access", () => {
       publicItem: await addItem({
         assigneeUserIds: [ana],
         automationId: "auto-1",
-        conversationId: PUBLIC_CONVERSATION,
+        conversationId: PUBLIC_THREAD,
         key: "public",
         visibility: "public",
       }),
       privateItem: await addItem({
         assigneeUserIds: [ana],
-        conversationId: PRIVATE_CONVERSATION,
+        conversationId: PRIVATE_THREAD,
         key: "private",
         visibility: "private",
       }),
       publicQuestion: await addItem({
         assigneeUserIds: [ana],
-        conversationId: PUBLIC_CONVERSATION,
+        conversationId: PUBLIC_THREAD,
         key: "public-question",
         kind: "action",
         visibility: "public",
       }),
       convertedItem: await addItem({
         assigneeUserIds: [ana],
-        conversationId: CONVERTED_CONVERSATION,
+        conversationId: CONVERTED_THREAD,
         key: "converted",
         visibility: "private",
       }),
       privateAutomationItem: await addItem({
         assigneeUserIds: [carl],
         automationId: "auto-1",
-        conversationId: PRIVATE_CONVERSATION,
+        conversationId: PRIVATE_THREAD,
         key: "private-automation",
         visibility: "private",
       }),
@@ -226,22 +223,22 @@ describe("inbox item access", () => {
       ["other assigned User", { userId: carl }, ["privateAutomationItem"]],
       [
         "public linked Conversation",
-        { conversationId: PUBLIC_CONVERSATION },
+        { conversationId: PUBLIC_THREAD },
         ["publicItem", "publicQuestion"],
       ],
       [
         "person who views a public Conversation",
-        { publicConversationId: PUBLIC_CONVERSATION },
+        { publicConversationId: PUBLIC_THREAD },
         ["publicQuestion"],
       ],
       [
         "private linked Conversation",
-        { conversationId: PRIVATE_CONVERSATION },
+        { conversationId: PRIVATE_THREAD },
         ["privateAutomationItem", "privateItem"],
       ],
       [
         "agent in another Conversation of the tenant",
-        { conversationId: OTHER_CONVERSATION, tenants: [T123] },
+        { conversationId: OTHER_THREAD, tenants: [T123] },
         ["publicChildItem", "publicItem", "publicQuestion"],
       ],
       [

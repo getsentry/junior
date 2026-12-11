@@ -8,21 +8,19 @@
  */
 import type { AppContext } from "@/app/context-types";
 import { instructionActorFor } from "@/chat/agent/prompt";
-import { withHeldInput } from "@/chat/conversations/held-input";
-import { savedInputInstruction } from "@/chat/inbox-items/prompt-input";
-import { logException, logWarn, withLogContext } from "@/chat/logging";
+import { withHeldInput } from "@/threads/held-input";
+import { savedInputInstruction } from "@/inbox/prompt-input";
+import { logException, logWarn, setTags, withLogContext } from "@/chat/logging";
+import { sourceTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
 import { resumeSlackTurn } from "@/chat/providers/slack/resume";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { coerceThreadState } from "@/chat/state/thread";
+import { hydrateThreadMessages } from "@/threads/messages";
 import {
-  loadConversationProjection,
+  loadThreadProjection,
   recordAuthorizationCompleted,
-} from "@/chat/conversations/projection";
+} from "@/threads/projection";
 import { getTurnAuthorization } from "./authorized-turn";
-import {
-  createTurnLifecycle,
-  loadTurnStart,
-} from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle, loadTurnStart } from "@/threads/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import {
   completeTurnRecord,
@@ -51,10 +49,7 @@ import {
   getTurnUserReplyAttachmentContext,
   getTurnUserSlackMessageTs,
 } from "@/chat/runtime/turn-user-message";
-import {
-  markConversationMessage,
-  turnHasReply,
-} from "@/chat/services/conversation-memory";
+import { markThreadMessage, turnHasReply } from "@/chat/services/thread-memory";
 import {
   markTurnClosed,
   markTurnCompleted,
@@ -68,7 +63,7 @@ import {
   type PausedTurns,
 } from "@/chat/task-execution/turn-wake";
 import {
-  resolveConversationRouting,
+  resolveThreadRouting,
   resolveTurnResumeRouting,
   type TurnResumeRouting,
 } from "@/chat/services/turn-session-routing";
@@ -76,12 +71,12 @@ import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
 import type { ReplyAttribution } from "@sentry/junior-plugin-api";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { buildDispatchRoutingContext } from "@/chat/agent-dispatch/work";
-import { postsRunNotices } from "@/chat/conversations/kind-behavior";
+import { postsRunNotices } from "@/threads/kind-behavior";
 import {
   buildTurnFailureResponse,
   requireTurnFailureEventId,
 } from "@/chat/services/turn-failure-response";
-import { isEventConversationMessage } from "@/chat/events/actor";
+import { isEventThreadMessage } from "@/chat/events/actor";
 import type { AgentRunResult } from "@/chat/services/turn-result";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { executeTurn } from "@/chat/runtime/turn-execution";
@@ -142,8 +137,8 @@ async function persistCompletedReplyState(
     app,
     args.turn.conversationId,
   );
-  const conversation = coerceThreadConversationState(currentState);
-  await hydrateConversationMessages(app, {
+  const conversation = coerceThreadState(currentState);
+  await hydrateThreadMessages(app, {
     conversation,
     conversationId: args.turn.conversationId,
   });
@@ -204,8 +199,8 @@ async function persistFailedReplyState(
   errorMessage = "Paused agent run failed while continuing",
 ): Promise<void> {
   const currentState = await getPersistedThreadState(app, turn.conversationId);
-  const conversation = coerceThreadConversationState(currentState);
-  await hydrateConversationMessages(app, {
+  const conversation = coerceThreadState(currentState);
+  await hydrateThreadMessages(app, {
     conversation,
     conversationId: turn.conversationId,
   });
@@ -216,7 +211,7 @@ async function persistFailedReplyState(
     nowMs: Date.now(),
     sessionId: turn.turnId,
     userMessageId: getTurnUserMessage(conversation, turn.turnId)?.id,
-    markConversationMessage,
+    markConversationMessage: markThreadMessage,
   });
 
   await failTurnBestEffort(app, {
@@ -249,15 +244,15 @@ async function persistStoppedTurnState(
     errorMessage: "Turn interrupted",
   });
   const currentState = await getPersistedThreadState(app, turn.conversationId);
-  const conversation = coerceThreadConversationState(currentState);
-  await hydrateConversationMessages(app, {
+  const conversation = coerceThreadState(currentState);
+  await hydrateThreadMessages(app, {
     conversation,
     conversationId: turn.conversationId,
   });
   clearPendingAuth(conversation, turn.turnId);
   const userMessageId = getTurnUserMessage(conversation, turn.turnId)?.id;
   if (userMessageId) {
-    markConversationMessage(conversation, userMessageId, {
+    markThreadMessage(conversation, userMessageId, {
       replied: false,
       skippedReason: "turn interrupted",
     });
@@ -360,7 +355,7 @@ async function runPausedTurnInContext(
     payload.destination,
     "Paused turn",
   );
-  const routing = await resolveConversationRouting(options.app, {
+  const routing = await resolveThreadRouting(options.app, {
     conversationId: payload.conversationId,
   });
   const pausedTurn = await getTurnRecord(
@@ -373,6 +368,7 @@ async function runPausedTurnInContext(
     location: routing?.location,
     source: pausedTurn?.source,
   });
+  setTags(sourceTriggerLogContext(pausedTurn?.source));
 
   return await resumeSlackTurn({
     app: options.app,
@@ -417,8 +413,8 @@ async function runPausedTurnInContext(
           options.app,
           payload.conversationId,
         );
-        const conversation = coerceThreadConversationState(currentState);
-        await hydrateConversationMessages(options.app, {
+        const conversation = coerceThreadState(currentState);
+        await hydrateThreadMessages(options.app, {
           conversation,
           conversationId: payload.conversationId,
         });
@@ -582,8 +578,7 @@ async function runPausedTurnInContext(
                 },
                 await savedInputInstruction(options.app, {
                   runtime:
-                    Boolean(dispatchId) ||
-                    isEventConversationMessage(userMessage),
+                    Boolean(dispatchId) || isEventThreadMessage(userMessage),
                   requestText: userMessage.meta?.requestText,
                   reviewItemChange: userMessage.meta?.reviewItemChanges?.[0],
                   text: userMessage.text,
@@ -598,14 +593,14 @@ async function runPausedTurnInContext(
                   messages: activeTurn.piMessages,
                   seqs: activeTurn.piMessageSeqs,
                 }
-              : await loadConversationProjection(options.app, {
+              : await loadThreadProjection(options.app, {
                   conversationId: payload.conversationId,
                 }),
             actor,
             // Each slice of an app's Turn sees no person, as the first did.
             // An Event message also has a bot author, but a system Actor.
             ...(!dispatchId &&
-            !isEventConversationMessage(userMessage) &&
+            !isEventThreadMessage(userMessage) &&
             userMessage.author?.isBot === true
               ? { actorIsApp: true }
               : undefined),
@@ -735,8 +730,8 @@ async function failStrandedTurnWithFallback(
   });
   if (!failed) return false;
   const currentState = await getPersistedThreadState(app, args.conversationId);
-  const conversation = coerceThreadConversationState(currentState);
-  await hydrateConversationMessages(app, {
+  const conversation = coerceThreadState(currentState);
+  await hydrateThreadMessages(app, {
     conversation,
     conversationId: args.conversationId,
   });
@@ -745,7 +740,7 @@ async function failStrandedTurnWithFallback(
     nowMs: Date.now(),
     sessionId: failed.turnId,
     userMessageId: getTurnUserMessage(conversation, failed.turnId)?.id,
-    markConversationMessage,
+    markConversationMessage: markThreadMessage,
   });
   await persistThreadStateById(app, args.conversationId, { conversation });
 
@@ -841,8 +836,8 @@ async function runNextPausedTurnInContext(
 ): Promise<boolean> {
   let summaries = await listTurnSummaries(options.app, conversationId);
   const persisted = await getPersistedThreadState(options.app, conversationId);
-  const conversation = coerceThreadConversationState(persisted);
-  await hydrateConversationMessages(options.app, {
+  const conversation = coerceThreadState(persisted);
+  await hydrateThreadMessages(options.app, {
     conversation,
     conversationId,
   });

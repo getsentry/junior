@@ -1,6 +1,6 @@
 import Foundation
 
-/// The longest title that `renameConversation` saves
+/// The longest title that `updateConversation` saves
 /// (`CONVERSATION_TITLE_MAX_LENGTH`), in UTF-16 code units as Zod counts.
 let conversationTitleMaxLength = 200
 

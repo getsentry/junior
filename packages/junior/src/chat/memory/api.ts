@@ -59,7 +59,7 @@ export const memoryListResponseSchema = z
   })
   .strict();
 
-export const conversationMemorySchema = z
+export const threadMemorySchema = z
   .object({
     content: z.string().min(1),
     id: z.string().min(1),
@@ -68,7 +68,7 @@ export const conversationMemorySchema = z
   .strict();
 
 /** One recall or capture in a Conversation, and the memories it touched. */
-const conversationMemoryEventSchema = z
+const threadMemoryEventSchema = z
   .object({
     memoryIds: z.array(z.string().min(1)).min(1),
     /** The event's seq, so the dashboard can open the transcript there. */
@@ -82,10 +82,10 @@ const conversationMemoryEventSchema = z
  * Memories that a Conversation recalled or captured. `events` are in
  * Conversation order, and each id in them is a key of `memories`.
  */
-export const conversationMemoryListResponseSchema = z
+export const threadMemoryListResponseSchema = z
   .object({
-    events: z.array(conversationMemoryEventSchema),
-    memories: z.array(conversationMemorySchema),
+    events: z.array(threadMemoryEventSchema),
+    memories: z.array(threadMemorySchema),
   })
   .strict();
 
@@ -129,12 +129,6 @@ export const memoryDashboardResponseSchema = z
       .strict(),
   })
   .strict();
-
-export type MemoryApi = z.output<typeof memoryApiSchema>;
-export type MemoryDashboardResponse = z.output<
-  typeof memoryDashboardResponseSchema
->;
-export type MemoryListResponse = z.output<typeof memoryListResponseSchema>;
 
 // `archived: false` restores an archived memory; `true` forgets it.
 const memoryPatchSchema = z.object({ archived: z.boolean() }).strict();
@@ -206,12 +200,12 @@ function viewerEmail(context: unknown): string | undefined {
  * ids, so recalled memories are read from the store, and the viewer sees only
  * the active memories they can access.
  */
-async function conversationMemories(args: {
+async function threadMemories(args: {
   conversationEvents: PluginConversationEventReader;
   conversationId: string;
   db: MemoryDb;
   viewer: User;
-}): Promise<z.output<typeof conversationMemoryListResponseSchema> | undefined> {
+}): Promise<z.output<typeof threadMemoryListResponseSchema> | undefined> {
   const [captured, recalled] = await Promise.all(
     (["memories_captured", "memories_recalled"] as const).map((eventName) =>
       args.conversationEvents.list({
@@ -223,7 +217,7 @@ async function conversationMemories(args: {
   );
   if (!captured || !recalled) return undefined;
 
-  const memories = new Map<string, z.output<typeof conversationMemorySchema>>();
+  const memories = new Map<string, z.output<typeof threadMemorySchema>>();
   const capturedEvents = captured.map((event) => {
     const eventMemories = parseCapturedMemories(event.version, event.content);
     for (const memory of eventMemories) {
@@ -277,7 +271,7 @@ async function conversationMemories(args: {
         },
       ];
     });
-  return conversationMemoryListResponseSchema.parse({
+  return threadMemoryListResponseSchema.parse({
     events,
     memories: [...memories.values()],
   });
@@ -349,7 +343,7 @@ export function createMemoryApi(options: MemoryApiOptions): PluginRouteApp {
         }
 
         if (conversationPath && isRead) {
-          const body = await conversationMemories({
+          const body = await threadMemories({
             conversationEvents: options.conversationEvents,
             conversationId: decodeURIComponent(conversationPath[1]!),
             db: options.db,

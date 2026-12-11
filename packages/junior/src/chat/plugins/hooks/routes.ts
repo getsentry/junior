@@ -13,18 +13,18 @@ import {
   type SlackConversationLink,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { createPluginConversationAnnotations } from "@/chat/plugins/annotations";
-import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
-import { createPluginConversationEventReader } from "@/chat/plugins/conversation-event-reader";
-import { createPluginConversationEventStats } from "@/chat/plugins/conversation-event-stats";
+import { createPluginThreadAnnotations } from "@/chat/plugins/annotations";
+import { createPluginThreadChanges } from "@/chat/plugins/thread-changes";
+import { createPluginThreadEventReader } from "@/chat/plugins/thread-event-reader";
+import { createPluginThreadEventStats } from "@/chat/plugins/thread-event-stats";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { createPluginState } from "@/chat/plugins/state";
 import { createPluginHttpCache } from "@/chat/plugins/http-cache";
 import { createPluginUsers, resolveViewerUser } from "@/chat/plugins/viewer";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import type { IdentityDispatcher } from "@/chat/agent-dispatch/identity";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
-import { createPluginInboxItems } from "@/chat/inbox-items/plugin";
+import type { ShowInboxItem } from "@/inbox/changes";
+import { createPluginInboxItems } from "@/inbox/plugin";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { createPluginTaskStarter } from "@/chat/plugins/task-start";
 import { apiRoutePrefix } from "@/chat/plugins/core-registrations";
@@ -205,12 +205,12 @@ export function getPluginRoutes(options: {
         dispatchForIdentity: (dispatchOptions) =>
           options.dispatchForIdentity(pluginName, dispatchOptions),
       },
-      annotations: createPluginConversationAnnotations({
+      annotations: createPluginThreadAnnotations({
         db: () => options.app.sql.db(),
         plugin: pluginName,
       }),
       codeChanges: createPluginCodeChanges(options.app, pluginName),
-      conversationChanges: createPluginConversationChanges(options.app, {
+      conversationChanges: createPluginThreadChanges(options.app, {
         plugin: pluginName,
         show: options.showInboxItem ?? (async () => {}),
       }),
@@ -299,8 +299,8 @@ export function getPluginApiRoutes(
     }
     const routeApp = hook({
       ...basePluginContext(app, plugin),
-      conversationEvents: createPluginConversationEventReader(app, plugin),
-      eventStats: createPluginConversationEventStats(app, plugin),
+      conversationEvents: createPluginThreadEventReader(app, plugin),
+      eventStats: createPluginThreadEventStats(app, plugin),
       users: { resolve: (email) => resolveViewerUser(app, email) },
     });
     if (routeApp === undefined) {

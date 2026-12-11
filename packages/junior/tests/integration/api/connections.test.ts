@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { connectionListSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
+import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
 import {
   getMcpStoredOAuthCredentials,
@@ -18,7 +18,7 @@ import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
-import { createEvalOAuthAccountApp } from "../../fixtures/eval-oauth-account";
+import { createEvalProviderAccountApp } from "../../fixtures/eval-provider-account";
 import {
   testWaitUntil,
   waitUntilCallbacks,
@@ -70,7 +70,7 @@ describe("connections API", () => {
       EVAL_OAUTH_CLIENT_SECRET: "eval-oauth-secret",
       JUNIOR_BASE_URL: "https://junior.example.com",
     });
-    appContext = await createEvalOAuthAccountApp({
+    appContext = await createEvalProviderAccountApp({
       id: "eval-account-1",
       label: "person",
       verifiedEmails: ["personal@example.net", "Person@Example.com"],
@@ -125,7 +125,7 @@ describe("connections API", () => {
       "eval-oauth",
       testWaitUntil,
       {
-        botName: appContext.config.bot.userName,
+        botName: appContext.config.bot.name,
         catalog: appContext.catalog,
       },
     );
@@ -172,10 +172,11 @@ describe("connections API", () => {
   });
 
   it("sends the OAuth callback to the host dashboard base URL", async () => {
-    appContext = await createEvalOAuthAccountApp(
+    appContext = await createEvalProviderAccountApp(
       { id: "eval-account-1", label: "person" },
-      "eval-oauth",
-      { baseURL: "https://dashboard.example.com", disabled: true },
+      {
+        dashboard: { baseURL: "https://dashboard.example.com", disabled: true },
+      },
     );
     const app = authenticatedApi(appContext, "person@example.com");
 

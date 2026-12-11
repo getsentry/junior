@@ -107,7 +107,7 @@ test("rejects direct agent dispatch worker composition", () => {
     checkIntegrationTestArchitecture([
       integrationTest(
         [
-          "const worker = createAgentDispatchConversationWorker(options);",
+          "const worker = createAgentDispatchThreadWorker(options);",
           "const route = createAgentDispatchWorkRouter({ dispatchWorker: worker });",
         ].join("\n"),
       ),
@@ -210,7 +210,7 @@ test("allows the empty SQL fixture only in migration contract tests", () => {
     checkDatabaseTestFixtures([
       integrationTest(
         'import { createEmptyJuniorSqlFixture } from "../fixtures/sql";\nawait createEmptyJuniorSqlFixture();',
-        "packages/junior/tests/integration/conversation-sql.test.ts",
+        "packages/junior/tests/integration/thread-sql.test.ts",
       ),
     ]),
     [],
@@ -426,7 +426,7 @@ test("rejects a handler whose gateway URL is a constant, except an exempt one in
   );
 });
 
-test("rejects a process.env assignment in integration tests and fixtures", () => {
+test("rejects a process.env assignment in tests and fixtures", () => {
   const contents = "process.env = { ...ORIGINAL_ENV };";
   assert.deepEqual(
     checkAgentTestArchitecture(
@@ -434,20 +434,30 @@ test("rejects a process.env assignment in integration tests and fixtures", () =>
         integrationTest(contents),
         integrationTest(contents, "packages/junior/tests/fixtures/env.ts"),
         integrationTest(contents, "packages/junior/tests/unit/env.test.ts"),
+        integrationTest(
+          contents,
+          "packages/junior/tests/component/env.test.ts",
+        ),
+        integrationTest(contents, "packages/junior-github/tests/env.test.ts"),
         integrationTest('if (process.env === env) vi.stubEnv("A", "1");'),
       ],
       {},
     ),
     [
-      `${TEST_PATH}: integration tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)`,
-      "packages/junior/tests/fixtures/env.ts: integration tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)",
+      `${TEST_PATH}: tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)`,
+      "packages/junior/tests/fixtures/env.ts: tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)",
+      "packages/junior/tests/unit/env.test.ts: tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)",
+      "packages/junior/tests/component/env.test.ts: tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)",
     ],
   );
 });
 
-test("rejects a Junior module mock in unit and component tests", () => {
+test("rejects a Junior module mock in tests, test fixtures, and evals", () => {
   const unitPath = "packages/junior/tests/unit/chat/new.test.ts";
   const componentPath = "packages/junior/tests/component/new.test.ts";
+  const fixturePath = "packages/junior/tests/fixtures/sql.ts";
+  const evalsPath = "packages/junior-evals/src/setup.ts";
+  const dashboardPath = "packages/junior-dashboard/tests/new.test.tsx";
   assert.deepEqual(
     checkAgentTestArchitecture(
       [
@@ -464,17 +474,22 @@ test("rejects a Junior module mock in unit and component tests", () => {
           unitPath,
         ),
         integrationTest('vi.mock("@/chat/db");', componentPath),
+        integrationTest('vi.doMock("#junior/config");', fixturePath),
+        integrationTest('vi.mock("@/chat/events/notification");', evalsPath),
         integrationTest(
-          'vi.mock("@/chat/db");',
-          "packages/junior/tests/fixtures/sql.ts",
+          [
+            'vi.mock("../src/client/components/Drawer", () => ({}));',
+            'vi.mock("./dashboard-test-helpers", () => ({}));',
+          ].join("\n"),
+          dashboardPath,
         ),
       ],
       {},
     ),
-    [
-      `${unitPath}: unit and component tests must not mock Junior modules; build a real app context and pass it in. Mock only an external package (4 found)`,
-      `${componentPath}: unit and component tests must not mock Junior modules; build a real app context and pass it in. Mock only an external package (1 found)`,
-    ],
+    [unitPath, componentPath, fixturePath, evalsPath, dashboardPath].map(
+      (path, index) =>
+        `${path}: tests, test fixtures, and evals must not mock Junior modules; build a real app context and pass it in. Mock only an external package (${index === 0 ? 4 : 1} found)`,
+    ),
   );
 });
 
@@ -527,10 +542,7 @@ test("rejects a new kind branch outside kind-behavior.ts", () => {
     checkAgentTestArchitecture(
       [
         source("packages/junior/src/chat/new.ts", branch),
-        source(
-          "packages/junior/src/chat/conversations/kind-behavior.ts",
-          branch,
-        ),
+        source("packages/junior/src/threads/kind-behavior.ts", branch),
         source(
           "packages/junior/src/chat/old.ts",
           "run.dispatch?.declaresResult",

@@ -1,4 +1,5 @@
 import { FileSystem, Sandbox } from "@vercel/sandbox";
+import { runSessionCommand } from "@/chat/sandbox/vercel/command";
 import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
 import { toVercelNetworkPolicy } from "@/chat/sandbox/egress/vercel";
 import { vercelSandboxErrors } from "@/chat/sandbox/vercel/errors";
@@ -13,7 +14,7 @@ import type {
   SandboxSession,
   SandboxSessionOptions,
 } from "@/chat/sandbox/workspace";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
 
 /**
@@ -35,16 +36,33 @@ function clientOptions(app: Pick<AppContext, "config">, signal?: AbortSignal) {
   return { ...getVercelSandboxCredentials(app), fetch };
 }
 
+/** The `@vercel/sandbox` calls that the provider makes. */
+export interface VercelSandboxSdk {
+  create(params: Parameters<typeof Sandbox.create>[0]): Promise<Sandbox>;
+  get(params: Parameters<typeof Sandbox.get>[0]): Promise<Sandbox>;
+  fileSystem(session: VercelSandboxVmSession): SandboxFileSystem;
+}
+
+type VercelSandboxVmSession = ReturnType<Sandbox["currentSession"]>;
+
+/** The real `@vercel/sandbox` SDK. */
+export const vercelSandboxSdk: VercelSandboxSdk = {
+  create: (params) => Sandbox.create(params),
+  get: (params) => Sandbox.get(params),
+  fileSystem: (session) => new FileSystem(session),
+};
+
 /** Pin Junior's sandbox contract to one Vercel session without SDK replay. */
 function adaptSession(
   app: Pick<AppContext, "config">,
+  sdk: VercelSandboxSdk,
   sandbox: Sandbox,
   options?: SandboxSessionOptions,
 ): SandboxSession {
   // Pin operations to the acquired VM session. The Sandbox convenience methods
   // may resume and replay an operation after a lifecycle failure.
   const session = sandbox.currentSession();
-  const fileSystem = new FileSystem(session);
+  const fileSystem = sdk.fileSystem(session);
   const run = async <T>(operation: () => Promise<T>): Promise<T> => {
     try {
       return await operation();
@@ -87,26 +105,36 @@ function adaptSession(
     previewUrls() {
       return session.routes.map((route) => session.domain(route.port));
     },
-    extendTimeout(duration) {
-      return run(async () => await session.extendTimeout(duration));
+    keepRunningUntil(untilMs) {
+      return run(async () => {
+        // `session.timeout` includes earlier extensions.
+        const deadline = stopDeadline(session);
+        if (deadline < untilMs) {
+          await session.extendTimeout(untilMs - deadline);
+        }
+      });
     },
     mkDir(path) {
       return run(async () => await session.mkDir(path));
     },
-    readFileToBuffer(input) {
-      return run(async () => await session.readFileToBuffer(input));
+    readFileToBuffer(input, callOptions) {
+      return run(
+        async () => await session.readFileToBuffer(input, callOptions),
+      );
     },
     async runCommand(input) {
-      const result = await run(async () => await session.runCommand(input));
-      const [stdout, stderr] = await Promise.all([
-        run(async () => await result.stdout()),
-        run(async () => await result.stderr()),
-      ]);
-      return {
-        exitCode: result.exitCode,
-        stdout,
-        stderr,
-      };
+      return await runSessionCommand(input, async (command) => {
+        const result = await run(async () => await session.runCommand(command));
+        const [stdout, stderr] = await Promise.all([
+          run(async () => await result.stdout()),
+          run(async () => await result.stderr()),
+        ]);
+        return {
+          exitCode: result.exitCode,
+          stdout,
+          stderr,
+        };
+      });
     },
     snapshot(snapshotOptions) {
       return run(async () => {
@@ -117,7 +145,7 @@ function adaptSession(
     stop() {
       return run(async () => await session.stop());
     },
-    update(params) {
+    update(params, callOptions) {
       return run(
         async () =>
           await session.update(
@@ -129,11 +157,12 @@ function adaptSession(
                   ),
                 }
               : {},
+            callOptions,
           ),
       );
     },
-    writeFiles(files) {
-      return run(async () => await session.writeFiles(files));
+    writeFiles(files, callOptions) {
+      return run(async () => await session.writeFiles(files, callOptions));
     },
   };
 }
@@ -163,6 +192,7 @@ async function waitForBootCaRefresh(
 /** Create a Sandbox and return a session pinned to its first VM session. */
 async function createSandboxSession(
   app: Pick<AppContext, "config">,
+  sdk: VercelSandboxSdk,
   input: CreateSandboxSessionInput,
 ): Promise<SandboxSession> {
   const shared = {
@@ -178,7 +208,7 @@ async function createSandboxSession(
     ...(input.signal ? { signal: input.signal } : undefined),
     ...clientOptions(app, input.scopeSignal),
   };
-  const sandbox = await Sandbox.create(
+  const sandbox = await sdk.create(
     input.snapshotId
       ? {
           ...shared,
@@ -189,7 +219,7 @@ async function createSandboxSession(
           ...(input.runtime ? { runtime: input.runtime } : undefined),
         },
   );
-  const session = adaptSession(app, sandbox, input);
+  const session = adaptSession(app, sdk, sandbox, input);
   await waitForBootCaRefresh(session, input.signal);
   return session;
 }
@@ -197,24 +227,65 @@ async function createSandboxSession(
 /** Resume a named Sandbox and return a session pinned to its VM session. */
 async function getSandboxSession(
   app: Pick<AppContext, "config">,
+  sdk: VercelSandboxSdk,
   input: { name: string } & SandboxSessionOptions,
 ): Promise<SandboxSession> {
-  const sandbox = await Sandbox.get({
+  const sandbox = await sdk.get({
     name: input.name,
     resume: true,
     ...clientOptions(app, input.scopeSignal),
   });
-  const session = adaptSession(app, sandbox, input);
+  const session = adaptSession(app, sdk, sandbox, input);
   await waitForBootCaRefresh(session);
   return session;
+}
+
+/** When Vercel stops this session. `extendTimeout` adds to this deadline. */
+function stopDeadline(session: ReturnType<Sandbox["currentSession"]>): number {
+  return (session.startedAt ?? session.createdAt).getTime() + session.timeout;
+}
+
+/**
+ * Move a running Sandbox's deadline to at least `untilMs`. `get` without
+ * `resume` reads the Sandbox, and the pinned session never resumes it.
+ */
+async function keepSandboxRunningUntil(
+  app: Pick<AppContext, "config">,
+  sdk: VercelSandboxSdk,
+  input: { name: string; untilMs: number },
+): Promise<boolean> {
+  let sandbox: Sandbox;
+  try {
+    sandbox = await sdk.get({
+      name: input.name,
+      resume: false,
+      ...clientOptions(app),
+    });
+  } catch (error) {
+    if (vercelSandboxErrors.isMissing(error)) return false;
+    throw error;
+  }
+  const session = sandbox.currentSession();
+  if (session.status !== "running") return false;
+  const deadline = stopDeadline(session);
+  if (deadline >= input.untilMs) return true;
+  try {
+    await session.extendTimeout(input.untilMs - deadline);
+  } catch (error) {
+    // It stopped since the read.
+    if (vercelSandboxErrors.isUnavailable(error)) return false;
+    throw error;
+  }
+  return true;
 }
 
 /** Create the named, persistent Sandbox that owns one Workspace snapshot build. */
 async function createWorkspaceSnapshotBuilder(
   app: Pick<AppContext, "config">,
+  sdk: VercelSandboxSdk,
   input: CreateWorkspaceSnapshotBuilderInput,
 ): Promise<void> {
-  await Sandbox.create({
+  await sdk.create({
     name: input.name,
     persistent: true,
     timeout: input.timeoutMs,
@@ -228,17 +299,18 @@ async function createWorkspaceSnapshotBuilder(
 /** Resume the named Sandbox that owns one Workspace snapshot build. */
 async function getWorkspaceSnapshotBuilder(
   app: Pick<AppContext, "config">,
+  sdk: VercelSandboxSdk,
   name: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceSnapshotBuilder> {
-  const sandbox = await Sandbox.get({
+  const sandbox = await sdk.get({
     name,
     resume: true,
     signal,
     ...clientOptions(app),
   });
   return {
-    session: () => adaptSession(app, sandbox),
+    session: () => adaptSession(app, sdk, sandbox),
     async startDetachedCommand(input) {
       const command = await sandbox.runCommand({ ...input, detached: true });
       return command.cmdId;
@@ -259,13 +331,14 @@ async function getWorkspaceSnapshotBuilder(
 /** Permanently delete named Workspace snapshot builders without resuming them. */
 async function deleteWorkspaceSnapshotBuilders(
   app: Pick<AppContext, "config">,
+  sdk: VercelSandboxSdk,
   names: Iterable<string>,
 ): Promise<void> {
   let hasError = false;
   let firstError: unknown;
   await mapBounded([...new Set(names)], async (name) => {
     try {
-      const sandbox = await Sandbox.get({
+      const sandbox = await sdk.get({
         name,
         resume: false,
         ...clientOptions(app),
@@ -284,16 +357,18 @@ async function deleteWorkspaceSnapshotBuilders(
 /** Create the Vercel Sandbox implementation of the sandbox provider. */
 export function createVercelSandboxProvider(
   app: Pick<AppContext, "config">,
+  sdk: VercelSandboxSdk,
 ): SandboxProvider {
   return {
     errors: vercelSandboxErrors,
-    createSession: (input) => createSandboxSession(app, input),
-    getSession: (input) => getSandboxSession(app, input),
+    createSession: (input) => createSandboxSession(app, sdk, input),
+    getSession: (input) => getSandboxSession(app, sdk, input),
+    keepRunningUntil: (input) => keepSandboxRunningUntil(app, sdk, input),
     createWorkspaceSnapshotBuilder: (input) =>
-      createWorkspaceSnapshotBuilder(app, input),
+      createWorkspaceSnapshotBuilder(app, sdk, input),
     getWorkspaceSnapshotBuilder: (name, signal) =>
-      getWorkspaceSnapshotBuilder(app, name, signal),
+      getWorkspaceSnapshotBuilder(app, sdk, name, signal),
     deleteWorkspaceSnapshotBuilders: (names) =>
-      deleteWorkspaceSnapshotBuilders(app, names),
+      deleteWorkspaceSnapshotBuilders(app, sdk, names),
   };
 }

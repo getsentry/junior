@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   annotationCard,
-  type ConversationDetailReport,
+  type ThreadDetailReport,
   type OwnedObjectAnnotation,
   type InboxItemPayload,
 } from "@sentry/junior/api/schema";
@@ -15,7 +15,7 @@ import { ChangeSize } from "../components/ChangeSize";
 import { ObjectIcon } from "../components/ObjectIcon";
 import { OutboundLink } from "../components/OutboundLink";
 import { StatusChip } from "../components/StatusChip";
-import { conversationDetailQueryOptions } from "../conversations/queries";
+import { threadDetailQueryOptions } from "../threads/queries";
 import {
   DisplayText,
   MessageObjectsProvider,
@@ -59,7 +59,7 @@ function SubjectCard(props: {
 }) {
   const { subject } = props;
   const href = subject.url ? inboxItemSubjectHref(subject.url) : undefined;
-  const detail = useQuery(conversationDetailQueryOptions(props.conversationId));
+  const detail = useQuery(threadDetailQueryOptions(props.conversationId));
   const live = useResolvedObject(href);
   const { request } = live;
   useEffect(() => {
@@ -240,11 +240,11 @@ function MergeConflict(props: { subject: Subject }) {
 }
 
 /**
- * Return the live facts of the code change that an item is about, from the
+ * Return the live card of the code change that an item is about, from the
  * nearest `MessageObjectsProvider`. Undefined until the card resolves, and
  * for a subject that is not a code change.
  */
-export function useCodeChangeFacts(subject: Subject | undefined) {
+export function useCodeChangeCard(subject: Subject | undefined) {
   const href =
     subject?.objectType === "code_change" && subject.url
       ? inboxItemSubjectHref(subject.url)
@@ -253,13 +253,19 @@ export function useCodeChangeFacts(subject: Subject | undefined) {
   useEffect(() => {
     if (href) request();
   }, [href, request]);
-  return card?.facts?.type === "code_change" ? card.facts : undefined;
+  return card?.facts?.type === "code_change" ? card : undefined;
+}
+
+/** Return the live facts of the code change that an item is about. */
+export function useCodeChangeFacts(subject: Subject | undefined) {
+  const facts = useCodeChangeCard(subject)?.facts;
+  return facts?.type === "code_change" ? facts : undefined;
 }
 
 // The object annotation for the subject's URL or key. A saved link with no
 // facts is not a card.
 function savedCard(
-  annotations: ConversationDetailReport["annotations"],
+  annotations: ThreadDetailReport["annotations"],
   subject: Subject,
   href: string | undefined,
 ): OwnedObjectAnnotation | undefined {

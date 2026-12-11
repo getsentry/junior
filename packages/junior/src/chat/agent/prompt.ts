@@ -6,6 +6,7 @@
  * contributions, bootstrap turn context, resume-safe history trimming, and
  * the optional canonical telemetry view of public input messages.
  */
+import type { BotNames } from "@/chat/bot-name";
 import type { AppContext } from "@/app/context-types";
 import { listReferenceFiles } from "@/chat/discovery";
 import { isDeepStrictEqual } from "node:util";
@@ -13,7 +14,7 @@ import {
   renderSystemMessageUpdate,
   type SystemMessage,
 } from "@earendil-works/pi-ai";
-import type { Platform } from "@sentry/junior-plugin-api";
+import type { Platform, SlackLocation } from "@sentry/junior-plugin-api";
 import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import {
@@ -24,10 +25,10 @@ import {
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
-import { loadTurnConversationNotes } from "@/chat/conversations/notes";
+import { loadTurnThreadNotes } from "@/threads/notes";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { readUserCustomization } from "@/chat/identities/customization";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { systemSectionsUpdate } from "@/chat/pi/agent-history";
 import {
   renderAgentsInstructionsForPrompt,
@@ -41,8 +42,8 @@ import {
 import { serializeGenAiAttribute, type LogContext } from "@/chat/logging";
 import {
   toCanonicalInputMessage,
-  type ConversationPrivacy,
-} from "@/chat/conversation-privacy";
+  type ThreadPrivacy,
+} from "@/chat/thread-privacy";
 import type { SkillMetadata } from "@/chat/skills";
 import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
@@ -55,11 +56,11 @@ import {
   startsWithTag,
 } from "@sentry/junior-plugin-api";
 import { renderThreadContext, THREAD_CONTEXT_TAGS } from "@/chat/input-tags";
-import type { ConversationSpace } from "@/chat/spaces/configuration";
-import { listWorkspaces } from "@/chat/workspaces/store";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { ThreadSpace } from "@/spaces/configuration";
+import { listWorkspaces } from "@/workspaces/store";
+import type { Workspace } from "@/workspaces/types";
 import { isVisionImageMediaType } from "@/chat/attachments/media";
-import { dispatchInstructionsInvokeSkills } from "@/chat/conversations/kind-behavior";
+import { dispatchInstructionsInvokeSkills } from "@/threads/kind-behavior";
 import { readTaskInstructions } from "@/chat/task-input";
 import type {
   AgentAttachment,
@@ -110,7 +111,7 @@ export type PromptHookContext = Parameters<
 
 /** Per-Turn prompt context that `assemblePrompt` adds to a new prompt. */
 export interface PromptTurnContext {
-  conversationNotes?: Awaited<ReturnType<typeof loadTurnConversationNotes>>;
+  conversationNotes?: Awaited<ReturnType<typeof loadTurnThreadNotes>>;
   pluginUserPromptContributions: Awaited<
     ReturnType<typeof getPluginUserPromptContributions>
   >;
@@ -317,9 +318,14 @@ export function attachmentContentParts(args: {
   return userContentParts;
 }
 
-/** Build the prompt-facing user input. */
+/**
+ * Build the prompt-facing user input: each input's part, then the
+ * `<invoked-skill>` parts of the skills that the inputs invoke, then the
+ * attachments.
+ */
 export function buildPromptInput(args: {
   instruction: AgentInstruction;
+  invokedSkills?: readonly string[] | undefined;
 }): PromptInput {
   const { instruction } = args;
   const promptInput = buildUserTurnInput({
@@ -327,7 +333,10 @@ export function buildPromptInput(args: {
     userAttachments: instruction.attachments
       ? [...instruction.attachments]
       : undefined,
-    inputParts: renderInputParts(instruction),
+    inputParts: [
+      ...renderInputParts(instruction),
+      ...(args.invokedSkills ?? []),
+    ],
   });
   const trimmedContext = instruction.context?.trim();
   return {
@@ -495,9 +504,11 @@ export async function loadAskerTimezone(
   });
 }
 
-// Record the customization with the Turn input, so the dashboard can show it
-// beside plugin context such as recalled memories.
-function userCustomizationTurnContext(text: string): PluginTurnContext {
+/**
+ * Record the customization with the Turn input, so the dashboard can show it
+ * beside plugin context such as recalled memories.
+ */
+export function userCustomizationTurnContext(text: string): PluginTurnContext {
   return {
     pluginName: "junior",
     kind: "user_customization",
@@ -609,7 +620,7 @@ export async function loadPromptTurnContext(
         pluginPromptHistoryMessages(history, pluginName),
       turnId: args.turnId,
     }),
-    loadTurnConversationNotes(app, {
+    loadTurnThreadNotes(app, {
       conversationId: args.context.conversationId,
       turnId: args.turnId,
     }),
@@ -667,14 +678,16 @@ export async function assemblePrompt(
   >,
   args: {
     activeMcpCatalogs: ActiveMcpCatalogSummary[];
-    botName: string;
+    bot: BotNames;
+    /** From `loadForkPromptLocation`: the Turn gets Slack's system prompt. */
+    forkPromptLocation?: SlackLocation | undefined;
     currentActor?: Actor | undefined;
     availableSkills: SkillMetadata[];
     configurationValues: Record<string, unknown>;
     contextContentParts: UserContentPart[];
-    conversationPrivacy?: ConversationPrivacy | undefined;
+    conversationPrivacy?: ThreadPrivacy | undefined;
     /** The Space that the Conversation is in. */
-    space?: ConversationSpace | undefined;
+    space?: ThreadSpace | undefined;
     existingSessionPiMessages?: PiMessage[] | undefined;
     existingTurnMessages: PiMessage[];
     priorPiMessages?: PiMessage[] | undefined;
@@ -728,12 +741,14 @@ export async function assemblePrompt(
     shouldPromptAgent &&
     !replayedPrompt &&
     !hasRuntimeTurnContext(promptHistoryMessages);
-  const platform = promptPlatform(args.run, args.promptMode);
+  const platform = args.forkPromptLocation
+    ? "slack"
+    : promptPlatform(args.run, args.promptMode);
   const baseInstructions = await buildDeploymentSystemPrompt(
     app,
     platform,
     args.promptMode,
-    args.botName,
+    args.bot,
   );
   // A replayed or checkpointed prompt already holds the context of this Turn,
   // so `loadPromptTurnContext` returns nothing for it.
@@ -757,6 +772,7 @@ export async function assemblePrompt(
           scriptTools: args.scriptTools,
           toolGuidance: args.toolGuidance,
           workspaces: workspaces ?? [],
+          repliesOnWeb: Boolean(args.forkPromptLocation),
         }),
         trimmedPrompt.promptTimestamp ?? Date.now(),
       )

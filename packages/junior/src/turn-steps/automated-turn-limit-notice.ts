@@ -3,19 +3,23 @@
 // sends it after the Turn's replies, as main posts it after its reply.
 import { and, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { appendAutomatedTurnLimitNotice } from "@/chat/conversations/automated-turn-limit";
+import { appendAutomatedTurnLimitNotice } from "@/threads/automated-turn-limit";
 import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorConversations, juniorTurns } from "@/db/schema";
+import { juniorThreads, juniorTurns } from "@/db/schema";
 import { settledTurnReplies } from "@/delivery/turn-replies";
 import { findTurnRequesterSource } from "./requester";
+import { inSourceSlackWorkspace } from "./slack-installation";
 
 /**
  * Records and posts the limit notice of a Turn whose end set the hold, once
  * the Turn's replies are sent.
  */
 export async function noticeAutomatedTurnLimit(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackAdapter" | "sql" | "state" | "stores"
+  >,
   ctx: Pick<EngineContext, "executor">,
   turnId: string,
 ): Promise<void> {
@@ -29,10 +33,10 @@ export async function noticeAutomatedTurnLimit(
     })
     .from(juniorTurns)
     .innerJoin(
-      juniorConversations,
+      juniorThreads,
       and(
-        eq(juniorConversations.conversationId, juniorTurns.conversationId),
-        eq(juniorConversations.automatedTurnLimitAt, juniorTurns.endedAt),
+        eq(juniorThreads.conversationId, juniorTurns.conversationId),
+        eq(juniorThreads.automatedTurnLimitAt, juniorTurns.endedAt),
       ),
     )
     .where(eq(juniorTurns.id, turnId))
@@ -45,13 +49,15 @@ export async function noticeAutomatedTurnLimit(
   await settledTurnReplies(ctx, turnId);
   const notice = await appendAutomatedTurnLimitNotice(app, {
     conversationId: held.conversationId,
-    maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
     nowMs: held.endedAt.getTime(),
     turnId,
   });
-  await postAutomatedTurnLimitNotice(app, {
-    conversationId: held.conversationId,
-    notice,
-    source: await findTurnRequesterSource(ctx, { turnId }),
-  });
+  const source = await findTurnRequesterSource(ctx, { turnId });
+  await inSourceSlackWorkspace(app, source, () =>
+    postAutomatedTurnLimitNotice(app, {
+      conversationId: held.conversationId,
+      notice,
+      source,
+    }),
+  );
 }

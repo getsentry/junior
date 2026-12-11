@@ -624,7 +624,10 @@ describe("chat config", () => {
 
   it("sets max consecutive automated turns from core config", () => {
     const botConfig = loadConfig({ env: BASE_ENV }).bot;
-    expect(botConfig.maxConsecutiveAutomatedTurns).toBe(25);
+    expect(botConfig.automatedTurnLimit).toEqual({
+      maxTurns: 25,
+      windowMs: 3_600_000,
+    });
   });
 
   it("sets the event automation run limit from core config", () => {
@@ -737,6 +740,7 @@ describe("loadConfig", () => {
         limits: {
           contextWindowTokens: 2_000,
           eventAutomationRunLimit: { maxRuns: 2 },
+          eventWaitMs: 0,
           turnTimeoutMs: 5_000,
         },
       },
@@ -745,6 +749,7 @@ describe("loadConfig", () => {
     expect(bot).toMatchObject({
       contextWindowTokens: 2_000,
       eventAutomationRunWindowMs: 60_000,
+      eventWaitMs: 0,
       maxEventAutomationRuns: 2,
       turnTimeoutMs: 5_000,
     });
@@ -758,7 +763,7 @@ describe("loadConfig", () => {
       }),
     ).toThrow(/^limits\.maxSlicesPerTurn must be a positive integer$/);
     expect(() =>
-      loadConfig({ env: BASE_ENV, options: { bot: { userName: " " } } }),
+      loadConfig({ env: BASE_ENV, options: { bot: { name: " " } } }),
     ).toThrow(/^botName must not be empty$/);
   });
 });

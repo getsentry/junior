@@ -74,7 +74,7 @@ Follow [references/research-rules.md](references/research-rules.md) for cross-ty
 
 **Supporting material:**
 
-- Attach screenshots from the thread when present. For GitHub Markdown, first publish each local image with `publishImage` (the image becomes public to anyone with the URL), then embed the returned URL in the issue body or comment. Do not use private Slack file links or conversation attachment URLs.
+- Attach screenshots from the thread when present. Embed each one by its sandbox path, such as `![screenshot](/path/shot.png)`. The tool publishes it as an image that anyone with the URL can see. Do not use private Slack file links or conversation attachment URLs.
 - Include code snippets, related issues, and related PRs only when they materially improve the issue.
 
 ### 4. Verify draft

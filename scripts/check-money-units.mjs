@@ -47,9 +47,7 @@ export const NAME_ALLOWLIST = {
   // A cache warming decision reason, not an amount.
   no_savings: ["packages/junior/src/chat/cache-warming/model.ts"],
   // An embedding backfill stop reason, not an amount.
-  budget_exceeded: [
-    "packages/junior/src/chat/conversations/embedding-backfill.ts",
-  ],
+  budget_exceeded: ["packages/junior/src/threads/embedding-backfill.ts"],
   // A Postgres planner setting, not an amount.
   jit_above_cost: ["packages/junior/src/cli/upgrade.ts"],
 };

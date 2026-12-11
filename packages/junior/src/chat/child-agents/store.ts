@@ -1,12 +1,12 @@
 import { sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { readAgentConfig } from "@/chat/conversations/agent-config";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { readAgentConfig } from "@/threads/agent-config";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
 import { hasUnreadInput } from "@/core/turn/inbox";
 import { juniorTurnInbox } from "@/db/schema";
-import { hasPendingConversationDelivery } from "@/delivery/conversation-pending";
-import { readChildConversationSender } from "./child-input";
+import { hasPendingThreadDelivery } from "@/delivery/thread-pending";
+import { readChildThreadSender } from "./child-input";
 import { listOpenChildAgents } from "./list";
 
 /**
@@ -18,7 +18,7 @@ export async function getChildAgentLabel(
   childConversationId: string,
 ) {
   const [sender, options] = await Promise.all([
-    readChildConversationSender(app, childConversationId),
+    readChildThreadSender(app, childConversationId),
     readAgentConfig(app, childConversationId),
   ]);
   return sender && options
@@ -46,10 +46,10 @@ export async function childAgentStillWorks(
   }
   // On core, a child's Turn ends in the commit that writes its update's
   // outbox row, so a child that ended has a pending row until delivery.
-  if (await hasPendingConversationDelivery(app, conversationId)) {
+  if (await hasPendingThreadDelivery(app, conversationId)) {
     return true;
   }
-  const work = await getConversationWorkState({
+  const work = await getThreadWorkState({
     state: app.state,
     conversationId,
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSteeringPiMessage } from "@/chat/agent/prompt";
-import { loadConversationProjection } from "@/chat/conversations/projection";
+import { loadThreadProjection } from "@/threads/projection";
 import {
   inboundMessageActor,
   inboundMessageProvenance,
@@ -29,7 +29,7 @@ function queuedMention(args: {
     explicitMention: true,
     message: createTestMessage({
       id: args.id,
-      threadId: args.conversationId,
+      slackThreadId: args.conversationId,
       text: args.text,
       isMention: true,
       author: args.userId ? { userId: args.userId } : undefined,
@@ -55,7 +55,7 @@ function steering(queued: QueuedTurnMessage) {
 
 /** Saved agent input with the provenance of each message. */
 async function savedInput(conversationId: string) {
-  const projection = await loadConversationProjection(testApp(), {
+  const projection = await loadThreadProjection(testApp(), {
     conversationId,
   });
   return projection.messages.map((message, index) => ({

@@ -10,13 +10,13 @@ import {
   taskOutcomeSchema,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { automationSkillNameSchema } from "@/chat/automations/task";
+import { automationSkillNameSchema } from "@/automations/task";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { withLock } from "@/chat/state/locks";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { blockEventAutomation } from "@/chat/event-automations/store";
-import { notifyAutomationBlocked } from "@/chat/automations/blocked-notice";
+import { recordAutomationExecution } from "@/automations/execution-stats";
+import { blockEventAutomation } from "@/automations/events/store";
+import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import type {
   BoundDispatchOptions,
   DispatchCreateResult,
@@ -193,7 +193,7 @@ export function parseDispatchRecord(
 }
 
 /** Return the isolated durable conversation id for one dispatch. */
-export function getDispatchConversationId(
+export function getDispatchThreadId(
   dispatch: Pick<DispatchRecord, "id">,
 ): string {
   return `${DISPATCH_ID_PREFIX}${dispatch.id}`;
@@ -208,7 +208,7 @@ export function getDispatchInputMessageId(dispatchId: string): string {
  * Return the dispatch id of a dispatch Conversation, such as an Automation
  * run. Other Conversations have no dispatch.
  */
-export function getDispatchIdForConversation(
+export function getDispatchIdForThread(
   conversationId: string,
 ): string | undefined {
   if (!conversationId.startsWith(DISPATCH_ID_PREFIX)) return undefined;
@@ -443,7 +443,7 @@ async function recordEventAutomationExecution(
   const eventAutomationId = next.metadata?.["eventAutomationId"];
   if (!eventAutomationId) return;
   await recordAutomationExecution(app, eventAutomationId, {
-    conversationId: getDispatchConversationId(next),
+    conversationId: getDispatchThreadId(next),
     errorMessage: next.errorMessage,
     executionId: next.id,
     nowMs: next.updatedAtMs,

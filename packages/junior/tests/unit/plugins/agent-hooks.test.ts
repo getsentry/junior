@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import {
   createLocalSource,
   createSlackSource,
@@ -48,7 +48,7 @@ import {
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -60,6 +60,7 @@ import {
   createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
+import { juniorWorkspaceRepos, juniorWorkspaces } from "@/db/schema";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
@@ -168,7 +169,7 @@ function fakeSandbox(
         return { isDirectory: () => false };
       },
     },
-    async extendTimeout() {},
+    async keepRunningUntil() {},
     async mkDir() {},
     async readFileToBuffer() {
       return null;
@@ -997,6 +998,7 @@ describe("agent plugin hooks", () => {
         source: LOCAL_SOURCE,
         workspace: {} as any,
       },
+      { toolState: createToolState() },
     );
     expect(tools["loadSkill"]).toBeDefined();
     expect(tools["agentDemo_loadSkill"]).toBeDefined();
@@ -1834,7 +1836,11 @@ describe("agent plugin hooks", () => {
         name: "bash",
         input: { command: "redirected" },
       }),
-    ).rejects.toEqual(new ToolInputError("use otherTool instead"));
+    ).rejects.toEqual(
+      new ToolInputError("use otherTool instead", {
+        reason: "plugin_redirect",
+      }),
+    );
 
     const before = await runner.beforeToolExecute({
       name: "bash",
@@ -1848,6 +1854,68 @@ describe("agent plugin hooks", () => {
       env: { PUBLIC_MODE: "preview" },
     });
     expect(before.env).toEqual({ AGENT_PLUGIN: "U123" });
+  });
+
+  it("gives beforeToolExecute the Run's Workspace reads", async () => {
+    const workspaceId = "22222222-2222-4222-8222-222222222222";
+    const db = testApp().sql.db();
+    const now = new Date("2026-11-04T00:00:00.000Z");
+    await db.insert(juniorWorkspaces).values({
+      id: workspaceId,
+      name: "junior",
+      setupScript: "",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(juniorWorkspaceRepos).values({
+      workspaceId,
+      provider: "github",
+      repo: "getsentry/junior",
+    });
+    const seen: unknown[] = [];
+    const app = createTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "agent-demo",
+            displayName: "Agent Demo",
+            description: "Agent demo",
+          },
+          hooks: {
+            async beforeToolExecute(ctx) {
+              seen.push({
+                active: await ctx.workspaces.active(),
+                matches: await ctx.workspaces.findByRepository({
+                  provider: "github",
+                  repo: "getsentry/junior",
+                }),
+              });
+            },
+          },
+        }),
+      ],
+    });
+    let activeWorkspaceId: string | undefined;
+    const runner = createPluginHookRunner(app, {
+      toolRun: {
+        conversationId: "slack:C1:1700000000.000100",
+        models: app.config.bot,
+        turnId: "turn-1",
+        sandbox: () => ({
+          workspace: fakeSandbox([]),
+          workspaceId: () => activeWorkspaceId,
+        }),
+      },
+    });
+
+    await runner.beforeToolExecute({ name: "bash", input: { command: "ls" } });
+    activeWorkspaceId = workspaceId;
+    await runner.beforeToolExecute({ name: "bash", input: { command: "ls" } });
+
+    expect(seen).toEqual([
+      { active: undefined, matches: ["junior"] },
+      { active: { name: "junior" }, matches: ["junior"] },
+    ]);
   });
 
   it("runs Workspace preparation non-interactively with owner cancellation", async () => {

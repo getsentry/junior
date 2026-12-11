@@ -7,17 +7,16 @@ import { CONTENT_VERSION_HEADER } from "@/api/schema";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { getInboxItem } from "@/chat/inbox-items/store";
-import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
+import { getInboxItem } from "@/inbox/store";
 import {
   juniorInboxItemAssignees,
   juniorInboxSnoozes,
   juniorInboxSnoozeTriggers,
 } from "@/db/schema";
 import {
-  createConversationFixture,
-  type ConversationFixture,
-} from "../../../fixtures/conversation";
+  createThreadFixture,
+  type ThreadFixture,
+} from "../../../fixtures/thread";
 import { useGitHubEvents } from "../../../fixtures/event-automations";
 import {
   addEveryoneItem,
@@ -25,7 +24,7 @@ import {
   addNotice,
   addPullRequestItem,
   api,
-  conversation,
+  thread,
   linkGitHub,
   NOTHING_SNOOZED,
   NOW_MS,
@@ -54,12 +53,6 @@ async function storedStates(appContext: AppContext) {
   return rows.map((row) => row.state);
 }
 
-/** The roots that the Conversations feed's Needs you section pins. */
-async function feedWaitingIds(appContext: AppContext, userId: string) {
-  const rows = await waitingConversationIdsQuery(appContext.sql.db(), userId);
-  return [...new Set(rows.map((row) => row.conversationId))];
-}
-
 /** A GitHub Event about `PULL_REQUEST`, or another pull request. */
 function pullRequestEvent(
   eventType: string,
@@ -76,7 +69,7 @@ function pullRequestEvent(
 }
 
 describe("snoozes", () => {
-  let fixture: ConversationFixture;
+  let fixture: ThreadFixture;
   const publisher = (appContext: AppContext) =>
     createEventAppPublisher(appContext, {
       conversationWork: () => ({ queue: fixture.queue }),
@@ -96,8 +89,8 @@ describe("snoozes", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW_MS);
-    fixture = await createConversationFixture(testApp());
-    await conversation(testApp(), ROOT, "public");
+    fixture = await createThreadFixture(testApp());
+    await thread(testApp(), ROOT, "public");
   });
 
   afterEach(async () => {
@@ -125,7 +118,6 @@ describe("snoozes", () => {
     };
     expect(await asAna.inbox()).toEqual(awake);
     expect(await asAna.snoozed()).toEqual(NOTHING_SNOOZED);
-    expect(await feedWaitingIds(testApp(), ana.id)).toEqual([ROOT]);
     const versionBefore = await asAna.versions();
     // The versions poll reads the count again with the token of the copy
     // it holds. An unchanged count comes back empty.
@@ -158,7 +150,6 @@ describe("snoozes", () => {
     expect(await asAna.inbox()).toEqual({ count: 0, inbox: [], waiting: [] });
     expect((await readCountAgain()).status).toBe(200);
     expect((await readListAgain()).status).toBe(200);
-    expect(await feedWaitingIds(testApp(), ana.id)).toEqual([]);
     await seedDashboardScale(testApp());
     const snoozed = await asAna.snoozed();
     expect(snoozed.count).toBe(2);
@@ -228,7 +219,6 @@ describe("snoozes", () => {
       "Review acme entry": untilClosed,
       "Review globex entry": untilClosed,
     });
-    expect(await feedWaitingIds(testApp(), ana.id)).toEqual([]);
     // The Conversation's own list still shows both, marked for Ana only.
     const conversationList = `/inbox-items?conversationId=${encodeURIComponent(ROOT)}`;
     const marks = async (as: typeof asAna) =>
@@ -296,7 +286,7 @@ describe("snoozes", () => {
   it("counts each item that one snooze on their root hides", async () => {
     const ana = await user(testApp(), "ana@example.com");
     const other = "slack:CSNOOZE:1.000002";
-    await conversation(testApp(), other, "public");
+    await thread(testApp(), other, "public");
     await addItem(testApp(), ROOT, [ana], "Review acme entry");
     // Another Conversation adds an item linked to the root: its own row.
     await addItem(testApp(), ROOT, [ana], "Review beta entry", other);
@@ -783,7 +773,7 @@ describe("snoozes", () => {
     // An item linked to two roots is in both rows. Snoozes from each row
     // at once still replace in turn.
     const other = "slack:CSNOOZE:1.000002";
-    await conversation(testApp(), other, "public");
+    await thread(testApp(), other, "public");
     await addItem(testApp(), other, [ana], "Review shared entry", other, [
       ROOT,
     ]);
@@ -802,7 +792,7 @@ describe("snoozes", () => {
 
   it("shows nothing in Snoozed once the viewer loses access to the row", async () => {
     const ana = await user(testApp(), "ana@example.com");
-    await conversation(testApp(), PRIVATE_ROOT, "private");
+    await thread(testApp(), PRIVATE_ROOT, "private");
     const itemId = await addItem(
       testApp(),
       PRIVATE_ROOT,
@@ -851,7 +841,7 @@ describe("snoozes", () => {
   it("does not let a viewer snooze a row they cannot see", async () => {
     const ana = await user(testApp(), "ana@example.com");
     const bob = await user(testApp(), "bob@example.com");
-    await conversation(testApp(), PRIVATE_ROOT, "private");
+    await thread(testApp(), PRIVATE_ROOT, "private");
     const itemId = await addItem(
       testApp(),
       PRIVATE_ROOT,

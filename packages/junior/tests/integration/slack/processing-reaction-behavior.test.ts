@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentRun } from "@/chat/agent/types";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import {
-  createConversationWorkHarness,
+  createThreadWorkHarness,
   handleSlackWebhookAndFlush,
   SLACK_BOT_USER_ID,
   slackEnvelope,
   slackWebhookRequest,
-} from "../../fixtures/conversation-work";
+} from "../../fixtures/thread-work";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { finishRun } from "../../fixtures/thread-input";
 import { queueSlackApiError } from "../../msw/handlers/slack-api";
@@ -21,7 +21,7 @@ const agentRunner = { run: (run: AgentRun) => finishRun(testApp(), run) };
 
 /** Send one Slack mention through ingress, then run its queued work. */
 async function mentionAndRun(runner: AgentRunner = agentRunner): Promise<void> {
-  const work = await createConversationWorkHarness(testApp(), runner);
+  const work = await createThreadWorkHarness(testApp(), runner);
   const response = await handleSlackWebhookAndFlush({
     request: slackWebhookRequest(
       slackEnvelope({ text: `<@${SLACK_BOT_USER_ID}> inspect the deploy` }),

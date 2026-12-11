@@ -25,7 +25,6 @@
   ],
   "ignorePatterns": [
     "**/dist/**",
-    "**/coverage/**",
     "**/.vercel/**",
     "**/.output/**",
     "**/.nitro/**",
@@ -149,6 +148,7 @@
         "packages/junior/src/cli/**",
         "packages/junior/src/instrumentation.ts",
         "packages/junior/src/nitro.ts",
+        "packages/junior/src/artifacts-proxy.ts",
         "packages/junior/src/build/**",
         "packages/junior/src/env/files.ts"
       ],
@@ -180,7 +180,7 @@
       }
     },
     {
-      "files": ["packages/junior/src/api/**/*.ts"],
+      "files": ["packages/junior/src/**/*.ts"],
       "rules": {
         "junior/no-response-schema-parse": "error"
       }
@@ -214,7 +214,7 @@
     {
       "files": [
         "packages/junior/src/chat/cache-warming/recorder.ts",
-        "packages/junior/src/chat/pi/traced-stream.ts",
+        "packages/junior/src/chat/pi/chat-span.ts",
         "packages/junior/src/chat/sandbox/egress/vercel.ts"
       ],
       "rules": {
@@ -246,6 +246,7 @@
     {
       "files": [
         "packages/junior/src/api/html.ts",
+        "packages/junior/src/artifacts/preview-page.ts",
         "packages/junior/src/api/acp/authorization-page.ts",
         "packages/junior/src/api/mcp/oauth/consent-page.ts",
         "packages/junior/src/api/mcp/oauth/page.ts",
@@ -395,42 +396,12 @@
     {
       "files": [
         "packages/junior/tests/component/**",
-        "packages/junior/tests/integration/**"
+        "packages/junior/tests/integration/**",
+        "packages/junior/tests/fixtures/**",
+        "packages/junior-evals/**"
       ],
       "rules": {
         "anti-slop/no-module-mocking": "error"
-      }
-    },
-    {
-      "files": [
-        "packages/junior/tests/component/workspace-tools.test.ts",
-        "packages/junior/tests/component/plugins/plugin-registry-packages.test.ts",
-        "packages/junior/tests/component/sandbox/snapshot/resolve.test.ts",
-        "packages/junior/tests/component/conversations/metadata-task.test.ts",
-        "packages/junior/tests/component/memory-plugin-storage.test.ts",
-        "packages/junior/tests/component/plugins/plugin-registry.test.ts",
-        "packages/junior/tests/component/task-execution/conversation-index-redis.test.ts",
-        "packages/junior/tests/component/handlers/sandbox-egress-proxy.test.ts",
-        "packages/junior/tests/component/config/chat-config.test.ts",
-        "packages/junior/tests/component/skills-plugin-provider.test.ts",
-        "packages/junior/tests/component/cli/chat-cli.test.ts",
-        "packages/junior/tests/component/cli/local-chat-composition.test.ts",
-        "packages/junior/tests/component/plugins/notion-plugin.test.ts",
-        "packages/junior/tests/component/runtime/agent-run-error-path.test.ts",
-        "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "packages/junior/tests/component/tools/load-skill.test.ts",
-        "packages/junior/tests/component/task-execution/checkpoint.test.ts",
-        "packages/junior/tests/component/plugins/amplitude-plugin.test.ts",
-        "packages/junior/tests/component/slack/footer-sentry-link.test.ts",
-        "packages/junior/tests/component/plugins/plugin-run-actors.test.ts",
-        "packages/junior/tests/component/vercel-queue-dev.test.ts",
-        "packages/junior/tests/component/slack/inbound-telemetry.test.ts",
-        "packages/junior/tests/component/agent/sandbox.test.ts",
-        "packages/junior/tests/component/plugins/plugin-prompt-hooks.test.ts",
-        "packages/junior/tests/component/sandbox/snapshot/workspace.test.ts"
-      ],
-      "rules": {
-        "anti-slop/no-module-mocking": "off"
       }
     },
     {

@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { runRetentionPurge } from "@/chat/conversations/retention";
+import { runRetentionPurge } from "@/threads/retention";
 import { logException } from "@/chat/logging";
 import { reportTableSizes } from "@/db/table-size";
 import { verifySchedulerRequest } from "@/handlers/scheduler-auth";

@@ -197,7 +197,6 @@ describe("gateway providers API", () => {
         name,
         createAppContext({
           config: baseApp.config,
-          env: baseApp.env,
           paths: baseApp.paths,
           sandboxProvider: createSandboxProvider,
         }),
@@ -208,7 +207,12 @@ describe("gateway providers API", () => {
       for (const spy of reads.values()) spy.mockClear();
       const reply = await emulatedModelClient(app).complete(
         {
-          model: { id: MODEL_ID, reasoning: "none", recordContent: false },
+          model: {
+            id: MODEL_ID,
+            reasoning: "none",
+            recordContent: false,
+            refusalFallbackId: null,
+          },
           session: "model-streams",
           context: {
             messages: [{ role: "user", content: "hi", timestamp: Date.now() }],

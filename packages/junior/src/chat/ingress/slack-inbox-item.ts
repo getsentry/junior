@@ -3,26 +3,23 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Message, StateAdapter } from "chat";
 import { logException } from "@/chat/logging";
-import {
-  canAnswerInboxItem,
-  isPluginInboxItem,
-} from "@/chat/inbox-items/access";
+import { canAnswerInboxItem, isPluginInboxItem } from "@/inbox/access";
 import {
   actOnInboxItem,
   readInboxItemForUser,
   InboxItemActionError,
   reviewItemChange,
   type InboxItemAction,
-} from "@/chat/inbox-items/actions";
+} from "@/inbox/actions";
 import {
   deliverInboxItemChange,
   type InboxItemDelivery,
-} from "@/chat/inbox-items/changes";
+} from "@/inbox/changes";
 import {
   renderInboxItemMessage,
   inboxItemChangeRecord,
-} from "@/chat/inbox-items/messages";
-import type { InboxItem } from "@/chat/inbox-items/store";
+} from "@/inbox/messages";
+import type { InboxItem } from "@/inbox/store";
 import { parseSlackChannelId } from "@/chat/slack/ids";
 import {
   openSlackModal,
@@ -35,7 +32,7 @@ import {
 } from "@/chat/slack/inbox-item-card";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import {
-  resolveSlackInboxItemCardConversationId,
+  resolveSlackInboxItemCardThreadId,
   syncInboxItemSlackCards,
 } from "@/chat/slack/inbox-item-card-sync";
 import {
@@ -44,18 +41,18 @@ import {
   type SlackMessageTs,
 } from "@/chat/slack/timestamp";
 import { parseSlackUserInputSubmission } from "@/chat/slack/user-input";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   buttonUserInputField,
   type UserInputAnswer,
-} from "@/chat/inbox-items/user-input-request";
+} from "@/inbox/user-input-request";
 import { resolveSlackActingUser } from "./slack-acting-user";
 import {
   buildSlackInteractionInput,
   type SlackInteractionInputFacts,
 } from "./slack-interaction-input";
 import type { SlackInteractivePayload } from "./slack-payload";
-import { inboxItemQuestion } from "@/chat/inbox-items/request";
+import { inboxItemQuestion } from "@/inbox/request";
 
 /** What an Inbox item interaction handler needs from Slack ingress. */
 export interface SlackInboxItemServices {
@@ -67,7 +64,7 @@ export interface SlackInboxItemServices {
     message: Message,
     facts?: SlackInteractionInputFacts,
   ) => Promise<void>;
-  queue: ConversationWorkQueue;
+  queue: ThreadWorkQueue;
   state: StateAdapter;
 }
 
@@ -165,7 +162,7 @@ async function act(
   const { services, target } = args;
   const actor = await resolveActingUser(app, services, args.payload, target);
   if (!actor) return;
-  const conversationId = await resolveSlackInboxItemCardConversationId(app, {
+  const conversationId = await resolveSlackInboxItemCardThreadId(app, {
     channelId: target.channelId,
     teamId: actor.teamId,
     threadTs: target.threadTs,
@@ -289,14 +286,15 @@ async function openAnswerForm(
     return;
   }
   if (!canAnswerInboxItem(item, actor.user.id)) {
-    await tellPerson(
-      app,
-      target,
-      actor.slackUserId,
-      item.status === "open"
-        ? "Only an assignee can act on this item."
-        : "This item is already closed.",
-    );
+    // The refreshed card of a closed item shows who closed it and how.
+    if (item.status === "open") {
+      await tellPerson(
+        app,
+        target,
+        actor.slackUserId,
+        "Only an assignee can act on this item.",
+      );
+    }
     await refreshCards(app, args.services, actor.user, item.id);
     return;
   }

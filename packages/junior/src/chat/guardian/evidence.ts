@@ -1,5 +1,5 @@
 import { renderEmptyTag } from "@sentry/junior-plugin-api";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   extractAssistantText,
   getUserMessageInstructionText,
@@ -12,6 +12,7 @@ import {
   textCharsForTokens,
 } from "@/chat/services/token-estimate";
 import type { ToolActionEvidence } from "@/chat/guardian/proposal";
+import { isInvokedSkillText } from "@/chat/skill-load";
 
 const MAX_MESSAGE_TRANSCRIPT_TOKENS = 10_000;
 const MAX_TOOL_TRANSCRIPT_TOKENS = 10_000;
@@ -122,6 +123,19 @@ function assistantEntries(
   return entries;
 }
 
+// A skill that the request invoked is data, like the `loadSkill` result
+// that it replaces, not the person's words.
+function invokedSkillEntries(message: PiMessage): EvidenceEntry[] {
+  if (message.role !== "user" || typeof message.content === "string") {
+    return [];
+  }
+  return message.content.flatMap((part) =>
+    part.type === "text" && isInvokedSkillText(part.text)
+      ? [{ role: "tool loadSkill result" as const, text: part.text }]
+      : [],
+  );
+}
+
 function collectEvidenceEntries(
   messages: readonly PiMessage[],
 ): EvidenceEntry[] {
@@ -137,6 +151,7 @@ function collectEvidenceEntries(
       if (text) {
         entries.push({ role: "user", text });
       }
+      entries.push(...invokedSkillEntries(message));
       continue;
     }
     if (isAssistantMessage(message)) {

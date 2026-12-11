@@ -11,29 +11,19 @@ import {
   type AnyPgColumn,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type {
-  InboxItemNoticeRequest,
-  InboxItemRequest,
-} from "@/chat/inbox-items/request";
-import type { UserInputAnswer } from "@/chat/inbox-items/user-input-request";
-import { juniorConversations } from "./conversations";
+import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
+import type { UserInputAnswer } from "@/inbox/user-input-request";
+import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
 
 /**
- * The words of an Inbox item for search: its title, ranked above its body.
- * The `simple` config keeps each word as typed, so a prefix of it matches.
+ * The words of an Inbox item's body for search. It ranks below a subject's
+ * title. The `simple` config keeps each word as typed, so a prefix of it
+ * matches.
  */
-export function inboxItemSearchDocument(table: {
-  body: AnyPgColumn;
-  title: AnyPgColumn;
-}): SQL {
-  return sql`(setweight(to_tsvector('simple', ${table.title}), 'A') || setweight(to_tsvector('simple', ${table.body}), 'B'))`;
-}
-
-/** The lowercase title of an Inbox item, for typo-tolerant search. */
-export function inboxItemFuzzyTitle(table: { title: AnyPgColumn }): SQL {
-  return sql`lower(${table.title})`;
+export function inboxItemSearchDocument(table: { body: AnyPgColumn }): SQL {
+  return sql`setweight(to_tsvector('simple', ${table.body}), 'B')`;
 }
 
 /** What owns an Inbox item: a Conversation, or the Automation of an alert. */
@@ -59,11 +49,9 @@ export const juniorInboxItems = pgTable(
     status: text("status").$type<"open" | "done" | "dismissed">().notNull(),
     /**
      * A `question` item's question holds its title, body, request, and
-     * answer (`junior_questions`). The item keeps a copy of the title,
-     * body, and request for the release before this one, and new code
-     * never reads it.
+     * answer (`junior_questions`). The item keeps a copy of the body and
+     * request for the release before this one, and new code never reads it.
      */
-    title: text("title"),
     body: text("body"),
     request: jsonb("request").$type<
       InboxItemRequest | InboxItemNoticeRequest
@@ -136,13 +124,9 @@ export const juniorInboxItems = pgTable(
       table.subjectKind,
       table.status,
     ),
-    index("junior_inbox_items_search_idx").using(
+    index("junior_inbox_items_body_search_idx").using(
       "gin",
       inboxItemSearchDocument(table),
-    ),
-    index("junior_inbox_items_title_trgm_idx").using(
-      "gin",
-      sql`${inboxItemFuzzyTitle(table)} gin_trgm_ops`,
     ),
   ],
 );
@@ -165,7 +149,7 @@ export const juniorInboxItemAssignees = pgTable(
 );
 
 /** The Conversations linked to an Inbox item. */
-export const juniorInboxItemConversations = pgTable(
+export const juniorInboxItemThreads = pgTable(
   "junior_inbox_item_conversations",
   {
     itemId: text("item_id")
@@ -173,7 +157,7 @@ export const juniorInboxItemConversations = pgTable(
       .references(() => juniorInboxItems.id, { onDelete: "cascade" }),
     conversationId: text("conversation_id")
       .notNull()
-      .references(() => juniorConversations.conversationId, {
+      .references(() => juniorThreads.conversationId, {
         onDelete: "cascade",
       }),
   },
@@ -197,7 +181,7 @@ export const juniorInboxItemSlackCards = pgTable(
       .references(() => juniorInboxItems.id, { onDelete: "cascade" }),
     conversationId: text("conversation_id")
       .notNull()
-      .references(() => juniorConversations.conversationId, {
+      .references(() => juniorThreads.conversationId, {
         onDelete: "cascade",
       }),
     teamId: text("team_id").notNull(),
@@ -245,7 +229,7 @@ export const juniorInboxItemDeliveries = pgTable(
  * What `junior upgrade` derives for each plugin item from where its data
  * lives: the ask of an open item, from the kind's registered `ask`, and the
  * code change of a `codeChange` kind. Upgrade rebuilds it from the plugins
- * after their migrations (`chat/inbox-items/subject-heads.ts`). It is a
+ * after their migrations (`inbox/subject-heads.ts`). It is a
  * plain view, so it stores nothing.
  */
 export const juniorInboxItemHeads = pgView("junior_inbox_item_heads", {

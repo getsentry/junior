@@ -28,7 +28,7 @@ concurrency:
 jobs:
   changes:
     name: changes / detect
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     outputs:
@@ -39,15 +39,19 @@ jobs:
       evals: ${{ steps.filter.outputs.evals }}
       example: ${{ steps.filter.outputs.example }}
       ios: ${{ steps.filter.outputs.ios }}
-      ios_app: ${{ steps.filter.outputs.ios_app }}
       full: ${{ steps.filter.outputs.repo == 'true' || steps.filter.outputs.changes == '[]' }}
       plugins: ${{ steps.filter.outputs.plugins }}
       release: ${{ steps.filter.outputs.release }}
       workflows: ${{ steps.filter.outputs.workflows }}
     steps:
+      # The filter reads git only on pull requests, where it runs
+      # `git diff --name-only base...head`. That needs the commits and trees
+      # back to the merge base, but no file contents.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       # On a merge queue run, no filter runs, so every output is empty and
       # every path-gated job skips. Only `typecheck` opts back in.
@@ -56,21 +60,21 @@ jobs:
         id: filter
         with:
           filters: |
+            # Other workflows run on their own, so a change to one runs only
+            # `lint / workflows`.
             ci:
-              - .github/workflows/**
+              - .github/workflows/ci.yml
               - .github/actions/**
-              - "!.github/workflows/ios.yml"
-              - "!.github/workflows/ios-beta.yml"
-              - "!.github/workflows/ios-beta-label.yml"
             core:
               - packages/junior/**
               - packages/junior-plugin-api/**
               - packages/junior-testing/**
-              - policies/**
             dashboard:
               - packages/junior-dashboard/**
               - packages/junior/**
               - packages/junior-plugin-api/**
+              - scripts/check-dashboard-bundle-size*.mjs
+              - scripts/dashboard-bundle-size-baseline.json
             docs:
               - packages/docs/**
               - README.md
@@ -84,15 +88,24 @@ jobs:
             ios:
               - apps/ios/**
               - .github/workflows/ios.yml
-            # The iOS UI tests and screenshots take about 25 minutes, so they
-            # skip when only the iOS workflow changes.
-            ios_app:
-              - apps/ios/**
-            # Only lint reads these. Listing them keeps a change to them from
-            # counting as unknown, which runs every job.
+            # Only lint and format read these. Listing them keeps a change to
+            # them from counting as unknown, which runs every job. `repo`
+            # excludes the ones under scripts/.
             lint_config:
               - ast-grep/**
               - sgconfig.yml
+              - .oxlintrc.json
+              - .oxfmtrc.json
+              - scripts/check-*.mjs
+              - scripts/*-baseline.json
+              - scripts/*-exceptions.mjs
+              - scripts/lint.mjs
+              - scripts/package-lint.mjs
+              - scripts/reply-rendering-constructs.mjs
+              - AGENTS.md
+              - TELEMETRY.md
+              - TERMINOLOGY.md
+              - design/**
             plugins:
               - packages/junior-agent-browser/**
               - packages/junior-amplitude/**
@@ -121,10 +134,16 @@ jobs:
               - tsconfig*.json
               - packages/*/package.json
               - apps/*/package.json
-              - .oxlintrc.json
-              - .oxfmtrc.json
               - scripts/**
               - tools/**
+              # `lint_config` lists these. The checks that other jobs run are
+              # in `dashboard` and `release`.
+              - "!scripts/check-*.mjs"
+              - "!scripts/*-baseline.json"
+              - "!scripts/*-exceptions.mjs"
+              - "!scripts/lint.mjs"
+              - "!scripts/package-lint.mjs"
+              - "!scripts/reply-rendering-constructs.mjs"
             release:
               - .craft.yml
               - .github/workflows/ci.yml
@@ -132,6 +151,7 @@ jobs:
               - CONTRIBUTING.md
               - README.md
               - scripts/bump-release-versions.mjs
+              - scripts/check-package-types.mjs
               - scripts/check-release-config.mjs
               - scripts/check.mjs
               - scripts/lib/repo-files.mjs
@@ -142,10 +162,11 @@ jobs:
             workflows:
               - .github/workflows/**
               - .github/actions/**
+              - .github/zizmor.yml
 
   release-check:
     name: check / release config
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.release == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -157,7 +178,7 @@ jobs:
 
   skills-check:
     name: check / skills
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -169,13 +190,19 @@ jobs:
 
   lint:
     name: lint / workspace
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     # Lint covers every file in the repo, so no path filter can skip it.
+    # A run takes about 2 minutes. A hung one fails here instead of holding
+    # the merge queue for GitHub's 6-hour default.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # baseline-growth:check compares baselines to the merge base with origin/main.
+          # baseline-growth:check compares baselines to the merge base with
+          # origin/main. It reads only a few files there, and git fetches
+          # each missing one when read.
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
       # Type-aware lint reads the declarations that workspace packages build.
@@ -184,7 +211,7 @@ jobs:
 
   format:
     name: check / format
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -194,7 +221,7 @@ jobs:
 
   typecheck:
     name: check / types
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || github.event_name == 'merge_group' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.evals == 'true' || needs.changes.outputs.example == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -208,7 +235,7 @@ jobs:
 
   eval-report-tests:
     name: test / eval reporting
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.evals == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -222,26 +249,40 @@ jobs:
       - run: node --test packages/junior-evals/scripts/report.test.mjs packages/junior-evals/scripts/eval-tunnel.test.mjs
 
   junior-tests:
-    name: test / junior ${{ matrix.suite }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    name: test / junior ${{ matrix.suite }}${{ matrix.shard != '1/1' && format(' ({0})', matrix.shard) || '' }}
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
     permissions:
-      actions: read
       contents: read
-      pull-requests: read
-      statuses: write
     strategy:
       fail-fast: false
       matrix:
         include:
           - suite: unit
+            shard: 1/1
             max_workers: 4
             test_timeout: 5000
           - suite: component
+            shard: 1/1
             max_workers: 4
             test_timeout: 5000
+          # The tests are CPU-bound, and four workers fill a 4 vCPU runner.
+          # To cut job time, add shards, not workers.
           - suite: integration
+            shard: 1/4
+            max_workers: 4
+            test_timeout: 20000
+          - suite: integration
+            shard: 2/4
+            max_workers: 4
+            test_timeout: 20000
+          - suite: integration
+            shard: 3/4
+            max_workers: 4
+            test_timeout: 20000
+          - suite: integration
+            shard: 4/4
             max_workers: 4
             test_timeout: 20000
     env:
@@ -281,11 +322,13 @@ jobs:
           VGW_HEALTH: /health
         ports:
           - 7072:7070
+        # versitygw is not up at the first check, and the job waits a full
+        # interval for the next one. 50 retries keep the 50s start budget.
         options: >-
           --health-cmd "wget -qO- http://localhost:7070/health"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -293,27 +336,28 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
       # The example build tests load every plugin that the example app uses.
       - run: pnpm --filter "@sentry/junior-example^..." run build
-      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT" --coverage
+      # Vitest starts the longest files first when it has their last
+      # durations, so the integration workers finish closer together.
+      - name: Keep integration test durations
+        if: matrix.suite == 'integration'
+        # The file holds only test file durations, and this job publishes
+        # nothing.
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 # zizmor: ignore[cache-poisoning]
+        with:
+          path: packages/junior/node_modules/.vite/vitest
+          # A shard always runs the same files, so it keeps its own durations.
+          key: vitest-integration-results-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vitest-integration-results-${{ matrix.shard }}-
+      - run: pnpm --filter @sentry/junior exec vitest run --project "$SUITE" --shard="$SHARD" --maxWorkers="$MAX_WORKERS" --testTimeout="$TEST_TIMEOUT"
         env:
           SUITE: ${{ matrix.suite }}
+          SHARD: ${{ matrix.shard }}
           MAX_WORKERS: ${{ matrix.max_workers }}
           TEST_TIMEOUT: ${{ matrix.test_timeout }}
-      - name: Upload coverage
-        if: ${{ !cancelled() }}
-        uses: getsentry/codecov-action@eb2b4a6c4be3ecb42867043570579fa3b6879f6e # 0.3.8
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          files: packages/junior/coverage/coverage-final.json
-          coverage-format: istanbul
-          disable-search: true
-          enable-tests: false
-          fail-ci-if-error: false
-          informational-project: true
-          informational-patch: true
 
   eval-harness-tests:
     name: test / eval harness
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.evals == 'true' || needs.changes.outputs.full == 'true'
     timeout-minutes: 10
@@ -343,7 +387,7 @@ jobs:
 
   workspace-snapshot-lifecycle:
     name: test / Workspace snapshot lifecycle
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     timeout-minutes: 15
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
@@ -388,7 +432,7 @@ jobs:
 
   plugin-tests:
     name: test / plugins
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.full == 'true'
     env:
@@ -419,50 +463,53 @@ jobs:
 
   dashboard-tests:
     name: test / dashboard
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.full == 'true'
     permissions:
-      actions: read
       contents: read
-      pull-requests: read
-      statuses: write
+    env:
+      DATABASE_URL: postgres://junior:junior@localhost:5432/junior
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: junior
+          POSTGRES_PASSWORD: junior
+          POSTGRES_USER: junior
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U junior -d junior"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # dashboard-bundle-size:check reads the baseline at the merge base
-          # with origin/main.
+          # with origin/main. It needs that one file, not every blob.
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
       - run: pnpm --filter "@sentry/junior-dashboard..." run build
       # Reads the client build above, so it does not build again.
       - run: pnpm dashboard-bundle-size:check
-      - run: pnpm --filter @sentry/junior-dashboard test:coverage
-      - name: Upload coverage and test results
-        if: ${{ !cancelled() }}
-        uses: getsentry/codecov-action@eb2b4a6c4be3ecb42867043570579fa3b6879f6e # 0.3.8
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          files: packages/junior-dashboard/coverage/coverage-final.json
-          coverage-format: istanbul
-          disable-search: true
-          junit-xml-pattern: packages/junior-dashboard/coverage/results.junit.xml
-          fail-ci-if-error: false
-          informational-project: true
-          informational-patch: true
+      - run: pnpm --filter @sentry/junior-dashboard test
 
   dashboard-e2e:
-    name: test / dashboard e2e (${{ matrix.shard }}/2)
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    name: test / dashboard e2e (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-24.04
     needs: changes
     permissions:
       contents: read
-    # Two shards, so each job stays under the cap.
+    # The tests are CPU-bound, and four workers fill a 4 vCPU runner. To cut
+    # job time, add shards, not workers.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     # Keep a hard cap so install/test hangs fail fast.
     timeout-minutes: 15
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.full == 'true'
@@ -500,11 +547,12 @@ jobs:
       - name: Run dashboard e2e
         env:
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}
-          # Playwright splits tests by count, in file order. The first
-          # shard's tests run longer, so give it fewer to balance run time.
-          # Playwright's own CI uses this variable.
-          PWTEST_SHARD_WEIGHTS: "46:54"
-        run: pnpm test:e2e:dashboard --shard="$PLAYWRIGHT_SHARD/2"
+          PLAYWRIGHT_SHARD_TOTAL: ${{ strategy.job-total }}
+          # Playwright splits tests by count, in file order. The early
+          # files' tests run longer, so give the first shards fewer to
+          # balance run time. Playwright's own CI uses this variable.
+          PWTEST_SHARD_WEIGHTS: "28:34:38"
+        run: pnpm test:e2e:dashboard --shard="$PLAYWRIGHT_SHARD/$PLAYWRIGHT_SHARD_TOTAL"
       - name: Upload dashboard screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -527,7 +575,7 @@ jobs:
   # on the screenshots of every e2e job.
   dashboard-screenshots:
     name: test / dashboard screenshots
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: dashboard-e2e
     permissions:
       actions: read
@@ -607,7 +655,7 @@ jobs:
       needs.dashboard-screenshots.outputs.frameshift-mode == 'report' &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: write
@@ -619,7 +667,7 @@ jobs:
 
   build-packages:
     name: build / packages
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.release == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -633,7 +681,7 @@ jobs:
 
   build-example:
     name: build / example
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.example == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -651,7 +699,7 @@ jobs:
 
   docs-check:
     name: check / docs
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.full == 'true'
     steps:
@@ -663,7 +711,7 @@ jobs:
 
   pack-release-artifacts:
     name: pack / release artifacts
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs:
       - changes
       - release-check
@@ -700,7 +748,7 @@ jobs:
 
   workflow-lint:
     name: lint / workflows
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.workflows == 'true' || needs.changes.outputs.full == 'true'
     permissions:
@@ -723,12 +771,10 @@ jobs:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.ios == 'true'
     uses: ./.github/workflows/ios.yml
-    with:
-      skip_ui: ${{ needs.changes.outputs.ios_app != 'true' }}
 
   required:
     name: ci / required
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs:
       - changes
       - release-check

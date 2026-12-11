@@ -4,7 +4,8 @@
 // consumer.
 import { count, inArray } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { juniorTurns } from "@/db/schema/turns";
+import { juniorTurnInbox } from "@/db/schema/turn-inbox";
 import type { TurnFailureCode } from "@/db/schema/turns";
 
 /** How a Turn ended, as its stored state says. */

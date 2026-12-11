@@ -14,7 +14,7 @@ import {
 } from "@/chat/mcp/client";
 import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import { persistThreadRuntimeState } from "@/chat/runtime/thread-state";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import { GET } from "@/handlers/mcp-oauth-callback";
 import {
   createWaitUntilCollector,
@@ -55,7 +55,7 @@ async function callback(query: string): Promise<Response> {
     ),
     PROVIDER,
     waitUntil.fn,
-    { botName: testApp().config.bot.userName },
+    { botName: testApp().config.bot.name },
   );
 }
 
@@ -66,7 +66,7 @@ async function waitForSignIn(args: {
   actorId?: string;
   sessionId?: string;
 }): Promise<void> {
-  const conversation = coerceThreadConversationState({});
+  const conversation = coerceThreadState({});
   conversation.processing.pendingAuth = {
     authSessionId: args.authSessionId,
     kind: "mcp",
@@ -238,7 +238,7 @@ describe("mcp oauth callback handler", () => {
     expect(response.status).toBe(500);
     const body = await response.text();
     expect(body).toContain(
-      `${testApp().config.bot.userName} could not finish the authorization callback. Return to ${testApp().config.bot.userName} and retry the original request.`,
+      `${testApp().config.bot.name} could not finish the authorization callback. Return to ${testApp().config.bot.name} and retry the original request.`,
     );
     expect(sentry.events).toHaveLength(1);
     expect(sentry.events[0]?.exception?.values?.[0]?.type).toBe(
@@ -334,7 +334,7 @@ describe("mcp oauth callback handler", () => {
     expect(body).toContain("Your MCP access is connected");
     expect(body).toContain("in the local client");
     expect(body).toContain(
-      `You can close this tab and return to ${testApp().config.bot.userName}.`,
+      `You can close this tab and return to ${testApp().config.bot.name}.`,
     );
     expect(body).not.toContain("You can close this tab and return to Slack.");
     expect(waitUntil.pendingCount()).toBe(0);
@@ -362,7 +362,7 @@ describe("mcp oauth callback handler", () => {
     expect(body).toContain("Your MCP access is connected");
     expect(body).not.toContain("in the local client");
     expect(body).toContain(
-      `You can close this tab and return to ${testApp().config.bot.userName}.`,
+      `You can close this tab and return to ${testApp().config.bot.name}.`,
     );
   });
 });

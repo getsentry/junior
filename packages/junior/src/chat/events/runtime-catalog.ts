@@ -4,7 +4,7 @@ import {
   eventCatalogEntry,
   type EventCatalog,
 } from "@/chat/events/catalog";
-import { agentEvents } from "@/chat/conversations/watch-events";
+import { agentEvents } from "@/threads/watch-events";
 import { workspaceSnapshotEvents } from "@/chat/sandbox/snapshot/events";
 import {
   SLACK_EVENT_NAMESPACE,
@@ -25,7 +25,7 @@ export function buildEventCatalog(
   const agent = agentEvents();
   const catalog: Record<string, EventCatalog[string]> = {
     [CORE_EVENT_NAMESPACE]: eventCatalogEntry({
-      displayName: app.config.bot.userName,
+      displayName: app.config.bot.name,
       resourceTypes: [
         ...snapshot.resourceTypes,
         ...agent.resourceTypes,

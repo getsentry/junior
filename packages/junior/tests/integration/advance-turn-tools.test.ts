@@ -1,12 +1,12 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ToolDefinition } from "@/core/tool";
-import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import { findUnreadInputs } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
@@ -41,9 +41,9 @@ afterEach(() => {
 async function detailVersion() {
   const [row] = await harness.engineCtx.executor
     .db()
-    .select({ detailVersion: juniorConversations.detailVersion })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, harness.conversationId));
+    .select({ detailVersion: juniorThreads.detailVersion })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, harness.conversationId));
   return row!.detailVersion;
 }
 
@@ -58,7 +58,7 @@ function pendingWakes() {
 describe("advanceTurn with tools", () => {
   /** Starts this test's harness, whose steps give the model `tools`. */
   async function startHarness(
-    tools: ToolDefinition[] | AdvanceTurnOptions["tools"],
+    tools: ToolDefinition[] | TestToolsBuilder,
     leaseMs?: number,
   ) {
     const started = await createTurnHarness(testApp(), {

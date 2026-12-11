@@ -7,7 +7,7 @@ import { getTurnInputSpanAttributes } from "@/chat/task-execution/turn-telemetry
 import {
   createTestDestination,
   createTestMessage,
-  createTestThread,
+  createTestSlackThread,
 } from "../../fixtures/slack-harness";
 import { useAppContext } from "../../fixtures/app-context";
 import { useSentryCapture } from "../../fixtures/sentry";
@@ -74,15 +74,15 @@ describe("Slack turn input timing", () => {
     "%s measures wait_ms to the chat.turn start",
     async (handler) => {
       const runtime = createSlackTurnRuntime(createDeps());
-      const thread = await createTestThread(testApp(), {});
+      const slackThread = await createTestSlackThread(testApp(), {});
       const message = createTestMessage({
         text: "<@U0APP> hey",
         isMention: true,
       });
 
-      await runtime[handler](thread, message, {
-        conversationId: thread.id,
-        destination: createTestDestination(thread),
+      await runtime[handler](slackThread, message, {
+        conversationId: slackThread.id,
+        destination: createTestDestination(slackThread),
         telemetry: {
           count: 2,
           oldestCreatedAtMs: TURN_STARTED_AT_MS - 4_000,

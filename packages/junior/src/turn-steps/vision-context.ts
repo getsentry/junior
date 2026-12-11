@@ -5,16 +5,16 @@
 // the thread-context loader reads the cache.
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateThreadMessages } from "@/threads/messages";
 import {
   hasPendingImageHydration,
   type VisionContextService,
 } from "@/chat/slack/vision-context";
 import {
-  loadConversationVisionCache,
-  persistConversationVisionCache,
+  loadThreadVisionCache,
+  persistThreadVisionCache,
 } from "@/chat/slack/vision-cache";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { compat__saveVisionMessages } from "./compat__vision-messages";
@@ -44,9 +44,9 @@ export async function hydrateTurnVisionContext(
     ?.location;
   if (location?.provider !== "slack" || !location.threadTs) return;
 
-  const conversation = coerceThreadConversationState(undefined);
-  conversation.vision = await loadConversationVisionCache(app, conversationId);
-  await hydrateConversationMessages(app, {
+  const conversation = coerceThreadState(undefined);
+  conversation.vision = await loadThreadVisionCache(app, conversationId);
+  await hydrateThreadMessages(app, {
     conversation,
     conversationId,
   });
@@ -62,10 +62,6 @@ export async function hydrateTurnVisionContext(
     runId: turn.turnId,
     threadTs: location.threadTs,
   });
-  await persistConversationVisionCache(
-    app,
-    conversationId,
-    conversation.vision,
-  );
+  await persistThreadVisionCache(app, conversationId, conversation.vision);
   await compat__saveVisionMessages(app, conversationId, conversation);
 }

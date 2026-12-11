@@ -4,7 +4,7 @@ import { GitPullRequest, LayoutDashboard, MessagesSquare } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router";
 
 import {
-  useCodeRepositoryConversationsData,
+  useCodeRepositoryThreadsData,
   useCodeRepositoryData,
 } from "../../../api";
 import { EmptyTelemetry } from "../../../components/EmptyTelemetry";
@@ -15,7 +15,7 @@ import {
   TimeRangeSelector,
   type TimeRangeDays,
 } from "../../../components/controls/TimeRangeSelector";
-import { buildConversations, workspacePath } from "../../../format";
+import { buildThreads, workspacePath } from "../../../format";
 import { CodeActivityChart } from "../../../pages/code/CodeActivityChart";
 import { MessageObjectsProvider } from "../../../display-text/DisplayText";
 import { CodeChangeRows } from "../../../pages/code/CodeChangeRow";
@@ -27,12 +27,12 @@ import {
 } from "../../../pages/code/codeRepositoryRoutes";
 import {
   codeActivity,
-  RecentConversationRow,
+  RecentThreadRow,
   RepositorySection,
 } from "../../../pages/code/RepositorySections";
 import {
   RepositoryChangesTab,
-  RepositoryConversationsTab,
+  RepositoryThreadsTab,
   RepositoryRowsLoading,
 } from "./RepositoryTabs";
 import { cn, dashboardInlineLinkClass } from "../../../styles";
@@ -54,7 +54,7 @@ const TABS = [
   { icon: GitPullRequest, key: "changes", label: "Changes" },
 ] as const;
 
-/** Inline link style used by `ConversationSummary` location links. */
+/** Inline link style for location links. */
 const inlineLinkClass = cn("font-semibold", dashboardInlineLinkClass);
 
 /** Render one repository tab under the shared header and its tabs. */
@@ -86,7 +86,7 @@ export function RepositoryPage(props: { tab: CodeRepositoryTab }) {
         <>
           {props.tab === "overview" ? <RepositoryOverview data={data} /> : null}
           {props.tab === "conversations" ? (
-            <RepositoryConversationsTab repositoryId={data.repository.id} />
+            <RepositoryThreadsTab repositoryId={data.repository.id} />
           ) : null}
           {props.tab === "changes" ? (
             <RepositoryChangesTab data={data} />
@@ -158,10 +158,8 @@ function RepositoryLinks(props: { data: CodeRepositoryReport }) {
 function RepositoryOverview(props: { data: CodeRepositoryReport }) {
   const data = props.data;
   const [range, setRange] = useState<TimeRangeDays>(30);
-  const conversationsQuery = useCodeRepositoryConversationsData(
-    data.repository.id,
-  );
-  const conversations = buildConversations(
+  const conversationsQuery = useCodeRepositoryThreadsData(data.repository.id);
+  const conversations = buildThreads(
     conversationsQuery.data?.conversations ?? [],
   ).slice(0, RECENT_ROWS);
   const changes = data.changes.slice(0, RECENT_ROWS);
@@ -179,7 +177,7 @@ function RepositoryOverview(props: { data: CodeRepositoryReport }) {
             // request.
             <MessageObjectsProvider>
               {conversations.map((conversation) => (
-                <RecentConversationRow
+                <RecentThreadRow
                   conversation={conversation}
                   key={conversation.id}
                 />

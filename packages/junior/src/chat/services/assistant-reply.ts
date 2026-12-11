@@ -49,6 +49,7 @@ function fencedCodeRanges(text: string): [number, number][] {
 
 /** Remove provider reasoning wrappers while preserving fenced code examples. */
 export function sanitizeAssistantText(text: string): string {
+  if (text.search(THINKING_XML_BLOCK_PATTERN) < 0) return text.trim();
   let result = "";
   let cursor = 0;
   for (const [start, end] of fencedCodeRanges(text)) {

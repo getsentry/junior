@@ -10,13 +10,13 @@ import type {
   ObjectLinkFilter,
   User,
 } from "@sentry/junior-plugin-api";
-import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
+import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import { logWarn } from "@/chat/logging";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   getChannelMessage,
-  getConversationInfo,
-  isConversationMember,
+  getThreadInfo,
+  isThreadMember,
   isPublicSlackChannel,
   type SlackConversationInfo,
 } from "@/chat/slack/channel";
@@ -65,7 +65,7 @@ async function readMessageCard(
   const { channelId, messageTs, threadTs } = args.reference;
   let info: SlackConversationInfo;
   try {
-    info = await getConversationInfo(app, channelId);
+    info = await getThreadInfo(app, channelId);
   } catch (error) {
     if (isHiddenError(error)) return undefined;
     throw error;
@@ -79,7 +79,7 @@ async function readMessageCard(
       false;
   if (
     !openToViewer &&
-    !(await isConversationMember(app, channelId, args.slackUserId))
+    !(await isThreadMember(app, channelId, args.slackUserId))
   ) {
     return undefined;
   }

@@ -16,7 +16,7 @@ import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { TIMER_WATCH_INDEX, updateTimerIndex } from "@/chat/events/timer-index";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   watchCreatorSchema,
   type WatchCreator,
@@ -24,7 +24,8 @@ import {
 
 // Stores conversation id only. Destination lives on the conversation.
 // Keep the deployed Redis key prefix until retained Watches expire.
-const EVENT_PREFIX = "junior:resource_event_subscription:v5";
+/** The state key prefix of every Watch record and index. */
+export const WATCH_KEY_PREFIX = "junior:resource_event_subscription:v5";
 const INDEX_LOCK_TTL_MS = 10_000;
 const SUBSCRIPTION_LOCK_TTL_MS = 10_000;
 const SUBSCRIPTION_LOCK_WAIT_MS = 10_000;
@@ -58,6 +59,11 @@ const subscriptionSchema = z
     quietEvents: z.array(eventTypeSchema).min(1).optional(),
     resourceType: z.string().min(1),
     status: subscriptionStatusSchema,
+    /**
+     * A pending `switchWorkspace`: the Turn that its snapshot ready Event
+     * starts switches the sandbox before the model reads the Event.
+     */
+    switchesWorkspace: z.literal(true).optional(),
     updatedAtMs: z.number().finite(),
   })
   .strict();
@@ -81,6 +87,7 @@ export interface CreateWatchInput {
   identifier: string;
   quietEvents?: readonly string[] | undefined;
   resourceType: string;
+  switchesWorkspace?: true | undefined;
 }
 
 function digest(value: string): string {
@@ -88,19 +95,19 @@ function digest(value: string): string {
 }
 
 function subscriptionKey(id: string): string {
-  return `${EVENT_PREFIX}:record:${id}`;
+  return `${WATCH_KEY_PREFIX}:record:${id}`;
 }
 
 function subscriptionLockKey(id: string): string {
-  return `${EVENT_PREFIX}:lock:${id}`;
+  return `${WATCH_KEY_PREFIX}:lock:${id}`;
 }
 
 function resourceIndexKey(namespace: string, identifier: string): string {
-  return `${EVENT_PREFIX}:resource:${digest(`${namespace}\0${identifier}`)}`;
+  return `${WATCH_KEY_PREFIX}:resource:${digest(`${namespace}\0${identifier}`)}`;
 }
 
-function conversationIndexKey(conversationId: string): string {
-  return `${EVENT_PREFIX}:conversation:${digest(conversationId)}`;
+function threadIndexKey(conversationId: string): string {
+  return `${WATCH_KEY_PREFIX}:conversation:${digest(conversationId)}`;
 }
 
 function indexLockKey(key: string): string {
@@ -428,6 +435,7 @@ export async function createWatch(
     ...(quietEvents.length > 0 ? { quietEvents } : undefined),
     resourceType: input.resourceType,
     status: "active",
+    ...(input.switchesWorkspace ? { switchesWorkspace: true } : undefined),
     updatedAtMs: nowMs,
   };
   const parsed = subscriptionSchema.parse(record);
@@ -442,12 +450,7 @@ export async function createWatch(
     id,
     nowMs,
   );
-  await addToIndex(
-    state,
-    conversationIndexKey(input.conversationId),
-    id,
-    nowMs,
-  );
+  await addToIndex(state, threadIndexKey(input.conversationId), id, nowMs);
   return parsed;
 }
 
@@ -505,9 +508,9 @@ export async function createTimerWatch(
     // shorten its TTL before this record exists.
     await withIndexLock(
       state,
-      conversationIndexKey(input.conversationId),
+      threadIndexKey(input.conversationId),
       async () => {
-        const key = conversationIndexKey(input.conversationId);
+        const key = threadIndexKey(input.conversationId);
         const ids = [
           ...new Set([...(await readSubscriptionIdIndex(state, key)), id]),
         ];
@@ -571,7 +574,7 @@ export async function takeDueTimerWatches(
 
 /** List active subscriptions bound to one conversation. */
 export async function listWatches(
-  app: Pick<AppContext, "config" | "state">,
+  app: { state: StateAdapter },
   input: {
     conversationId: string;
     nowMs?: number;
@@ -583,7 +586,7 @@ export async function listWatches(
   const nowMs = input.nowMs ?? Date.now();
   const ids = await readSubscriptionIdIndex(
     state,
-    conversationIndexKey(input.conversationId),
+    threadIndexKey(input.conversationId),
   );
   const records = await readSubscriptions(state, ids);
   return records
@@ -601,7 +604,7 @@ export async function listWatches(
  * the Conversation indexes in one batch, then the Watches in one batch, so a
  * page of Conversations costs two state reads.
  */
-export async function listConversationsWithWatches(
+export async function listThreadsWithWatches(
   app: Pick<AppContext, "config" | "state">,
   input: {
     conversationIds: readonly string[];
@@ -613,7 +616,7 @@ export async function listConversationsWithWatches(
   const nowMs = Date.now();
   const indexes = await getStateValues(
     state,
-    input.conversationIds.map(conversationIndexKey),
+    input.conversationIds.map(threadIndexKey),
   );
   const ids = indexes.flatMap((value) =>
     value === undefined || value === null
@@ -686,7 +689,7 @@ export async function cancelWatch(
     );
     await removeFromIndex(
       state,
-      conversationIndexKey(current.conversationId),
+      threadIndexKey(current.conversationId),
       input.id,
       nowMs,
     );
@@ -855,37 +858,79 @@ export async function deliverWatch(
         ) {
           return delivered;
         }
-        const next: Watch = {
-          ...current,
-          status: "completed",
-          updatedAtMs: nowMs,
-        };
-        await state.set(
-          subscriptionKey(current.id),
-          next,
-          JUNIOR_THREAD_STATE_TTL_MS,
-        );
-        await removeFromIndex(
-          state,
-          resourceIndexKey(current.namespace, current.identifier),
-          current.id,
-          nowMs,
-        );
-        await removeFromIndex(
-          state,
-          conversationIndexKey(current.conversationId),
-          current.id,
-          nowMs,
-        );
-      }
-      if (input.terminal && current.firesAtMs !== undefined) {
-        await updateTimerIndex(state, TIMER_WATCH_INDEX, {
-          kind: "remove",
-          id: current.id,
-        });
+        await completeWatch(state, current, nowMs);
       }
       return delivered;
     },
     input.waitDeadlineMs,
   );
+}
+
+/** Mark a Watch completed and remove it from every index. */
+async function completeWatch(
+  state: StateAdapter,
+  current: Watch,
+  nowMs: number,
+): Promise<void> {
+  const next: Watch = { ...current, status: "completed", updatedAtMs: nowMs };
+  await state.set(
+    subscriptionKey(current.id),
+    next,
+    JUNIOR_THREAD_STATE_TTL_MS,
+  );
+  await removeFromIndex(
+    state,
+    resourceIndexKey(current.namespace, current.identifier),
+    current.id,
+    nowMs,
+  );
+  await removeFromIndex(
+    state,
+    threadIndexKey(current.conversationId),
+    current.id,
+    nowMs,
+  );
+  if (current.firesAtMs !== undefined) {
+    await updateTimerIndex(state, TIMER_WATCH_INDEX, {
+      kind: "remove",
+      id: current.id,
+    });
+  }
+}
+
+/** Complete every active Watch on one resource, whatever its events. */
+export async function completeResourceWatches(
+  app: Pick<AppContext, "config" | "state">,
+  input: {
+    identifier: string;
+    namespace: string;
+    nowMs: number;
+    state?: StateAdapter | undefined;
+  },
+): Promise<void> {
+  const state = input.state ?? app.state;
+  await state.connect();
+  const ids = await readSubscriptionIdIndex(
+    state,
+    resourceIndexKey(input.namespace, input.identifier),
+  );
+  const active = (await readSubscriptions(state, ids)).flatMap((record) =>
+    record?.status === "active" ? [record.id] : [],
+  );
+  /* oxlint-disable no-await-in-loop -- Each completion takes its Watch lock and updates shared indexes. */
+  for (const id of active) {
+    await withSubscriptionLock(state, id, async () => {
+      const current = parseSubscription(await state.get(subscriptionKey(id)));
+      if (
+        !current ||
+        current.status !== "active" ||
+        current.namespace !== input.namespace ||
+        current.identifier !== input.identifier
+      ) {
+        return;
+      }
+      await completeWatch(state, current, input.nowMs);
+    });
+  }
+  /* oxlint-enable no-await-in-loop */
 }

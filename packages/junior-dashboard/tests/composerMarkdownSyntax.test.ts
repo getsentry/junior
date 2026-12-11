@@ -7,7 +7,7 @@ import {
 } from "lexical";
 import { expect, it } from "vitest";
 
-import { parseMarkdownLines } from "../src/client/conversations/composer-editor/composerMarkdownSyntax";
+import { parseMarkdownLines } from "../src/client/threads/composer-editor/composerMarkdownSyntax";
 
 // Each run as `text` for text, `[text]` for a marker, with its format.
 function runs(line: string) {
@@ -99,6 +99,38 @@ it("finds list, quote, and fenced code lines", () => {
     text: "- ",
   });
   expect(lines[4]!.segments).toEqual([{ format: IS_CODE, text: "**code**" }]);
+});
+
+it("marks a thematic break as a rule, but not a heading underline", () => {
+  const lines = parseMarkdownLines([
+    "---",
+    "",
+    "text",
+    "---",
+    "> ***",
+    "",
+    "- ***",
+  ]);
+  expect(lines.map((line) => line.kind)).toEqual([
+    "rule",
+    "text",
+    "text",
+    "text",
+    "rule",
+    "text",
+    "bullet",
+  ]);
+  expect(lines[0]!.segments).toEqual([
+    {
+      format: 0,
+      marker: { edge: "line", line: "rule", span: -1 },
+      text: "---",
+    },
+  ]);
+  expect(lines[4]!.segments).toMatchObject([
+    { marker: { line: "quote" }, text: "> " },
+    { marker: { line: "rule" }, text: "***" },
+  ]);
 });
 
 it("styles a span across lines and nested lists in quotes", () => {

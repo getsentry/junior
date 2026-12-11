@@ -20,6 +20,7 @@ import {
 import { GITHUB_INBOX_SUBJECTS } from "../inbox-subjects.js";
 import { markGitHubConflict } from "../merge-conflict-checks/resolved.js";
 import { startGitHubPullRequestPatch } from "../pull-request-patches.js";
+import { isBotLogin } from "./ownership.js";
 
 const repositorySchema = z.object({ full_name: z.string().min(1) });
 const issueEventSchema = z.object({
@@ -31,6 +32,7 @@ const pullRequestEventSchema = z.object({
   action: z.string().optional(),
   pull_request: githubPullRequestFieldsSchema,
   repository: repositorySchema,
+  sender: z.object({ login: z.string() }).optional(),
 });
 const pullRequestReviewEventSchema = z.object({
   action: z.string().optional(),
@@ -106,6 +108,8 @@ function sameValue(current: unknown, next: unknown): boolean {
 
 interface RefreshArgs {
   body: unknown;
+  /** The App bot's commit email, which names its login. */
+  botEmail?: string | undefined;
   cache: PluginCache;
   /** Marks the Conversations that annotate a changed object as changed. */
   objectChanged(subject: ObjectSubject): Promise<void>;
@@ -118,7 +122,7 @@ async function refreshPullRequest(
   args: RefreshArgs,
   event: z.output<typeof pullRequestEventSchema>,
 ): Promise<void> {
-  const { action = "", pull_request: payload, repository } = event;
+  const { action = "", pull_request: payload, repository, sender } = event;
   const reviewChanged = REVIEW_ACTIONS.pull_request.has(action);
   const key = githubObjectCacheKey(
     "pulls",
@@ -129,8 +133,12 @@ async function refreshPullRequest(
   let conflicted = false;
   let changed = false;
   if (reviewChanged) await markGitHubReviewCleared(args.cache, key);
+  const fields =
+    action === "enqueued" || action === "dequeued"
+      ? { ...payload, in_merge_queue: action === "enqueued" }
+      : payload;
   await args.cache.update<GitHubPullRequestFields | null>(key, (current) => {
-    const merged = mergeGitHubPullRequest(current, payload);
+    const merged = mergeGitHubPullRequest(current, fields);
     patch = merged?.patch ?? false;
     // A push or a new base hides the merge state of the old pair, so a
     // conflict that the entry knew, such as from a card read, is marked too.
@@ -163,7 +171,11 @@ async function refreshPullRequest(
   // GitHub names the head commit in each pull request webhook.
   const sha = payload.head?.sha;
   if (sha && (patch || reviewChanged)) {
+    // Junior pushes as the App, so the App's push is Junior's own.
+    const juniorPush =
+      action === "synchronize" && isBotLogin(sender?.login, args.botEmail);
     await startGitHubPullRequestPatch({
+      ...(juniorPush ? { juniorPushedAtMs: args.nowMs } : undefined),
       key,
       nowMs: args.nowMs,
       sha,

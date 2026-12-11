@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
-import { getNextRunAtMs } from "@/chat/scheduled-automations/cadence";
-import { compileScheduleIntent } from "@/chat/scheduled-automations/schedule-intent";
+import type { ScheduledAutomation } from "@/automations/schedules/types";
+import { getNextRunAtMs } from "@/automations/schedules/cadence";
+import { compileScheduleIntent } from "@/automations/schedules/schedule-intent";
 
 const DEFAULT_TIMEZONE = "America/Los_Angeles";
 

@@ -15,31 +15,28 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from "../components/ui/context-menu";
-import { PrivateConversationIcon } from "../conversations/PrivateConversationIcon";
+import { PrivateThreadIcon } from "../threads/PrivateThreadIcon";
 import {
   StatusIndicator,
   statusIndicatorState,
-} from "../conversations/StatusIndicator";
-import {
-  ConversationCast,
-  useConversationDensity,
-} from "../conversations/conversationDensity";
+} from "../threads/StatusIndicator";
+import { ThreadCast, useThreadDensity } from "../threads/threadDensity";
 import { ChangeSize } from "../components/ChangeSize";
-import { FittingIcons } from "../conversations/ConversationMeta";
-import { usePrefetchConversation } from "../conversations/conversationPrefetch";
-import { useConversationActionToasts } from "../conversations/conversationActionToasts";
-import { conversationPath } from "../conversations/conversationRoutes";
+import { FittingIcons } from "../threads/ThreadMeta";
+import { usePrefetchThread } from "../threads/threadPrefetch";
+import { useThreadActionToasts } from "../threads/threadActionToasts";
+import { threadPath } from "../threads/threadRoutes";
 import {
-  ConversationSidebarThreadRow,
-  ConversationSidebarThreadToggle,
-  ConversationSidebarThreadsOmitted,
-} from "../conversations/ConversationSidebarThreadRow";
-import { sidebarThreads } from "../conversations/sidebarThreads";
-import { useInboxRowActions } from "../conversations/useInboxRowActions";
+  ThreadSidebarChildRow,
+  ThreadSidebarChildToggle,
+  ThreadSidebarChildrenOmitted,
+} from "../threads/ThreadSidebarChildRow";
+import { sidebarThreads } from "../threads/sidebarThreads";
+import { useInboxRowActions } from "../threads/useInboxRowActions";
 import { NearScreenObjects, useNearScreen } from "../display-text/DisplayText";
 import { useMobileLayout } from "../layoutMedia";
 import { cn, dashboardSurfaceRadiusClass } from "../styles";
-import type { Conversation } from "../types";
+import type { Thread } from "../types";
 import { AskKindIcon } from "./askKind";
 import type { CodeChangeHead } from "./codeChangeHead";
 import {
@@ -48,7 +45,8 @@ import {
   CodeChangeSubtitle,
   CodeChangeTitle,
 } from "./CodeChangeTitle";
-import { useCodeChangeFacts } from "./InboxItemSubjectPreview";
+import { useCodeChangeCard } from "./InboxItemSubjectPreview";
+import { useItemFollowsSubjectState } from "./queries";
 import { inboxItemKind } from "./inboxModel";
 import { itemKindActions } from "./InboxItemActions";
 import {
@@ -74,7 +72,7 @@ import {
   OPEN_LINKED_WORK_LIMIT,
   rankLinkedWork,
 } from "./InboxLinkedWork";
-import { isImageMedia } from "./useConversationImages";
+import { isImageMedia } from "./useThreadImages";
 import {
   RowActionButton,
   RowOpenLink,
@@ -95,15 +93,15 @@ import type { InboxBundle } from "./inboxItemFormat";
 import { formatCompactAge } from "../time";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { SpaceChip } from "../spaces/SpaceChip";
-import { canPinConversation } from "../conversations/conversationMenuItems";
+import { canPinThread } from "../threads/threadMenuItems";
 import {
-  itemConversationId,
+  itemThreadId,
   itemOwnerLinkLabel,
-  itemConversationHidden,
+  itemThreadHidden,
   itemOwnerPath,
 } from "./inboxItemFormat";
 
-const NO_ANNOTATIONS: NonNullable<Conversation["sidebarAnnotations"]> = [];
+const NO_ANNOTATIONS: NonNullable<Thread["sidebarAnnotations"]> = [];
 const NO_NOTICES: readonly InboxItemPayload[] = [];
 
 /**
@@ -127,9 +125,8 @@ function rowOpenTarget(props: InboxRowProps): RowOpenTarget {
     automation: false,
     label: "Open conversation",
     onClick: props.onOpen,
-    path: conversationPath(id!, {
-      askItemId:
-        newest && itemConversationId(newest) === id ? newest.id : undefined,
+    path: threadPath(id!, {
+      askItemId: newest && itemThreadId(newest) === id ? newest.id : undefined,
     }),
   };
 }
@@ -140,7 +137,7 @@ type InboxRowProps = {
   cardActions?(item: InboxItemPayload): InboxCardActions;
   /** A row with one ask shows its Snooze and Dismiss on hover. */
   itemActions?: boolean;
-  conversation?: Conversation;
+  conversation?: Thread;
   /**
    * The row's root Conversation. Undefined for the stack of an owner that
    * is not a Conversation, which always has a `bundle`.
@@ -225,7 +222,7 @@ export function InboxRow(rowProps: InboxRowProps) {
   return (
     <NearScreenObjects near={card.near}>
       {props.conversation ? (
-        <ConversationInboxRow
+        <ThreadInboxRow
           {...props}
           cardRef={card.ref}
           conversation={props.conversation}
@@ -255,10 +252,10 @@ function rowRegionId(rowKey: string): string {
   return `inbox-row-${rowKey}`;
 }
 
-function ConversationInboxRow(
+function ThreadInboxRow(
   props: InboxRowProps & {
     cardRef: RefCallback<HTMLLIElement>;
-    conversation: Conversation;
+    conversation: Thread;
     /** A row with one ask acts on it instead of pinning or archiving. */
     quickActions?: ReactNode;
     sheetOpen: boolean | undefined;
@@ -269,8 +266,8 @@ function ConversationInboxRow(
     onRowAction: props.onRowAction,
     selected: props.selected,
   });
-  const { showArchiveError, showArchived } = useConversationActionToasts();
-  const prefetch = usePrefetchConversation(conversation.id);
+  const { showArchiveError, showArchived } = useThreadActionToasts();
+  const prefetch = usePrefetchThread(conversation.id);
   const [threadsExpanded, setThreadsExpanded] = useState(false);
   const threads = props.showThreads
     ? sidebarThreads(conversation, { expanded: threadsExpanded })
@@ -303,7 +300,7 @@ function ConversationInboxRow(
           tooltip={actions.archived ? "Restore" : "Archive"}
         />
       ) : null}
-      {participant && !actions.archived && canPinConversation(conversation) ? (
+      {participant && !actions.archived && canPinThread(conversation) ? (
         <RowActionButton
           disabled={actions.pending.pin}
           icon={
@@ -360,7 +357,7 @@ function ConversationInboxRow(
       {threads && threads.threads.length > 0 ? (
         <div className="grid gap-0.5 px-1 pb-2">
           {threads.threads.map((thread) => (
-            <ConversationSidebarThreadRow
+            <ThreadSidebarChildRow
               conversation={thread.conversation}
               depth={thread.depth}
               key={thread.conversation.id}
@@ -371,12 +368,12 @@ function ConversationInboxRow(
             />
           ))}
           {threads.omittedCount > 0 ? (
-            <ConversationSidebarThreadsOmitted count={threads.omittedCount} />
+            <ThreadSidebarChildrenOmitted count={threads.omittedCount} />
           ) : null}
           {toggle || actionsBelow ? (
             <div className="flex min-w-0 flex-wrap items-center gap-1">
               {toggle ? (
-                <ConversationSidebarThreadToggle
+                <ThreadSidebarChildToggle
                   expanded={threadsExpanded}
                   hiddenCount={threads.hiddenCount}
                   onToggle={() => setThreadsExpanded(!threadsExpanded)}
@@ -447,14 +444,17 @@ function InboxRowBody(
     props.onOpen?.();
     openPath(event);
   };
-  const [density] = useConversationDensity();
+  const [density] = useThreadDensity();
   const comfortable = density === "comfortable";
   const openItems =
     bundle?.items.filter((item) => item.status === "open") ?? [];
-  // A row for one item shows the live size of the code change it is about.
-  const itemSize = useCodeChangeFacts(
-    props.itemTitle ? bundle?.newest.subject : undefined,
-  );
+  // A row for one item shows the live size of the code change it is about,
+  // and reads the item again when the change's state moves.
+  const rowItem = props.itemTitle ? bundle?.newest : undefined;
+  const codeChange = useCodeChangeCard(rowItem?.subject);
+  const itemSize =
+    codeChange?.facts?.type === "code_change" ? codeChange.facts : undefined;
+  useItemFollowsSubjectState(rowItem?.id, codeChange?.status);
   const annotations = conversation?.sidebarAnnotations ?? NO_ANNOTATIONS;
   // An item row's title already names its ask, so it shows no pill.
   const asks = props.itemTitle ? [] : askPills(openItems, annotations);
@@ -534,10 +534,7 @@ function InboxRowBody(
   const cast =
     comfortable && conversation ? (
       // The Threads list below counts the Threads, so the cast doesn't.
-      <ConversationCast
-        agents={!props.threadsShown}
-        conversation={conversation}
-      />
+      <ThreadCast agents={!props.threadsShown} conversation={conversation} />
     ) : null;
   // A click on the row does what the head link does, except on the pills,
   // summary chips and images in it.
@@ -816,7 +813,7 @@ function InboxRowBody(
             ) : null}
             <span className="flex items-center gap-1">
               {conversation?.visibility === "private" ? (
-                <PrivateConversationIcon />
+                <PrivateThreadIcon />
               ) : null}
               <StatusIndicator state={state} />
               {state === "working" ? null : formatCompactAge(props.time)}
@@ -895,7 +892,7 @@ function rowActions(
       onWake={props.onWake}
       // A viewer who cannot see the Conversation gets no link to it.
       open={
-        owner && !(props.bundle && itemConversationHidden(props.bundle.newest))
+        owner && !(props.bundle && itemThreadHidden(props.bundle.newest))
           ? rowOpenTarget(props)
           : undefined
       }
@@ -905,7 +902,7 @@ function rowActions(
 }
 
 function ExpandedActions(props: {
-  conversation?: Conversation;
+  conversation?: Thread;
   inline: boolean;
   eventSnooze?: EventSnooze | undefined;
   look?: ButtonLook | undefined;
@@ -937,8 +934,7 @@ function ExpandedActions(props: {
           <ButtonLabel look={props.look}>Wake</ButtonLabel>
         </Button>
       ) : null}
-      {props.conversation?.isParticipant &&
-      canPinConversation(props.conversation) ? (
+      {props.conversation?.isParticipant && canPinThread(props.conversation) ? (
         <ExpandedPin conversation={props.conversation} look={props.look} />
       ) : null}
       {props.open ? <RowOwnerLink look={props.look} open={props.open} /> : null}

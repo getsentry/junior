@@ -3,14 +3,30 @@
 // holds as a skipped visible message, which the dashboard shows. This writes
 // that message for each Event that core placement holds.
 import { asc, inArray } from "drizzle-orm";
-import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { normalizeConversationText } from "@/chat/services/conversation-memory";
+import * as z from "zod";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import type { ThreadMessage } from "@/chat/state/thread";
+import { normalizeThreadText } from "@/chat/services/thread-memory";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
 import { compat__personMessageId } from "./compat__message-id";
-import { inputSource } from "./input-source";
 import type { HostEngineContext } from "./engine-context";
+
+const heldMessageMetaSchema = z.record(z.string(), z.unknown());
+
+const KEPT_AS_NOTE = "compat__keptAsNote";
+
+/**
+ * Compat: whether core also keeps this held message's input as a Conversation
+ * note, which main's next Turn shows too after a flip from core.
+ */
+export function compat__keptAsNote({
+  meta,
+}: Pick<ThreadMessage, "meta">): boolean {
+  return (
+    meta !== undefined && KEPT_AS_NOTE in meta && meta[KEPT_AS_NOTE] === true
+  );
+}
 
 /**
  * Compat: writes the skipped visible message of each held input, which main's
@@ -41,12 +57,14 @@ export async function compat__writeHeldInputs(
       asc(juniorTurnInbox.createdAt),
       asc(juniorTurnInbox.idempotencyKey),
     );
-  await createSqlConversationEventStore(executor, state).append(
+  await createSqlThreadEventStore(executor, state).append(
     conversationId,
     rows.map((row) => {
       const messageId = compat__personMessageId(row);
-      const { text } = turnInputPayloadSchema.parse(row.payload);
-      const source = inputSource(row.source);
+      const payload = turnInputPayloadSchema.parse(row.payload);
+      const authorIdentityId = payload.compat__message
+        ? payload.compat__message.authorIdentityId
+        : row.actorIdentityId;
       return {
         idempotencyKey: `message:${messageId}`,
         createdAtMs: row.sentAt.getTime(),
@@ -54,20 +72,12 @@ export async function compat__writeHeldInputs(
           type: "message" as const,
           messageId,
           role: "user" as const,
-          text: normalizeConversationText(text),
-          authorIdentityId: row.actorIdentityId,
+          text: normalizeThreadText(payload.text),
+          ...(authorIdentityId ? { authorIdentityId } : undefined),
+          // Only Events are held, and ingress gives each one main's meta.
           meta: {
-            replied: false,
-            skippedReason: STOPPED_CONVERSATION_SKIP_REASON,
-            // Main's readers, such as the outline, tell Event messages from
-            // person messages by these fields.
-            ...(source.kind === "event"
-              ? {
-                  eventType: source.eventType,
-                  eventNamespace: source.namespace,
-                  eventIdentifier: source.identifier,
-                }
-              : undefined),
+            ...heldMessageMetaSchema.parse(payload.compat__heldMessageMeta),
+            [KEPT_AS_NOTE]: true,
           },
         },
       };

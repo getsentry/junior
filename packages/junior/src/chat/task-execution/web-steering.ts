@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { WebActor } from "@/chat/actor";
 import type { AgentSteeringMessage } from "@/chat/agent/types";
 import {
@@ -8,19 +8,16 @@ import {
   withoutSavedSteeringMessages,
 } from "@/chat/agent/prompt";
 import { readMessageAttachments } from "@/chat/attachments/input";
-import { persistConversationMessages } from "@/chat/conversations/messages";
-import { instructionProvenanceFor } from "@/chat/conversations/provenance";
-import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
-import { upsertConversationMessage } from "@/chat/services/conversation-memory";
-import type {
-  ConversationAuthor,
-  ThreadConversationState,
-} from "@/chat/state/conversation";
+import { persistThreadMessages } from "@/threads/messages";
+import { instructionProvenanceFor } from "@/threads/provenance";
+import { legacyWebMailboxMetadataSchema } from "@/threads/web-mailbox";
+import { upsertThreadMessage } from "@/chat/services/thread-memory";
+import type { ThreadAuthor, ThreadState } from "@/chat/state/thread";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
-import { loadInboxItemInput } from "@/chat/inbox-items/prompt-input";
-import { webConversationMessage } from "@/chat/task-execution/mailbox-input";
+import { loadInboxItemInput } from "@/inbox/prompt-input";
+import { webThreadMessage } from "@/chat/task-execution/mailbox-input";
 import type { InboundMessage } from "@/chat/task-execution/store";
-import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
+import type { ThreadWorkerContext } from "@/chat/task-execution/worker";
 
 async function steeringMessageFromWeb(
   app: Pick<AppContext, "plugins" | "sql">,
@@ -65,9 +62,9 @@ export function createWebSteeringDrain(
   args: {
     actor: WebActor;
     /** Transcript author of the Turn Actor. */
-    author: ConversationAuthor;
-    context: ConversationWorkerContext;
-    conversation: ThreadConversationState;
+    author: ThreadAuthor;
+    context: ThreadWorkerContext;
+    conversation: ThreadState;
     turnId: string;
   },
 ) {
@@ -89,12 +86,9 @@ export function createWebSteeringDrain(
       // Save the transcript Message first. A failed write leaves the input
       // pending instead of missing from the transcript.
       for (const message of joining) {
-        upsertConversationMessage(
-          conversation,
-          webConversationMessage(message, author),
-        );
+        upsertThreadMessage(conversation, webThreadMessage(message, author));
       }
-      await persistConversationMessages(app, {
+      await persistThreadMessages(app, {
         conversation,
         conversationId: context.conversationId,
       });

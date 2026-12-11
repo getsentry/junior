@@ -28,7 +28,7 @@ import { RowSnoozeButton } from "./RowSnoozeDismiss";
 import { wakeReasonText } from "./snoozeSentences";
 import { InboxItemTitle } from "./InboxItemPeople";
 import {
-  itemConversationId,
+  itemThreadId,
   itemNeedsViewer,
   itemOwnerPath,
   inboxItemText,
@@ -80,11 +80,7 @@ export function InboxRowCard(props: {
     actions || props.rowActions ? (
       <>
         {actions?.onDismiss ? (
-          <RowDismissButton
-            look={look}
-            note={actions.dismissNote}
-            onClick={actions.onDismiss}
-          />
+          <RowDismissButton look={look} onClick={actions.onDismiss} />
         ) : null}
         {actions?.onSnooze ? (
           <RowSnoozeButton
@@ -169,7 +165,7 @@ export function InboxRowCard(props: {
           ) : null}
         </>
       )}
-      <InboxItemObjects conversationId={itemConversationId(item)}>
+      <InboxItemObjects conversationId={itemThreadId(item)}>
         {/* A reply notice's body is a short preview of its Turn's reply. */}
         {showBody && item.subject.kind === "reply" ? (
           <ReplyNoticeText
@@ -190,7 +186,7 @@ export function InboxRowCard(props: {
         {item.subject.url && !inboxItemQuestion(item.request) ? (
           <InboxItemSubjectPreview
             // The Conversation that added the item keeps its subject card.
-            conversationId={itemConversationId(item)}
+            conversationId={itemThreadId(item)}
             subject={item.subject}
             // An item row's head, or the card above it, names the subject.
             titled={!props.headTitled || !item.subject.object?.title}

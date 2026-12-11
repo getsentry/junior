@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   tryWorkspaceRepoCheckoutPath,
   workspaceRepoCheckoutPath,
-} from "@/chat/workspaces/checkout-path";
+} from "@/workspaces/checkout-path";
 
 describe("workspaceRepoCheckoutPath", () => {
   it("places repositories under repos/{name}", () => {
