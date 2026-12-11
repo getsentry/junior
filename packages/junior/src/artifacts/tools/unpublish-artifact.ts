@@ -39,7 +39,6 @@ export function createUnpublishArtifactTool(
       target: { ref: `artifact ${slug}`, audience: "internal" },
     }),
     describeProposal: ({ slug }) => `Unpublish artifact ${slug}.`,
-    executionMode: "sequential",
     inputSchema: z
       .object({
         slug: z.string().min(1).describe("Slug of the artifact to unpublish."),

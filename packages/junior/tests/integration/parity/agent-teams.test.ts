@@ -131,13 +131,20 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         ),
       );
       fixture.model.replyIn("TASK-NAMED", "Done.", ...SPARE_STEPS);
+      fixture.model.replyIn("TASK-SECOND", "Done.", ...SPARE_STEPS);
 
       const prompts = await run();
 
-      expect(rootResults(prompts, 1)[1]).toBe(
+      // The calls run at the same time, so either one can take the name.
+      expect(rootResults(prompts, 1)).toContain(
         'A child agent named "logs" already exists. Use messageAgent to give it more work, or choose a different name.',
       );
-      expect(promptWith(prompts, "TASK-SECOND")).toBeUndefined();
+      expect(
+        [
+          promptWith(prompts, "TASK-NAMED"),
+          promptWith(prompts, "TASK-SECOND"),
+        ].filter(Boolean),
+      ).toHaveLength(1);
     });
   });
 
