@@ -156,9 +156,7 @@ export function defineJuniorPlugin(
     }
     const id = `${event.eventName}@${event.version}`;
     if (threadEventIds.has(id)) {
-      throw new Error(
-        `Plugin "${name}" has duplicate Thread event "${id}".`,
-      );
+      throw new Error(`Plugin "${name}" has duplicate Thread event "${id}".`);
     }
     threadEventIds.add(id);
   }
