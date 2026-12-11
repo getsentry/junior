@@ -37,7 +37,8 @@ export type CapabilitySectionTag =
 export const REQUEST_CONTEXT_SECTION_TAG = {
   pluginContext: "plugin-context",
   conversationNotes: "conversation-notes",
-  disabledTools: "disabled-tools",
+  // Only Turns from before 2026-12-11 hold it.
+  legacyDisabledTools: "disabled-tools",
   userCustomization: "user-customization",
   askerTimezone: "asker-timezone",
   turnInput: "turn-input",

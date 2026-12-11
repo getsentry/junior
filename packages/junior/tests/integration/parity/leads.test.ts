@@ -4,9 +4,12 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   SPARE_STEPS,
+  callEach,
   calls,
+  disabledResults,
   promptWith,
   startAgent,
+  toolResults,
 } from "../../fixtures/agent-teams";
 import {
   heldReply,
@@ -24,21 +27,31 @@ const MEMBER_TEXT = "Check the deploys.";
 
 const toolNames = (prompt: AgentPrompt | undefined) =>
   prompt?.tools.map(({ name }) => name);
-const disabledTools = (prompt: AgentPrompt) =>
-  [
-    ...messageTexts(prompt)
-      .join("\n")
-      .matchAll(/^- `(\w+)`:/gm),
-  ].map((match) => match[1]);
+// A Lead lists only `setConfiguration` directly.
+const SETTINGS = [
+  "moveConversationToSpace",
+  "setConversationSpaceRoot",
+  "updateSpace",
+  "setConfiguration",
+];
 
 /**
  * A member asks their Lead for work, and the Lead starts the child `worker`
  * with `TASK-LEAD`. The child answers with `childStep`, and the Lead's Turn
- * for the child's result ends with `LEAD-FINAL`.
+ * for the child's result takes `resultSteps`, then ends with `LEAD-FINAL`.
  */
-async function leadWithWorker(engine: Engine, childStep: AgentStep | string) {
+async function leadWithWorker(
+  engine: Engine,
+  childStep: AgentStep | string,
+  ...resultSteps: AgentStep[]
+) {
   const fixture = await createEngineFixture({ engine });
-  fixture.model.replyIn("LEAD-CHILD-DONE", "LEAD-FINAL", ...SPARE_STEPS);
+  fixture.model.replyIn(
+    "LEAD-CHILD-DONE",
+    ...resultSteps,
+    "LEAD-FINAL",
+    ...SPARE_STEPS,
+  );
   fixture.model.replyIn(
     "TASK-LEAD",
     childStep,
@@ -85,22 +98,23 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
 
   describe("agent-teams:lead-runtime-turn-no-settings", () => {
     it("disables the settings tools on a Turn that no member sent", async () => {
-      const { fixture } = await leadWithWorker(engine, "LEAD-CHILD-DONE");
+      const { fixture } = await leadWithWorker(
+        engine,
+        "LEAD-CHILD-DONE",
+        callEach(SETTINGS.slice(-1), SETTINGS.slice(0, -1)),
+      );
       await settle(fixture);
 
-      const prompts = fixture.model.agentPrompts();
-      expect(disabledTools(prompts[0]!)).toEqual([]);
-      const result = prompts.find(
-        (prompt) =>
-          messageTexts(prompt).some((text) => text.includes("<agent-result")) &&
-          prompt.tools.some(({ name }) => name === "setConfiguration"),
+      const result = fixture.model
+        .agentPrompts()
+        .find(
+          (prompt) =>
+            promptWith([prompt], "LEAD-CHILD-DONE") &&
+            toolResults(prompt).length > 0,
+        );
+      expect(Object.keys(disabledResults(result)).sort()).toEqual(
+        [...SETTINGS].sort(),
       );
-      expect(disabledTools(result!)).toEqual([
-        "moveConversationToSpace",
-        "setConversationSpaceRoot",
-        "updateSpace",
-        "setConfiguration",
-      ]);
     });
   });
 

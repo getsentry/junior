@@ -192,10 +192,20 @@ function coreTool(
     parameters: tool.inputSchema,
     replay: tool.annotations?.idempotentHint ? "safe" : "never",
     sequential: isSequentialTool(tool),
-    // Main's own parse, so an invalid call fails with main's wording.
-    ...(tool.prepareArguments
-      ? { prepareArguments: tool.prepareArguments.bind(tool) }
-      : undefined),
+    // As main, a disabled tool's call fails before its arguments are
+    // checked. Otherwise main's own parse gives an invalid call main's
+    // wording.
+    ...(tool.disabledReason
+      ? {
+          prepareArguments: () => {
+            throw new ToolInputError(
+              disabledToolMessage(name, tool.disabledReason!),
+            );
+          },
+        }
+      : tool.prepareArguments
+        ? { prepareArguments: tool.prepareArguments.bind(tool) }
+        : undefined),
     async execute(_args, context) {
       const { before } = pluginHooks.prepared(context.callId);
       const result = normalizeToolResult(

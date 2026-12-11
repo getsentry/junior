@@ -50,7 +50,6 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorConversations } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnInputPayloadSchema } from "./input-payload";
-import { findStepToolPlan } from "./tool-plan";
 import { readsSteeredInputs } from "./steered-inputs";
 import { readTurnConversation } from "./turn-behavior";
 import {
@@ -286,7 +285,6 @@ async function loadTurnContext(
     askerTimezone,
     configuration,
     conversationNotes,
-    disabledTools: findStepToolPlan(deps.app, ctx.turn)?.disabledTools,
     includeSessionContext,
     pluginPromptContributions,
     userCustomization,

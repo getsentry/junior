@@ -834,7 +834,15 @@ export function createPiAgentTools(
     label: toolName,
     description: toolDef.description,
     parameters: toolDef.inputSchema as AgentTool["parameters"],
-    prepareArguments: toolDef.prepareArguments,
+    // A disabled tool's call fails before its arguments are checked, so the
+    // model does not fix them first.
+    prepareArguments: toolDef.disabledReason
+      ? () => {
+          throw new ToolInputError(
+            disabledToolMessage(toolName, toolDef.disabledReason!),
+          );
+        }
+      : toolDef.prepareArguments,
     // Code Mode reviews a drain as one batch instead.
     executionMode: isSequentialTool(toolDef)
       ? "sequential"

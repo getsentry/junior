@@ -341,10 +341,7 @@ describe.each(ENGINES)(
 
         await runToEnd(fixture);
 
-        const [first, second] = fixture.model.agentPrompts();
-        expect(messageTexts(first!).join("\n")).toContain(
-          "- `createAutomation`, `searchAutomations`, `updateAutomation`, `deleteAutomation`, `runAutomationNow`, `listAutomationVersions`, `activateAutomationVersion`: It needs a Turn that a person started.",
-        );
+        const [, second] = fixture.model.agentPrompts();
         expect(toolResults(second)).toEqual([
           expect.stringContaining("It needs a Turn that a person started."),
         ]);

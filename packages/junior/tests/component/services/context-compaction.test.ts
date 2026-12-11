@@ -283,11 +283,10 @@ describe("context compaction projection reset", () => {
     // that no person started got request context and a new skill. Neither
     // request context applies now.
     const sessionContext = buildTurnContextPrompt({
-      disabledTools: [{ name: "firstTurnTool", reason: "First Turn only." }],
       runtime: { conversationId },
     })!.replace(
       "\n\n</runtime-turn-context>",
-      "\n\n<script-tools>\ntools.a\n</script-tools>\n\n</runtime-turn-context>",
+      "\n\n<disabled-tools>\n- `firstTurnTool`: First Turn only.\n</disabled-tools>\n\n<script-tools>\ntools.a\n</script-tools>\n\n</runtime-turn-context>",
     );
     const firstSections = systemSectionsUpdate([], sections(["skill-a"]), 1)!;
     const laterSections = systemSectionsUpdate(
@@ -298,13 +297,16 @@ describe("context compaction projection reset", () => {
     const earlierRequestContext = buildTurnContextPrompt({
       askerTimezone: "America/New_York",
       includeSessionContext: false,
-      disabledTools: [
-        { name: "createAutomation", reason: "No person started it." },
-      ],
       pluginPromptContributions: [
         { pluginName: "memory", id: "userPrompt:0", text: "Earlier memory." },
       ],
-    })!;
+    })!.replace(
+      "\n\n</runtime-turn-context>",
+      "\n\n<disabled-tools>\n- `createAutomation`: No person started it.\n</disabled-tools>\n\n</runtime-turn-context>",
+    );
+    expect(sessionContext + earlierRequestContext).toMatch(
+      /firstTurnTool[\s\S]*createAutomation/,
+    );
     const earlierTurns = [
       firstSections,
       user(sessionContext, 1),

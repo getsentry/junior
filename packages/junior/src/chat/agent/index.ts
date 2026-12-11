@@ -861,7 +861,6 @@ async function executeAgentRunInPrivacyContext(
       resumedFromSessionRecord,
       run,
       spanContext,
-      disabledTools: wiring.disabledTools,
       scriptTools: wiring.scriptTools,
       toolGuidance: wiring.toolGuidance,
       turnContext: promptTurnContext,
