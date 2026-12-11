@@ -1,5 +1,5 @@
 /**
- * The hold at the automated-turn limit (`design/conversation-status.md`
+ * The hold at the automated-turn limit (`design/thread-status.md`
  * `turn-limit`). Core records the notice as a transcript event. The
  * dashboard renders the event. Slack renders it in
  * `chat/slack/automated-turn-limit-notice.ts`.
