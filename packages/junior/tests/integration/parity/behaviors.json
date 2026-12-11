@@ -4953,7 +4953,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 517,
+        "line": 582,
         "name": "leaves replies that wait behind a reply still retried, and sends one message per stream",
         "path": "core-only"
       }
@@ -19037,7 +19037,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 303,
+        "line": 368,
         "name": "takes over a running Turn whose worker died and whose redelivery was lost",
         "path": "core-only"
       }
@@ -19207,9 +19207,16 @@
         "line": 92,
         "name": "runs a mention whose wake send failed once the heartbeat finds it",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-sweep.test.ts",
+        "line": 241,
+        "name": "sends one wake per stale window for an input that stays unplaced",
+        "path": "core-only"
       }
     ],
-    "note": "parity/turn-recovery.test.ts:91 fails a mention's wake send, advances past both windows, and shows that the heartbeat gives the input one Turn on both engines. Main: src/chat/task-execution/heartbeat.ts:134-150 recoverThreadWork wakes pending work with no lease. Core: src/core/turn/sweep.ts:37 sweepTurns republishes a queued Turn stalled for 5 min (core-only test tests/integration/turn-sweep.test.ts, \"runs an input whose intake wake failed, once it stayed unplaced\"). The stall window differs (60 s vs 5 min), so the case does not assert when the Turn runs."
+    "note": "parity/turn-recovery.test.ts:91 fails a mention's wake send, advances past both windows, and shows that the heartbeat gives the input one Turn on both engines. Main: src/chat/task-execution/heartbeat.ts:134-150 recoverThreadWork wakes pending work with no lease. Core: src/core/turn/sweep.ts:37 sweepTurns republishes a queued Turn stalled for 5 min, once each time the stall grows by 5 min (core-only test tests/integration/turn-sweep.test.ts, \"runs an input whose intake wake failed, once it stayed unplaced\"). The stall window differs (60 s vs 5 min), so the case does not assert when the Turn runs."
   },
   {
     "id": "turn-lifecycle:tree-stop-across-engines",
@@ -19253,7 +19260,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 235,
+        "line": 300,
         "name": "runs an input whose intake wake failed, once it stayed unplaced",
         "path": "core-only"
       }
@@ -19720,9 +19727,16 @@
         "line": 88,
         "name": "starts the new engine's Turn only after the old engine's Turn ends",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-sweep.test.ts",
+        "line": 251,
+        "name": "keeps one wake for an input that main's Run holds, however often the sweep finds it",
+        "path": "core-only"
       }
     ],
-    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake 15 s later. A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one."
+    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake at the next point of a 15 s grid, so every wake in the same window asks for the same keyed wake and a long Run keeps one wake (core-only test turn-sweep.test.ts). A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one."
   },
   {
     "id": "turn-lifecycle:sign-in-wait-across-flip",
@@ -20540,7 +20554,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 303,
+        "line": 368,
         "name": "takes over a running Turn whose worker died and whose redelivery was lost",
         "path": "core-only"
       }
