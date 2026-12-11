@@ -41,9 +41,16 @@ public final class Dictation {
   var error: String?
   /// The person tapped Send, so the composer sends the final text.
   private var sendsWhenDone = false
+  /// Stop listening after a pause in speech, as Ask Junior does.
+  var stopsOnPause = false
+  /// The last dictation stopped on a pause, not on a tap.
+  private(set) var stoppedOnPause = false
+  /// When the preview last changed.
+  private var lastHeard = ContinuousClock.now
 
   private var session: Task<Void, Never>?
   private var results: Task<Void, Never>?
+  private var pauseWatch: Task<Void, Never>?
   private var microphone: Microphone?
   private var analyzer: SpeechAnalyzer?
   private var locale = Locale.current
@@ -76,6 +83,7 @@ public final class Dictation {
   public func start() {
     guard phase == .idle else { return }
     error = nil
+    stoppedOnPause = false
     phase = .preparing(downloading: false)
     session = Task { await listen() }
   }
@@ -106,6 +114,8 @@ public final class Dictation {
   func cancel() {
     session?.cancel()
     results?.cancel()
+    pauseWatch?.cancel()
+    stoppedOnPause = false
     microphone?.stop()
     if let analyzer { Task { await analyzer.cancelAndFinishNow() } }
     reset()
@@ -149,7 +159,9 @@ public final class Dictation {
       try Task.checkCancellation()
       locale = transcriber.locale
       phase = .listening
+      lastHeard = .now
       results = Task { await consume(transcriber) }
+      if stopsOnPause { pauseWatch = Task { await watchForPause() } }
     } catch is CancellationError {
     } catch {
       fail("Dictation stopped. Try again.", error)
@@ -171,11 +183,25 @@ public final class Dictation {
   }
 
   private func apply(_ text: String, isFinal: Bool) {
+    let before = preview
+    defer { if preview != before { lastHeard = .now } }
     if isFinal {
       heardSettled = appendDictation(text, to: heardSettled)
       tentative = ""
     } else {
       tentative = text
+    }
+  }
+
+  /// Finishes once the person has said something and then no new words come
+  /// for `pauseToStop`. Not while they type.
+  private func watchForPause() async {
+    while phase == .listening {
+      do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+      guard phase == .listening, !typing, !preview.isEmpty, ContinuousClock.now - lastHeard >= pauseToStop
+      else { continue }
+      stoppedOnPause = true
+      finish()
     }
   }
 
@@ -218,15 +244,19 @@ public final class Dictation {
     typing = false
     session = nil
     results = nil
+    pauseWatch = nil
     microphone = nil
     analyzer = nil
   }
 }
 
+/// How long a pause in speech ends a dictation that `stopsOnPause`.
+private let pauseToStop = Duration.seconds(2)
+
 /// The best transcriber for the person's language on this device.
 /// `SpeechTranscriber` needs newer hardware; `DictationTranscriber` is the
 /// system dictation model.
-private enum Transcriber {
+enum Transcriber {
   case speech(SpeechTranscriber, Locale)
   case dictation(DictationTranscriber, Locale)
 

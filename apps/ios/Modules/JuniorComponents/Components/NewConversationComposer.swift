@@ -6,8 +6,9 @@ import SwiftUI
 /// Pasted and attached images show above the field and send with the
 /// message. `docked`
 /// puts it at the bottom of the screen, under the list. Ask Junior passes
-/// `listens`, to listen at once with Junior under the composer, and
-/// `onSent`, to leave after a send.
+/// `listens`, to listen at once with Junior under the composer and stop on
+/// a pause, then ask aloud whether to send, and `onSent`, to leave after a
+/// send.
 public struct NewConversationComposer: View {
   @Environment(AppModel.self) private var app
   public var docked = true
@@ -27,6 +28,7 @@ public struct NewConversationComposer: View {
   @State private var idempotencyKey = UUID()
   @State private var focused = false
   @State private var dictation = Dictation()
+  @State private var sendPrompt = SendPrompt()
   @State private var size = ComposerSize.fitting
   @State private var fieldHeight: CGFloat = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -60,6 +62,12 @@ public struct NewConversationComposer: View {
   private var form: some View {
     VStack(alignment: .leading, spacing: 6) {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
+      if sendPrompt.asking {
+        Text("Send it? Say yes or no.")
+          .type(.sm)
+          .foregroundStyle(Tokens.textMuted)
+          .padding(.horizontal, 4)
+      }
       ComposerSurface(focused: $focused, dictation: dictation) {
         if !images.isEmpty { ComposerImageStrip(images: $images, disabled: sending) }
         HStack(alignment: .top, spacing: 0) {
@@ -94,10 +102,29 @@ public struct NewConversationComposer: View {
       }
     }
     // Without focus, so no keyboard shows.
-    .onAppear { if listens { dictation.start() } }
+    .onAppear {
+      guard listens else { return }
+      dictation.stopsOnPause = true
+      dictation.start()
+    }
+    // The text that a pause ended is in the field once dictation is idle.
+    .onChange(of: dictation.phase) { _, phase in
+      if phase != .idle { return sendPrompt.cancel() }
+      if dictation.stoppedOnPause, canSend { askToSend() }
+    }
+    // A tap in the text, to fix a word, is a no.
+    .onChange(of: focused) { _, focused in if focused { sendPrompt.cancel() } }
+    .onDisappear { sendPrompt.cancel() }
+  }
+
+  private func askToSend() {
+    Task {
+      if await sendPrompt.ask(), canSend { send() }
+    }
   }
 
   private func send() {
+    sendPrompt.cancel()
     let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
     sending = true
     error = nil

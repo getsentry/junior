@@ -73,4 +73,14 @@ import Testing
     #expect(keptWordShare(of: "um so check the deploy", in: "So check the deploy.") == 0.8)
     #expect(keptWordShare(of: "what is the weather", in: "I can't check the weather.") == 0.5)
   }
+
+  @Test func hearsTheSendAnswer() {
+    #expect(sendAnswer(in: "Yes.") == true)
+    #expect(sendAnswer(in: "yeah send it") == true)
+    #expect(sendAnswer(in: "No") == false)
+    #expect(sendAnswer(in: "Don’t send it") == false)
+    #expect(sendAnswer(in: "not yet") == false)
+    #expect(sendAnswer(in: "hmm") == nil)
+    #expect(sendAnswer(in: "") == nil)
+  }
 }
