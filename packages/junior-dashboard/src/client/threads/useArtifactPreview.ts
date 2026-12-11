@@ -50,7 +50,7 @@ export function useArtifactPreview(
       ),
     [setSearchParams],
   );
-  const comments = useArtifactCommentsStore(preview);
+  const comments = useArtifactCommentsStore(preview, conversationId);
   useAutoOpenArtifactPreview({ conversationId, detail, open: setPreview });
   return [preview, setPreview, comments] as const;
 }

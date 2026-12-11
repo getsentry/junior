@@ -35,7 +35,11 @@ const pageCommentSchema = z.object({
 type PageComment = z.output<typeof pageCommentSchema>;
 
 const pageMessageSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("junior-preview:ready") }),
+  // `restores`: the page takes back the comments from before a reload.
+  z.object({
+    type: z.literal("junior-preview:ready"),
+    restores: z.literal(true).optional(),
+  }),
   z.object({
     type: z.literal("junior-preview:comments"),
     comments: z.array(pageCommentSchema),
@@ -43,12 +47,45 @@ const pageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("junior-preview:select-off") }),
 ]);
 
+// Unsent comments by Thread and artifact, so a reload of the dashboard keeps
+// them, like the composer's draft text.
+const STORAGE_PREFIX = "junior:dashboard:artifact-comments:";
+
+function storageKey(conversationId: string, slug: string): string {
+  return `${STORAGE_PREFIX}${encodeURIComponent(conversationId)}:${encodeURIComponent(slug)}`;
+}
+
+function readStoredComments(key: string): readonly PageComment[] {
+  try {
+    const parsed = z
+      .array(pageCommentSchema)
+      .safeParse(JSON.parse(window.localStorage.getItem(key) ?? "[]"));
+    return parsed.success ? parsed.data : [];
+  } catch {
+    // Without the store, comments still hold while the page shows.
+    return [];
+  }
+}
+
+function writeStoredComments(key: string, comments: readonly PageComment[]) {
+  try {
+    if (comments.length) {
+      window.localStorage.setItem(key, JSON.stringify(comments));
+    } else {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Without the store, comments still hold while the page shows.
+  }
+}
+
 type DashboardMessage =
   | { type: "junior-preview:select"; on: boolean }
   | { type: "junior-preview:clear" }
   | { type: "junior-preview:remove"; id: string }
   | { type: "junior-preview:edit"; id: string; comment: string }
-  | { type: "junior-preview:focus"; id: string | null };
+  | { type: "junior-preview:focus"; id: string | null }
+  | { type: "junior-preview:restore"; comments: readonly PageComment[] };
 
 /** The open preview's comments, shared by its panel and the composer. */
 export type ArtifactCommentsStore = {
@@ -76,21 +113,38 @@ export function useArtifactComments() {
   return use(ArtifactCommentsContext);
 }
 
-/** Own the comments of the open dev preview. A new preview starts empty. */
+/**
+ * Own the comments of the open dev preview. A preview starts with the
+ * comments that this browser kept for it in the Thread.
+ */
 export function useArtifactCommentsStore(
   card: ArtifactPreviewCard | undefined,
+  conversationId: string,
 ): ArtifactCommentsStore | null {
   const [comments, setComments] = useState<readonly PageComment[]>([]);
   const [selecting, setSelectingState] = useState(false);
   const [ready, setReady] = useState(false);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
+  // A page that loads again reads them from here.
+  const commentsRef = useRef(comments);
+  useEffect(() => {
+    commentsRef.current = comments;
+  }, [comments]);
   const origin = card ? new URL(card.url).origin : undefined;
   const slug = card?.subject?.id;
+  const key = slug ? storageKey(conversationId, slug) : undefined;
   useEffect(() => {
-    setComments([]);
+    setComments(key ? readStoredComments(key) : []);
     setSelectingState(false);
     setReady(false);
-  }, [card?.url]);
+  }, [card?.url, key]);
+  const save = useCallback(
+    (next: readonly PageComment[]) => {
+      setComments(next);
+      if (key) writeStoredComments(key, next);
+    },
+    [key],
+  );
   const post = useCallback(
     (message: DashboardMessage) => {
       if (origin) frameRef.current?.contentWindow?.postMessage(message, origin);
@@ -115,13 +169,19 @@ export function useArtifactCommentsStore(
         const parsed = pageMessageSchema.safeParse(event.data);
         if (!parsed.success) return;
         const data = parsed.data;
-        if (data.type === "junior-preview:comments") setComments(data.comments);
+        if (data.type === "junior-preview:comments") save(data.comments);
         if (data.type === "junior-preview:select-off") setSelectingState(false);
-        // A page that loads again holds no comments.
+        // A page that loads again, such as after a full reload, starts with
+        // no comments. One that restores gets them back.
         if (data.type === "junior-preview:ready") {
           setReady(true);
-          setComments([]);
           setSelectingState(false);
+          const kept = commentsRef.current;
+          if (data.restores && kept.length) {
+            post({ type: "junior-preview:restore", comments: kept });
+          } else {
+            save([]);
+          }
         }
       };
       window.addEventListener("message", onMessage);
@@ -132,7 +192,7 @@ export function useArtifactCommentsStore(
         setSelectingState(false);
       };
     },
-    [origin],
+    [origin, post, save],
   );
   const store = useMemo<ArtifactCommentsStore>(
     () => ({
@@ -145,7 +205,7 @@ export function useArtifactCommentsStore(
       edit: (id, comment) => post({ type: "junior-preview:edit", id, comment }),
       focus: (id) => post({ type: "junior-preview:focus", id }),
       clear: () => {
-        setComments([]);
+        save([]);
         post({ type: "junior-preview:clear" });
         setSelecting(false);
       },
@@ -164,7 +224,7 @@ export function useArtifactCommentsStore(
             }
           : undefined,
     }),
-    [ready, comments, selecting, setSelecting, connect, post, slug],
+    [ready, comments, selecting, setSelecting, connect, post, save, slug],
   );
   return card ? store : null;
 }
