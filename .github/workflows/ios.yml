@@ -233,7 +233,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CAS }}
-          key: ios-cas-device-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'CHANGELOG.md') }}
+          key: ios-cas-device-${{ hashFiles(env.SHARED_INPUTS) }}-${{ hashFiles('apps/ios/Modules/**', 'apps/ios/Junior/**', 'apps/ios/JuniorStickers/**', 'apps/ios/JuniorShare/**', 'CHANGELOG.md') }}
           lookup-only: true
       - name: Restore the compilation cache
         if: steps.built.outputs.cache-hit != 'true' && github.event_name == 'pull_request'

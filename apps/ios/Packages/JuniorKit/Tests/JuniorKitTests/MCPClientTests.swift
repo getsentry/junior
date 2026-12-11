@@ -138,6 +138,20 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     #expect(store.load()?.refreshToken == "r2")
   }
 
+  @Test func usesTokensThatAnotherProcessSavedInsteadOfRefreshing() async throws {
+    let session = StubServer.serve { request in
+      if request.url.path == "/api/mcp/oauth/token" { return (200, tokens) }
+      return request.headers["Authorization"] == "Bearer a3" ? (200, emptyFeed) : (401, "")
+    }
+    let store = MemoryStore(credentials())
+    let client = MCPClient(server: server, store: store, session: session)
+    // The share extension refreshed, so r1 is spent.
+    store.save(credentials(access: "a3", refresh: "r3"))
+    _ = try await client.call("searchThreads", as: ConversationList.self)
+    #expect(!StubServer.requests.contains { $0.url.path == "/api/mcp/oauth/token" })
+    #expect(store.load()?.refreshToken == "r3")
+  }
+
   @Test func concurrentCallsSpendOneRefreshToken() async throws {
     let session = StubServer.serve { request in
       request.url.path == "/api/mcp/oauth/token" ? (200, tokens) : (200, emptyFeed)

@@ -1,9 +1,13 @@
-import JuniorKit
+import Foundation
 import Security
-import SwiftUI
 
-/// The sign-in, kept in the Keychain for this device only.
-struct KeychainCredentialStore: CredentialStore {
+/// The sign-in, kept in the Keychain for this device only. The item is in
+/// the app's default access group, its application identifier, which the
+/// share extension also lists (`JuniorShare.entitlements`), so both read and
+/// save the same sign-in.
+public struct KeychainCredentialStore: CredentialStore {
+  public init() {}
+
   private var query: [String: Any] {
     [
       kSecClass as String: kSecClassGenericPassword,
@@ -12,7 +16,7 @@ struct KeychainCredentialStore: CredentialStore {
     ]
   }
 
-  func load() -> OAuthCredentials? {
+  public func load() -> OAuthCredentials? {
     var request = query
     request[kSecReturnData as String] = true
     request[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -23,7 +27,7 @@ struct KeychainCredentialStore: CredentialStore {
     return try? JSONDecoder().decode(OAuthCredentials.self, from: data)
   }
 
-  func save(_ credentials: OAuthCredentials?) {
+  public func save(_ credentials: OAuthCredentials?) {
     SecItemDelete(query as CFDictionary)
     guard let credentials, let data = try? JSONEncoder().encode(credentials) else { return }
     var item = query
