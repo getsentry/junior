@@ -648,9 +648,9 @@ default guidance tells the agent to merge the base branch, not rebase. For a
 pull request in a stack, the guidance tells the agent to restack with
 `gh stack rebase`, because a stack merges only with a linear history.
 
-A draft pull request gets this event only after Junior's own push. Each event
-starts an agent turn, so for a pull request that Junior opened, the event
-publishes only while people work on it, or right after Junior's own push:
+A draft pull request gets this event like any other. Each event starts an
+agent turn, so for a pull request that Junior opened, the event publishes
+only while people work on it, or right after Junior's own push:
 
 - In the first 2 days after the latest push, review, or comment by a person,
   or after the pull request opened, the event publishes at most once a day,
@@ -673,8 +673,8 @@ publishes only while people work on it, or right after Junior's own push:
   again. It adds the pull request's watch again if it expired, so the
   event reaches the conversation, and publishes the event at once. Until a
   fix lands after it, Junior publishes no event. If no fix lands in a day,
-  Junior adds the item again. Keep fixing on a draft, or on a pull request
-  that GitHub can merge, does nothing.
+  Junior adds the item again. Keep fixing on a pull request that GitHub can
+  merge does nothing.
 
 For each conflict, Junior reads the pull request's timeline and review
 decision from GitHub, for the latest activity by a person. Only the events
