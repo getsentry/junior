@@ -4,6 +4,7 @@ import JuniorConversations
 import JuniorInbox
 import JuniorSettings
 import JuniorState
+import Sentry
 import SwiftUI
 
 /// One window: the current place under one navigation stack, with the
@@ -178,9 +179,9 @@ struct RootView: View {
 
   @ViewBuilder private var placeRoot: some View {
     switch window.place {
-    case .conversations: HomeScreen()
-    case .inbox: InboxScreen()
-    case .automations: AutomationsScreen()
+    case .conversations: HomeScreen().sentryTrace("Home")
+    case .inbox: InboxScreen().sentryTrace("Inbox")
+    case .automations: AutomationsScreen().sentryTrace("Automations")
     }
   }
 }
