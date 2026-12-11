@@ -1,5 +1,6 @@
 import { resolveMessageCards } from "@sentry/junior/api/schema";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useSearchParams } from "react-router";
 
 import { hasPanelSpace } from "../components/DetailsPanel";
 import {
@@ -8,17 +9,48 @@ import {
 } from "./ArtifactPreviewPanel";
 import { useArtifactCommentsStore } from "./artifactComments";
 import type { ThreadSnapshot } from "./queries";
+import { THREAD_PREVIEW_PARAM } from "./threadRoutes";
 
 /**
- * The dev preview open beside a Conversation, the setter that opens or
- * closes it, and its comments. A preview that a reply posts opens itself.
+ * The dev preview open beside a Thread, the setter that opens or closes it,
+ * and its comments. The URL names the open preview, so a reload or a shared
+ * link opens it again. A preview that a reply posts opens itself.
  */
 export function useArtifactPreview(
   threadId: string,
   detail: ThreadSnapshot | undefined,
 ) {
-  const [preview, setPreview] = useState<ArtifactPreviewCard>();
-  const comments = useArtifactCommentsStore(preview);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const slug = searchParams.get(THREAD_PREVIEW_PARAM);
+  const annotations = detail?.annotations;
+  const preview = useMemo(() => {
+    if (!slug) return undefined;
+    for (const annotation of annotations ?? []) {
+      if (
+        annotation.kind === "object" &&
+        isArtifactPreviewCard(annotation) &&
+        annotation.subject?.id === slug
+      ) {
+        return annotation;
+      }
+    }
+    return undefined;
+  }, [annotations, slug]);
+  const setPreview = useCallback(
+    (card: ArtifactPreviewCard | undefined) =>
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          const id = card?.subject?.id;
+          if (id) next.set(THREAD_PREVIEW_PARAM, id);
+          else next.delete(THREAD_PREVIEW_PARAM);
+          return next;
+        },
+        { replace: true },
+      ),
+    [setSearchParams],
+  );
+  const comments = useArtifactCommentsStore(preview, threadId);
   useAutoOpenArtifactPreview({ threadId, detail, open: setPreview });
   return [preview, setPreview, comments] as const;
 }

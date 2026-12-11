@@ -241,3 +241,24 @@ test("a dev preview that only Junior can open asks Junior", async ({
   await page.clock.runFor(2_000);
   await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
 });
+
+test("the URL names the open dev preview, so a link opens it", async ({
+  page,
+  dashboard,
+}) => {
+  await page.setViewportSize(desktop);
+  await openThreadInApp(
+    page,
+    dashboard.baseURL,
+    THREAD_ID,
+    "?preview=ingest-latency-a1b2",
+  );
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+  await panel.getByRole("button", { name: "Close dev preview" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page).not.toHaveURL(/preview=/);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  await expect(page).toHaveURL(/[?&]preview=ingest-latency-a1b2/);
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+});

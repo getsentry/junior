@@ -358,7 +358,8 @@ describe("commit check events on check suite webhooks", () => {
     await deliver("delivery-last", 1);
 
     expect(suiteReads).toBe(1);
-    expect(matchKeyReads).toBe(1);
+    // One read for the suite's own events, one for the commit check events.
+    expect(matchKeyReads).toBe(2);
     expect(publishedTypes()).toEqual([
       "pull_request.checks.recovered",
       "pull_request.checks.recovered",
@@ -474,7 +475,7 @@ describe("commit check events on check suite webhooks", () => {
 
     await deliver("delivery-filtered", 1);
 
-    expect(matchKeyReads).toBe(1);
+    expect(matchKeyReads).toBe(2);
     expect(pullRequestReads).toBe(1);
     expect(suiteReads).toBe(1);
     expect(passed()).toEqual([
@@ -550,7 +551,12 @@ describe("commit check events on check suite webhooks", () => {
     ).toHaveLength(2);
   });
 
-  it("reads the suites once for a burst of suites on one commit", async () => {
+  it("reads the suites and the pull request once for a burst of suites on one commit", async () => {
+    // Only the commit task's events need the draft state.
+    watch = {
+      events: ["pull_request.checks.passed"],
+      match: { isDraft: false },
+    };
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-07-02T12:00:00.500Z"));
     suites[0] = { ...suites[0]!, updated_at: "2026-07-02T12:00:00Z" };
@@ -563,6 +569,7 @@ describe("commit check events on check suite webhooks", () => {
     await deliverWebhook("delivery-3", 3, "skipped");
 
     expect(suiteReads).toBe(0);
+    expect(pullRequestReads).toBe(0);
     // Every suite of the window waits at least 5 s for the read.
     expect(
       started
@@ -576,6 +583,7 @@ describe("commit check events on check suite webhooks", () => {
     await runStartedTasks();
 
     expect(suiteReads).toBe(1);
+    expect(pullRequestReads).toBe(1);
     // The event names the suite that finished last, not the first webhook's.
     expect(passed()).toEqual([
       expect.objectContaining({

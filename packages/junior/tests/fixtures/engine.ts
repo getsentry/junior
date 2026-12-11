@@ -37,6 +37,7 @@ import { startCoreTurnQueue } from "./core-turn-queue";
 import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
 import { engineAutomations } from "./engine-automations";
+import { engineWorkspaceSnapshots } from "./engine-workspace-snapshots";
 import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
@@ -853,6 +854,10 @@ export async function createEngineFixture({
       heartbeat,
       slackTeamId: SLACK_TEAM_ID,
     }),
+    ...engineWorkspaceSnapshots({
+      app: deployed.context,
+      queue: () => appWorkQueue,
+    }),
     /**
      * Send inputs that wait together: no Turn starts until `send` finishes,
      * as when they reach a busy worker at once.
@@ -894,13 +899,14 @@ export async function createEngineFixture({
     /** Junior's Slack posts wait while `send` runs and the route runs. */
     postsWait: holds.posts,
     /**
-     * Read or delete a path of the latest Sandbox, and count the Sandboxes
-     * made and the sessions stopped.
+     * Read or delete a path of the latest Sandbox, count the Sandboxes made
+     * and the sessions stopped, and fail the next Sandbox that is made.
      */
     sandbox: {
       readFile: sandbox.readFile,
       removePath: sandbox.removePath,
       created: sandbox.created,
+      failNextCreate: sandbox.failNextCreate,
       stopped: sandbox.stopped,
     },
     /** The app's real state store, for a test that makes one call fail. */

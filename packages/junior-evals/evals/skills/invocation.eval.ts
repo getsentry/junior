@@ -44,18 +44,16 @@ describe("Skills", () => {
     // `launch-review` references `launch-checks`, which references
     // `launch-signoff`.
     // Only `launch-signoff` has the code, and it becomes loadable only after
-    // `launch-checks` loads.
+    // `launch-checks` loads. The runtime gives `launch-review`, which the
+    // message invokes, so the agent loads only the skills that it references.
     const result = await run(slackMention("$launch-review Atlas"));
 
     const loads = toolCallsOf("loadSkill", result);
     expect(loads.map((call) => call.status)).not.toContain("error");
     expect(loadedSkillNames(result)).toEqual(
-      expect.arrayContaining([
-        "launch-review",
-        "launch-checks",
-        "launch-signoff",
-      ]),
+      expect.arrayContaining(["launch-checks", "launch-signoff"]),
     );
+    expect(loadedSkillNames(result)).not.toContain("launch-review");
     expect(result.replies).toHaveLength(1);
     expect(result.replies[0]!.text).toContain("ORCHID-42");
   });
@@ -63,20 +61,16 @@ describe("Skills", () => {
   test("when one message invokes two manual-only skills, use both", async ({
     run,
   }) => {
-    // Junior injects neither skill. The agent loads each one by the name
-    // that the message gave.
+    // The runtime gives both skills in the Turn, so the agent spends no
+    // step on `loadSkill` for either.
     const result = await run(
       slackMention(
         "$weather-lookup Vienna, and also give me the $launch-signoff code for Atlas",
       ),
     );
 
-    expect(
-      toolCallsOf("loadSkill", result).map((call) => call.status),
-    ).not.toContain("error");
-    expect(loadedSkillNames(result)).toEqual(
-      expect.arrayContaining(["weather-lookup", "launch-signoff"]),
-    );
+    expect(loadedSkillNames(result)).not.toContain("weather-lookup");
+    expect(loadedSkillNames(result)).not.toContain("launch-signoff");
     expect(result.replies).toHaveLength(1);
     expect(result.replies[0]!.text).toContain("ORCHID-42");
     await expect(result).toSatisfyJudge(
@@ -141,7 +135,7 @@ describe("Skills", () => {
     ).not.toContain("ORCHID-42");
   });
 
-  test("when an automation runs a manual-only skill, load it and follow it with its context", async ({
+  test("when an automation runs a manual-only skill, follow it with its context", async ({
     app,
     run,
   }) => {
@@ -169,7 +163,8 @@ describe("Skills", () => {
         ],
       }),
     );
-    // The Automation names the skill, and the agent loads it.
-    expect(loadedSkillNames(delivery)).toContain("weather-lookup");
+    // The runtime gives the Automation's skill in the Turn, so the agent
+    // spends no step on `loadSkill` for it.
+    expect(loadedSkillNames(delivery)).not.toContain("weather-lookup");
   });
 });

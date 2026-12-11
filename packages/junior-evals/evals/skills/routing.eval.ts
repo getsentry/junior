@@ -24,7 +24,7 @@ function loadedSkills(conversation: Thread): unknown[] {
 }
 
 describe("Skill Invocation Control", () => {
-  test("loads a user-callable skill when the user explicitly names it", async ({
+  test("follows a user-callable skill that the user names, without loading it again", async ({
     run,
   }) => {
     const conversation = await run(
@@ -43,8 +43,9 @@ describe("Skill Invocation Control", () => {
       }),
     );
 
-    // Naming the skill injects nothing; the agent loads it.
-    expect(loadedSkills(conversation)).toContain("weather-lookup");
+    // The runtime gives the named skill in the Turn, so the agent spends no
+    // step on `loadSkill` for it.
+    expect(loadedSkills(conversation)).not.toContain("weather-lookup");
   });
 
   test("auto-selects an available skill when contextually relevant", async ({

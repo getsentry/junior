@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { artifactFileKey } from "@/artifacts/upload";
+import { readThreadDetail } from "@/threads/detail";
 import {
   juniorArtifactPreviews,
   juniorArtifacts,
@@ -9,6 +10,7 @@ import {
 import type { AgentPrompt, AgentStep } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { createEngineFixture } from "../fixtures/engine";
+import { testViewer } from "../fixtures/user";
 
 // The artifact tools in a real Turn. The Sandbox is a temp directory, its
 // checkout pushes to a bare repository there through `insteadOf`, and
@@ -244,6 +246,17 @@ describe("artifact tools", { timeout: 60_000 }, () => {
 
     // The Turn stopped the server. A viewer starts it again with no Turn.
     await fixture.webJoin(fixture.conversationId(THREAD_TS));
+    const detail = await readThreadDetail(
+      testApp(),
+      fixture.conversationId(THREAD_TS),
+      { viewer: testViewer(VIEWER) },
+    );
+    expect(detail?.annotations).toContainEqual(
+      expect.objectContaining({
+        key: `artifact-preview:${created}`,
+        subject: { id: created, kind: "artifact_preview" },
+      }),
+    );
     const path = `/api/artifacts/${created}/preview`;
     const status = async () =>
       await (await fixture.dashboardRequest(VIEWER, path)).json();

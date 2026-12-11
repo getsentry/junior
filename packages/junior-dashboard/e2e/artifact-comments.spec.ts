@@ -172,3 +172,40 @@ test("a dev preview without the comments script has no Select", async ({
   );
   await expect(panel.getByRole("button", { name: "Select" })).toHaveCount(0);
 });
+
+// The page as a script that restores comments serves it, with a button
+// that loads it again, as a full reload does.
+const RESTORING_PAGE = PREVIEW_PAGE.replace(
+  '{ type: "junior-preview:ready" }',
+  '{ type: "junior-preview:ready", restores: true }',
+).replace(
+  '<button id="edited">',
+  '<button onclick="location.reload()">Load again</button>\n<button id="edited">',
+);
+
+test("a dev preview or dashboard that loads again gets its comments back", async ({
+  page,
+  dashboard,
+}) => {
+  const { frame } = await openPreview(page, dashboard.baseURL, RESTORING_PAGE);
+  await frame.getByRole("button", { name: "Comment twice" }).click();
+  const rows = page.getByRole("list", { name: "Comments on the preview" });
+  await expect(rows.getByRole("listitem")).toHaveCount(2);
+
+  const restore = frame.getByRole("list", { name: "Received" }).getByText(
+    JSON.stringify({
+      type: "junior-preview:restore",
+      comments: [heading, phrase],
+    }),
+    { exact: true },
+  );
+  await frame.getByRole("button", { name: "Load again" }).click();
+  await expect(restore).toBeVisible();
+  await expect(rows.getByRole("listitem")).toHaveCount(2);
+
+  // A reload of the dashboard keeps them too.
+  await page.reload();
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  await expect(restore).toBeVisible();
+  await expect(rows.getByRole("listitem")).toHaveCount(2);
+});

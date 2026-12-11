@@ -1,3 +1,7 @@
+import {
+  createCommandResourceProbe,
+  MIN_MEASURED_COMMAND_MS,
+} from "@/chat/sandbox/command-resources";
 import { buildNonInteractiveShellScript } from "@/chat/sandbox/noninteractive-command";
 import {
   SANDBOX_COMMAND_PATH,
@@ -45,6 +49,8 @@ export interface SandboxToolExecutors {
     stderrTruncated: boolean;
     aborted?: boolean;
     timedOut?: boolean;
+    /** `bash` span attributes for CPU and memory use, when measured. */
+    resources?: Record<string, number>;
   }>;
   fs: SandboxFileSystem;
   runCommand: SandboxSession["runCommand"];
@@ -107,6 +113,22 @@ export function createToolExecutors(
       let aborted = false;
       let timeoutId: ReturnType<typeof setTimeout> | undefined;
       let onAbort: (() => void) | undefined;
+      const probe = createCommandResourceProbe();
+      let startedAtMs: number | undefined;
+      const measureResources = async (): Promise<{
+        resources?: Record<string, number>;
+      }> => {
+        if (
+          startedAtMs === undefined ||
+          aborted ||
+          input.signal?.aborted ||
+          Date.now() - startedAtMs < MIN_MEASURED_COMMAND_MS
+        ) {
+          return {};
+        }
+        const resources = await probe.read(sandboxInstance);
+        return Object.keys(resources).length > 0 ? { resources } : {};
+      };
       try {
         if (input.signal?.aborted) {
           return getCommandAbortedResult();
@@ -115,10 +137,13 @@ export function createToolExecutors(
         if (input.signal?.aborted) {
           return getCommandAbortedResult();
         }
-        const script = buildNonInteractiveShellScript(input.command, {
-          env: { ...sandboxCommandEnv, ...(input.env ?? {}) },
-          path: SANDBOX_COMMAND_PATH,
-        });
+        const script = `${probe.startScript}\n${buildNonInteractiveShellScript(
+          input.command,
+          {
+            env: { ...sandboxCommandEnv, ...(input.env ?? {}) },
+            path: SANDBOX_COMMAND_PATH,
+          },
+        )}`;
         const controller = new AbortController();
         const timeoutMs =
           input.timeoutMs && input.timeoutMs > 0
@@ -139,6 +164,7 @@ export function createToolExecutors(
           controller.abort();
         }, timeoutMs);
         timeoutId.unref?.();
+        startedAtMs = Date.now();
         const commandResult = await sandboxInstance.runCommand({
           cmd: "bash",
           args: ["-c", script],
@@ -149,10 +175,12 @@ export function createToolExecutors(
         if (SIGNAL_EXIT_CODES.has(commandResult.exitCode)) {
           await options.throwIfSessionStopped(sandboxInstance);
         }
-        return await readCommandOutput(commandResult);
+        const output = await readCommandOutput(commandResult);
+        return { ...output, ...(await measureResources()) };
       } catch (error) {
         if (timedOut) {
           return {
+            ...(await measureResources()),
             stdout: "",
             stderr: `Command timed out after ${
               input.timeoutMs && input.timeoutMs > 0
