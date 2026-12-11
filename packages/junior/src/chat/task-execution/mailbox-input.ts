@@ -1,7 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
 import { readMessageAttachments } from "@/chat/attachments/input";
-import { normalizeThreadText } from "@/chat/services/thread-memory";
+import {
+  normalizeThreadText,
+  upsertThreadMessage,
+} from "@/chat/services/thread-memory";
+import { appendThreadMessages } from "@/threads/messages";
 import type {
   ThreadAuthor,
   ThreadMessage,
@@ -249,4 +253,30 @@ function withTaskFacts(
       metadata: { ...metadata, task: facts },
     },
   };
+}
+
+/**
+ * Save the switch outcomes in the Turn's saved Event Message, as the prompt
+ * shows them, so a resumed Turn and the thread history read them.
+ */
+export async function saveSwitchedEventText(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversation: ThreadState;
+    conversationId: string;
+    messageId: string;
+    text: string;
+  },
+): Promise<void> {
+  const saved = args.conversation.messages.find(
+    (message) => message.id === args.messageId,
+  );
+  const text = normalizeThreadText(args.text);
+  if (!saved || saved.text === text) return;
+  const message = { ...saved, text };
+  upsertThreadMessage(args.conversation, message);
+  await appendThreadMessages(app.stores.events, {
+    conversation: { ...args.conversation, messages: [message] },
+    conversationId: args.conversationId,
+  });
 }

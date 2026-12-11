@@ -101,6 +101,7 @@ import {
 } from "@/chat/task-execution/mailbox-turn";
 import {
   mailboxTurnInputs,
+  saveSwitchedEventText,
   savedTurnInputMessages,
   webTurnInputs,
 } from "@/chat/task-execution/mailbox-input";
@@ -648,17 +649,25 @@ export function createThreadTurnWorker(
                 ...(await withHeldInput(app, heldInputArgs, instructionInputs)),
                 ...(switchPendingWorkspaces
                   ? {
-                      switchPendingWorkspaces: async (switchSandbox, signal) =>
-                        await withHeldInput(
+                      switchPendingWorkspaces: async (
+                        switchSandbox,
+                        signal,
+                      ) => {
+                        const switched = instructionForInputs(
+                          await switchPendingWorkspaces(switchSandbox, signal),
+                        );
+                        await saveSwitchedEventText(app, {
+                          conversation,
+                          conversationId: context.conversationId,
+                          messageId: userMessageId,
+                          text: switched.text,
+                        });
+                        return await withHeldInput(
                           app,
                           heldInputArgs,
-                          instructionForInputs(
-                            await switchPendingWorkspaces(
-                              switchSandbox,
-                              signal,
-                            ),
-                          ),
-                        ),
+                          switched,
+                        );
+                      },
                     }
                   : undefined),
                 ...(instructionActor ? { actor: instructionActor } : undefined),
