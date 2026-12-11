@@ -47,7 +47,7 @@ function pluginOwnerCases(app: Pick<AppContext, "plugins">): SQL[] {
       if (subject.owner === "annotation") {
         return sql`when ${kind} then ${annotationOwner(kind)}`;
       }
-      const { conversationId, subjectId, table } = subject.owner;
+      const { threadId: conversationId, subjectId, table } = subject.owner;
       const owner = sql`${sql.identifier(table)}.${sql.identifier(conversationId)}`;
       return sql`when ${kind} then (select ${owner} from ${sql.identifier(table)} where ${sql.identifier(table)}.${sql.identifier(subjectId)} = ${item.subjectId} and ${owner} is not null)`;
     }),

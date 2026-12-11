@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  defineConversationEvent,
+  defineThreadEvent,
   defineJuniorPlugin,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -52,7 +52,7 @@ describe("conversation report event projection", () => {
   const testApp = useAppContext();
 
   it("renders registered plugin events and skips them after removal", async () => {
-    const captured = defineConversationEvent({
+    const captured = defineThreadEvent({
       name: "memories_captured",
       version: 1,
       schema: z.object({ count: z.number().int().positive() }).strict(),
@@ -71,7 +71,7 @@ describe("conversation report event projection", () => {
             displayName: "Notes",
             description: "Notes test plugin",
           },
-          conversationEvents: [captured],
+          threadEvents: [captured],
         }),
       ],
     });
@@ -117,7 +117,7 @@ describe("conversation report event projection", () => {
   });
 
   it("omits registered plugin events without a presentation", async () => {
-    const background = defineConversationEvent({
+    const background = defineThreadEvent({
       name: "background_completed",
       version: 1,
       schema: z.object({ count: z.number().int().nonnegative() }).strict(),
@@ -133,7 +133,7 @@ describe("conversation report event projection", () => {
             displayName: "Background",
             description: "Background event test plugin",
           },
-          conversationEvents: [background],
+          threadEvents: [background],
         }),
       ],
     });

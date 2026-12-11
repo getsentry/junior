@@ -11,8 +11,8 @@ import type {
   EventPublisher,
   PluginCache,
   PluginCodeChanges,
-  PluginConversationChanges,
-  PluginConversationInboxItems,
+  PluginThreadChanges,
+  PluginThreadInboxItems,
   PluginLogger,
   PluginState,
 } from "@sentry/junior-plugin-api";
@@ -274,7 +274,7 @@ async function checkRepository(
     // oxlint-disable-next-line no-await-in-loop -- Each page needs the cursor from the page before.
     await closeGitHubConflictItems({
       codeChanges: args.codeChanges,
-      conversationChanges: args.conversationChanges,
+      threadChanges: args.threadChanges,
       db: args.db,
       log: args.log,
       numbers: mergeable,
@@ -292,7 +292,7 @@ interface CheckArgs {
   /** The plugin cache, whose entries take the merge state that a check reads. */
   cache: PluginCache;
   codeChanges: Pick<PluginCodeChanges, "list">;
-  conversationChanges: PluginConversationChanges;
+  threadChanges: PluginThreadChanges;
   db: GitHubDb;
   events: EventPublisher;
   /** Read the histories of pull requests in one aliased query. */
@@ -300,7 +300,7 @@ interface CheckArgs {
   loadStacks: LoadGitHubPullRequestStacks;
   log: Pick<PluginLogger, "error" | "warn">;
   now: Date;
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   search: SearchOpenPullRequests;
   state: PluginState;
 }

@@ -577,7 +577,7 @@ describe("local agent runner", () => {
 
     expect(loadedRuns).toEqual([
       expect.objectContaining({
-        conversationId,
+        threadId: conversationId,
         destination: {
           platform: "local",
           conversationId,

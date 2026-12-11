@@ -15,7 +15,7 @@ export function createPluginCodeChanges(
   provider: string,
 ): PluginCodeChanges {
   return {
-    async associateConversations(input) {
+    async associateThreads(input) {
       await associateCodeChangeThreads(app.sql.db(), provider, input);
     },
     async associateRequesters(input) {

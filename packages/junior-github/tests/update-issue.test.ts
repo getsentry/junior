@@ -64,7 +64,7 @@ function toolContext(response?: Response, user?: typeof linkedUser) {
   };
   const ctx = {
     actor,
-    conversationId: "slack:C123:123.456",
+    threadId: "slack:C123:123.456",
     source: {
       kind: "slack" as const,
       teamId: "T123",
@@ -81,7 +81,7 @@ function toolContext(response?: Response, user?: typeof linkedUser) {
         id: "subscription-1",
       })),
     },
-    conversationLink: { url: "https://example.com/session" },
+    threadLink: { url: "https://example.com/session" },
     resolveWorkOwner: async () => ({
       kind: "person" as const,
       actor,

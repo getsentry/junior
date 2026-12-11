@@ -40,7 +40,10 @@ export function parentTodosField(
       .describe(
         `Open To-dos of the parent. Only on the parent. Assignee self is this conversation, which can set those to done or dropped with ${UPDATE_TODOS_TOOL_NAME}; parent is the parent's own agent.`,
       ),
-    async load({ conversationId, parentConversationId }) {
+    async load({
+      threadId: conversationId,
+      parentThreadId: parentConversationId,
+    }) {
       const todos = (await listTodos(app, app.sql, parentConversationId))
         .filter((todo) => isOpenTodoStatus(todo.status))
         .map((todo) => parentTodo(todo, conversationId));

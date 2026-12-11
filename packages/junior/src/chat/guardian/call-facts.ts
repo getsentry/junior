@@ -32,7 +32,7 @@ export function guardianContext(
       pluginAuth: { async handleAuthRequired() {} },
     }),
     codeChanges: { list: async (filter) => await codeChanges.list(filter) },
-    conversationIds: args.conversationIds,
+    threadIds: args.conversationIds,
   };
 }
 

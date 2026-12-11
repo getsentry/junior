@@ -27,9 +27,9 @@ export type SystemActor = z.output<typeof systemActorSchema>;
 export type Identity = z.output<typeof identitySchema>;
 export type User = z.output<typeof userSchema>;
 export type Source = z.output<typeof sourceSchema>;
-/** Validated Location associated with a Conversation. */
+/** Validated Location associated with a Thread. */
 export type Location = z.output<typeof locationSchema>;
-/** Complete Slack Location associated with a Conversation. */
+/** Complete Slack Location associated with a Thread. */
 export type SlackLocation = z.output<typeof slackLocationSchema>;
 export type SlackSource = Extract<Source, { kind: "slack" }>;
 export type LocalSource = Extract<Source, { kind: "local" }>;
@@ -145,11 +145,11 @@ export interface PluginContext {
 
 interface BaseInvocationContext {
   /**
-   * Opaque Junior conversation/session identity for this invocation.
+   * Opaque Junior Thread identity for this invocation.
    * Interactive Slack turns use `slack:{channelId}:{threadTs}`.
    */
-  conversationId?: string;
-  /** Location associated with this Conversation. */
+  threadId?: string;
+  /** Location associated with this Thread. */
   locationId?: string | undefined;
 }
 
@@ -170,7 +170,7 @@ export interface LocalInvocationContext extends BaseInvocationContext {
 }
 
 export interface WebInvocationContext extends BaseInvocationContext {
-  /** Existing conversation destination used for location and tool context. */
+  /** Existing Thread destination used for location and tool context. */
   destination: Destination;
   actor?: WebActor | undefined;
   /** Runtime-owned dashboard/web source for this invocation. */
@@ -178,7 +178,7 @@ export interface WebInvocationContext extends BaseInvocationContext {
 }
 
 export interface EventInvocationContext extends BaseInvocationContext {
-  /** Existing conversation destination used for tool context. */
+  /** Existing Thread destination used for tool context. */
   destination: Destination;
   actor?: Actor;
   /** Runtime-owned Event Source for this invocation. */
@@ -219,7 +219,7 @@ export function createSlackSource(input: {
   };
 }
 
-/** Build a normalized local source from a local conversation id. */
+/** Build a normalized local source from a local Thread id. */
 export function createLocalSource(conversationId: string): LocalSource {
   return {
     kind: "local",
@@ -228,7 +228,7 @@ export function createLocalSource(conversationId: string): LocalSource {
   };
 }
 
-/** Build a normalized web/dashboard source from a conversation id. */
+/** Build a normalized web/dashboard source from a Thread id. */
 export function createWebSource(
   conversationId: string,
   visibility: SourceVisibility = "public",

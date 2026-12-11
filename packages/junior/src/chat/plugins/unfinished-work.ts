@@ -102,24 +102,24 @@ export async function listThreadWork(
     try {
       const result = await hook({
         codeChanges: createPluginCodeChanges(app, plugin.manifest.name),
-        conversationIds: queriedIds,
+        threadIds: queriedIds,
         db: app.sql.db(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },
         cache: createPluginCache(app, plugin.manifest.name),
       });
-      for (const workId of result.conversationIds) {
+      for (const workId of result.threadIds) {
         const conversationId = owners.get(workId);
         if (!conversationId) continue;
         unfinished.add(conversationId);
         assigned.add(conversationId);
       }
-      for (const workId of result.assignedConversationIds ?? []) {
+      for (const workId of result.assignedThreadIds ?? []) {
         const conversationId = owners.get(workId);
         if (conversationId) assigned.add(conversationId);
       }
       for (const [workId, finishedAt] of Object.entries(
-        result.finishedWorkAtByConversationId ?? {},
+        result.finishedWorkAtByThreadId ?? {},
       )) {
         const conversationId = owners.get(workId);
         if (!conversationId) continue;

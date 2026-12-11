@@ -54,11 +54,11 @@ function toolContext(
   };
   const ctx = {
     actor: ctxActor,
-    conversationId: "slack:C123:123.456",
+    threadId: "slack:C123:123.456",
     egress: { fetch },
     log: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
     events: { canSubscribe: true },
-    conversationLink: { url: "https://example.com/session" },
+    threadLink: { url: "https://example.com/session" },
     resolveWorkOwner: async () =>
       "workOwner" in options
         ? options.workOwner
@@ -659,7 +659,7 @@ describe("GitHub call context", () => {
           list: async () => [
             {
               closedAt: undefined,
-              conversationIds: ["conversation-2"],
+              threadIds: ["conversation-2"],
               mergedAt: undefined,
               number: 691,
               providerId: "getsentry/junior#691",

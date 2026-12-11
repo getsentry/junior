@@ -366,8 +366,8 @@ async function recordCreatedCodeChange(
   await ctx.codeChanges.record(codeChange);
   // `record` skips a change that a newer webhook already wrote, so the link
   // is its own write.
-  await ctx.codeChanges.associateConversations({
-    conversationIds: [conversationId],
+  await ctx.codeChanges.associateThreads({
+    threadIds: [conversationId],
     providerId: codeChange.providerId,
   });
 }
@@ -766,7 +766,7 @@ export function createGitHubPullRequestTool(
       const parsedInput = parseCreatePullRequestInput(
         await publishSandboxImages(ctx, { ...githubText, ...people }),
       );
-      const conversationId = runtimeId(ctx.conversationId, "conversationId");
+      const conversationId = runtimeId(ctx.threadId, "threadId");
       const toolCallId = runtimeId(options?.toolCallId, "toolCallId");
       const key = `createPullRequest:${conversationId}:${toolCallId}`;
       const attempt = await ctx.state.withLock(
@@ -815,7 +815,7 @@ export function createGitHubPullRequestTool(
             conversationId,
             parsedInput,
             requester,
-            ctx.conversationLink?.url,
+            ctx.threadLink?.url,
           );
           const pendingState: CreatePullRequestState = {
             status: "pending",

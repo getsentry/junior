@@ -360,7 +360,7 @@ describe("conversation stats API", () => {
         [8, "2026-06-15T12:10:00.000Z"],
       ] as const) {
         await recordCodeChange(fixture.sql.db(), "github", {
-          conversationIds: ["slack:C1:recent"],
+          threadIds: ["slack:C1:recent"],
           mergedAt: new Date(mergedAt),
           number,
           openedAt: new Date("2026-06-15T11:52:00.000Z"),

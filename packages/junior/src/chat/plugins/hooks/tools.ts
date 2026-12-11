@@ -194,10 +194,10 @@ export function getPluginTools(
         }),
       ...(publicImages ? { publicImages } : undefined),
       ...(dashboardConversationUrl
-        ? { conversationLink: { url: dashboardConversationUrl } }
+        ? { threadLink: { url: dashboardConversationUrl } }
         : undefined),
-      conversationId: context.conversationId,
-      conversations: createPluginThreads(
+      threadId: context.conversationId,
+      threads: createPluginThreads(
         context.app,
         context.conversationId,
         pluginName,

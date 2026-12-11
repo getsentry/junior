@@ -6,11 +6,11 @@
  * Conversation, mapped from GitHub only by linked accounts.
  */
 import type {
-  ConversationInboxItemChange,
+  ThreadInboxItemChange,
   ObjectSubject,
   PluginCache,
   PluginCodeChanges,
-  PluginConversationInboxItems,
+  PluginThreadInboxItems,
   PluginLogger,
   PluginStartedTaskContext,
   PluginStartedTaskDefinition,
@@ -229,8 +229,7 @@ export async function endedGitHubPullRequestItemChanges(args: {
   /** The pull request, with GitHub's id, the id of its items. */
   target: GitHubPullRequestTarget & { pullRequestId: string };
 }): Promise<
-  | { conversationId: string; inboxItems: ConversationInboxItemChange[] }
-  | undefined
+  { conversationId: string; inboxItems: ThreadInboxItemChange[] } | undefined
 > {
   const { target } = args;
   const conversationId = (
@@ -251,7 +250,7 @@ export async function endedGitHubPullRequestItemChanges(args: {
         subject: pullRequestSubject(kind, target.pullRequestId),
         ...reason,
       },
-      conversationId,
+      threadId: conversationId,
     })),
   };
 }
@@ -390,7 +389,7 @@ interface PullRequestActionSyncContext {
     | ((identityId: string) => Promise<string | undefined>)
     | undefined;
   log?: Pick<PluginLogger, "error" | "warn"> | undefined;
-  inboxItems: PluginConversationInboxItems;
+  inboxItems: PluginThreadInboxItems;
   /** Marks the Conversations that annotate a changed pull request. */
   objectChanged(subject: ObjectSubject): Promise<void>;
   /** Holds the review asks that wait for the required checks. */
@@ -453,7 +452,7 @@ async function syncOne(
   // Only a pull request that a person asked Junior to open has a requester
   // and a Conversation for the item.
   if (!opener?.conversationId) return;
-  const items = args.inboxItems.forConversation(opener.conversationId);
+  const items = args.inboxItems.forThread(opener.conversationId);
   const requesterLogin = await args.loadGitHubLogin?.(opener.identityId);
   // Junior owns only the pull requests in its code index.
   const pullRequestId = (await findGitHubPullRequest(args.codeChanges, target))

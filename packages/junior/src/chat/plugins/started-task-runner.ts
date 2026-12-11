@@ -60,14 +60,14 @@ function startedTaskContext(
     }),
     cache: createPluginCache(app, pluginName),
     codeChanges: createPluginCodeChanges(app, pluginName),
-    conversationChanges: createPluginThreadChanges(app, {
+    threadChanges: createPluginThreadChanges(app, {
       plugin: pluginName,
       show: options.showInboxItem ?? (async () => {}),
     }),
     db: app.sql.db(),
     events: createPluginEventPublisher(plugin, options.events),
     inboxItems: {
-      forConversation: (conversationId) =>
+      forThread: (conversationId) =>
         createPluginInboxItems(app, {
           conversationId,
           plugin: pluginName,

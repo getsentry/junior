@@ -264,7 +264,7 @@ describe("conversation list API", () => {
       ) =>
         recordCodeChange(fixture.sql.db(), "work", {
           closedAt: finish?.state === "closed" ? finish.at : undefined,
-          conversationIds: [conversationId],
+          threadIds: [conversationId],
           mergedAt: finish?.state === "merged" ? finish.at : undefined,
           number,
           openedAt: new Date(nowMs - 300_000),
@@ -284,7 +284,7 @@ describe("conversation list API", () => {
       });
       // Another plugin's code change in the same Conversation is not work.
       await recordCodeChange(fixture.sql.db(), "other", {
-        conversationIds: [finishedId],
+        threadIds: [finishedId],
         number: 4,
         openedAt: new Date(nowMs - 300_000),
         providerId: "change-4",
@@ -303,27 +303,24 @@ describe("conversation list API", () => {
             hooks: {
               // The plugin reads its code changes from Junior's code index.
               async unfinishedWork(ctx) {
-                seenConversationIds.push([...ctx.conversationIds]);
+                seenConversationIds.push([...ctx.threadIds]);
                 const changes = await ctx.codeChanges.list({
-                  conversationIds: ctx.conversationIds,
+                  threadIds: ctx.threadIds,
                 });
                 const finishedAt = (change: (typeof changes)[number]) =>
                   (change.mergedAt ?? change.closedAt)!.toISOString();
                 return {
-                  assignedConversationIds: changes.flatMap(
-                    (change) => change.conversationIds,
+                  assignedThreadIds: changes.flatMap(
+                    (change) => change.threadIds,
                   ),
-                  conversationIds: changes
+                  threadIds: changes
                     .filter((change) => change.state === "open")
-                    .flatMap((change) => change.conversationIds),
-                  finishedWorkAtByConversationId: Object.fromEntries(
+                    .flatMap((change) => change.threadIds),
+                  finishedWorkAtByThreadId: Object.fromEntries(
                     changes
                       .filter((change) => change.state !== "open")
                       .flatMap((change) =>
-                        change.conversationIds.map((id) => [
-                          id,
-                          finishedAt(change),
-                        ]),
+                        change.threadIds.map((id) => [id, finishedAt(change)]),
                       ),
                   ),
                 };

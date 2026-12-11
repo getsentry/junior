@@ -23,13 +23,13 @@ describe("plugin unfinished work", () => {
           hooks: {
             unfinishedWork() {
               return {
-                assignedConversationIds: [
+                assignedThreadIds: [
                   "conversation-a",
                   "conversation-finished",
                   "not-a-candidate",
                 ],
-                conversationIds: ["conversation-a", "not-a-candidate"],
-                finishedWorkAtByConversationId: {
+                threadIds: ["conversation-a", "not-a-candidate"],
+                finishedWorkAtByThreadId: {
                   "conversation-finished": "2026-08-03T11:30:00.000Z",
                   "not-a-candidate": "2026-08-03T12:00:00.000Z",
                 },
@@ -45,7 +45,7 @@ describe("plugin unfinished work", () => {
           },
           hooks: {
             unfinishedWork() {
-              return { conversationIds: ["conversation-b", "conversation-a"] };
+              return { threadIds: ["conversation-b", "conversation-a"] };
             },
           },
         }),
@@ -93,8 +93,8 @@ describe("plugin unfinished work", () => {
           hooks: {
             unfinishedWork() {
               return {
-                assignedConversationIds: ["conversation-a", "conversation-c"],
-                conversationIds: ["conversation-a"],
+                assignedThreadIds: ["conversation-a", "conversation-c"],
+                threadIds: ["conversation-a"],
               };
             },
           },

@@ -93,7 +93,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   const actions: Array<
     Pick<
       InboxItemActionHookContext,
-      "action" | "conversationId" | "itemId" | "subject"
+      "action" | "threadId" | "itemId" | "subject"
     >
   > = [];
   const watching: boolean[] = [];
@@ -121,8 +121,8 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
         },
         hooks: {
           async inboxItemAction(ctx) {
-            const { action, conversationId, itemId, subject } = ctx;
-            actions.push({ action, conversationId, itemId, subject });
+            const { action, threadId, itemId, subject } = ctx;
+            actions.push({ action, threadId, itemId, subject });
             // The plugin can watch again for the item's Conversation, such
             // as when the Watch that the work needs has expired.
             const watch = { eventType: "deploy.stopped", identifier: "api" };
@@ -200,7 +200,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   expect(actions).toEqual([
     {
       action: "resume",
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       itemId: row!.id,
       subject: { id: "api", kind: "deploy_stopped" },
     },

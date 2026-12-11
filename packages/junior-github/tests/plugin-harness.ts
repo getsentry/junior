@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import type {
-  ConversationAnnotationInput,
-  ConversationChangeBatch,
+  ThreadAnnotationInput,
+  ThreadChangeBatch,
   EventInput,
   EventPublisher,
   GuardianContext,
@@ -102,7 +102,7 @@ export function guardianContext(
         return options.own ? [{} as never] : [];
       },
     },
-    async conversationIds() {
+    async threadIds() {
       return ["conversation-1"];
     },
   };
@@ -170,11 +170,11 @@ export function createPluginHarness(
 ) {
   const recorded = {
     annotations: [] as Array<{
-      annotation: ConversationAnnotationInput;
+      annotation: ThreadAnnotationInput;
       conversationId: string;
     }>,
     /** Batches of annotation and Inbox item changes, in order. */
-    batches: [] as ConversationChangeBatch[],
+    batches: [] as ThreadChangeBatch[],
     /** Objects that a heartbeat or task changed, so pages read them again. */
     changedObjects: [] as ObjectSubject[],
     closedNotices: [] as string[],
@@ -255,7 +255,7 @@ export function createPluginHarness(
     },
   };
   const inboxItems: HeartbeatHookContext["inboxItems"] = {
-    forConversation(conversationId) {
+    forThread(conversationId) {
       return {
         async history(subject) {
           return (items.get(subjectKey(subject)) ?? []).map(
@@ -320,7 +320,7 @@ export function createPluginHarness(
       async nameObject() {},
       async objectsMoved() {},
       async objectChanged() {},
-      forConversation() {
+      forThread() {
         return {
           async upsert() {},
           async remove() {},
@@ -336,7 +336,7 @@ export function createPluginHarness(
       cache,
       codeChanges,
       httpCache: passThroughHttpCache,
-      conversationChanges: conversationChangesThrough({
+      threadChanges: conversationChangesThrough({
         batches: recorded.batches,
         inboxItems,
       }),
@@ -371,7 +371,7 @@ export function createPluginHarness(
       async objectChanged(subject) {
         recorded.changedObjects.push(subject);
       },
-      forConversation(conversationId) {
+      forThread(conversationId) {
         return {
           async upsert(annotation) {
             recorded.annotations.push({ annotation, conversationId });
@@ -388,7 +388,7 @@ export function createPluginHarness(
       annotations,
       cache,
       codeChanges,
-      conversationChanges: conversationChangesThrough({
+      threadChanges: conversationChangesThrough({
         batches: recorded.batches,
         inboxItems,
       }),
@@ -423,7 +423,7 @@ export function createPluginHarness(
       if (!task?.payload) throw new Error(`No started task ${started.name}`);
       await task.run({
         annotations: {
-          forConversation: unused,
+          forThread: unused,
           listObjects: async () => [],
           nameObject: unused,
           async objectChanged(subject) {
@@ -433,7 +433,7 @@ export function createPluginHarness(
         },
         cache,
         codeChanges,
-        conversationChanges: { apply: unused },
+        threadChanges: { apply: unused },
         db: fixture.db(),
         events,
         inboxItems,
@@ -463,7 +463,7 @@ export function createPluginHarness(
    */
   async function act(input: {
     action: string;
-    conversationId: string;
+    threadId: string;
     itemId: string;
     nowMs: number;
     subject: { id: string; kind: string };
@@ -490,7 +490,7 @@ export function createPluginHarness(
         // Only the Conversation's own Watch counts, not `hasMatch`.
         async watching({ eventType, identifier }) {
           return (
-            input.conversationId === "slack:C1:1.0" &&
+            input.threadId === "slack:C1:1.0" &&
             identifier === "getsentry/junior#946" &&
             eventType === "pull_request.merge_conflict" &&
             watches.ownConflicts

@@ -126,7 +126,7 @@ describe("daily reconcile of open pull requests", () => {
     await Promise.all(
       seeded(defaultRepository).map((change) =>
         recordJuniorPullRequest(fixture, {
-          conversationIds: change.conversationIds,
+          conversationIds: change.threadIds,
           number: change.number,
           openedAt: change.openedAt,
           updatedAt: change.updatedAt,
@@ -149,7 +149,7 @@ describe("daily reconcile of open pull requests", () => {
         [950, now - 60_000],
       ] as const
     ).map(([number, updatedAt]) => ({
-      conversationIds: ["slack:C1:1.0"],
+      threadIds: ["slack:C1:1.0"],
       number,
       openedAt: new Date(now - 3 * day),
       providerId: `${number}0`,
@@ -184,7 +184,7 @@ describe("daily reconcile of open pull requests", () => {
         repositoryFullName: "getsentry/junior",
         updatedAt: new Date(now - 3 * day),
       });
-    await h.inboxItems.forConversation("slack:C1:1.0").upsert({
+    await h.inboxItems.forThread("slack:C1:1.0").upsert({
       askedIdentityIds: ["identity-jane"],
       assigneeIdentityIds: ["identity-jane"],
       body: "Pull request 949 has merge conflicts.",
@@ -195,7 +195,7 @@ describe("daily reconcile of open pull requests", () => {
 
   it("records closes that GitHub did not deliver, once a day", async () => {
     await noticeFor949();
-    await h.inboxItems.forConversation("slack:C1:1.0").upsert({
+    await h.inboxItems.forThread("slack:C1:1.0").upsert({
       askedIdentityIds: ["identity-jane"],
       assigneeIdentityIds: ["identity-jane"],
       body: "GitHub asks you to review #949.",
@@ -240,7 +240,7 @@ describe("daily reconcile of open pull requests", () => {
           reason: "The pull request closed without merging.",
           status: "dismissed",
         },
-        conversationId: "slack:C1:1.0",
+        threadId: "slack:C1:1.0",
       })),
     });
 
@@ -253,7 +253,7 @@ describe("daily reconcile of open pull requests", () => {
           change.number,
           change.state,
           change.mergedAt ?? change.closedAt,
-          change.conversationIds,
+          change.threadIds,
         ])
         .sort(([a], [b]) => Number(a) - Number(b)),
     ).toEqual([
@@ -374,7 +374,7 @@ describe("daily reconcile of open pull requests", () => {
     // finds repository 3.
     moveRepository({ name: "getsentry/junior-old", providerId: "1" });
     fixture.codeIndex.seed({
-      conversationIds: [],
+      threadIds: [],
       number: 12,
       openedAt: new Date(now - 60_000),
       providerId: "120",
@@ -428,8 +428,8 @@ describe("daily reconcile of open pull requests", () => {
 
   it("keeps a close open for the next reconcile when its notice close fails", async () => {
     await noticeFor949();
-    const desk = h.inboxItems.forConversation("slack:C1:1.0");
-    vi.spyOn(h.inboxItems, "forConversation").mockReturnValueOnce({
+    const desk = h.inboxItems.forThread("slack:C1:1.0");
+    vi.spyOn(h.inboxItems, "forThread").mockReturnValueOnce({
       ...desk,
       close: () => Promise.reject(new Error("The Inbox is down")),
     });

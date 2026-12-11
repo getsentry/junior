@@ -453,7 +453,7 @@ describe.each(ENGINES)(
 
         expect(runs).toHaveLength(1);
         expect(runs[0]).toMatchObject({
-          conversationId: fixture.conversationId(THREAD_TS),
+          threadId: fixture.conversationId(THREAD_TS),
           transcript: [
             { role: "user", text: "is the deploy done?" },
             { role: "assistant", text: "The deploy finished." },

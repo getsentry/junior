@@ -402,7 +402,7 @@ export function githubPlugin(
     },
     hooks: {
       guardian: { context: githubGuardianContext },
-      async conversationTitleContext(ctx) {
+      async threadTitleContext(ctx) {
         return await loadGitHubConversationTitleContext({
           config: ctx.config,
           log: ctx.log,
@@ -436,12 +436,12 @@ export function githubPlugin(
           },
         });
       },
-      conversationSidebar(ctx) {
+      threadSidebar(ctx) {
         return {
-          annotationsByConversationId: Object.fromEntries(
-            ctx.conversationIds.flatMap((conversationId) => {
+          annotationsByThreadId: Object.fromEntries(
+            ctx.threadIds.flatMap((conversationId) => {
               const annotations = githubSidebarAnnotations(
-                ctx.annotationsByConversationId[conversationId] ?? [],
+                ctx.annotationsByThreadId[conversationId] ?? [],
               );
               return annotations.length > 0
                 ? [[conversationId, annotations]]
@@ -468,7 +468,7 @@ export function githubPlugin(
         // and the opener's row holds the pull request's id. The code index
         // holds its current name, also after a rename.
         const opened = await wasGitHubPullRequestOpenedIn(db, {
-          conversationId: ctx.conversationId,
+          conversationId: ctx.threadId,
           pullRequestId,
         });
         const [change] = opened
@@ -478,7 +478,7 @@ export function githubPlugin(
           // Core closed the item already. The Resume starts no fix, so the
           // next conflict check asks again.
           ctx.log.warn("GitHub merge conflict Resume found no pull request", {
-            conversationId: ctx.conversationId,
+            conversationId: ctx.threadId,
             pullRequestId,
           });
           return;
@@ -517,7 +517,7 @@ export function githubPlugin(
         await runGitHubConflictChecks({
           cache: ctx.cache,
           codeChanges: ctx.codeChanges,
-          conversationChanges: ctx.conversationChanges,
+          threadChanges: ctx.threadChanges,
           db,
           events: ctx.events,
           loadHistories: async (refs) =>
@@ -543,7 +543,7 @@ export function githubPlugin(
           botEmail: readEnv(botEmailEnv),
           cache: ctx.cache,
           codeChanges: ctx.codeChanges,
-          conversationChanges: ctx.conversationChanges,
+          threadChanges: ctx.threadChanges,
           db,
           events: ctx.events,
           loadCommitPages: async (target) =>
@@ -575,10 +575,7 @@ export function githubPlugin(
         });
       },
       async unfinishedWork(ctx) {
-        return await listGitHubConversationWork(
-          ctx.codeChanges,
-          ctx.conversationIds,
-        );
+        return await listGitHubConversationWork(ctx.codeChanges, ctx.threadIds);
       },
       routes(ctx) {
         const installationEnv = {
@@ -608,7 +605,7 @@ export function githubPlugin(
                 ),
               }),
             codeChanges: ctx.codeChanges,
-            conversationChanges: ctx.conversationChanges,
+            threadChanges: ctx.threadChanges,
             db: gitHubDbSchema.parse(ctx.db),
             installationId: () => readEnv(installationIdEnv),
             loadGitHubIncidents: async () =>
