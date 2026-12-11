@@ -8,7 +8,6 @@ import * as z from "zod";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { onTestFinished, vi } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
@@ -27,7 +26,6 @@ import {
 import { resolveAppPaths } from "@/chat/discovery";
 import { buildSystemPrompts } from "@/chat/system-prompt-table";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
-import { juniorConversations } from "@/db/schema";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
@@ -754,22 +752,13 @@ export async function createEngineFixture({
       return acceptedConversationMessageSchema.parse(await response.json())
         .conversationId;
     },
-    /**
-     * The web viewer creates a Space, so they are its member, and its root
-     * becomes a Lead. Nothing in the product creates a Lead yet, so the row
-     * changes as an operator's would.
-     */
+    /** The web viewer creates a Space with a Lead root and is its member. */
     createLead: async (args: { name: string }) => {
       const space = spaceSchema.parse(
-        await (await postJson("/api/spaces", { name: args.name })).json(),
+        await (
+          await postJson("/api/spaces", { name: args.name, kind: "lead" })
+        ).json(),
       );
-      await deployed.context.sql
-        .db()
-        .update(juniorConversations)
-        .set({ kind: "lead" })
-        .where(
-          eq(juniorConversations.conversationId, space.rootConversationId),
-        );
       return { spaceId: space.id, leadId: space.rootConversationId };
     },
     /** The web viewer joins a public root Conversation, as Join does. */

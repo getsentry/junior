@@ -577,7 +577,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-conversation.test.ts",
-        "line": 158,
+        "line": 172,
         "name": "starts Space work as a child Conversation that runs as the member who asked",
         "path": "main-only"
       },
@@ -620,7 +620,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-conversation.test.ts",
-        "line": 481,
+        "line": 495,
         "name": "starts a Lead Turn for each result of its child, as for any parent",
         "path": "main-only"
       }
@@ -649,7 +649,7 @@
     "id": "agent-teams:lead-one-per-space",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "Each Space has exactly one root Conversation, of any kind (a new Space gets a `thread` root), public or private as the Space, named for the Space, and it follows a rename. A Lead is a root of kind `lead`, which nothing creates by default.",
+    "behavior": "Each Space has exactly one root Conversation, of any kind (a new Space gets a `thread` root), public or private as the Space, named for the Space, and it follows a rename. A Lead is a root of kind `lead`, which a person picks when they create a Space.",
     "sources": ["src/spaces/root.ts:getSpaceRoot", "design/lead.md intro"],
     "entryPoints": ["create Space", "rename Space"],
     "mainCases": [
@@ -2030,7 +2030,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-conversation.test.ts",
-        "line": 158,
+        "line": 172,
         "name": "starts Space work as a child Conversation that runs as the member who asked",
         "path": "main-only"
       }
@@ -2074,7 +2074,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-conversation.test.ts",
-        "line": 158,
+        "line": 172,
         "name": "starts Space work as a child Conversation that runs as the member who asked",
         "path": "main-only"
       }
@@ -2242,7 +2242,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-conversation.test.ts",
-        "line": 158,
+        "line": 172,
         "name": "starts Space work as a child Conversation that runs as the member who asked",
         "path": "main-only"
       }
@@ -3023,7 +3023,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-conversation.test.ts",
-        "line": 594,
+        "line": 608,
         "name": "steers its children and other public roots, as any root",
         "path": "main-only"
       }
@@ -5532,7 +5532,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-conversation.test.ts",
-        "line": 481,
+        "line": 495,
         "name": "starts a Lead Turn for each result of its child, as for any parent",
         "path": "main-only"
       }
@@ -7979,7 +7979,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-conversation.test.ts",
-        "line": 232,
+        "line": 246,
         "name": "starts work that a person begins in a Space as a child of the Lead",
         "path": "main-only"
       },
@@ -13725,7 +13725,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-conversation.test.ts",
-        "line": 410,
+        "line": 424,
         "name": "drops a Slack Conversation's own Location when it moves into a Space",
         "path": "main-only"
       }

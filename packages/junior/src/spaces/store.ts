@@ -23,6 +23,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { isPublicConversation } from "@/conversations/sql/privacy";
 import { makeSpaceRoot } from "@/spaces/space-root";
+import type { SpaceKind } from "./schema/space";
 import { setConversationTitle } from "@/conversations/sql/title";
 import {
   recordWebConversationActivity,
@@ -164,9 +165,9 @@ export async function readSpace(
 }
 
 /**
- * Create a Space and its root Conversation, a `thread`. The root holds the
- * Space's name and visibility. The creator is the root's first Actor, so
- * they are its first Participant and the Space's first member.
+ * Create a Space and its root Conversation, a `thread` or a Lead. The root
+ * holds the Space's name and visibility. The creator is the root's first
+ * Actor, so they are its first Participant and the Space's first member.
  */
 export async function createSpace(
   app: Pick<AppContext, "sql" | "stores">,
@@ -175,6 +176,7 @@ export async function createSpace(
     name: string;
     instructions: string | null;
     visibility: ConversationPrivacy;
+    kind?: SpaceKind;
   },
 ): Promise<Space> {
   const conversationId = `local:web:${randomUUID()}`;
@@ -192,6 +194,7 @@ export async function createSpace(
       conversationId,
       creatorUserId: args.creator.id,
       instructions: args.instructions,
+      kind: args.kind,
     });
   });
   const space = id ? await readSpace(app, args.creator.id, id) : undefined;

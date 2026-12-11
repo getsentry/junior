@@ -320,6 +320,12 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
   await dialog
     .getByRole("textbox", { name: "Instructions" })
     .fill("Keep checkout fast and error-free.");
+  const lead = dialog.getByRole("checkbox", { name: /Coordinator/ });
+  // A new Space gets a Thread root unless the person picks a Coordinator,
+  // a Lead root.
+  await expect(lead).not.toBeChecked();
+  await lead.click();
+  await expect(lead).toBeChecked();
   await screenshot(page, "space-create", { view: "desktop" });
   await create.click();
   await expect(page).toHaveURL(/\/spaces\/[0-9a-f-]{36}$/);
