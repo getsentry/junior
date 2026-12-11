@@ -25,6 +25,18 @@ const SKILL_REFERENCE = new RegExp(
 /** Find the skill reference that a caret is in, if any. */
 export const skillTokenAt = composerTokenFinder(SKILL_SIGIL, "[a-z0-9-]", "i");
 
+/**
+ * Find the `/name` that a caret is in, if any. The menu inserts `$name`,
+ * the form that Slack does not read as its own command. Like the runtime's
+ * `SLASH_REFERENCE`, it starts the text or follows a space, so a path such
+ * as `a/b` or a URL opens no menu.
+ */
+export const slashSkillTokenAt = composerTokenFinder(
+  String.raw`(?<!\S)/`,
+  "[a-z0-9-]",
+  "i",
+);
+
 /** Find each `$skill-name` reference in `text` that the runtime would read. */
 export function findSkillReferences(text: string): SkillReference[] {
   return [...text.matchAll(SKILL_REFERENCE)].map((match) => ({

@@ -30,8 +30,8 @@ const CODE_CHANGE_SEARCH_DEBOUNCE_MS = 150;
 
 /**
  * Suggest pull requests and Slack channels while the reader types `#name`.
- * A pull request sends as a link labeled `owner/repo#123`, and a channel as
- * `<#C…|name>`.
+ * A bare `#` opens it like a bare `$`, with the channels. A pull request
+ * sends as a link labeled `owner/repo#123`, and a channel as `<#C…|name>`.
  */
 export function ComposerHashMenu(props: { typeahead: ComposerTypeahead }) {
   // The rows read their live cards in one request.
@@ -43,12 +43,13 @@ export function ComposerHashMenu(props: { typeahead: ComposerTypeahead }) {
 }
 
 function HashMenu(props: { typeahead: ComposerTypeahead }) {
+  const open = props.typeahead.query !== undefined;
   const query = props.typeahead.query?.trim() ?? "";
-  const sources = [useCodeChangeSource(query), useChannelSource(query)];
+  const sources = [useCodeChangeSource(query), useChannelSource(open, query)];
   return (
     <ComposerMenu
       label="References"
-      sources={query ? sources : []}
+      sources={open ? sources : []}
       typeahead={props.typeahead}
     />
   );
@@ -70,7 +71,8 @@ function useCodeChangeSource(query: string): ComposerMenuSource {
     staleTime: SEARCH_STALE_MS,
   });
   const stale = search.isPlaceholderData || debounced !== query;
-  const changes = search.data?.changes ?? [];
+  // A bare `#` searches nothing, so it shows no earlier results.
+  const changes = (query && search.data?.changes) || [];
   // Only an open change can be a draft, so only it needs its live card.
   const listedOf = useListedObjects(
     changes.flatMap((change) => (change.state === "open" ? change.url : [])),
@@ -111,9 +113,9 @@ function useCodeChangeSource(query: string): ComposerMenuSource {
 
 // Slack channels that Junior worked in. Locations have no Slack workspace,
 // so a channel of another workspace can show too.
-function useChannelSource(query: string): ComposerMenuSource {
+function useChannelSource(open: boolean, query: string): ComposerMenuSource {
   // Fetch the directory on the first `#`, not on every composer mount.
-  const wanted = useLatch(query.length > 0);
+  const wanted = useLatch(open);
   const directory = useLocationDirectoryData(wanted);
   const rows = (directory.data?.locations ?? [])
     .flatMap((location) => {
@@ -151,5 +153,5 @@ function useChannelSource(query: string): ComposerMenuSource {
         insertion: { reference },
       };
     });
-  return { pending: Boolean(query) && directory.isLoading, rows };
+  return { pending: open && directory.isLoading, rows };
 }
