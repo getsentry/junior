@@ -10408,6 +10408,26 @@
     "note": "Covered on both engines in model-prompt-context.test.ts: the first Slack Turn's full block (asker-timezone, context, runtime) and the follow-up Turn's shorter block. Plugin-context, notes and channel-details orders are not exercised here. Parity case: parity/model-prompt-context.test.ts:52, with shared asserts on both engines."
   },
   {
+    "id": "model-prompt:mentioned-people",
+    "domain": "model-prompt",
+    "area": "plugin-context",
+    "behavior": "A request that mentions people as <@U…> gets the name of each one that a stored Identity knows in its Turn context. People that Junior does not know are left out, and no Slack lookup runs.",
+    "sources": [
+      "packages/junior/src/chat/mentioned-people/registration.ts:mentionedPeopleRegistration (userPrompt hook)"
+    ],
+    "entryPoints": ["any Turn whose request mentions a person"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/mentioned-people.test.ts",
+        "line": 13,
+        "name": "names each mentioned person that Junior knows, and leaves out the rest",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: parity/mentioned-people.test.ts:13, with shared asserts on both engines. A dashboard message mentions a person that a Slack Turn stored and one that no Identity knows."
+  },
+  {
     "id": "model-prompt:turn-contexts-recorded-and-replayed",
     "domain": "model-prompt",
     "area": "plugin-context",
