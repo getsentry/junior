@@ -3,6 +3,16 @@ import {
   ComposerFiles,
   composerFilesFit,
 } from "./ComposerFiles";
+import type { ArtifactComments } from "@sentry/junior/api/schema";
+import {
+  ComposerArtifactComments,
+  useArtifactComments,
+} from "./artifactComments";
+import {
+  subscribeToTouchKeyboard,
+  touchKeyboardMatches,
+} from "./touchKeyboard";
+import { selectedTextLength, useComposerPaste } from "./composerPaste";
 import {
   memo,
   useEffect,
@@ -19,6 +29,7 @@ import { flushSync } from "react-dom";
 import { Paperclip, Send, Square } from "lucide-react";
 
 import { Button } from "../components/ui/button";
+import { Spinner } from "../components/ui/spinner";
 import { BareTextarea } from "../components/ui/textarea";
 import {
   Tooltip,
@@ -92,21 +103,6 @@ const EDITOR_RETRY_MS = 10_000;
 const DRAFT_STORAGE_PREFIX = "junior:dashboard:conversation-draft:";
 // Keep keystrokes off the storage path. Mobile Safari pays for every write.
 const DRAFT_STORAGE_DEBOUNCE_MS = 250;
-// Touch keyboards have no Shift+Enter, so Return adds a line there and the
-// send button sends.
-const TOUCH_KEYBOARD_QUERY = "(pointer: coarse)";
-
-function subscribeToTouchKeyboard(onChange: () => void) {
-  const media = window.matchMedia(TOUCH_KEYBOARD_QUERY);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
-
-/** True when the device types on a touch keyboard. */
-export function touchKeyboardMatches() {
-  return window.matchMedia(TOUCH_KEYBOARD_QUERY).matches;
-}
-
 type ConversationDraft = {
   /** File bytes are not restored from localStorage; do not reuse their send key. */
   hasFiles?: boolean;
@@ -127,13 +123,21 @@ type ConversationAttempt = {
   lastSubmittedText: string;
 };
 
-/** Reuse a send key only while its text and file selection stay unchanged. */
+/**
+ * Reuse a send key only while its text and file selection stay unchanged,
+ * and it has no comments, which change in the preview.
+ */
 export function conversationAttemptForSubmit(
   current: ConversationAttempt,
   text: string,
   files?: File[],
+  hasComments?: boolean,
 ): ConversationAttempt {
-  if (text === current.lastSubmittedText && files === current.files)
+  if (
+    !hasComments &&
+    text === current.lastSubmittedText &&
+    files === current.files
+  )
     return current;
   return {
     idempotencyKey: crypto.randomUUID(),
@@ -191,6 +195,7 @@ type ConversationComposerProps = {
     message: string,
     idempotencyKey: string,
     files?: File[],
+    artifactComments?: ArtifactComments,
   ): Promise<void>;
   onSubmitStart?: () => void;
   /**
@@ -215,6 +220,11 @@ export const ConversationComposer = memo(function ConversationComposer(
   );
   const [files, setFiles] = useState<File[]>([]);
   const filesRef = useRef(files);
+  // A compact composer, such as a Quick question's, takes no comments.
+  const commentsStore = useArtifactComments();
+  const artifactComments = props.compact ? null : commentsStore;
+  const artifactCommentsRef = useRef(artifactComments);
+  artifactCommentsRef.current = artifactComments;
   const [fileError, setFileError] = useState<string>();
   const [dragging, setDragging] = useState(false);
   const replyLayout = !props.footerStart && !props.compact;
@@ -328,6 +338,18 @@ export const ConversationComposer = memo(function ConversationComposer(
     focusField();
   };
 
+  const { closeUnfold, takePaste, unfoldPaste } = useComposerPaste({
+    addFiles,
+    draftLength: () => draftRef.current.text.length,
+    files: () => filesRef.current,
+    locked: sendLocked,
+    maxLength: DRAFT_MAX_LENGTH,
+    removeFile: (removed) => {
+      replaceFiles(filesRef.current.filter((file) => file !== removed));
+      setFileError(undefined);
+    },
+  });
+
   const focusField = () => {
     if (editorRef.current) editorRef.current.focus();
     else standInRef.current?.focus({ preventScroll: true });
@@ -366,19 +388,25 @@ export const ConversationComposer = memo(function ConversationComposer(
   const setMessage = (text: string) => {
     const current = draftRef.current;
     if (current.text === text) return;
+    closeUnfold();
     draftRef.current = { ...current, ...draftChips(text), text };
     updateCanSend(text);
     scheduleDraftStorage();
   };
 
   const replaceMessage = (draft: ConversationDraft, caretAtEnd = false) => {
+    closeUnfold();
     draftRef.current = { ...draft, ...draftChips(draft.text) };
     writeField(draft.text, caretAtEnd);
     updateCanSend(draft.text);
   };
 
   const canSubmit = () =>
-    Boolean(draftRef.current.text.trim() || filesRef.current.length) &&
+    Boolean(
+      draftRef.current.text.trim() ||
+      filesRef.current.length ||
+      artifactCommentsRef.current?.comments.length,
+    ) &&
     online &&
     !submittingRef.current &&
     !confirmingRef.current &&
@@ -400,12 +428,15 @@ export const ConversationComposer = memo(function ConversationComposer(
     }
     const text = draftRef.current.text.trim();
     const submittedFiles = filesRef.current;
-    if (!text && !submittedFiles.length) return;
+    const comments = artifactCommentsRef.current;
+    const submittedComments = comments?.message();
+    if (!text && !submittedFiles.length && !submittedComments) return;
 
     const attempt = conversationAttemptForSubmit(
       attemptRef.current,
       text,
       submittedFiles.length ? submittedFiles : undefined,
+      Boolean(submittedComments),
     );
     attemptRef.current = attempt;
     const send = () =>
@@ -413,8 +444,10 @@ export const ConversationComposer = memo(function ConversationComposer(
         text,
         attempt.idempotencyKey,
         submittedFiles.length ? submittedFiles : undefined,
+        submittedComments,
       );
     const clear = () => {
+      comments?.clear();
       const nextAttempt = emptyDraft();
       const clearedDraft: ConversationDraft = { ...nextAttempt, text: "" };
       replaceMessage(clearedDraft);
@@ -562,6 +595,21 @@ export const ConversationComposer = memo(function ConversationComposer(
       }}
       onFocus={props.onFocus}
       onKeyDown={(event) => {
+        if (event.key === "Backspace" && !event.nativeEvent.isComposing) {
+          const field = event.currentTarget;
+          const text = unfoldPaste(selectedTextLength(field));
+          if (text === undefined) return;
+          event.preventDefault();
+          field.setRangeText(
+            text,
+            field.selectionStart,
+            field.selectionEnd,
+            "end",
+          );
+          fitToText(field);
+          setMessage(field.value);
+          return;
+        }
         if (
           enterSends &&
           event.key === "Enter" &&
@@ -573,10 +621,16 @@ export const ConversationComposer = memo(function ConversationComposer(
         }
       }}
       onPaste={(event) => {
-        const files = Array.from(event.clipboardData.files);
-        if (props.compact || !files.length) return;
+        if (
+          props.compact ||
+          !takePaste(
+            event.clipboardData,
+            selectedTextLength(event.currentTarget),
+          )
+        ) {
+          return;
+        }
         event.preventDefault();
-        addFiles(files);
       }}
       placeholder={placeholder}
       ref={standInRef}
@@ -631,6 +685,9 @@ export const ConversationComposer = memo(function ConversationComposer(
         }}
         onSubmit={submit}
       >
+        {artifactComments?.comments.length ? (
+          <ComposerArtifactComments store={artifactComments} />
+        ) : null}
         {files.length ? (
           <ComposerFiles
             files={files}
@@ -692,7 +749,8 @@ export const ConversationComposer = memo(function ConversationComposer(
                   );
                 }
               }}
-              onPasteFiles={props.compact ? undefined : addFiles}
+              onPaste={props.compact ? undefined : takePaste}
+              onUnfoldPaste={unfoldPaste}
               placeholder={placeholder}
               placeholderClassName={textClass}
               readText={() => draftRef.current.text}
@@ -754,10 +812,12 @@ export const ConversationComposer = memo(function ConversationComposer(
                 disabled={props.stopPending || !online}
                 onClick={() => void stopTurn()}
               >
-                <Square aria-hidden="true" fill="currentColor" size={12} />
-                <span className="hidden md:inline">
-                  {props.stopPending ? "Stopping…" : "Stop"}
-                </span>
+                {props.stopPending ? (
+                  <Spinner aria-hidden="true" className="size-3" />
+                ) : (
+                  <Square aria-hidden="true" fill="currentColor" size={12} />
+                )}
+                <span className="hidden md:inline">Stop</span>
               </Button>
             ) : null}
             <Button
@@ -766,15 +826,23 @@ export const ConversationComposer = memo(function ConversationComposer(
                 "disabled:!border-transparent disabled:!bg-dashboard-fill-hover disabled:!text-dashboard-text-muted disabled:!opacity-100",
                 props.compact && "w-9 px-0",
               )}
-              disabled={(!canSend && !files.length) || !online || sendLocked}
+              disabled={
+                (!canSend &&
+                  !files.length &&
+                  !artifactComments?.comments.length) ||
+                !online ||
+                sendLocked
+              }
               variant="default"
               type="submit"
             >
-              <Send aria-hidden="true" size={14} />
+              {sendLocked ? (
+                <Spinner aria-hidden="true" className="size-3.5" />
+              ) : (
+                <Send aria-hidden="true" size={14} />
+              )}
               {props.compact ? null : (
-                <span className="hidden md:inline">
-                  {sendLocked ? "Sending…" : props.submitLabel}
-                </span>
+                <span className="hidden md:inline">{props.submitLabel}</span>
               )}
             </Button>
           </div>

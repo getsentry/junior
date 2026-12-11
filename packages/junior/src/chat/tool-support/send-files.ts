@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { createHash } from "node:crypto";
 import { storeAttachments } from "@/chat/attachments/store";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -140,7 +140,7 @@ export async function sendFiles(
       delivered,
       ...(options.toolCallId ? { toolCallId: options.toolCallId } : undefined),
     };
-    state.setOperationResult(operationKey, cached);
+    await state.setOperationResult(operationKey, cached);
   }
   if (attachments && cached.delivered.length > 0) {
     await recordAttachmentsDelivered(app, {

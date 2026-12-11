@@ -218,7 +218,7 @@ function getResumeLogContext(args: ResumeSlackTurnArgs): LogContext {
     messageConversationId: args.conversationId,
     ...actorLogContext(args.run?.actor, args.run?.credentialContext),
     destinationName: args.channelId,
-    assistantUserName: args.app.config.bot.userName,
+    assistantUserName: args.app.config.bot.name,
     modelId: args.app.config.bot.modelId,
   };
 }
@@ -336,7 +336,7 @@ function buildResumedRun(
     throw new TypeError("Slack resume requires a Slack Destination");
   }
   const requestDeadline = getTurnRequestDeadline();
-  const threadId = args.conversationId;
+  const slackThreadId = args.conversationId;
   const persistedLocationConfiguration =
     savedRun.environment?.locationConfiguration ??
     (savedRun.environment?.configuration
@@ -375,7 +375,7 @@ function buildResumedRun(
     durability: {
       ...savedRun.durability,
       onSandboxRefChanged: async (sandboxRef) => {
-        await persistThreadStateById(args.app, threadId, {
+        await persistThreadStateById(args.app, slackThreadId, {
           sandboxRef,
         });
         await savedRun.durability?.onSandboxRefChanged?.(sandboxRef);
@@ -582,7 +582,7 @@ async function resumeSlackTurnInContext(
       const messageTs = slackMessageTs.at(-1);
       acceptedReply = { slackTs: messageTs };
       const recordedMessageId = recordDeliveredAssistantMessage({
-        assistantName: args.app.config.bot.userName,
+        assistantName: args.app.config.bot.name,
         cards,
         conversation: deliveryState.conversation,
         sessionId: deliveryState.sessionId,

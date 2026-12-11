@@ -191,14 +191,26 @@ test.describe("new UI", () => {
         name: /Closed issue summary/,
       });
       await finishedRow.click({ button: "right" });
-      // The row menu shows the rows of the `⋯` menu, in the same order.
-      await expect(page.getByRole("menuitem")).toHaveText([
+      const menu = page.getByRole("menu");
+      const rows = menu.getByRole("menuitem");
+      await expect(menu).toBeVisible();
+      // The row menu shows the rows of the `⋯` menu, in the same order. It
+      // opens with them all, before the detail loads, so no row moves under
+      // the pointer when it does: read them once, with no retry.
+      const opened = await rows.allTextContents();
+      // Copy as Markdown waits for the detail.
+      await expect(
+        menu.getByRole("menuitem", { name: "Copy as Markdown" }),
+      ).not.toHaveAttribute("aria-disabled", "true");
+      expect(await rows.allTextContents()).toEqual(opened);
+      expect(opened).toEqual([
         "Share",
         "Pin",
         "Rename",
         "Copy as Markdown",
         "Join",
         "Open event log",
+        "Open in Sentry",
         "Archive",
       ]);
       await screenshot(page, "conversation-row-context-menu", {
@@ -246,7 +258,8 @@ test.describe("new UI", () => {
       const list = conversationsList(page);
       const renameRequest = page.waitForRequest(
         (request) =>
-          request.method() === "PATCH" && request.url().endsWith("/title"),
+          request.method() === "PATCH" &&
+          /^\/api\/conversations\/[^/]+$/.test(new URL(request.url()).pathname),
       );
       await list
         .getByRole("link", { name: /Closed issue summary/ })

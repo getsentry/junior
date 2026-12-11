@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import type {
@@ -10,6 +10,10 @@ import type {
 import type { AgentInstructionInput } from "@/chat/agent/types";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import { eventInboxItemInputs, loadInboxItemInput } from "@/inbox/prompt-input";
+import {
+  artifactCommentsInput,
+  type ArtifactComments,
+} from "@/artifacts/comments";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import {
   eventBatchMessageMeta,
@@ -21,12 +25,14 @@ import type { InboundMessage } from "@/chat/task-execution/store";
 /**
  * Return the Turn inputs of web Messages, one per non-empty Message, in
  * order. Each one becomes its own prompt content part. A Message that
- * records an answer becomes its Inbox item tag. A batch with only
+ * records an answer becomes its Inbox item tag. Artifact comments follow
+ * their Message's text as their own part. A batch with only
  * attachments keeps one empty input, so the prompt still has an instruction.
  */
 export async function webTurnInputs(
   app: Pick<AppContext, "plugins" | "sql">,
   messages: readonly {
+    artifactComments?: ArtifactComments | undefined;
     reviewItemChange?: InboxItemChangeRecord | undefined;
     text: string;
   }[],
@@ -37,7 +43,12 @@ export async function webTurnInputs(
       const inboxItem = await loadInboxItemInput(app, message.reviewItemChange);
       if (inboxItem) return [inboxItem];
       const text = message.text.trim();
-      return text ? [{ kind: "person", text }] : [];
+      return [
+        ...(text ? [{ kind: "person" as const, text }] : []),
+        ...(message.artifactComments
+          ? [artifactCommentsInput(message.artifactComments)]
+          : []),
+      ];
     },
   );
   const flat = inputs.flat();
@@ -54,7 +65,7 @@ export function webConversationMessage(
   author: ConversationAuthor,
 ): ConversationMessage {
   const attachments = readMessageAttachments(message.input.attachments);
-  const { reviewItemChange } = message.input;
+  const { artifactComments, reviewItemChange } = message.input;
   return {
     id: message.inboundMessageId,
     role: "user",
@@ -65,6 +76,7 @@ export function webConversationMessage(
       ? { authorIdentityId: message.input.authorIdentityId }
       : undefined),
     meta: {
+      ...(artifactComments ? { artifactComments } : undefined),
       ...(attachments.length ? { attachments } : undefined),
       explicitMention: true,
       ...(reviewItemChange

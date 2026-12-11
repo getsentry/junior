@@ -14,13 +14,13 @@ import { ConversationRowMenu } from "./ConversationRowMenu";
 import type { PinnedRowMove } from "./PinnedConversationOrder";
 import { RenameConversationDialog } from "./RenameConversationDialog";
 import { useConversationDelivery } from "./useConversationDelivery";
-import { useConversationSubscription } from "./useConversationSubscription";
+import { useJoinOrLeaveConversation } from "./useJoinOrLeaveConversation";
 import { usePinConversation } from "./usePinConversation";
 import { useRenameConversation } from "./useRenameConversation";
 
 /**
  * The row actions of one Conversation in a list: pin, archive, rename,
- * subscription, Slack updates, and the event log. `menu` is the context
+ * Join and Leave, Slack updates, and the event log. `menu` is the context
  * menu content and `rows` its rows, for a `⋯` menu. The row renders them
  * inside each menu it has, calls `onMenuOpenChange` from each, and renders
  * `dialogs` once. Failures show as toasts. `onRowAction` runs before an
@@ -59,9 +59,8 @@ export function useInboxRowActions(
   const rename = useRenameConversation(conversation.id, {
     onError: () => showActionError(conversation, "Could not rename"),
   });
-  const subscription = useConversationSubscription(conversation.id, {
-    onError: () =>
-      showActionError(conversation, "Could not update subscription"),
+  const joinOrLeave = useJoinOrLeaveConversation(conversation.id, {
+    onError: () => showActionError(conversation, "Could not join or leave"),
   });
   const delivery = useConversationDelivery(conversation.id, {
     onError: () =>
@@ -102,7 +101,7 @@ export function useInboxRowActions(
         },
         pin: setPinned,
         rename: () => setRenaming(true),
-        subscription: (subscribed) => subscription.mutate(subscribed),
+        join: (joined) => joinOrLeave.mutate(joined),
       }}
       conversation={conversation}
       conversationId={conversation.id}
@@ -111,7 +110,7 @@ export function useInboxRowActions(
         archive: archive.isPending,
         delivery: delivery.isPending,
         pin: pin.isPending,
-        subscription: subscription.isPending,
+        join: joinOrLeave.isPending,
       }}
     />
   );

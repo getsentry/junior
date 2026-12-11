@@ -9,7 +9,7 @@ import {
   upsertDestination,
 } from "@/conversations/sql/destination-upsert";
 import { nextDetailVersion } from "@/conversations/sql/detail-version";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { publishTreeVisibility } from "@/conversations/sql/privacy";
 import { withConversationMutationLock } from "@/conversations/sql/store";
 import { slackIngressLockKey } from "@/chat/ingress/slack-webhook";

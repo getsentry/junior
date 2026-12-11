@@ -19,10 +19,10 @@ import {
 } from "./base";
 import { agentHistoryFromRow } from "./rows";
 import { and, asc, eq, inArray, max } from "drizzle-orm";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { readEventCursor } from "@/conversation-events/store";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorConversationEvents } from "@/db/schema/conversation-events";
 
 const READ_TYPES = [
   ...AGENT_HISTORY_ITEM_TYPES,
@@ -50,10 +50,10 @@ export type AgentHistory = {
   /** The model session of its requests (`loadModelSession`). */
   session: string;
   /**
-   * The items stored after the History replacement that starts the version.
-   * Undefined when the version starts with none.
+   * The seq of the History replacement that starts the version. Undefined
+   * when the version starts with none.
    */
-  itemsAfterReplacement?: number;
+  replacementSeq?: number;
 };
 
 /**
@@ -91,7 +91,7 @@ export async function loadAgentHistory(
       .orderBy(asc(juniorConversationEvents.seq)),
   );
   const entries: AgentHistoryEntry[] = [];
-  let itemsAfterReplacement: number | undefined;
+  let replacementSeq: number | undefined;
   const baseRow = rows.find((row) => row.type === HISTORY_BASE_TYPE);
   const session = baseRow
     ? await historyBaseSession(executor, historyBaseFromRow(baseRow))
@@ -101,7 +101,7 @@ export async function loadAgentHistory(
     const data = agentHistoryFromRow(row);
     // A History replacement is the first event of its version.
     if (isHistoryReplacement(data)) {
-      itemsAfterReplacement = 0;
+      replacementSeq = row.seq;
       for (const { item, sourceEventSeq } of data.replacementHistory) {
         const message = piMessageFromHistoryItem(item);
         if (isOmitted(omitted, message, sourceEventSeq ?? row.seq)) continue;
@@ -115,9 +115,6 @@ export async function loadAgentHistory(
     }
     const message = piMessageFromHistoryItem(data);
     if (isOmitted(omitted, message, row.seq)) continue;
-    if (itemsAfterReplacement !== undefined) {
-      itemsAfterReplacement += 1;
-    }
     entries.push({
       message,
       item: data,
@@ -133,9 +130,7 @@ export async function loadAgentHistory(
       (await readEventCursor(executor, conversationId)).historyVersion,
     entries,
     session,
-    ...(itemsAfterReplacement === undefined
-      ? undefined
-      : { itemsAfterReplacement }),
+    ...(replacementSeq === undefined ? undefined : { replacementSeq }),
   };
 }
 

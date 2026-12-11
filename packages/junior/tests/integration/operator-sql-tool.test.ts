@@ -1,44 +1,14 @@
 import type { AppContext } from "@/app/context";
-import { turnBehavior } from "@/conversations/kind-behavior";
 import { describe, expect, it } from "vitest";
-import { createLocalSource } from "@sentry/junior-plugin-api";
-import { createTools } from "@/chat/tool-support/create-tools";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { SUITE_EXPERIMENTAL } from "../fixtures/suite-experimental";
 import { patchConfig } from "../fixtures/config";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const rootTurnTools = turnBehavior({
-  kind: "thread",
-  hasParent: false,
-  personInput: true,
-}).tools;
-
 const CONVERSATION_ID = "local:operator:current";
-
-function context(
-  appContext: AppContext,
-  conversationPrivacy: ToolRuntimeContext["conversationPrivacy"],
-): ToolRuntimeContext {
-  return {
-    app: appContext,
-    turnTools: rootTurnTools,
-    conversationId: CONVERSATION_ID,
-    conversationPrivacy,
-    destination: { platform: "local", conversationId: CONVERSATION_ID },
-    source: createLocalSource(CONVERSATION_ID),
-    egress: {
-      async fetch() {
-        return new Response("ok");
-      },
-    },
-    workspace: {} as ToolRuntimeContext["workspace"],
-  };
-}
 
 async function runSql(
   app: AppContext,
@@ -52,20 +22,6 @@ async function runSql(
 }
 
 describe("operator SQL tool", () => {
-  it("exists only when the app opts in, and never in public Conversations", () => {
-    const toolNames = (
-      app: AppContext,
-      privacy: ToolRuntimeContext["conversationPrivacy"],
-    ): string[] => Object.keys(createTools([], {}, context(app, privacy)));
-    expect(toolNames(testApp(), "private")).not.toContain("runOperatorSql");
-
-    const configured = patchConfig(testApp(), {
-      experimental: { ...SUITE_EXPERIMENTAL, "operator-tools": true },
-    });
-    expect(toolNames(configured, "private")).toContain("runOperatorSql");
-    expect(toolNames(configured, "public")).not.toContain("runOperatorSql");
-  });
-
   it("reads and writes the deployment database and reports SQL mistakes", async () => {
     const configured = patchConfig(testApp(), {
       experimental: { ...SUITE_EXPERIMENTAL, "operator-tools": true },

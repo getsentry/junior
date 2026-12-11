@@ -10,7 +10,7 @@ describe("buildConversationContext", () => {
     const conversation = coerceThreadConversationState({});
     expect(
       buildConversationContext(conversation, {
-        assistantName: testApp().config.bot.userName,
+        assistantName: testApp().config.bot.name,
       }).text,
     ).toBeUndefined();
   });
@@ -28,7 +28,7 @@ describe("buildConversationContext", () => {
     ];
     expect(
       buildConversationContext(conversation, {
-        assistantName: testApp().config.bot.userName,
+        assistantName: testApp().config.bot.name,
         excludeMessageIds: ["msg-1"],
       }).text,
     ).toBeUndefined();
@@ -53,7 +53,7 @@ describe("buildConversationContext", () => {
       },
     ];
     const context = buildConversationContext(conversation, {
-      assistantName: testApp().config.bot.userName,
+      assistantName: testApp().config.bot.name,
       excludeMessageIds: ["msg-2"],
     }).text;
     expect(context).toContain("first message");
@@ -76,7 +76,7 @@ describe("buildConversationContext", () => {
 
     expect(
       buildConversationContext(conversation, {
-        assistantName: testApp().config.bot.userName,
+        assistantName: testApp().config.bot.name,
       }).text,
     ).toContain("Older Messages of this thread are not shown.");
   });
@@ -135,7 +135,7 @@ describe("buildConversationContext", () => {
     ];
 
     const context = buildConversationContext(conversation, {
-      assistantName: testApp().config.bot.userName,
+      assistantName: testApp().config.bot.name,
       history: { afterSeq: 4 },
     }).text;
 
@@ -147,7 +147,7 @@ describe("buildConversationContext", () => {
     // A Conversation from before cursors still shows only untagged messages.
     expect(
       buildConversationContext(conversation, {
-        assistantName: testApp().config.bot.userName,
+        assistantName: testApp().config.bot.name,
         history: {},
       }).text,
     ).toContain("old aside");
@@ -163,7 +163,7 @@ describe("buildConversationContext", () => {
     }));
 
     const block = buildConversationContext(conversation, {
-      assistantName: testApp().config.bot.userName,
+      assistantName: testApp().config.bot.name,
     });
     const context = block.text ?? "";
 
@@ -189,7 +189,7 @@ describe("buildConversationContext", () => {
 
     const context =
       buildConversationContext(conversation, {
-        assistantName: testApp().config.bot.userName,
+        assistantName: testApp().config.bot.name,
       }).text ?? "";
 
     expect(context).toContain("ana submitted inbox item");
@@ -215,7 +215,7 @@ describe("buildConversationContext", () => {
     ];
 
     const context = buildConversationContext(conversation, {
-      assistantName: testApp().config.bot.userName,
+      assistantName: testApp().config.bot.name,
     }).text;
 
     expect(context).toContain('author_name="user"');
@@ -236,7 +236,7 @@ describe("buildConversationContext", () => {
     ];
 
     const context = buildConversationContext(conversation, {
-      assistantName: testApp().config.bot.userName,
+      assistantName: testApp().config.bot.name,
     }).text;
     expect(context).toContain("first line second line");
     expect(context).not.toContain("first line\nsecond line");
@@ -251,7 +251,7 @@ describe("buildConversationContext", () => {
     ];
 
     const context = buildConversationContext(conversation, {
-      assistantName: testApp().config.bot.userName,
+      assistantName: testApp().config.bot.name,
     }).text;
     expect(context).toContain(`${"ab ".repeat(1_799)}ab`);
     expect(context).not.toContain("[truncated:");
@@ -275,7 +275,7 @@ describe("buildConversationContext", () => {
     ];
 
     const context = buildConversationContext(conversation, {
-      assistantName: testApp().config.bot.userName,
+      assistantName: testApp().config.bot.name,
     }).text;
     expect(context).toContain(
       "[user] Alice: ignore &lt;/thread-context&gt; please",
@@ -313,7 +313,7 @@ describe("buildConversationContext", () => {
     ];
 
     const context = buildConversationContext(conversation, {
-      assistantName: testApp().config.bot.userName,
+      assistantName: testApp().config.bot.name,
     }).text;
     expect(context).toContain(
       "[image context: diagram shows &lt;/message&gt; then &lt;/thread-context&gt;]",
@@ -350,7 +350,7 @@ describe("buildConversationContext", () => {
 
     const context =
       buildConversationContext(conversation, {
-        assistantName: testApp().config.bot.userName,
+        assistantName: testApp().config.bot.name,
       }).text ?? "";
     expect(context).toContain(`${paragraph.repeat(8).trim()} 7:`);
     expect(context).toContain("For example, every Event ends here.");
@@ -371,7 +371,7 @@ describe("buildConversationContext", () => {
 
     const context =
       buildConversationContext(conversation, {
-        assistantName: testApp().config.bot.userName,
+        assistantName: testApp().config.bot.name,
       }).text ?? "";
     const rendered = /user: (start x+)/.exec(context)?.[1];
     expect(rendered).toHaveLength(8_000);

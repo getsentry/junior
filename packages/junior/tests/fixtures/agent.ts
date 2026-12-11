@@ -4,7 +4,7 @@ import { vi } from "vitest";
 import type { ConfigInput } from "@/config";
 import type { ConversationEvent } from "@/conversations/history";
 import { loadConversationProjection } from "@/conversations/projection";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { createConversationWebHarness } from "./conversation";
 import { useConfig } from "./config";
 import { createModelStream } from "./model-stream";

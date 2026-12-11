@@ -52,6 +52,12 @@ function writeInstructions(agentName: string): string {
   return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations and automations, and read your inbox items. createConversation and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getConversation with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
 }
 
+/**
+ * Each authenticated MCP response carries the server version, the same as
+ * `initialize`, so a client sees a new release on its next call.
+ */
+const MCP_SERVER_VERSION_HEADER = "x-junior-version";
+
 /** Build the MCP server for one authenticated user and granted scopes. */
 function createMcpServer(
   context: McpToolContext,
@@ -61,8 +67,8 @@ function createMcpServer(
     { name: "junior", version: JUNIOR_VERSION },
     {
       instructions: scopes.includes("conversations:write")
-        ? writeInstructions(context.app.config.bot.userName)
-        : readInstructions(context.app.config.bot.userName),
+        ? writeInstructions(context.app.config.bot.name)
+        : readInstructions(context.app.config.bot.name),
     },
   );
   for (const scope of scopes) {
@@ -89,7 +95,9 @@ export async function handleMcpServerRequest(
   });
   await server.connect(transport);
   try {
-    return await transport.handleRequest(request);
+    const response = await transport.handleRequest(request);
+    response.headers.set(MCP_SERVER_VERSION_HEADER, JUNIOR_VERSION);
+    return response;
   } finally {
     await server.close();
   }

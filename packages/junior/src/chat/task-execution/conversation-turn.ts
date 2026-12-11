@@ -1,6 +1,7 @@
 /** Run a mailbox Turn and store its assistant Messages. */
 import type { AppContext } from "@/app/context-types";
 import { readTurnWatch } from "@/chat/events/turn-watch";
+import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { isInvalidWatchRecordError } from "@/chat/events/store";
 import { blockRunAutomation } from "@/automations/block-run";
 import {
@@ -20,10 +21,7 @@ import { createHash } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { createWebAuthorization } from "@/conversations/web-authorization";
 import { loadConversationProjection } from "@/conversations/projection";
-import {
-  childAgentTurnOptions,
-  commitParentMessageFork,
-} from "@/chat/child-agents/parent-message";
+import { childAgentTurnOptions } from "@/chat/child-agents/parent-message";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isChildAgentEvent } from "@/chat/child-agents/child-input";
 import {
@@ -48,6 +46,7 @@ import { setTags } from "@/chat/logging";
 import {
   getTurnInputSpanAttributes,
   turnInputTelemetry,
+  turnTriggerLogContext,
   withTurnSpan,
 } from "@/chat/task-execution/turn-telemetry";
 import type { AgentFeature } from "@/chat/agent/types";
@@ -313,6 +312,7 @@ export function createConversationTurnWorker(
           : await webTurnInputs(
               app,
               turnInputs.map((message) => ({
+                artifactComments: message.meta?.artifactComments,
                 reviewItemChange: message.meta?.reviewItemChanges?.[0],
                 text: message.text,
               })),
@@ -409,10 +409,23 @@ export function createConversationTurnWorker(
         ? { traceContexts: [savedTurn.traceContext] }
         : undefined);
 
+    // A resumed slice has no batch, so its Source names its one Event.
+    const eventTypes =
+      resolved.kind === "mailbox"
+        ? resolved.batch.flatMap(({ message }) =>
+            isEventMailboxMetadata(message.input.metadata)
+              ? [message.input.metadata.event.eventType]
+              : [],
+          )
+        : source.kind === "event"
+          ? [source.eventType]
+          : [];
+
     return await withTurnSpan(
       {
         conversationId: context.conversationId,
         platform: actor.platform,
+        ...turnTriggerLogContext(source.kind, eventTypes),
         ...(webActor
           ? {
               userId: webActor.userId,
@@ -499,12 +512,6 @@ export function createConversationTurnWorker(
               },
             });
           }
-          // A fork's History base goes first, so its own events never share
-          // a seq with the inherited history (`appendHistoryBase`).
-          await commitParentMessageFork(app, {
-            conversationId: context.conversationId,
-            inputs: resolved.batch.map((entry) => entry.message),
-          });
           await persistConversationMessages(app, {
             conversation,
             conversationId: context.conversationId,
@@ -568,7 +575,7 @@ export function createConversationTurnWorker(
             });
           }
           await commitAssistantMessage(app, {
-            assistantName: app.config.bot.userName,
+            assistantName: app.config.bot.name,
             cards,
             ...(agentMessage ? { agentMessage } : undefined),
             conversation,
@@ -654,7 +661,7 @@ export function createConversationTurnWorker(
                 context:
                   conversationLocation?.provider === "slack"
                     ? await buildTurnThreadContext(app, {
-                        assistantName: app.config.bot.userName,
+                        assistantName: app.config.bot.name,
                         conversation,
                         conversationId: context.conversationId,
                         excludeMessageIds: inputMessageIds,
@@ -802,13 +809,11 @@ export function createConversationTurnWorker(
               const automatedTurnLimit =
                 await recordFinishedTurnForAutomatedLimit(app, {
                   conversationId: context.conversationId,
-                  maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
                   source,
                 });
               const notice = await holdAtAutomatedTurnLimit({
                 app,
                 conversationId: context.conversationId,
-                maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
                 turnId,
                 update: automatedTurnLimit,
               });

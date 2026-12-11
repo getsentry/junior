@@ -1,9 +1,10 @@
 # Signed Release builds of Junior for iOS. CI runs `ios beta` from
-# .github/workflows/ios-beta.yml.
+# .github/workflows/ios-beta.yml and `ios promote` from
+# .github/workflows/ios-promote.yml.
 #
 # Before the first beta, io.sentry.junior needs an app in App Store Connect
-# and a profile in the match repo: run `bundle exec fastlane ios
-# create_signing` once, with the workflow's environment.
+# and profiles in the match repo for it and its sticker pack: run `bundle
+# exec fastlane ios create_signing` once, with the workflow's environment.
 
 require "json"
 require "shellwords"
@@ -11,7 +12,11 @@ require "tmpdir"
 
 BUNDLE_ID = "io.sentry.junior"
 TEAM_ID = "97JCY7859U"
-PROFILE = "match AppStore #{BUNDLE_ID}"
+STICKERS_BUNDLE_ID = "#{BUNDLE_ID}.stickers"
+# Each target that a beta signs, and its bundle ID.
+TARGETS = { "Junior" => BUNDLE_ID, "JuniorStickers" => STICKERS_BUNDLE_ID }.freeze
+
+def profile(bundle_id) = "match AppStore #{bundle_id}"
 
 def api_key
   app_store_connect_api_key(
@@ -25,30 +30,45 @@ end
 
 IOS_DIR = File.expand_path("..", __dir__)
 
-# The newest TestFlight build's "What to Test" notes. Their last line names
-# the commit of that beta, where this beta's notes start.
-def latest_beta_notes
-  app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
-  build = Spaceship::ConnectAPI.get_builds(
-    filter: { app: app.id }, includes: "betaBuildLocalizations", sort: "-uploadedDate", limit: 1
-  ).to_models.first
+EXTERNAL_GROUP = "External Testers"
+CHANGELOG_TOOL = ["swift", "run", "--package-path", File.join(IOS_DIR, "Packages/JuniorKit"), "junior-changelog"].freeze
+
+# The newest TestFlight builds that match `filter`, with their notes and version.
+def testflight_builds(app, filter, limit)
+  Spaceship::ConnectAPI.get_builds(
+    filter: { app: app.id }.merge(filter), includes: "betaBuildLocalizations,preReleaseVersion",
+    sort: "-uploadedDate", limit: limit
+  ).to_models
+end
+
+# The "What to Test" notes of `build`, or "" without a build or notes.
+def notes_of(build)
   (build&.beta_build_localizations || []).map(&:whats_new).find { |text| !text.to_s.empty? }.to_s
 end
 
-# The version, channel, commit, and notes of this beta, from the release tags
-# and the `(ios)` commits since the last beta
+# The version, channel, commit, and notes of this beta, from the latest
+# release tag and the `(ios)` commits since it
 # (Packages/JuniorKit/Sources/junior-changelog). It adds those commits to the
 # root CHANGELOG.md in this checkout only, which the app bundles.
 def prepare_beta
   Dir.mktmpdir do |dir|
-    previous = File.join(dir, "previous-notes.txt")
     result = File.join(dir, "result.json")
-    File.write(previous, latest_beta_notes)
-    sh(
-      "swift", "run", "--package-path", File.join(IOS_DIR, "Packages/JuniorKit"), "junior-changelog", "beta",
-      File.join(IOS_DIR, "../../CHANGELOG.md"), previous, result
-    )
+    sh(*CHANGELOG_TOOL, "beta", File.join(IOS_DIR, "../../CHANGELOG.md"), result)
     JSON.parse(File.read(result))
+  end
+end
+
+# The notes for `build` in the external group: what the app's What's New
+# shows a tester who updates from the group's newest other build.
+def promotion_notes(app, build)
+  group = app.get_beta_groups(filter: { name: EXTERNAL_GROUP }).first
+  UI.user_error!("No TestFlight group named #{EXTERNAL_GROUP}") unless group
+  external = testflight_builds(app, { betaGroups: group.id }, 2).find { |other| other.id != build.id }
+  Dir.mktmpdir do |dir|
+    build_notes, notes = %w[build notes].map { |name| File.join(dir, "#{name}.txt") }
+    File.write(build_notes, notes_of(build))
+    sh(*CHANGELOG_TOOL, "promote", external&.app_version.to_s, build_notes, notes)
+    File.read(notes)
   end
 end
 
@@ -69,15 +89,17 @@ platform :ios do
 
     # `sh` runs in fastlane/; the project is generated and not committed.
     sh("make -C .. xcodegen")
-    # Signing.xcconfig signs with the development profile. Release uses this one.
-    update_code_signing_settings(
-      path: "Junior.xcodeproj",
-      targets: ["Junior"],
-      use_automatic_signing: false,
-      team_id: TEAM_ID,
-      code_sign_identity: "Apple Distribution",
-      profile_name: PROFILE
-    )
+    # Signing.xcconfig signs with the development profiles. Release uses these.
+    TARGETS.each do |target, bundle_id|
+      update_code_signing_settings(
+        path: "Junior.xcodeproj",
+        targets: [target],
+        use_automatic_signing: false,
+        team_id: TEAM_ID,
+        code_sign_identity: "Apple Distribution",
+        profile_name: profile(bundle_id)
+      )
+    end
 
     build_app(
       project: "Junior.xcodeproj",
@@ -89,7 +111,7 @@ platform :ios do
       xcargs: "CURRENT_PROJECT_VERSION=#{build} MARKETING_VERSION=#{beta["version"]} " \
         "JUNIOR_CHANNEL=#{beta["channel"]} JUNIOR_COMMIT=#{beta["commit"]} " \
         "SENTRY_DSN=#{Shellwords.escape(ENV.fetch("SENTRY_DSN", ""))}",
-      export_options: { provisioningProfiles: { BUNDLE_ID => PROFILE } }
+      export_options: { provisioningProfiles: TARGETS.values.to_h { |bundle_id| [bundle_id, profile(bundle_id)] } }
     )
 
     # sentry-cli reads SENTRY_ORG, SENTRY_PROJECT, and SENTRY_AUTH_TOKEN from
@@ -110,9 +132,39 @@ platform :ios do
     )
   end
 
+  desc "Send TestFlight build BUILD_NUMBER to External Testers, with the notes since the group's last build"
+  lane :promote do
+    number = ENV.fetch("BUILD_NUMBER")
+    UI.user_error!("Not a build number: #{number}") unless number.match?(/\A\d+\z/)
+    key = api_key
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    build = testflight_builds(app, { version: number }, 1).first
+    UI.user_error!("No TestFlight build #{number}") unless build
+    notes = promotion_notes(app, build)
+    UI.message("Junior #{build.app_version} (#{number}) for #{EXTERNAL_GROUP}:\n#{notes}")
+    next if ENV["DRY_RUN"] == "true"
+
+    upload_to_testflight(
+      api_key: key,
+      distribute_only: true,
+      # Without an ipa, pilot asks for the platform, which fails in CI.
+      app_platform: "ios",
+      app_version: build.app_version,
+      build_number: number,
+      groups: [EXTERNAL_GROUP],
+      distribute_external: true,
+      # It replaces the build's notes, which every group sees.
+      changelog: notes
+    )
+  end
+
   desc "Create the certificates and profiles in the match repo. Run once, by hand."
   lane :create_signing do
     key = api_key
+    # match makes no bundle IDs. The app's exists; register the sticker pack's.
+    unless Spaceship::ConnectAPI::BundleId.find(STICKERS_BUNDLE_ID)
+      Spaceship::ConnectAPI::BundleId.create(name: "Junior Stickers", platform: "IOS", identifier: STICKERS_BUNDLE_ID)
+    end
     match(type: "appstore", readonly: false, api_key: key)
     # The development profile holds the devices registered to the team when it
     # is made. After you register a device, run this lane again.

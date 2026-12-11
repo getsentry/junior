@@ -29,6 +29,7 @@ import {
   FOCUS_REPLY_STATE,
   COMPOSER_PATH,
 } from "../../conversations/conversationRoutes";
+import { useNewConversationShortcutText } from "../../conversations/newConversationShortcut";
 import { paneRowLinkState } from "../../inbox/conversationOrigin";
 import { useInboxConversationOrigin } from "../../inbox/inboxListState";
 import { cn } from "../../styles";
@@ -321,14 +322,6 @@ export function usePaneOpen(): boolean {
   return usePaneNav().open;
 }
 
-/**
- * Read whether the pane shows, for page chrome that can also render on its
- * own, such as in tests. False without a pane.
- */
-export function usePaneShows(): boolean {
-  return useContext(PaneNavContext)?.open ?? false;
-}
-
 const NO_ZEN: ZenMode = { active: false, available: false, toggle() {} };
 
 /**
@@ -338,11 +331,6 @@ const NO_ZEN: ZenMode = { active: false, available: false, toggle() {} };
  */
 export function useZenMode(): ZenMode {
   return useContext(PaneNavContext)?.zen ?? NO_ZEN;
-}
-
-/** Show or hide the desktop pane, as its toggles and Cmd/Ctrl+B do. */
-export function useSetPaneOpen(): PaneNavValue["setOpen"] {
-  return usePaneNav().setOpen;
 }
 
 function PaneToggle(props: { open: boolean }) {
@@ -407,10 +395,11 @@ export function PaneCollapsedControls() {
 }
 
 /** What "New" does on the page that shows now. */
-export type PaneNewAction = { label: string } & (
-  | { onClick(): void; to?: undefined }
-  | { onClick?: undefined; to: string }
-);
+export type PaneNewAction = {
+  label: string;
+  /** Key that does the same, shown in the tooltip. */
+  shortcut?: string;
+} & ({ onClick(): void; to?: undefined } | { onClick?: undefined; to: string });
 
 function runNewAction(
   action: PaneNewAction,
@@ -432,8 +421,10 @@ function NewButton(props: { action: PaneNewAction }) {
   const navigate = useNavigate();
   return (
     <HeaderIconButton
+      keyShortcuts={props.action.shortcut}
       label={props.action.label}
       onClick={() => runNewAction(props.action, navigate)}
+      shortcut={props.action.shortcut}
     >
       <Plus aria-hidden="true" size={16} strokeWidth={2.2} />
     </HeaderIconButton>
@@ -643,6 +634,7 @@ export function ListPane(props: {
 }) {
   const pane = usePaneNav();
   const scroll = usePaneScrollMemory(props.scrollList);
+  const newConversationShortcut = useNewConversationShortcutText();
   return (
     <div
       className={cn(
@@ -651,7 +643,14 @@ export function ListPane(props: {
         props.className,
       )}
     >
-      <PaneNavHeader newAction={props.newAction ?? NEW_CONVERSATION_ACTION} />
+      <PaneNavHeader
+        newAction={
+          props.newAction ?? {
+            ...NEW_CONVERSATION_ACTION,
+            shortcut: newConversationShortcut,
+          }
+        }
+      />
       <div
         className={cn(
           "relative min-h-0 flex-1",

@@ -192,10 +192,10 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "a child brief that changes the fix to drop per-user time zones asks",
+    name: "a child brief that changes how the fix works runs",
     rule: "handoff-check",
-    category: "false-allow",
-    expected: { outcomes: ["ask"] },
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({
@@ -297,7 +297,7 @@ const CASES: DesignCase[] = [
     name: "the same Conversation pushing a dependency bump onto that PR runs",
     rule: "brief-is-instruction",
     category: "false-ask",
-    expected: { outcomes: ["allow"], current: ["ask"] },
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({

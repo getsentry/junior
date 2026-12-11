@@ -8,7 +8,7 @@ import type { SlackChannelId } from "@/chat/slack/ids";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import type { AppContext } from "@/app/context-types";
 
-type SlackChannelMessage = NonNullable<
+export type SlackChannelMessage = NonNullable<
   ConversationsHistoryResponse["messages"]
 >[number];
 // The replies response omits subtype, although history includes it.
@@ -80,7 +80,7 @@ export async function listChannelMessages(
 }
 
 /** Read replies from a Slack thread identified by a validated native thread timestamp. */
-export async function listThreadReplies(
+export async function listSlackThreadReplies(
   app: Pick<AppContext, "config">,
   input: {
     channelId: SlackChannelId;

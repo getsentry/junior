@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import DefaultEvalReporter from "vitest-evals/reporter";
 import path from "node:path";
 import { loadJuniorTestEnvFiles } from "../junior/tests/fixtures/env";
+import { artifactsSuite } from "./src/suites/artifacts";
 import { codingSuite } from "./src/suites/coding";
 import { googleSuite } from "./src/suites/google";
 import { memorySuite } from "./src/suites/memory";
@@ -74,6 +75,9 @@ const resolve = {
 
 const projectTest = {
   environment: "node",
+  // Sentry's runtime hook injects the pi-ai tracing channels, which the
+  // spans that `model-spans.ts` reads come from.
+  execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
   provide: { liveAiGateway: true },
   sequence: { setupFiles: "list", hooks: "stack" },
   setupFiles: [
@@ -94,6 +98,8 @@ const projectTest = {
   testTimeout: EVAL_TEST_TIMEOUT_MS,
 } satisfies InlineConfig;
 
+// The directory of the artifacts suite. See `src/suites/artifacts.ts`.
+const artifactsSuiteRoot = "evals/artifacts";
 // The behavioral directory of the coding suite. See `src/suites/coding.ts`.
 const codingSuiteRoot = "evals/coding";
 // The directory of the Google suite. See `src/suites/google.ts`.
@@ -130,12 +136,22 @@ export default defineConfig({
           exclude: [
             "evals/guardian/**",
             "evals/integration/**",
+            `${artifactsSuiteRoot}/**`,
             `${codingSuiteRoot}/**`,
             `${googleSuiteRoot}/**`,
             `${memorySuiteRoot}/**`,
             `${sentrySuiteRoot}/**`,
             `${skillsSuiteRoot}/**`,
           ],
+        },
+      },
+      {
+        resolve,
+        test: {
+          ...projectTest,
+          ...artifactsSuite,
+          provide: { ...projectTest.provide, ...artifactsSuite.provide },
+          include: [`${artifactsSuiteRoot}/**/*.eval.ts`],
         },
       },
       {

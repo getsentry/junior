@@ -7,7 +7,7 @@ import {
   type Source,
 } from "@sentry/junior-plugin-api";
 import type { ConversationStore } from "@/conversations/store";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { buildAgentsInstructionsMessage } from "@/chat/repository-instructions";
 import { loadConfig } from "@/config";

@@ -127,7 +127,7 @@ export async function readAncestorAndDescendantIds(
 }
 
 /**
- * Set or clear the shared archive and count the rows written. This is the
+ * Set or clear the shared archive and return the ids written. This is the
  * only write of `archived_at`. `conversations` names the rows by id or by a
  * condition. `guard` is a condition that each row must still meet when it is
  * written, so a stale read loses to a newer change.
@@ -137,8 +137,8 @@ export async function setArchivedAt(
   conversations: readonly string[] | SQL,
   archivedAt: Date | null,
   guard?: SQL,
-): Promise<number> {
-  if (!(conversations instanceof SQL) && conversations.length === 0) return 0;
+): Promise<string[]> {
+  if (!(conversations instanceof SQL) && conversations.length === 0) return [];
   const updated = await db
     .update(juniorConversations)
     .set({ archivedAt, detailVersion: nextDetailVersion })
@@ -151,7 +151,7 @@ export async function setArchivedAt(
       ),
     )
     .returning({ conversationId: juniorConversations.conversationId });
-  return updated.length;
+  return updated.map((row) => row.conversationId);
 }
 
 /**

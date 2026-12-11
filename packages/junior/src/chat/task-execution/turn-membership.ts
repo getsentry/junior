@@ -10,7 +10,7 @@
  */
 import type { TurnStart } from "@/conversations/turn-lifecycle";
 import type { ConversationMessageProvenance } from "@/conversations/provenance";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 
 /** True when the committed message at `seq` belongs to the Turn. */
 export function isTurnMessage(

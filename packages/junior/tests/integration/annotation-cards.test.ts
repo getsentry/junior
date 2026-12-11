@@ -1,8 +1,8 @@
 import { readConversationDetail } from "@/conversations/detail";
 import { signedInViewer, testViewer } from "../fixtures/user";
-import { getSpaceRoot } from "@/chat/spaces/root";
-import { setConversationSpace } from "@/chat/spaces/conversations";
-import { createSpace } from "@/chat/spaces/store";
+import { getSpaceRoot } from "@/spaces/root";
+import { setConversationSpace } from "@/spaces/conversations";
+import { createSpace } from "@/spaces/store";
 import {
   defineJuniorPlugin,
   definePluginTool,

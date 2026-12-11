@@ -24,9 +24,9 @@ import { useConversationActionToasts } from "../../conversations/conversationAct
 import { useConversationPageArchiveResult } from "../../conversations/conversationArchive";
 import {
   ConversationComposer,
-  touchKeyboardMatches,
   type ConversationComposerHandle,
 } from "../../conversations/ConversationComposer";
+import { touchKeyboardMatches } from "../../conversations/touchKeyboard";
 import { useInboxConversations } from "../../conversations/useInboxConversations";
 import {
   useCreateConversation,
@@ -63,6 +63,7 @@ import {
   returnPathLabel,
 } from "../../components/layout/paneRows";
 import { HomeSummary } from "./HomeSummary";
+import { useNewConversationShortcutText } from "../../conversations/newConversationShortcut";
 
 /**
  * The Inbox: its entries in the pane, and in the main area the list of the
@@ -98,6 +99,7 @@ export function ConversationWorkspace(props: {
   if (!home && pendingCreate) setPendingCreate(undefined);
   const queryClient = useQueryClient();
   const createComposer = useRef<ConversationComposerHandle>(null);
+  const newConversationShortcut = useNewConversationShortcutText();
   const openCreate = () => {
     createConversation.reset();
     if (!composing) void navigate(COMPOSER_PATH, { state: FOCUS_REPLY_STATE });
@@ -131,16 +133,21 @@ export function ConversationWorkspace(props: {
   // The session remembers that it showed, across remounts.
   const showComposer = useShowComposer();
   const typeRequested = composing && Boolean(readReplyFocus(location.state));
+  const resetCreate = createConversation.reset;
   useEffect(() => {
     if (!home || !composing) return;
     const first = showComposer();
     const returned =
       (!first || navigationType === NavigationType.Push) && !typeRequested;
-    if (typeRequested)
+    if (typeRequested) {
+      // A request to type starts a new message, so an old failed send's
+      // error goes, whichever control asked: "+", N, or the palette.
+      resetCreate();
       void navigate(`${location.pathname}${location.search}`, {
         replace: true,
         state: null,
       });
+    }
     if (returned && touchKeyboardMatches()) return;
     createComposer.current?.focus();
   }, [
@@ -150,6 +157,7 @@ export function ConversationWorkspace(props: {
     location.search,
     navigate,
     navigationType,
+    resetCreate,
     showComposer,
     typeRequested,
   ]);
@@ -298,7 +306,11 @@ export function ConversationWorkspace(props: {
           list mounted so its scroll position stays. */}
       {sidebarFits ? (
         <ListPane
-          newAction={{ label: "New conversation", onClick: openCreate }}
+          newAction={{
+            label: "New conversation",
+            onClick: openCreate,
+            shortcut: newConversationShortcut,
+          }}
           scrollList="destinations"
         >
           <InboxNav

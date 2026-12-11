@@ -1,3 +1,4 @@
+import { artifactCommentsSchema } from "@/artifacts/comments";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
 import { messageCardRefSchema } from "@/conversations/cards";
 import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
@@ -5,7 +6,7 @@ import * as z from "zod";
 import { conversationReadPositionSchema } from "./read-position";
 import { conversationKindSchema } from "./kind";
 import { conversationReportStatusSchema } from "./status";
-import { spaceRefSchema } from "@/api/schema/space";
+import { spaceRefSchema } from "@/spaces/schema/space";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import {
   conversationTurnFailureCodeSchema,
@@ -260,6 +261,21 @@ export const conversationSummaryReportSchema = z
     channelName: z.string().optional(),
     channelNameRedacted: z.boolean().optional(),
     locationId: z.string().optional(),
+    /** The viewer can move this dashboard conversation to a Slack thread. */
+    canContinueInSlack: z.literal(true).optional(),
+    /** Leave removes the viewer from this private conversation's access. */
+    leaveEndsAccess: z.literal(true).optional(),
+    /**
+     * The viewer joined this root, so it is in their active feed. False
+     * after they leave, until they join or mention Junior again. Rows of the
+     * viewer's active feed and the detail set it.
+     */
+    joined: z.boolean().optional(),
+    /**
+     * Event Turn replies stay out of the Location. Set only for a root with
+     * a Location, when the viewer is a participant, who can change it.
+     */
+    deliveryPaused: z.boolean().optional(),
     sentryTraceUrl: z.string().optional(),
     locationUrl: z.string().url().optional(),
     traceId: z.string().optional(),
@@ -348,6 +364,8 @@ const conversationReportMessageEventDataSchema = z
     cards: z.array(messageCardRefSchema).optional(),
     /** Person changes to Inbox items that this message records. */
     reviewItemChanges: z.array(inboxItemChangeRecordSchema).min(1).optional(),
+    /** Comments on selections in an artifact's dev preview. */
+    artifactComments: artifactCommentsSchema.optional(),
     text: z.string().optional(),
     attachments: z.array(messageAttachmentSchema).optional(),
     redacted: z.literal(true).optional(),
@@ -363,6 +381,7 @@ const conversationReportMessageEventDataSchema = z
     if (
       data.redacted &&
       (data.actorIdentity ||
+        data.artifactComments ||
         data.cards ||
         data.attachments ||
         data.events ||
@@ -371,7 +390,7 @@ const conversationReportMessageEventDataSchema = z
       context.addIssue({
         code: "custom",
         message:
-          "redacted messages must not expose actor identity, cards, attachments, events, or inbox item changes",
+          "redacted messages must not expose actor identity, comments, cards, attachments, events, or inbox item changes",
       });
     }
   });
@@ -626,6 +645,23 @@ export const conversationReportEventDataSchema = z.discriminatedUnion("type", [
   conversationReportSubagentEventDataSchema,
 ]);
 
+/**
+ * The other Conversation of an agent message in one event: the sender of a
+ * received message, or the target of a `messageAgent` call. Read at read
+ * time, so its title is current.
+ */
+export const agentMessagePeerSchema = z
+  .object({
+    conversationId: z.string().min(1),
+    title: z.string().min(1),
+    /**
+     * The person whose Turn sent a received message. It names them. The
+     * Turn that runs the message never acts as them.
+     */
+    actor: actorIdentitySchema.optional(),
+  })
+  .strict();
+
 /** One ordered, privacy-safe canonical event projected for API consumers. */
 export const conversationReportEventSchema = z
   .object({
@@ -634,6 +670,7 @@ export const conversationReportEventSchema = z
     data: conversationReportEventDataSchema,
     /** People mentioned in the event text, resolved at read time. */
     mentions: z.array(actorIdentitySchema).optional(),
+    agentMessagePeers: z.array(agentMessagePeerSchema).optional(),
     model: z
       .object({
         modelId: z.string().min(1),
@@ -841,26 +878,12 @@ export const conversationDetailReportSchema = conversationSummaryReportSchema
     annotations: z.array(conversationAnnotationReportSchema).optional(),
     /** The viewer's effective auto-archive choice. Participants only. */
     autoArchive: z.boolean().optional(),
-    /** The viewer can fork this conversation from an assistant reply. */
-    canFork: z.boolean().optional(),
-    /** The viewer can move this dashboard conversation to a Slack thread. */
-    canContinueInSlack: z.literal(true).optional(),
+    /** The viewer can ask a Quick question about an assistant reply. */
+    canAskQuickQuestion: z.boolean().optional(),
     /** The viewer can Invite a person to this conversation. */
     canInvite: z.literal(true).optional(),
     /** The viewer can make this private root public. It is one-way. */
     canPublish: z.literal(true).optional(),
-    /** Leave removes the viewer from this private conversation's access. */
-    leaveEndsAccess: z.literal(true).optional(),
-    /**
-     * Event Turn replies stay out of the Location. Set only for a root with
-     * a Location, when the viewer is a participant, who can change it.
-     */
-    deliveryPaused: z.boolean().optional(),
-    /**
-     * The viewer gets this conversation in their active feed. Participants
-     * only. False after an unsubscribe, until they mention Junior again.
-     */
-    subscribed: z.boolean().optional(),
     /** How far the signed-in viewer has read. Absent until they read. */
     readPosition: conversationReadPositionSchema.optional(),
     /**
@@ -873,9 +896,12 @@ export const conversationDetailReportSchema = conversationSummaryReportSchema
      * reader who opens at the read position needs no second request.
      */
     unreadPage: conversationEventPageSchema.optional(),
-    forkedFromConversationId: z.string().optional(),
-    /** Title of the fork source, when the viewer can open it. */
-    forkedFromTitle: z.string().optional(),
+    /** The source of this fork, when the viewer can open it. */
+    forkedFrom: z
+      .object({ conversationId: z.string(), title: z.string().optional() })
+      .strict()
+      .optional(),
+    /** Listed forks of this Conversation that the viewer can open. */
     forks: z.array(z.string()).optional(),
     /** People named in `summary`, resolved at read time. */
     summaryMentions: z.array(actorIdentitySchema).optional(),
@@ -920,6 +946,7 @@ export type ConversationAuxiliaryCosts = z.infer<
   typeof conversationAuxiliaryCostsSchema
 >;
 export type ActorIdentity = z.infer<typeof actorIdentitySchema>;
+export type AgentMessagePeer = z.infer<typeof agentMessagePeerSchema>;
 export type ConversationActivityPreview = z.infer<
   typeof conversationActivityPreviewSchema
 >;

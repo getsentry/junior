@@ -406,7 +406,7 @@ describe("dashboard canonical-event components", () => {
                 eventLog: () => {},
                 pin: () => {},
                 rename: () => {},
-                subscription: () => {},
+                join: () => {},
               },
               conversation: undefined,
               conversationId: "conversation-1",
@@ -416,7 +416,7 @@ describe("dashboard canonical-event components", () => {
                 archive: false,
                 delivery: false,
                 pin: false,
-                subscription: false,
+                join: false,
               },
             }}
             onDetailsClick={() => {}}
@@ -767,6 +767,13 @@ describe("dashboard canonical-event components", () => {
           text: "From the dashboard.",
           type: "message",
         }),
+        event(1, {
+          messageId: "continued-in-slack",
+          role: "user",
+          source: "slack",
+          text: "Continued in Slack.",
+          type: "message",
+        }),
       ]),
     );
 
@@ -779,7 +786,8 @@ describe("dashboard canonical-event components", () => {
     expect(slackHtml.match(/aria-label="GitHub"/g)).toHaveLength(2);
     expect(slackHtml).toContain("Replied somewhere without a mark.");
     expect(dashboardRootHtml).not.toContain("Dashboard");
-    expect(dashboardRootHtml).not.toContain('aria-label="Slack"');
+    // A dashboard Conversation continued in Slack marks its Slack messages.
+    expect(dashboardRootHtml.match(/aria-label="Slack"/g)).toHaveLength(1);
   });
 
   it("omits status badges from conversation detail while retaining progress", () => {

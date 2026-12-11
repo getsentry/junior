@@ -1,5 +1,6 @@
 import { createEventSource, type Source } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
+import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import type { WaitingInput } from "@/core/turn/place";
 import { decidePlacement } from "@/turn-steps/placement-rules";
@@ -77,12 +78,13 @@ describe("decidePlacement", () => {
     });
   });
 
-  it("holds Events until the batching window of the oldest one ends, then places them", () => {
+  it("holds Events until the batching window of the oldest one ends, 5 s longer per extra Event, then places them", () => {
     const waiting = [
       input("first", EVENT, T0),
       input("second", EVENT, T0 + 10_000),
     ];
-    const windowEndMs = T0 + DEFAULT_EVENT_WAIT_MS;
+    const windowEndMs =
+      T0 + DEFAULT_EVENT_WAIT_MS + EVENT_WAIT_PER_EXTRA_MESSAGE_MS;
 
     const during = decidePlacement({
       inputs: waiting,

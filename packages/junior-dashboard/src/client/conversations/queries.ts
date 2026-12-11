@@ -28,6 +28,7 @@ import {
 } from "@sentry/junior/api/schema";
 
 import { postWebMessage } from "./attachmentUploads";
+import type { ArtifactComments } from "@sentry/junior/api/schema";
 import {
   conversationFeedCacheRows,
   mapConversationFeedCache,
@@ -259,6 +260,7 @@ export function useAppendConversationMessage(conversationId: string) {
       inline?: boolean;
       message: string;
       files?: File[] | undefined;
+      artifactComments?: ArtifactComments | undefined;
     }) =>
       postWebMessage(
         `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
@@ -318,7 +320,7 @@ export function useCancelConversationPendingMessages(conversationId: string) {
     }) =>
       del(
         cancelConversationPendingMessagesResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+        `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
         args,
       ),
     onMutate: async (args) => {
@@ -376,7 +378,7 @@ export function useSteerConversationPendingMessages(conversationId: string) {
     mutationFn: (args: { inboundMessageIds: string[] }) =>
       post(
         steerConversationPendingMessagesResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/pending-messages/steer`,
+        `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages/steer`,
         args,
       ),
     onSuccess: async (result) => {

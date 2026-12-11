@@ -19,12 +19,23 @@ public final class AppModel {
     didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
   }
 
+  /// The server's version, such as `0.314.0`, and when the app last read it:
+  /// from `initialize` at launch, then from each tool call's response, so a
+  /// new release shows without a relaunch.
   public var serverVersion: String?
+  public var serverVersionCheckedAt: Date?
+  /// Nil until the shell loads, or when the server has no `getCurrentUser`.
+  public private(set) var currentUser: CurrentUser?
   public var inboxCount = 0
+  /// More items wait on the viewer than the one page that `inboxCount` read.
+  public var inboxCountCapped = false
   public var shellError: JuniorAPIError?
 
   /// The app is in front; refreshes stop otherwise.
   public var isActive = true
+  /// The Ask Junior App Intent asks for a Conversation by voice. The first
+  /// window that sees it clears it and shows the dictation sheet.
+  public var dictationRequested = false
   /// Badges the drawer's Changelog after an install or update, until the person opens it.
   public var changelogBadge = false
 
@@ -42,10 +53,14 @@ public final class AppModel {
   public let agentName = "Junior"
 
   private let store = KeychainCredentialStore()
+  private let reportError: ErrorReporter?
+  /// Profile photos by path. A path names one photo version.
+  @ObservationIgnored private var photos: [String: UIImage] = [:]
+  private var photoCache: PhotoCache { PhotoCache(server: server) }
   private var ticking: Task<Void, Never>?
   private var lastInput = Date()
 
-  public init(launch: LaunchOptions = .current) {
+  public init(launch: LaunchOptions = .current, reportError: ErrorReporter? = nil) {
     let defaults = UserDefaults.standard
     let savedURL = LaunchEnvironment.rememberedServer.urlValue
     let server = JuniorServer(baseURL: launch.server ?? savedURL ?? JuniorServer.production.baseURL)
@@ -61,7 +76,8 @@ public final class AppModel {
       }
     #endif
     self.server = server
-    self.client = Self.client(for: server, store: store)
+    self.reportError = reportError
+    self.client = Self.client(for: server, store: store, reportError: reportError)
     self.signedIn = store.load()?.server == server
     self.theme = launch.theme ?? ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system
     self.fixedNow = launch.fixedNow
@@ -77,11 +93,46 @@ public final class AppModel {
     _ tool: String, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
     do {
-      return try await client.call(tool, arguments, as: type)
+      let result = try await client.call(tool, arguments, as: type)
+      await noteServerVersion()
+      return result
     } catch JuniorAPIError.signedOut {
       signedIn = false
       throw JuniorAPIError.signedOut
     }
+  }
+
+  /// The profile photo at a path from a tool result, or nil when it does not
+  /// load, such as in the demo.
+  public func photo(_ path: String) async -> UIImage? {
+    if let photo = photos[path] { return photo }
+    let cache = photoCache
+    if let data = cache.read(path), let photo = UIImage(data: data) {
+      photos[path] = photo
+      return photo
+    }
+    guard let data = try? await client.photo(path), let photo = UIImage(data: data) else { return nil }
+    try? cache.write(data, for: path)
+    photos[path] = photo
+    return photo
+  }
+
+  /// Upload the files of one message, in order. Returns their ids for
+  /// `uploadIds`. `conversationId` is nil for the first message of a new
+  /// Conversation.
+  public func upload(
+    _ files: [AttachmentFile], conversationId: String?, idempotencyKey: String
+  ) async throws -> [String] {
+    var ids: [String] = []
+    do {
+      for file in files {
+        ids.append(try await client.upload(file, conversationId: conversationId, idempotencyKey: idempotencyKey))
+      }
+    } catch JuniorAPIError.signedOut {
+      signedIn = false
+      throw JuniorAPIError.signedOut
+    }
+    return ids
   }
 
   /// Sign in to `baseURL` in the system browser sheet, then load the shell.
@@ -105,8 +156,10 @@ public final class AppModel {
 
   private func connect(_ server: JuniorServer, _ credentials: OAuthCredentials) async {
     LaunchEnvironment.rememberedServer.value = server.baseURL.absoluteString
+    try? photoCache.clear()
     self.server = server
-    client = Self.client(for: server, store: store)
+    client = Self.client(for: server, store: store, reportError: reportError)
+    photos = [:]
     await client.signIn(credentials)
     signedIn = true
     didWrite()
@@ -114,39 +167,70 @@ public final class AppModel {
   }
 
   /// The demo answers in process and starts from fresh mock data.
-  private static func client(for server: JuniorServer, store: CredentialStore) -> MCPClient {
+  private static func client(
+    for server: JuniorServer, store: CredentialStore, reportError: ErrorReporter?
+  ) -> MCPClient {
     server.isDemo
-      ? MCPClient(server: server, store: store, transport: DemoServer().transport)
-      : MCPClient(server: server, store: store)
+      ? MCPClient(server: server, store: store, transport: DemoServer().transport, reportError: reportError)
+      : MCPClient(server: server, store: store, reportError: reportError)
   }
 
   public func signOut() {
     let client = client
     Task { await client.signOut() }
+    try? photoCache.clear()
+    photos = [:]
     signedIn = false
     inboxCount = 0
+    inboxCountCapped = false
     serverVersion = nil
+    serverVersionCheckedAt = nil
+    currentUser = nil
   }
 
   public func refreshShell() async {
     guard signedIn else { return }
     do {
       serverVersion = try await client.serverInfo().version
+      serverVersionCheckedAt = clock.now
       shellError = nil
     } catch JuniorAPIError.signedOut {
       signedIn = false
     } catch let error as JuniorAPIError {
       shellError = error
     } catch {}
+    currentUser = try? await call("getCurrentUser", as: CurrentUser.self)
     await refreshInboxCount()
   }
 
-  /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
-  func refreshInboxCount() async {
-    if let list = try? await call("searchInboxItems", ["limit": 50], as: InboxItemList.self) {
-      inboxCount = list.items.filter(\.needsViewer).count
-    }
+  /// Take the version that the last response sent, so a deploy shows
+  /// without another request.
+  private func noteServerVersion() async {
+    guard let version = await client.serverVersion else { return }
+    serverVersion = version
+    serverVersionCheckedAt = clock.now
   }
+
+  /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
+  /// `for: viewer` hides snoozed rows and `waiting` lists these items first,
+  /// so the count follows the cursor only while a page ends inside them. It
+  /// stops after `badgePages` pages and shows "+".
+  func refreshInboxCount() async {
+    var count = 0
+    var cursor: String?
+    for _ in 0..<Self.badgePages {
+      var arguments: [String: JSONValue] = ["limit": 100, "sort": "waiting", "for": "viewer"]
+      if let cursor { arguments["cursor"] = .string(cursor) }
+      guard let list = try? await call("searchInboxItems", arguments, as: InboxItemList.self) else { return }
+      count += list.items.filter(\.needsViewer).count
+      cursor = list.items.last?.needsViewer == true ? list.nextCursor : nil
+      if cursor == nil { break }
+    }
+    inboxCount = count
+    inboxCountCapped = cursor != nil
+  }
+
+  private static let badgePages = 5
 
   /// Reload lists every 15s (60s after 5 minutes without input) while the
   /// app is in front. The public API has no change feed to poll.

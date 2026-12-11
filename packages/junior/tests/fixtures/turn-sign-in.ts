@@ -162,6 +162,7 @@ export async function createSignInHarness(
             },
           },
         ],
+        onSilentEnd: () => Promise.resolve([]),
         waitBeforeRequest: () => Promise.resolve(undefined),
         afterReply: () => Promise.resolve([]),
         close: () => {},
@@ -181,7 +182,7 @@ export function signInRequest(state: string): Request {
 export const callbackOptions = (
   app: Pick<AppContext, "catalog" | "config">,
 ) => ({
-  botName: app.config.bot.userName,
+  botName: app.config.bot.name,
   catalog: app.catalog,
 });
 

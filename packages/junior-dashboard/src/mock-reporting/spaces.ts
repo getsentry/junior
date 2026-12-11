@@ -3,12 +3,9 @@ import { jsonResponse, type JuniorApiVariables } from "@sentry/junior/api";
 import {
   archiveSpaceBodySchema,
   conversationLeaveResponseSchema,
-  conversationSubscriptionBodySchema,
-  conversationSubscriptionResponseSchema,
+  conversationJoinResponseSchema,
   conversationParamsSchema,
   createSpaceBodySchema,
-  setConversationSpaceBodySchema,
-  setConversationSpaceResponseSchema,
   spaceListQuerySchema,
   spaceListSchema,
   spaceParamsSchema,
@@ -224,6 +221,10 @@ export function readMockSearchedLeads(): ConversationFeedItem[] {
             displayTitle: space.name,
             space: { id: space.id, name: space.name },
             visibility: space.visibility,
+            // Match the API: Leave ends a member's access to a private Space.
+            ...(space.visibility === "private"
+              ? { leaveEndsAccess: true as const }
+              : undefined),
           },
         ]
       : [];
@@ -283,7 +284,7 @@ export function withMockSpace<T extends ConversationDetailReport>(
               label: detail.displayTitle,
             },
           ],
-          canFork: false,
+          canAskQuickQuestion: false,
           parentConversationId: mockLeadId(movedSpace.id),
         }
       : undefined),
@@ -317,7 +318,7 @@ function leadParticipation(
     canInvite: space.viewerParticipant ? true : undefined,
     isParticipant: space.viewerParticipant,
     participants,
-    subscribed: member,
+    joined: member,
     visibility: space.visibility,
     ...(space.visibility === "private" && member
       ? { leaveEndsAccess: true as const }
@@ -387,94 +388,90 @@ export function startMockConversationInSpace(
 }
 
 /**
- * Add `PUT /conversations/:conversationId/space`, which moves a root into a
- * Space, or into none with null, with the API's rules, and Leave and
- * Subscribe of a Lead, which change its Space's membership.
+ * Add Join and Leave of a Lead, which change its Space's membership. Other
+ * roots fall through to the plain Join and Leave routes.
  */
 export function addMockConversationSpaceRoutes(
   app: Hono<{ Variables: JuniorApiVariables }>,
 ): void {
-  app.post("/conversations/:conversationId/leave", (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) return errorResponse("Invalid route parameters.", 400);
-    const space = mockSpaces.get(
-      mockLeadSpaceId(params.data.conversationId) ?? "",
-    );
-    if (!space?.viewerMember)
-      return errorResponse("Conversation not found.", 404);
-    space.viewerMember = false;
-    if (space.visibility === "private") space.viewerParticipant = false;
-    return jsonResponse(conversationLeaveResponseSchema, { archivedAt: null });
-  });
-  app.patch("/conversations/:conversationId/subscription", async (c, next) => {
+  app.delete("/conversations/:conversationId/participants/me", (c, next) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     const space = params.success
       ? mockSpaces.get(mockLeadSpaceId(params.data.conversationId) ?? "")
       : undefined;
     if (!space) return next();
-    const body = conversationSubscriptionBodySchema.safeParse(
-      await c.req.json(),
-    );
-    if (!body.success) return errorResponse("Invalid request body.", 400);
+    if (!space.viewerMember)
+      return errorResponse("Conversation not found.", 404);
+    space.viewerMember = false;
+    if (space.visibility === "private") space.viewerParticipant = false;
+    return jsonResponse(conversationLeaveResponseSchema, { archivedAt: null });
+  });
+  app.put("/conversations/:conversationId/participants/me", (c, next) => {
+    const params = conversationParamsSchema.safeParse(c.req.param());
+    const space = params.success
+      ? mockSpaces.get(mockLeadSpaceId(params.data.conversationId) ?? "")
+      : undefined;
+    if (!space) return next();
     // Match the API: only a public Lead takes a Join from a non-Participant.
     if (!space.viewerParticipant && space.visibility === "private")
       return errorResponse("Conversation not found.", 404);
-    space.viewerMember = body.data.subscribed;
-    if (body.data.subscribed) space.viewerParticipant = true;
-    return jsonResponse(conversationSubscriptionResponseSchema, {
-      archivedAt: null,
-      subscribed: body.data.subscribed,
-    });
+    space.viewerMember = true;
+    space.viewerParticipant = true;
+    return jsonResponse(conversationJoinResponseSchema, { archivedAt: null });
   });
-  app.put("/conversations/:conversationId/space", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    const body = setConversationSpaceBodySchema.safeParse(await c.req.json());
-    if (!params.success || !body.success)
-      return errorResponse("Invalid request.", 400);
-    const { conversationId } = params.data;
-    const conversation = readMockConversationDetail(conversationId, 1);
-    if (!conversation?.isParticipant)
-      return errorResponse("Conversation not found.", 404);
-    if (
-      (conversation.kind !== "thread" && conversation.kind !== "automation") ||
-      conversation.parentConversationId ||
-      mockLeadSpaceId(conversationId)
-    )
-      return errorResponse(
+}
+
+/**
+ * Put one mock top-level Conversation in a Space, or in none with null, as
+ * `updateConversation` does with `spaceId`.
+ */
+export function moveMockConversationToSpace(
+  conversationId: string,
+  spaceId: string | null,
+):
+  | { space: SpaceRefReport | null }
+  | { error: string; status: 403 | 404 | 409 } {
+  const conversation = readMockConversationDetail(conversationId, 1);
+  if (!conversation?.isParticipant)
+    return { error: "Conversation not found.", status: 404 };
+  if (
+    (conversation.kind !== "thread" && conversation.kind !== "automation") ||
+    conversation.parentConversationId ||
+    mockLeadSpaceId(conversationId)
+  )
+    return {
+      error:
         "Only a top-level conversation moves. A child is in the Space of its root.",
-        409,
-      );
-    const { spaceId } = body.data;
-    const from = mockConversationSpaces.get(conversationId);
-    if (from && mockSpaces.get(from)?.visibility === "private")
-      return errorResponse(
-        "A conversation in a private Space stays in it.",
-        409,
-      );
-    if (spaceId) {
-      const target = mockSpaceForWork(spaceId);
-      if ("error" in target) return errorResponse(target.error, target.status);
-      if (visibilityOf(conversationId, conversation.visibility) !== "public")
-        return errorResponse(
-          "Only a public conversation can join a Space.",
-          409,
-        );
-      if (
-        target.space.visibility === "private" &&
-        conversation.surface === "slack"
-      )
-        return errorResponse(
-          "A Slack conversation can't join a private Space.",
-          409,
-        );
-      mockConversationSpaces.set(conversationId, spaceId);
-    } else {
-      mockConversationSpaces.delete(conversationId);
-    }
-    return jsonResponse(setConversationSpaceResponseSchema, {
-      space: spaceRef(spaceId ?? undefined),
-    });
-  });
+      status: 409,
+    };
+  const from = mockConversationSpaces.get(conversationId);
+  if (from && mockSpaces.get(from)?.visibility === "private")
+    return {
+      error: "A conversation in a private Space stays in it.",
+      status: 409,
+    };
+  if (spaceId) {
+    const target = mockSpaceForWork(spaceId);
+    if ("error" in target)
+      return { error: target.error, status: target.status };
+    if (visibilityOf(conversationId, conversation.visibility) !== "public")
+      return {
+        error: "Only a public conversation can join a Space.",
+        status: 409,
+      };
+    if (
+      target.space.visibility === "private" &&
+      conversation.surface === "slack"
+    )
+      return {
+        error: "A Slack conversation can't join a private Space.",
+        status: 409,
+      };
+    mockConversationSpaces.set(conversationId, spaceId);
+  } else {
+    mockConversationSpaces.delete(conversationId);
+  }
+  return { space: spaceRef(spaceId ?? undefined) };
 }
 
 const identity = (member: { displayName: string; email: string }) => ({

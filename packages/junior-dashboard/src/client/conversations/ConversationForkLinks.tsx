@@ -7,8 +7,7 @@ const linkClassName =
 
 /** Link a conversation to its fork source and to its forks. */
 export function ConversationForkLinks(props: {
-  forkedFromConversationId?: string | undefined;
-  forkedFromTitle?: string | undefined;
+  forkedFrom?: { conversationId: string; title?: string | undefined };
   forks?: string[] | undefined;
 }) {
   return (
@@ -17,20 +16,18 @@ export function ConversationForkLinks(props: {
       className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-snug text-dashboard-text-muted"
     >
       <GitFork aria-hidden="true" size={12} className="shrink-0" />
-      {props.forkedFromConversationId ? (
+      {props.forkedFrom ? (
         <span>
           Forked from{" "}
           <Link
             className={linkClassName}
-            to={conversationPath(props.forkedFromConversationId)}
+            to={conversationPath(props.forkedFrom.conversationId)}
           >
-            {props.forkedFromTitle ?? "source conversation"}
+            {props.forkedFrom.title ?? "source conversation"}
           </Link>
         </span>
       ) : null}
-      {props.forkedFromConversationId && props.forks?.length ? (
-        <span>·</span>
-      ) : null}
+      {props.forkedFrom && props.forks?.length ? <span>·</span> : null}
       {props.forks?.length ? (
         <span className="inline-flex flex-wrap items-center gap-x-1.5">
           Forks:

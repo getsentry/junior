@@ -6,7 +6,7 @@ import {
   renderTag,
   unescapeClosingTag,
 } from "@sentry/junior-plugin-api";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   SANDBOX_REPOS_ROOT,
   SANDBOX_WORKSPACE_ROOT,

@@ -5,7 +5,7 @@ import { inboxItemsNeedingUserVersionQuery } from "@/inbox/waiting";
 import { juniorUsers } from "@/db/schema";
 import { conversationVersionsQuery } from "@/conversations/detail-etag";
 import { conversationFeedVersionQuery } from "@/conversations/list";
-import { personalSpendVersionQuery } from "../people/spend.query";
+import { personalSpendVersionQuery } from "@/people/spend.query";
 import type { Versions } from "../schema/versions";
 
 /**

@@ -42,7 +42,7 @@ describe("Linear plugin package", () => {
       "/plugins/linear",
     );
 
-    // The host's own text reaches the current Guardian unchanged.
+    // The host's own text reaches Guardian unchanged.
     expect(manifest.reviewContext).toBe(
       "Issues in the Linear team PY are public.",
     );
@@ -68,7 +68,7 @@ describe("Linear plugin package", () => {
     expect(Object.keys(tools)).toEqual(["save_issue", "save_comment"]);
   });
 
-  it("tells the current Guardian the public teams when the host gives no text", () => {
+  it("tells Guardian the public teams when the host gives no text", () => {
     expect(
       linearPlugin({ publicTeams: ["SDK", "DOCS"] }).manifest.reviewContext,
     ).toBe(

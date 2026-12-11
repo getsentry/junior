@@ -1,7 +1,7 @@
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import { Type } from "@sinclair/typebox";
 import { describe, expect, it } from "vitest";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { planToolExposure } from "@/chat/tool-exposure";
 import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 import {

@@ -1,5 +1,5 @@
+import type { Usage } from "@earendil-works/pi-ai";
 import type { LanguageModelUsage, NoObjectGeneratedError } from "ai";
-import { extractGenAiUsageAttributes } from "@/chat/logging";
 
 /**
  * Output tokens added on top of the object size that a caller asks for.
@@ -22,23 +22,42 @@ export function structuredOutputTokenLimit(
   return modelMaxTokens !== undefined ? Math.min(limit, modelMaxTokens) : limit;
 }
 
-/** Span attributes for the finish reason and usage of one object completion. */
-export function objectCompletionAttributes(
-  finishReason: string | undefined,
+type PiUsageCounts = Partial<
+  Pick<Usage, "input" | "output" | "cacheRead" | "cacheWrite" | "reasoning">
+>;
+
+/**
+ * AI SDK usage in Pi's usage fields, for the cost estimate of a side call.
+ * AI SDK `inputTokens` includes cached tokens; Pi `input` does not. Counts
+ * that the provider did not report stay unset.
+ */
+export function languageModelPiUsage(
   usage: LanguageModelUsage | undefined,
-): Record<string, unknown> {
-  // `extractGenAiUsageAttributes` reads the Pi usage shape, which has no
-  // nested `outputTokenDetails`.
-  const reasoningTokens = usage?.outputTokenDetails?.reasoningTokens;
-  return {
-    ...(finishReason
-      ? { "gen_ai.response.finish_reasons": [finishReason] }
-      : undefined),
-    ...extractGenAiUsageAttributes(usage),
-    ...(reasoningTokens !== undefined
-      ? { "gen_ai.usage.reasoning.output_tokens": reasoningTokens }
-      : undefined),
+): PiUsageCounts {
+  const cacheRead = usage?.inputTokenDetails?.cacheReadTokens;
+  const cacheWrite = usage?.inputTokenDetails?.cacheWriteTokens;
+  const input =
+    usage?.inputTokenDetails?.noCacheTokens ??
+    (usage?.inputTokens === undefined
+      ? undefined
+      : Math.max(0, usage.inputTokens - (cacheRead ?? 0) - (cacheWrite ?? 0)));
+  const counts: PiUsageCounts = {
+    input,
+    output: usage?.outputTokens,
+    cacheRead,
+    cacheWrite,
+    reasoning: usage?.outputTokenDetails?.reasoningTokens,
   };
+  return Object.fromEntries(
+    Object.entries(counts).filter(([, value]) => value !== undefined),
+  );
+}
+
+/** Error for a structured output that spent its output token budget. */
+export function structuredOutputLengthError(): Error {
+  const error = new Error("Structured output hit the output token limit");
+  error.name = "StructuredOutputLengthError";
+  return error;
 }
 
 /**
@@ -51,12 +70,10 @@ export function structuredOutputErrorCause(
   error: NoObjectGeneratedError,
 ): Error {
   const spentBudget = error.finishReason === "length";
-  const cause = new Error(
-    spentBudget
-      ? "Structured output hit the output token limit"
-      : error.message,
-  );
-  cause.name = spentBudget ? "StructuredOutputLengthError" : error.name;
+  const cause = spentBudget
+    ? structuredOutputLengthError()
+    : new Error(error.message);
+  if (!spentBudget) cause.name = error.name;
   cause.stack = error.stack;
   return cause;
 }

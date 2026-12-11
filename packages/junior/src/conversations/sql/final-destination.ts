@@ -1,24 +1,10 @@
 import { sql, type AnyColumn, type SQL } from "drizzle-orm";
-import { isTopLevel } from "@/conversations/kind-behavior";
-import type { Conversation } from "@/conversations/store";
 import { juniorConversations, juniorDestinations } from "@/db/schema";
 
-// A local Destination is final. A Conversation moves there when it moves into
+// A local Destination is final (see keepsStoredDestination in
+// destination-rule.ts). A Conversation moves there when it moves into
 // a Space or is published, and a write that still names its old place, such
 // as Slack input or a Run that started there, keeps the local one.
-
-/**
- * Return whether a write keeps the stored Destination, whatever Destination
- * it names. A child stores its parent's. A local one is final.
- */
-export function keepsStoredDestination(
-  existing: Conversation | undefined,
-): boolean {
-  return (
-    existing !== undefined &&
-    (!isTopLevel(existing) || existing.destination?.platform === "local")
-  );
-}
 
 /**
  * SQL for an upsert: keep the stored column when the stored Destination is

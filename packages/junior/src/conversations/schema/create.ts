@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { artifactCommentsSchema } from "@/artifacts/comments";
 import { MAX_INPUT_ATTACHMENTS } from "@/chat/attachments/input";
 import { conversationTitleSchema } from "./title";
 
@@ -9,7 +10,9 @@ export const createConversationMessageBodySchema = z
   .object({
     idempotencyKey: idempotencyKeySchema,
     message: z.string().trim().max(32_000),
-    /** Uploads from `POST /api/conversations/attachment-uploads`. */
+    /** Comments on selections in an artifact's dev preview. */
+    artifactComments: artifactCommentsSchema.optional(),
+    /** Uploads from `POST /api/attachment-uploads`. */
     uploadIds: z
       .array(z.string().min(1).max(64))
       .max(MAX_INPUT_ATTACHMENTS)
@@ -17,7 +20,8 @@ export const createConversationMessageBodySchema = z
   })
   .strict()
   .refine(
-    (body) => Boolean(body.message || body.uploadIds?.length),
+    (body) =>
+      Boolean(body.message || body.uploadIds?.length || body.artifactComments),
     "Add a message or a file.",
   );
 

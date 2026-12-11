@@ -30,16 +30,13 @@ const MAX_TURN_COST_USD = 100;
  */
 const MAX_TOOL_CALLS_PER_TURN = 1000;
 /**
- * Max consecutive automated turns before event wakes stop until a user message.
- * Resource-event CI watches and event-automation loops are the common runaway paths.
- * Sentry telemetry has no direct instrumentation for how long real automated
- * chains run (only failure paths on the notice are logged, and those show zero
- * hits in the last 30d), so this is sized qualitatively: it stays well under
- * the runaway CI-watch-loop range (hundreds of tool calls) while giving
- * multi-phase event-automation/scheduled-automation work enough headroom to
- * avoid pausing on legitimate longer-running automation.
+ * Max automated Turns in a sliding window before automated input holds until a
+ * person writes, to stop runaway loops. In `chat.turn` spans of 2026-12-09
+ * and 2026-12-10, loops on bursts of PR check and GoCD stage Events ran 25
+ * Turns in 32 to 46 minutes. Child results to a parent took 85 or more.
  */
-const MAX_CONSECUTIVE_AUTOMATED_TURNS = 25;
+const MAX_AUTOMATED_TURNS = 25;
+const AUTOMATED_TURN_WINDOW_MS = 60 * 60_000;
 /**
  * Max runs one Event automation can start in one rolling run window. Each run
  * is a full agent turn, and Event automations skip the consecutive
@@ -118,9 +115,12 @@ export const limitsSchema = z.strictObject({
       optionCheck("limits.maxAgentDepth must be a non-negative integer"),
     )
     .optional(),
-  maxConsecutiveAutomatedTurns: positiveLimit(
-    "maxConsecutiveAutomatedTurns",
-  ).optional(),
+  automatedTurnLimit: z
+    .strictObject({
+      maxTurns: positiveLimit("automatedTurnLimit.maxTurns").optional(),
+      windowMs: positiveLimit("automatedTurnLimit.windowMs").optional(),
+    })
+    .optional(),
   eventWaitMs: z
     .number()
     .refine(
@@ -171,11 +171,21 @@ export const botSchema = z.strictObject({
     DEFAULT_TRANSCRIPTION_MODEL_ID,
   ),
   // The build's `juniorNitro({ botName })` is the option.
-  userName: z
+  name: z
     .string()
     .trim()
     .refine((name) => name.length > 0, optionCheck("botName must not be empty"))
     .default("junior"),
+  // The build's `juniorNitro({ botSlackName })` is the option. Defaults to
+  // `name` in `deriveBot`.
+  slackUserName: z
+    .string()
+    .trim()
+    .refine(
+      (name) => name.length > 0,
+      optionCheck("botSlackName must not be empty"),
+    )
+    .optional(),
   contextWindowTokens: positiveInt.default(DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS),
   reasoningLevel: z.enum(TURN_REASONING_LEVELS).default("high"),
   loadingMessages: z
@@ -185,9 +195,12 @@ export const botSchema = z.strictObject({
   maxSlicesPerTurn: positiveInt.default(MAX_SLICES_PER_TURN),
   maxToolCallsPerTurn: positiveInt.default(MAX_TOOL_CALLS_PER_TURN),
   maxTurnCostUsd: positiveInt.default(MAX_TURN_COST_USD),
-  maxConsecutiveAutomatedTurns: positiveInt.default(
-    MAX_CONSECUTIVE_AUTOMATED_TURNS,
-  ),
+  automatedTurnLimit: z
+    .strictObject({
+      maxTurns: positiveInt.default(MAX_AUTOMATED_TURNS),
+      windowMs: positiveInt.default(AUTOMATED_TURN_WINDOW_MS),
+    })
+    .prefault({}),
   maxEventAutomationRuns: positiveInt.default(MAX_EVENT_AUTOMATION_RUNS),
   eventAutomationRunWindowMs: positiveInt.default(
     EVENT_AUTOMATION_RUN_WINDOW_MS,
@@ -210,7 +223,8 @@ export const botEnvNames: Record<string, string> = {
   "bot.rerankingModelId": "AI_RERANKING_MODEL",
   "bot.imageGenerationModelId": "AI_IMAGE_MODEL",
   "bot.transcriptionModelId": "AI_TRANSCRIPTION_MODEL",
-  "bot.userName": "JUNIOR_BOT_NAME",
+  "bot.name": "JUNIOR_BOT_NAME",
+  "bot.slackUserName": "JUNIOR_BOT_SLACK_NAME",
   "bot.contextWindowTokens": "AI_MODEL_CONTEXT_WINDOW_TOKENS",
   "bot.reasoningLevel": "AI_REASONING_LEVEL",
   "bot.loadingMessages": "JUNIOR_LOADING_MESSAGES",
@@ -287,7 +301,8 @@ export function readBotEnv(env: Env) {
     rerankingModelId: toOptionalTrimmed(env["AI_RERANKING_MODEL"]),
     imageGenerationModelId: toOptionalTrimmed(env["AI_IMAGE_MODEL"]),
     transcriptionModelId: toOptionalTrimmed(env["AI_TRANSCRIPTION_MODEL"]),
-    userName: toOptionalTrimmed(env["JUNIOR_BOT_NAME"]),
+    name: toOptionalTrimmed(env["JUNIOR_BOT_NAME"]),
+    slackUserName: toOptionalTrimmed(env["JUNIOR_BOT_SLACK_NAME"]),
     contextWindowTokens: parseOptionalPositiveInteger(
       "AI_MODEL_CONTEXT_WINDOW_TOKENS",
       env["AI_MODEL_CONTEXT_WINDOW_TOKENS"],
@@ -313,10 +328,15 @@ export function deriveBot(
   const maxTurnTimeoutMs = resolveMaxTurnTimeoutMs(functionMaxDurationSeconds);
   return {
     ...bot,
+    slackUserName: bot.slackUserName ?? bot.name,
     contextWindowTokens: limits.contextWindowTokens ?? bot.contextWindowTokens,
     maxAgentDepth: limits.maxAgentDepth ?? bot.maxAgentDepth,
-    maxConsecutiveAutomatedTurns:
-      limits.maxConsecutiveAutomatedTurns ?? bot.maxConsecutiveAutomatedTurns,
+    automatedTurnLimit: {
+      maxTurns:
+        limits.automatedTurnLimit?.maxTurns ?? bot.automatedTurnLimit.maxTurns,
+      windowMs:
+        limits.automatedTurnLimit?.windowMs ?? bot.automatedTurnLimit.windowMs,
+    },
     maxEventAutomationRuns:
       limits.eventAutomationRunLimit?.maxRuns ?? bot.maxEventAutomationRuns,
     eventAutomationRunWindowMs:

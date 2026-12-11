@@ -18,11 +18,6 @@ export const conversationMessageProvenanceSchema = z
   })
   .strict();
 
-/** Whether a message is a durable instruction or ambient conversation context. */
-export type ConversationMessageAuthority = z.output<
-  typeof conversationMessageAuthoritySchema
->;
-
 /** Actor and authority metadata aligned with one durable message event. */
 export type ConversationMessageProvenance = z.output<
   typeof conversationMessageProvenanceSchema

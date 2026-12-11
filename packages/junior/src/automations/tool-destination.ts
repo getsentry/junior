@@ -7,7 +7,7 @@ import {
   type SlackChannelId,
   type SlackTeamId,
 } from "@/chat/slack/ids";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { slackChannelTarget } from "@/chat/slack/channel-audience";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
 import {
@@ -119,7 +119,7 @@ export async function resolveToolDestination(
   const name = access.channelName ?? channelName;
   if (access.isMember !== true) {
     throw new ToolInputError(
-      `${app.config.bot.userName} is not in ${name ? `#${name}` : "that channel"}. Someone must add ${app.config.bot.userName} to the channel first.`,
+      `${app.config.bot.slackUserName} is not in ${name ? `#${name}` : "that channel"}. Someone must add ${app.config.bot.slackUserName} to the channel first.`,
     );
   }
   const destination: AutomationDestination = {

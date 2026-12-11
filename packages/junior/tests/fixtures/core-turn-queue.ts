@@ -10,10 +10,16 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
+import { CACHE_WARMUP_QUEUE_TOPIC } from "@/chat/queue/topics";
 import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
-import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { queueCallbackRoutes } from "@/build/queue-routes";
+import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
+import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import {
+  JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
+  JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE,
   JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
@@ -33,14 +39,18 @@ const APP_URL = "http://fixture.localhost";
 export async function startCoreTurnQueue(
   appContext: AppContext,
   args: {
+    /** Runs the queue server: on core, or on main that can flip to core. */
+    run: boolean;
     /** Sends a push to the current app. */
     fetch: (request: Request) => Promise<Response>;
-    /** Counts a push as work that a call waits for. */
-    track: (task: Promise<unknown>) => void;
+    /** Counts a push of `request` as work that a call waits for. */
+    track: (task: Promise<unknown>, request: Request) => void;
+    /** Pushes cache warmups too, on either engine. */
+    cacheWarmups?: boolean;
   },
 ): Promise<LocalVercelQueueServer | undefined> {
   const config = appContext.config;
-  if (config.turnEngine !== "core") {
+  if (!args.run) {
     return undefined;
   }
   // The queue client keeps the URL of its first send, so every app of the
@@ -53,11 +63,16 @@ export async function startCoreTurnQueue(
       "The core Turn engine runs a local queue server. Set createApp({ queue: { apiUrl } }) to a free local URL with a port, such as http://127.0.0.1:4100.",
     );
   }
+  // The wake topic that the build routes, so a runtime that sends wakes on
+  // another topic runs no Turn.
+  const wakeTopic = queueCallbackRoutes(process.env).find(
+    ({ route }) => route === JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
+  )?.topic;
   return await startLocalVercelQueueServer({
     consumers: [
       {
         consumerGroup: "local",
-        topic: TURN_WAKE_TOPIC,
+        topic: wakeTopic ?? "",
         url: new URL(JUNIOR_TURN_WAKE_CALLBACK_ROUTE, APP_URL).href,
       },
       {
@@ -67,17 +82,17 @@ export async function startCoreTurnQueue(
       },
       {
         consumerGroup: "automations",
-        topic: TURN_ENDED_TOPIC,
+        topic: TURN_SETTLED_TOPIC,
         url: new URL(JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE, APP_URL).href,
       },
       {
         consumerGroup: "slack",
-        topic: TURN_ENDED_TOPIC,
+        topic: TURN_SETTLED_TOPIC,
         url: new URL(JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE, APP_URL).href,
       },
       {
         consumerGroup: "end-tasks",
-        topic: TURN_ENDED_TOPIC,
+        topic: TURN_SETTLED_TOPIC,
         url: new URL(JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE, APP_URL).href,
       },
       {
@@ -90,10 +105,25 @@ export async function startCoreTurnQueue(
         topic: SLACK_PASSIVE_ROUTE_TOPIC,
         url: new URL(JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE, APP_URL).href,
       },
+      {
+        consumerGroup: "local",
+        topic: ASSISTANT_THREAD_TITLE_TOPIC,
+        url: new URL(JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE, APP_URL)
+          .href,
+      },
+      ...(args.cacheWarmups
+        ? [
+            {
+              consumerGroup: "local",
+              topic: CACHE_WARMUP_QUEUE_TOPIC,
+              url: new URL(JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE, APP_URL).href,
+            },
+          ]
+        : []),
     ],
     fetch: (request) => {
       const response = args.fetch(request);
-      args.track(response);
+      args.track(response, request);
       return response;
     },
     port,

@@ -9,6 +9,7 @@ import type {
 } from "@sentry/junior/api/schema";
 import type {
   ActorIdentity,
+  AgentMessagePeer,
   ConversationReportMessageEvent,
   ConversationFeedItem,
   ConversationSummaryReport,
@@ -19,6 +20,7 @@ import type {
 import type { ConversationDetailReport } from "@sentry/junior/api/schema";
 import type { ConversationEventPresentation } from "@sentry/junior-plugin-api";
 import type { DashboardConfig, DashboardIdentity } from "../api/schema";
+import type { ArtifactComments } from "@sentry/junior/api/schema";
 
 export type TranscriptViewTextPart =
   | { redacted?: never; text: string; type: "text" }
@@ -112,6 +114,8 @@ export type TranscriptViewTurnContext = {
 };
 
 export type TranscriptViewMessage = {
+  /** The other Conversation of each agent message, resolved by the API. */
+  agentMessagePeers?: AgentMessagePeer[];
   cards?: MessageCard[];
   actorIdentity?: ActorIdentity;
   /** Set on input that a parent agent wrote, not a person. */
@@ -154,6 +158,8 @@ export type TranscriptViewMessage = {
   failureReason?: ConversationTurnFailureReason;
   sentryEventUrl?: string;
   attachments?: MessageAttachment[];
+  /** Comments on an artifact's dev preview that the message carries. */
+  artifactComments?: ArtifactComments;
   /** Local files of a pending send that the server has not stored yet. */
   files?: File[];
   parts: TranscriptViewPart[];
@@ -183,6 +189,11 @@ export type Conversation = {
   channel?: string | undefined;
   channelName?: string | undefined;
   channelNameRedacted?: boolean | undefined;
+  canContinueInSlack?: true | undefined;
+  /** Set for a root with a Location when the viewer can change it. */
+  deliveryPaused?: boolean | undefined;
+  leaveEndsAccess?: true | undefined;
+  joined?: boolean | undefined;
   childAgentTotals?: ConversationSummaryReport["childAgentTotals"] | undefined;
   cumulativeDurationMs: number;
   cumulativeUsage?: ConversationSummaryReport["cumulativeUsage"] | undefined;

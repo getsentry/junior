@@ -7,7 +7,7 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import { verifiedActorWhere } from "@/api/people/person-report";
+import { verifiedActorWhere } from "@/people/person-report";
 
 const metrics = juniorConversationMetrics;
 

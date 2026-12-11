@@ -1,7 +1,11 @@
 // Persisting one Slack message: its Conversation, its mailbox input, and
 // its processing reaction, or the hold of core's reply decision.
 import type { SlackAdapter } from "@chat-adapter/slack";
-import { ThreadImpl, type Message, type StateAdapter } from "chat";
+import {
+  ThreadImpl as SlackThreadImpl,
+  type Message,
+  type StateAdapter,
+} from "chat";
 import {
   holdSubscribedSlackMessage,
   interruptsRunningTurn,
@@ -11,7 +15,7 @@ import { SlackEventPersistenceError } from "./slack-event-persistence-error";
 import type { ConversationStore } from "@/conversations/store";
 import {
   normalizeIncomingSlackThreadId,
-  withNormalizedThreadId,
+  withNormalizedSlackThreadId,
 } from "@/chat/ingress/message-router";
 import {
   startProcessingReaction,
@@ -29,36 +33,42 @@ import {
   isInboundMessageSaved,
 } from "@/chat/task-execution/store";
 import type { AppContext } from "@/app/context-types";
+import { compat__engineFor } from "@/chat/configuration/compat__turn-engine";
 import { writeConversationTitle } from "@/turn-steps/turn-end-tasks";
 
 /** The message with its thread id normalized, and that thread id. */
-export function normalizeMessageThreadId(message: Message): {
+export function normalizeMessageSlackThreadId(message: Message): {
   message: Message;
-  threadId: string;
+  slackThreadId: string;
 } {
-  const threadId = normalizeIncomingSlackThreadId(message.threadId, message);
+  const slackThreadId = normalizeIncomingSlackThreadId(
+    message.threadId,
+    message,
+  );
   return {
-    message: withNormalizedThreadId(message, threadId),
-    threadId,
+    message: withNormalizedSlackThreadId(message, slackThreadId),
+    slackThreadId,
   };
 }
 
-async function buildThread(args: {
+async function buildSlackThread(args: {
   adapter: SlackAdapter;
   message: Message;
   route: SlackConversationRoute;
   state: StateAdapter;
-}): Promise<ThreadImpl> {
-  const normalized = normalizeMessageThreadId(args.message);
-  return new ThreadImpl({
+}): Promise<SlackThreadImpl> {
+  const normalized = normalizeMessageSlackThreadId(args.message);
+  return new SlackThreadImpl({
     adapter: args.adapter,
     stateAdapter: args.state,
-    id: normalized.threadId,
-    channelId: args.adapter.channelIdFromThreadId(normalized.threadId),
-    channelVisibility: args.adapter.getChannelVisibility(normalized.threadId),
+    id: normalized.slackThreadId,
+    channelId: args.adapter.channelIdFromThreadId(normalized.slackThreadId),
+    channelVisibility: args.adapter.getChannelVisibility(
+      normalized.slackThreadId,
+    ),
     currentMessage: normalized.message,
     initialMessage: normalized.message,
-    isDM: args.adapter.isDM(normalized.threadId),
+    isDM: args.adapter.isDM(normalized.slackThreadId),
     isSubscribedContext: args.route === "subscribed",
   });
 }
@@ -73,7 +83,7 @@ export async function resolveSlackConversationId(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    canonicalThreadId: string;
+    canonicalSlackThreadId: string;
     /** Claim an unowned thread for the Conversation this message starts. */
     claimAtMs?: number;
     conversationStore?: ConversationStore | undefined;
@@ -81,32 +91,32 @@ export async function resolveSlackConversationId(
   },
 ): Promise<string> {
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- inbound Thread.id
-  const providerThread = parseSlackThreadId(args.canonicalThreadId);
+  const providerSlackThread = parseSlackThreadId(args.canonicalSlackThreadId);
   const conversationStore = args.conversationStore ?? app.stores.conversations;
-  if (!providerThread) {
-    return args.canonicalThreadId;
+  if (!providerSlackThread) {
+    return args.canonicalSlackThreadId;
   }
   const ownerId = await findSlackThreadOwnerId(app, {
-    channelId: providerThread.channelId,
+    channelId: providerSlackThread.channelId,
     conversationStore,
     teamId: args.installation.teamId ?? "",
-    threadTs: providerThread.threadTs,
+    threadTs: providerSlackThread.threadTs,
   });
   if (ownerId) {
     return ownerId;
   }
   if (args.claimAtMs === undefined || !args.installation.teamId) {
-    return args.canonicalThreadId;
+    return args.canonicalSlackThreadId;
   }
   // Claim the thread now, not at the first reply. Otherwise another
   // Conversation that posts here first takes the thread, and later replies
   // split between the two.
   return await conversationStore.claimProviderConversation({
     atMs: args.claimAtMs,
-    conversationId: args.canonicalThreadId,
+    conversationId: args.canonicalSlackThreadId,
     provider: "slack",
-    providerConversationId: providerThread.threadTs,
-    providerDestinationId: providerThread.channelId,
+    providerConversationId: providerSlackThread.threadTs,
+    providerDestinationId: providerSlackThread.channelId,
     providerTenantId: args.installation.teamId,
   });
 }
@@ -127,8 +137,8 @@ export async function buildSlackInput(
     route: SlackConversationRoute;
     state: StateAdapter;
   },
-): Promise<{ inbound: InboundMessage; thread: ThreadImpl }> {
-  const thread = await buildThread(args);
+): Promise<{ inbound: InboundMessage; slackThread: SlackThreadImpl }> {
+  const slackThread = await buildSlackThread(args);
   return {
     inbound: buildSlackInboundMessage(app, {
       conversationId: args.conversationId,
@@ -137,9 +147,9 @@ export async function buildSlackInput(
       message: args.message,
       receivedAtMs: args.receivedAtMs,
       route: args.route,
-      thread,
+      slackThread,
     }),
-    thread,
+    slackThread,
   };
 }
 
@@ -167,29 +177,31 @@ export async function persistSlackMessage(
     conversationId?: string;
   },
 ): Promise<void> {
-  const canonicalThreadId = normalizeIncomingSlackThreadId(
+  const canonicalSlackThreadId = normalizeIncomingSlackThreadId(
     args.message.threadId,
     args.message,
   );
   const conversationId =
     args.conversationId ??
     (await resolveSlackConversationId(app, {
-      canonicalThreadId,
+      canonicalSlackThreadId,
       ...(args.route === "mention"
         ? { claimAtMs: args.receivedAtMs }
         : undefined),
       conversationStore: args.conversationStore,
       installation: args.installation,
     }));
-  const { inbound, thread } = await buildSlackInput(app, {
+  const { inbound, slackThread: thread } = await buildSlackInput(app, {
     ...args,
     conversationId,
   });
   // On core, Junior decides after Slack's ack whether to answer a thread
   // message with no mention, as main's worker does.
   // A `!!` reply while a Turn runs steers instead, with main's receipt.
-  const coreSubscribed =
-    args.route === "subscribed" && app.config.turnEngine === "core";
+  const turnEngine = await compat__engineFor(app, conversationId, {
+    destination: inbound.destination,
+  });
+  const coreSubscribed = args.route === "subscribed" && turnEngine === "core";
   if (coreSubscribed && !(await interruptsRunningTurn(app, inbound))) {
     await holdSubscribedSlackMessage(app, inbound);
     return;
@@ -208,7 +220,7 @@ export async function persistSlackMessage(
     // reaction.
     receipt = await startProcessingReaction(app, {
       message: args.message,
-      thread,
+      slackThread: thread,
       timeoutMs: 1_000,
     });
   }
@@ -219,6 +231,7 @@ export async function persistSlackMessage(
     slackBotUserId: args.adapter.botUserId,
     ...(coreSubscribed ? { slackReceipt: true } : undefined),
     state: args.state,
+    turnEngine,
   }).catch(async (error: unknown) => {
     // A failed queue send can follow a successful append. Keep that receipt:
     // retries or heartbeat recovery can still process the saved input.

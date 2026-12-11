@@ -8,15 +8,12 @@ import { askQuestionId } from "@/inbox/request";
 import {
   questionSubject,
   readInboxItemAgentScope,
-  requireInboxItemAssignees,
   requireInboxItemLinks,
   type InboxItemAgentScope,
 } from "@/inbox/access";
 import {
   activeParticipantUserIds,
   automationCreatorUserId,
-  resolveAssignees,
-  type ResolvedAssignees,
 } from "@/inbox/assignees";
 import {
   getOpenInboxItemBySubject,
@@ -28,7 +25,6 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
-  assigneesSchema,
   itemResult,
   inboxItemDelivery,
   questionContent,
@@ -43,8 +39,8 @@ import {
 const ASKED_NEXT_STEP = `The questions were sent. There is no answer yet. The answer arrives in a later Turn as a \`<question-answer>\` with the id of this call; a dismiss comes as a note. Do not guess the answer. If your next step needs it, end the Turn now with \`${NO_REPLY_TOOL_NAME}\` and no text: the card is your reply. Otherwise, finish the work that does not need it, then end the Turn.`;
 
 /**
- * Pick the assignees when the agent names none: the Actor's User, else the
- * Automation's creator, else the Conversation's active Participants. A Slack
+ * Pick who is asked: the Actor's User, else the Automation's creator, else
+ * the Conversation's active Participants. A Slack
  * Actor without a Junior User gets no assignees, so the agent can still ask
  * and any person in the thread can answer on the card.
  */
@@ -52,22 +48,19 @@ async function defaultAssignees(
   app: Pick<AppContext, "sql">,
   scope: InboxItemAgentScope,
   conversationId: string,
-): Promise<ResolvedAssignees> {
+): Promise<string[]> {
   const userId =
     scope.user?.id ??
     (scope.reader.automationId
       ? await automationCreatorUserId(app.sql.db(), scope.reader.automationId)
       : undefined);
-  if (userId) return { everyone: false, userIds: [userId] };
-  if (scope.actorIsPerson) return { everyone: false, userIds: [] };
+  if (userId) return [userId];
+  if (scope.actorIsPerson) return [];
   const participants = await activeParticipantUserIds(
     app.sql.db(),
     conversationId,
   );
-  return {
-    everyone: false,
-    userIds: participants.filter((id) => id !== scope.appUserId),
-  };
+  return participants.filter((id) => id !== scope.appUserId);
 }
 
 export const askUserQuestionToolDefinition = zodToolDefinition({
@@ -82,12 +75,6 @@ export const askUserQuestionToolDefinition = zodToolDefinition({
   inputSchema: z
     .object({
       questions: questionsSchema,
-      assignees: assigneesSchema
-        .nullable()
-        .optional()
-        .describe(
-          "Who is asked. Omit for the person in this Turn, else the Automation creator in an Automation run, else the people still subscribed to the Conversation.",
-        ),
     })
     .strict(),
   outputSchema: juniorToolOutputSchema,
@@ -124,40 +111,25 @@ export function createAskUserQuestionTool(
         tenant: scope.tenant,
         visibility,
       });
-      const assignees = input.assignees
-        ? await resolveAssignees(
-            context.app,
-            db,
-            input.assignees,
-            scope.tenant,
-            services.findMentionedUserId,
-          )
-        : await defaultAssignees(context.app, scope, context.conversationId);
+      const assignees = await defaultAssignees(
+        context.app,
+        scope,
+        context.conversationId,
+      );
       // Only an assignee gets the item in their Inbox count. A Turn
       // without a person, such as one that an app asked for, has nobody to
       // show it to, so it needs an assignee.
-      if (
-        !assignees.everyone &&
-        assignees.userIds.length === 0 &&
-        !scope.actorIsPerson
-      ) {
+      if (assignees.length === 0 && !scope.actorIsPerson) {
         throw new ToolInputError(
-          "Only people answer questions, and this one would have none: this Turn has no person, and no default assignee has a User. Set `assignees` to the person who should answer, or reply in text.",
+          "Only people answer questions, and this Turn has nobody to ask: it has no person, and no Automation creator or Participant has a User. Reply in text instead.",
         );
       }
-      await requireInboxItemAssignees(context.app, {
-        assignees,
-        automationId: scope.reader.automationId,
-        conversationIds,
-        scope,
-        visibility,
-      });
       // A Turn replays a call that committed before its result was saved.
       // Its question already has the item, so the replay goes on with it.
       const item =
         (await insertInboxItem(context.app, db, {
-          assignedToEveryone: assignees.everyone,
-          assigneeUserIds: assignees.userIds,
+          assignedToEveryone: false,
+          assigneeUserIds: assignees,
           body: content.body,
           conversationIds,
           kind: "action",
@@ -181,7 +153,7 @@ export function createAskUserQuestionTool(
       await publishWaiting(context.app, services, context.conversationId, item);
       return {
         awaits_answer: true as const,
-        item: itemResult(item),
+        item: itemResult(context.app, item),
         next_step: ASKED_NEXT_STEP,
       };
     },

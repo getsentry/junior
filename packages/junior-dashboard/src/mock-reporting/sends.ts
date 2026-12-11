@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import type {
   ActorIdentity,
+  ArtifactComments,
   ConversationDetailReport,
   ConversationReportEvent,
 } from "@sentry/junior/api/schema";
@@ -15,6 +16,7 @@ const MOCK_REPLY_DELAY_MS = 2_000;
 
 type MockSend = {
   actorIdentity: ActorIdentity;
+  artifactComments?: ArtifactComments | undefined;
   messageId: string;
   sentAtMs: number;
   text: string;
@@ -183,6 +185,9 @@ function sendEvents(
         source: "web",
         actorIdentity: send.actorIdentity,
         text: send.text,
+        ...(send.artifactComments
+          ? { artifactComments: send.artifactComments }
+          : undefined),
       },
     },
     {
@@ -297,8 +302,10 @@ function createdConversation(
           data.state !== "started" &&
           copiedTurnIds.has(data.turnId)),
     ),
-    forkedFromConversationId: sourceConversationId,
-    forkedFromTitle: source.displayTitle,
+    forkedFrom: {
+      conversationId: sourceConversationId,
+      title: source.displayTitle,
+    },
   };
 }
 

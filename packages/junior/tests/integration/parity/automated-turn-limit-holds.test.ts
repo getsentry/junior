@@ -55,7 +55,7 @@ async function tick(
 async function startChild(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
-    limits: { maxConsecutiveAutomatedTurns: MAX_TURNS },
+    limits: { automatedTurnLimit: { maxTurns: MAX_TURNS } },
   });
   fixture.model.reply(
     {
@@ -159,7 +159,7 @@ describe.each(ENGINES)(
       it("posts no notice for a root whose Delivery is paused, and still holds", async () => {
         const fixture = await createEngineFixture({
           engine,
-          limits: { maxConsecutiveAutomatedTurns: MAX_TURNS },
+          limits: { automatedTurnLimit: { maxTurns: MAX_TURNS } },
         });
         fixture.model.reply("Watching the deploy.", ...SPARE);
         await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });

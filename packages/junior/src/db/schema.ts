@@ -1,4 +1,9 @@
-import { juniorArtifacts } from "./schema/artifacts";
+import {
+  juniorArtifactPreviews,
+  juniorArtifacts,
+  juniorArtifactVersions,
+} from "./schema/artifacts";
+import { juniorFiles } from "./schema/files";
 import {
   juniorMemoryEmbeddings,
   juniorMemoryMemories,
@@ -47,13 +52,17 @@ import { juniorPushSubscriptions } from "./schema/push-subscriptions";
 import { juniorSnapshots } from "./schema/snapshots";
 import { juniorSpaceConfigurations, juniorSpaces } from "./schema/spaces";
 import { juniorTurnInbox } from "./schema/turn-inbox";
+import { juniorTurnOperationResults } from "./schema/turn-operation-results";
 import { juniorTurnOutbox } from "./schema/turn-outbox";
 import { juniorTurns } from "./schema/turns";
 import { juniorUsers } from "./schema/users";
 import { juniorWorkspaceRepos, juniorWorkspaces } from "./schema/workspaces";
 
 export {
+  juniorArtifactPreviews,
   juniorArtifacts,
+  juniorArtifactVersions,
+  juniorFiles,
   juniorAttachmentUploads,
   juniorAttachments,
   juniorMessageAttachments,
@@ -97,6 +106,7 @@ export {
   juniorAutomationVersions,
   juniorAutomations,
   juniorTurnInbox,
+  juniorTurnOperationResults,
   juniorTurnOutbox,
   juniorTurns,
   juniorUsers,
@@ -105,7 +115,10 @@ export {
 };
 
 export const juniorSqlSchema = {
+  juniorArtifactPreviews,
   juniorArtifacts,
+  juniorArtifactVersions,
+  juniorFiles,
   juniorAttachmentUploads,
   juniorAttachments,
   juniorMessageAttachments,
@@ -147,6 +160,7 @@ export const juniorSqlSchema = {
   juniorAutomationVersions,
   juniorAutomations,
   juniorTurnInbox,
+  juniorTurnOperationResults,
   juniorTurnOutbox,
   juniorTurns,
   juniorUsers,

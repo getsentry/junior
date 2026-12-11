@@ -33,6 +33,7 @@ import { TranscriptTimestamp } from "./TranscriptTimestamp";
 import { transcriptMessageSource } from "./transcriptSource";
 import { formatMessageTimestamp } from "../time";
 import { conversationPath } from "./conversationRoutes";
+import { TranscriptArtifactComments } from "./artifactComments";
 
 /** Render one chat message with its saved cards and attached turn context. */
 export const TranscriptMessageView = memo(
@@ -44,14 +45,14 @@ export const TranscriptMessageView = memo(
     const rawText = messageRawText(props.message);
     const roleKind = transcriptRoleKind(props.message.role);
     const chatText = roleKind === "assistant" || roleKind === "user";
-    const forkMessageId = canForkAfter(props.message, props.conversation)
+    const questionMessageId = canAskAbout(props.message, props.conversation)
       ? props.message.messageId
       : undefined;
     const text = (
       <div
         className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2"
         // `QuickQuestion` reads it: selections here can start a question.
-        data-quick-question-message-id={forkMessageId}
+        data-quick-question-message-id={questionMessageId}
       >
         {props.message.parts.map((part, index) =>
           part.type === "text" ? (
@@ -101,6 +102,11 @@ export const TranscriptMessageView = memo(
               />
             ))
           : text}
+        {props.message.artifactComments ? (
+          <TranscriptArtifactComments
+            comments={props.message.artifactComments}
+          />
+        ) : null}
         {props.message.attachments?.length ? (
           <TranscriptAttachments
             attachments={props.message.attachments}
@@ -123,7 +129,9 @@ export const TranscriptMessageView = memo(
           }
         })}
         {props.footer}
-        {chatText && !props.message.pending && (rawText || forkMessageId) ? (
+        {chatText &&
+        !props.message.pending &&
+        (rawText || questionMessageId) ? (
           // The margins line the first icon up with the text edge and let the
           // icon padding use the space that is already around the message.
           <MessageActions className="-mt-1.5 -mb-2.5 -ml-2 [&>button]:size-8">
@@ -151,8 +159,8 @@ export const TranscriptMessageView = memo(
     previous.footer === next.footer &&
     previous.message === next.message &&
     previous.conversation.conversationId === next.conversation.conversationId &&
-    previous.conversation.surface === next.conversation.surface &&
-    previous.conversation.canFork === next.conversation.canFork &&
+    previous.conversation.canAskQuickQuestion ===
+      next.conversation.canAskQuickQuestion &&
     previous.conversation.actorIdentity === next.conversation.actorIdentity &&
     previous.conversation.authors === next.conversation.authors,
 );
@@ -219,13 +227,13 @@ function turnContextAction(
   );
 }
 
-/** A delivered Junior reply ends the history of a fork or Quick question. */
-function canForkAfter(
+/** A Quick question can ask about a delivered Junior reply. */
+function canAskAbout(
   message: TranscriptViewMessage,
   conversation: ConversationTranscript,
 ): message is TranscriptViewMessage & { messageId: string } {
   return Boolean(
-    conversation.canFork &&
+    conversation.canAskQuickQuestion &&
     message.role === "assistant" &&
     message.messageId &&
     !message.pending,
@@ -237,7 +245,7 @@ function TranscriptMessageHeader(props: {
   message: TranscriptViewMessage;
   conversation: ConversationTranscript;
 }) {
-  const source = transcriptMessageSource(props.message, props.conversation);
+  const source = transcriptMessageSource(props.message);
   const timestamp = formatMessageTimestamp(props.message.timestamp);
   const roleLabel = transcriptMessageActorLabel(
     props.conversation,

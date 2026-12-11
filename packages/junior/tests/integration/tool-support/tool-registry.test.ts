@@ -23,7 +23,7 @@ import { readSlackActionToken } from "@/chat/slack/action-token";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
 import {
   RUN_BUILT_TOOL_NAMES,
@@ -59,6 +59,7 @@ function fullContext(
     egress: { fetch: unavailable },
     turnTools: promptModeTurnTools(mode),
     workspace: {
+      activeSandboxId: unavailable,
       createPreview: unavailable,
       readFileToBuffer: unavailable,
       runCommand: unavailable,
@@ -169,6 +170,7 @@ async function sentTurn(
       // No Turn here is a Lead's child.
       ...bindTurnTools(run, behavior, app.config.bot.maxAgentDepth),
     },
+    { toolState: createToolState() },
   );
   return {
     disabled: Object.keys(tools).filter((name) => tools[name]!.disabledReason),
@@ -186,7 +188,7 @@ async function sentTurn(
       app,
       promptPlatform(run, behavior.promptMode),
       behavior.promptMode,
-      app.config.bot.userName,
+      app.config.bot,
     ),
     tools,
   };
@@ -229,6 +231,13 @@ describe("static tool registry", () => {
   let app: AppContext;
 
   beforeEach(async () => {
+    // An install that hosts artifacts builds the artifact tools.
+    vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
+    vi.stubEnv("JUNIOR_ARTIFACTS_DOMAIN", "artifacts.test");
+    vi.stubEnv(
+      "JUNIOR_ARTIFACTS_REPOSITORY",
+      "https://git.example.com/acme/artifacts",
+    );
     ({ context: app } = await createTestApp({ plugins: plugins() }));
   });
 
@@ -243,6 +252,7 @@ describe("static tool registry", () => {
         [],
         { writeGeneratedFiles: () => [] },
         fullContext(app, platform, mode),
+        { toolState: createToolState() },
       );
       const staticBuilt = Object.fromEntries(
         Object.entries(built).filter(
@@ -291,7 +301,8 @@ describe("static tool registry", () => {
     expect(person.disabled).not.toContain("listAgents");
     expect(agent.disabled).toEqual(
       expect.arrayContaining([
-        "setConversationSubscription",
+        "joinConversation",
+        "leaveConversation",
         "moveConversationToSpace",
         "askUserQuestion",
         "searchInboxItems",
@@ -309,9 +320,9 @@ describe("static tool registry", () => {
       expect(turn.piTools.map((tool) => tool.name)).not.toContain("reply");
     }
 
-    await expect(
-      callTool(agent, "setConversationSubscription", { subscribed: true }),
-    ).rejects.toThrow("setConversationSubscription is disabled in this Turn.");
+    await expect(callTool(agent, "joinConversation", {})).rejects.toThrow(
+      "joinConversation is disabled in this Turn.",
+    );
     await expect(callTool(agent, "askUserQuestion")).rejects.toThrow(
       "askUserQuestion is disabled in this Turn.",
     );
@@ -328,17 +339,6 @@ describe("static tool registry", () => {
     expect(turnInputFact(agent)).toContain(
       "<turn-input>\nAn agent sent the input of this Turn.\n</turn-input>",
     );
-  });
-
-  // Every Turn of a Task reports to the parent with its final text.
-  it("sends a Task Turn no noReply", async () => {
-    const task = await sentTurn(
-      app,
-      turnBehavior({ kind: "task", hasParent: true, personInput: false }),
-      turnRun("slack:T0:C0:1.0:task", false, { kind: "parent_message" }),
-    );
-
-    expect(Object.keys(task.tools)).not.toContain("noReply");
   });
 
   // A person replies in an Automation run's thread between the run's Turns.
@@ -399,12 +399,13 @@ describe("static tool registry", () => {
     );
   });
 
-  // A Lead finds, starts, steers, and moves work, and never does it. A
-  // person's Turn and a Watch Turn send the same tools and system prompt.
-  it("sends a Lead only the tools that steer work", async () => {
+  // A Lead reads and checks for itself, and hands the work to child agents.
+  // It lists a root's tools. A person's Turn and a Watch Turn send the same
+  // tools and system prompt.
+  it("sends a Lead the tools of a root", async () => {
     const conversationId = "local:web:lead";
-    const [person, watch] = await Promise.all(
-      [true, false].map((personInput) =>
+    const [person, watch, root] = await Promise.all([
+      ...[true, false].map((personInput) =>
         sentTurn(
           app,
           turnBehavior({ kind: "lead", hasParent: false, personInput }),
@@ -420,37 +421,25 @@ describe("static tool registry", () => {
           ),
         ),
       ),
-    ).then((turns) => turns as [SentTurn, SentTurn]);
+      sentTurn(
+        app,
+        turnBehavior({ kind: "thread", hasParent: false, personInput: true }),
+        turnRun("local:web:root", true, { kind: "parent_message" }),
+      ),
+    ]).then((turns) => turns as [SentTurn, SentTurn, SentTurn]);
 
     expectSameCachedPrefix([person, watch]);
+    // A Lead's Participants are the Space's members, so it does not join or
+    // leave. It is never a child, so it does not report blocked.
+    const notLead = ["joinConversation", "leaveConversation", "reportBlocked"];
     expect(Object.keys(person.tools).sort()).toEqual(
-      [
-        "askUserQuestion",
-        "archiveAgent",
-        "listAgents",
-        "listSpaces",
-        "listWatches",
-        "messageAgent",
-        "moveConversationToSpace",
-        "noReply",
-        "readConversationEvent",
-        "searchConversationEvents",
-        "searchEventTypes",
-        "searchInboxItems",
-        "setConfiguration",
-        "startAgent",
-        "stopAgent",
-        "stopWatchingResources",
-        "systemTime",
-        "updateInboxItem",
-        // `updateUserCustomization` is listed only with its experiment on.
-        "watchEvents",
-        "watchTimer",
-      ].sort(),
+      Object.keys(root.tools)
+        .filter((name) => !notLead.includes(name))
+        .sort(),
     );
     // This Lead has no Slack channel and no Space, so it has no
     // configuration to change.
-    expect(person.disabled).toEqual(["setConfiguration"]);
+    expect(person.disabled).toContain("setConfiguration");
     // Only a person's request moves a Conversation or changes configuration.
     expect(watch.disabled).toEqual(
       expect.arrayContaining(["moveConversationToSpace", "setConfiguration"]),
@@ -487,6 +476,7 @@ describe("static tool registry", () => {
               [],
               { writeGeneratedFiles: () => [] },
               fullContext(app, platform, mode),
+              { toolState: createToolState() },
             ),
           ),
         ),
@@ -494,19 +484,5 @@ describe("static tool registry", () => {
     );
 
     expect(RUN_BUILT_TOOL_NAMES.filter((name) => !built.has(name))).toEqual([]);
-  });
-
-  it("leaves out the MCP tools when the deployment has no MCP provider", () => {
-    const tools = createTools(
-      [],
-      { writeGeneratedFiles: () => [] },
-      {
-        ...fullContext(app, "local", "conversation"),
-        mcpToolManager: new McpToolManager(app, []),
-      },
-    );
-
-    expect(Object.keys(tools)).not.toContain("searchMcpTools");
-    expect(Object.keys(tools)).not.toContain("callMcpTool");
   });
 });

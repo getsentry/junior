@@ -27,7 +27,7 @@ async function uploadMessageFiles(
     files.map(async (file) => {
       const { target, uploadId } = await post(
         attachmentUploadSchema,
-        "/api/conversations/attachment-uploads",
+        "/api/attachment-uploads",
         {
           ...message,
           bytes: file.size,

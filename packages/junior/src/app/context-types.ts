@@ -11,7 +11,7 @@ import type { AppStores } from "@/chat/db";
 import type { GatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
-import type { QueueProvider } from "@/chat/queue/provider";
+import type { QueueProvider } from "@/queue/contract";
 import type { SandboxProvider } from "@/chat/sandbox/provider";
 import type { SkillDiscoveryCache } from "@/chat/skills";
 import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
@@ -100,7 +100,7 @@ export interface AppContext {
     ClaimedTurn,
     ToolPlan & {
       activeMcpCatalogs: ActiveMcpCatalogSummary[];
-      /** A Quick question with its Slack source's system prompt. */
+      /** A web fork with its Slack source's system prompt. */
       repliesOnWeb: boolean;
       sandbox: Pick<
         AgentSandbox,

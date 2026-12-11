@@ -29,7 +29,7 @@ function queuedMention(args: {
     explicitMention: true,
     message: createTestMessage({
       id: args.id,
-      threadId: args.conversationId,
+      slackThreadId: args.conversationId,
       text: args.text,
       isMention: true,
       author: args.userId ? { userId: args.userId } : undefined,

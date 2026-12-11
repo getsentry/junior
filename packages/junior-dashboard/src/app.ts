@@ -157,7 +157,7 @@ export const mockReports = {
 };
 
 export interface JuniorDashboardOptions {
-  /** The configured bot name. Core passes `config.bot.userName`. */
+  /** The configured bot name. Core passes `config.bot.name`. */
   agentName: string;
   basePath?: string;
   baseURL?: string;

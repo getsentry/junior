@@ -1,17 +1,18 @@
 import type { Nitro } from "nitro/types";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
+import type { BotNames } from "@/chat/bot-name";
 
 /**
  * Inject `#junior/system-prompts`: the system prompt sections of every
  * platform and Prompt mode, and the personality they hold. Nitro renders it
- * at build from `loadPlugins()`, `botName`, and the `SOUL.md` and `WORLD.md`
+ * at build from `loadPlugins()`, `bot`, and the `SOUL.md` and `WORLD.md`
  * in `home`, so plugin `systemPrompt` hooks run only there, and a hook that
  * fails fails the build.
  */
 export function injectVirtualSystemPrompts(
   nitro: Nitro,
   options: {
-    botName: string;
+    bot: BotNames;
     home: string;
     loadPlugins: () => Promise<PluginRegistration[]>;
   },
@@ -21,7 +22,7 @@ export function injectVirtualSystemPrompts(
     const { buildSystemPrompts } = await import("@/chat/system-prompt-table");
     const built = await buildSystemPrompts(
       await options.loadPlugins(),
-      options.botName,
+      options.bot,
       options.home,
     );
     return [

@@ -24,7 +24,7 @@ const limitNotices = (events: ConversationEvent[]) =>
 async function reachLimit(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
-    limits: { maxConsecutiveAutomatedTurns: MAX_TURNS },
+    limits: { automatedTurnLimit: { maxTurns: MAX_TURNS } },
   });
   const timerFires = async (intent: string) => {
     await fixture.timerFires({
@@ -68,7 +68,7 @@ describe.each(ENGINES)(
       it("counts an Event Turn whose model run failed, as main counts its returned run", async () => {
         const fixture = await createEngineFixture({
           engine,
-          limits: { maxConsecutiveAutomatedTurns: MAX_TURNS },
+          limits: { automatedTurnLimit: { maxTurns: MAX_TURNS } },
         });
         fixture.model.reply("Watching the deploy.");
         await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });

@@ -1,10 +1,10 @@
 import { and, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { conversationAncestorsOrSelf } from "@/conversations/sql/subtree";
-import { spaceRootIds } from "@/chat/spaces/tree-space";
+import { spaceRootIds } from "@/spaces/tree-space";
 import { juniorCodeChanges, juniorConversations } from "@/db/schema";
 import {
   conversationIsMemberRoot,
-  conversationIsNotUnsubscribedRoot,
+  conversationRootIsNotLeft,
   type ConversationMember,
   conversationVisibleTo,
 } from "./membership";
@@ -36,11 +36,11 @@ export function conversationFeedMembershipFilter(
       ? isNotNull(juniorConversations.archivedAt)
       : status === "all"
         ? undefined
-        : // An unsubscribed person still finds the conversation in archived
-          // and search results. Contract: `subscription.ts`.
+        : // A person who left still finds the conversation in archived
+          // and search results. Contract: `participation.ts`.
           and(
             isNull(juniorConversations.archivedAt),
-            conversationIsNotUnsubscribedRoot(member),
+            conversationRootIsNotLeft(member),
           ),
   );
 }

@@ -5,8 +5,19 @@ import { logException } from "@/chat/logging";
 import type { ConversationStore } from "@/conversations/store";
 import { hasInput } from "@/core/turn/inbox";
 import { createEngineContext } from "@/turn-steps/engine-context";
+import {
+  compat__coreTurnOpen,
+  compat__whileCoreIdle,
+} from "./compat__core-exclusion";
 import { compat__isMessageHandled } from "@/turn-steps/compat__provider-default-messages";
-import { appendCoreInboundMessage } from "@/turn-steps/ingress";
+import {
+  compat__engineFor,
+  type TurnEngine,
+} from "@/chat/configuration/compat__turn-engine";
+import {
+  appendCoreInboundMessage,
+  appendExclusiveCoreInboundMessage,
+} from "@/turn-steps/ingress";
 import {
   CONVERSATION_QUEUE_SCHEMA_VERSION,
   type ConversationWorkQueue,
@@ -23,7 +34,6 @@ export {
   CONVERSATION_WORK_MAX_RETRIES,
   CONVERSATION_WORK_STALE_ENQUEUE_MS,
   countPendingConversationMessages,
-  deferConversationMove,
   hasConversationStop,
   hasRunnableConversationWork,
   isFinalAttempt,
@@ -251,7 +261,7 @@ export async function ensureConversationWake(
 
 /** Persist one inbound message idempotently in its conversation mailbox. */
 export async function appendInboundMessage(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   args: {
     message: InboundMessage;
     conversationStore?: ConversationStore;
@@ -259,7 +269,9 @@ export async function appendInboundMessage(
     state: StateAdapter;
   },
 ) {
-  const result = await workState.appendInboundMessage(args);
+  const result = await workState.appendInboundMessage({
+    ...args,
+  });
   await recordExecutionMetadata(app, {
     conversationId: args.message.conversationId,
     conversationStore: args.conversationStore,
@@ -376,8 +388,9 @@ async function enqueueAfterAppend(
 }
 
 /**
- * Whether the Turn engine that runs the Conversation saved this inbound
- * message, as `appendAndEnqueueInboundMessage` saves it.
+ * Whether either Turn engine saved this inbound message, as
+ * `appendAndEnqueueInboundMessage` saves it. After a flip of the configured
+ * engine, a retry can reach the engine that did not save it.
  */
 export async function isInboundMessageSaved(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
@@ -389,22 +402,34 @@ export async function isInboundMessageSaved(
     state: StateAdapter;
   },
 ): Promise<boolean> {
-  if (app.config.turnEngine === "core") {
-    // Core ingress answers some requests with no input, as handled Messages.
-    return (
-      (await hasInput(createEngineContext(app), {
-        conversationId: args.conversationId,
-        idempotencyKey: args.inboundMessageId,
-      })) ||
-      (await compat__isMessageHandled(app, args.conversationId, args.messageId))
-    );
-  }
   const work = await getConversationWorkState({
     conversationId: args.conversationId,
     state: args.state,
   });
+  if (work?.execution.inboundMessageIds.includes(args.inboundMessageId)) {
+    return true;
+  }
+  // Core ingress answers some requests with no input, as handled Messages.
   return (
-    work?.execution.inboundMessageIds.includes(args.inboundMessageId) === true
+    (await hasInput(createEngineContext(app), {
+      conversationId: args.conversationId,
+      idempotencyKey: args.inboundMessageId,
+    })) ||
+    (await compat__isMessageHandled(app, args.conversationId, args.messageId))
+  );
+}
+
+// Compat: the engine of the input's Conversation, as its root's Space or
+// channel sets it.
+async function inputEngine(
+  app: Pick<AppContext, "config" | "sql">,
+  args: { message: InboundMessage; turnEngine?: TurnEngine | undefined },
+): Promise<TurnEngine> {
+  return (
+    args.turnEngine ??
+    (await compat__engineFor(app, args.message.conversationId, {
+      destination: args.message.destination,
+    }))
   );
 }
 
@@ -432,14 +457,15 @@ export async function appendAndEnqueueInboundMessage(
     /** Core settles the Slack receipt of a message that is not a mention. */
     slackReceipt?: true;
     state: StateAdapter;
+    /** The engine that the caller resolved for this input, if it did. */
+    turnEngine?: TurnEngine;
   },
 ): Promise<AppendAndEnqueueInboundMessageResult> {
-  if (app.config.turnEngine === "core") {
+  if ((await inputEngine(app, args)) === "core") {
     return await appendCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(app, args),
       slackBotUserId: args.slackBotUserId,
       ...(args.slackReceipt ? { slackReceipt: true } : undefined),
-      state: args.state,
     });
   }
   const nowMs = args.nowMs ?? now();
@@ -477,11 +503,9 @@ export async function appendAndEnqueueExclusiveInboundMessage(
     state: StateAdapter;
   },
 ): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
-  // Core has no exclusive input: the message joins or waits like any other.
-  if (app.config.turnEngine === "core") {
-    return await appendCoreInboundMessage(app, args.message, {
+  if ((await inputEngine(app, args)) === "core") {
+    return await appendExclusiveCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(app, args),
-      state: args.state,
     });
   }
   const nowMs = args.nowMs ?? now();
@@ -606,7 +630,7 @@ async function markConversationWorkEnqueued(
 
 /** Try to acquire the durable execution lease for one conversation. */
 export async function startConversationWork(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
@@ -614,7 +638,10 @@ export async function startConversationWork(
     state: StateAdapter;
   },
 ) {
-  const result = await workState.startConversationWork(args);
+  const result = await workState.startConversationWork({
+    ...args,
+    whileOtherEngineIdle: compat__whileCoreIdle(app, args.conversationId),
+  });
   await recordExecutionMetadata(app, args);
   return result;
 }
@@ -815,10 +842,24 @@ export async function completeConversationWork(
 }
 
 /**
+ * Store one Destination move until the Run that holds the Conversation ends,
+ * on either Turn engine. `idle` means the caller moves now.
+ */
+export async function deferConversationMove(
+  app: Pick<AppContext, "sql">,
+  args: { conversationId: string; move: unknown; state: StateAdapter },
+) {
+  return await workState.deferConversationMove({
+    ...args,
+    otherEngineHolds: () => compat__coreTurnOpen(app, args.conversationId),
+  });
+}
+
+/**
  * Run the Slack "Continue here" click that waited for this Run to end. Its
  * failure is logged here, so it never fails the Run that already finished.
  */
-async function runDeferredMove(
+export async function runDeferredMove(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
@@ -826,7 +867,10 @@ async function runDeferredMove(
     state: StateAdapter;
   },
 ): Promise<void> {
-  const move = await workState.takeDeferredConversationMove(args);
+  const move = await workState.takeDeferredConversationMove({
+    ...args,
+    otherEngineHolds: () => compat__coreTurnOpen(app, args.conversationId),
+  });
   if (move === undefined) return;
   try {
     // Load on first use: the Slack move imports this module.

@@ -1,6 +1,5 @@
 import { http, HttpResponse } from "msw";
 
-export const EVAL_OAUTH_PROVIDER = "eval-oauth";
 export const EVAL_OAUTH_CODE = "eval-oauth-code";
 export const EVAL_OAUTH_ORIGIN = "https://example.com";
 const EVAL_OAUTH_AUTHORIZE_ENDPOINT = `${EVAL_OAUTH_ORIGIN}/junior-eval-oauth/oauth/authorize`;

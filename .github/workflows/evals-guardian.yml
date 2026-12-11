@@ -9,6 +9,11 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, labeled]
+  # Product changes run evals only with a trigger label, so a daily run on
+  # main catches the regressions that pull requests skip.
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: evals-guardian-${{ github.event.pull_request.number || github.ref }}
@@ -17,13 +22,16 @@ concurrency:
 jobs:
   select:
     name: guardian / select
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     outputs:
       should_run: ${{ steps.decision.outputs.should_run }}
     steps:
+      # The path filter diffs the pull request against its base. That needs
+      # the commits and trees back to the merge base, but no file contents.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: getsentry/action-filter-paths@98a158469c63115591d1c2952d34450838ab3bc1 # v0.1.0
         id: changes
@@ -41,26 +49,6 @@ jobs:
               - 'packages/junior-evals/scripts/report.mjs'
               - 'packages/junior-evals/scripts/guardian-cases.mjs'
               - 'packages/junior-evals/scripts/network-jail.sh'
-              - 'packages/junior/src/chat/guardian/**'
-              - 'packages/junior/src/chat/plugins/guardian-context.ts'
-              - 'packages/junior/src/chat/plugins/mcp-call-guardian.ts'
-              # guardian-tools.ts builds each case's tool from these sources.
-              - 'packages/junior/src/chat/tools/**'
-              - 'packages/junior/src/chat/tool-support/**'
-              - 'packages/junior/src/inbox/tools/**'
-              - 'packages/junior/src/inbox/tool-support.ts'
-              - 'packages/junior/src/inbox/user-input-request.ts'
-              - 'packages/junior/src/chat/sandbox/edit-file.ts'
-              - 'packages/junior/src/chat/sandbox/file-uploads.ts'
-              - 'packages/junior/src/chat/sandbox/file-utils.ts'
-              - 'packages/junior/src/chat/sandbox/generated-files.ts'
-              - 'packages/junior/src/chat/sandbox/image-files.ts'
-              - 'packages/junior/src/chat/identities/lookup-providers.ts'
-              - 'packages/junior-github/src/**'
-              - 'packages/junior-google/src/**'
-              - 'packages/junior-linear/src/**'
-              - 'packages/junior-notion/src/**'
-              - 'packages/junior-vercel/src/**'
       - id: decision
         env:
           AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
@@ -94,15 +82,13 @@ jobs:
     name: guardian / run (${{ matrix.arm }})
     needs: select
     if: needs.select.outputs.should_run == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         # One Guardian arm per job, so each arm gets its own score. Each
         # baseline comes from recent PR runs. Below it, the check is neutral.
         include:
-          - arm: current
-            min_pass_rate: "0.75"
           - arm: agent
             min_pass_rate: "0.85"
     permissions:
@@ -173,7 +159,7 @@ jobs:
         with:
           results: packages/junior-evals/guardian-results.json
           publish-check: true
-          check-name: ${{ matrix.arm == 'current' && 'guardian / score' || format('guardian / score ({0})', matrix.arm) }}
+          check-name: guardian / score (${{ matrix.arm }})
           min-pass-rate: ${{ matrix.min_pass_rate }}
           below-minimum: neutral
       - name: Write per-case Guardian results
@@ -195,4 +181,5 @@ jobs:
         if: ${{ !cancelled() && steps.results.outcome == 'success' }}
         env:
           SENTRY_EVALS_API_KEY: ${{ secrets.SENTRY_EVALS_API_KEY }}
-        run: node packages/junior-evals/scripts/report.mjs ${{ matrix.arm == 'current' && 'guardian' || format('guardian-{0}', matrix.arm) }} packages/junior-evals/guardian-results.json
+          SUITE: guardian-${{ matrix.arm }}
+        run: node packages/junior-evals/scripts/report.mjs "$SUITE" packages/junior-evals/guardian-results.json

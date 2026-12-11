@@ -29,6 +29,10 @@ describe.each(ENGINES)(
         await expect(
           fixture.conversationMetadata(conversationId),
         ).resolves.toMatchObject({ title: expect.any(String) });
+        // Junior is in the thread, so a reply with no mention reaches it.
+        await expect(fixture.state.isSubscribed(conversationId)).resolves.toBe(
+          true,
+        );
 
         await fixture.mention({
           text: "Thanks. What did I set?",

@@ -45,6 +45,9 @@ function eventMessage(
     sourceSeq: event.seq,
     timestamp: eventTimestamp(event),
     ...(event.mentions ? { mentions: event.mentions } : undefined),
+    ...(event.agentMessagePeers
+      ? { agentMessagePeers: event.agentMessagePeers }
+      : undefined),
   };
 }
 
@@ -91,6 +94,9 @@ export function pendingTranscriptMessage(
       ? [{ type: "text", redacted: true }]
       : [{ type: "text", text: message.text ?? "" }],
     ...(message.attachments ? { attachments: message.attachments } : undefined),
+    ...(message.artifactComments
+      ? { artifactComments: message.artifactComments }
+      : undefined),
     ...(message.files?.length ? { files: message.files } : undefined),
     pending: true,
     role: "user",
@@ -228,6 +234,9 @@ export function transcriptMessagesFromEvents(
         ]),
         messageId: data.messageId,
         ...(data.attachments ? { attachments: data.attachments } : undefined),
+        ...(data.artifactComments
+          ? { artifactComments: data.artifactComments }
+          : undefined),
         ...(data.cards
           ? { cards: resolveMessageCards(data.cards, annotations ?? []) }
           : undefined),

@@ -3,7 +3,7 @@ import type { Location } from "@/conversations/location";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { StoredSlackActor } from "@/chat/actor";
 import type { SessionSource } from "@/chat/source";
-import type { AgentTurnUsage } from "@/chat/usage";
+import type { AgentTurnUsage } from "@/usage";
 
 export type ConversationSource =
   | "api"

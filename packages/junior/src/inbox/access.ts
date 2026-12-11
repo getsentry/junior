@@ -23,11 +23,6 @@ import {
   juniorInboxItemConversations,
   juniorInboxItems,
 } from "@/db/schema";
-import {
-  automationCreatorUserId,
-  conversationParticipantUserIds,
-  type ResolvedAssignees,
-} from "./assignees";
 import type { InboxItem, InboxItemStatus, InboxItemVisibility } from "./store";
 import {
   INBOX_SUBJECT_KINDS,
@@ -532,51 +527,6 @@ export async function requireInboxItemLinks(
           : `Conversation ${conversationId} is not found. Check conversation_ids, or search Conversations to find the id.`,
       );
     }
-  }
-}
-
-/**
- * Check who an agent assigns a private item to. It cannot go to Everyone
- * yet: the old visibility check stays for the release before this one
- * (migration `20261126154025_inbox_item_owners`), and a later release lets
- * it go to the people who can see its owner (`inboxItemForEveryoneOfOwner`).
- * Each User must be the current Actor, a Participant of one of the given
- * Conversations (the current one and, for an existing item, the one that
- * added it), or the creator of the Automation that added the item. An
- * Automation run often has no Actor and no people yet, and its creator wrote
- * the work. A public item can go to anyone.
- */
-export async function requireInboxItemAssignees(
-  app: Pick<AppContext, "sql">,
-  args: {
-    assignees: ResolvedAssignees;
-    automationId: string | undefined;
-    conversationIds: readonly string[];
-    scope: InboxItemAgentScope;
-    visibility: InboxItemVisibility;
-  },
-): Promise<void> {
-  if (args.visibility === "public") return;
-  if (args.assignees.everyone) {
-    throw new ToolInputError(
-      "A private item cannot be assigned to Everyone. Assign Users instead.",
-    );
-  }
-  const creatorId = args.automationId
-    ? await automationCreatorUserId(app.sql.db(), args.automationId)
-    : undefined;
-  const others = args.assignees.userIds.filter(
-    (id) => id !== args.scope.user?.id && id !== creatorId,
-  );
-  const inConversation = await conversationParticipantUserIds(
-    app.sql.db(),
-    args.conversationIds,
-    others,
-  );
-  if (others.some((id) => !inConversation.has(id))) {
-    throw new ToolInputError(
-      "A private item can be assigned only to people in its Conversation. Remove the other people from `assignees`.",
-    );
   }
 }
 

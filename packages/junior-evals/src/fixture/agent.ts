@@ -12,7 +12,7 @@
 import { randomUUID } from "node:crypto";
 import { type HarnessRun } from "vitest-evals/harness";
 import { createApp, type JuniorAppOptions } from "@/app";
-import { forkConversationResponseSchema } from "@/api/schema";
+import { startQuickQuestionResponseSchema } from "@/api/schema";
 import { createConversationId } from "@/conversations/web-input";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { slackAvatarSavedKey } from "@/chat/slack/avatar";
@@ -212,6 +212,7 @@ export async function createFixtureAgent(
   let { app, api, appContext } = await deploy(options);
   // On the core Turn engine, core's Turn messages reach the current app.
   const coreQueue = await startEvalCoreQueue(appContext, {
+    run: appContext.config.turnEngine === "core",
     fetch: async (request) => await app.request(request),
     track,
   });
@@ -837,11 +838,11 @@ export async function createFixtureAgent(
       throw new Error("quickQuestion() needs a reply from this test");
     }
     const response = await api.request(
-      `/api/conversations/${encodeURIComponent(record.conversationId)}/forks`,
+      `/api/conversations/${encodeURIComponent(record.conversationId)}/quick-questions`,
       jsonRequest(record.viewerEmail, {
         idempotencyKey: fixtureId("fork", 32),
         messageId,
-        quickQuestion: { quote },
+        quote,
       }),
     );
     if (response.status !== 200) {
@@ -849,7 +850,9 @@ export async function createFixtureAgent(
         `Quick question returned ${response.status}: ${await response.text()}`,
       );
     }
-    const forked = forkConversationResponseSchema.parse(await response.json());
+    const forked = startQuickQuestionResponseSchema.parse(
+      await response.json(),
+    );
     // The person who asks owns the Quick question.
     return await openWebConversation(forked.conversationId, record.viewerEmail);
   };

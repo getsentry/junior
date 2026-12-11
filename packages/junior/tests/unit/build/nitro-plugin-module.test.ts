@@ -10,6 +10,7 @@ import {
   PLUGIN_TASK_QUEUE_TOPIC,
 } from "@/chat/queue/topics";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import {
   JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
@@ -186,7 +187,7 @@ describe("juniorNitro plugin modules", () => {
         },
       ],
     });
-    // Their own consumer groups of the same topic.
+    // Their own consumer groups of the Turn-settled topic.
     for (const route of [
       JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE,
       JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
@@ -197,7 +198,7 @@ describe("juniorNitro plugin modules", () => {
         experimentalTriggers: [
           {
             type: "queue/v2beta",
-            topic: TURN_ENDED_TOPIC,
+            topic: TURN_SETTLED_TOPIC,
           },
         ],
       });

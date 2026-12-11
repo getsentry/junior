@@ -1,5 +1,5 @@
 // Reads a Turn's discarded usage: the model replies that it paid for but did
-// not keep, such as a stale final reply or a failed request.
+// not keep, such as a refused reply or a failed request.
 import { eq, type SQL } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorTurns } from "@/db/schema/turns";

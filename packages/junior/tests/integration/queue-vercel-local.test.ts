@@ -7,7 +7,7 @@ import {
 import {
   type QueueConsumer,
   type QueueMessageMetadata,
-} from "@/chat/queue/provider";
+} from "@/queue/contract";
 import { useAppContext } from "../fixtures/app-context";
 import { freeLocalPort } from "../fixtures/local-port";
 

@@ -11,6 +11,7 @@ import {
   piMessageFromHistoryItem,
 } from "@/core/history/items";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
+import { CORE_HOST_EVENT_TYPES } from "@/core/history/host-event-types";
 
 function event(
   seq: number,
@@ -257,6 +258,21 @@ describe("projectConversationEvents", () => {
     expect(() => projectConversationEvents([unsupported])).toThrow(
       'Unsupported conversation event "old_context_marker" at seq 12 (schema version 1)',
     );
+  });
+
+  it("skips each host event type that core writes", () => {
+    const written = [...CORE_HOST_EVENT_TYPES].map((type, index) =>
+      decodeStoredConversationEvent({
+        schemaVersion: 1,
+        seq: 13 + index,
+        historyVersion: 2,
+        createdAtMs: 1_013 + index,
+        type,
+        payload: { inputId: "input-2", readWith: "input-1" },
+      }),
+    );
+
+    expect(projectConversationEvents(written).messages).toEqual([]);
   });
 
   it("replays runtime context as exact model history", () => {

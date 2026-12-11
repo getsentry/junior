@@ -11,6 +11,7 @@ import {
 import { receivesQuietEvents } from "@/chat/events/quiet-events";
 import { resolveEventMentions } from "@/chat/events/people";
 import {
+  completeResourceWatches,
   deliverWatch,
   findMatchingWatches,
   isQuietEvent,
@@ -55,7 +56,10 @@ export async function ingestEvent(
     identifier: event.identifier,
     state: options.state,
   });
-  if (subscriptions.length === 0) return { enqueued: 0 };
+  if (subscriptions.length === 0) {
+    await endResourceWatches(app, event, nowMs, options.state);
+    return { enqueued: 0 };
+  }
   // Only matched Watches pay for the lookups.
   const author = await resolveEventAuthor(app, event);
   if (author.status === "untrusted") {
@@ -152,6 +156,8 @@ export async function ingestEvent(
   if (errors.length > 0) {
     throw new AggregateError(errors, "Failed to deliver one or more watches");
   }
+  // After every delivery, so a retry still finds the Watches that failed.
+  await endResourceWatches(app, event, nowMs, options.state);
   return { enqueued };
 }
 
@@ -175,4 +181,24 @@ async function quietConversations(
     ),
   );
   return new Set(conversationIds.filter((_, index) => quiet[index]));
+}
+
+/**
+ * A terminal Event ends its resource, so it ends every Watch on it, also
+ * the Watches that do not get this Event, such as a draft-only Watch on a
+ * merged pull request.
+ */
+async function endResourceWatches(
+  app: Parameters<typeof completeResourceWatches>[0],
+  event: { identifier: string; namespace: string; terminal?: boolean },
+  nowMs: number,
+  state: StateAdapter | undefined,
+): Promise<void> {
+  if (!event.terminal) return;
+  await completeResourceWatches(app, {
+    identifier: event.identifier,
+    namespace: event.namespace,
+    nowMs,
+    state,
+  });
 }

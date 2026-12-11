@@ -9,6 +9,11 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, labeled]
+  # Product changes run evals only with a trigger label, so a daily run on
+  # main catches the regressions that pull requests skip.
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: evals-integration-${{ github.event.pull_request.number || github.ref }}
@@ -17,13 +22,16 @@ concurrency:
 jobs:
   select:
     name: integration / select
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     outputs:
       should_run: ${{ steps.decision.outputs.should_run }}
     steps:
+      # The path filter diffs the pull request against its base. That needs
+      # the commits and trees back to the merge base, but no file contents.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: getsentry/action-filter-paths@98a158469c63115591d1c2952d34450838ab3bc1 # v0.1.0
         id: changes
@@ -33,8 +41,6 @@ jobs:
               - 'packages/junior-evals/evals/integration/**'
               - '.github/workflows/evals-integration.yml'
               - '.github/actions/setup-node-pnpm/**'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
               - 'packages/junior-evals/src/**'
               - 'packages/junior-evals/fixtures/**'
               - 'packages/junior-evals/package.json'
@@ -44,28 +50,6 @@ jobs:
               - 'packages/junior-evals/global-setup.ts'
               - 'packages/junior-evals/postgres-global-setup.ts'
               - 'packages/junior-evals/vitest.evals.integration.config.ts'
-              - 'packages/junior-testing/**'
-              - 'packages/junior-plugin-api/**'
-              - 'packages/junior-github/**'
-              - 'packages/junior-google/**'
-              - 'packages/junior-sentry/**'
-              - 'packages/junior/tests/msw/**'
-              - 'packages/junior/src/conversations/**'
-              - 'packages/junior/src/chat/prompt.ts'
-              - 'packages/junior/src/chat/system-prompt-rules.ts'
-              - 'packages/junior/src/chat/discovery.ts'
-              - 'packages/junior/src/chat/services/context-compaction.ts'
-              - 'packages/junior/src/chat/tools/**'
-              - 'packages/junior/src/chat/tool-support/**'
-              - 'packages/junior/src/inbox/tools/**'
-              - 'packages/junior/src/inbox/tool-support.ts'
-              - 'packages/junior/src/inbox/user-input-request.ts'
-              - 'packages/junior/src/chat/sandbox/edit-file.ts'
-              - 'packages/junior/src/chat/sandbox/file-uploads.ts'
-              - 'packages/junior/src/chat/sandbox/file-utils.ts'
-              - 'packages/junior/src/chat/sandbox/generated-files.ts'
-              - 'packages/junior/src/chat/sandbox/image-files.ts'
-              - 'packages/junior/src/chat/identities/lookup-providers.ts'
       - id: decision
         env:
           AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
@@ -107,7 +91,7 @@ jobs:
     name: ${{ matrix.engine == 'core' && 'core / ' || '' }}integration / shard ${{ matrix.shard }}/${{ matrix.shards }}
     needs: select
     if: needs.select.outputs.should_run == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.engine == 'core' && 60 || 30 }}
     strategy:
       fail-fast: false
@@ -180,7 +164,7 @@ jobs:
           CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
           CLOUDFLARE_TUNNEL_BASE_DOMAIN: ${{ vars.CLOUDFLARE_TUNNEL_BASE_DOMAIN }}
           CLOUDFLARE_TUNNEL_SLOT_PREFIX: ${{ vars.CLOUDFLARE_TUNNEL_SLOT_PREFIX }}
-          JUNIOR_EVAL_TUNNEL_OWNER: pr-${{ github.event.pull_request.number }}
+          JUNIOR_EVAL_TUNNEL_OWNER: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
         with:
           script: |
             const { acquireEvalTunnel } = await import(`${process.env.GITHUB_WORKSPACE}/packages/junior-evals/scripts/eval-tunnel.mjs`);
@@ -219,7 +203,7 @@ jobs:
           CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
           CLOUDFLARE_TUNNEL_BASE_DOMAIN: ${{ vars.CLOUDFLARE_TUNNEL_BASE_DOMAIN }}
           CLOUDFLARE_TUNNEL_SLOT_PREFIX: ${{ vars.CLOUDFLARE_TUNNEL_SLOT_PREFIX }}
-          JUNIOR_EVAL_TUNNEL_OWNER: pr-${{ github.event.pull_request.number }}
+          JUNIOR_EVAL_TUNNEL_OWNER: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
         with:
           script: |
             const { releaseEvalTunnel } = await import(`${process.env.GITHUB_WORKSPACE}/packages/junior-evals/scripts/eval-tunnel.mjs`);

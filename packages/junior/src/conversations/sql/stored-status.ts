@@ -19,11 +19,12 @@ import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationEvents,
   juniorConversations,
+  juniorTurnInbox,
   juniorTurns,
 } from "@/db/schema";
 import { turnStartedKey } from "@/conversations/turn-keys";
 import { nextDetailVersion } from "./detail-version";
-import { conversationIsActiveSql } from "./status";
+import { coreInputWaitsWhere, mainExecutionIsActiveSql } from "./status";
 
 /** What one Conversation's own work needs. */
 export type StoredConversationStatus =
@@ -232,7 +233,10 @@ export async function settleStaleWorkingConversations(
   const stale = and(
     eq(conversation.status, "working"),
     sql`${conversation.stoppedAt} is null`,
-    sql`not ${conversationIsActiveSql(conversation)}`,
+    sql`not ${mainExecutionIsActiveSql(conversation)}`,
+    // Core input that waits for placement is work, as `compat__coreWorkOpen`
+    // counts it.
+    sql`not exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(conversation.conversationId)})`,
     sql`${latestTurnEvent} in ('turn_completed', 'turn_failed')`,
     sql`not exists (select 1 from ${juniorTurns} where ${and(
       eq(juniorTurns.conversationId, conversation.conversationId),

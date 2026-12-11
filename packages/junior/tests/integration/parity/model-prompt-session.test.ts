@@ -1,6 +1,7 @@
 // The AI Gateway session of the model's requests: one per Conversation, so
-// its requests share prompt-cache affinity.
-import { describe, expect, it } from "vitest";
+// its requests share prompt-cache affinity. Also the model and reasoning
+// effort that each request asks for.
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
@@ -40,5 +41,34 @@ describe.each(ENGINES)("Model session on %s", { timeout: 30_000 }, (engine) => {
         fixture.conversationId(OTHER_THREAD_TS),
       ]);
     });
+  });
+
+  describe("model-prompt:model-and-reasoning-default", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it.each([
+      [undefined, "high"],
+      ["medium", "medium"],
+    ])(
+      "asks the default model at AI_REASONING_LEVEL=%s for effort %s",
+      async (level, effort) => {
+        if (level) vi.stubEnv("AI_REASONING_LEVEL", level);
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply(
+          { text: "", toolCalls: [{ name: "systemTime", arguments: {} }] },
+          "The deploy is fine.",
+        );
+
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
+
+        // The fixture records only requests for anthropic/claude-opus-5.5.
+        expect(
+          fixture.model.agentPrompts().map((prompt) => prompt.effort),
+        ).toEqual([effort, effort]);
+      },
+    );
   });
 });

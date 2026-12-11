@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-add-reaction";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
-import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
+import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
+import { parseSlackChannelId } from "@/chat/slack/ids";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { useAppContext } from "../../fixtures/app-context";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -19,17 +19,12 @@ const TEST_CHANNEL_ID = parseSlackChannelId("C123");
 if (!TEST_CHANNEL_ID) {
   throw new Error("Test Slack channel ID must be valid");
 }
-const TEST_TEAM_ID = parseSlackTeamId("T123");
-if (!TEST_TEAM_ID) {
-  throw new Error("Test Slack team ID must be valid");
-}
 
-const TEST_SLACK_CONTEXT: SlackToolContext = {
+const TEST_SLACK_CONTEXT: SlackPostTarget = {
   destinationChannelId: TEST_CHANNEL_ID,
   locationChannelId: TEST_CHANNEL_ID,
   messageChannelId: TEST_CHANNEL_ID,
   messageTs: TEST_MESSAGE_TS,
-  teamId: TEST_TEAM_ID,
 };
 
 function createState() {
@@ -37,7 +32,7 @@ function createState() {
   return {
     getOperationResult: <T>(key: string): T | undefined =>
       cache.get(key) as T | undefined,
-    setOperationResult: (key: string, value: unknown): void => {
+    setOperationResult: async (key: string, value: unknown): Promise<void> => {
       cache.set(key, value);
     },
   };

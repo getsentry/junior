@@ -20,7 +20,8 @@ import {
   hasPotentialImageAttachment,
 } from "@/chat/slack/vision-context";
 
-const NON_TEXT_MESSAGE_TEXT = "[non-text message]";
+/** The text of a saved Slack message that has none, such as a bare mention. */
+export const NON_TEXT_MESSAGE_TEXT = "[non-text message]";
 
 interface ConversationMessageInput {
   entry: Message;

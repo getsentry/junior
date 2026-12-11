@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { codeRepositoryUrl } from "@/chat/code/links";
-import { listWorkspacesByRepository } from "@/chat/workspaces/store";
+import { listWorkspacesByRepository } from "@/workspaces/store";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 import type { CodeChangeState } from "@sentry/junior-plugin-api";
 import { type CodeRepositoryReport } from "../schema/code";

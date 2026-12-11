@@ -3,8 +3,8 @@ import pg, { type PoolClient } from "pg";
 import {
   createEmptyPostgresTestDatabase,
   createPostgresTestDatabaseFromTemplate,
-  dropPostgresTestDatabase,
   postgresTestDatabaseExists,
+  terminatePostgresTestConnections,
 } from "./admin";
 import {
   createPostgresDatabaseUrl,
@@ -146,8 +146,11 @@ export async function createEmptyPostgresDatabase(
   return {
     connectionString,
     databaseName,
+    // DROP DATABASE waits for an immediate checkpoint of the whole server,
+    // which flushes what every other worker wrote and can take seconds. The
+    // global teardown drops the database, so a test does not wait for it.
     close: async () => {
-      await dropPostgresTestDatabase(config, databaseName);
+      await terminatePostgresTestConnections(config, databaseName);
     },
   };
 }

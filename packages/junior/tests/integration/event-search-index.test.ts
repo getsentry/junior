@@ -481,4 +481,32 @@ describe("event search index with event embeddings", () => {
     expect(moved!.last).toBeGreaterThan(599);
     expect(moved!.indexed).toBe(moved!.last);
   });
+
+  it("embeds an event whose text is cut inside an emoji, and moves the watermark past it", async () => {
+    await routeEmbeddings();
+    await recordConversation(testApp());
+    await appendMessages(testApp(), 1);
+    // The embedding input limit falls between the halves of the emoji.
+    await testApp().stores.events.append(CONVERSATION_ID, [
+      {
+        createdAtMs: 2,
+        data: {
+          type: "message",
+          messageId: "m-emoji",
+          role: "assistant",
+          text: `${"a".repeat(7_999)}\u{1F600} deploy log ends here.`,
+        },
+      },
+    ]);
+    await runEventSearchHeartbeat(testApp());
+    await expect(indexed(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      events: 2,
+      lexemes: 2,
+      vectors: 2,
+    });
+    await expect(watermark(testApp(), CONVERSATION_ID)).resolves.toEqual({
+      indexed: 1,
+      last: 1,
+    });
+  });
 });

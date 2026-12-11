@@ -12,14 +12,35 @@ import {
   type SlackMessageTs,
 } from "@/chat/slack/timestamp";
 
-export interface SlackToolContext {
-  actor?: SlackActor | undefined;
+/**
+ * Where a Turn's Slack write tools post: its Destination's channel, its
+ * Location's thread, and its Slack message.
+ */
+export interface SlackPostTarget {
   destinationChannelId: SlackChannelId;
   locationChannelId: SlackChannelId;
   messageChannelId?: SlackChannelId | undefined;
   messageTs?: SlackMessageTs | undefined;
-  teamId: SlackTeamId;
   threadTs?: SlackMessageTs | undefined;
+  /**
+   * Set when this Turn answers only in the Conversation, such as a web
+   * message in a Slack Conversation. Its tools stay listed, so the tool list
+   * stays the same, but they post nothing to Slack.
+   */
+  answersInConversation?: true | undefined;
+}
+
+export interface SlackToolContext {
+  actor?: SlackActor | undefined;
+  /** Channels that scope what the Slack read tools may read. */
+  destinationChannelId: SlackChannelId;
+  locationChannelId: SlackChannelId;
+  teamId: SlackTeamId;
+  /**
+   * Only a Turn that posts to its Location has it. A child keeps its root's
+   * Location for the read tools, but posts nothing there.
+   */
+  post?: SlackPostTarget | undefined;
 }
 
 /** Resolve Slack tool context from the Conversation Location. */
@@ -54,15 +75,28 @@ export function getSlackToolContext(
     return undefined;
   }
 
+  // The listed tools pick it, so each Conversation keeps one tool list.
+  const { postsToLocation } = context.listedTools ?? context.turnTools;
   return {
     actor: context.actor?.platform === "slack" ? context.actor : undefined,
     destinationChannelId,
     locationChannelId,
-    messageChannelId: source
-      ? parseSlackChannelReferenceId(source.channelId)
-      : undefined,
-    messageTs: parseSlackMessageTs(source?.messageTs),
     teamId,
-    threadTs: parseSlackMessageTs(location.threadTs),
+    ...(postsToLocation
+      ? {
+          post: {
+            destinationChannelId,
+            locationChannelId,
+            messageChannelId: source
+              ? parseSlackChannelReferenceId(source.channelId)
+              : undefined,
+            messageTs: parseSlackMessageTs(source?.messageTs),
+            threadTs: parseSlackMessageTs(location.threadTs),
+            ...(context.turnTools.postsToLocation
+              ? undefined
+              : { answersInConversation: true as const }),
+          },
+        }
+      : undefined),
   };
 }

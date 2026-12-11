@@ -17,7 +17,7 @@ import type { Destination } from "@sentry/junior-plugin-api";
 import type { StoredSlackActor } from "@/chat/actor";
 import type { Location } from "@/conversations/location";
 import type { SessionSource } from "@/chat/source";
-import type { AgentTurnUsage } from "@/chat/usage";
+import type { AgentTurnUsage } from "@/usage";
 import type { AgentConfig } from "@/conversations/agent-config";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { StoredConversationStatus } from "@/conversations/sql/stored-status";
@@ -109,11 +109,11 @@ export const juniorConversations = pgTable(
       (): AnyPgColumn => juniorConversations.conversationId,
       { onDelete: "set null" },
     ),
-    // Set on a Quick question for readers of an older deploy, which filter
-    // on it. A writer of an older deploy sets only this, and the
-    // `junior_conversations_quick_question_kind` trigger sets the kind.
-    // TODO: After no deployed reader or writer uses it, drop the trigger and
-    // this column.
+    // Set on a Quick question by a writer of an older deploy, and the
+    // `junior_conversations_quick_question_kind` trigger sets the kind. No
+    // current code reads or writes it.
+    // TODO: After no deployed writer sets it, drop the trigger and this
+    // column.
     quickQuestionAt: timestamptz("quick_question_at"),
     // Roots reference themselves; descendants reference the root whose actor
     // and destination own their privacy boundary. A Space's root is the root

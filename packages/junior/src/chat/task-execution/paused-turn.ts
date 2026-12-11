@@ -10,7 +10,8 @@ import type { AppContext } from "@/app/context-types";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import { withHeldInput } from "@/conversations/held-input";
 import { savedInputInstruction } from "@/inbox/prompt-input";
-import { logException, logWarn, withLogContext } from "@/chat/logging";
+import { logException, logWarn, setTags, withLogContext } from "@/chat/logging";
+import { sourceTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
 import { resumeSlackTurn } from "@/chat/providers/slack/resume";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/conversations/messages";
@@ -373,6 +374,7 @@ async function runPausedTurnInContext(
     location: routing?.location,
     source: pausedTurn?.source,
   });
+  setTags(sourceTriggerLogContext(pausedTurn?.source));
 
   return await resumeSlackTurn({
     app: options.app,

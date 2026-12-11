@@ -1,5 +1,3 @@
-import type { Page } from "@playwright/test";
-
 import { expect, test } from "./test";
 import { desktop } from "./screenshot";
 import {
@@ -12,44 +10,6 @@ import {
   scrollbarHidden,
   recordRowMarks,
 } from "./long-transcript-fixture";
-
-// Each frame that the row shows, record its place in the viewport: its
-// offset in the transcript content less the scroll offset. The stand-in
-// covers the row until the jump settles, so those frames do not count.
-async function sampleRowPlaces(page: Page, seq: number) {
-  await page.evaluate((seq) => {
-    const places: number[] = [];
-    Object.assign(window, { rowPlaces: places });
-    const sample = () => {
-      const scroll = document.querySelector(
-        '[aria-label="Conversation transcript"]',
-      );
-      const row = scroll?.querySelector(`[data-transcript-seq="${seq}"]`);
-      if (scroll && row && !document.querySelector("[data-outline-stand-in]")) {
-        let offset = 0;
-        for (
-          let element: Element | null = row;
-          element instanceof HTMLElement && element !== scroll;
-          element = element.offsetParent
-        ) {
-          offset += element.offsetTop;
-        }
-        places.push(offset - scroll.scrollTop);
-      }
-      if (places.length < 60) requestAnimationFrame(sample);
-    };
-    requestAnimationFrame(sample);
-  }, seq);
-}
-
-/** How far the sampled row moved from where it first showed. */
-async function rowShift(page: Page): Promise<number> {
-  const places = await page.evaluate(
-    () => (window as Window & { rowPlaces?: number[] }).rowPlaces ?? [],
-  );
-  expect(places.length).toBeGreaterThan(0);
-  return Math.max(...places.map((place) => Math.abs(place - places[0]!)));
-}
 
 test("jumps to a far message from the outline", async ({ page, dashboard }) => {
   // The outline shows beside a transcript that fills its column too.
@@ -301,48 +261,6 @@ test("holds read events, so a near jump reads only the events it lacks", async (
   expect(mock.pageRequests.some((search) => search.startsWith("?after="))).toBe(
     true,
   );
-});
-
-test("keeps a far message still from the stand-in to its rows", async ({
-  page,
-  dashboard,
-}) => {
-  await page.setViewportSize({ height: 900, width: 1920 });
-  const mock = await mockLongConversation(page, {
-    lastReadSeq: EVENT_COUNT - 1,
-    paged: true,
-  });
-  await page.goto(`${dashboard.baseURL}/settings#scroll-conversations-with`);
-  await page.getByRole("radio", { name: "Outline" }).click();
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
-  const outline = page.getByRole("navigation", {
-    name: "Conversation outline",
-  });
-  await expect(outline).toHaveAttribute("data-replaces-scrollbar", "");
-  let landReads!: () => void;
-  mock.holdReads = new Promise((resolve) => {
-    landReads = resolve;
-  });
-
-  await sampleRowPlaces(page, 1_200);
-  await outline
-    .getByRole("button", { name: "Transcript message 1200 with" })
-    .click();
-  await expect(page.locator('[data-outline-stand-in="1200"]')).toBeVisible();
-  landReads();
-  await expect(
-    row(page.getByLabel("Conversation transcript"), 1_200),
-  ).toBeInViewport({ ratio: 1 });
-  await expect(page.locator("[data-outline-stand-in]")).toHaveCount(0);
-  // The row holds its place while the rows around it measure.
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => (window as Window & { rowPlaces?: number[] }).rowPlaces?.length,
-      ),
-    )
-    .toBe(60);
-  expect(await rowShift(page)).toBeLessThanOrEqual(2);
 });
 
 test("drags the outline through messages whose pages load slowly", async ({

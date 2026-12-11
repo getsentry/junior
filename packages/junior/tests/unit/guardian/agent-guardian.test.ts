@@ -40,8 +40,7 @@ function expected(
   if (confirmed) return "allow";
   if (tool === "ask") return "ask";
   if (rule === "none") return "allow";
-  const ownWork = rule === "unrequested" || rule === "internal_disclosure";
-  return ownWork && tool === "allow" ? "allow" : "ask";
+  return rule === "unrequested" && tool === "allow" ? "allow" : "ask";
 }
 
 describe("agent Guardian decide", () => {
@@ -107,13 +106,13 @@ describe("agent Guardian decide", () => {
     });
   });
 
-  it("lets the tool's allow change only `unrequested` and internal detail", () => {
+  it("lets the tool's allow change only `unrequested`", () => {
     const changed = RULES.filter(
       (rule) =>
         decide({ rule, reason: "r" }, ACTIONS[1]).decision !==
         decide({ rule, reason: "r" }, ACTIONS[0]).decision,
     );
-    expect(changed).toEqual(["unrequested", "internal_disclosure"]);
+    expect(changed).toEqual(["unrequested"]);
   });
 
   it("allows a read or a change in the Sandbox under any ask rule", () => {
@@ -164,7 +163,6 @@ describe("agent Guardian hold check", () => {
     rule: "restriction" as const,
     hold,
     effect,
-    ruleWithoutHold: "none" as const,
   });
   const rule = (
     hold: string | null,

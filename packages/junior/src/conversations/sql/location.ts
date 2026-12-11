@@ -172,7 +172,7 @@ export async function setFirstConversationLocation(
 }
 
 /** Store a channel-level Location's first bound post as its thread. */
-export async function startLocationThread(
+export async function startLocationSlackThread(
   executor: JuniorSqlDatabase,
   binding: ProviderConversationBinding,
 ): Promise<void> {

@@ -7,14 +7,14 @@
  */
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
-import type { Message, Thread } from "chat";
+import type { Message, Thread as SlackThread } from "chat";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import type {
   ConversationMessage,
   ThreadConversationState,
 } from "@/chat/state/conversation";
 import { setSpanAttributes } from "@/chat/logging";
-import { getThreadTs } from "@/chat/runtime/thread-context";
+import { getSlackThreadTs } from "@/chat/runtime/slack-message";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import {
   estimateConversationMessagesTokens,
@@ -76,7 +76,7 @@ export interface PrepareTurnStateDeps {
   /** The bot name, the models that read images, and the context budget. */
   bot: Pick<
     BotConfig,
-    "contextWindowTokens" | "fastModelId" | "userName" | "visionModelId"
+    "contextWindowTokens" | "fastModelId" | "name" | "visionModelId"
   >;
 }
 
@@ -86,11 +86,38 @@ function getBackfillText(entry: Message): string | undefined {
 }
 
 /**
+ * The text Messages of a thread's newest Slack messages, oldest first, as a
+ * Turn seeds a thread it has no Messages for. A failed fetch seeds none.
+ */
+export async function fetchSlackThreadBackfill(
+  messages: AsyncIterable<Message>,
+  resolveMessageActors: (messages: Message[]) => Promise<void>,
+): Promise<ConversationMessage[]> {
+  const fetched: Message[] = [];
+  try {
+    for await (const entry of messages) {
+      fetched.push(entry);
+      if (fetched.length >= BACKFILL_MESSAGE_LIMIT) {
+        break;
+      }
+    }
+  } catch {
+    return [];
+  }
+  const oldestFirst = fetched.reverse();
+  await resolveMessageActors(oldestFirst);
+  return oldestFirst.flatMap((entry) => {
+    const text = getBackfillText(entry);
+    return text ? [toConversationMessage({ entry, text })] : [];
+  });
+}
+
+/**
  * Seed durable conversation memory before the current turn so routing and
  * trimming can reason over a thread even when no prior app state exists.
  */
 async function seedConversationBackfill(
-  thread: Thread,
+  slackThread: SlackThread,
   conversation: ThreadConversationState,
   currentTurn: {
     messageId: string;
@@ -105,40 +132,21 @@ async function seedConversationBackfill(
     return "recent_messages";
   }
 
-  const seeded: ConversationMessage[] = [];
-  let source: "recent_messages" | "thread_fetch" = "recent_messages";
-
-  let fetchedNewestFirst: Message[] | undefined;
-  try {
-    const fetched: Message[] = [];
-    for await (const entry of thread.messages) {
-      fetched.push(entry);
-      if (fetched.length >= BACKFILL_MESSAGE_LIMIT) {
-        break;
-      }
-    }
-    fetchedNewestFirst = fetched.reverse();
-  } catch {}
-
-  if (fetchedNewestFirst) {
-    await resolveMessageActors(fetchedNewestFirst);
-    for (const entry of fetchedNewestFirst) {
-      const text = getBackfillText(entry);
-      if (text) {
-        seeded.push(toConversationMessage({ entry, text }));
-      }
-    }
-    if (seeded.length > 0) {
-      source = "thread_fetch";
-    }
-  }
+  const seeded = await fetchSlackThreadBackfill(
+    slackThread.messages,
+    resolveMessageActors,
+  );
+  let source: "recent_messages" | "thread_fetch" =
+    seeded.length > 0 ? "thread_fetch" : "recent_messages";
 
   if (seeded.length === 0) {
     try {
-      await thread.refresh();
+      await slackThread.refresh();
     } catch {}
 
-    const fromRecent = thread.recentMessages.slice(-BACKFILL_MESSAGE_LIMIT);
+    const fromRecent = slackThread.recentMessages.slice(
+      -BACKFILL_MESSAGE_LIMIT,
+    );
     await resolveMessageActors(fromRecent);
     for (const entry of fromRecent) {
       const text = getBackfillText(entry);
@@ -206,7 +214,7 @@ export function createPrepareTurnState(
     const backfillSource = args.skipBackfill
       ? undefined
       : await seedConversationBackfill(
-          args.thread,
+          args.slackThread,
           conversation,
           {
             messageId: args.message.id,
@@ -252,11 +260,11 @@ export function createPrepareTurnState(
     if (isVisionEnabled(deps.bot) && shouldHydrateVisionContext) {
       await deps.hydrateConversationVisionContext(conversation, {
         conversationId,
-        threadId: args.context.threadId,
+        slackThreadId: args.context.slackThreadId,
         channelId: args.context.channelId,
         actorId: args.context.actorId,
         runId: args.context.runId,
-        threadTs: getThreadTs(args.message),
+        threadTs: getSlackThreadTs(args.message),
       });
       await persistConversationVisionCache(
         app,
@@ -286,7 +294,7 @@ export function createPrepareTurnState(
     }
 
     const conversationContext = buildConversationContext(conversation, {
-      assistantName: deps.bot.userName,
+      assistantName: deps.bot.name,
       excludeMessageIds: [userMessageId],
     }).text;
 
@@ -294,7 +302,7 @@ export function createPrepareTurnState(
       "app.backfill_source": backfillSource ?? "none",
       "app.context_tokens_estimated": estimateConversationMessagesTokens(
         conversation,
-        deps.bot.userName,
+        deps.bot.name,
       ),
     });
 

@@ -6,10 +6,11 @@ import {
 } from "@tanstack/react-query";
 import {
   conversationLeaveResponseSchema,
-  setConversationSpaceResponseSchema,
+  updateConversationResponseSchema,
   spaceListSchema,
   spaceSchema,
   type SpaceReport,
+  type SpaceKind,
   type SpaceVisibilityReport,
 } from "@sentry/junior/api/schema";
 
@@ -18,7 +19,7 @@ import {
   conversationDetailQueryKey,
   type ConversationSnapshot,
 } from "../conversations/queries";
-import { fetchDashboardJson, patch, post, put } from "../http";
+import { del, fetchDashboardJson, patch, post } from "../http";
 import { invalidateInboxItemCollections } from "../inbox/queries";
 
 const spacesKey = ["dashboard", "spaces"] as const;
@@ -94,6 +95,7 @@ export function useCreateSpace() {
     mutationFn: (body: {
       instructions: string | null;
       name: string;
+      kind: SpaceKind;
       visibility: SpaceVisibilityReport;
     }) => post(spaceSchema, "/api/spaces", body),
     onSuccess: (space) => storeSpace(queryClient, space),
@@ -133,10 +135,9 @@ export function useLeaveSpace() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (space: SpaceReport) =>
-      post(
+      del(
         conversationLeaveResponseSchema,
-        `/api/conversations/${encodeURIComponent(space.rootConversationId)}/leave`,
-        {},
+        `/api/conversations/${encodeURIComponent(space.rootConversationId)}/participants/me`,
       ),
     onSuccess: (_left, space) => {
       const leadId = space.rootConversationId;
@@ -199,9 +200,9 @@ export function useMoveConversationToSpace(conversationId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (spaceId: string | null) =>
-      put(
-        setConversationSpaceResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/space`,
+      patch(
+        updateConversationResponseSchema,
+        `/api/conversations/${encodeURIComponent(conversationId)}`,
         { spaceId },
       ),
     onSuccess: () =>

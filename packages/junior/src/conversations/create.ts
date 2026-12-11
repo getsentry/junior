@@ -16,12 +16,10 @@ import {
 import { webMessageId } from "@/conversations/web-message-id";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
-import {
-  getConversationWorkState,
-  type InboundMessageDelivery,
-} from "@/chat/task-execution/store";
+import type { InboundMessageDelivery } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
+import { compat__webMessageSaved } from "./compat__web-message-saved";
 import { markConversationRead } from "./read-position";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import { throwApiError } from "@/api/http";
@@ -34,7 +32,7 @@ import {
   canAddConversationMessages,
   readConversationAccessFromSql,
 } from "./access";
-import { getSpaceRoot } from "@/chat/spaces/root";
+import { getSpaceRoot } from "@/spaces/root";
 import { requireSpaceForWork } from "./space";
 
 /** Check uploads before accepting work. A bad upload is a request error. */
@@ -106,7 +104,7 @@ function actorFromViewer(viewer: User): WebActor {
 }
 
 /** Services that accept web input into the conversation work queue. */
-export interface WebInputServices {
+interface WebInputServices {
   attachmentStorage: AttachmentStorage;
   queue: ConversationWorkQueue;
 }
@@ -154,6 +152,7 @@ export async function createConversationForViewer(
         actor: actorFromViewer(viewer),
         idempotencyKey: body.idempotencyKey,
         message: body.message,
+        artifactComments: body.artifactComments,
         uploads,
         ...(body.title ? { title: body.title } : undefined),
         ...(visibility ? { visibility } : undefined),
@@ -214,6 +213,7 @@ export async function appendConversationMessageForViewer(
         delivery,
         idempotencyKey: body.idempotencyKey,
         message: body.message,
+        artifactComments: body.artifactComments,
         uploads,
       },
       {
@@ -248,13 +248,11 @@ export async function appendConversationMessageForViewer(
     } catch (error) {
       // A failed queue send can follow a saved append. The message still
       // answers then.
-      const state = app.state;
-      await state.connect();
-      const [messageId, work] = await Promise.all([
-        webMessageId({ conversationId, idempotencyKey: body.idempotencyKey }),
-        getConversationWorkState({ conversationId, state }),
-      ]);
-      if (work?.execution.inboundMessageIds.includes(messageId)) {
+      const messageId = await webMessageId({
+        conversationId,
+        idempotencyKey: body.idempotencyKey,
+      });
+      if (await compat__webMessageSaved(app, { conversationId, messageId })) {
         await applyAccepted();
       }
       throw error;

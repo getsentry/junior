@@ -184,8 +184,8 @@ async function readOpeningMessage(
 /**
  * Read a bounded projection of the Run's own Conversation for Guardian review
  * of one action. `actor` is the requester: the Actor whose instructions the
- * Run follows, or nothing when an agent writes them. Only the requester's
- * messages are labeled as authority. For a Run that an agent started, those
+ * Run follows, or nothing when an agent writes them. Any person's messages
+ * are labeled as authority. For a Run that an agent started, the requester's
  * are its parent agent's tasks and messages.
  */
 export async function readRootConversation(

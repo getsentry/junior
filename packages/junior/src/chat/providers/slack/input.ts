@@ -10,7 +10,7 @@ import {
   commitMessages,
   loadConversationProjection,
 } from "@/conversations/projection";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { QueuedTurnMessage } from "@/chat/runtime/turn-input";
 import { getMessageTimestamp } from "@/chat/slack/message/identity";
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";

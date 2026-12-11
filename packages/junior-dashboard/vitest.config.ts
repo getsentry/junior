@@ -36,20 +36,6 @@ export default defineConfig({
         ),
       },
       {
-        find: /^@sentry\/junior\/api\/people\/list$/,
-        replacement: path.resolve(
-          import.meta.dirname,
-          "../junior/src/api/people/list.ts",
-        ),
-      },
-      {
-        find: /^@sentry\/junior\/api\/people\/profile$/,
-        replacement: path.resolve(
-          import.meta.dirname,
-          "../junior/src/api/people/profile.ts",
-        ),
-      },
-      {
         find: /^@sentry\/junior\/reporting$/,
         replacement: path.resolve(
           import.meta.dirname,
@@ -89,11 +75,5 @@ export default defineConfig({
       ),
       path.resolve(import.meta.dirname, "../junior/tests/fixtures/logging.ts"),
     ],
-    coverage: {
-      provider: "v8",
-      reporter: ["json", "lcov"],
-      reportsDirectory: "./coverage",
-      include: ["src/**/*.{ts,tsx}"],
-    },
   },
 });

@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-hex",
-  "version": "0.331.0",
+  "version": "0.338.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -11,8 +11,31 @@
     "url": "git+https://github.com/getsentry/junior.git",
     "directory": "packages/junior-hex"
   },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "files": [
-    "plugin.yaml",
+    "dist",
     "skills"
-  ]
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "prepack": "pnpm run build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@sentry/junior-plugin-api": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@sentry/junior-testing": "workspace:*",
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
 }

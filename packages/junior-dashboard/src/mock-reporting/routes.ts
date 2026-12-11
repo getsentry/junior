@@ -8,23 +8,17 @@ import {
   createAttachmentUploadBodySchema,
   createConversationBodySchema,
   createConversationMessageBodySchema,
-  forkConversationBodySchema,
-  forkConversationResponseSchema,
+  startQuickQuestionBodySchema,
+  startQuickQuestionResponseSchema,
   webMessageId,
-  archiveConversationBodySchema,
-  archiveConversationResponseSchema,
+  archiveConversationsBodySchema,
+  archiveConversationsResponseSchema,
   pinConversationBodySchema,
   pinConversationResponseSchema,
-  conversationDeliveryBodySchema,
-  conversationDeliveryResponseSchema,
-  conversationSubscriptionBodySchema,
-  conversationSubscriptionResponseSchema,
   reorderPinnedConversationsBodySchema,
   reorderPinnedConversationsResponseSchema,
-  renameConversationBodySchema,
-  renameConversationResponseSchema,
-  archiveDoneConversationsResponseSchema,
   conversationAutoArchiveSchema,
+  conversationJoinResponseSchema,
   conversationChildAgentsReportSchema,
   conversationDetailQuerySchema,
   conversationDetailReportSchema,
@@ -68,6 +62,10 @@ import {
   notificationScheduleSchema,
   notificationSettingsSchema,
   type NotificationSchedule,
+  updateConversationBodySchema,
+  updateConversationResponseSchema,
+  type UpdateConversationResponse,
+  type ArtifactComments,
 } from "@sentry/junior/api/schema";
 import { mockChartPng } from "./chart-png";
 import { errorResponse } from "./errors";
@@ -105,7 +103,7 @@ import {
   setMockConversationArchived,
   setMockConversationPinned,
   setMockConversationDeliveryPaused,
-  setMockConversationSubscribed,
+  setMockConversationJoined,
   setMockPinOrder,
   setMockConversationTitle,
   setMockConversationAutoArchive,
@@ -129,6 +127,7 @@ import {
   mockSpaceForWork,
   startMockConversationInSpace,
   withMockSpace,
+  moveMockConversationToSpace,
 } from "./spaces";
 
 function viewerIdentity(viewer: User) {
@@ -138,7 +137,11 @@ function viewerIdentity(viewer: User) {
 /** Add one web message to a mock Conversation and answer like the API. */
 async function acceptMockSend(
   conversationId: string,
-  body: { idempotencyKey: string; message: string },
+  body: {
+    artifactComments?: ArtifactComments | undefined;
+    idempotencyKey: string;
+    message: string;
+  },
   viewer: User,
 ): Promise<Response> {
   const messageId = await webMessageId({
@@ -147,6 +150,7 @@ async function acceptMockSend(
   });
   const status = recordMockSend(conversationId, {
     actorIdentity: viewerIdentity(viewer),
+    artifactComments: body.artifactComments,
     messageId,
     text: body.message,
   });
@@ -306,7 +310,7 @@ export function createMockReportingApi(): Hono<{
       : errorResponse("Invalid conversation feed cursor.", 400);
   });
   // Uploads take the bytes and drop them. A mock send shows only the text.
-  app.post("/conversations/attachment-uploads", async (c) => {
+  app.post("/attachment-uploads", async (c) => {
     if (!c.get("viewer"))
       return errorResponse("Sign in to send messages.", 401);
     const body = createAttachmentUploadBodySchema.safeParse(await c.req.json());
@@ -317,11 +321,11 @@ export function createMockReportingApi(): Hono<{
       target: {
         headers: { "content-type": body.data.contentType },
         method: "PUT",
-        url: `/api/conversations/attachment-uploads/${uploadId}`,
+        url: `/api/attachment-uploads/${uploadId}`,
       },
     });
   });
-  app.put("/conversations/attachment-uploads/:uploadId", async (c) => {
+  app.put("/attachment-uploads/:uploadId", async (c) => {
     if (!c.get("viewer"))
       return errorResponse("Sign in to send messages.", 401);
     await c.req.arrayBuffer();
@@ -365,12 +369,12 @@ export function createMockReportingApi(): Hono<{
     );
     return acceptMockSend(params.data.conversationId, body.data, viewer);
   });
-  app.post("/conversations/:conversationId/forks", async (c) => {
+  app.post("/conversations/:conversationId/quick-questions", async (c) => {
     const viewer = c.get("viewer");
-    if (!viewer) return errorResponse("Sign in to fork conversations.", 401);
+    if (!viewer) return errorResponse("Sign in to ask a Quick question.", 401);
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) return errorResponse("Invalid route parameters.", 400);
-    const body = forkConversationBodySchema.safeParse(await c.req.json());
+    const body = startQuickQuestionBodySchema.safeParse(await c.req.json());
     if (!body.success) return errorResponse("Invalid request body.", 400);
     const source = readMockConversationDetail(params.data.conversationId);
     const reply = source?.events.find(
@@ -379,10 +383,10 @@ export function createMockReportingApi(): Hono<{
         data.role === "assistant" &&
         data.messageId === body.data.messageId,
     );
-    if (!source || !withMockSpace(source).canFork || !reply) {
+    if (!source || !withMockSpace(source).canAskQuickQuestion || !reply) {
       return errorResponse("Conversation not found.", 404);
     }
-    return jsonResponse(forkConversationResponseSchema, {
+    return jsonResponse(startQuickQuestionResponseSchema, {
       conversationId: forkMockConversation({
         actorIdentity: viewerIdentity(viewer),
         idempotencyKey: body.data.idempotencyKey,
@@ -486,7 +490,7 @@ export function createMockReportingApi(): Hono<{
       ? jsonResponse(conversationTodosReportSchema, report)
       : errorResponse("Conversation not found.", 404);
   });
-  app.get("/conversations/:conversationId/pending-messages", (c) => {
+  app.get("/conversations/:conversationId/queued-messages", (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
@@ -571,23 +575,29 @@ export function createMockReportingApi(): Hono<{
       ? jsonResponse(continueConversationInSlackResponseSchema, result)
       : errorResponse("Conversation or channel not found.", 404);
   });
-  app.patch("/conversations/:conversationId/archive", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) {
-      return errorResponse("Invalid route parameters.", 400);
-    }
-    const body = archiveConversationBodySchema.safeParse(await c.req.json());
+  app.post("/conversations/archive", async (c) => {
+    const body = archiveConversationsBodySchema.safeParse(await c.req.json());
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
     }
-    const result = setMockConversationArchived(
-      params.data.conversationId,
-      body.data.archived,
-      body.data.applyToChildren,
-    );
-    if (!result) return errorResponse("Conversation not found.", 404);
-    if ("error" in result) return errorResponse(result.error, 409);
-    return jsonResponse(archiveConversationResponseSchema, result);
+    if (body.data.filter === "done") {
+      return jsonResponse(
+        archiveConversationsResponseSchema,
+        archiveMockDoneConversations(),
+      );
+    }
+    const conversations = [];
+    for (const { conversationId } of body.data.conversations ?? []) {
+      const result = setMockConversationArchived(
+        conversationId,
+        body.data.archived,
+        body.data.applyToChildren,
+      );
+      if (!result) return errorResponse("Conversation not found.", 404);
+      if ("error" in result) return errorResponse(result.error, 409);
+      conversations.push({ conversationId, archivedAt: result.archivedAt });
+    }
+    return jsonResponse(archiveConversationsResponseSchema, { conversations });
   });
   app.patch("/conversations/:conversationId/pin", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
@@ -606,58 +616,62 @@ export function createMockReportingApi(): Hono<{
     if ("error" in result) return errorResponse(result.error, 409);
     return jsonResponse(pinConversationResponseSchema, result);
   });
-  app.patch("/conversations/:conversationId/subscription", async (c) => {
+  // Join and Leave of a root that is not a Lead.
+  for (const [method, joined] of [
+    ["PUT", true],
+    ["DELETE", false],
+  ] as const) {
+    app.on(method, "/conversations/:conversationId/participants/me", (c) => {
+      const params = conversationParamsSchema.safeParse(c.req.param());
+      if (!params.success) {
+        return errorResponse("Invalid route parameters.", 400);
+      }
+      const result = setMockConversationJoined(
+        params.data.conversationId,
+        joined,
+      );
+      return result
+        ? jsonResponse(conversationJoinResponseSchema, {
+            archivedAt: result.archivedAt,
+          })
+        : errorResponse("Conversation not found.", 404);
+    });
+  }
+  app.patch("/conversations/:conversationId", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
     }
-    const body = conversationSubscriptionBodySchema.safeParse(
-      await c.req.json(),
-    );
+    const body = updateConversationBodySchema.safeParse(await c.req.json());
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
     }
-    const result = setMockConversationSubscribed(
-      params.data.conversationId,
-      body.data.subscribed,
-    );
-    return result
-      ? jsonResponse(conversationSubscriptionResponseSchema, result)
-      : errorResponse("Conversation not found.", 404);
-  });
-  app.patch("/conversations/:conversationId/delivery", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) {
-      return errorResponse("Invalid route parameters.", 400);
+    const { conversationId } = params.data;
+    const update = body.data;
+    if (update.spaceRoot !== undefined) {
+      return errorResponse("The mock does not make Space roots.", 400);
     }
-    const body = conversationDeliveryBodySchema.safeParse(await c.req.json());
-    if (!body.success) {
-      return errorResponse("Invalid request body.", 400);
+    const response: UpdateConversationResponse = {};
+    if (update.title !== undefined) {
+      const renamed = setMockConversationTitle(conversationId, update.title);
+      if (!renamed) return errorResponse("Conversation not found.", 404);
+      response.title = renamed.title;
     }
-    const result = setMockConversationDeliveryPaused(
-      params.data.conversationId,
-      body.data.paused,
-    );
-    if (!result) return errorResponse("Conversation not found.", 404);
-    if ("error" in result) return errorResponse(result.error, 409);
-    return jsonResponse(conversationDeliveryResponseSchema, result);
-  });
-  app.patch("/conversations/:conversationId/title", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) {
-      return errorResponse("Invalid route parameters.", 400);
+    if (update.spaceId !== undefined) {
+      const moved = moveMockConversationToSpace(conversationId, update.spaceId);
+      if ("error" in moved) return errorResponse(moved.error, moved.status);
+      response.space = moved.space;
     }
-    const body = renameConversationBodySchema.safeParse(await c.req.json());
-    if (!body.success) {
-      return errorResponse("Invalid request body.", 400);
+    if (update.deliveryPaused !== undefined) {
+      const delivery = setMockConversationDeliveryPaused(
+        conversationId,
+        update.deliveryPaused,
+      );
+      if (!delivery) return errorResponse("Conversation not found.", 404);
+      if ("error" in delivery) return errorResponse(delivery.error, 409);
+      response.deliveryPaused = delivery.paused;
     }
-    const result = setMockConversationTitle(
-      params.data.conversationId,
-      body.data.title,
-    );
-    return result
-      ? jsonResponse(renameConversationResponseSchema, result)
-      : errorResponse("Conversation not found.", 404);
+    return jsonResponse(updateConversationResponseSchema, response);
   });
   app.put("/conversations/pin-order", async (c) => {
     const body = reorderPinnedConversationsBodySchema.safeParse(
@@ -671,12 +685,6 @@ export function createMockReportingApi(): Hono<{
       setMockPinOrder(body.data.conversationIds),
     );
   });
-  app.post("/conversations/archive-done", () =>
-    jsonResponse(
-      archiveDoneConversationsResponseSchema,
-      archiveMockDoneConversations(),
-    ),
-  );
   app.patch("/conversations/:conversationId/auto-archive", async (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());
     if (!params.success) {

@@ -53,12 +53,12 @@ export type ConversationMenu = {
     publish?: (() => void) | undefined;
     pin(pinned: boolean): void;
     rename(): void;
-    subscription(subscribed: boolean): void;
+    join(joined: boolean): void;
   };
   /** Unset until the Conversation loads. */
   conversation: Conversation | undefined;
   conversationId: string;
-  /** Unset until the detail loads. Rows that need it show after that. */
+  /** Unset until the detail loads. Rows that need it are greyed out. */
   detail:
     | Pick<
         ConversationDetailReport,
@@ -69,7 +69,7 @@ export type ConversationMenu = {
         | "leaveEndsAccess"
         | "agentTree"
         | "sentryConversationUrl"
-        | "subscribed"
+        | "joined"
         | "turnActive"
       >
     | undefined;
@@ -82,7 +82,7 @@ export type ConversationMenu = {
     archive: boolean;
     delivery: boolean;
     pin: boolean;
-    subscription: boolean;
+    join: boolean;
   };
 };
 
@@ -220,32 +220,39 @@ export function useConversationMenuItems(
   });
 
   const notifyItems: ConversationMenuItem[] = [];
+  // Which rows show comes from the row, so a menu opens with every row and
+  // none moves when the detail loads. A row that waits for the detail shows
+  // greyed out until then. The detail is fresher once it loads.
+  const flags = detail ?? conversation;
   // Leave takes it out of your feed, and Join puts it back. A private
   // Participant always gets Leave, which ends access, so only a menu with
-  // its dialog offers it. With no subscription from the API, as for a
-  // reader who is not a Participant of a private root, there is no Join. A
-  // child follows its root's.
-  const subscribed = detail?.subscribed === true;
-  const leaveEndsAccess = detail?.leaveEndsAccess === true;
-  const joined = subscribed || leaveEndsAccess;
+  // its dialog offers it. A reader who is not a Participant of a private
+  // root gets no Join. A child follows its root's.
+  const joinedState = detail?.joined ?? conversation?.joined;
+  const joined = joinedState === true;
+  const leaveEndsAccess = flags?.leaveEndsAccess === true;
+  const showsLeave = joined || leaveEndsAccess;
   if (
     !conversation?.parentConversationId &&
     (!leaveEndsAccess || actions.leave) &&
-    (!detail || detail.subscribed !== undefined || leaveEndsAccess)
+    (!conversation ||
+      leaveEndsAccess ||
+      conversation.isParticipant ||
+      conversation.visibility === "public")
   ) {
     notifyItems.push({
-      disabled: detail?.subscribed === undefined || pending.subscription,
-      icon: joined ? LogOut : Bell,
-      key: "subscription",
-      label: joined ? "Leave" : "Join",
+      disabled: joinedState === undefined || pending.join,
+      icon: showsLeave ? LogOut : Bell,
+      key: "join-leave",
+      label: showsLeave ? "Leave" : "Join",
       onClick:
         leaveEndsAccess && actions.leave
           ? actions.leave
-          : () => actions.subscription(!subscribed),
+          : () => actions.join(!joined),
       toggle: !leaveEndsAccess,
     });
   }
-  if (detail?.canContinueInSlack) {
+  if (flags?.canContinueInSlack) {
     notifyItems.push({
       // The API refuses while a Turn runs.
       disabled: Boolean(live),
@@ -256,13 +263,14 @@ export function useConversationMenuItems(
     });
   }
   // Only a viewer who can detach the conversation gets `deliveryPaused`.
-  if (detail?.deliveryPaused !== undefined) {
+  const deliveryPaused = flags?.deliveryPaused;
+  if (deliveryPaused !== undefined) {
     notifyItems.push({
       disabled: pending.delivery,
-      icon: detail.deliveryPaused ? MessageSquareShare : Unlink,
+      icon: deliveryPaused ? MessageSquareShare : Unlink,
       key: "delivery",
-      label: detail.deliveryPaused ? "Reattach to Slack" : "Detach from Slack",
-      onClick: () => actions.delivery(!detail.deliveryPaused),
+      label: deliveryPaused ? "Reattach to Slack" : "Detach from Slack",
+      onClick: () => actions.delivery(!deliveryPaused),
       toggle: true,
     });
   }
@@ -274,15 +282,16 @@ export function useConversationMenuItems(
       label: menu.eventLogOpen ? "Back to conversation" : "Open event log",
       onClick: actions.eventLog,
     },
-  ];
-  if (detail?.sentryConversationUrl) {
-    viewItems.push({
-      href: detail.sentryConversationUrl,
+    {
+      // Greyed out until the detail gives the link, and where Sentry is
+      // not set up.
+      disabled: !detail?.sentryConversationUrl,
+      href: detail?.sentryConversationUrl,
       icon: SentryGlyph,
       key: "sentry",
       label: "Open in Sentry",
-    });
-  }
+    },
+  ];
 
   const archiveItem: ConversationMenuItem = {
     disabled: !participant || pending.archive,

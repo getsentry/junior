@@ -2,7 +2,7 @@
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import type { WarmedModels } from "@/api/cache-warming/health";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   readEnabledProviders,
   readServedProviders,

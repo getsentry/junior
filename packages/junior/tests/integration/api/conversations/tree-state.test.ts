@@ -10,7 +10,7 @@ import {
 import type { StoredConversationStatus } from "@/conversations/sql/stored-status";
 import { setConversationStatus } from "@/conversations/sql/stored-status";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { createSpace } from "@/chat/spaces/store";
+import { createSpace } from "@/spaces/store";
 import { juniorConversations } from "@/db/schema";
 import { cancelWatch, createTimerWatch } from "@/chat/events/store";
 import { spawnChildAgent } from "../../../fixtures/child-agents";

@@ -16,7 +16,7 @@ import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { TIMER_WATCH_INDEX, updateTimerIndex } from "@/chat/events/timer-index";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import {
   watchCreatorSchema,
   type WatchCreator,
@@ -572,7 +572,7 @@ export async function takeDueTimerWatches(
 
 /** List active subscriptions bound to one conversation. */
 export async function listWatches(
-  app: Pick<AppContext, "config" | "state">,
+  app: { state: StateAdapter },
   input: {
     conversationId: string;
     nowMs?: number;
@@ -856,37 +856,79 @@ export async function deliverWatch(
         ) {
           return delivered;
         }
-        const next: Watch = {
-          ...current,
-          status: "completed",
-          updatedAtMs: nowMs,
-        };
-        await state.set(
-          subscriptionKey(current.id),
-          next,
-          JUNIOR_THREAD_STATE_TTL_MS,
-        );
-        await removeFromIndex(
-          state,
-          resourceIndexKey(current.namespace, current.identifier),
-          current.id,
-          nowMs,
-        );
-        await removeFromIndex(
-          state,
-          conversationIndexKey(current.conversationId),
-          current.id,
-          nowMs,
-        );
-      }
-      if (input.terminal && current.firesAtMs !== undefined) {
-        await updateTimerIndex(state, TIMER_WATCH_INDEX, {
-          kind: "remove",
-          id: current.id,
-        });
+        await completeWatch(state, current, nowMs);
       }
       return delivered;
     },
     input.waitDeadlineMs,
   );
+}
+
+/** Mark a Watch completed and remove it from every index. */
+async function completeWatch(
+  state: StateAdapter,
+  current: Watch,
+  nowMs: number,
+): Promise<void> {
+  const next: Watch = { ...current, status: "completed", updatedAtMs: nowMs };
+  await state.set(
+    subscriptionKey(current.id),
+    next,
+    JUNIOR_THREAD_STATE_TTL_MS,
+  );
+  await removeFromIndex(
+    state,
+    resourceIndexKey(current.namespace, current.identifier),
+    current.id,
+    nowMs,
+  );
+  await removeFromIndex(
+    state,
+    conversationIndexKey(current.conversationId),
+    current.id,
+    nowMs,
+  );
+  if (current.firesAtMs !== undefined) {
+    await updateTimerIndex(state, TIMER_WATCH_INDEX, {
+      kind: "remove",
+      id: current.id,
+    });
+  }
+}
+
+/** Complete every active Watch on one resource, whatever its events. */
+export async function completeResourceWatches(
+  app: Pick<AppContext, "config" | "state">,
+  input: {
+    identifier: string;
+    namespace: string;
+    nowMs: number;
+    state?: StateAdapter | undefined;
+  },
+): Promise<void> {
+  const state = input.state ?? app.state;
+  await state.connect();
+  const ids = await readSubscriptionIdIndex(
+    state,
+    resourceIndexKey(input.namespace, input.identifier),
+  );
+  const active = (await readSubscriptions(state, ids)).flatMap((record) =>
+    record?.status === "active" ? [record.id] : [],
+  );
+  /* oxlint-disable no-await-in-loop -- Each completion takes its Watch lock and updates shared indexes. */
+  for (const id of active) {
+    await withSubscriptionLock(state, id, async () => {
+      const current = parseSubscription(await state.get(subscriptionKey(id)));
+      if (
+        !current ||
+        current.status !== "active" ||
+        current.namespace !== input.namespace ||
+        current.identifier !== input.identifier
+      ) {
+        return;
+      }
+      await completeWatch(state, current, input.nowMs);
+    });
+  }
+  /* oxlint-enable no-await-in-loop */
 }

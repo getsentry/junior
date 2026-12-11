@@ -65,7 +65,8 @@ Only these sit on top of the tree:
 - Metadata: the Space row's name and instructions, which the root shares.
   The root's Threads are its plan. Each Conversation in the Space follows the
   instructions in every Turn, like a person's saved customization. They do
-  not give approval. Members edit them.
+  not give approval. Members edit them, also through the agent's
+  `updateSpace`.
 - Configuration: the keys that a Slack channel can set, such as a default
   repository or Sentry organization, can also be set on a Space. They apply
   to every Conversation in it. They resolve in this order: an explicit target

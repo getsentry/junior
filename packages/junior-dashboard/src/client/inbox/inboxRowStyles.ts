@@ -18,9 +18,10 @@ const OPEN_CARD_SURFACE_CLASS =
  */
 export function inboxCardClass(expanded: boolean): string {
   return cn(
-    // The scale settles with a slight overshoot; height runs in `rowMotion`.
+    // The lens moves the transform on each pointer move, so it eases out
+    // briefly with no overshoot. Height runs in `rowMotion`.
     dashboardSurfaceRadiusClass,
-    "min-w-0 list-none border [transition:margin_200ms,border-color_200ms,background-color_200ms,box-shadow_200ms,transform_240ms_cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none",
+    "min-w-0 list-none border [transition:margin_200ms,border-color_200ms,background-color_200ms,box-shadow_200ms,transform_150ms_cubic-bezier(0.22,1,0.36,1),transform-origin_150ms_cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
     expanded ? OPEN_CARD_SURFACE_CLASS : CARD_SURFACE_CLASS,
     // The hover layer sits under the content and over the card's surface.
     !expanded &&

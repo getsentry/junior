@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { guardianAppDeps } from "../../fixtures/guardian-gate";
+import {
+  guardianAppDeps,
+  proposalGuardian,
+} from "../../fixtures/guardian-gate";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { Type } from "@sinclair/typebox";
@@ -7,7 +10,6 @@ import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { http } from "msw";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
-import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
@@ -20,6 +22,7 @@ import {
 } from "@/chat/tool-support/result-cap";
 import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
+import { createToolState } from "@/chat/tool-support/create-tools";
 
 const testApp = useAppContext();
 
@@ -52,21 +55,18 @@ const allowAll = () =>
       actor: { platform: "local", userId: "local-user" },
       conversationId: CONVERSATION_ID,
       ...guardianAppDeps(testApp(), CONVERSATION_ID),
-      destination: { platform: "local", conversationId: CONVERSATION_ID },
       source: createLocalSource(CONVERSATION_ID),
       userIntent: () => "Read the docs page.",
     },
     onFatal: () => undefined,
     onDecision: async () => undefined,
     guardian: (batch) =>
-      createCurrentGuardian(
+      proposalGuardian(
         {
           review: async () => ({
             decision: "allow",
             reason: "The user asked for this.",
-            riskLevel: "low",
             rule: "none",
-            userAuthorization: "high",
           }),
         },
         batch,
@@ -149,7 +149,7 @@ async function bigMcpTool(): Promise<{
   ]);
   expect(await manager.activateProvider("docs")).toBe(true);
   return {
-    callMcpTool: createCallMcpToolTool(manager),
+    callMcpTool: createCallMcpToolTool(manager, createToolState()),
     close: () => manager.close(),
   };
 }

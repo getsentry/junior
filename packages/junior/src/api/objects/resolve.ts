@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { createHash } from "node:crypto";
 import {
   CACHE_LOAD_TIMEOUT_MS,
@@ -506,9 +506,9 @@ export async function resolveObjectLinks(
   );
   const cardLinks = links.filter(({ linkType }) => linkType.cacheCards);
   // Read every kept card of the page at once, then prefetch only the links
-  // with none. A failed read only costs the per-card reads.
+  // with none, in a live read too. A failed read only costs the per-card
+  // reads.
   const prefetchMissedCards = async () => {
-    if (!batched) return undefined;
     const kept = await keptCards
       .getMany(cardLinks.map(({ url }) => cardKey(url)))
       .catch((error: unknown) => {
@@ -530,7 +530,7 @@ export async function resolveObjectLinks(
     ),
     prefetchMissedCards(),
   ]);
-  const prefetched = new Map([...prefetchedLinks, ...(prefetchedCards ?? [])]);
+  const prefetched = new Map([...prefetchedLinks, ...prefetchedCards]);
   const results = await mapBounded(links, async ({ linkType, parsed, url }) => {
     // A link type that cannot read only its cache shows only a kept card.
     const reads = !read.cacheOnly || linkType.cacheOnlyReads;

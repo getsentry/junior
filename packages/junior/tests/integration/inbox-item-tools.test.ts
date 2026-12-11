@@ -92,6 +92,18 @@ async function conversation(
   });
 }
 
+/** Make the user an active Participant of a Conversation. */
+async function participant(conversationId: string, member: User) {
+  await testApp()
+    .sql.db()
+    .insert(juniorConversationParticipants)
+    .values({
+      lastMessageAt: new Date("2026-10-01T12:05:00.000Z"),
+      rootConversationId: conversationId,
+      userId: member.id,
+    });
+}
+
 const QUESTION = {
   question: "Approve or reject the acme entry?",
   header: "Decision",
@@ -127,13 +139,17 @@ describe("inbox item tools", () => {
     await conversation("slack:CPUB:1.000001", "CPUB", "public");
     await conversation("slack:CPUB:1.000002", "CPUB", "public");
     const ana = await user("ana@example.com");
-    await user("ben@example.com");
+    const ben = await user("ben@example.com");
+    for (const conversationId of [
+      "slack:CPUB:1.000001",
+      "slack:CPUB:1.000002",
+    ]) {
+      await participant(conversationId, ana);
+      await participant(conversationId, ben);
+    }
     const first = tools(automationRun("slack:CPUB:1.000001", "turn-1"));
     const second = tools(automationRun("slack:CPUB:1.000002", "turn-2"));
-    const add = {
-      assignees: ["ana@example.com", "ben@example.com"],
-      questions: [QUESTION],
-    };
+    const add = { questions: [QUESTION] };
 
     await expect(execute(first.add, { ...add, questions: [] })).rejects.toThrow(
       "questions",
@@ -203,12 +219,11 @@ describe("inbox item tools", () => {
     const again = await execute(second.update, {
       id: added.item.id,
       questions: [{ ...QUESTION, question: "Approve the acme entry again?" }],
-      assignees: ["ana@example.com"],
     });
     expect(again.item).toMatchObject({
       id: added.item.id,
       title: "Approve the acme entry again?",
-      assignees: ["ana@example.com"],
+      assignees: ["ana@example.com", "ben@example.com"],
       visibility: "public",
     });
     expect(
@@ -253,25 +268,6 @@ describe("inbox item tools", () => {
       (await execute(reader.search, { assignee: "ana@example.com" })).count,
     ).toBe(1);
 
-    // A Slack mention resolves only inside the workspace of the item.
-    const ben = await user("ben@example.com");
-    await testApp()
-      .sql.db()
-      .insert(juniorIdentities)
-      .values({
-        createdAt: new Date(1),
-        id: "identity:T999:U999",
-        kind: "user",
-        provider: "slack",
-        providerSubjectId: "U999",
-        providerTenantId: "T999",
-        updatedAt: new Date(1),
-        userId: ben.id,
-      });
-    await expect(
-      execute(first.update, { id: added.item.id, assignees: ["<@U999>"] }),
-    ).rejects.toThrow("<@U999> has no User yet");
-
     // A public item stays inside its Slack workspace.
     await conversation("slack:CFAR:1.000004", "CFAR", "public", "T999");
     // Ana is assigned, but an agent there still cannot read or change it.
@@ -314,18 +310,11 @@ describe("inbox item tools", () => {
       questions: ask("Rotate the key"),
     };
 
-    await expect(
-      execute(owner.add, { ...notice, assignees: ["everyone"] }),
-    ).rejects.toThrow("cannot be assigned to Everyone");
-    // Ben never took part in the private Conversation.
-    await expect(
-      execute(owner.add, { ...notice, assignees: ["ben@example.com"] }),
-    ).rejects.toThrow("only to people in its Conversation");
-    const added = await execute(owner.add, {
-      ...notice,
+    const added = await execute(owner.add, notice);
+    expect(added.item).toMatchObject({
       assignees: ["ana@example.com"],
+      visibility: "private",
     });
-    expect(added.item.visibility).toBe("private");
     // Its own Conversation cannot make it public by changing its links.
     await expect(
       execute(owner.update, {
@@ -368,10 +357,7 @@ describe("inbox item tools", () => {
     ).rejects.toThrow("is not found");
     // A private Conversation cannot write into a public item, because other
     // Conversations read that item.
-    const shared = await execute(other.add, {
-      ...notice,
-      assignees: ["everyone"],
-    });
+    const shared = await execute(other.add, notice);
     await expect(
       execute(owner.update, {
         id: shared.item.id,
@@ -449,26 +435,14 @@ describe("inbox item tools", () => {
         conversationId,
         executionId: `run-${conversationId}`,
       });
-    const notice = {
-      questions: ask("Digest needs a look"),
-      assignees: ["ana@example.com"],
-    };
+    const notice = { questions: ask("Digest needs a look") };
 
     // A new run has no Actor and no people yet. It assigns the creator of
-    // its Automation by default, and nobody else.
+    // its Automation, and nobody else.
     await conversation("slack:DRUN:1.000003", "DRUN", "private");
     await user("ben@example.com");
-    const fresh = await execute(run("slack:DRUN:1.000003").add, {
-      ...notice,
-      assignees: undefined,
-    });
+    const fresh = await execute(run("slack:DRUN:1.000003").add, notice);
     expect(fresh.item.assignees).toEqual(["ana@example.com"]);
-    await expect(
-      execute(run("slack:DRUN:1.000003").add, {
-        ...notice,
-        assignees: ["ben@example.com"],
-      }),
-    ).rejects.toThrow("only to people in its Conversation");
 
     await started("slack:DRUN:1.000001");
     const added = await execute(run("slack:DRUN:1.000001").add, notice);
@@ -490,10 +464,7 @@ describe("inbox item tools", () => {
     // an earlier run.
     await conversation("slack:CPUB:1.000009", "CPUB", "public");
     await started("slack:CPUB:1.000009");
-    const shared = await execute(run("slack:CPUB:1.000009").add, {
-      ...notice,
-      assignees: ["everyone"],
-    });
+    const shared = await execute(run("slack:CPUB:1.000009").add, notice);
     expect(shared.item.visibility).toBe("public");
     await expect(
       execute(run("slack:DRUN:1.000002").update, {
@@ -538,11 +509,11 @@ describe("inbox item tools", () => {
     expect([...added.item.assignees].sort()).toEqual([ana.email, ben.email]);
 
     // The person who started it gets no special place. Once Ana
-    // unsubscribes, only Ben is assigned.
+    // leaves, only Ben is assigned.
     await testApp()
       .sql.db()
       .update(juniorConversationParticipants)
-      .set({ unsubscribedAt: new Date("2026-10-01T12:10:00.000Z") })
+      .set({ leftAt: new Date("2026-10-01T12:10:00.000Z") })
       .where(eq(juniorConversationParticipants.userId, ana.id));
     const left = await execute(eventTurn("local:web:shared").add, question);
     expect(left.item.assignees).toEqual([ben.email]);
@@ -552,11 +523,6 @@ describe("inbox item tools", () => {
     await expect(
       execute(eventTurn("slack:CPUB:1.000001").add, question),
     ).rejects.toThrow("Only people answer questions");
-    const everyone = await execute(eventTurn("slack:CPUB:1.000001").add, {
-      ...question,
-      assignees: ["everyone"],
-    });
-    expect(everyone.item.assignees).toEqual(["everyone"]);
 
     // A Slack app that mentions Junior can have a User, and it is then a
     // Participant. It is not a person, so it gets no item.
@@ -595,11 +561,10 @@ describe("inbox item tools", () => {
   it("lets an agent close an item once, with a reason", async () => {
     await conversation("slack:CPUB:1.000001", "CPUB", "public");
     await conversation("slack:CPUB:1.000002", "CPUB", "public");
-    await user("ana@example.com");
+    await participant("slack:CPUB:1.000001", await user("ana@example.com"));
     const agent = tools(automationRun("slack:CPUB:1.000001"));
     const added = await execute(agent.add, {
       questions: ask("Pull request needs review"),
-      assignees: ["everyone"],
     });
     await execute(agent.update, {
       id: added.item.id,
@@ -670,9 +635,9 @@ describe("inbox item tools", () => {
         },
       }),
     };
+    await participant("slack:CPUB:1.000001", ana);
     const added = await execute(agent.add, {
       questions: ask("Approve the entry?"),
-      assignees: [ana.email],
     });
     await execute(agent.update, {
       id: added.item.id,
@@ -752,10 +717,8 @@ describe("inbox item tools", () => {
     await conversation("slack:CPUB:1.000001", "CPUB", "public");
     const ana = await user("ana@example.com");
     const agent = tools(automationRun("slack:CPUB:1.000001"));
-    const notice = {
-      questions: ask("Digest failed"),
-      assignees: ["everyone"],
-    };
+    await participant("slack:CPUB:1.000001", ana);
+    const notice = { questions: ask("Digest failed") };
     // An alert that core added for an Automation of a public channel.
     await testApp()
       .sql.db()

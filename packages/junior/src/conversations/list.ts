@@ -17,7 +17,7 @@ import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { listedConversation } from "@/conversations/sql/listed";
 import { conversationAncestorsOrSelf } from "@/conversations/sql/subtree";
-import { isSpaceRoot } from "@/chat/spaces/tree-space";
+import { isSpaceRoot } from "@/spaces/tree-space";
 import { isSpaceRootConversation } from "@/conversations/kind-behavior";
 import {
   juniorConversationAnnotations,
@@ -46,7 +46,10 @@ import {
   conversationRecordColumns,
   conversationRecordJoins,
 } from "./record";
-import { conversationIsActiveSql } from "@/conversations/sql/status";
+import {
+  conversationExecutionStatusSql,
+  conversationIsActiveSql,
+} from "@/conversations/sql/status";
 import { nestFeedThreads, readFeedThreadRecords } from "./threads";
 import {
   CONVERSATION_FEED_WAITING_LIMIT,
@@ -65,7 +68,7 @@ import { listConversationWork } from "@/chat/plugins/unfinished-work";
 import { readConversationTrees } from "@/conversations/sql/conversation-tree";
 import { lastMessageAtSql } from "@/conversations/sql/last-message";
 import { isConversationPriority } from "./priority";
-import { readSpaceRefs } from "@/chat/spaces/conversations";
+import { readSpaceRefs } from "@/spaces/conversations";
 import { readLastUserMessageAtByConversation } from "./user-message-activity";
 import {
   latestMessageSeqQuery,
@@ -430,7 +433,7 @@ export function conversationFeedVersionQuery(
       state: rowState(juniorConversations).as("state"),
       title: juniorConversations.title,
       activity: shownActivityMinute(
-        juniorConversations.executionStatus,
+        conversationExecutionStatusSql(juniorConversations),
         juniorConversations.lastActivityAt,
       ).as("activity"),
       assistantSeq:
@@ -884,6 +887,8 @@ export async function readConversationFeedFromSql(
         ...summary,
         ...work,
         ...treeRead,
+        // The viewer's active feed holds only the roots that they joined.
+        ...(pinsFirst ? { joined: true } : undefined),
         ...(lastMessageAt ? { lastMessageAt } : undefined),
         ...(threads ? { threads: threads.threads } : undefined),
         ...(threads?.omittedThreadCount

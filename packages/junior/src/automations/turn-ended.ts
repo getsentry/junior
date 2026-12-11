@@ -1,6 +1,7 @@
-// What follows an Automation run's Turn on the core Turn engine: its answer's
-// outbox rows, and its dispatch's outcome. It reads the Turn-ended messages
-// in its own consumer group, apart from the host's Turn-end steps.
+// What follows an Automation run's Turn on the core Turn engine: its
+// dispatch's outcome. The Turn-ended consumer sends a run's answer first
+// (turn-steps/turn-ended.ts), so this reads the Turn-settled messages in its
+// own consumer group, apart from the host's Turn-end steps.
 import type { AppContext } from "@/app/context-types";
 import {
   getDispatchIdForConversation,
@@ -11,61 +12,41 @@ import {
   markDispatchCompleted,
   markDispatchFailed,
 } from "@/chat/agent-dispatch/store";
-import type { QueueConsumer } from "@/chat/queue/provider";
+import type { QueueConsumer } from "@/queue/contract";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
-import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findInputTurn } from "@/core/turn/inbox";
-import { findTurn } from "@/core/turn/state";
-import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
-import { deliverConversation, type Delivery } from "@/delivery/deliver";
+import { loadTurnStepFacts } from "@/core/turn/step-facts";
+import { findTurn, type TurnRecord } from "@/core/turn/state";
+import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import {
   retryWhileRepliesPending,
   settledTurnReplies,
+  type SettledTurnReply,
+  TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
-import {
-  answerDestinations,
-  findRunAnswerTurn,
-  recordRunAnswer,
-} from "@/turn-steps/run-answer";
+import { answerDestinations, findRunAnswerTurn } from "@/turn-steps/run-answer";
+import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 
 type TurnRef = { conversationId: string; turnId: string };
-type SettleApp = Pick<
-  AppContext,
-  "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
->;
+type SettleApp = Pick<AppContext, "config" | "plugins" | "sql" | "state">;
 
 /**
- * The queue consumer of the Turn-ended messages for Automation runs. It adds
- * a run's answer to the outbox and sends it, then settles the Turn's
- * dispatch. It retries by throwing, so a redelivery repeats only what did
- * not happen yet. The app's bot authors the replies in main's events.
+ * The queue consumer of the Turn-settled messages for Automation runs. It
+ * settles the Turn's dispatch once its replies are sent. A settled dispatch
+ * keeps its outcome, so a redelivery changes nothing.
  */
 export function automationTurnEndedConsumer(
   app: SettleApp,
   engineCtx: HostEngineContext,
-  delivery: Delivery,
 ): QueueConsumer {
-  const botName = app.config.bot.userName;
   return retryWhileRepliesPending(
-    readTurnEndedMessages(engineCtx, async (message) => {
+    readTurnSettledMessages(engineCtx, async (message) => {
       const answersRun = Boolean(
         await findRunAnswerTurn(engineCtx, message.turnId),
       );
-      if (answersRun) {
-        await recordRunAnswer(app, engineCtx, message);
-        await deliverConversation(
-          app,
-          engineCtx,
-          message.conversationId,
-          delivery,
-          botName,
-        );
-        // Compat: main's end event comes after the run's answer.
-        await compat__writeTurnEnded(engineCtx, message, botName);
-      }
       await settleDispatchTurn(app, engineCtx, message, answersRun);
     }),
   );
@@ -107,13 +88,27 @@ async function settleDispatchTurn(
   }
   const turn = await findTurn(engineCtx, message.turnId);
   if (turn?.state === "failed") {
-    await markDispatchFailed(app, dispatchId, "Agent turn failed");
+    await markDispatchFailed(
+      app,
+      dispatchId,
+      await runFailureMessage(engineCtx, turn),
+    );
     return;
   }
   if (turn?.state !== "completed") {
     return;
   }
-  const resultMessageTs = await findResultMessage(engineCtx, turn.turnId);
+  // The Turn-settled message follows main's end, which follows the run's
+  // answer rows, so this retries only if the end is missing.
+  if (!(await compat__hasWrittenTurnEnd(engineCtx, turn))) {
+    throw new TurnRepliesPendingError(turn.turnId);
+  }
+  const replies = await settledTurnReplies(engineCtx, turn.turnId);
+  const resultMessageTs = await findResultMessage(
+    engineCtx,
+    turn.turnId,
+    replies,
+  );
   if (!answersRun) {
     await markDispatchCompleted(app, dispatchId, resultMessageTs);
     return;
@@ -128,26 +123,53 @@ async function settleDispatchTurn(
       "Automation run ended without an answer.",
       resultMessageTs,
     );
-  } else if ("blocked" in answer) {
+    return;
+  }
+  if ("blocked" in answer) {
     await markDispatchBlocked(
       app,
       dispatchId,
       answer.blocked.missing,
       resultMessageTs,
     );
+    return;
+  }
+  // Main fails a run whose outcome post Slack refused, with Slack's error
+  // (chat/providers/slack/turn.ts:896-912, chat/agent-dispatch/work.ts:603).
+  const refusedError = replies.find((reply) => reply.error)?.error;
+  if (refusedError) {
+    await markDispatchFailed(app, dispatchId, refusedError);
   } else {
     await markDispatchCompleted(app, dispatchId, resultMessageTs);
   }
 }
 
+// Main's error of a failed run: the failed model reply's error, or else the
+// error that ended the Turn (chat/agent-dispatch/work.ts:395-401,603-607).
+// A Turn that ran out of tries in a later claim has no error to show.
+async function runFailureMessage(
+  engineCtx: Pick<EngineContext, "executor">,
+  turn: TurnRecord,
+): Promise<string> {
+  if (turn.failureCode === "model_failed") {
+    const facts = await loadTurnStepFacts(engineCtx, turn.turnId);
+    const error = facts.find((fact) => fact.kind === "failed_reply_error");
+    if (error) {
+      return error.text;
+    }
+  }
+  return turn.endReason && turn.endReason !== "attempts_exhausted"
+    ? turn.endReason
+    : "Agent turn failed";
+}
+
 // The provider message id of the Turn's last sent post, in event order and
-// then answer order, as main's dispatch stores its reply's last post. Throws
-// while a row of the Turn waits to send.
+// then answer order, as main's dispatch stores its reply's last post.
 async function findResultMessage(
   engineCtx: Pick<EngineContext, "executor">,
   turnId: string,
+  rows: readonly SettledTurnReply[],
 ): Promise<string | undefined> {
-  const rows = await settledTurnReplies(engineCtx, turnId);
   const order = (await answerDestinations(engineCtx, turnId))?.map(
     (place) => place.key,
   );

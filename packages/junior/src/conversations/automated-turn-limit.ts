@@ -31,7 +31,6 @@ export interface AutomatedTurnLimitNotice {
 export async function holdAtAutomatedTurnLimit(args: {
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">;
   conversationId: string;
-  maxTurns: number;
   /** The Turn that reached the limit. */
   turnId: string;
   update: AutomatedTurnLimitUpdate | undefined;
@@ -55,7 +54,6 @@ export async function holdAtAutomatedTurnLimit(args: {
   await holdPendingInput(app, conversationId, { nowMs });
   return await appendAutomatedTurnLimitNotice(app, {
     conversationId,
-    maxTurns: args.maxTurns,
     nowMs,
     turnId: args.turnId,
   });
@@ -63,10 +61,9 @@ export async function holdAtAutomatedTurnLimit(args: {
 
 /** Record the limit notice of the Turn that reached the limit. */
 export async function appendAutomatedTurnLimitNotice(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
-    maxTurns: number;
     nowMs: number;
     turnId: string;
   },
@@ -76,7 +73,7 @@ export async function appendAutomatedTurnLimitNotice(
   });
   const notice: AutomatedTurnLimitNotice = {
     childAgent: Boolean(conversation?.parentConversationId),
-    maxTurns: args.maxTurns,
+    maxTurns: app.config.bot.automatedTurnLimit.maxTurns,
   };
   const { eventName, version } = automatedTurnLimitNoticeEvent;
   await app.stores.events.append(args.conversationId, [

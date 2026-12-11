@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { and, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
-import { mapBounded } from "@/chat/fan-out";
-import type { Source } from "@sentry/junior-plugin-api";
+import { mapBounded } from "@/fan-out";
 import {
   conversationSubtree,
   conversationSubtreeColumns,
@@ -18,12 +17,8 @@ import { TURN_OUTCOME_STATUSES } from "@/conversations/turn-update";
 import { hasOpenWorkSql } from "@/core/turn/inbox";
 import { listPendingConversationSenders } from "@/delivery/conversation-pending";
 import { juniorAgentBindings, juniorConversations } from "@/db/schema";
+import { listActiveMailboxTurnIds } from "@/chat/task-execution/mailbox-turn";
 import {
-  listActiveMailboxTurns,
-  listActiveMailboxTurnSources,
-} from "@/chat/task-execution/mailbox-turn";
-import {
-  getConversationWorkState,
   getConversationWorkStates,
   type InboundMessage,
 } from "@/chat/task-execution/store";
@@ -94,9 +89,9 @@ export async function listChildAgents(
     )
     .limit(CHILD_AGENT_LIST_LIMIT);
   const ids = rows.map((row) => row.conversationId);
-  const [workStates, mailboxTurnSources] = await Promise.all([
+  const [workStates, mailboxTurnIds] = await Promise.all([
     getConversationWorkStates(app, ids),
-    listActiveMailboxTurnSources(app, ids),
+    listActiveMailboxTurnIds(app, ids),
   ]);
   const pendingInput = (conversationId: string) =>
     workStates.get(conversationId)?.execution.pendingMessages ?? [];
@@ -114,7 +109,7 @@ export async function listChildAgents(
       (row.coreWork ||
         runsOnConversationLoop(
           pendingInput(row.conversationId),
-          mailboxTurnSources.get(row.conversationId) ?? [],
+          mailboxTurnIds.get(row.conversationId) ?? [],
           dropFacts,
         ));
     const outcome = row.lastTurnOutcome;
@@ -161,39 +156,18 @@ export async function listOpenChildAgents(
  */
 function runsOnConversationLoop(
   pending: readonly InboundMessage[],
-  mailboxTurnSources: ReadonlyArray<Source | undefined>,
+  mailboxTurnIds: readonly string[],
   dropFacts: ChildInputDropFacts,
 ): boolean {
   return (
-    mailboxTurnSources.length > 0 ||
+    mailboxTurnIds.length > 0 ||
     pending.some((message) => !isDroppedChildInput(message, dropFacts))
   );
 }
 
-/**
- * List the ids of a child's open Turns on the Conversation loop. A Turn keeps
- * its input in the mailbox until it commits it, so before its first
- * checkpoint its id comes from its first input. Attempt selection can take
- * any pending input first, so each one gives a candidate id.
- */
-async function listOpenLoopTurnIds(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  conversationId: string,
-) {
-  const [turns, work] = await Promise.all([
-    listActiveMailboxTurns(app, conversationId),
-    getConversationWorkState({ state: app.state, conversationId }),
-  ]);
-  return [
-    ...turns.map((turn) => turn.turnId),
-    ...(work?.execution.pendingMessages ?? []).map((message) =>
-      buildDeterministicTurnId(message.inboundMessageId),
-    ),
-  ];
-}
-
 // The children whose open Conversation loop Turn has a reply in the parent's
-// mailbox.
+// mailbox. Before its first checkpoint, a Turn's id comes from its input, and
+// any pending input may start it, so each one gives a candidate id.
 async function listAnsweredLoopChildren(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   children: readonly ChildAgent[],
@@ -202,20 +176,23 @@ async function listAnsweredLoopChildren(
   if (children.length === 0 || parentMessages.length === 0) {
     return [];
   }
-  const answered = await mapBounded(
-    children,
-    async ({ childConversationId }) => {
-      const turnIds = await listOpenLoopTurnIds(app, childConversationId);
-      return parentMessages.some(
-        ({ sender }) =>
-          sender.conversationId === childConversationId &&
-          turnIds.includes(sender.turnId),
-      )
-        ? childConversationId
-        : undefined;
-    },
-  );
-  return answered.filter((id) => id !== undefined);
+  const ids = children.map((child) => child.childConversationId);
+  const [mailboxTurnIds, workStates] = await Promise.all([
+    listActiveMailboxTurnIds(app, ids),
+    getConversationWorkStates(app, ids),
+  ]);
+  return ids.filter((id) => {
+    const turnIds = new Set([
+      ...(mailboxTurnIds.get(id) ?? []),
+      ...(workStates.get(id)?.execution.pendingMessages ?? []).map((message) =>
+        buildDeterministicTurnId(message.inboundMessageId),
+      ),
+    ]);
+    return parentMessages.some(
+      ({ sender }) =>
+        sender.conversationId === id && turnIds.has(sender.turnId),
+    );
+  });
 }
 
 /**

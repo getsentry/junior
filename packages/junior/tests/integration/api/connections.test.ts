@@ -125,7 +125,7 @@ describe("connections API", () => {
       "eval-oauth",
       testWaitUntil,
       {
-        botName: appContext.config.bot.userName,
+        botName: appContext.config.bot.name,
         catalog: appContext.catalog,
       },
     );

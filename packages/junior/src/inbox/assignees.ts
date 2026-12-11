@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
-import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { ProviderTenant } from "@/conversations/access";
 import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -12,14 +11,8 @@ import {
   juniorIdentities,
 } from "@/db/schema";
 
-/** Text that the agent writes to assign Everyone. */
+/** Text that names Everyone in the agent's Inbox tools. */
 export const EVERYONE_ASSIGNEE = "everyone";
-
-/** The assignment that an agent asked for, resolved to Users. */
-export interface ResolvedAssignees {
-  everyone: boolean;
-  userIds: string[];
-}
 
 /**
  * Find the Junior User of a chat mention, such as `<@U123>`, in one provider
@@ -61,40 +54,15 @@ export async function resolveAssignee(
   );
 }
 
-/** Resolve the assignees of an Inbox item. One is required. */
-export async function resolveAssignees(
-  app: Pick<AppContext, "state">,
+/**
+ * Return the active Participants of a Conversation: the people who have not
+ * left it.
+ */
+export async function activeParticipantUserIds(
   db: JuniorDatabase,
-  values: readonly string[],
-  tenant: ProviderTenant | undefined,
-  findMentionedUserId: FindMentionedUserId,
-): Promise<ResolvedAssignees> {
-  if (values.length === 0) {
-    throw new ToolInputError(
-      "An inbox item needs at least one assignee. Add an entry to `assignees`.",
-    );
-  }
-  const resolved = await mapBounded(values, (value) =>
-    resolveAssignee(app, db, value, tenant, findMentionedUserId),
-  );
-  return {
-    everyone: resolved.some((assignee) => "everyone" in assignee),
-    userIds: [
-      ...new Set(
-        resolved.flatMap((assignee) =>
-          "userId" in assignee ? [assignee.userId] : [],
-        ),
-      ),
-    ],
-  };
-}
-
-// Participant rows belong to the root, so a child id reads its root's rows.
-async function participantUserIds(
-  db: JuniorDatabase,
-  conversationIds: readonly string[],
-  condition: SQL,
+  conversationId: string,
 ): Promise<string[]> {
+  // Participant rows belong to the root, so a child id reads its root's rows.
   const rows = await db
     .select({ userId: juniorConversationParticipants.userId })
     .from(juniorConversationParticipants)
@@ -107,42 +75,11 @@ async function participantUserIds(
     )
     .where(
       and(
-        inArray(juniorConversations.conversationId, [...conversationIds]),
-        condition,
+        eq(juniorConversations.conversationId, conversationId),
+        isNull(juniorConversationParticipants.leftAt),
       ),
     );
   return rows.map((row) => row.userId);
-}
-
-/** Return which of the Users are Participants of any of the Conversations. */
-export async function conversationParticipantUserIds(
-  db: JuniorDatabase,
-  conversationIds: readonly string[],
-  userIds: readonly string[],
-): Promise<Set<string>> {
-  if (conversationIds.length === 0 || userIds.length === 0) return new Set();
-  return new Set(
-    await participantUserIds(
-      db,
-      conversationIds,
-      inArray(juniorConversationParticipants.userId, [...userIds]),
-    ),
-  );
-}
-
-/**
- * Return the active Participants of a Conversation: the people who have not
- * unsubscribed from it.
- */
-export async function activeParticipantUserIds(
-  db: JuniorDatabase,
-  conversationId: string,
-): Promise<string[]> {
-  return await participantUserIds(
-    db,
-    [conversationId],
-    isNull(juniorConversationParticipants.unsubscribedAt),
-  );
 }
 
 /** Return the User who created an Automation, if Junior knows them. */

@@ -116,7 +116,7 @@ export function objectPresentation(object: {
     if (status === "draft") icon = "git-pull-request-draft";
     if (status === "queued") {
       icon = "git-merge-queue";
-      tone = "info";
+      tone = "warning";
     }
     if (status === "closed") {
       icon = "git-pull-request-closed";

@@ -55,7 +55,7 @@ public struct ConnectScreen: View {
       .padding(16)
     }
     .background(Tokens.bg)
-    .onAppear { serverText = (app.server.isDemo ? JuniorServer.production : app.server).baseURL.absoluteString }
+    .onAppear { serverText = app.server.signInSuggestion.baseURL.absoluteString }
   }
 
   private var serverURL: URL? {

@@ -2,9 +2,12 @@ import type { StateAdapter } from "chat";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { topLevelConversation } from "./listed";
-import { rootSpaceIdSql } from "@/chat/spaces/tree-space";
+import {
+  assertConversationTakesDestination,
+  keepsStoredDestination,
+} from "../destination-rule";
+import { rootSpaceIdSql } from "@/spaces/tree-space";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
-import { sameDestination } from "@/chat/destination";
 import { recordConversationParticipant } from "./participants";
 import {
   readConversationRunMetrics,
@@ -54,7 +57,8 @@ import {
   ensureConversationRow,
 } from "./conversation-row";
 import { nextDetailVersion } from "./detail-version";
-import { conversationIsActiveSql } from "./status";
+import { compat__coreWorkOpen } from "./compat__core-work";
+import { mainExecutionIsActiveSql } from "./status";
 import { setConversationStatus } from "./stored-status";
 import {
   destinationFromRow,
@@ -63,10 +67,7 @@ import {
   requiredMsFromDate,
   sourceFromValue,
 } from "./row-decode";
-import {
-  keepsStoredDestination,
-  keepWhenStoredLocal,
-} from "./final-destination";
+import { keepWhenStoredLocal } from "./final-destination";
 import {
   copiesRootVisibility,
   isTopLevel,
@@ -244,19 +245,6 @@ function emptyConversation(args: {
   };
 }
 
-function assertSameConversationDestination(args: {
-  conversationId: string;
-  current: Destination | undefined;
-  next: Destination;
-}): void {
-  if (!args.current || sameDestination(args.current, args.next)) {
-    return;
-  }
-  throw new Error(
-    `Conversation destination changed for ${args.conversationId}`,
-  );
-}
-
 export class SqlStore implements ConversationStore {
   private readonly executor: JuniorSqlDatabase;
   /** The state whose identity cache Identity writes clear. */
@@ -387,12 +375,8 @@ export class SqlStore implements ConversationStore {
     await this.withConversationMutation(args.conversationId, async () => {
       const stored = await this.readConversationRow(args.conversationId);
       const existing = stored ? conversationFromRow(stored) : undefined;
-      if (existing && args.destination && !keepsStoredDestination(existing)) {
-        assertSameConversationDestination({
-          conversationId: args.conversationId,
-          current: existing.destination,
-          next: args.destination,
-        });
+      if (args.destination) {
+        assertConversationTakesDestination(existing, args.destination);
       }
       const current =
         existing ??
@@ -552,7 +536,7 @@ export class SqlStore implements ConversationStore {
         .where(
           and(
             eq(conversation.conversationId, args.conversationId),
-            conversationIsActiveSql(conversation),
+            mainExecutionIsActiveSql(conversation),
           ),
         )
         .returning({ conversationId: conversation.conversationId });
@@ -919,8 +903,8 @@ export class SqlStore implements ConversationStore {
         visibility: juniorConversations.visibility,
         filledVisibility: sql<boolean>`exists (select 1 from ${prior} where ${prior.visibility} is null)`,
         setActor: sql<boolean>`not exists (select 1 from ${prior} where ${prior.actorIdentityId} is not null)`,
-        queuedWork: sql<boolean>`${conversationIsActiveSql(juniorConversations)} and not exists (select 1 from ${prior} where ${conversationIsActiveSql(prior)})`,
-        endedWork: sql<boolean>`not ${conversationIsActiveSql(juniorConversations)} and exists (select 1 from ${prior} where ${conversationIsActiveSql(prior)})`,
+        queuedWork: sql<boolean>`${mainExecutionIsActiveSql(juniorConversations)} and not exists (select 1 from ${prior} where ${mainExecutionIsActiveSql(prior)})`,
+        endedWork: sql<boolean>`not ${mainExecutionIsActiveSql(juniorConversations)} and exists (select 1 from ${prior} where ${mainExecutionIsActiveSql(prior)})`,
       });
     const row = rows[0];
     if (!row?.rootConversationId) {
@@ -958,8 +942,11 @@ export class SqlStore implements ConversationStore {
     // Work that ended with no Turn end leaves `working`: `failed` when its
     // retries ran out, such as for a worker that was lost each time, else
     // `idle`, such as for queued input that a stop dropped. A Turn's end
-    // sets its own status.
-    if (row.endedWork) {
+    // sets its own status. After a flip, core's open work keeps `working`.
+    if (
+      row.endedWork &&
+      !(await compat__coreWorkOpen(db, conversation.conversationId))
+    ) {
       await setConversationStatus(db, [conversation.conversationId], {
         status: row.executionStatus === "failed" ? "failed" : "idle",
         replaces: "working",

@@ -10,7 +10,7 @@ import {
 } from "@/conversations/projection";
 import { turnBehavior } from "@/conversations/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { textCharsForTokens } from "@/chat/services/token-estimate";
 import { mockTitleModel } from "../../fixtures/title-model";
@@ -149,6 +149,7 @@ async function endTurn(conversationId: string, requestContext = context) {
         hasParent: false,
         personInput: true,
       }).idleNeedsPendingWork,
+      engine: "main",
     },
     definitionsKey,
   );

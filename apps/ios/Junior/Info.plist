@@ -30,6 +30,11 @@
 	<string>$(JUNIOR_CHANNEL)</string>
 	<key>JuniorCommit</key>
 	<string>$(JUNIOR_COMMIT)</string>
+	<!-- Dictation, in the composers and in Ask Junior. Speech recognition runs
+	     on the device (SpeechAnalyzer), so it needs no speech recognition
+	     permission. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Junior listens when you say a message to it.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

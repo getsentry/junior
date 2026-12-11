@@ -190,13 +190,13 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
     );
     await db.execute(
       `insert into junior_inbox_items
-        (id, kind, status, closed_at, title, body, subject_kind, subject_id,
+        (id, kind, status, closed_at, body, subject_kind, subject_id,
          owner_kind, owner_id, created_at, updated_at)
       select 'scale-item-' || subject.kind || '-' || n,
         case subject.kind when 'reply' then 'notice' else 'action' end,
         case when n <= $2 then 'open' else 'done' end,
         case when n > $2 then ${SEED_TIME} end,
-        subject.title, subject.title, subject.kind,
+        subject.title, subject.kind,
         case subject.kind
           when 'question' then 'scale-question-' || n
           when 'reply' then 'scale:root:' || n

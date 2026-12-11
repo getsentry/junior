@@ -5,16 +5,23 @@ import {
   conversationSurfaceSchema,
   isEventMessage,
   type ActorIdentity,
+  type ConversationDetailReport,
   type ConversationReportEvent,
   type ConversationSummaryReport,
 } from "@/conversations/schema/conversation";
-import type { MessageAttachment } from "@/chat/attachments/input";
+import {
+  MAX_INPUT_ATTACHMENTS,
+  type MessageAttachment,
+} from "@/chat/attachments/input";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
+import { AVATAR_PATH_PREFIX } from "@/chat/identities/avatar";
 import { logException } from "@/chat/logging";
-import type { User } from "@sentry/junior-plugin-api";
+import { objectTypeSchema, type User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import { readConversationAuthors } from "@/conversations/participants";
 import { readConversationPendingMessages } from "@/conversations/pending-messages";
 import { conversationPendingMessageDeliverySchema } from "@/conversations/schema/pending-messages";
+import { MCP_AVATAR_PATH_PREFIX } from "./oauth/metadata";
 
 /** MCP view of one Conversation. It omits dashboard-only fields. */
 export const mcpConversationSchema = z
@@ -53,7 +60,7 @@ export const mcpConversationSchema = z
     lastSeenAt: z
       .string()
       .describe(
-        "Time of the newest activity. archiveConversation takes this value.",
+        "Time of the newest activity. archiveConversations takes this value.",
       ),
     archivedAt: z
       .string()
@@ -90,6 +97,67 @@ export function mcpConversation(
   };
 }
 
+/** The outside work that one Conversation links to, such as pull requests. */
+export const mcpLinkedWorkSchema = z
+  .array(
+    z
+      .object({
+        plugin: z.string(),
+        key: z
+          .string()
+          .describe("With `plugin`, names this entry in a message's `cards`."),
+        objectType: objectTypeSchema,
+        label: z
+          .string()
+          .describe("Short reference, such as `getsentry/junior#35`."),
+        title: z.string().optional(),
+        status: z
+          .string()
+          .optional()
+          .describe("Provider state, such as `open` or `merged`."),
+        url: z.string(),
+      })
+      .strict(),
+  )
+  .describe(
+    "Outside work that the conversation created or changed, newest first.",
+  );
+
+/**
+ * Map the Annotations of a Conversation detail to its linked work. An
+ * Annotation without a link is left out. A link saved without an object type
+ * takes the type of its sidebar Annotation, as the dashboard does.
+ */
+export function mcpLinkedWork(
+  detail: Pick<ConversationDetailReport, "annotations" | "sidebarAnnotations">,
+): z.output<typeof mcpLinkedWorkSchema> {
+  return (detail.annotations ?? []).flatMap((annotation) => {
+    if (!annotation.url) return [];
+    const objectType =
+      annotation.objectType ??
+      detail.sidebarAnnotations?.find(
+        (candidate) => candidate.key === annotation.key,
+      )?.objectType ??
+      "item";
+    const title =
+      annotation.kind === "object" && annotation.title !== annotation.label
+        ? annotation.title
+        : undefined;
+    const status = annotation.kind === "object" ? annotation.status : undefined;
+    return [
+      {
+        plugin: annotation.plugin,
+        key: annotation.key,
+        objectType,
+        label: annotation.label,
+        ...(title ? { title } : undefined),
+        ...(status ? { status } : undefined),
+        url: annotation.url,
+      },
+    ];
+  });
+}
+
 /** Conversation id param shared by the conversation tools. */
 export const mcpConversationIdSchema = z
   .string()
@@ -120,9 +188,40 @@ function mcpAttachments(
     : undefined;
 }
 
-function mcpAuthor(identity: ActorIdentity | undefined): string | undefined {
-  return identity?.fullName ?? identity?.slackUserName ?? identity?.email;
+/** The people who wrote in one Conversation, by Identity id. */
+export type McpAuthors = Readonly<Record<string, ActorIdentity>>;
+
+// The name and photo of the person who wrote one Message. As in the
+// dashboard transcript, the participant behind the Identity comes first,
+// then the author that the Message stored. The photo path moves to the MCP
+// edge, which accepts the MCP bearer token.
+function mcpAuthor(
+  message: { actorIdentity?: ActorIdentity; actorIdentityId?: string },
+  authors: McpAuthors,
+): { author?: string; authorAvatarUrl?: string } {
+  const identity =
+    (message.actorIdentityId && authors[message.actorIdentityId]) ||
+    message.actorIdentity;
+  const author =
+    identity?.fullName ?? identity?.slackUserName ?? identity?.email;
+  const photo = identity?.avatarUrl;
+  return {
+    ...(author ? { author } : undefined),
+    ...(photo?.startsWith(AVATAR_PATH_PREFIX)
+      ? {
+          authorAvatarUrl:
+            MCP_AVATAR_PATH_PREFIX + photo.slice(AVATAR_PATH_PREFIX.length),
+        }
+      : undefined),
+  };
 }
+
+const mcpAuthorAvatarUrlSchema = z
+  .string()
+  .optional()
+  .describe(
+    "Path of the author's profile photo on this server. GET it with the same bearer token.",
+  );
 
 /** MCP view of one user or assistant Message. */
 export const mcpMessageSchema = z
@@ -141,8 +240,15 @@ export const mcpMessageSchema = z
     createdAt: z.string(),
     role: z.enum(["assistant", "user"]),
     author: z.string().optional(),
+    authorAvatarUrl: mcpAuthorAvatarUrlSchema,
     text: z.string(),
     attachments: mcpAttachmentsSchema,
+    cards: z
+      .array(z.object({ plugin: z.string(), key: z.string() }).strict())
+      .optional()
+      .describe(
+        "Objects that the message shows as cards, by the `plugin` and `key` of a `linkedWork` entry from getConversation.",
+      ),
     events: z
       .number()
       .int()
@@ -159,27 +265,30 @@ export type McpMessage = z.output<typeof mcpMessageSchema>;
 
 /**
  * Keep the user and assistant Messages of a report event page, in order.
- * System Messages and Messages with no text or attachment are left out.
+ * System Messages and Messages with no text, attachment, or card are left out.
  */
 export function mcpMessages(
   events: readonly ConversationReportEvent[],
+  authors: McpAuthors,
 ): McpMessage[] {
   return events.flatMap((event) => {
     const data = event.data;
     if (data.type !== "message" || data.role === "system") return [];
     const text = data.text ?? "";
     const attachments = mcpAttachments(data.attachments);
-    if (!text && !attachments) return [];
-    const author = mcpAuthor(data.actorIdentity);
+    if (!text && !attachments && !data.cards?.length) return [];
     return [
       {
         seq: event.seq,
         messageId: data.messageId,
         createdAt: event.createdAt,
         role: data.role,
-        ...(author ? { author } : undefined),
+        ...mcpAuthor(data, authors),
         text,
         ...(attachments ? { attachments } : undefined),
+        ...(data.cards?.length
+          ? { cards: data.cards.map(({ key, plugin }) => ({ key, plugin })) }
+          : undefined),
         ...(isEventMessage(data)
           ? { events: data.events?.length || 1 }
           : undefined),
@@ -192,9 +301,31 @@ export function mcpMessages(
 export const mcpMessageTextSchema = z
   .string()
   .trim()
-  .min(1)
   .max(32_000)
-  .describe("Message text.");
+  .describe("Message text. It can be empty when the message attaches files.");
+
+/** Upload ids param shared by the tools that send a message. */
+export const mcpUploadIdsSchema = z
+  .array(z.string().min(1).max(64))
+  .max(MAX_INPUT_ATTACHMENTS)
+  .describe(
+    "Files to attach: each `uploadId` from createAttachmentUpload, reserved with the same `idempotencyKey`.",
+  );
+
+/** Return why a send cannot form one Message, or nothing when it can. */
+export function mcpSendInputError(input: {
+  idempotencyKey?: string;
+  message: string;
+  uploadIds?: readonly string[];
+}): string | undefined {
+  if (!input.uploadIds?.length) {
+    return input.message ? undefined : "Add a message or a file.";
+  }
+  // Uploads belong to one Message key, so a new random key cannot use them.
+  return input.idempotencyKey
+    ? undefined
+    : "Pass the `idempotencyKey` that reserved the uploads.";
+}
 
 /**
  * Idempotency key param shared by the tools that send a message. A retry
@@ -219,6 +350,7 @@ const mcpPendingMessageSchema = z
     messageId: z.string(),
     createdAt: z.string(),
     author: z.string().optional(),
+    authorAvatarUrl: mcpAuthorAvatarUrlSchema,
     text: z.string(),
     attachments: mcpAttachmentsSchema,
     delivery: conversationPendingMessageDeliverySchema.describe(
@@ -262,15 +394,18 @@ export async function readMcpPendingWork(
   const report = await readConversationPendingMessages(app, conversationId, {
     viewer: user,
   });
-  const pendingMessages = (report?.messages ?? []).flatMap((message) => {
+  const messages = report?.messages ?? [];
+  const authors = messages.some((message) => message.actorIdentityId)
+    ? (await readConversationAuthors(app.sql.db(), conversationId)).authors
+    : {};
+  const pendingMessages = messages.flatMap((message) => {
     if (message.text === undefined) return [];
-    const author = mcpAuthor(message.actorIdentity);
     const attachments = mcpAttachments(message.attachments);
     return [
       {
         messageId: message.messageId,
         createdAt: message.createdAt,
-        ...(author ? { author } : undefined),
+        ...mcpAuthor(message, authors),
         text: message.text,
         ...(attachments ? { attachments } : undefined),
         delivery: message.delivery,

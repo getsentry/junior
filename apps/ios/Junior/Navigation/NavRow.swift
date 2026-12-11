@@ -5,6 +5,8 @@ struct NavRow: View {
   let label: String
   var icon: String?
   var count: Int = 0
+  /// Adds "+" to the count: more follow than were counted.
+  var countCapped = false
   let active: Bool
   let action: () -> Void
 
@@ -14,7 +16,7 @@ struct NavRow: View {
         if let icon { Icon(icon, size: 16) }
         Text(label)
         if count > 0 {
-          Text(count.formatted())
+          Text(countCapped ? "\(count.formatted())+" : count.formatted())
             .type(.xs)
             .monospacedDigit()
             .foregroundStyle(Color.palette(.violet, 200))

@@ -8,7 +8,7 @@ import type { StateAdapter } from "chat";
  */
 import type { AppContext } from "@/app/context-types";
 import { isDeepStrictEqual } from "node:util";
-import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
+import { piMessageSchema, type PiMessage } from "@/core/model/pi-messages";
 import {
   contextProvenance,
   type ConversationMessageProvenance,
@@ -30,7 +30,7 @@ import {
   type ProviderConversationReference,
 } from "@/conversations/sql/bindings";
 import { withConversationEventLock } from "@/conversation-events/lock";
-import { startLocationThread } from "@/conversations/sql/location";
+import { startLocationSlackThread } from "@/conversations/sql/location";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import {
   projectConversationEvents,
@@ -424,7 +424,7 @@ export async function commitAcceptedReply(
         // A Conversation claims its thread when it starts. A reply into a
         // thread that another Conversation started in leaves it with that one.
         if (await claimProviderConversation(executor, binding)) {
-          await startLocationThread(executor, binding);
+          await startLocationSlackThread(executor, binding);
         }
       }
       /* oxlint-enable no-await-in-loop */

@@ -1,7 +1,7 @@
 import { listConversationSidebarAnnotations } from "@/chat/plugins/conversation-sidebar";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Conversation } from "@/conversations/store";
-import type { SpaceRef } from "@/chat/spaces/conversations";
+import type { SpaceRef } from "@/spaces/conversations";
 import type { AppContext } from "@/app/context-types";
 import { startSpan } from "@/chat/sentry";
 import { buildSentryConversationUrl } from "@/chat/sentry-links";
@@ -24,7 +24,6 @@ import {
 } from "./summary";
 import {
   canInviteToConversation,
-  leaveEndsAccess,
   createConversationAccessReader,
   type ConversationAccess,
 } from "./access";
@@ -46,8 +45,6 @@ import { readConversationSourceTask } from "@/automations/read";
 import { readAutomationTitlesByConversationId } from "@/automations/execution-stats";
 import { readConversationAuthors } from "./participants";
 import { readConversationTreeStates } from "./tree-state";
-import { canContinueInSlack } from "@/chat/slack/continue-in-slack";
-import { canPauseConversationDelivery } from "@/conversations/delivery-pause";
 
 /** Project stored metadata and a bounded event page into a signed history cursor. */
 function projectConversationDetail(
@@ -405,12 +402,9 @@ async function readConversationDetailFromSql(
     // is not a Participant of a public root can Join it.
     ...(isRoot &&
     (report.isParticipant
-      ? state.subscribed !== undefined
+      ? state.joined !== undefined
       : access?.visibility === "public")
-      ? { subscribed: report.isParticipant && state.subscribed === true }
-      : undefined),
-    ...(canContinueInSlack(record.conversation, access)
-      ? { canContinueInSlack: true as const }
+      ? { joined: report.isParticipant && state.joined === true }
       : undefined),
     ...(canInviteToConversation(access)
       ? { canInvite: true as const }
@@ -420,15 +414,6 @@ async function readConversationDetailFromSql(
     access?.visibility !== "public" &&
     !record.conversation.spaceId
       ? { canPublish: true as const }
-      : undefined),
-    ...(isRoot && leaveEndsAccess(access)
-      ? { leaveEndsAccess: true as const }
-      : undefined),
-    ...(report.isParticipant &&
-    canPauseConversationDelivery(record.conversation)
-      ? {
-          deliveryPaused: record.conversation.deliveryPausedAtMs !== undefined,
-        }
       : undefined),
   };
 }

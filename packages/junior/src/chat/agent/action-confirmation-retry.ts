@@ -1,6 +1,6 @@
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   getPiMessageRole,
   isAssistantMessage,

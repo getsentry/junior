@@ -19,7 +19,7 @@ import {
   juniorConversationEvents,
 } from "@/db/schema";
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import { logInfo, withSpan } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
 import {

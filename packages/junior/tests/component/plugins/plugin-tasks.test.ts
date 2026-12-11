@@ -8,7 +8,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
 import { createTestAppContext } from "../../fixtures/app-context";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
 import type { ConversationMessage } from "@/chat/state/conversation";
 import { useDatabase } from "../../fixtures/sql";

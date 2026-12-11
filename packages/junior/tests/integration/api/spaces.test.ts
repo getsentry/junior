@@ -7,7 +7,7 @@ import {
   conversationFeedSchema,
   conversationInviteResponseSchema,
   userSearchReportSchema,
-  setConversationSpaceResponseSchema,
+  updateConversationResponseSchema,
   spaceListSchema,
   spaceConfigurationSchema,
   spaceSchema,
@@ -23,7 +23,7 @@ import type {
   LocationConfigurationStorage,
 } from "@/chat/configuration/types";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { getSpaceRoot } from "@/chat/spaces/root";
+import { getSpaceRoot } from "@/spaces/root";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
@@ -78,8 +78,8 @@ async function moveTo(
 ): Promise<Response> {
   return await request(
     app,
-    "PUT",
-    `/conversations/${encodeURIComponent(conversationId)}/space`,
+    "PATCH",
+    `/conversations/${encodeURIComponent(conversationId)}`,
     { spaceId },
   );
 }
@@ -94,8 +94,8 @@ async function leadOf(app: Hono<JuniorApiEnv>, spaceId: string) {
 async function leave(app: Hono<JuniorApiEnv>, conversationId: string) {
   return await request(
     app,
-    "POST",
-    `/conversations/${encodeURIComponent(conversationId)}/leave`,
+    "DELETE",
+    `/conversations/${encodeURIComponent(conversationId)}/participants/me`,
   );
 }
 
@@ -211,12 +211,11 @@ describe("Spaces API", () => {
     const lead = await leadOf(bo, space.id);
     expect((await postMessage(bo, lead, "spaces-api-post")).status).toBe(403);
     expect(await readByBo()).toMatchObject({ viewerIsMember: false });
-    expect(await detail(bo, lead)).toHaveProperty("subscribed", false);
+    expect(await detail(bo, lead)).toHaveProperty("joined", false);
     const joined = await request(
       bo,
-      "PATCH",
-      `/conversations/${encodeURIComponent(lead)}/subscription`,
-      { subscribed: true },
+      "PUT",
+      `/conversations/${encodeURIComponent(lead)}/participants/me`,
     );
     expect(joined.status).toBe(200);
     expect(await readByBo()).toMatchObject({
@@ -386,16 +385,16 @@ describe("Spaces API", () => {
     // Moving takes membership of both Spaces.
     expect((await moveTo(bo, oneOff, space.id)).status).toBe(404);
     const moved = await moveTo(ana, oneOff, space.id);
-    expect(
-      setConversationSpaceResponseSchema.parse(await moved.json()),
-    ).toEqual({ space: { id: space.id, name: "Ledger" } });
+    expect(updateConversationResponseSchema.parse(await moved.json())).toEqual({
+      space: { id: space.id, name: "Ledger" },
+    });
     expect(
       (await spaceFeed(ana, space.id)).map((row) => row.conversationId).sort(),
     ).toEqual([inSpace, oneOff].sort());
     expect((await leave(ana, await leadOf(ana, other.id))).status).toBe(200);
     expect((await moveTo(ana, oneOff, other.id)).status).toBe(403);
     expect(
-      setConversationSpaceResponseSchema.parse(
+      updateConversationResponseSchema.parse(
         await (await moveTo(ana, oneOff, null)).json(),
       ),
     ).toEqual({ space: null });
@@ -403,30 +402,26 @@ describe("Spaces API", () => {
       (await spaceFeed(ana, space.id)).map((row) => row.conversationId),
     ).toEqual([inSpace]);
 
-    // Only a root is left or unsubscribed. The Space's work follows its
-    // Lead, so its detail offers neither, and both refuse.
+    // Only a root is joined or left. The Space's work follows its Lead, so
+    // its detail offers neither, and both refuse.
     const inSpaceDetail = await detail(ana, inSpace);
-    expect(inSpaceDetail).not.toHaveProperty("subscribed");
+    expect(inSpaceDetail).not.toHaveProperty("joined");
     const leadId = inSpaceDetail.parentConversationId!;
-    for (const [path, body] of [
-      ["leave", undefined],
-      ["subscription", { subscribed: false }],
-    ] as const) {
+    for (const method of ["PUT", "DELETE"] as const) {
       const refused = await request(
         ana,
-        path === "leave" ? "POST" : "PATCH",
-        `/conversations/${encodeURIComponent(inSpace)}/${path}`,
-        body,
+        method,
+        `/conversations/${encodeURIComponent(inSpace)}/participants/me`,
       );
       expect(refused.status).toBe(409);
     }
 
-    // The last subscriber leaving the Lead never archives it.
-    expect(await detail(ana, leadId)).toHaveProperty("subscribed", true);
+    // The last joined Participant leaving the Lead never archives it.
+    expect(await detail(ana, leadId)).toHaveProperty("joined", true);
     const left = await request(
       ana,
-      "POST",
-      `/conversations/${encodeURIComponent(leadId)}/leave`,
+      "DELETE",
+      `/conversations/${encodeURIComponent(leadId)}/participants/me`,
     );
     expect(left.status).toBe(200);
     expect(await left.json()).toEqual({ archivedAt: null });
@@ -600,7 +595,7 @@ describe("Spaces API", () => {
       request(
         app,
         "POST",
-        `/conversations/${encodeURIComponent(lead)}/invites`,
+        `/conversations/${encodeURIComponent(lead)}/participants`,
         { userId },
       );
     const found = userSearchReportSchema.parse(

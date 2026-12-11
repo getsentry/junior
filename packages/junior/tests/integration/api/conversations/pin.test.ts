@@ -174,14 +174,19 @@ describe("conversation pin API", () => {
     ).toEqual(expect.any(String));
 
     const archive = await app.request(
-      `http://localhost/api/conversations/${older}/archive`,
+      "http://localhost/api/conversations/archive",
       {
         body: JSON.stringify({
           archived: true,
-          lastSeenAt: new Date(1_000).toISOString(),
+          conversations: [
+            {
+              conversationId: older,
+              lastSeenAt: new Date(1_000).toISOString(),
+            },
+          ],
         }),
         headers: { "content-type": "application/json" },
-        method: "PATCH",
+        method: "POST",
       },
     );
     expect(archive.status).toBe(200);

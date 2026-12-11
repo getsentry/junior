@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JUNIOR_IOS_CLIENT } from "@/api/mcp/oauth/client-metadata";
 import { createPersonalToken } from "@/personal-tokens/store";
+import { JUNIOR_VERSION } from "@/version";
 import {
   approveMcpClient,
   connectMcpClient,
@@ -271,6 +272,9 @@ describe("remote MCP HTTP", () => {
       redirect_uri: redirectUri ?? "",
       resource: MCP_TEST_URL,
     });
+    const tokens = (await issued.json()) as McpTokenBody;
+    // The app sees a new release from the header on any call.
+    const listed = await listTools(app, tokens.access_token);
 
     expect(page.html).toContain("Connect iOS app");
     expect(page.html).toContain("junior.sentry.dev");
@@ -285,6 +289,7 @@ describe("remote MCP HTTP", () => {
     );
     expect(callback.searchParams.get("state")).toBe("app-state");
     expect(issued.status).toBe(200);
+    expect(listed.headers.get("x-junior-version")).toBe(JUNIOR_VERSION);
   });
 
   it("sends a denial to the client callback through the redirect page", async () => {
@@ -489,22 +494,23 @@ describe("remote MCP HTTP", () => {
     expect(everyTokens.scope).toBe(ALL_SCOPES);
     expect(await toolNames(everyTokens.access_token)).toEqual([
       "activateAutomationVersion",
-      "archiveConversation",
-      "archiveDoneConversations",
+      "archiveConversations",
       "cancelQueuedMessages",
+      "createAttachmentUpload",
       "createAutomation",
       "createConversation",
       "deleteAutomation",
       "getAutomation",
       "getConversation",
+      "getCurrentUser",
       "getInboxItem",
+      "joinConversation",
       "leaveConversation",
       "listAutomationRuns",
       "listAutomationVersions",
       "listConversationMessages",
       "markConversationRead",
       "pinConversation",
-      "renameConversation",
       "runAutomationNow",
       "searchAutomations",
       "searchConversations",
@@ -512,14 +518,14 @@ describe("remote MCP HTTP", () => {
       "sendMessage",
       "setAutomationLifecycle",
       "setConversationAutoArchive",
-      "setConversationSpace",
-      "setConversationSpaceRoot",
-      "setConversationSubscription",
       "stopConversation",
       "updateAutomation",
+      "updateConversation",
+      "updateSpace",
     ]);
     expect(await toolNames(readOnly)).toEqual([
       "getConversation",
+      "getCurrentUser",
       "listConversationMessages",
       "searchConversations",
     ]);

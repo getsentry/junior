@@ -17,6 +17,7 @@ import { deleteAutomationOperation } from "@/automations/operations/delete-autom
 import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { updateSpaceOperation } from "@/spaces/operations/update-space";
 import { agentOperationToolDefinition } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context-types";
 import { searchInboxItemsToolDefinition } from "@/inbox/tools/search";
@@ -51,7 +52,8 @@ import {
   type StaticZodToolDefinition,
   zodTool,
 } from "@/chat/tool-support/zod-tool";
-import { setConversationSubscriptionToolDefinition } from "@/chat/tools/conversation-subscription";
+import { joinConversationToolDefinition } from "@/chat/tools/join-conversation";
+import { leaveConversationToolDefinition } from "@/chat/tools/leave-conversation";
 import { listSpacesToolDefinition } from "@/chat/tools/list-spaces";
 import { moveConversationToSpaceToolDefinition } from "@/chat/tools/move-conversation-to-space";
 import { setConversationSpaceRootToolDefinition } from "@/chat/tools/set-conversation-space-root";
@@ -89,12 +91,12 @@ import { watchTimerToolDefinition } from "@/chat/tools/watch-timer";
 import { webFetchToolDefinition } from "@/chat/tools/web/fetch-tool";
 import { webSearchToolDefinition } from "@/chat/tools/web/search";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
-import { workspaceProviderNames } from "@/chat/workspaces/tool-support";
-import { createWorkspaceToolDefinition } from "@/chat/workspaces/tools/create";
-import { deleteWorkspaceToolDefinition } from "@/chat/workspaces/tools/delete";
-import { listWorkspacesToolDefinition } from "@/chat/workspaces/tools/list";
-import { switchWorkspaceToolDefinition } from "@/chat/workspaces/tools/switch";
-import { updateWorkspaceToolDefinition } from "@/chat/workspaces/tools/update";
+import { workspaceProviderNames } from "@/workspaces/tool-support";
+import { createWorkspaceToolDefinition } from "@/workspaces/tools/create";
+import { deleteWorkspaceToolDefinition } from "@/workspaces/tools/delete";
+import { listWorkspacesToolDefinition } from "@/workspaces/tools/list";
+import { switchWorkspaceToolDefinition } from "@/workspaces/tools/switch";
+import { updateWorkspaceToolDefinition } from "@/workspaces/tools/update";
 
 /** The platform and Prompt mode that a definitions snapshot is for. */
 export interface ToolDefinitionsKey {
@@ -217,9 +219,13 @@ const CORE_TOOLS = {
       listedTools.userCustomization,
     definition: () => updateUserCustomizationToolDefinition,
   },
-  setConversationSubscription: {
-    when: ({ listedTools }) => listedTools.subscriptions,
-    definition: () => setConversationSubscriptionToolDefinition,
+  joinConversation: {
+    when: ({ listedTools }) => listedTools.joinLeave,
+    definition: () => joinConversationToolDefinition,
+  },
+  leaveConversation: {
+    when: ({ listedTools }) => listedTools.joinLeave,
+    definition: () => leaveConversationToolDefinition,
   },
   listSpaces: always(listSpacesToolDefinition),
   moveConversationToSpace: {
@@ -229,6 +235,10 @@ const CORE_TOOLS = {
   setConversationSpaceRoot: {
     when: ({ listedTools }) => listedTools.settings,
     definition: () => setConversationSpaceRootToolDefinition,
+  },
+  updateSpace: {
+    when: ({ listedTools }) => listedTools.settings,
+    definition: () => agentOperationToolDefinition(updateSpaceOperation),
   },
   setConfiguration: {
     when: ({ listedTools }) => listedTools.settings,
@@ -243,6 +253,10 @@ const CORE_TOOLS = {
   loadAttachment: RUN_BUILT,
   publishImage: RUN_BUILT,
   unpublishImage: RUN_BUILT,
+  createArtifact: RUN_BUILT,
+  openArtifactPreview: RUN_BUILT,
+  publishArtifact: RUN_BUILT,
+  unpublishArtifact: RUN_BUILT,
   transcribeAudio: RUN_BUILT,
   startAgent: {
     when: hasChildAgents,
@@ -372,18 +386,9 @@ export const RUN_BUILT_TOOL_NAMES: readonly string[] = [
   ),
 ];
 
-// A Turn with an `only` list lists only those core tools, and no run-built
-// tool.
-function coreToolEntries(scope: ToolRegistryScope) {
-  const { only } = scope.listedTools;
-  return (
-    Object.entries(CORE_TOOLS) as Array<
-      [CoreToolSlotKey, StaticToolEntry | RunBuiltToolEntry]
-    >
-  ).filter(
-    ([key, entry]) => !only || (!isRunBuilt(entry) && only.includes(key)),
-  );
-}
+const CORE_TOOL_ENTRIES = Object.entries(CORE_TOOLS) as Array<
+  [CoreToolSlotKey, StaticToolEntry | RunBuiltToolEntry]
+>;
 
 /**
  * Return the core tool slots of a Turn in provider order: each static tool
@@ -392,7 +397,7 @@ function coreToolEntries(scope: ToolRegistryScope) {
  */
 export function coreToolSlots(scope: ToolRegistryScope): CoreToolSlot[] {
   const slots: CoreToolSlot[] = [];
-  for (const [key, entry] of coreToolEntries(scope)) {
+  for (const [key, entry] of CORE_TOOL_ENTRIES) {
     if (isRunBuilt(entry)) {
       slots.push({
         kind: "run_built",
@@ -431,7 +436,7 @@ export function staticToolDefinitions(
     listedTools: promptModeTurnTools(key.mode),
   };
   const core: ToolRegistry = {};
-  for (const [name, entry] of coreToolEntries(scope)) {
+  for (const [name, entry] of CORE_TOOL_ENTRIES) {
     if (isRunBuilt(entry) || (entry.when && !entry.when(scope))) continue;
     core[name] = listedToolExposure(
       scope.listedTools,
@@ -439,7 +444,5 @@ export function staticToolDefinitions(
       modelFacing(entry.definition(scope)),
     );
   }
-  return scope.listedTools.only
-    ? core
-    : { ...core, ...getStaticPluginToolDefinitions(app) };
+  return { ...core, ...getStaticPluginToolDefinitions(app) };
 }

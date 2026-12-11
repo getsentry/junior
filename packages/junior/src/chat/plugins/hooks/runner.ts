@@ -20,6 +20,7 @@ import {
 } from "@/chat/plugins/after-tool-hooks";
 import {
   basePluginContext,
+  createPluginWorkspaces,
   createSandboxCapability,
   withPluginHookSpan,
 } from "@/chat/plugins/hook-context";
@@ -31,7 +32,7 @@ import { resolveWorkOwner } from "@/conversations/work-owner";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
-import { workspaceRepoCheckoutPath } from "@/chat/workspaces/checkout-path";
+import { workspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
 import { getRegistrations } from "./registry";
 
 export interface ToolHookInput {
@@ -168,6 +169,7 @@ export function createPluginHookRunner(
         async () =>
           await hook({
             ...basePluginContext(app, plugin),
+            agentName: app.config.bot.name,
             ...(conversationUrl
               ? { conversationLink: { url: conversationUrl } }
               : undefined),
@@ -362,6 +364,9 @@ export function createPluginHookRunner(
                     : undefined,
               },
               juniorRoot: SANDBOX_JUNIOR_ROOT,
+              workspaces: createPluginWorkspaces(app, app.sql.db(), () =>
+                input.toolRun?.sandbox().workspaceId(),
+              ),
               env: {
                 get(key) {
                   return env[key] ?? normalizeEnv(nextInput["env"])[key];
@@ -374,8 +379,10 @@ export function createPluginHookRunner(
                 deny(reason) {
                   blocked = new PluginToolDeniedError(reason);
                 },
-                redirect(message) {
-                  blocked = new ToolInputError(message);
+                redirect(message, options) {
+                  blocked = new ToolInputError(message, {
+                    reason: options?.reason ?? "plugin_redirect",
+                  });
                 },
                 replaceInput(input) {
                   replacement = input;

@@ -333,26 +333,6 @@ describe("child agent spawn and result delivery", () => {
     }
   });
 
-  it("names a running sibling whose result has not reached the parent", async () => {
-    const { fixture, queue, spawn, state } = await prepareSlackParent();
-    try {
-      const first = await spawn("fan-out-first");
-      // The sibling's task still waits, so it still runs.
-      await spawn("fan-out-sibling", "analyst");
-      await createPublishChildTurn(testApp(), { queue, state })({
-        actor: slackSpawnInput.actor,
-        conversationId: first,
-        update: { status: "done", text: "First finding." },
-        turnId: taskTurnId("fan-out-first"),
-      });
-
-      const [result] = await parentMessages(state);
-      expect(result?.input.text).toContain(' waiting_on="analyst"');
-    } finally {
-      await fixture.close();
-    }
-  });
-
   // A running sibling has answered once the reply of its open Turn is in the
   // parent's mailbox. Before its first checkpoint, the Turn still holds its
   // input in the mailbox.

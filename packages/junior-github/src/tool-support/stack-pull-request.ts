@@ -14,8 +14,8 @@ import { githubApi, repoPath } from "./github-api.js";
 /** Longest chain of base branches to walk down to the trunk. */
 const MAX_STACK_DEPTH = 10;
 
-// The Stacks API needs this version or newer.
-const GITHUB_STACKS_API_VERSION = "2026-03-10";
+/** The Stacks API needs this version or newer. */
+export const GITHUB_STACKS_API_VERSION = "2026-03-10";
 
 /** The fields of a created pull request that decide if it is stacked work. */
 export const stackTargetSchema = z.object({
@@ -41,7 +41,8 @@ const openPullRequestsSchema = z.array(
   }),
 );
 
-const stackSchema = z.object({
+/** One stack in a Stacks API answer. */
+export const stackSchema = z.object({
   number: z.number().int().positive(),
   pull_requests: z.array(z.object({ number: z.number().int().positive() })),
 });

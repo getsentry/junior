@@ -159,20 +159,23 @@ describe("dashboard canonical-event mock routes", () => {
     ).toEqual([ARCHIVED_CONVERSATION_ID]);
 
     const restore = await app.fetch(
-      new Request(
-        `http://localhost/api/conversations/${encodeURIComponent(ARCHIVED_CONVERSATION_ID)}/archive`,
-        {
-          body: JSON.stringify({
-            archived: false,
-            lastSeenAt: NOW,
-          }),
-          headers: { "content-type": "application/json" },
-          method: "PATCH",
-        },
-      ),
+      new Request("http://localhost/api/conversations/archive", {
+        body: JSON.stringify({
+          archived: false,
+          conversations: [
+            { conversationId: ARCHIVED_CONVERSATION_ID, lastSeenAt: NOW },
+          ],
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
     );
     expect(restore.status).toBe(200);
-    await expect(restore.json()).resolves.toEqual({ archivedAt: null });
+    await expect(restore.json()).resolves.toEqual({
+      conversations: [
+        { archivedAt: null, conversationId: ARCHIVED_CONVERSATION_ID },
+      ],
+    });
 
     const restoredFeed = await app.fetch(
       new Request("http://localhost/api/conversations"),
@@ -471,18 +474,15 @@ describe("dashboard canonical-event mock routes", () => {
       applyToChildren?: boolean,
     ) =>
       app.fetch(
-        new Request(
-          `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/archive`,
-          {
-            body: JSON.stringify({
-              applyToChildren,
-              archived,
-              lastSeenAt: NOW,
-            }),
-            headers: { "content-type": "application/json" },
-            method: "PATCH",
-          },
-        ),
+        new Request("http://localhost/api/conversations/archive", {
+          body: JSON.stringify({
+            applyToChildren,
+            archived,
+            conversations: [{ conversationId, lastSeenAt: NOW }],
+          }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        }),
       );
 
     try {
@@ -714,11 +714,11 @@ describe("dashboard mock sends", () => {
 
     // A Quick question at the reply copies the end of its Turn too.
     const fork = await post(
-      `/conversations/${encodeURIComponent(accepted.conversationId)}/forks`,
+      `/conversations/${encodeURIComponent(accepted.conversationId)}/quick-questions`,
       {
         idempotencyKey: "fork-1",
         messageId: `mock-reply:${accepted.messageId}`,
-        quickQuestion: { quote: "Mock reply" },
+        quote: "Mock reply",
       },
     );
     const { conversationId: forkId } = (await fork.json()) as {
@@ -748,11 +748,11 @@ describe("dashboard mock sends", () => {
 
   it("keeps a Quick question unlisted", async () => {
     const fork = await post(
-      `/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}/forks`,
+      `/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}/quick-questions`,
       {
         idempotencyKey: "quick-1",
         messageId: "qa-assistant",
-        quickQuestion: { quote: "the plan" },
+        quote: "the plan",
       },
     );
     expect(fork.status).toBe(200);
@@ -767,8 +767,8 @@ describe("dashboard mock sends", () => {
 
     const thread = await readDetail(conversationId);
     expect(thread).toMatchObject({
-      canFork: false,
-      forkedFromConversationId: DASHBOARD_QA_CONVERSATION_ID,
+      canAskQuickQuestion: false,
+      forkedFrom: { conversationId: DASHBOARD_QA_CONVERSATION_ID },
     });
     expect(messages(thread).at(-1)).toBe("user: Why this order?");
     expect(await readFeedIds()).not.toContain(conversationId);
@@ -817,9 +817,15 @@ describe("dashboard mock Spaces", () => {
     const billing = "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
     const onItsOwn = "internal:history-6";
     const withTheSpace = "internal:questions-qa";
-    const archived = await patch(
-      `/conversations/${encodeURIComponent(onItsOwn)}/archive`,
-      { applyToChildren: true, archived: true, lastSeenAt: NOW },
+    const archived = await app.fetch(
+      new Request("http://localhost/api/conversations/archive", {
+        body: JSON.stringify({
+          applyToChildren: true,
+          conversations: [{ conversationId: onItsOwn, lastSeenAt: NOW }],
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
     );
     expect(archived.status).toBe(200);
     const ownArchive = await archivedAt(onItsOwn);

@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
-import { guardianAppDeps } from "../../fixtures/guardian-gate";
+import {
+  guardianAppDeps,
+  proposalGuardian,
+  type ProposalReviewer,
+} from "../../fixtures/guardian-gate";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { Type } from "@sinclair/typebox";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { createResumeState } from "@/chat/agent/resume";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
-import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
-import { restoreToolActionRejections } from "@/chat/guardian/history";
-import type { ToolActionReviewer } from "@/chat/guardian/proposal";
-import type { PiMessage } from "@/chat/pi/messages";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { turnBehavior } from "@/conversations/kind-behavior";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import { useAppContext } from "../../fixtures/app-context";
@@ -34,12 +34,10 @@ const SOURCE = createLocalSource(CONVERSATION_ID);
 const CODEMODE_CALL_ID = "call-codemode";
 
 /** Guardian's model review is the only faked edge. It denies every post. */
-const denyPosts = vi.fn<ToolActionReviewer["review"]>(async () => ({
+const denyPosts = vi.fn<ProposalReviewer["review"]>(async () => ({
   decision: "deny",
   reason: "The user did not ask for a post.",
-  riskLevel: "high",
-  rule: "unrequested_write",
-  userAuthorization: "low",
+  rule: "unrequested",
 }));
 
 /** A reviewed write that never runs, because Guardian denies it. */
@@ -74,6 +72,7 @@ describe("codemode tool", () => {
         turnTools: ROOT_TURN_TOOLS,
         workspace: {} as never,
       },
+      { toolState: createToolState() },
     );
     const resume = createResumeState(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
@@ -108,14 +107,12 @@ describe("codemode tool", () => {
             actor: { platform: "local", userId: "local-user" },
             conversationId: CONVERSATION_ID,
             ...guardianAppDeps(testApp(), CONVERSATION_ID),
-            destination: DESTINATION,
             source: SOURCE,
             userIntent: () => "What time is it, and what am I watching?",
           },
           onFatal: () => undefined,
           onDecision: async () => undefined,
-          guardian: (batch) =>
-            createCurrentGuardian({ review: denyPosts }, batch),
+          guardian: (batch) => proposalGuardian({ review: denyPosts }, batch),
         }),
         codeMode: {
           maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
@@ -211,25 +208,5 @@ describe("codemode tool", () => {
       Return value:
       {"hasTime":true}"
     `);
-
-    // History restores the rejection from the details of the stored result.
-    const history: PiMessage[] = [
-      {
-        role: "toolResult",
-        toolCallId: CODEMODE_CALL_ID,
-        toolName: CODEMODE_TOOL_NAME,
-        content: result.content,
-        details: result.details,
-        isError: false,
-        timestamp: 1,
-      } as PiMessage,
-    ];
-    expect(restoreToolActionRejections(history)).toEqual([
-      expect.objectContaining({
-        decision: "deny",
-        input: { channel: "#team", text: "done" },
-        tool: expect.objectContaining({ name: "post" }),
-      }),
-    ]);
   });
 });

@@ -1,5 +1,4 @@
 import { conversationTurnIsActive } from "../../conversations/turnActivity";
-import { Bot } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -25,7 +24,7 @@ import {
   type PendingArchiveConversationUpdate,
 } from "../../conversations/conversationArchive";
 import { usePinConversation } from "../../conversations/usePinConversation";
-import { useConversationSubscription } from "../../conversations/useConversationSubscription";
+import { useJoinOrLeaveConversation } from "../../conversations/useJoinOrLeaveConversation";
 import { useLeaveConversation } from "../../conversations/useLeaveConversation";
 import { LeaveConversationDialog } from "../../conversations/LeaveConversationDialog";
 import { useConversationDelivery } from "../../conversations/useConversationDelivery";
@@ -142,13 +141,12 @@ import {
 } from "../../conversations/transcriptAroundHistory";
 import type { TranscriptViewMode } from "../../conversations/transcriptRenderModel";
 import {
-  ConversationDrawer,
-  type ConversationDrawerTarget,
-} from "../../conversations/ConversationDrawer";
-import type {
-  ConversationTranscript,
-  TranscriptViewSubagentPart,
-} from "../../types";
+  ArtifactPreviewPanel,
+  OpenArtifactPreviewContext,
+} from "../../conversations/ArtifactPreviewPanel";
+import { ArtifactCommentsContext } from "../../conversations/artifactComments";
+import { useArtifactPreview } from "../../conversations/useArtifactPreview";
+import { useSubagentDrawer } from "./useSubagentDrawer";
 
 export { liveModelId } from "../../conversations/ConversationMeta";
 
@@ -172,8 +170,7 @@ export function ConversationPage(props: {
     useRef<Pick<ConversationComposerHandle, "appendText" | "focus">>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const focusDetailsOnOpen = useRef(false);
-  const [subagentTarget, setSubagentTarget] =
-    useState<ConversationDrawerTarget>();
+  const subagent = useSubagentDrawer();
   const [searchParams, setSearchParams] = useSearchParams();
   // The URL owns the open event log entry so readers can share that link.
   const selectedEventSeq = parseConversationEventSeq(
@@ -189,6 +186,11 @@ export function ConversationPage(props: {
   const { closeDetails, closedByReader, detailsOpen, openDetails, reviewOpen } =
     useConversationDetailsOpen(eventOpen);
   const [turnContext, setTurnContext] = useState<TurnContextSelection>();
+  // An open dev preview covers the other side panels until it closes.
+  const [preview, setPreview, artifactComments] = useArtifactPreview(
+    props.conversationId,
+    props.detail.data,
+  );
   // A memory chosen in details waits here until its transcript row renders.
   const [memoryJumpSeq, setMemoryJumpSeq] = useState<number>();
   // The transcript mounts only rows near the viewport. The rows of the last
@@ -205,6 +207,7 @@ export function ConversationPage(props: {
   );
   if (revealConversationId !== props.conversationId) {
     setRevealConversationId(props.conversationId);
+    setPreview(undefined);
     setMemoryJumpSeq(undefined);
     setRevealSeq(undefined);
     setAskReveal(undefined);
@@ -220,7 +223,11 @@ export function ConversationPage(props: {
   const rootSpace = useSpaceData(spaceRoot ? spaceId : undefined).data;
   const spaceActions = useSpaceActions(rootSpace);
   const showDetails =
-    detailsOpen && !eventOpen && !turnContext && !quickQuestion.thread;
+    detailsOpen &&
+    !eventOpen &&
+    !turnContext &&
+    !quickQuestion.thread &&
+    !preview;
   // Zen mode hides details without changing the choice, so leaving it
   // brings them back.
   const zen = useZenMode();
@@ -312,7 +319,7 @@ export function ConversationPage(props: {
     }
   };
   const pin = usePinConversation(conversationId);
-  const subscription = useConversationSubscription(conversationId);
+  const joinOrLeave = useJoinOrLeaveConversation(conversationId);
   const [confirmLeave, setConfirmLeave] = useState(false);
   // Leaving removes access, so go back to the list once it is done.
   const leave = useLeaveConversation(conversationId, {
@@ -467,6 +474,7 @@ export function ConversationPage(props: {
   const live = conversationTurnIsActive(detail.data, conversation);
   const setSelectedEventSeq = useCallback(
     (seq: number | undefined) => {
+      if (seq !== undefined) setPreview(undefined);
       // Keep the event log after close, even when a link opened the page.
       setView("raw");
       setSearchParams(
@@ -480,7 +488,7 @@ export function ConversationPage(props: {
         { replace: true },
       );
     },
-    [setSearchParams],
+    [setPreview, setSearchParams],
   );
   const onViewChange = useCallback(
     (value: TranscriptViewMode) => {
@@ -599,34 +607,19 @@ export function ConversationPage(props: {
   const turnContextPanel = useMemo<TurnContextPanel>(
     () => ({
       openId: turnContext?.id,
-      onToggle: (selection) =>
+      onToggle: (selection) => {
+        setPreview(undefined);
         setTurnContext((current) =>
           current?.id === selection.id ? undefined : selection,
-        ),
+        );
+      },
     }),
-    [turnContext?.id],
+    [setPreview, turnContext?.id],
   );
   const requestPin = useCallback(() => {
     showLatestPage();
     setPinRequestVersion((version) => version + 1);
   }, [showLatestPage]);
-  const onOpenSubagentTranscript = useCallback(
-    ({
-      part,
-    }: {
-      part: TranscriptViewSubagentPart;
-      conversation: ConversationTranscript;
-    }) => {
-      setSubagentTarget({
-        ...(part.agentName ? { agentName: part.agentName } : undefined),
-        conversationId: part.childConversationId,
-        label: part.title ?? part.agentName,
-        status: part.status,
-      });
-    },
-    [],
-  );
-
   const closeEventDetails = () => {
     const trigger = eventDetailsTrigger(pageRef.current, selectedEventSeq);
     setSelectedEventSeq(undefined);
@@ -638,7 +631,14 @@ export function ConversationPage(props: {
     trigger?.focus({ preventScroll: true });
   };
 
-  const sidePanel = (
+  const sidePanel = preview ? (
+    <ArtifactCommentsContext value={artifactComments}>
+      <ArtifactPreviewPanel
+        card={preview}
+        onClose={() => setPreview(undefined)}
+      />
+    </ArtifactCommentsContext>
+  ) : (
     <>
       {detailsShown ? (
         <ConversationDetailsPanel
@@ -649,7 +649,7 @@ export function ConversationPage(props: {
           links={links}
           memoryList={memoryList}
           onClose={closeDetails}
-          onOpenSubagent={setSubagentTarget}
+          onOpenSubagent={subagent.open}
           onEditSpace={spaceActions.edit}
           onSelectMemory={(entry) => {
             // Memory rows show only in the Conversation view, and search
@@ -702,8 +702,13 @@ export function ConversationPage(props: {
       className="grid h-full min-h-0 min-w-0 grid-rows-[minmax(0,1fr)]"
     >
       <ConversationSidePanelLayout
+        sideWidth={preview ? "preview" : "details"}
         side={
-          detailsShown || showEvent || turnContext || showQuickQuestion
+          preview ||
+          detailsShown ||
+          showEvent ||
+          turnContext ||
+          showQuickQuestion
             ? sidePanel
             : undefined
         }
@@ -725,13 +730,14 @@ export function ConversationPage(props: {
                   : "",
                 pin.error ? "Could not update pin." : "",
                 rename.error ? "Could not rename." : "",
-                subscription.error ? "Could not update subscription." : "",
+                joinOrLeave.error ? "Could not join or leave." : "",
                 leave.error ? "Could not leave." : "",
                 delivery.error ? "Could not change Slack updates." : "",
               ].filter(Boolean)}
               onDetailsClick={() => {
                 if (eventOpen) setSelectedEventSeq(undefined);
                 setTurnContext(undefined);
+                setPreview(undefined);
                 quickQuestion.close();
                 if (showDetails) {
                   closeDetails();
@@ -752,13 +758,9 @@ export function ConversationPage(props: {
                 ) : null
               }
               forks={
-                detail.data?.forkedFromConversationId ||
-                detail.data?.forks?.length ? (
+                detail.data?.forkedFrom || detail.data?.forks?.length ? (
                   <ConversationForkLinks
-                    forkedFromConversationId={
-                      detail.data.forkedFromConversationId
-                    }
-                    forkedFromTitle={detail.data.forkedFromTitle}
+                    forkedFrom={detail.data.forkedFrom}
                     forks={detail.data.forks}
                   />
                 ) : null
@@ -781,7 +783,7 @@ export function ConversationPage(props: {
                   pin: (pinned) => pin.mutate(pinned),
                   publish: () => setMenuDialog("publish"),
                   rename: () => setRenaming(true),
-                  subscription: (subscribed) => subscription.mutate(subscribed),
+                  join: (joined) => joinOrLeave.mutate(joined),
                 },
                 conversation: menuState.conversation,
                 conversationId,
@@ -798,7 +800,7 @@ export function ConversationPage(props: {
                   archive: archivePending,
                   delivery: delivery.isPending,
                   pin: pin.isPending,
-                  subscription: subscription.isPending,
+                  join: joinOrLeave.isPending,
                 },
               }}
               onSearchChange={setSearch}
@@ -868,76 +870,80 @@ export function ConversationPage(props: {
                       data.
                     </div>
                   ) : null}
-                  <ConversationCatchUpContext value={catchUp}>
-                    <Transcript
-                      hasPreviousPage={history.hasPreviousPage}
-                      historyError={history.historyError}
-                      historyVersion={history.historyVersion}
-                      lastReadSeq={detail.data?.readPosition?.lastReadSeq}
-                      live={live}
-                      loadingPreviousPage={history.isLoadingPreviousPage}
-                      newerHistory={history.newer}
-                      onLoadPreviousPage={history.loadPreviousPage}
-                      onRead={holdShown ? undefined : markRead}
-                      readEngaged={composerEngaged}
-                      onSelectedEventSeqChange={setSelectedEventSeq}
-                      // Sends and the thinking row belong after the latest event.
-                      pendingMessages={
-                        history.newer ? undefined : detail.inlineMessages
-                      }
-                      pinRequestVersion={pinRequestVersion}
-                      onShowQuestion={showQuestion}
-                      revealAsk={askReveal}
-                      linkedMessageId={linkedMessageId}
-                      linkedRowSeq={
-                        // A link past the last event shows the row that its
-                        // read lands on.
-                        linkStart && "event" in linkStart
-                          ? (aroundHistory?.shownSeq ?? linkedRowSeq)
-                          : linkedRowSeq
-                      }
-                      revealSeq={revealSeq}
-                      showRowRef={showRowRef}
-                      responding={
-                        !detail.error &&
-                        !history.newer &&
-                        conversationShowsThinking(detail, answerAwaitsTurn)
-                      }
-                      onOpenSubagentTranscript={onOpenSubagentTranscript}
-                      search={search}
-                      searchMatch={searchMatch.index}
-                      onSearchMatches={searchMatch.setMatches}
-                      selectedEventSeq={selectedEventSeq}
-                      startAtLink={startAtLink}
-                      startAtUnread={startAtUnread}
-                      transcript={transcript}
-                      turnContextPanel={turnContextPanel}
-                      unread={holdShown ? undefined : readAtOpen.unread}
-                      view={view}
-                    />
-                  </ConversationCatchUpContext>
+                  <OpenArtifactPreviewContext value={setPreview}>
+                    <ConversationCatchUpContext value={catchUp}>
+                      <Transcript
+                        hasPreviousPage={history.hasPreviousPage}
+                        historyError={history.historyError}
+                        historyVersion={history.historyVersion}
+                        lastReadSeq={detail.data?.readPosition?.lastReadSeq}
+                        live={live}
+                        loadingPreviousPage={history.isLoadingPreviousPage}
+                        newerHistory={history.newer}
+                        onLoadPreviousPage={history.loadPreviousPage}
+                        onRead={holdShown ? undefined : markRead}
+                        readEngaged={composerEngaged}
+                        onSelectedEventSeqChange={setSelectedEventSeq}
+                        // Sends and the thinking row belong after the latest event.
+                        pendingMessages={
+                          history.newer ? undefined : detail.inlineMessages
+                        }
+                        pinRequestVersion={pinRequestVersion}
+                        onShowQuestion={showQuestion}
+                        revealAsk={askReveal}
+                        linkedMessageId={linkedMessageId}
+                        linkedRowSeq={
+                          // A link past the last event shows the row that its
+                          // read lands on.
+                          linkStart && "event" in linkStart
+                            ? (aroundHistory?.shownSeq ?? linkedRowSeq)
+                            : linkedRowSeq
+                        }
+                        revealSeq={revealSeq}
+                        showRowRef={showRowRef}
+                        responding={
+                          !detail.error &&
+                          !history.newer &&
+                          conversationShowsThinking(detail, answerAwaitsTurn)
+                        }
+                        onOpenSubagentTranscript={subagent.openTranscript}
+                        search={search}
+                        searchMatch={searchMatch.index}
+                        onSearchMatches={searchMatch.setMatches}
+                        selectedEventSeq={selectedEventSeq}
+                        startAtLink={startAtLink}
+                        startAtUnread={startAtUnread}
+                        transcript={transcript}
+                        turnContextPanel={turnContextPanel}
+                        unread={holdShown ? undefined : readAtOpen.unread}
+                        view={view}
+                      />
+                    </ConversationCatchUpContext>
+                  </OpenArtifactPreviewContext>
                 </>
               )}
             </TranscriptColumn>
           }
           dock={
-            <ConversationDock
-              canReply={canReply}
-              conversationId={conversationId}
-              joining={subscription.isPending}
-              onJoin={() => subscription.mutate(true)}
-              onRestore={archived ? restore : undefined}
-              restoring={archivePending}
-              detail={detail}
-              focusRequest={replyFocusRequest}
-              hasNewerPage={Boolean(history.newer)}
-              live={live}
-              onEngage={engageComposer}
-              onFocusRequestDone={setReplyFocusDoneKey}
-              onPinRequest={requestPin}
-              ref={replyRef}
-              view={view}
-            />
+            <ArtifactCommentsContext value={artifactComments}>
+              <ConversationDock
+                canReply={canReply}
+                conversationId={conversationId}
+                joining={joinOrLeave.isPending}
+                onJoin={() => joinOrLeave.mutate(true)}
+                onRestore={archived ? restore : undefined}
+                restoring={archivePending}
+                detail={detail}
+                focusRequest={replyFocusRequest}
+                hasNewerPage={Boolean(history.newer)}
+                live={live}
+                onEngage={engageComposer}
+                onFocusRequestDone={setReplyFocusDoneKey}
+                onPinRequest={requestPin}
+                ref={replyRef}
+                view={view}
+              />
+            </ArtifactCommentsContext>
           }
         />
       </ConversationSidePanelLayout>
@@ -964,6 +970,7 @@ export function ConversationPage(props: {
         onAsk={(selection) => {
           if (eventOpen) setSelectedEventSeq(undefined);
           setTurnContext(undefined);
+          setPreview(undefined);
           quickQuestion.open(selection);
         }}
         onRespond={
@@ -971,18 +978,7 @@ export function ConversationPage(props: {
         }
         rootRef={pageRef}
       />
-      <ConversationDrawer
-        icon={
-          <Bot
-            aria-hidden="true"
-            className="shrink-0 text-cyan-300"
-            size={16}
-            strokeWidth={2}
-          />
-        }
-        onClose={() => setSubagentTarget(undefined)}
-        target={subagentTarget}
-      />
+      {subagent.drawer}
       {spaceActions.dialogs}
       <ConversationMenuDialogs
         conversationId={conversationId}

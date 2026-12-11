@@ -15,8 +15,10 @@ import {
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
+import { useLogRecords } from "../fixtures/logging";
 
 const testApp = useAppContext();
+const records = useLogRecords();
 
 let harness: TurnHarness;
 
@@ -62,7 +64,7 @@ async function setKind(kind: ConversationKind | null) {
 async function layouts() {
   return await buildTurnPromptLayouts(
     { executor: harness.engineCtx.executor, app: testApp() },
-    testApp().config.bot.userName,
+    testApp().config.bot,
   );
 }
 
@@ -186,5 +188,19 @@ describe("the Prompt mode of core Turns", () => {
 
     expect(systemPromptOf(call)).toMatch(startsWith(slack.conversation));
     expect(turnInputOf(call)).toBeUndefined();
+  });
+
+  it("reads the deployment's files once for the layouts of every Prompt mode", async () => {
+    harness = await createTurnHarness(testApp());
+    const before = records.length;
+
+    await layouts();
+
+    // The test app has no SOUL.md, so each read logs the default.
+    expect(
+      records
+        .slice(before)
+        .filter((record) => record.eventName === "soul.load.defaulted"),
+    ).toHaveLength(1);
   });
 });

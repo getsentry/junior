@@ -12,7 +12,6 @@ describe("sandbox egress signal route", () => {
       JUNIOR_STATE_ADAPTER: "memory",
       NODE_ENV: "development",
     });
-    vi.resetModules();
     app = await createFreshAppContext();
   });
 

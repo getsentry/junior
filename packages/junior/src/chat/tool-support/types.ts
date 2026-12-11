@@ -31,7 +31,7 @@ import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import type { MessageAgent, SpawnAgent } from "@/chat/agent/types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { Workspace } from "@/workspaces/types";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { WatchCreator } from "@/chat/events/watch-creator";
@@ -107,8 +107,9 @@ interface BaseToolRuntimeContext {
   /** Location associated with this Conversation. */
   location?: Location;
   /**
-   * The source's Slack Location when a Quick question gets its source's
-   * tools (`loadForkPromptLocation`). It lists their Slack tools, disabled.
+   * The source's Slack Location when a web fork, such as a Quick question,
+   * gets its source's tools (`loadForkPromptLocation`). It lists their Slack
+   * tools, disabled.
    */
   forkPromptLocation?: SlackLocation | undefined;
   // TODO(dcramer): Remove locationId after memory and plugin contexts read
@@ -187,7 +188,12 @@ export type ToolRuntimeContext =
       slackActionToken?: never | undefined;
     });
 
+/**
+ * The results of a Turn's side-effect tool calls, by operation key, so a
+ * repeated call returns the first result. `setOperationResult` makes the
+ * result readable before it resolves.
+ */
 export interface ToolState {
   getOperationResult: <T>(operationKey: string) => T | undefined;
-  setOperationResult: (operationKey: string, result: unknown) => void;
+  setOperationResult: (operationKey: string, result: unknown) => Promise<void>;
 }

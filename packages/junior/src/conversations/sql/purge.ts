@@ -27,6 +27,7 @@ import { itemQuestion } from "@/inbox/question-content";
 import { dismissOpenInboxItems } from "@/inbox/store";
 import { purgePluginConversationContent } from "@/chat/plugins/purge-conversations";
 import { purgeTurns } from "@/core/turn/purge";
+import { HISTORY_BASE_TYPE } from "@/core/history/items";
 import {
   juniorConversationEvents,
   juniorConversationEmbeddings,
@@ -100,6 +101,31 @@ async function discoverConversationTree(
   }
   /* oxlint-enable no-await-in-loop */
   return [...all.values()];
+}
+
+// Whether a root fork outside these Conversations, such as a Quick question,
+// still reads one of them through its History base.
+async function forkReadsConversations(
+  executor: JuniorSqlDatabase,
+  ids: string[],
+): Promise<boolean> {
+  const [reader] = await executor
+    .db()
+    .select({ conversationId: juniorConversations.conversationId })
+    .from(juniorConversations)
+    .innerJoin(
+      juniorConversationEvents,
+      and(
+        eq(
+          juniorConversationEvents.conversationId,
+          juniorConversations.conversationId,
+        ),
+        eq(juniorConversationEvents.type, HISTORY_BASE_TYPE),
+      ),
+    )
+    .where(inArray(juniorConversations.forkedFromConversationId, ids))
+    .limit(1);
+  return reader !== undefined;
 }
 
 /**
@@ -213,6 +239,26 @@ export async function selectExpiredRoots(
         )
       )
   )`;
+  // A root fork, such as a Quick question, reads its source's history in
+  // place, through its History base. Its source stays until each such fork
+  // is purged.
+  const forkReadsTree = sql`exists (
+    with recursive conversation_tree(conversation_id) as (
+      select ${juniorConversations.conversationId}
+      union all
+      select child.conversation_id
+      from junior_conversations child
+      join conversation_tree parent on child.parent_conversation_id = parent.conversation_id
+    )
+    select 1
+    from conversation_tree tree
+    join junior_conversations fork on fork.forked_from_conversation_id = tree.conversation_id
+    where exists (
+      select 1 from junior_conversation_events events
+      where events.conversation_id = fork.conversation_id
+        and events.type = ${HISTORY_BASE_TYPE}
+    )
+  )`;
   const rows = await executor
     .db()
     .select({
@@ -225,6 +271,7 @@ export async function selectExpiredRoots(
         isNull(juniorConversations.parentConversationId),
         sql`${effectiveLastActivityAt} < ${cutoff}`,
         hasTreeWork,
+        not(forkReadsTree),
       ),
     )
     .orderBy(
@@ -248,7 +295,7 @@ export async function selectExpiredRoots(
  * with the transcript.
  * Non-public content also loses its summary, Conversation embedding, legacy
  * Briefs, and the Inbox items that it added. The metadata rows themselves
- * survive.
+ * survive. A tree that a root fork still reads is not purged.
  */
 export async function purgeConversationTree(
   app: Pick<
@@ -289,14 +336,18 @@ export async function purgeConversationTree(
         args.rootConversationId,
         async () => {
           // Parent links are immutable, and the root mutation lock prevents live
-          // child creation after discovery. Acquire every event lock before row
-          // locks so a child writer can finish without deadlocking on its parent
-          // relationship.
-          /* oxlint-disable no-await-in-loop -- Take event locks in tree order so writers cannot deadlock. */
-          for (const conversation of tree.slice(1)) {
+          // child creation after discovery. Take every event lock before row
+          // locks, children in id order as a stop takes them, so no writer or
+          // stop deadlocks with the purge.
+          /* oxlint-disable no-await-in-loop -- Take event locks in id order so writers cannot deadlock. */
+          const childIds = tree
+            .slice(1)
+            .map((conversation) => conversation.conversationId)
+            .sort();
+          for (const childId of childIds) {
             await withConversationEventLock(
               app.sql,
-              conversation.conversationId,
+              childId,
               async () => undefined,
             );
           }
@@ -348,6 +399,11 @@ export async function purgeConversationTree(
             if (effectiveLastActivityAt >= args.nowMs - windowMs) {
               return { purged: false, conversations: 0 };
             }
+          }
+          // A source goes only after the root forks that read it. The
+          // event locks above keep a new one from forking it now.
+          if (await forkReadsConversations(app.sql, ids)) {
+            return { purged: false, conversations: 0 };
           }
           // The outbox rows go with their events.
           await app.sql

@@ -69,6 +69,28 @@ describe.each(ENGINES)(
         ]);
       });
 
+      it("gives an Automation run in a channel the bot's user id", async () => {
+        // The Slack adapter learns its user id from the mention's Turn.
+        const { fixture } = await mentionPrompts(engine);
+        fixture.model.reply({
+          text: "",
+          toolCalls: [{ name: "reply", arguments: { text: "Posted." } }],
+        });
+        await fixture.scheduledRunDue("Post the weekly digest.");
+        await fixture.drain();
+
+        const run = fixture.model
+          .agentPrompts()
+          .find((prompt) =>
+            messageTexts(prompt).some((text) =>
+              text.includes("Post the weekly digest."),
+            ),
+          );
+        expect(blocks(run, "runtime")).toEqual([
+          expect.stringContaining("- slack.bot_user_id: U0BOT\n"),
+        ]);
+      });
+
       it("names a private channel as private", async () => {
         channelInfo({ name: "infra", is_private: true, is_group: true });
 

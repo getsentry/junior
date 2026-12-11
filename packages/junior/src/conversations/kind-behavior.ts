@@ -84,7 +84,7 @@ export type TurnBehavior = {
   tools: {
     agents: AgentTools;
     inbox: boolean;
-    subscriptions: boolean;
+    joinLeave: boolean;
     userCustomization: boolean;
     /**
      * The Turn changes settings for its person, such as the configuration of
@@ -104,10 +104,13 @@ export type TurnBehavior = {
     reportBlocked: "none" | "parent" | "automation";
     noReply: boolean;
     /**
-     * When set, the Turn lists only these core tools. It gets no run-built,
-     * plugin, or MCP tools, and no skills.
+     * The Turn's Slack write tools post to its Location, such as files,
+     * reactions, and canvases. Only a root posts there. A child keeps its
+     * root's Location for the Slack read tools, but it does not run in that
+     * thread. Its files stay in its own Conversation, and its parent decides
+     * what to post.
      */
-    only?: readonly string[];
+    postsToLocation: boolean;
     /**
      * Deferred tools that the Turn lists in the model tool list, because the
      * model needs them on most Turns.
@@ -129,12 +132,13 @@ const ROOT: TurnBehavior = {
   tools: {
     agents: "children",
     inbox: true,
-    subscriptions: true,
+    joinLeave: true,
     userCustomization: true,
     settings: true,
     reply: false,
     reportBlocked: "none",
     noReply: true,
+    postsToLocation: true,
   },
 };
 
@@ -163,7 +167,11 @@ const PERSON_IN_THREAD: TurnBehavior = {
   sessionTasks: false,
   relatedConversations: false,
   slackFacts: false,
-  tools: { ...ROOT.tools, agents: "children_and_parent" },
+  tools: {
+    ...ROOT.tools,
+    agents: "children_and_parent",
+    postsToLocation: false,
+  },
 };
 
 // A child agent's Turn comes from its parent, its child agents, or its
@@ -184,12 +192,13 @@ const CHILD_AGENT_TURN: TurnBehavior = {
   tools: {
     agents: "children_and_parent",
     inbox: false,
-    subscriptions: false,
+    joinLeave: false,
     userCustomization: false,
     settings: false,
     reply: false,
     reportBlocked: "parent",
     noReply: false,
+    postsToLocation: false,
   },
 };
 
@@ -202,15 +211,12 @@ const AGENT_IN_THREAD: TurnBehavior = {
   conversationMetadata: true,
 };
 
-// Every Turn of a Thread lists the tools of both senders, so the Thread keeps
-// one tool list. The Turn's own tools say which of them it can use.
-const THREAD_TOOLS: TurnBehavior["tools"] = {
-  ...AGENT_IN_THREAD.tools,
-  inbox: PERSON_IN_THREAD.tools.inbox,
-  subscriptions: PERSON_IN_THREAD.tools.subscriptions,
-  userCustomization: PERSON_IN_THREAD.tools.userCustomization,
-  settings: PERSON_IN_THREAD.tools.settings,
-  noReply: PERSON_IN_THREAD.tools.noReply,
+// Every Turn of a root, a Thread, or a child agent lists the tools of all of
+// their senders, so a fork sends its parent's tool list and reads its
+// parent's prompt cache. The Turn's own tools say which of them it can use.
+const SHARED_TOOLS: TurnBehavior["tools"] = {
+  ...ROOT.tools,
+  reportBlocked: CHILD_AGENT_TURN.tools.reportBlocked,
 };
 
 // The dispatch Turn and every Watch Event Turn of an Automation run must
@@ -244,36 +250,10 @@ const PERSON_IN_AUTOMATION: TurnBehavior = {
   relatedConversations: false,
 };
 
-// A Lead finds, starts, and steers the Space's other Conversations, its
-// child agents, and never does their work. So it gets only the tools for
-// that and its questions to members, and no sandbox, skills, MCP, plugin,
-// or provider tools. A child reads provider state for it. Automation tools
-// stay out until a Lead can pick a Slack Destination for one.
-const LEAD_TOOLS = [
-  "startAgent",
-  "messageAgent",
-  "listAgents",
-  "stopAgent",
-  "archiveAgent",
-  "searchConversationEvents",
-  "readConversationEvent",
-  "searchInboxItems",
-  "askUserQuestion",
-  "updateInboxItem",
-  "searchEventTypes",
-  "watchEvents",
-  "watchTimer",
-  "listWatches",
-  "stopWatchingResources",
-  "systemTime",
-  "updateUserCustomization",
-  "setConfiguration",
-  "listSpaces",
-  "moveConversationToSpace",
-  "noReply",
-] as const satisfies readonly StaticToolName[];
-
-// The tools a Lead uses on most Turns to find and follow its person's work.
+// A Lead lists every tool that a root lists, so it reads live state, such as
+// a pull request, without starting a child. Its prompt hands each change to a
+// Thread. These deferred tools are in its model tool list, because it uses
+// them on most Turns to find and follow the Space's work.
 const LEAD_DIRECT_TOOLS = [
   "listAgents",
   "searchConversationEvents",
@@ -283,7 +263,7 @@ const LEAD_DIRECT_TOOLS = [
   "listWatches",
   "stopWatchingResources",
   "setConfiguration",
-] as const satisfies readonly (typeof LEAD_TOOLS)[number][];
+] as const satisfies readonly StaticToolName[];
 
 const LEAD: TurnBehavior = {
   ...ROOT,
@@ -292,8 +272,7 @@ const LEAD: TurnBehavior = {
   conversationMetadata: false,
   tools: {
     ...ROOT.tools,
-    subscriptions: false,
-    only: LEAD_TOOLS,
+    joinLeave: false,
     direct: LEAD_DIRECT_TOOLS,
   },
 };
@@ -336,23 +315,44 @@ export function turnBehavior(args: {
 }
 
 /**
- * Return the tools that every Turn of one Prompt mode lists. A Turn of a mode
- * with two senders can list more than its own tools. The listed tools that it
- * cannot use are disabled.
+ * Return the tools that every Turn of one Prompt mode lists. A Turn can list
+ * more than its own tools. The listed tools that it cannot use are disabled.
  */
 export function promptModeTurnTools(mode: PromptMode): TurnBehavior["tools"] {
   switch (mode) {
     case "automation":
       return AUTOMATION_RUN.tools;
     case "child_agent":
-      return CHILD_AGENT_TURN.tools;
     case "thread":
-      return THREAD_TOOLS;
     case "conversation":
-      return ROOT.tools;
+      return SHARED_TOOLS;
     case "lead":
       return LEAD.tools;
   }
+}
+
+/**
+ * Kinds that lists and search leave out. A Quick question is its asker's
+ * private side thread, so only its panel on the source shows it.
+ */
+export const UNLISTED_KINDS = [
+  "quick_question",
+] as const satisfies readonly ConversationKind[];
+
+/** A kind of Conversation that lists and search show. */
+export type ListedConversationKind = Exclude<
+  ConversationKind,
+  (typeof UNLISTED_KINDS)[number]
+>;
+
+/**
+ * Return whether a Conversation can be forked at one of its replies, such as
+ * for a Quick question: only a root. A child agent's replies go to its parent.
+ */
+export function isForkable(conversation: {
+  parentConversationId?: string | null;
+}): boolean {
+  return !conversation.parentConversationId;
 }
 
 /**
@@ -495,6 +495,52 @@ export function watcherStartedConversation(
 /** Return whether a person sent input from this Source. */
 export function isPersonInput(source: string | undefined): boolean {
   return source === "web" || source === "slack";
+}
+
+/**
+ * Return whether an interrupt from this Source joins only its author's
+ * running Turn. As main's web steering drain, another person's web message
+ * waits for its own Turn, while a Slack mention ends the running Turn.
+ */
+export function steersOnlyOwnTurn(source: string): boolean {
+  return source === "web";
+}
+
+/**
+ * Return whether an input from this Source names its author's name when it
+ * steers into a running Turn. Main restores a steered Slack message without
+ * its author's profile (chat/task-execution/slack-work.ts:466-471, unlike
+ * :413-416), so only a web message names it.
+ */
+export function steeredInputNamesAuthor(source: string): boolean {
+  return source === "web";
+}
+
+/**
+ * Return whether input from this Source shows the Conversation as `working`
+ * as soon as it is accepted, before its Turn starts, as main's queued work
+ * does (conversations/sql/store.ts). Only a web message is checked.
+ */
+export function showsWorkingWhenAccepted(source: string): boolean {
+  return source === "web";
+}
+
+/**
+ * Return whether a Turn from this Source answers only in the Conversation,
+ * even when the Conversation has a Slack Location. The dashboard reads a web
+ * Turn's answer from the history, so its Slack write tools post nothing.
+ */
+export function answersInConversation(source: string): boolean {
+  return source === "web";
+}
+
+/**
+ * Return whether a stop ends this Source's waiting input as a Turn that is
+ * cancelled, as main's worker runs it (chat/task-execution/turn-cancel.ts).
+ * Only a web message is checked.
+ */
+export function stopEndsWaitingInputAsTurn(source: string): boolean {
+  return source === "web";
 }
 
 /**

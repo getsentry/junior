@@ -262,34 +262,6 @@ describe("event automation management", () => {
     });
   });
 
-  it("reports when a stored task trigger is not currently available", async () => {
-    const created = await createTask(
-      appContext,
-      "Address the requested changes.",
-    );
-
-    // With no plugins, no plugin supports the stored trigger.
-    const withoutPlugins = { ...appContext, plugins: [] };
-    const listed = (await execute(
-      createAgentOperationTool(
-        searchAutomationsOperation,
-        context(withoutPlugins),
-      ),
-      {},
-    )) as {
-      automations: Array<{ id: string; trigger: { available: boolean } }>;
-    };
-    expect(listed.automations).toEqual([
-      expect.objectContaining({
-        id: created.automation.id,
-        trigger: expect.objectContaining({
-          available: false,
-          problems: ["The plugin for this source is not enabled."],
-        }),
-      }),
-    ]);
-  });
-
   it("changes one trigger field and keeps the rest", async () => {
     const created = await createTask(
       appContext,

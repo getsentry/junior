@@ -4,7 +4,7 @@ import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import { encodeEventPayload } from "@/conversations/sql/history";
 import { historyItemFromPiMessage } from "@/core/history/items";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { readConversationDetail } from "@/conversations/detail";
 import { slackIdFromText } from "./slack/factories/ids";
 

@@ -61,7 +61,7 @@ export async function compat__saveProviderDefaultAnswer(
     role: "assistant",
     text: normalizeConversationText(args.answerText),
     createdAtMs: Date.now(),
-    author: { userName: app.config.bot.userName, isBot: true },
+    author: { userName: app.config.bot.name, isBot: true },
     meta: { replied: true, source: "slack" },
   });
   await appendConversationMessages(app.stores.events, {

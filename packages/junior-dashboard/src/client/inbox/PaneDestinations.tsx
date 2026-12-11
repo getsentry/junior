@@ -35,20 +35,24 @@ const ICONS: Record<InboxView, LucideIcon> = {
 };
 
 /**
+ * The heading of a pane section, such as Spaces or In flight. Its height is
+ * fixed, so a heading with a button and one with a count are the same
+ * height, and the rows below stay on whole pixels: text and icons snap to
+ * pixels differently, so rows on a fraction do not line up with the rest.
+ */
+export const paneSectionHeadingClass =
+  "m-0 flex h-10 items-center justify-between px-3 pt-5 pb-1 font-sans text-xs font-medium text-dashboard-text-muted";
+
+/**
  * The row style that the destinations and the In flight rows share. The
  * list that opened the page keeps the accent text without the fill, so only
  * the page's own row is lit.
  */
-export const paneEntryClass = (
-  mark?: PaneRowMark,
-  phone?: boolean,
-  /** False when the row has no leading icon, so its title takes that room. */
-  icon = true,
-) =>
+export const paneEntryClass = (mark?: PaneRowMark, phone?: boolean) =>
   cn(
     // A count adds its own column, so a row without one gives its title the
     // full width, with no gap left for a count.
-    icon ? "grid-cols-[1rem_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)]",
+    "grid-cols-[1rem_minmax(0,1fr)]",
     "grid min-w-0 grid-flow-col items-center gap-x-2 rounded-lg px-3 font-sans text-sm no-underline transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dashboard-focus",
     phone ? "h-11" : "h-8",
     mark === "page"

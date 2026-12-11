@@ -5,23 +5,16 @@ import {
   isSpaceRootConversation,
 } from "@/conversations/kind-behavior";
 import type { AppContext } from "@/app/context-types";
-import { getSpaceRoot } from "@/chat/spaces/root";
+import { getSpaceRoot } from "@/spaces/root";
 import {
   postSlackMovedNotice,
   postSlackThreadNotice,
 } from "@/chat/slack/detach-notice";
-import {
-  readSpaceRefs,
-  setConversationSpace,
-} from "@/chat/spaces/conversations";
-import { makeSpaceRoot, removeSpaceFromRoot } from "@/chat/spaces/space-root";
-import { readSpace, type Space } from "@/chat/spaces/store";
+import { readSpaceRefs, setConversationSpace } from "@/spaces/conversations";
+import { makeSpaceRoot, removeSpaceFromRoot } from "@/spaces/space-root";
+import { readSpace, type Space } from "@/spaces/store";
 import { throwApiError } from "@/api/http";
-import type {
-  SetConversationSpaceBody,
-  SetConversationSpaceResponse,
-  SetConversationSpaceRootBody,
-} from "./schema/space";
+import type { SpaceRefReport } from "@/spaces/schema/space";
 import { readConversationAccessFromSql } from "./access";
 
 /**
@@ -55,8 +48,8 @@ export async function setConversationSpaceForViewer(
   app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
-  body: SetConversationSpaceBody,
-): Promise<SetConversationSpaceResponse> {
+  body: { spaceId: string | null },
+): Promise<{ space: SpaceRefReport | null }> {
   const [conversation, access] = await Promise.all([
     app.stores.conversations.get({ conversationId }),
     readConversationAccessFromSql(app.sql.db(), [conversationId], viewer).then(
@@ -128,8 +121,8 @@ export async function setConversationSpaceRootForViewer(
   app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   conversationId: string,
-  body: SetConversationSpaceRootBody,
-): Promise<SetConversationSpaceResponse> {
+  body: { spaceRoot: boolean; name?: string | undefined },
+): Promise<{ space: SpaceRefReport | null }> {
   const [conversation, access] = await Promise.all([
     app.stores.conversations.get({ conversationId }),
     readConversationAccessFromSql(app.sql.db(), [conversationId], viewer).then(

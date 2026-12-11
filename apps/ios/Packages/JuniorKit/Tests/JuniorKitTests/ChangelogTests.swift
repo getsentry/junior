@@ -1,11 +1,11 @@
 // The version-range cases are ported from armcknight/pippin
 // (Tests/PippinCore/ChangelogParserTests.swift), https://github.com/armcknight/pippin,
 // under the MIT License. Copyright (c) 2016 Andrew McKnight. The full license
-// text is in Sources/JuniorKit/Changelog/ChangelogParser.swift.
+// text is in Sources/ChangelogFormat/ChangelogParser.swift.
 
 import Testing
 
-@testable import JuniorKit
+@testable import ChangelogFormat
 
 private let pull = "https://github.com/getsentry/junior/pull"
 
@@ -79,6 +79,9 @@ private let pull = "https://github.com/getsentry/junior/pull"
         ChangelogGroup(
           title: "Bug Fixes 🐛",
           entries: ["Read Conversations from Junior 0.310 ([#3884](\(pull)/3884))"]),
+        ChangelogGroup(
+          title: "Internal Changes 🔧",
+          entries: ["Build, test, and screenshot the iOS app ([#3605](\(pull)/3605))"]),
       ])
     #expect(releases[2].groups.map(\.entries) == [["Add a native iOS client ([#3544](\(pull)/3544))"]])
   }
@@ -123,7 +126,7 @@ private let pull = "https://github.com/getsentry/junior/pull"
   }
 
   @Test func eachBetaShowsItsUpcomingSectionOnce() {
-    let all = [ChangelogRelease(version: ChangelogParser.upcoming, groups: [])] + releases
+    let all = [ChangelogRelease(version: upcomingRelease, groups: [])] + releases
     func whatsNew(_ last: String, _ current: String) -> [String] {
       ChangelogParser.whatsNew(in: all, lastSeenVersion: last, currentVersion: current).map(\.version)
     }
