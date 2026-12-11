@@ -1323,13 +1323,11 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               const automatedTurnLimit =
                 await recordFinishedTurnForAutomatedLimit(deps.app, {
                   conversationId,
-                  maxTurns: bot.maxConsecutiveAutomatedTurns,
                   source,
                 });
               const notice = await holdAtAutomatedTurnLimit({
                 app: deps.app,
                 conversationId,
-                maxTurns: bot.maxConsecutiveAutomatedTurns,
                 turnId,
                 update: automatedTurnLimit,
               });

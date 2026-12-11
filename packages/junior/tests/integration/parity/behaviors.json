@@ -18506,11 +18506,11 @@
     "id": "turn-lifecycle:automated-turn-limit-stop",
     "domain": "turn-lifecycle",
     "area": "limits",
-    "behavior": "After 25 automated Turns in a row (Events, Automation runs, plugin dispatches, parent messages) with no person Turn, that Conversation holds its automated input and reads needs_input; its child agents keep running. A notice event in the transcript shows on the dashboard, and Slack posts it in the thread.",
+    "behavior": "After 25 automated Turns (Events, Automation runs, plugin dispatches) within one hour with no person Turn, that Conversation holds its automated input and reads needs_input; its child agents keep running. A notice event in the transcript shows on the dashboard, and Slack posts it in the thread.",
     "sources": [
       "packages/junior/src/chat/services/automated-turn-limit.ts:recordFinishedTurnForAutomatedLimit/isAutomatedTurnSource",
       "packages/junior/src/conversations/automated-turn-limit.ts:holdAtAutomatedTurnLimit",
-      "packages/junior/src/config/bot.ts:40 MAX_CONSECUTIVE_AUTOMATED_TURNS=25",
+      "packages/junior/src/config/bot.ts MAX_AUTOMATED_TURNS=25, AUTOMATED_TURN_WINDOW_MS=1h",
       "design/automations.md Gaps: 'Junior stops it and posts a stop notice to the Destination'",
       "design/inbox.md Gaps: 'the notice ... is a plain Slack reply'",
       "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:postAutomatedTurnLimitNotice (called from chat/providers/slack/turn.ts and chat/task-execution/conversation-turn.ts)",

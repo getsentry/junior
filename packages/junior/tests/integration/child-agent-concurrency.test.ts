@@ -487,7 +487,7 @@ describe("child agent identity and concurrency", () => {
         getAutomatedTurnLimitState(testApp(), {
           conversationId: child.childConversationId,
         }),
-      ).resolves.toMatchObject({ consecutiveAutomatedTurns: 1 });
+      ).resolves.toMatchObject({ automatedTurns: 1 });
       // listAgents still shows the task from the parent.
       await expect(listAgents()).resolves.toMatchObject({
         agents: [{ status: "done", task: "Watch the deploy." }],
@@ -549,7 +549,7 @@ describe("child agent identity and concurrency", () => {
         getAutomatedTurnLimitState(testApp(), {
           conversationId: child.childConversationId,
         }),
-      ).resolves.toMatchObject({ consecutiveAutomatedTurns: 0 });
+      ).resolves.toMatchObject({ automatedTurns: 0 });
       await expect(listAgents()).resolves.toMatchObject({
         agents: [{ status: "done" }],
       });

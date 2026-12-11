@@ -73,17 +73,17 @@ describe("automated-turn limit", () => {
       await setTimer(conversationId, 60_000, "Check the root deploy.");
       await setTimer(conversationId, 180_000, "Check the root deploy again.");
       await setTimer(childConversationId, 180_000, "Check the child deploy.");
-      const maxTurns = testApp().config.bot.maxConsecutiveAutomatedTurns;
+      const limit = testApp().config.bot.automatedTurnLimit;
       // Earlier automated Turns leave the root one Turn below the limit.
       while (
         (
           await countAutomatedTurn(testApp(), {
             conversationId,
-            maxTurns,
+            limit,
             state,
           })
-        ).consecutiveAutomatedTurns <
-        maxTurns - 1
+        ).automatedTurns <
+        limit.maxTurns - 1
       );
       const readDetail = async (id: string) =>
         (await readConversationDetail(testApp(), id, { viewer }))!;
@@ -106,7 +106,7 @@ describe("automated-turn limit", () => {
           type: "structured_event",
           presentation: expect.objectContaining({
             title: "Automatic updates paused",
-            preview: `${maxTurns} automated turns ran without a new message from you. Send a message to continue.`,
+            preview: `${limit.maxTurns} automated turns ran without a new message from you. Send a message to continue.`,
           }),
         }),
       );
@@ -160,7 +160,7 @@ describe("automated-turn limit", () => {
       expect((await readDetail(conversationId)).status).not.toBe("needs_input");
       await expect(
         getAutomatedTurnLimitState(testApp(), { conversationId, state }),
-      ).resolves.toMatchObject({ consecutiveAutomatedTurns: 0 });
+      ).resolves.toMatchObject({ automatedTurns: 0 });
     } finally {
       await harness.close();
     }
@@ -183,15 +183,15 @@ describe("automated-turn limit", () => {
     });
     await pauseConversationDelivery(testApp(), conversationId);
 
-    const reached = { consecutiveAutomatedTurns: 3, reached: true };
+    const { maxTurns } = testApp().config.bot.automatedTurnLimit;
+    const reached = { automatedTurns: maxTurns, reached: true };
     const notice = await holdAtAutomatedTurnLimit({
       app: testApp(),
       conversationId,
-      maxTurns: 3,
       turnId: "turn-1",
       update: reached,
     });
-    expect(notice).toEqual({ childAgent: false, maxTurns: 3 });
+    expect(notice).toEqual({ childAgent: false, maxTurns });
     // While the hold lasts, `working` still wins and a later status reads
     // `needs_input`.
     const storedStatus = async () =>
@@ -230,7 +230,7 @@ describe("automated-turn limit", () => {
     ).toMatchObject({
       channel: "C123",
       text: expect.stringContaining(
-        "I paused automatic updates after 3 automated turns without a new message from you.",
+        `I paused automatic updates after ${maxTurns} automated turns without a new message from you.`,
       ),
       thread_ts: "1700000000.100",
     });
