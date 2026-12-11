@@ -7,14 +7,14 @@ import type { AppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { expect, vi } from "vitest";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { juniorInboxItems } from "@/db/schema";
 import {
   slackDestination,
   slackSpawnInput,
-  slackParentConversationId,
+  slackParentThreadId,
 } from "./child-agents";
 
 // GitHub's id of the pull request, which names its Inbox item.
@@ -116,7 +116,7 @@ export async function openPullRequest(context: AppContext): Promise<string> {
   await getPluginTools({
     app: context,
     actor: person,
-    conversationId: slackParentConversationId,
+    conversationId: slackParentThreadId,
     destination: slackDestination,
     egress: {
       fetch: async ({ request }) => {

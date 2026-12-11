@@ -8,6 +8,22 @@ public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, U
 /// called. The app sends it to Sentry, so JuniorKit does not depend on Sentry.
 public typealias ErrorReporter = @Sendable (JuniorAPIError, _ call: String) -> Void
 
+/// Starts timing one call, by the tool or method it called. The app sends it
+/// to Sentry as a span.
+public typealias CallTracer = @Sendable (_ call: String) -> CallTrace
+
+/// One timed call: the headers that continue its trace on the server, and
+/// what ends it with the call's error, or nil when it worked.
+public struct CallTrace: Sendable {
+  public let headers: [String: String]
+  public let finish: @Sendable (_ error: (any Error)?) -> Void
+
+  public init(headers: [String: String], finish: @escaping @Sendable (_ error: (any Error)?) -> Void) {
+    self.headers = headers
+    self.finish = finish
+  }
+}
+
 /// Client for Junior's MCP server (`/api/mcp`), the public API. Each tool call
 /// is one JSON-RPC POST, which Junior answers with JSON. The client refreshes
 /// the access token before it expires and once more after a 401; an actor, so
@@ -18,19 +34,25 @@ public actor MCPClient {
   private let session: URLSession
   private let transport: HTTPTransport
   private let reportError: ErrorReporter?
+  private let traceCall: CallTracer?
   private var credentials: OAuthCredentials?
   private var refreshing: Task<OAuthCredentials, Error>?
   private var nextID = 0
+  /// The server version from the last response that sent one, such as
+  /// `0.314.0`. Every MCP response carries it, so a deploy shows on the next
+  /// call.
+  public private(set) var serverVersion: String?
 
   public init(
     server: JuniorServer, store: CredentialStore, session: URLSession = .shared, transport: HTTPTransport? = nil,
-    reportError: ErrorReporter? = nil
+    reportError: ErrorReporter? = nil, traceCall: CallTracer? = nil
   ) {
     self.server = server
     self.store = store
     self.session = session
     self.transport = transport ?? { request in try await session.data(for: request) }
     self.reportError = reportError
+    self.traceCall = traceCall
     credentials = store.load().flatMap { $0.server == server ? $0 : nil }
   }
 
@@ -51,8 +73,9 @@ public actor MCPClient {
   public func call<Result: Decodable & Sendable>(
     _ tool: String, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
-    try await logged(tool) {
-      let data = try await rpc("tools/call", ["name": .string(tool), "arguments": .object(arguments)])
+    try await logged(tool) { traceHeaders in
+      let data = try await rpc(
+        "tools/call", ["name": .string(tool), "arguments": .object(arguments)], traceHeaders: traceHeaders)
       let result = try decode(RPCEnvelope<ToolResult<Result>>.self, data, tool: tool)
       if result.isError == true {
         let text = result.content?.compactMap(\.text).joined(separator: "\n")
@@ -65,6 +88,55 @@ public actor MCPClient {
     }
   }
 
+  /// The bytes of a profile photo that a tool result names by path. Only a
+  /// path on this server gets the bearer token.
+  public func photo(_ path: String) async throws -> Data {
+    let base = server.baseURL
+    guard let url = server.page(path), url.scheme == base.scheme, url.host() == base.host(), url.port == base.port,
+      url.path().hasPrefix("/api/mcp/")
+    else { throw JuniorAPIError.decoding("Not a photo path on this server.") }
+    var token = try await accessToken()
+    for attempt in 0..<2 {
+      var request = URLRequest(url: url)
+      request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+      let (data, response) = try await load(request)
+      if response.statusCode == 401, attempt == 0 {
+        token = try await refreshedToken(replacing: token)
+        continue
+      }
+      guard (200..<300).contains(response.statusCode) else {
+        throw JuniorAPIError.server(status: response.statusCode, message: nil)
+      }
+      return data
+    }
+    throw JuniorAPIError.server(status: 401, message: nil)
+  }
+
+  /// Upload one file for the message with `idempotencyKey`
+  /// (`createAttachmentUpload`), then write its bytes. Returns the id that
+  /// the message passes in `uploadIds`. The bytes go to signed storage, not
+  /// to Junior, so that request has no access token.
+  public func upload(_ file: AttachmentFile, conversationId: String?, idempotencyKey: String) async throws -> String {
+    var arguments: [String: JSONValue] = [
+      "filename": .string(file.filename), "contentType": .string(file.contentType),
+      "bytes": .number(Double(file.data.count)), "idempotencyKey": .string(idempotencyKey),
+    ]
+    if let conversationId { arguments["conversationId"] = .string(conversationId) }
+    let upload = try await call("createAttachmentUpload", arguments, as: AttachmentUpload.self)
+    try await logged("upload") { _ in
+      var request = URLRequest(url: upload.target.url)
+      request.httpMethod = upload.target.method
+      request.httpBody = file.data
+      for (name, value) in upload.target.headers { request.setValue(value, forHTTPHeaderField: name) }
+      let (_, response) = try await load(request)
+      guard (200..<300).contains(response.statusCode) else {
+        throw JuniorAPIError.server(
+          status: response.statusCode, message: "Could not upload \(file.filename). Try again.")
+      }
+    }
+    return upload.uploadId
+  }
+
   public struct ServerInfo: Decodable, Sendable {
     public var name: String
     public var version: String?
@@ -73,13 +145,13 @@ public actor MCPClient {
   /// The server name and Junior version, from MCP `initialize`.
   public func serverInfo() async throws -> ServerInfo {
     struct Initialized: Decodable, Sendable { var serverInfo: ServerInfo }
-    let info = try await logged("initialize") {
+    let info = try await logged("initialize") { traceHeaders in
       let data = try await rpc(
         "initialize",
         [
           "protocolVersion": .string(Self.protocolVersion), "capabilities": .object([:]),
           "clientInfo": .object(["name": "junior-ios", "version": "0.1.0"]),
-        ])
+        ], traceHeaders: traceHeaders)
       return try decode(RPCEnvelope<Initialized>.self, data, tool: "initialize").serverInfo
     }
     Log.api.notice(
@@ -90,15 +162,21 @@ public actor MCPClient {
 
   /// Run one call and log its outcome and duration. Every failure gets one
   /// error line, so a bug report needs only the copied logs. A failure that
-  /// points to a bug also goes to `reportError`.
-  private func logged<Value: Sendable>(_ name: String, _ work: () async throws -> Value) async throws -> Value {
+  /// points to a bug also goes to `reportError`. `work` gets the headers that
+  /// continue the call's trace on Junior.
+  private func logged<Value: Sendable>(
+    _ name: String, _ work: (_ traceHeaders: [String: String]) async throws -> Value
+  ) async throws -> Value {
     let started = ContinuousClock.now
     func milliseconds() -> Int { Int(started.duration(to: .now) / .milliseconds(1)) }
+    let trace = traceCall?(name)
     do {
-      let value = try await work()
+      let value = try await work(trace?.headers ?? [:])
+      trace?.finish(nil)
       Log.api.info("\(name, privacy: .public) ok in \(milliseconds(), privacy: .public)ms")
       return value
     } catch {
+      trace?.finish(error)
       Log.api.error(
         "\(name, privacy: .public) failed in \(milliseconds(), privacy: .public)ms: \(String(describing: error), privacy: .public)"
       )
@@ -115,7 +193,9 @@ public actor MCPClient {
 
   static let protocolVersion = "2025-06-18"
 
-  private func rpc(_ method: String, _ params: [String: JSONValue]) async throws -> Data {
+  private func rpc(
+    _ method: String, _ params: [String: JSONValue], traceHeaders: [String: String]
+  ) async throws -> Data {
     var token = try await accessToken()
     nextID += 1
     let body = try JSONEncoder().encode(
@@ -130,6 +210,7 @@ public actor MCPClient {
       request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
       request.setValue(Self.protocolVersion, forHTTPHeaderField: "MCP-Protocol-Version")
       request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+      for (name, value) in traceHeaders { request.setValue(value, forHTTPHeaderField: name) }
       let (data, response) = try await load(request)
       if response.statusCode == 401 {
         Log.oauth.notice("\(method, privacy: .public) got 401 on attempt \(attempt + 1, privacy: .public)")
@@ -143,6 +224,7 @@ public actor MCPClient {
         )
         throw JuniorAPIError.server(status: response.statusCode, message: nil)
       }
+      if let version = response.value(forHTTPHeaderField: "x-junior-version") { serverVersion = version }
       return data
     }
     Log.oauth.notice("Signed out: Junior rejected the refreshed token")

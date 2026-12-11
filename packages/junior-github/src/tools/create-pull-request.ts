@@ -29,8 +29,9 @@ import { appendGitHubFooter } from "../conversation-footer.js";
 import { GitHubRequestError } from "../credential-support.js";
 import { loadDefaultBranch } from "../default-branch.js";
 import type { GitHubInstallationEnv } from "../webhooks/installation-requests.js";
+import { publishSandboxImages } from "../tool-support/sandbox-images.js";
 import {
-  gitHubPullRequestCreateWatches,
+  gitHubPullRequestCreateWatch,
   gitHubPullRequestSubscribable,
   type GitHubPullRequestSubscriptionConfig,
 } from "../events/pull-request.js";
@@ -44,6 +45,7 @@ import {
 } from "../tool-support/attribution.js";
 import type { GitHubDb } from "../db/database.js";
 import { saveGitHubDraftReviewers } from "../pull-request-requesters/draft-reviewers.js";
+import { setGitHubDraftChoice } from "../pull-request-requesters/draft-choices.js";
 import { syncGitHubPullRequestRequesters } from "../pull-request-requesters/code-index.js";
 import { recordGitHubPullRequestOpener } from "../pull-request-requesters/store.js";
 import {
@@ -82,6 +84,8 @@ const BASE_DESCRIPTION =
   "Base branch. Without it, the tool uses the repository's default branch.";
 const DRAFT_DESCRIPTION =
   "Open the pull request as a draft. Default true. Set false only when the requester asks for a ready PR.";
+const WHEN_CHECKS_PASS_DESCRIPTION =
+  "Draft only, when the requester chose it: what happens once required checks pass. mark_ready: mark it ready, even when CODEOWNERS or AGENTS.md would hold it. keep_draft: keep it a draft, even after they approve.";
 const ASSIGNEES_DESCRIPTION =
   "People to assign: GitHub logins, emails, Slack mentions, or names. A person maps to their linked GitHub login. Set this only when the person or instruction names who to assign. Without it, the tool assigns the requester's linked GitHub account.";
 
@@ -111,6 +115,11 @@ const createPullRequestInputSchema = Type.Object(
         description: DRAFT_DESCRIPTION,
       }),
     ),
+    when_checks_pass: Type.Optional(
+      Type.Union([Type.Literal("keep_draft"), Type.Literal("mark_ready")], {
+        description: WHEN_CHECKS_PASS_DESCRIPTION,
+      }),
+    ),
     reviewers: Type.Optional(
       Type.Array(Type.String(), {
         description: REVIEWERS_DESCRIPTION,
@@ -136,6 +145,10 @@ const createPullRequestToolInputSchema = z
     base: z.string().describe(BASE_DESCRIPTION).optional(),
     body: z.string().describe(BODY_DESCRIPTION).optional(),
     draft: z.boolean().describe(DRAFT_DESCRIPTION).optional(),
+    when_checks_pass: z
+      .enum(["keep_draft", "mark_ready"])
+      .describe(WHEN_CHECKS_PASS_DESCRIPTION)
+      .optional(),
     reviewers: z
       .array(z.string())
       .min(1)
@@ -222,8 +235,9 @@ const gitHubPullRequestOutputSchema = pluginToolOutputSchema.merge(
 function parseCreatePullRequestInput(
   input: unknown,
 ): CreateGitHubPullRequestInput {
+  let parsed: CreateGitHubPullRequestInput;
   try {
-    return Value.Parse(createPullRequestInputSchema, input);
+    parsed = Value.Parse(createPullRequestInputSchema, input);
   } catch (error) {
     throw new PluginToolInputError(
       "Invalid GitHub createPullRequest input. Check the arguments against the tool schema and call it again.",
@@ -232,6 +246,12 @@ function parseCreatePullRequestInput(
       },
     );
   }
+  if (parsed.when_checks_pass && !parsed.draft) {
+    throw new PluginToolInputError(
+      "when_checks_pass needs draft true. Set draft true, or omit when_checks_pass.",
+    );
+  }
+  return parsed;
 }
 
 /**
@@ -584,21 +604,22 @@ function namedLogins(
 }
 
 /**
- * Save the reviewers named for a draft, so the ready_for_review webhook asks
- * them. With nothing saved, that webhook asks the requester.
+ * Save what the person asked for a draft: the reviewers that the
+ * ready_for_review webhook asks, and what happens once its checks pass. With no
+ * saved reviewers, that webhook asks the requester.
  */
-async function saveNamedDraftReviewers(
+async function saveDraftRequests(
   ctx: ToolRegistrationHookContext,
   input: CreateGitHubPullRequestInput,
   number: number,
 ): Promise<void> {
+  if (!input.draft) return;
+  const target = { number, repositoryFullName: parseRepo(input.repo).ref };
+  if (input.when_checks_pass) {
+    await setGitHubDraftChoice(ctx.state, target, input.when_checks_pass);
+  }
   const named = namedLogins(input.reviewers, "reviewer");
-  if (!input.draft || !named) return;
-  await saveGitHubDraftReviewers(
-    ctx.state,
-    { number, repositoryFullName: parseRepo(input.repo).ref },
-    named,
-  );
+  if (named) await saveGitHubDraftReviewers(ctx.state, target, named);
 }
 
 /**
@@ -616,7 +637,7 @@ async function requestPullRequestReviewers(
   const repo = parseRepo(input.repo);
   try {
     if (input.draft) {
-      await saveNamedDraftReviewers(ctx, input, result.number);
+      await saveDraftRequests(ctx, input, result.number);
       return;
     }
     const requesterLogin = linkedGitHubLogin(requesterPerson(requester)?.user);
@@ -703,21 +724,13 @@ async function gitHubPullRequestStructuredResult(
       ...(stack ? { stack } : undefined),
     };
   }
-  const { watch, draftWatch } = gitHubPullRequestCreateWatches(
-    subscriptionConfig,
-    { draft: input.draft === true },
-  );
   try {
     const subscription = await ctx.events.subscribe({
-      ...watch,
+      ...gitHubPullRequestCreateWatch(subscriptionConfig, {
+        draft: input.draft === true,
+      }),
       resource: base.subscribable,
     });
-    if (draftWatch) {
-      await ctx.events.subscribe({
-        ...draftWatch,
-        resource: base.subscribable,
-      });
-    }
     // Quiet Events stay suggested, so the agent can still watch a close
     // when a person asks to hear about it.
     const data = {
@@ -785,13 +798,16 @@ export function createGitHubPullRequestTool(
         ctx.users.replaceSlackMentions(text, "github"),
         resolveNamedPeople(ctx, { assignees, reviewers }),
       ]);
-      const parsedInput = parseCreatePullRequestInput({
-        ...githubText,
-        ...people,
-        // A ready PR asks its reviewers at once. A draft asks them only once
-        // its required checks pass.
-        draft: githubText.draft ?? true,
-      });
+      // After the people lookup, so an unknown person publishes no image.
+      const parsedInput = parseCreatePullRequestInput(
+        await publishSandboxImages(ctx, {
+          ...githubText,
+          ...people,
+          // A ready PR asks its reviewers at once. A draft asks them only
+          // once its required checks pass.
+          draft: githubText.draft ?? true,
+        }),
+      );
       const conversationId = runtimeId(ctx.conversationId, "conversationId");
       const toolCallId = runtimeId(options?.toolCallId, "toolCallId");
       const key = `createPullRequest:${conversationId}:${toolCallId}`;
@@ -809,8 +825,8 @@ export function createGitHubPullRequestTool(
               conversationId,
               identityId: requesterPerson(requester)?.identity?.id,
             });
-            // The same stop can drop the reviewers named for a draft.
-            await saveNamedDraftReviewers(ctx, completedInput, state.number);
+            // The same stop can drop what the person asked for a draft.
+            await saveDraftRequests(ctx, completedInput, state.number);
             const completedResult = {
               id: state.pullRequestId,
               number: state.number,

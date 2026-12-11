@@ -3,20 +3,22 @@
 // Turn takes, and the privacy of its Source.
 import { describe, expect, it } from "vitest";
 import { eq, max } from "drizzle-orm";
-import { acceptedConversationMessageSchema } from "@/api/schema";
-import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
-import { juniorConversationReadPositions } from "@/db/schema/conversation-read-positions";
-import { juniorConversationEvents } from "@/db/schema/conversation-events";
+import { acceptedThreadMessageSchema } from "@/api/schema";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
+import { juniorThreadReadPositions } from "@/db/schema/thread-read-positions";
+import { juniorThreadEvents } from "@/db/schema/thread-events";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { useAppContext } from "../../fixtures/app-context";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
+  callEach,
   calls,
-  promptWith,
+  resultsIn,
   rootResults,
   startAgent,
+  toolResults,
 } from "../../fixtures/agent-teams";
 import {
   createEngineFixture,
@@ -56,11 +58,11 @@ async function post(fixture: Fixture, path: string, body: unknown) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  return acceptedConversationMessageSchema.parse(await response.json());
+  return acceptedThreadMessageSchema.parse(await response.json());
 }
 
 const messagesOf = (path: string) => `${path}/messages`;
-const conversationPath = (id: string) =>
+const threadPath = (id: string) =>
   `/api/conversations/${encodeURIComponent(id)}`;
 
 /** The person messages that the Conversation's events hold. */
@@ -83,18 +85,19 @@ async function startedTurns(fixture: Fixture, conversationId: string) {
   );
 }
 
-// As the Turn context escapes it.
 const MEMORY_WRITE_REFUSAL =
-  "Only a person&apos;s message in a public Conversation can write memory.";
+  "memory_createMemory is disabled in this Turn. Only a person's message in a public Conversation can write memory.";
+// A first step that tries a memory write, which a private Source refuses.
+const MEMORY_PROBE = callEach([], ["memory_createMemory"]);
+const refusesMemory = (results: string[]) =>
+  results.some((result) => result.startsWith(MEMORY_WRITE_REFUSAL));
 
-/** The last model request disables memory writes, as a private Source does. */
+/** The last model request shows a refused memory write. */
 const privateSource = (fixture: Fixture) =>
-  JSON.stringify(fixture.model.agentPrompts().at(-1)?.messages).includes(
-    MEMORY_WRITE_REFUSAL,
-  );
+  refusesMemory(toolResults(fixture.model.agentPrompts().at(-1)));
 
 /** A new private Conversation whose first Turn waits after one step. */
-async function runningConversation(engine: Engine) {
+async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({
     text: "",
@@ -117,13 +120,13 @@ describe.each(ENGINES)(
   (engine) => {
     describe("intake:web-create-conversation", () => {
       it("creates a private root with its title and runs the first message", async () => {
-        const { fixture, first, release } = await runningConversation(engine);
+        const { fixture, first, release } = await runningThread(engine);
         release();
         await fixture.drain();
 
         expect(first.status).toBe("accepted");
         const detail = await (
-          await fixture.webRequest(conversationPath(first.conversationId), {})
+          await fixture.webRequest(threadPath(first.conversationId), {})
         ).json();
         expect(detail).toMatchObject({
           displayTitle: "Deploy check",
@@ -149,7 +152,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         const detail = await (
-          await fixture.webRequest(conversationPath(created.conversationId), {})
+          await fixture.webRequest(threadPath(created.conversationId), {})
         ).json();
         expect(detail.visibility).toBe("public");
       });
@@ -157,7 +160,7 @@ describe.each(ENGINES)(
 
     describe("intake:web-idempotency", () => {
       it("returns the same Conversation and message for a retry, and runs it once", async () => {
-        const { fixture, first, release } = await runningConversation(engine);
+        const { fixture, first, release } = await runningThread(engine);
         const retry = await post(fixture, "/api/conversations", {
           idempotencyKey: "first",
           message: "WEB-FIRST",
@@ -200,15 +203,11 @@ describe.each(ENGINES)(
 
     describe("intake:web-message-steers", () => {
       it("gives a message to the running Turn at its next step", async () => {
-        const { fixture, first, release } = await runningConversation(engine);
-        await post(
-          fixture,
-          messagesOf(conversationPath(first.conversationId)),
-          {
-            idempotencyKey: "steer",
-            message: "WEB-STEER",
-          },
-        );
+        const { fixture, first, release } = await runningThread(engine);
+        await post(fixture, messagesOf(threadPath(first.conversationId)), {
+          idempotencyKey: "steer",
+          message: "WEB-STEER",
+        });
         release();
         await fixture.drain();
 
@@ -227,7 +226,7 @@ describe.each(ENGINES)(
 
     describe("intake:web-actor", () => {
       it("runs a dashboard message as the signed-in User", async () => {
-        const { fixture, first, release } = await runningConversation(engine);
+        const { fixture, first, release } = await runningThread(engine);
         release();
         await fixture.drain();
 
@@ -247,17 +246,17 @@ describe.each(ENGINES)(
 
     describe("intake:web-message-id-matches-transcript", () => {
       it("keeps the API's message id in the transcript", async () => {
-        const { fixture, first, release } = await runningConversation(engine);
+        const { fixture, first, release } = await runningThread(engine);
         const steer = await post(
           fixture,
-          messagesOf(conversationPath(first.conversationId)),
+          messagesOf(threadPath(first.conversationId)),
           { idempotencyKey: "steer", message: "WEB-STEER" },
         );
         const pending = await fixture.webRequest(
-          `${conversationPath(first.conversationId)}/queued-messages`,
+          `${threadPath(first.conversationId)}/queued-messages`,
           { method: "GET" },
         );
-        const { messages } = conversationPendingMessagesReportSchema.parse(
+        const { messages } = threadPendingMessagesReportSchema.parse(
           await pending.json(),
         );
         // Until the Turn reads it, the steer is pending under the same id.
@@ -282,7 +281,12 @@ describe.each(ENGINES)(
     describe("intake:web-source-privacy", () => {
       it("gives a root's message its Conversation's privacy", async () => {
         const fixture = await createEngineFixture({ engine });
-        fixture.model.reply("PUBLIC-DONE", "PRIVATE-DONE");
+        fixture.model.reply(
+          MEMORY_PROBE,
+          "PUBLIC-DONE",
+          MEMORY_PROBE,
+          "PRIVATE-DONE",
+        );
         await post(fixture, "/api/conversations", {
           idempotencyKey: "public",
           message: "WEB-PUBLIC",
@@ -300,9 +304,11 @@ describe.each(ENGINES)(
         expect(privateSource(fixture)).toBe(true);
       });
 
-      it("makes a message to a public root's Thread private", async () => {
+      // A Thread stores its public root's visibility, so a person's message
+      // in it is a message in a public Conversation.
+      it("gives a message to a public root's Thread the Thread's privacy", async () => {
         const fixture = await createEngineFixture({ engine });
-        fixture.model.replyIn("IN-THREAD", "THREAD-DONE");
+        fixture.model.replyIn("IN-THREAD", MEMORY_PROBE, "THREAD-DONE");
         fixture.model.replyIn("TASK-THREAD", "TASK-DONE");
         fixture.model.reply(
           calls(
@@ -322,13 +328,9 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        const threadPrompt = promptWith(
-          fixture.model.agentPrompts(),
-          "IN-THREAD",
-        );
-        expect(JSON.stringify(threadPrompt?.messages)).toContain(
-          MEMORY_WRITE_REFUSAL,
-        );
+        const results = resultsIn(fixture.model.agentPrompts(), "IN-THREAD");
+        expect(results).toHaveLength(1);
+        expect(refusesMemory(results)).toBe(false);
       });
     });
 
@@ -352,10 +354,8 @@ describe.each(ENGINES)(
           .where(eq(juniorInboxItems.ownerId, conversationId));
         const [read] = await db
           .select()
-          .from(juniorConversationReadPositions)
-          .where(
-            eq(juniorConversationReadPositions.conversationId, conversationId),
-          );
+          .from(juniorThreadReadPositions)
+          .where(eq(juniorThreadReadPositions.conversationId, conversationId));
         return { status: item?.status, lastReadSeq: read?.lastReadSeq };
       }
 
@@ -363,9 +363,9 @@ describe.each(ENGINES)(
         (
           await testApp()
             .sql.db()
-            .select({ seq: max(juniorConversationEvents.seq) })
-            .from(juniorConversationEvents)
-            .where(eq(juniorConversationEvents.conversationId, conversationId))
+            .select({ seq: max(juniorThreadEvents.seq) })
+            .from(juniorThreadEvents)
+            .where(eq(juniorThreadEvents.conversationId, conversationId))
         )[0]?.seq ?? 0;
 
       it("closes the question that a dashboard reply answers and reads to the end", async () => {

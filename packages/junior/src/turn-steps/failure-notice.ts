@@ -49,7 +49,7 @@ export async function getsFailureNotice(
   // for that (chat/providers/slack/runtime.ts
   // postFallbackErrorReplyWithLogging). Main's mailbox Turns, such as a web
   // message or an Event, end with none (chat/task-execution/
-  // conversation-turn.ts:880-911).
+  // thread-turn.ts:880-911).
   const threw =
     turn.failureCode === "attempts_exhausted" &&
     turn.failureReason !== TIME_LIMIT_FAILURE_REASON;

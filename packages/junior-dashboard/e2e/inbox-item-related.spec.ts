@@ -8,7 +8,7 @@ import { expect, test } from "./test";
 // The mock rollout question suggests Roll out. Its links support that,
 // and two other open items on the same release say p95 rose and ask to
 // hold the deploy. Only the Inbox reads those items.
-const QUESTION_CONVERSATION_ID = "internal:question-qa";
+const QUESTION_THREAD_ID = "internal:question-qa";
 
 async function expectRelated(question: Locator, items: boolean) {
   // One list: the question's links first, then the related items and
@@ -38,7 +38,7 @@ for (const view of [desktop, mobile]) {
   }) => {
     await page.setViewportSize(view);
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(QUESTION_CONVERSATION_ID)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(QUESTION_THREAD_ID)}`,
     );
     const question = page.getByRole("region", {
       name: "Asked Approve the payments-v42 rollout",

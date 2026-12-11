@@ -17,15 +17,11 @@ import {
 import type { Platform, SlackLocation } from "@sentry/junior-plugin-api";
 import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
-import {
-  buildCapabilitySections,
-  buildTurnContextPrompt,
-  type DisabledToolPromptContext,
-} from "@/chat/prompt";
+import { buildCapabilitySections, buildTurnContextPrompt } from "@/chat/prompt";
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
-import { loadTurnConversationNotes } from "@/conversations/notes";
+import { loadTurnThreadNotes } from "@/threads/notes";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { readUserCustomization } from "@/chat/identities/customization";
 import type { PiMessage } from "@/core/model/pi-messages";
@@ -42,8 +38,8 @@ import {
 import { serializeGenAiAttribute, type LogContext } from "@/chat/logging";
 import {
   toCanonicalInputMessage,
-  type ConversationPrivacy,
-} from "@/chat/conversation-privacy";
+  type ThreadPrivacy,
+} from "@/chat/thread-privacy";
 import type { SkillMetadata } from "@/chat/skills";
 import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
@@ -56,11 +52,11 @@ import {
   startsWithTag,
 } from "@sentry/junior-plugin-api";
 import { renderThreadContext, THREAD_CONTEXT_TAGS } from "@/chat/input-tags";
-import type { ConversationSpace } from "@/spaces/configuration";
+import type { ThreadSpace } from "@/spaces/configuration";
 import { listWorkspaces } from "@/workspaces/store";
 import type { Workspace } from "@/workspaces/types";
 import { isVisionImageMediaType } from "@/chat/attachments/media";
-import { dispatchInstructionsInvokeSkills } from "@/conversations/kind-behavior";
+import { dispatchInstructionsInvokeSkills } from "@/threads/kind-behavior";
 import { readTaskInstructions } from "@/chat/task-input";
 import type {
   AgentAttachment,
@@ -111,7 +107,7 @@ export type PromptHookContext = Parameters<
 
 /** Per-Turn prompt context that `assemblePrompt` adds to a new prompt. */
 export interface PromptTurnContext {
-  conversationNotes?: Awaited<ReturnType<typeof loadTurnConversationNotes>>;
+  conversationNotes?: Awaited<ReturnType<typeof loadTurnThreadNotes>>;
   pluginUserPromptContributions: Awaited<
     ReturnType<typeof getPluginUserPromptContributions>
   >;
@@ -318,9 +314,14 @@ export function attachmentContentParts(args: {
   return userContentParts;
 }
 
-/** Build the prompt-facing user input. */
+/**
+ * Build the prompt-facing user input: each input's part, then the
+ * `<invoked-skill>` parts of the skills that the inputs invoke, then the
+ * attachments.
+ */
 export function buildPromptInput(args: {
   instruction: AgentInstruction;
+  invokedSkills?: readonly string[] | undefined;
 }): PromptInput {
   const { instruction } = args;
   const promptInput = buildUserTurnInput({
@@ -328,7 +329,10 @@ export function buildPromptInput(args: {
     userAttachments: instruction.attachments
       ? [...instruction.attachments]
       : undefined,
-    inputParts: renderInputParts(instruction),
+    inputParts: [
+      ...renderInputParts(instruction),
+      ...(args.invokedSkills ?? []),
+    ],
   });
   const trimmedContext = instruction.context?.trim();
   return {
@@ -612,7 +616,7 @@ export async function loadPromptTurnContext(
         pluginPromptHistoryMessages(history, pluginName),
       turnId: args.turnId,
     }),
-    loadTurnConversationNotes(app, {
+    loadTurnThreadNotes(app, {
       conversationId: args.context.conversationId,
       turnId: args.turnId,
     }),
@@ -677,9 +681,9 @@ export async function assemblePrompt(
     availableSkills: SkillMetadata[];
     configurationValues: Record<string, unknown>;
     contextContentParts: UserContentPart[];
-    conversationPrivacy?: ConversationPrivacy | undefined;
+    conversationPrivacy?: ThreadPrivacy | undefined;
     /** The Space that the Conversation is in. */
-    space?: ConversationSpace | undefined;
+    space?: ThreadSpace | undefined;
     existingSessionPiMessages?: PiMessage[] | undefined;
     existingTurnMessages: PiMessage[];
     priorPiMessages?: PiMessage[] | undefined;
@@ -701,7 +705,6 @@ export async function assemblePrompt(
       | "delivery"
     >;
     spanContext: LogContext;
-    disabledTools: DisabledToolPromptContext[];
     /** The tools that a Code Mode script can call, from `renderScriptTools`. */
     scriptTools: string;
     toolGuidance: Array<{
@@ -751,7 +754,6 @@ export async function assemblePrompt(
     userCustomization,
     workspaces,
   } = args.turnContext;
-  const disabledTools = loadsTurnContext ? args.disabledTools : [];
   // Before the first assistant message, the request folds it into the
   // system prompt. Later, Pi sends it right before the next assistant
   // message, after this prompt. A resumed slice already holds it.
@@ -774,7 +776,6 @@ export async function assemblePrompt(
     ? buildTurnContextPrompt({
         askerTimezone,
         conversationNotes,
-        disabledTools,
         includeSessionContext: needsBootstrapContextForPrompt,
         pluginPromptContributions: pluginUserPromptContributions,
         ...(args.sender ? { turnInput: args.sender } : undefined),

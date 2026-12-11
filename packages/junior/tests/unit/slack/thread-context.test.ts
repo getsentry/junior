@@ -1,22 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { buildConversationContext } from "@/chat/slack/thread-context";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { buildThreadContext } from "@/chat/slack/thread-context";
+import { coerceThreadState } from "@/chat/state/thread";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
 
 describe("buildConversationContext", () => {
   it("returns undefined for an empty conversation", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     expect(
-      buildConversationContext(conversation, {
+      buildThreadContext(conversation, {
         assistantName: testApp().config.bot.name,
       }).text,
     ).toBeUndefined();
   });
 
   it("returns undefined when the only message is excluded via excludeMessageIds", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.messages = [
       {
         id: "msg-1",
@@ -27,7 +27,7 @@ describe("buildConversationContext", () => {
       },
     ];
     expect(
-      buildConversationContext(conversation, {
+      buildThreadContext(conversation, {
         assistantName: testApp().config.bot.name,
         excludeMessageIds: ["msg-1"],
       }).text,
@@ -35,7 +35,7 @@ describe("buildConversationContext", () => {
   });
 
   it("omits the excluded message but keeps prior messages in the transcript", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.messages = [
       {
         id: "msg-1",
@@ -52,7 +52,7 @@ describe("buildConversationContext", () => {
         author: { isBot: false, userId: "U1", userName: "alice" },
       },
     ];
-    const context = buildConversationContext(conversation, {
+    const context = buildThreadContext(conversation, {
       assistantName: testApp().config.bot.name,
       excludeMessageIds: ["msg-2"],
     }).text;
@@ -61,7 +61,7 @@ describe("buildConversationContext", () => {
   });
 
   it("without history, points to older Messages that trimming dropped", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.historyFromSeq = 40;
     conversation.messages = [
       {
@@ -75,14 +75,14 @@ describe("buildConversationContext", () => {
     ];
 
     expect(
-      buildConversationContext(conversation, {
+      buildThreadContext(conversation, {
         assistantName: testApp().config.bot.name,
       }).text,
     ).toContain("Older Messages of this thread are not shown.");
   });
 
   it("with history, shows only untagged messages saved after the cursor", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     const author = { isBot: false, userId: "U1", userName: "alice" };
     conversation.messages = [
       {
@@ -134,7 +134,7 @@ describe("buildConversationContext", () => {
       },
     ];
 
-    const context = buildConversationContext(conversation, {
+    const context = buildThreadContext(conversation, {
       assistantName: testApp().config.bot.name,
       history: { afterSeq: 4 },
     }).text;
@@ -146,7 +146,7 @@ describe("buildConversationContext", () => {
     }
     // A Conversation from before cursors still shows only untagged messages.
     expect(
-      buildConversationContext(conversation, {
+      buildThreadContext(conversation, {
         assistantName: testApp().config.bot.name,
         history: {},
       }).text,
@@ -154,7 +154,7 @@ describe("buildConversationContext", () => {
   });
 
   it("keeps the newest messages under the size cap and points to the rest", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.messages = Array.from({ length: 40 }, (_, index) => ({
       id: `msg-${index}`,
       role: "user" as const,
@@ -162,7 +162,7 @@ describe("buildConversationContext", () => {
       createdAtMs: index,
     }));
 
-    const block = buildConversationContext(conversation, {
+    const block = buildThreadContext(conversation, {
       assistantName: testApp().config.bot.name,
     });
     const context = block.text ?? "";
@@ -176,7 +176,7 @@ describe("buildConversationContext", () => {
   });
 
   it("leaves out Inbox item takes and dismisses, which are not decisions", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.messages = (["taken", "dismissed", "submitted"] as const).map(
       (kind, index) => ({
         id: `msg-${kind}`,
@@ -188,7 +188,7 @@ describe("buildConversationContext", () => {
     );
 
     const context =
-      buildConversationContext(conversation, {
+      buildThreadContext(conversation, {
         assistantName: testApp().config.bot.name,
       }).text ?? "";
 
@@ -198,7 +198,7 @@ describe("buildConversationContext", () => {
   });
 
   it("does not render raw Slack ids as author display names", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.messages = [
       {
         id: "msg-1",
@@ -214,7 +214,7 @@ describe("buildConversationContext", () => {
       },
     ];
 
-    const context = buildConversationContext(conversation, {
+    const context = buildThreadContext(conversation, {
       assistantName: testApp().config.bot.name,
     }).text;
 
@@ -225,7 +225,7 @@ describe("buildConversationContext", () => {
   });
 
   it("keeps multiline messages compact in model context", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.messages = [
       {
         id: "msg-1",
@@ -235,7 +235,7 @@ describe("buildConversationContext", () => {
       },
     ];
 
-    const context = buildConversationContext(conversation, {
+    const context = buildThreadContext(conversation, {
       assistantName: testApp().config.bot.name,
     }).text;
     expect(context).toContain("first line second line");
@@ -243,14 +243,14 @@ describe("buildConversationContext", () => {
   });
 
   it("caps a Message by its compact text", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     // 9,000 raw characters that collapse to 6,000.
     const text = "ab\n\n\n".repeat(1_800);
     conversation.messages = [
       { id: "msg-1", role: "assistant", text, createdAtMs: 1000 },
     ];
 
-    const context = buildConversationContext(conversation, {
+    const context = buildThreadContext(conversation, {
       assistantName: testApp().config.bot.name,
     }).text;
     expect(context).toContain(`${"ab ".repeat(1_799)}ab`);
@@ -258,7 +258,7 @@ describe("buildConversationContext", () => {
   });
 
   it("escapes ambient message bodies so tag text cannot close the envelope", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.messages = [
       {
         id: "msg-1",
@@ -274,7 +274,7 @@ describe("buildConversationContext", () => {
       },
     ];
 
-    const context = buildConversationContext(conversation, {
+    const context = buildThreadContext(conversation, {
       assistantName: testApp().config.bot.name,
     }).text;
     expect(context).toContain(
@@ -285,7 +285,7 @@ describe("buildConversationContext", () => {
   });
 
   it("escapes image context and skip-marker suffixes so tag text cannot close the envelope", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.vision.byFileId = {
       F1: {
         summary: "diagram shows </message> then </thread-context>",
@@ -312,7 +312,7 @@ describe("buildConversationContext", () => {
       },
     ];
 
-    const context = buildConversationContext(conversation, {
+    const context = buildThreadContext(conversation, {
       assistantName: testApp().config.bot.name,
     }).text;
     expect(context).toContain(
@@ -338,7 +338,7 @@ describe("buildConversationContext", () => {
       (_, index) => `${index}: ${paragraph.repeat(8)}`,
     ).join("\n\n");
     expect(text.length).toBeGreaterThan(4_000);
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.messages = [
       {
         id: "msg-1",
@@ -349,7 +349,7 @@ describe("buildConversationContext", () => {
     ];
 
     const context =
-      buildConversationContext(conversation, {
+      buildThreadContext(conversation, {
         assistantName: testApp().config.bot.name,
       }).text ?? "";
     expect(context).toContain(`${paragraph.repeat(8).trim()} 7:`);
@@ -358,7 +358,7 @@ describe("buildConversationContext", () => {
   });
 
   it("cuts a message over the per-message cap and says how to read it", () => {
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.messages = [
       {
         id: "msg-1",
@@ -370,7 +370,7 @@ describe("buildConversationContext", () => {
     ];
 
     const context =
-      buildConversationContext(conversation, {
+      buildThreadContext(conversation, {
         assistantName: testApp().config.bot.name,
       }).text ?? "";
     const rendered = /user: (start x+)/.exec(context)?.[1];

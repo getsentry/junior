@@ -409,8 +409,11 @@ report, read `pluginModelCostEventNames` events with `ctx.eventStats`.
 
 In `beforeToolExecute`, `ctx.decision` can stop a tool call before it runs:
 
-- `ctx.decision.redirect(message)`: a different path is correct. The message
-  tells the agent what to do instead, for example "Use `myProvider_clone`."
+- `ctx.decision.redirect(message, { reason })`: a different path is correct.
+  The message tells the agent what to do instead, for example "Use
+  `myProvider_clone`." The optional `reason` is a snake_case code, such as
+  `clone_in_bash`, that Junior records as `app.tool_error.reason`. Do not put
+  input or message text in it.
 - `ctx.decision.deny(reason)`: a policy refusal. Junior tells the agent not to
   retry or work around the block, and to explain it.
 
@@ -568,8 +571,8 @@ instead of the raw structured result.
 `tools()` cannot read the Turn, so the tool list stays the same in every Turn.
 A change to the tool list invalidates the model provider's prompt cache. When
 one Turn cannot use a tool, return a reason for it from `disabledTools(ctx)`.
-Junior keeps the tool in the tool list, lists it as disabled in the Turn
-context, and rejects its calls before review or execution.
+Junior keeps the tool in the tool list. A call to it fails with the reason
+before Junior checks its arguments, reviews it, or runs it.
 
 ```ts
 disabledTools(ctx) {

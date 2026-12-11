@@ -13,7 +13,7 @@ import { fragment, loader, skip } from "@/core/prompt/layout";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { StepTools } from "@/core/tool";
 import { findTurnRequester } from "./requester";
-import { readTurnConversation } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
 import type { TurnContextDeps } from "./turn-context";
 
 const LOAD_TIMEOUT_MS = 5_000;
@@ -65,7 +65,7 @@ export function answerReminderFragment(deps: TurnContextDeps) {
       "answer-reminder",
       async ({ turn }) => {
         const requester = await findTurnRequester(deps, turn);
-        const { behavior } = await readTurnConversation(
+        const { behavior } = await readTurnThread(
           deps,
           turn,
           requester.requester,

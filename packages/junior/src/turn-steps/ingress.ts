@@ -18,24 +18,24 @@ import { Message } from "chat";
 import { createSlackActor, type SlackActor, type WebActor } from "@/chat/actor";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import {
-  getDispatchIdForConversation,
+  getDispatchIdForThread,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
 import {
   readParentMessage,
   type ParentMessage,
 } from "@/chat/child-agents/parent-message-input";
-import { readAgentConfig } from "@/conversations/agent-config";
-import { resolveDestinationVisibility } from "@/conversations/destination-visibility";
-import { assertConversationTakesDestination } from "@/conversations/destination-rule";
+import { readAgentConfig } from "@/threads/agent-config";
+import { resolveDestinationVisibility } from "@/threads/destination-visibility";
+import { assertThreadTakesDestination } from "@/threads/destination-rule";
 import {
   isTopLevel,
   showsWorkingWhenAccepted,
   steersOnlyOwnTurn,
   turnBehavior,
-} from "@/conversations/kind-behavior";
-import type { ConversationStore } from "@/conversations/store";
-import { legacyWebMailboxMetadataSchema } from "@/conversations/web-mailbox";
+} from "@/threads/kind-behavior";
+import type { ThreadStore } from "@/threads/store";
+import { legacyWebMailboxMetadataSchema } from "@/threads/web-mailbox";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import {
@@ -55,7 +55,7 @@ import { resolveSlackChannelFacts } from "@/chat/slack/channel-facts";
 import { stripLeadingBotMention } from "@/chat/runtime/slack-message";
 import { saveSlackActorAvatar } from "@/chat/slack/avatar";
 import { readSlackRawMessageContext } from "@/chat/slack/context";
-import { conversationVisibilityFromSlackChannelType } from "@/chat/slack/conversation-context";
+import { threadVisibilityFromSlackChannelType } from "@/chat/slack/conversation-context";
 import {
   parseContent,
   replaceTopLevelText,
@@ -120,6 +120,7 @@ type InputFacts = {
   slackChannel?: TurnInputPayload["slackChannel"];
   slackFiles?: TurnInputPayload["slackFiles"];
   storedAttachments?: TurnInputPayload["storedAttachments"];
+  artifactComments?: TurnInputPayload["artifactComments"];
   slackReceipt?: true | undefined;
   slackActionToken?: string | undefined;
   watch?: { creator: WatchCreator; task: EventTaskFacts } | undefined;
@@ -142,7 +143,7 @@ type InputFacts = {
 
 /** What ingress needs from the host to append a mailbox message. */
 export type CoreIngressDeps = {
-  conversationStore: ConversationStore;
+  conversationStore: ThreadStore;
   /** The bot's Slack user id, when the Slack webhook knows it. */
   slackBotUserId?: string | undefined;
   /** Set when a thread message with no mention got the processing reaction. */
@@ -173,7 +174,7 @@ async function slackFacts(
   // As main's mailbox (chat/task-execution/state.ts:1359): a thread of
   // another workspace's channel is rejected before it is stored, so Slack
   // retries it, instead of failing each Turn.
-  assertConversationTakesDestination(
+  assertThreadTakesDestination(
     await app.stores.conversations.get({
       conversationId: message.conversationId,
     }),
@@ -193,7 +194,7 @@ async function slackFacts(
     destination.channelId,
   );
   // Only the live Slack signal refreshes the shared Destination's visibility.
-  const visibility = conversationVisibilityFromSlackChannelType(
+  const visibility = threadVisibilityFromSlackChannelType(
     channelFacts.channelType,
   );
   const source = createSlackSource({
@@ -335,7 +336,7 @@ async function slackActor(
 // with no stored privacy is private, because its parent's task can carry the
 // root's private content.
 async function webVisibility(
-  conversationStore: ConversationStore,
+  conversationStore: ThreadStore,
   conversationId: string,
 ): Promise<"private" | "public"> {
   const conversation = await conversationStore.get({ conversationId });
@@ -377,6 +378,9 @@ async function webFacts(
       await webVisibility(conversationStore, message.conversationId),
     ),
     ...(storedAttachments.length ? { storedAttachments } : undefined),
+    ...(message.input.artifactComments
+      ? { artifactComments: message.input.artifactComments }
+      : undefined),
     text: message.input.text,
   };
 }
@@ -449,7 +453,7 @@ async function dispatchFacts(
   message: InboundMessage,
   { conversationStore }: IngressContext,
 ): Promise<InputFacts> {
-  const dispatchId = getDispatchIdForConversation(message.conversationId);
+  const dispatchId = getDispatchIdForThread(message.conversationId);
   const [dispatch, conversation] = await Promise.all([
     dispatchId ? getDispatchRecord(app, dispatchId) : undefined,
     conversationStore.get({ conversationId: message.conversationId }),
@@ -614,6 +618,9 @@ async function coreInput(
         : undefined),
       ...(facts.storedAttachments
         ? { storedAttachments: facts.storedAttachments }
+        : undefined),
+      ...(facts.artifactComments
+        ? { artifactComments: facts.artifactComments }
         : undefined),
       ...(facts.watch ? { watch: facts.watch } : undefined),
       ...(facts.eventTask ? { eventTask: facts.eventTask } : undefined),

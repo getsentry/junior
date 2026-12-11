@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { logException, logInfo } from "@/chat/logging";
 import { resolveEventAuthor } from "@/chat/identities/trust";
 import {
@@ -11,6 +11,7 @@ import {
 import { receivesQuietEvents } from "@/chat/events/quiet-events";
 import { resolveEventMentions } from "@/chat/events/people";
 import {
+  completeResourceWatches,
   deliverWatch,
   findMatchingWatches,
   isQuietEvent,
@@ -39,7 +40,7 @@ export async function ingestEvent(
      */
     admit?: (subscription: Watch) => Promise<boolean>;
     nowMs?: number;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     /** Slack workspace whose users Event people resolve to. */
     slackTeamId?: string | undefined;
     state?: StateAdapter | undefined;
@@ -55,7 +56,10 @@ export async function ingestEvent(
     identifier: event.identifier,
     state: options.state,
   });
-  if (subscriptions.length === 0) return { enqueued: 0 };
+  if (subscriptions.length === 0) {
+    await endResourceWatches(app, event, nowMs, options.state);
+    return { enqueued: 0 };
+  }
   // Only matched Watches pay for the lookups.
   const author = await resolveEventAuthor(app, event);
   if (author.status === "untrusted") {
@@ -93,7 +97,7 @@ export async function ingestEvent(
   // delivery already gave the Turn this Event. A Watch that the
   // automated-turn limit pauses, or that fails, adds nothing.
   const turnConversations = new Set<string>();
-  const quietIn = await quietConversations(app, subscriptions, event.eventType);
+  const quietIn = await quietThreads(app, subscriptions, event.eventType);
   const isQuiet = (subscription: Watch) =>
     quietIn.has(subscription.conversationId) &&
     isQuietEvent(subscription, event.eventType);
@@ -152,11 +156,13 @@ export async function ingestEvent(
   if (errors.length > 0) {
     throw new AggregateError(errors, "Failed to deliver one or more watches");
   }
+  // After every delivery, so a retry still finds the Watches that failed.
+  await endResourceWatches(app, event, nowMs, options.state);
   return { enqueued };
 }
 
 /** Return the Conversations whose Watches may get this Event quietly. */
-async function quietConversations(
+async function quietThreads(
   app: Pick<AppContext, "sql">,
   subscriptions: readonly Watch[],
   eventType: string,
@@ -175,4 +181,24 @@ async function quietConversations(
     ),
   );
   return new Set(conversationIds.filter((_, index) => quiet[index]));
+}
+
+/**
+ * A terminal Event ends its resource, so it ends every Watch on it, also
+ * the Watches that do not get this Event, such as a draft-only Watch on a
+ * merged pull request.
+ */
+async function endResourceWatches(
+  app: Parameters<typeof completeResourceWatches>[0],
+  event: { identifier: string; namespace: string; terminal?: boolean },
+  nowMs: number,
+  state: StateAdapter | undefined,
+): Promise<void> {
+  if (!event.terminal) return;
+  await completeResourceWatches(app, {
+    identifier: event.identifier,
+    namespace: event.namespace,
+    nowMs,
+    state,
+  });
 }

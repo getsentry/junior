@@ -13,7 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
 import type { UserInputAnswer } from "@/inbox/user-input-request";
-import { juniorConversations } from "./conversations";
+import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
 
@@ -149,7 +149,7 @@ export const juniorInboxItemAssignees = pgTable(
 );
 
 /** The Conversations linked to an Inbox item. */
-export const juniorInboxItemConversations = pgTable(
+export const juniorInboxItemThreads = pgTable(
   "junior_inbox_item_conversations",
   {
     itemId: text("item_id")
@@ -157,7 +157,7 @@ export const juniorInboxItemConversations = pgTable(
       .references(() => juniorInboxItems.id, { onDelete: "cascade" }),
     conversationId: text("conversation_id")
       .notNull()
-      .references(() => juniorConversations.conversationId, {
+      .references(() => juniorThreads.conversationId, {
         onDelete: "cascade",
       }),
   },
@@ -181,7 +181,7 @@ export const juniorInboxItemSlackCards = pgTable(
       .references(() => juniorInboxItems.id, { onDelete: "cascade" }),
     conversationId: text("conversation_id")
       .notNull()
-      .references(() => juniorConversations.conversationId, {
+      .references(() => juniorThreads.conversationId, {
         onDelete: "cascade",
       }),
     teamId: text("team_id").notNull(),

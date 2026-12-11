@@ -35,7 +35,7 @@ export interface SentryCapture {
   startedSpans: Parameters<typeof Sentry.spanToJSON>[0][];
   /** Spans as they end, before they have an end time. */
   endedSpans: Parameters<typeof Sentry.spanToJSON>[0][];
-  /** Ended spans as JSON. */
+  /** Ended spans as JSON, with the scope attributes that the SDK sends. */
   spans: ReturnType<typeof Sentry.spanToJSON>[];
   /** Give the current test its own client with these options, such as a DSN. */
   initClient: (options: Sentry.NodeOptions) => Sentry.NodeClient;
@@ -81,7 +81,10 @@ export function useSentryCapture(): SentryCapture {
     });
     created.on("spanEnd", (span) => {
       capture.endedSpans.push(span);
-      capture.spans.push(Sentry.spanToJSON(span));
+    });
+    // A copy, because `beforeSendSpan` scrubs this object after the hook.
+    created.on("processSpan", (span) => {
+      capture.spans.push(structuredClone(span));
     });
     return created;
   }

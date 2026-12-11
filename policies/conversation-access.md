@@ -25,7 +25,7 @@ rule, and it does not add a surface or tenant check to public access.
   A root takes the first known visibility of its Destination or Space, and
   each child copies its root's. It does not change after the root is
   created, even when its Slack channel becomes private. Queries check it with
-  `isPublicConversation`. Missing visibility and direct messages are
+  `isPublicThread`. Missing visibility and direct messages are
   private. A missing root fails rows 2 and 3, and row 4 denies.
 
 ## Rule between Conversations
@@ -49,7 +49,7 @@ Check the rows in this order. The first match decides.
   Destination across the threads of a channel, DM, or group DM.
 - Row 4 applies to every person and to every requester visibility. A
   person who is a participant of the target does not change the result.
-- Code: `canAccessConversation` in `src/conversations/access.ts`. Its
+- Code: `canAccessThread` in `src/threads/access.ts`. Its
   unit test has a case for each row.
 
 ## Writes
@@ -93,10 +93,10 @@ private Space gets "not found" for the Space.
 
 - `messageAgent`, `searchConversationEvents`, `readConversationEvent`, and
   `watchEvents` on a `conversation` resource use
-  `canAccessConversation`.
+  `canAccessThread`.
   A Conversation Watch checks again at each delivery and fails closed,
   before any text from the target reaches the watcher.
-- `loadAttachment` and `transcribeAudio` use `canAccessConversation` on the
+- `loadAttachment` and `transcribeAudio` use `canAccessThread` on the
   Conversation that owns the attachment.
 - `listAgents` with a `query` or a filter finds roots that are public or at
   the Destination of the requester's root, plus the requester's own tree

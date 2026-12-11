@@ -25,7 +25,7 @@ import { useReportUnsentAnswer } from "./UnsentAnswers";
 import { formatRelativeTime } from "../time";
 import { InboxItemCloser } from "./InboxItemPeople";
 import { ButtonLabel, RowDismissButton } from "./RowDismissButton";
-import { ATTENTION_TONE_CLASS } from "../conversations/ConversationMeta";
+import { ATTENTION_TONE_CLASS } from "../threads/ThreadMeta";
 
 /**
  * The actions of an item's subject kind that the viewer can take, such as

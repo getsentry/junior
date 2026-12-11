@@ -7,7 +7,7 @@ import { DisplayText } from "../display-text/DisplayText";
 import { InboxItemActions } from "./InboxItemActions";
 import { InboxItemObjects } from "./InboxItemObjects";
 import { InboxItemTitle } from "./InboxItemPeople";
-import { itemConversationId, inboxItemTitleText } from "./inboxItemFormat";
+import { itemThreadId, inboxItemTitleText } from "./inboxItemFormat";
 
 /**
  * Report whether an Inbox item still stands as it did when it opened. Any
@@ -30,7 +30,7 @@ function InboxItemBody(props: {
   return (
     <>
       {item.body ? (
-        <InboxItemObjects conversationId={itemConversationId(item)}>
+        <InboxItemObjects conversationId={itemThreadId(item)}>
           <DisplayText mentions={item.mentions} text={item.body} />
         </InboxItemObjects>
       ) : null}

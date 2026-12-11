@@ -3,7 +3,7 @@ import type { Locator, Page, Request } from "@playwright/test";
 import { pasteText } from "./paste-text";
 import { expect, test } from "./test";
 
-const PUBLIC_CONVERSATION_ID = "slack:CQA123:1770000000.000100";
+const PUBLIC_THREAD_ID = "slack:CQA123:1770000000.000100";
 
 async function openComposer(page: Page, baseURL: string, id: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(id)}`);
@@ -55,7 +55,7 @@ test("text typed before the editor loads stays in the editor", async ({
     await route.fallback();
   });
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(PUBLIC_CONVERSATION_ID)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(PUBLIC_THREAD_ID)}`,
   );
   const composer = page.getByRole("textbox", {
     name: "Continue this conversation",
@@ -94,7 +94,7 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   const composer = await openComposer(
     page,
     dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
+    PUBLIC_THREAD_ID,
   );
 
   await composer.pressSequentially("Hi @c");
@@ -142,7 +142,7 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   await expect.poll(() => sent).toEqual(["Hi <@U789> can you look?"]);
   await expect(composer).toHaveText("");
   // The API finds people of this Conversation's Slack workspace.
-  expect(new Set(searches)).toEqual(new Set([PUBLIC_CONVERSATION_ID]));
+  expect(new Set(searches)).toEqual(new Set([PUBLIC_THREAD_ID]));
 });
 
 test("Enter and Tab wait while a people search loads", async ({
@@ -161,7 +161,7 @@ test("Enter and Tab wait while a people search loads", async ({
   const composer = await openComposer(
     page,
     dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
+    PUBLIC_THREAD_ID,
   );
   const searched = page.waitForRequest("**/api/people/search?*");
   await composer.pressSequentially("@ca");
@@ -203,7 +203,7 @@ test("a person without a People page still has a card", async ({
   const composer = await openComposer(
     page,
     dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
+    PUBLIC_THREAD_ID,
   );
   await typeMention(composer, "@sam", /Sam Ortiz/);
   await composer.press("Tab");
@@ -218,7 +218,7 @@ test("a pasted Slack mention becomes a mention", async ({
   const composer = await openComposer(
     page,
     dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
+    PUBLIC_THREAD_ID,
   );
   await composer.pressSequentially("ask first");
   // A key pressed before the editor applies the typed text loses its move.
@@ -255,7 +255,7 @@ test("$ suggests skills and inserts the skill name", async ({
   const composer = await openComposer(
     page,
     dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
+    PUBLIC_THREAD_ID,
   );
   await composer.pressSequentially("use $t");
   const skills = page.getByRole("grid", { name: "Skills" });
@@ -271,6 +271,20 @@ test("$ suggests skills and inserts the skill name", async ({
   await composer.press("Tab");
   await expect(skills).toBeHidden();
   await expect(composer).toHaveText("use $triage-incident ");
+
+  // A `/` opens the same menu and inserts the `$` form.
+  await composer.pressSequentially("and /");
+  await expect(skills.getByRole("gridcell", { name: /^\$/ })).toHaveText([
+    /\$tpm/,
+    /\$triage-incident/,
+  ]);
+  await composer.pressSequentially("tp");
+  await expect(skills.getByRole("gridcell", { name: /^\$/ })).toHaveText([
+    /\$tpm/,
+  ]);
+  await composer.press("Enter");
+  await expect(skills).toBeHidden();
+  await expect(composer).toHaveText("use $triage-incident and $tpm ");
 });
 
 test("$ finds a skill by its words, and the words after it are text", async ({
@@ -301,7 +315,7 @@ test("$ finds a skill by its words, and the words after it are text", async ({
   const composer = await openComposer(
     page,
     dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
+    PUBLIC_THREAD_ID,
   );
   const skills = page.getByRole("grid", { name: "Skills" });
 

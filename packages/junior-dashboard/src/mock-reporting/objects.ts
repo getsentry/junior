@@ -1,5 +1,5 @@
 import {
-  conversationObjectCard,
+  threadObjectCard,
   messageObjectCard,
   personObjectCard,
   webPageObjectCard,
@@ -10,7 +10,7 @@ import {
 import type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
 import {
   mockCodeChangeLiveCard,
-  readMockConversationDetail,
+  readMockThreadDetail,
   readMockPeopleCode,
   readMockPeopleDirectory,
   readMockPeopleProfile,
@@ -646,11 +646,11 @@ function mockObject(href: string): ObjectLinksReport["objects"][number][] {
   }
   const conversationId = pageSegment(url, "conversations");
   const detail = conversationId
-    ? readMockConversationDetail(conversationId)
+    ? readMockThreadDetail(conversationId)
     : undefined;
   // Match the API: a private Conversation resolves only for a participant.
   if (detail && (detail.visibility !== "private" || detail.isParticipant)) {
-    const object = conversationObjectCard({
+    const object = threadObjectCard({
       description: detail.summary,
       participants: detail.participants ?? [],
       summary: detail,

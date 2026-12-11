@@ -14,7 +14,7 @@ import { useLocalStorage } from "@uidotdev/usehooks";
 
 import { dockFalloff } from "@dashboard/lib/dock";
 import { HoverPreviewGate } from "../components/ui/hover-preview";
-import { useConversationDensity } from "../conversations/conversationDensity";
+import { useThreadDensity } from "../threads/threadDensity";
 
 /**
  * The card under the pointer grows this much; its neighbors less, by how
@@ -193,7 +193,7 @@ export function useInboxFocus(
   scroller: RefObject<HTMLElement | null>,
   expandedKey: string,
 ) {
-  const [density] = useConversationDensity();
+  const [density] = useThreadDensity();
   const [grows] = useInboxMagnify();
   const strength = density === "compact" ? COMPACT_STRENGTH : 1;
   const [store] = useState(createFocusStore);

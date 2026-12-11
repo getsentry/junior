@@ -24,19 +24,13 @@ import {
   useCodeRepositoryData,
   useLocationDirectoryData,
 } from "../api";
+import { THREAD_EVENT_PARAM, threadPath } from "../threads/threadRoutes";
+import { eventLogRows, filterEventLogRows } from "../threads/eventLog";
+import { threadDetailQueryKey, type ThreadSnapshot } from "../threads/queries";
 import {
-  CONVERSATION_EVENT_PARAM,
-  conversationPath,
-} from "../conversations/conversationRoutes";
-import { eventLogRows, filterEventLogRows } from "../conversations/eventLog";
-import {
-  conversationDetailQueryKey,
-  type ConversationSnapshot,
-} from "../conversations/queries";
-import {
-  buildConversationTranscript,
-  type ConversationHistoryPage,
-} from "../conversations/transcript";
+  buildThreadTranscript,
+  type ThreadHistoryPage,
+} from "../threads/transcript";
 import { locationPath, memoryPath, peoplePath } from "../format";
 import { fetchDashboardJson } from "../http";
 import { AUTOMATION_RUN_PARAM } from "../pages/automations/AutomationRunDetails";
@@ -337,12 +331,12 @@ function useEventItems(
   const needle = search.trim().toLowerCase();
   const detail =
     conversationId && needle
-      ? client.getQueryData<ConversationSnapshot>(
-          conversationDetailQueryKey(conversationId),
+      ? client.getQueryData<ThreadSnapshot>(
+          threadDetailQueryKey(conversationId),
         )
       : undefined;
   const history = detail
-    ? client.getQueryData<{ pages: ConversationHistoryPage[] }>([
+    ? client.getQueryData<{ pages: ThreadHistoryPage[] }>([
         "conversation",
         conversationId,
         "history",
@@ -353,7 +347,7 @@ function useEventItems(
     () =>
       detail
         ? eventLogRows(
-            buildConversationTranscript(detail, history?.pages ?? []).events,
+            buildThreadTranscript(detail, history?.pages ?? []).events,
           )
         : [],
     [detail, history],
@@ -371,7 +365,7 @@ function useEventItems(
             ),
             meta: `#${row.event.seq}`,
             score: 1,
-            to: `${conversationPath(conversationId)}?${new URLSearchParams({ [CONVERSATION_EVENT_PARAM]: String(row.event.seq) })}`,
+            to: `${threadPath(conversationId)}?${new URLSearchParams({ [THREAD_EVENT_PARAM]: String(row.event.seq) })}`,
           }))
         : [],
     [conversationId, needle, rows],

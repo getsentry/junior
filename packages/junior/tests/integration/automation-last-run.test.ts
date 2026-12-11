@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { recordAutomationExecution } from "@/automations/execution-stats";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";

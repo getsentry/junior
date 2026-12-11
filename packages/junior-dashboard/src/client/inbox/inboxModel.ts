@@ -299,7 +299,7 @@ export function inboxItemKind(item: InboxItemPayload): string {
  * Group rows by Conversation, or by another owner's stack. The group that
  * waited longest comes first, so groups do not move while the reader works.
  */
-function byConversation(
+function byThread(
   rows: readonly InboxBundle[],
   titleOf: (conversationId: string | undefined) => string | undefined,
 ): InboxSection[] {
@@ -334,9 +334,7 @@ export function viewSections(
   rows: readonly InboxBundle[],
   titleOf: (conversationId: string | undefined) => string | undefined,
 ): InboxSection[] {
-  return byConversation(rows, titleOf).filter(
-    (section) => section.rows.length > 0,
-  );
+  return byThread(rows, titleOf).filter((section) => section.rows.length > 0);
 }
 
 /** Why an Automation needs attention. */

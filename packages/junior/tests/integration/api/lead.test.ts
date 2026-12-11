@@ -2,29 +2,26 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { createAcpConversations } from "@/api/acp/conversations";
+import { createAcpThreads } from "@/api/acp/threads";
 import type { JuniorApiEnv } from "@/api/route";
 import {
-  acceptedConversationMessageSchema,
+  acceptedThreadMessageSchema,
   actorProfileReportSchema,
-  conversationDetailReportSchema,
-  conversationFeedSchema,
+  threadDetailReportSchema,
+  threadFeedSchema,
   spaceSchema,
 } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import {
-  createAndEnqueueConversation,
-  webActorFromUser,
-} from "@/conversations/web-input";
+import { createAndEnqueueThread, webActorFromUser } from "@/threads/web-input";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { juniorCodeRepositories } from "@/db/schema";
-import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../../fixtures/thread-work";
 import { signedInViewer } from "../../fixtures/user";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const queue = createConversationWorkQueueTestAdapter();
+const queue = createThreadWorkQueueTestAdapter();
 
 function apiFor(email?: string): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
@@ -109,15 +106,15 @@ describe("Lead API", () => {
       `http://localhost/api/conversations/${encodeURIComponent(leadId)}`,
     );
     expect(
-      conversationDetailReportSchema.parse(await leadDetail.json())
-        .displayTitle,
+      threadDetailReportSchema.parse(await leadDetail.json()).displayTitle,
     ).toBe("Billing cutover");
 
     const sent = await postMessage(ana, leadId, "lead-api-ana-message");
     expect(sent.status).toBe(200);
-    expect(
-      acceptedConversationMessageSchema.parse(await sent.json()),
-    ).toMatchObject({ conversationId: leadId, status: "accepted" });
+    expect(acceptedThreadMessageSchema.parse(await sent.json())).toMatchObject({
+      conversationId: leadId,
+      status: "accepted",
+    });
     // Only members message a Lead, as any root.
     expect((await postMessage(bo, leadId, "lead-api-bo-message")).status).toBe(
       403,
@@ -127,7 +124,7 @@ describe("Lead API", () => {
     const state = testApp().state;
     await state.connect();
     await expect(
-      createAcpConversations(testApp(), {
+      createAcpThreads(testApp(), {
         sql: testApp().sql,
         eventStore: testApp().stores.events,
         queue,
@@ -164,7 +161,7 @@ describe("Lead API", () => {
       metrics: { durationMs: 100, usage: { totalTokens: 1 } },
       updatedAtMs: nowMs,
     });
-    const work = await createAndEnqueueConversation(
+    const work = await createAndEnqueueThread(
       testApp(),
       {
         actor: webActorFromUser(viewer),
@@ -175,7 +172,7 @@ describe("Lead API", () => {
     );
 
     const feedIds = async (query: string) =>
-      conversationFeedSchema
+      threadFeedSchema
         .parse(
           await (
             await api.request(`http://localhost/api/conversations${query}`)

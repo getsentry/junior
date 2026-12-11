@@ -1,9 +1,9 @@
 /**
  * When a merge conflict wakes Junior. A fix is a full agent turn, so only a
- * non-draft Junior PR within `ACTIVE_MS` of activity by a person gets one;
- * past that, a conflict tells nobody. An approved PR skips that wait, since
- * ready to merge needs a clean merge. A fix that did not land in a day asks
- * to resume, once per Resume. One head commit publishes one fix.
+ * Junior PR within `ACTIVE_MS` of activity by a person or of Junior's push
+ * gets one, drafts too. An approved PR skips that wait, since ready to
+ * merge needs a clean merge. A fix that did not land in a day asks to
+ * resume, once per Resume. One head commit publishes one fix.
  */
 import {
   MAX_CONVERSATION_CHANGES,
@@ -192,7 +192,7 @@ const RESUMING_MS = 5 * 60_000;
 /**
  * Read the asks from the item history of one pull request, newest first.
  * A Resume counts only when it started a fix, so one that started none,
- * such as on a draft, lets the next conflict ask again.
+ * such as on a PR that can merge, lets the next conflict ask again.
  */
 export function gitHubConflictAsks(
   items: PluginInboxItemRecord[],
@@ -228,6 +228,7 @@ function gitHubConflictAction(input: {
   headSha: string;
   history: GitHubConflictHistory;
   nowMs: number;
+  pushedAtMs: number | undefined;
 }): GitHubConflictAction {
   const { asks, fixes, nowMs } = input;
   const { approved } = input.history;
@@ -235,7 +236,10 @@ function gitHubConflictAction(input: {
   // A Resume counts as activity by a person.
   const activeAtMs = Math.max(input.history.activeAtMs, resumedAtMs);
   // Upkeep follows people: an idle pull request gets no fix and no ask.
-  if (nowMs - activeAtMs > ACTIVE_MS && !approved) return "skip";
+  // Junior's own push is activity too, but it does not start the fix count
+  // again, so fixes that push cannot loop.
+  const workedAtMs = Math.max(activeAtMs, input.pushedAtMs ?? 0);
+  if (nowMs - workedAtMs > ACTIVE_MS && !approved) return "skip";
   const started = fixes.find(({ headSha }) => headSha === input.headSha);
   if (started) {
     // A fix changes the head commit. So with the same head a day later, the
@@ -300,16 +304,16 @@ export async function applyGitHubConflictPolicy(args: {
   codeChanges: Pick<PluginCodeChanges, "list">;
   conflict: GitHubMergeConflict;
   db: GitHubDb;
-  draft: boolean;
   events: EventInput[];
   /** Read the pull request's `PULL_REQUEST_CONFLICT_HISTORY` from GitHub. */
   loadHistory(ref: GitHubPullRequestRef): Promise<unknown>;
   log?: Pick<PluginLogger, "error" | "warn"> | undefined;
   now: Date;
+  /** When Junior's own push left the conflict, as in the patch task. */
+  pushedAtMs?: number | undefined;
   ref: GitHubPullRequestRef;
   inboxItems: PluginConversationInboxItems;
 }): Promise<EventInput[]> {
-  if (args.draft) return [];
   const change = await findGitHubPullRequest(args.codeChanges, args.ref);
   if (change?.state !== "open") return args.events;
   const t = juniorGitHubPullRequests;
@@ -352,6 +356,7 @@ export async function applyGitHubConflictPolicy(args: {
     headSha: args.conflict.headSha,
     history: parseGitHubConflictHistory(await args.loadHistory(args.ref)),
     nowMs,
+    pushedAtMs: args.pushedAtMs,
   });
   if (action === "skip") return [];
   if (action === "retry") return args.events;

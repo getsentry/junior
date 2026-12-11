@@ -1,13 +1,13 @@
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { describe, expect, it } from "vitest";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import {
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
   handleSlackWebhookAndFlush,
   slackWebhookRequest,
-} from "../../fixtures/conversation-work";
+} from "../../fixtures/thread-work";
 import { slackEventsApiEnvelope } from "../../fixtures/slack/factories/events";
 import { useAppContext } from "../../fixtures/app-context";
 
@@ -18,7 +18,7 @@ describe("Slack behavior: message_changed webhook ingress", () => {
     const state = createMemoryState();
     await state.connect();
     const adapter = createSlackAdapterFixture();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const services = {
       app: testApp(),
       getSlackAdapter: () => adapter,
@@ -69,7 +69,7 @@ describe("Slack behavior: message_changed webhook ingress", () => {
     }
 
     expect(queue.queuedMessages()).toHaveLength(1);
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       conversationId: "slack:D12345:1700000100.000100",
       state,
     });

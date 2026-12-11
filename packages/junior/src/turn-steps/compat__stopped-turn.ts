@@ -1,13 +1,13 @@
 // Compat: exists only so main's readers keep working; delete it once they
 // read `junior_turns`. Main's worker still runs a web input that waits when
 // a stop lands, as a Turn that ends cancelled at once
-// (chat/task-execution/turn-cancel.ts:completeCancelledConversationTurn).
+// (chat/task-execution/turn-cancel.ts:completeCancelledThreadTurn).
 // Core's stop drops that input, so this writes main's rows for it.
 import { and, asc, inArray, isNotNull } from "drizzle-orm";
-import { stopEndsWaitingInputAsTurn } from "@/conversations/kind-behavior";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
-import { turnStartedKey } from "@/conversations/turn-keys";
-import { turnTerminalKey } from "@/conversations/turn-lifecycle";
+import { stopEndsWaitingInputAsTurn } from "@/threads/kind-behavior";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { turnStartedKey } from "@/threads/turn-keys";
+import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnSource } from "@/db/schema/turn-inbox";
 import { compat__inputMessageEvent } from "./compat__inputs-read";
@@ -69,39 +69,36 @@ export async function compat__writeStoppedTurn(
       },
     };
   });
-  await createSqlConversationEventStore(executor, state).append(
-    conversationId,
-    [
-      ...messages,
-      {
-        idempotencyKey: turnStartedKey(turnId),
-        createdAtMs: nowMs,
-        data: {
-          type: "turn_started" as const,
-          turnId,
-          inputMessageIds: rows.map(compat__personMessageId),
-          surface:
-            inputSource(first.source).kind === "slack"
-              ? ("slack" as const)
-              : ("api" as const),
-        },
+  await createSqlThreadEventStore(executor, state).append(conversationId, [
+    ...messages,
+    {
+      idempotencyKey: turnStartedKey(turnId),
+      createdAtMs: nowMs,
+      data: {
+        type: "turn_started" as const,
+        turnId,
+        inputMessageIds: rows.map(compat__personMessageId),
+        surface:
+          inputSource(first.source).kind === "slack"
+            ? ("slack" as const)
+            : ("api" as const),
       },
-      {
-        idempotencyKey: turnTerminalKey(turnId),
-        createdAtMs: nowMs,
-        data: {
-          type: "turn_completed" as const,
-          turnId,
-          outcome: "cancelled" as const,
-        },
+    },
+    {
+      idempotencyKey: turnTerminalKey(turnId),
+      createdAtMs: nowMs,
+      data: {
+        type: "turn_completed" as const,
+        turnId,
+        outcome: "cancelled" as const,
       },
-    ],
-  );
+    },
+  ]);
 }
 
 // Main's worker that runs a Turn at the stop drops the stopped waiting
 // messages without running them
-// (chat/task-execution/state.ts:2173 completeConversationStop).
+// (chat/task-execution/state.ts:2173 completeThreadStop).
 async function anyStarted(
   executor: HostEngineContext["executor"],
   turnIds: readonly string[],

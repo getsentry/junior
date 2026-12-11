@@ -253,12 +253,15 @@ test.describe("new UI", () => {
     const rows = page
       .getByRole("region", { name: "To do" })
       .locator("[data-inbox-row]");
-    await expect(rows).toHaveCount(10);
+    // Ten rows do not fill the viewport, so the second page can load before
+    // the first is counted. Only the scroll to the end names a stable state.
     await scrollListUntil(() => scrollToTodoEnd(page), rows, rows.nth(29));
     await expect(rows).toHaveCount(30);
-    // A count that never answers cannot stop To do either.
+    // A count that never answers cannot stop To do either. Later pages are
+    // held, so the first page is all that can list.
     await page.unroute("**/api/inbox-items/count**");
     await holdRequests(page, "**/api/inbox-items/count**");
+    await holdLaterInboxItemPages(page);
     await page.reload();
     await expect(rows).toHaveCount(10);
   });

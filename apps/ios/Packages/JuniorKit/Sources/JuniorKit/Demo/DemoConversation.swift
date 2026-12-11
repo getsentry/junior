@@ -5,6 +5,7 @@ import Foundation
 struct DemoConversation {
   var summary: JSONObject
   var messages: [JSONObject]
+  var linkedWork: JSONValue?
   var pending: [JSONValue]
   var authorization: JSONValue?
   var listed: Bool
@@ -22,6 +23,7 @@ struct DemoConversation {
   /// The `getConversation` fields without the cursor and messages.
   var state: JSONObject {
     var state: JSONObject = ["conversation": .object(summary), "pendingMessages": .array(pending)]
+    state["linkedWork"] = linkedWork
     state["authorization"] = authorization
     return state
   }

@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { FORK_INSTRUCTIONS } from "@/chat/child-agents/fork-history";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import { conversationDetailReportSchema } from "@/api/schema";
+import { threadDetailReportSchema } from "@/api/schema";
 import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
 import {
   THREAD_TS,
@@ -131,13 +131,20 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         ),
       );
       fixture.model.replyIn("TASK-NAMED", "Done.", ...SPARE_STEPS);
+      fixture.model.replyIn("TASK-SECOND", "Done.", ...SPARE_STEPS);
 
       const prompts = await run();
 
-      expect(rootResults(prompts, 1)[1]).toBe(
+      // The calls run at the same time, so either one can take the name.
+      expect(rootResults(prompts, 1)).toContain(
         'A child agent named "logs" already exists. Use messageAgent to give it more work, or choose a different name.',
       );
-      expect(promptWith(prompts, "TASK-SECOND")).toBeUndefined();
+      expect(
+        [
+          promptWith(prompts, "TASK-NAMED"),
+          promptWith(prompts, "TASK-SECOND"),
+        ].filter(Boolean),
+      ).toHaveLength(1);
     });
   });
 
@@ -185,11 +192,11 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
   });
 
   describe("agent-teams:spawn-fork-history", () => {
-    it("starts a fork with its parent's history before the spawn call", async () => {
+    it("starts a fork with its parent's history at the spawn call", async () => {
       const { fixture, run } = await delegate(
         engine,
         calls(listAgents),
-        calls(startAgent({ task: "TASK-FORK.", fork: true })),
+        calls(startAgent({ task: "TASK-FORK.", fork: true }), listAgents),
       );
       fixture.model.replyIn("TASK-FORK", "FORK-DONE", ...SPARE_STEPS);
 
@@ -203,8 +210,15 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       const texts = messageTexts(child);
       expect(texts.join()).toContain(PERSON_TEXT);
       expect(texts.some((text) => text.includes(FORK_INSTRUCTIONS))).toBe(true);
-      // The history ends at the last complete tool round: the listAgents
-      // call and its result, and not the spawn call.
+      // The fork sends its parent's tools and system prompt, so it reads the
+      // parent's prompt cache.
+      const parent = prompts.find(
+        (prompt) =>
+          prompt !== child &&
+          JSON.stringify(prompt.messages).includes('"name":"startAgent"'),
+      )!;
+      expect(child.tools).toEqual(parent.tools);
+      expect(child.system).toBe(parent.system);
       const calledTools = child.messages.flatMap((message) =>
         Array.isArray(message.content)
           ? message.content.flatMap((block) =>
@@ -212,7 +226,27 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
             )
           : [],
       );
-      expect(calledTools).toEqual(["executeTool"]);
+      const parentCallResults = child.messages.flatMap((message) =>
+        Array.isArray(message.content)
+          ? message.content.flatMap((block) =>
+              block["type"] === "tool_result" &&
+              JSON.stringify(block).includes("Your parent made this call")
+                ? [block]
+                : [],
+            )
+          : [],
+      );
+      // Core stores the calling message before its tool batch runs, so the
+      // fork reads it, with a result for each of its calls. Main stores a
+      // step only after its tool batch, so the fork ends at the last
+      // complete tool round.
+      const readsCallingMessage = engine === "core";
+      expect(calledTools).toEqual(
+        readsCallingMessage
+          ? ["executeTool", "startAgent", "executeTool"]
+          : ["executeTool"],
+      );
+      expect(parentCallResults).toHaveLength(readsCallingMessage ? 2 : 0);
       // The child's Turn finishes, and its result reaches the parent.
       const result = promptWith(prompts, "FORK-DONE\n</agent-result>");
       expect(messageTexts(result!).at(-1)).toMatch(
@@ -444,7 +478,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
   });
 
   describe("agent-teams:child-turn-tool-list", () => {
-    it("gives a Task child the agent tools and no reply or noReply", async () => {
+    it("gives a Task child the agent tools", async () => {
       const { fixture, run } = await delegate(
         engine,
         calls(startAgent({ task: "TASK-TOOLS." })),
@@ -457,18 +491,8 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       expect(names).toEqual(
         expect.arrayContaining(["startAgent", "messageAgent", "reportBlocked"]),
       );
-      expect(names).not.toContain("noReply");
-      expect(names).not.toContain("reply");
-      const disabled = messageTexts(child!)[0]!.match(
-        /<disabled-tools>[\s\S]*<\/disabled-tools>/,
-      )?.[0];
-      for (const tool of [
-        "askUserQuestion",
-        "searchInboxItems",
-        "updateInboxItem",
-      ]) {
-        expect(disabled).toContain(`\`${tool}\``);
-      }
+      // tool-list.test.ts checks that its calls to reply, noReply and the
+      // Inbox tools fail.
     });
   });
 
@@ -506,7 +530,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       // person whose Turn sent the message, though it does not act as them.
       const sender = fixture.conversationId(THREAD_TS);
       const peersOf = async (conversationId: string) =>
-        conversationDetailReportSchema
+        threadDetailReportSchema
           .parse(
             await (
               await fixture.dashboardRequest(

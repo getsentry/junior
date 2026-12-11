@@ -33,7 +33,7 @@ function removeExampleOnlyServerConfig(source: string): string {
   return normalizeText(
     source
       .replace(
-        /  \{ exampleDashboardAuthRequired, exampleDashboardMockConversations \},\n/,
+        /  \{ exampleDashboardAuthRequired, exampleDashboardMockThreads \},\n/,
         "",
       )
       .replace('  import("./dashboard.ts"),\n', "")
@@ -58,7 +58,7 @@ function removeExampleDashboardNitroConfig(source: string): string {
   return normalizeText(
     source
       .replace(
-        /import \{\n  exampleDashboardAuthRequired,\n  exampleDashboardMockConversations,\n\} from "\.\/dashboard\.ts";\n/,
+        /import \{\n  exampleDashboardAuthRequired,\n  exampleDashboardMockThreads,\n\} from "\.\/dashboard\.ts";\n/,
         "",
       )
       .replace(

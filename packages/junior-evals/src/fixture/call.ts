@@ -1,8 +1,8 @@
 import type { HarnessRun } from "vitest-evals/harness";
-import type { ConversationReportStatus } from "@/api/schema";
+import type { ThreadReportStatus } from "@/api/schema";
 import type { GatewayProgress } from "./gateway";
 import type { HistoryItem, HistoryReply, Input } from "./inputs";
-import type { RecordedConversation } from "./recorded";
+import type { RecordedThread } from "./recorded";
 import type { Reply, ToolCall, Turn } from "./results";
 
 export type TurnProgress =
@@ -17,7 +17,7 @@ export type TurnProgress =
 
 export interface CallOptions {
   /** Earlier turns as items, or a recorded conversation. */
-  history?: HistoryItem[] | RecordedConversation;
+  history?: HistoryItem[] | RecordedThread;
   onProgress?:
     | ((
         progress: TurnProgress,
@@ -31,7 +31,7 @@ export interface CallOptions {
  * vitest-evals run of the call, so `expect(conversation).toSatisfyJudge()`
  * takes it.
  */
-export interface Conversation extends HarnessRun {
+export interface Thread extends HarnessRun {
   conversationId: string;
   /** Assistant messages that people saw. */
   replies: Reply[];
@@ -53,7 +53,7 @@ export interface Conversation extends HarnessRun {
   /** Whether the dashboard shows the Conversation as archived after the call. */
   archived: boolean;
   /** The status that the dashboard shows after the call. */
-  status: ConversationReportStatus;
+  status: ThreadReportStatus;
   /** Slack user ids of the participants that the dashboard lists after the call. */
   participantSlackUserIds: string[];
   /**
@@ -68,23 +68,17 @@ export interface Conversation extends HarnessRun {
   /** Ids of the active Watches that the dashboard lists after the call. */
   watchIds: string[];
   turns: Turn[];
-  continue(
-    input: Input | Input[],
-    options?: CallOptions,
-  ): Promise<Conversation>;
+  continue(input: Input | Input[], options?: CallOptions): Promise<Thread>;
   /** Ask a Quick question about `quote`, text of `reply`. */
-  quickQuestion(
-    reply: Reply | HistoryReply,
-    quote: string,
-  ): Promise<Conversation>;
+  quickQuestion(reply: Reply | HistoryReply, quote: string): Promise<Thread>;
   /**
    * Open a child Conversation of this one, such as a Thread that a startAgent
    * call started. Its `continue()` posts as the person who reads this one.
    */
-  child(conversationId: string): Promise<Conversation>;
+  child(conversationId: string): Promise<Thread>;
 }
 
 export type RunAgent = (
   input: Input | Input[],
   options?: CallOptions,
-) => Promise<Conversation>;
+) => Promise<Thread>;

@@ -6,7 +6,7 @@ import { messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 import { mswServer } from "../../msw/server";
 
@@ -19,7 +19,7 @@ const CONTEXT_WINDOW = 40_000;
 const CHATTER_COUNT = 60;
 const CHATTER_CHARS = 2_500;
 
-const messageTextsOf = (events: ConversationEvent[]) =>
+const messageTextsOf = (events: ThreadEvent[]) =>
   events
     .filter((event) => event.type === "message")
     .map((event) => String(event.payload["text"]));

@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   isPersonInput,
-  promptModeTurnTools,
+  LISTED_TURN_TOOLS,
   turnBehavior,
-} from "@/conversations/kind-behavior";
+} from "@/threads/kind-behavior";
+import type { ThreadKind } from "@/threads/store";
+
+const KINDS = [
+  "thread",
+  "task",
+  "automation",
+  "lead",
+  "quick_question",
+] as const satisfies readonly ThreadKind[];
 
 const rootTurn = {
   delivery: "location",
@@ -163,23 +172,23 @@ describe("turnBehavior", () => {
     },
   );
 
-  // A Thread lists the tools of both senders on every Turn, so its tool list
-  // stays the same.
-  it("lists the tools of both senders on every Turn of a Thread", () => {
-    expect(promptModeTurnTools("thread")).toEqual({
-      ...agentInThreadTurn.tools,
-      inbox: true,
-      joinLeave: true,
-      userCustomization: true,
-      settings: true,
-      noReply: true,
-    });
-  });
-
-  // A person's reply lists the run's tools, so the Automation Conversation's
-  // tool list stays the same.
-  it("lists the run's tools on every Turn of an Automation Conversation", () => {
-    expect(promptModeTurnTools("automation")).toEqual(automationTurn.tools);
+  // Every Turn lists the same tools, so a fork of any kind sends its source's
+  // tool list. Each tool that a Turn can use must be in it.
+  it("lists every tool that a Turn of any kind can use", () => {
+    const enabled = (tools: Record<string, unknown>) =>
+      Object.keys(tools).filter(
+        (name) => tools[name] !== false && tools[name] !== "none",
+      );
+    const listed = enabled(LISTED_TURN_TOOLS);
+    for (const kind of KINDS) {
+      for (const hasParent of [false, true]) {
+        for (const personInput of [false, true]) {
+          if (kind === "task" && personInput) continue;
+          const { tools } = turnBehavior({ kind, hasParent, personInput });
+          expect(listed).toEqual(expect.arrayContaining(enabled(tools)));
+        }
+      }
+    }
   });
 
   it("rejects a person's input on a task", () => {
@@ -188,7 +197,7 @@ describe("turnBehavior", () => {
     ).toThrow("A task Conversation cannot have a person's input");
   });
 
-  // A Lead keeps one system prompt and one tool list on every Turn, but only
+  // A Lead keeps one system prompt on every Turn, but only
   // a person's Turn changes settings, such as the Space of a Conversation.
   it("gives every Turn of a Lead the same tools, and settings only to a person's", () => {
     const personTurn = turnBehavior({
@@ -203,7 +212,6 @@ describe("turnBehavior", () => {
       tools: { ...personTurn.tools, settings: false },
     });
     expect(personTurn.promptMode).toBe("lead");
-    expect(promptModeTurnTools("lead")).toEqual(personTurn.tools);
   });
 
   it("counts only Slack and web input as a person's", () => {

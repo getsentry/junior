@@ -1,14 +1,14 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq } from "drizzle-orm";
-import type { ConversationAccess } from "@/conversations/access";
-import type { Conversation } from "@/conversations/store";
+import type { ThreadAccess } from "@/threads/access";
+import type { Thread } from "@/threads/store";
 import {
-  claimProviderConversation,
-  getConversationIdByProviderConversation,
-} from "@/conversations/sql/bindings";
-import { setFirstConversationLocation } from "@/conversations/sql/location";
-import { withConversationMutationLock } from "@/conversations/sql/store";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+  claimProviderThread,
+  getThreadIdByProviderThread,
+} from "@/threads/sql/bindings";
+import { setFirstThreadLocation } from "@/threads/sql/location";
+import { withThreadMutationLock } from "@/threads/sql/store";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import {
   parseSlackChannelId,
   type SlackChannelId,
@@ -30,7 +30,7 @@ import {
   joinPublicChannelForRead,
 } from "@/chat/slack/tool-support/channel-access";
 import { compat__coreTurnOpen } from "@/chat/task-execution/compat__core-exclusion";
-import { moveIdleConversationDestination } from "@/chat/task-execution/store";
+import { moveIdleThreadDestination } from "@/chat/task-execution/store";
 import { juniorDestinations } from "@/db/schema";
 
 /** Refusal for a move that cannot wait for the active Run. */
@@ -64,7 +64,7 @@ export type ContinueInSlackResult =
  */
 export function isMovableToSlack(
   conversation: Pick<
-    Conversation,
+    Thread,
     "conversationId" | "location" | "parentConversationId"
   >,
 ): boolean {
@@ -78,10 +78,10 @@ export function isMovableToSlack(
 /** Return whether a viewer can move this public Conversation to Slack. */
 export function canContinueInSlack(
   conversation: Pick<
-    Conversation,
+    Thread,
     "conversationId" | "location" | "parentConversationId"
   >,
-  access: Pick<ConversationAccess, "isParticipant" | "visibility"> | undefined,
+  access: Pick<ThreadAccess, "isParticipant" | "visibility"> | undefined,
 ): boolean {
   return (
     access?.isParticipant === true &&
@@ -93,11 +93,11 @@ export function canContinueInSlack(
 /** Text for the first message of the Conversation in Slack. */
 async function movedMessageText(
   app: Pick<AppContext, "config">,
-  conversation: Conversation,
+  conversation: Thread,
   actorName: string,
 ): Promise<string> {
   const title = conversation.title ?? "Untitled conversation";
-  const url = getDashboardConversationLink(app, conversation.conversationId);
+  const url = getDashboardThreadLink(app, conversation.conversationId);
   return [
     `*${url ? formatSlackLink(url, title) : escapeSlackMrkdwnText(title)}*`,
     ...(conversation.summary
@@ -174,7 +174,7 @@ async function readChannelLocationId(
 /** Say which Slack thread a Conversation that already moved continues in. */
 export async function alreadyContinuesInSlackMessage(
   app: Pick<AppContext, "config">,
-  conversation: Pick<Conversation, "channelName" | "location">,
+  conversation: Pick<Thread, "channelName" | "location">,
 ): Promise<string> {
   const { location } = conversation;
   const channelId =
@@ -205,12 +205,12 @@ export async function alreadyContinuesInSlackMessage(
  * Delivery. The caller checks who may move it, and runs this inside the
  * Slack installation of `channel.teamId`.
  */
-export async function continueConversationInSlack(
+export async function continueThreadInSlack(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
     actorName: string;
     channel: ContinueInSlackChannel;
-    conversation: Conversation;
+    conversation: Thread;
     threadTs?: SlackMessageTs;
   },
 ): Promise<ContinueInSlackResult> {
@@ -234,10 +234,7 @@ export async function continueConversationInSlack(
   });
   if (
     args.threadTs &&
-    (await getConversationIdByProviderConversation(
-      executor,
-      binding(args.threadTs),
-    ))
+    (await getThreadIdByProviderThread(executor, binding(args.threadTs)))
   ) {
     return { message: SLACK_THREAD_TAKEN, status: "refused" };
   }
@@ -267,13 +264,13 @@ export async function continueConversationInSlack(
 
   let slackThreadTaken = false;
   let coreTurnOpen = false;
-  const moved = await moveIdleConversationDestination({
+  const moved = await moveIdleThreadDestination({
     state: app.state,
     conversationId,
     destination,
     move: async () => {
       try {
-        return await withConversationMutationLock(
+        return await withThreadMutationLock(
           executor,
           conversationId,
           async () => {
@@ -287,7 +284,7 @@ export async function continueConversationInSlack(
             // same thread hold other locks, so only the unique binding
             // decides which one wins.
             if (
-              !(await claimProviderConversation(executor, {
+              !(await claimProviderThread(executor, {
                 conversationId,
                 ...binding(threadTs),
               }))
@@ -295,7 +292,7 @@ export async function continueConversationInSlack(
               slackThreadTaken = true;
               return false;
             }
-            const stored = await setFirstConversationLocation(executor, {
+            const stored = await setFirstThreadLocation(executor, {
               ...(posted.channelName
                 ? { channelName: posted.channelName }
                 : undefined),

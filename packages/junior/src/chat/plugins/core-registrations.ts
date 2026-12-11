@@ -8,8 +8,8 @@ import type { AppContext } from "@/app/context-types";
 import {
   EVENT_SEARCH_REGISTRATION_NAME,
   eventSearchRegistration,
-} from "@/conversations/event-embedding";
-import { eventEmbeddingModelId } from "@/conversations/event-embedding-config";
+} from "@/threads/event-embedding";
+import { eventEmbeddingModelId } from "@/threads/event-embedding-config";
 import {
   createMemoryRegistration,
   MEMORY_REGISTRATION_NAME,
@@ -22,8 +22,8 @@ import {
 import { readWebPushConfig } from "@/chat/notifications/web-push";
 import {
   RELATED_CONVERSATIONS_REGISTRATION_NAME,
-  relatedConversationsRegistration,
-} from "@/chat/related-conversations/registration";
+  relatedThreadsRegistration,
+} from "@/chat/related-threads/registration";
 import {
   SPACE_INSTRUCTIONS_REGISTRATION_NAME,
   spaceInstructionsRegistration,
@@ -79,7 +79,7 @@ export function coreRegistrations(
       embeddingModelId: eventEmbeddingModelId(app),
     }),
     memoryRegistration(app),
-    relatedConversationsRegistration(app),
+    relatedThreadsRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),
     ...(readWebPushConfig(app) ? [notificationsTaskRegistration(app)] : []),

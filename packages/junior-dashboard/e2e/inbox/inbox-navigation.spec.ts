@@ -10,7 +10,7 @@ import {
 import { screenshot } from "../screenshot";
 import { expect, test } from "../test";
 import { pickOption } from "../pick-option";
-import { mockConversationDetail, mockFeedPage } from "../mock-reports";
+import { mockThreadDetail, mockFeedPage } from "../mock-reports";
 import { scrollListUntil } from "./scroll-until";
 
 test.describe("new UI", () => {
@@ -714,7 +714,7 @@ test.describe("new UI", () => {
         url.pathname ===
         `/api/conversations/${encodeURIComponent(conversationId)}`,
       async (route) => {
-        const report = await mockConversationDetail(route);
+        const report = await mockThreadDetail(route);
         const last = report.events.at(-1)!;
         const later = Array.from({ length: 40 }, (_, index) => ({
           createdAt: last.createdAt,
