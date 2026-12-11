@@ -96,6 +96,7 @@ attributes. Nested logs and spans inherit them.
 | Related conversations missing/noisy | span `plugin.hook userPrompt` (`related-conversations`), `app.related-conversations.*`, `related_conversations_provider_failed`, `plugin.user_prompt.hook.failed` | `chat/related-conversations/find.ts` |
 | History search index behind         | span `event_search.index`, `app.event_search.index.*`, `plugin.heartbeat.failed` (`event-search`)    | `conversations/event-embedding.ts`                         |
 | Tool calls ran one at a time         | `app.tool_batch.*` on `gen_ai.invoke_agent` (a core Turn: on each tool batch's step), `app.sandbox.bash.wait_ms` on `bash` | `chat/agent/tool-batch.ts`, `turn-steps/step-telemetry.ts` |
+| Sandbox command short on CPU or memory | `app.sandbox.cpu.*`, `app.sandbox.memory.*`, `app.sandbox.session.id` on `bash` | `chat/sandbox/command-resources.ts` |
 | Automation did not run or post       | `scheduled_automation.*`, `scheduled_automations.heartbeat.*`, `automation.blocked_notice.failed`    | `automations/schedules/`                                   |
 | Paused Turn did not resume           | `agent.dispatch.lost_lease`, span `turn.state.finish`, `app.turn.checkpoint.rejected`                | `chat/task-execution/`                                          |
 | Inbox item change not delivered     | `inbox_item.*`, span `inbox_item.deliver`                                                          | `inbox/`                                            |
@@ -175,6 +176,16 @@ attributes. Nested logs and spans inherit them.
 - For the sandbox cost of a Turn, add only the top-level `sandbox.*` spans
   under its `chat.turn`. For a core Turn, add the `sandbox.*` spans with its
   `app.turn.id` whose parent is not a `sandbox.*` span.
+- A `bash` span of a command that ran for 1 second or more has the sandbox's
+  cgroup v2 counters for the command: `app.sandbox.cpu.usage_ms`,
+  `app.sandbox.cpu.utilization` (0 to 1 of `app.sandbox.cpu.count` vCPUs),
+  `app.sandbox.cpu.pressure_ms` (time runnable tasks waited for a CPU),
+  `app.sandbox.cpu.throttled_ms` and `app.sandbox.memory.pressure_ms`. It also
+  has `app.sandbox.memory.peak_bytes` (peak since the sandbox started, page
+  cache included), `app.sandbox.memory.anon_bytes` (in use at the end, without
+  page cache) and `app.sandbox.memory.limit_bytes`. The counters cover the
+  whole sandbox, so background processes count too. `app.sandbox.session.id`
+  is the provider's session id, such as Vercel's `sandboxSessionId`.
 - A `db` span with `app.db.transport: http` ran over Neon's HTTP endpoint. One
   without it ran on a WebSocket client. `db.query.text` keeps placeholders.
 - Server spans and errors keep no URL query strings, fragments, request
