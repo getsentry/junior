@@ -9,7 +9,7 @@ import { stringifyMarkdown, type Message } from "chat";
 import { renderAttachmentText } from "@/chat/slack/message/attachments";
 import { renderBlockText } from "@/chat/slack/message/blocks";
 import {
-  hasTableBlock,
+  hasBlockBesideRichText,
   renderRichTextBlocks,
 } from "@/chat/slack/message/rich-text";
 import { SLACK_USER_MENTION_RE } from "@/chat/slack/mrkdwn";
@@ -99,7 +99,7 @@ function renderTopLevelText(
   message: Pick<Message, "formatted" | "raw" | "text">,
 ): string {
   const blocks = readRawBlocks(message.raw);
-  if (hasTableBlock(blocks)) {
+  if (hasBlockBesideRichText(blocks)) {
     const text = renderRichTextBlocks(blocks);
     if (text) return text;
   }

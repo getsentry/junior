@@ -141,4 +141,29 @@ describe("parseContent", () => {
       ].join("\n"),
     );
   });
+
+  it("renders any block beside rich text, not the text Slack puts in its place", () => {
+    const content = parseContent({
+      attachments: [],
+      formatted: { type: "root", children: [] },
+      raw: {
+        text: "see below\n, with interactive elements",
+        blocks: [
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "text", text: "see below" }],
+              },
+            ],
+          },
+          { type: "header", text: { type: "plain_text", text: "Plan" } },
+        ],
+      },
+      text: "",
+    });
+
+    expect(content.text).toBe("see below\n\nPlan");
+  });
 });

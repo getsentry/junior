@@ -1,8 +1,8 @@
 /**
- * Markdown for a Slack message that a person wrote with a table. Its `text`
- * puts an undocumented phrase, such as ", with interactive elements", where
- * the `table` block is, so the agent read that phrase as the request and never
- * saw the table. Such a message renders from its blocks.
+ * Markdown for a Slack message that a person wrote with content that `text`
+ * cannot hold, such as a pasted table. `text` puts an undocumented phrase,
+ * such as ", with interactive elements", where that block is, so the agent
+ * read the phrase as the request and never saw the content.
  */
 import { renderBlockText } from "@/chat/slack/message/blocks";
 
@@ -135,12 +135,14 @@ function renderTable(block: Node): string {
   ].join("\n");
 }
 
-/** Whether a message has a top-level table block, whose `text` drops it. */
-export function hasTableBlock(blocks: unknown): blocks is unknown[] {
-  return (
-    Array.isArray(blocks) &&
-    blocks.some((block) => asNode(block)?.["type"] === "table")
-  );
+/**
+ * Whether a person's message has a block beside its `rich_text`. The composer
+ * writes only `rich_text` for content that `text` holds.
+ */
+export function hasBlockBesideRichText(blocks: unknown): blocks is unknown[] {
+  if (!Array.isArray(blocks)) return false;
+  const types = blocks.map((block) => asNode(block)?.["type"]);
+  return types.includes("rich_text") && types.some((t) => t !== "rich_text");
 }
 
 /** Render a message's blocks as Markdown, in order, tables included. */
