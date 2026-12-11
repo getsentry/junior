@@ -57,7 +57,7 @@ function postCatchUp(
   body: unknown,
 ) {
   return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/catch-up`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/catch-up`,
     {
       body: JSON.stringify(body),
       headers: { "content-type": "application/json" },
@@ -97,7 +97,7 @@ describe("conversation catch-up API", () => {
     const detail = threadDetailReportSchema.parse(
       await (
         await app.request(
-          `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+          `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
         )
       ).json(),
     );

@@ -202,7 +202,7 @@ test("a skill reference in the draft is styled and stays plain text", async ({
   const sent = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
-      /\/api\/conversations\/[^/]+\/messages$/.test(response.url()),
+      /\/api\/threads\/[^/]+\/messages$/.test(response.url()),
   );
   // The new Lead has no events when it opens. The sent message comes after.
   const readSaved = waitForReadPosition(page, 0);

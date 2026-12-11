@@ -68,7 +68,7 @@ export const inboxItemSchema = z
     closedAt: z.string().datetime().optional(),
     /** Unset for an open item, or when an agent closed it. */
     closedBy: personSchema.optional(),
-    conversationIds: z.array(z.string().min(1)),
+    threadIds: z.array(z.string().min(1)),
     createdAt: z.string().datetime(),
     /**
      * Set when the viewer snoozed the open item, and the snooze has not
@@ -97,7 +97,7 @@ export const inboxItemSchema = z
     related: z
       .object({
         /** Linked Conversations other than the one that added the item. */
-        conversationIds: z.array(z.string().min(1)),
+        threadIds: z.array(z.string().min(1)),
         /**
          * Open items with the same subject id or URL, or linked to one of
          * those Conversations, newest first.
@@ -123,7 +123,7 @@ export const inboxItemSchema = z
      * or when the viewer cannot see it, such as a person on the item by a
      * role on the subject; then the payload names no Conversation or Turn.
      */
-    rootConversationId: z.string().min(1).optional(),
+    rootThreadId: z.string().min(1).optional(),
     status: z.enum(["open", "done", "dismissed"]),
     /**
      * What the item is about. `kind` says what the item asks, such as
@@ -205,7 +205,7 @@ export type { InboxItemChangeRecord } from "@/inbox/change-record";
  */
 export const inboxItemListQuerySchema = z
   .object({
-    conversationId: z
+    threadId: z
       .string()
       .min(1)
       .optional()
@@ -342,29 +342,29 @@ export const inboxItemCountSchema = z
  * is the newest such item; `count` is how many there are; `waitingSince` is
  * when the oldest was added.
  */
+const inboxItemWaitingThreadSchema = z
+  .object({
+    threadId: z.string().min(1),
+    /** Open items that need the viewer, newest first. */
+    items: z
+      .array(
+        z
+          .object({
+            /** The plugin that added the item, such as `github`. */
+            plugin: z.string().min(1).optional(),
+            title: z.string().min(1),
+          })
+          .strict(),
+      )
+      .min(1),
+    /** When the oldest of those items was added: when the wait began. */
+    waitingSince: z.string().datetime(),
+  })
+  .strict();
+
 export const inboxItemWaitingThreadsSchema = z
   .object({
-    conversations: z.array(
-      z
-        .object({
-          conversationId: z.string().min(1),
-          /** Open items that need the viewer, newest first. */
-          items: z
-            .array(
-              z
-                .object({
-                  /** The plugin that added the item, such as `github`. */
-                  plugin: z.string().min(1).optional(),
-                  title: z.string().min(1),
-                })
-                .strict(),
-            )
-            .min(1),
-          /** When the oldest of those items was added: when the wait began. */
-          waitingSince: z.string().datetime(),
-        })
-        .strict(),
-    ),
+    threads: z.array(inboxItemWaitingThreadSchema),
   })
   .strict();
 

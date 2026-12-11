@@ -137,7 +137,7 @@ async function readPersonActivity(
       );
       return [
         {
-          conversationId: row.conversationId,
+          threadId: row.conversationId,
           lastTurnAt: lastTurnAt.toISOString(),
           title: summary.displayTitle,
         },
@@ -150,7 +150,7 @@ async function readPersonActivity(
     ...(lastActiveAt
       ? { lastActiveAt: lastActiveAt.toISOString() }
       : undefined),
-    recentConversations,
+    recentThreads: recentConversations,
   };
 }
 
@@ -170,7 +170,7 @@ export async function readPersonCard(
   const normalizedEmail = normalizeEmail(email);
   if (!normalizedEmail) {
     return {
-      activity: { recentConversations: [] },
+      activity: { recentThreads: [] },
       mergedChanges: [],
     };
   }

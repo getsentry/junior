@@ -70,7 +70,7 @@ async function startInSpace(fixture: Fixture, message: string) {
       })
     ).json(),
   );
-  const started = await fixture.webRequest("/api/conversations", {
+  const started = await fixture.webRequest("/api/threads", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -80,7 +80,7 @@ async function startInSpace(fixture: Fixture, message: string) {
       uploadIds: [],
     }),
   });
-  const { conversationId } = acceptedThreadMessageSchema.parse(
+  const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
     await started.json(),
   );
   return { conversationId, spaceId: space.id };
@@ -256,7 +256,7 @@ describe.each(ENGINES)(
           threadPendingMessagesReportSchema.parse(
             await (
               await fixture.webRequest(
-                `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
+                `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
                 { method: "GET" },
               )
             ).json(),

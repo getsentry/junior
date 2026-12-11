@@ -79,7 +79,7 @@ export async function requireThreadQuestions(
     openItems.map((item) => [item.subject.id, item]),
   );
   return {
-    conversationId,
+    threadId: conversationId,
     questions: rows.map((row, index) => {
       const item = openItemByQuestion.get(row.id);
       return {

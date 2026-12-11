@@ -383,7 +383,7 @@ export function transcriptMessagesFromEvents(
     }
 
     if (data.type === "subagent") {
-      const childId = data.childConversationId;
+      const childId = data.childThreadId;
       const finishedTimestamp =
         data.status === "running" ? undefined : eventTimestamp(event);
       const existing = cards.get(childId);
@@ -403,7 +403,7 @@ export function transcriptMessagesFromEvents(
       const part = {
         type: "subagent" as const,
         id: childId,
-        childConversationId: childId,
+        childThreadId: childId,
         childKind: data.childKind,
         subagentKind: data.subagentKind,
         status: data.status,

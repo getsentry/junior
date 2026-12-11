@@ -15,7 +15,7 @@ function thread(
 ): ThreadChildAgent {
   return {
     archivedAt: null,
-    conversationId: `internal:${title.toLowerCase().replaceAll(" ", "-")}`,
+    threadId: `internal:${title.toLowerCase().replaceAll(" ", "-")}`,
     cumulativeDurationMs: 0,
     kind: "thread",
     lastResult: "done",

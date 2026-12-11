@@ -376,7 +376,7 @@ describe("conversation stats API", () => {
       const response = await expectSqlBudget(
         () =>
           createJuniorApi({ app: testApp() }).request(
-            "http://localhost/api/conversations/stats",
+            "http://localhost/api/threads/stats",
           ),
         { statements: 6, serialRounds: 1 },
       );
@@ -443,7 +443,7 @@ describe("conversation stats API", () => {
       });
       expect(report.metricDays.at(-2)).toEqual(
         expect.objectContaining({
-          conversations: 0,
+          threads: 0,
           costUsd: 0.0015,
           date: "2026-06-14",
           durationMs: 500,
@@ -454,7 +454,7 @@ describe("conversation stats API", () => {
         expect.objectContaining({
           cachedInputTokens: 300,
           cacheCreationTokens: 7,
-          conversations: 5,
+          threads: 5,
           costUsd: 0.004,
           date: "2026-06-15",
           durationMs: 1_604,
@@ -523,20 +523,20 @@ describe("conversation stats API", () => {
       expect(
         report.metricDays.find((day) => day.date === "2026-06-08"),
       ).toMatchObject({
-        conversations: 2,
+        threads: 2,
         costUsd: 0.002,
         durationMs: 200,
         tokens: 20,
       });
       expect(report.metricHours?.at(0)).toMatchObject({
-        conversations: 1,
+        threads: 1,
         costUsd: 0.001,
         date: "2026-06-08T13",
         durationMs: 100,
         tokens: 10,
       });
       expect(report.metricSixHours?.at(-1)).toMatchObject({
-        conversations: 1,
+        threads: 1,
         costUsd: 0.001,
         date: "2026-06-15T12",
         durationMs: 100,
@@ -551,7 +551,7 @@ describe("conversation stats API", () => {
         report.metricHours?.find((hour) => hour.date === "2026-06-14T23"),
       ).toEqual(
         expect.objectContaining({
-          conversations: 0,
+          threads: 0,
           costUsd: 0.0015,
           date: "2026-06-14T23",
           durationMs: 500,
@@ -564,7 +564,7 @@ describe("conversation stats API", () => {
         expect.objectContaining({
           cachedInputTokens: 300,
           cacheCreationTokens: 7,
-          conversations: 3,
+          threads: 3,
           costUsd: 0.003,
           date: "2026-06-15T11",
           durationMs: 1_504,
@@ -576,8 +576,8 @@ describe("conversation stats API", () => {
       );
       expect(
         report.metricHours
-          ?.filter((hour) => hour.conversations > 0)
-          .reduce((sum, hour) => sum + hour.conversations, 0),
+          ?.filter((hour) => hour.threads > 0)
+          .reduce((sum, hour) => sum + hour.threads, 0),
       ).toBe(6);
 
       // A later read keeps the Guardian hours of the last read and reads only
@@ -652,12 +652,12 @@ describe("conversation stats API", () => {
         );
 
       const response = await createJuniorApi({ app: testApp() }).request(
-        "http://localhost/api/conversations/stats",
+        "http://localhost/api/threads/stats",
       );
       expect(response.status).toBe(200);
       const report = threadStatsReportSchema.parse(await response.json());
 
-      expect(report.metricDays.at(-1)?.conversations).toBe(5_001);
+      expect(report.metricDays.at(-1)?.threads).toBe(5_001);
     } finally {
       vi.useRealTimers();
       await fixture.close();
@@ -674,9 +674,7 @@ describe("conversation stats API", () => {
     });
     const readStats = async () =>
       threadStatsReportSchema.parse(
-        await (
-          await api.request("http://localhost/api/conversations/stats")
-        ).json(),
+        await (await api.request("http://localhost/api/threads/stats")).json(),
       );
     const addConversation = async (index: number) => {
       const at = new Date();
@@ -713,7 +711,7 @@ describe("conversation stats API", () => {
       expect(reloaded.sql.statements).toBe(6);
       const [first] = reloaded.result;
       expect(reloaded.result).toEqual([first, first]);
-      expect(first?.metricDays.at(-1)?.conversations).toBe(1);
+      expect(first?.metricDays.at(-1)?.threads).toBe(1);
 
       await addConversation(2);
       vi.setSystemTime(new Date("2026-06-15T12:04:00.000Z"));
@@ -737,8 +735,7 @@ describe("conversation stats API", () => {
       const refreshed = await readStats();
       expect(refreshed.generatedAt).toBe("2026-06-18T09:00:00.000Z");
       expect(
-        refreshed.metricDays.find((day) => day.date === "2026-06-15")
-          ?.conversations,
+        refreshed.metricDays.find((day) => day.date === "2026-06-15")?.threads,
       ).toBe(2);
     } finally {
       vi.useRealTimers();

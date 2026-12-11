@@ -6,7 +6,7 @@ import * as z from "zod";
 export const threadStatsItemSchema = z
   .object({
     active: z.number(),
-    conversations: z.number(),
+    threads: z.number(),
     durationMs: z.number(),
     failed: z.number(),
     label: z.string(),
@@ -24,7 +24,7 @@ export const threadMetricDaySchema = z
   .object({
     cachedInputTokens: z.number().optional(),
     cacheCreationTokens: z.number().optional(),
-    conversations: z.number(),
+    threads: z.number(),
     costUsd: z.number().optional(),
     date: threadMetricBucketSchema,
     durationMs: z.number(),

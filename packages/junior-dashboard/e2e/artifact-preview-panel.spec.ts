@@ -28,10 +28,10 @@ async function openWithLiveReply(page: Page, baseURL: string) {
   await page.route("**/api/versions*", async (route) => {
     await route.fulfill({
       json: {
-        conversations: "feed-1",
+        threads: "feed-1",
         inboxItems: "review-1",
         spend: "spend-1",
-        conversationDetails: Object.fromEntries(
+        threadDetails: Object.fromEntries(
           requestedThreadIds(route).map((id) => [id, `1:${version}`]),
         ),
       },
@@ -39,8 +39,7 @@ async function openWithLiveReply(page: Page, baseURL: string) {
     versionReads += 1;
   });
   await page.route(
-    (url) =>
-      url.pathname === `/api/conversations/${encodeURIComponent(THREAD_ID)}`,
+    (url) => url.pathname === `/api/threads/${encodeURIComponent(THREAD_ID)}`,
     async (route) => {
       const report = withRequestedMailbox(route, await mockThreadDetail(route));
       if (replied) {

@@ -16,16 +16,16 @@ export function SpacePage(props: {
 }) {
   const { spaceId } = useParams();
   const space = useSpaceData(spaceId);
-  const leadId = space.data?.rootConversationId;
+  const leadId = space.data?.rootThreadId;
   if (leadId) {
     return (
       <section
         aria-label={space.data?.name ?? "Space"}
         className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)] overflow-hidden bg-dashboard-bg"
       >
-        <UnsentAnswersProvider conversationId={leadId} key={leadId}>
+        <UnsentAnswersProvider threadId={leadId} key={leadId}>
           <ThreadPage
-            conversationId={leadId}
+            threadId={leadId}
             detail={props.detail}
             sidebarToggle={<PaneCollapsedControls />}
           />

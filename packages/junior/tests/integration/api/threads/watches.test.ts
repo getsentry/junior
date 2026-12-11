@@ -33,7 +33,7 @@ const NOW_MS = Date.now();
 async function requestWatches(app: AppContext, conversationId: string) {
   const api = await signedInJuniorApi(app, "reader@example.com");
   return await api.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/watches`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/watches`,
   );
 }
 
@@ -51,7 +51,7 @@ async function viewerApi(email: string) {
 
 async function listWatchIds(app: Hono<JuniorApiEnv>, conversationId: string) {
   const response = await app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/watches`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/watches`,
   );
   expect(response.status).toBe(200);
   return threadWatchesReportSchema
@@ -65,7 +65,7 @@ function cancel(
   watchId: string,
 ) {
   return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/watches/${encodeURIComponent(watchId)}`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/watches/${encodeURIComponent(watchId)}`,
     { method: "DELETE" },
   );
 }
@@ -133,7 +133,7 @@ describe("conversation watches API", () => {
     expect(
       threadWatchesReportSchema.parse(await response.json()),
     ).toMatchObject({
-      conversationId: slackParentThreadId,
+      threadId: slackParentThreadId,
       watches: [
         {
           events: ["pull_request.checks.failed"],
@@ -147,7 +147,7 @@ describe("conversation watches API", () => {
         },
         {
           childAgent: {
-            conversationId: reviewer.childConversationId,
+            threadId: reviewer.childConversationId,
             name: "reviewer",
           },
           intent: "Reply to review comments.",
@@ -250,7 +250,7 @@ describe("conversation watches API", () => {
     );
 
     const response = await owner.app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/watches`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/watches`,
     );
     expect(
       threadWatchesReportSchema.parse(await response.json()).watches,

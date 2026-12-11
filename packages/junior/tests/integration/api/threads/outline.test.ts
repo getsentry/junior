@@ -37,7 +37,7 @@ async function readOutline(
 ) {
   const api = app ?? (await signedInJuniorApi(testApp(), "reader@example.com"));
   const response = await api.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/outline`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/outline`,
   );
   expect(response.status).toBe(200);
   return threadOutlineSchema.parse(await response.json());
@@ -145,7 +145,7 @@ describe("conversation outline API", () => {
   it("answers 404 for a missing Conversation", async () => {
     const api = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await api.request(
-      "http://localhost/api/conversations/local%3Atest%3Amissing/outline",
+      "http://localhost/api/threads/local%3Atest%3Amissing/outline",
     );
     expect(response.status).toBe(404);
   });

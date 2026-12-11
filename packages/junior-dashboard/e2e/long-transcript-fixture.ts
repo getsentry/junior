@@ -25,9 +25,9 @@ export async function mockLongThread(
 ) {
   const personEvery = input.personEvery ?? 2;
   const generatedAt = "2026-08-07T11:00:00.000Z";
-  const conversationId = "long-transcript";
+  const threadId = "long-transcript";
   const conversation = {
-    conversationId,
+    threadId,
     cumulativeDurationMs: 1_000,
     displayTitle: "Long transcript",
     isParticipant: true,
@@ -41,7 +41,7 @@ export async function mockLongThread(
   };
   const pageReads: Request[] = [];
   const state = {
-    conversationId,
+    threadId,
     /** Holds `before` pages until it resolves. */
     holdEarlier: Promise.resolve(),
     /** Holds every page read until it resolves. */
@@ -95,85 +95,79 @@ export async function mockLongThread(
     Math.min(around + limit - Math.floor(limit / 2), lastSeq),
   ];
 
-  await page.route("**/api/conversations", async (route) => {
-    if (new URL(route.request().url()).pathname !== "/api/conversations") {
+  await page.route("**/api/threads", async (route) => {
+    if (new URL(route.request().url()).pathname !== "/api/threads") {
       await route.fallback();
       return;
     }
     await route.fulfill({
       json: {
-        conversations: [conversation],
+        threads: [conversation],
         generatedAt,
         source: "conversation_index",
       },
     });
   });
   await page.route(
-    `**/api/conversations/${conversationId}/queued-messages`,
+    `**/api/threads/${threadId}/queued-messages`,
     async (route) => {
       await route.fulfill({
-        json: { conversationId, generatedAt, messages: [] },
+        json: { threadId, generatedAt, messages: [] },
       });
     },
   );
   await page.route(
-    `**/api/conversations/${conversationId}/read-position`,
+    `**/api/threads/${threadId}/read-position`,
     async (route) => {
       await route.fulfill({
         json: route.request().postDataJSON(),
       });
     },
   );
-  await page.route(
-    `**/api/conversations/${conversationId}/events?*`,
-    async (route) => {
-      const { search, searchParams } = new URL(route.request().url());
-      state.pageRequests.push(search);
-      pageReads.push(route.request());
-      const after = searchParams.get("after");
-      const message = /^message-(\d+)$/.exec(
-        searchParams.get("message") ?? "",
-      )?.[1];
-      const around =
-        searchParams.get("around") ?? searchParams.get("event") ?? message;
-      const before = searchParams.get("before");
-      if (before) await state.holdEarlier;
-      await state.holdReads;
-      if (state.readDelayMs) {
-        await new Promise((resolve) => setTimeout(resolve, state.readDelayMs));
-      }
-      const limit = Number(searchParams.get("limit") ?? PAGE_SIZE);
-      const [from, to] = after
-        ? [Number(after) + 1, Math.min(Number(after) + limit, lastSeq)]
-        : around
-          ? aroundRange(Number(around), limit)
-          : [Math.max(0, Number(before) - limit), Number(before) - 1];
-      state.pageRanges.push([from, to]);
-      await route.fulfill({ json: eventPage(from, to) });
-    },
-  );
-  await page.route(
-    `**/api/conversations/${conversationId}/outline`,
-    async (route) => {
-      await route.fulfill({
-        json: {
-          items: events(0, lastSeq).flatMap(({ createdAt, data, seq }) =>
-            data.type === "message" && data.role === "user"
-              ? [
-                  {
-                    actorIdentityId: "identity-asker",
-                    createdAt,
-                    seq,
-                    text: data.text,
-                    reply: `Transcript message ${seq + 1} with enough content to occupy a visible row.`,
-                  },
-                ]
-              : [],
-          ),
-        },
-      });
-    },
-  );
+  await page.route(`**/api/threads/${threadId}/events?*`, async (route) => {
+    const { search, searchParams } = new URL(route.request().url());
+    state.pageRequests.push(search);
+    pageReads.push(route.request());
+    const after = searchParams.get("after");
+    const message = /^message-(\d+)$/.exec(
+      searchParams.get("message") ?? "",
+    )?.[1];
+    const around =
+      searchParams.get("around") ?? searchParams.get("event") ?? message;
+    const before = searchParams.get("before");
+    if (before) await state.holdEarlier;
+    await state.holdReads;
+    if (state.readDelayMs) {
+      await new Promise((resolve) => setTimeout(resolve, state.readDelayMs));
+    }
+    const limit = Number(searchParams.get("limit") ?? PAGE_SIZE);
+    const [from, to] = after
+      ? [Number(after) + 1, Math.min(Number(after) + limit, lastSeq)]
+      : around
+        ? aroundRange(Number(around), limit)
+        : [Math.max(0, Number(before) - limit), Number(before) - 1];
+    state.pageRanges.push([from, to]);
+    await route.fulfill({ json: eventPage(from, to) });
+  });
+  await page.route(`**/api/threads/${threadId}/outline`, async (route) => {
+    await route.fulfill({
+      json: {
+        items: events(0, lastSeq).flatMap(({ createdAt, data, seq }) =>
+          data.type === "message" && data.role === "user"
+            ? [
+                {
+                  actorIdentityId: "identity-asker",
+                  createdAt,
+                  seq,
+                  text: data.text,
+                  reply: `Transcript message ${seq + 1} with enough content to occupy a visible row.`,
+                },
+              ]
+            : [],
+        ),
+      },
+    });
+  });
   await page.route("**/api/memory/conversations/*/memories", async (route) => {
     await route.fulfill({
       json: {
@@ -211,7 +205,7 @@ export async function mockLongThread(
       },
     });
   });
-  await page.route(`**/api/conversations/${conversationId}*`, async (route) => {
+  await page.route(`**/api/threads/${threadId}*`, async (route) => {
     const firstSeq = input.paged ? EVENT_COUNT - PAGE_SIZE : 0;
     const behind = input.lastReadSeq + 1 < firstSeq;
     await route.fulfill({

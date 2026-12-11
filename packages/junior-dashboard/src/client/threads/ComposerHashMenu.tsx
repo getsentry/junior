@@ -146,7 +146,7 @@ function useChannelSource(open: boolean, query: string): ComposerMenuSource {
         labelMatches: match.indices.map((index) => index + 1),
         details: (
           <ComposerMenuDetails
-            meta={`${location.conversations} conversations · active ${formatRelativeTime(location.lastSeenAt)}`}
+            meta={`${location.threads} conversations · active ${formatRelativeTime(location.lastSeenAt)}`}
             title={location.label}
           />
         ),

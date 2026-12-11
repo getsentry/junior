@@ -9,7 +9,7 @@ import {
 } from "./api/content-version";
 import {
   ATTACHMENT_UPLOADS_API_PATH,
-  CONVERSATIONS_API_PATH,
+  THREADS_API_PATH,
   createAttachmentUploadRoutes,
   createThreadRoutes,
 } from "./threads/routes";
@@ -108,10 +108,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     attachmentStorage: options.app.attachmentStorage,
     queue,
   };
-  app.route(
-    CONVERSATIONS_API_PATH,
-    createThreadRoutes({ ...services, waitUntil }),
-  );
+  app.route(THREADS_API_PATH, createThreadRoutes({ ...services, waitUntil }));
   app.route(
     ATTACHMENT_UPLOADS_API_PATH,
     createAttachmentUploadRoutes(services),
@@ -133,7 +130,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
   app.route(PEOPLE_API_PATH, createPeopleRoutes({ ...services, waitUntil }));
   // Hand-written routes come first, so a static path such as
-  // `/api/conversations/stats` wins over an operation's `/:conversationId`.
+  // `/api/threads/stats` wins over an operation's `/:threadId`.
   for (const operation of operations) {
     serveOperation(app, operation, services);
   }

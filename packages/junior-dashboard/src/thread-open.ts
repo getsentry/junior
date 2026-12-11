@@ -17,8 +17,8 @@ export interface ThreadOpenDetail {
  * the unread page. It matches the path that `threadOpenScript` asks
  * for.
  */
-export function threadOpenReadPath(conversationId: string): string {
-  return `/api/conversations/${encodeURIComponent(conversationId)}?unreadPage=true&mailbox=true`;
+export function threadOpenReadPath(threadId: string): string {
+  return `/api/threads/${encodeURIComponent(threadId)}?unreadPage=true&mailbox=true`;
 }
 
 /**
@@ -57,7 +57,7 @@ export function threadOpenScript(
     unread = !(stored && JSON.parse(stored) === "latest");
   } catch (_error) {}
   var url =
-    "/api/conversations/" +
+    "/api/threads/" +
     encodeURIComponent(id) +
     (unread ? "?unreadPage=true&mailbox=true" : "?mailbox=true");
   function read() {

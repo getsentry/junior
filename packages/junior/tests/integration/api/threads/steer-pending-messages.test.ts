@@ -39,7 +39,7 @@ describe("conversation steer pending messages API", () => {
       testApp(),
       {
         actor,
-        conversationId: created.conversationId,
+        conversationId: created.threadId,
         idempotencyKey: "steer-api-second",
         message: "second",
       },
@@ -50,13 +50,13 @@ describe("conversation steer pending messages API", () => {
       testApp(),
       {
         actor: { ...actor, userId: legacyWebActorUserId(actor.email) },
-        conversationId: created.conversationId,
+        conversationId: created.threadId,
         idempotencyKey: "steer-api-legacy",
         message: "legacy",
       },
       { conversationStore, queue, state },
     );
-    const path = `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`;
+    const path = `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/queued-messages`;
     const steer = (email: string) =>
       apiFor(email).request(`${path}/steer`, {
         body: JSON.stringify({

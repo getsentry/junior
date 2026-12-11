@@ -142,7 +142,7 @@ export function AutoArchiveSettings({
           </Button>
           {archiveDone.isSuccess ? (
             <p className="m-0 text-sm text-dashboard-text-muted" role="status">
-              {formatArchivedCount(archiveDone.data.conversations.length)}
+              {formatArchivedCount(archiveDone.data.threads.length)}
             </p>
           ) : null}
           {archiveDone.isError ? (

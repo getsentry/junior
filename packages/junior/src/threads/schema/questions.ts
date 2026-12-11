@@ -9,7 +9,7 @@ import { inboxItemAnswerSchema, personSchema } from "@/inbox/schema";
 /** The most questions that one read returns. */
 export const THREAD_QUESTIONS_MAX_IDS = 50;
 
-/** `GET /api/conversations/:conversationId/questions` query. */
+/** `GET /api/threads/:threadId/questions` query. */
 export const threadQuestionsQuerySchema = z
   .object({
     /**
@@ -67,7 +67,7 @@ export const threadQuestionSchema = z
  */
 export const threadQuestionsReportSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     questions: z.array(threadQuestionSchema),
   })
   .strict();

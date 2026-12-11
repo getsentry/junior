@@ -44,7 +44,7 @@ export const TranscriptToolView = memo(
   (previous, next) =>
     previous.part === next.part &&
     previous.timestamp === next.timestamp &&
-    previous.conversation.conversationId === next.conversation.conversationId &&
+    previous.conversation.threadId === next.conversation.threadId &&
     previous.conversation.agentTree === next.conversation.agentTree,
 );
 
@@ -99,7 +99,7 @@ function ToolCallView(props: ToolViewProps) {
   if (inboxItemId) {
     return (
       <InboxItemAskRow
-        conversationId={props.conversation.conversationId}
+        threadId={props.conversation.threadId}
         fallback={frame}
         itemId={inboxItemId}
       />

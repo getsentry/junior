@@ -13,13 +13,13 @@ import { DetailsGroups, DetailsRow, DetailsRowLine } from "./DetailsList";
 import { todoStatusIcons } from "./todoStatusIcons";
 
 /** Load the open To-dos of one Conversation, then every closed one. */
-export function useThreadTodos(conversationId: string) {
+export function useThreadTodos(threadId: string) {
   return useQuery({
     queryFn: revalidatedJsonQuery(
       threadTodosReportSchema,
-      `/api/conversations/${encodeURIComponent(conversationId)}/todos`,
+      `/api/threads/${encodeURIComponent(threadId)}/todos`,
     ),
-    queryKey: threadSideReadQueryKey(conversationId, "todos"),
+    queryKey: threadSideReadQueryKey(threadId, "todos"),
     retry: false,
   });
 }
@@ -43,8 +43,8 @@ function todoOwner(todo: ThreadTodo): string {
  * Return the To-dos that Details lists. A To-do for a child agent stays
  * out: Agents shows that child.
  */
-export function useListedTodos(conversationId: string): ThreadTodo[] {
-  return (useThreadTodos(conversationId).data?.todos ?? []).filter(
+export function useListedTodos(threadId: string): ThreadTodo[] {
+  return (useThreadTodos(threadId).data?.todos ?? []).filter(
     (todo) => todo.assignee.kind !== "agent",
   );
 }
@@ -54,8 +54,8 @@ export function useListedTodos(conversationId: string): ThreadTodo[] {
  * owner and notes. The agent changes them with its tools, so the list only
  * informs.
  */
-export function ThreadTodoList(props: { conversationId: string }) {
-  const todos = useListedTodos(props.conversationId);
+export function ThreadTodoList(props: { threadId: string }) {
+  const todos = useListedTodos(props.threadId);
   return (
     <DetailsGroups
       groups={(["in_progress", "open", "done", "dropped"] as const).map(

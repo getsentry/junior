@@ -615,10 +615,10 @@ export function createDashboardApp(
   // reporting has no stored version, so it revalidates on content instead.
   // Mock reads skip the core routes and their `revalidateContent`.
   if (options.mockConversations) {
-    for (const path of ["/api/conversations", ...REVALIDATED_READ_PATHS]) {
+    for (const path of ["/api/threads", ...REVALIDATED_READ_PATHS]) {
       app.use(path, revalidateContent);
     }
-    app.use("/api/conversations/:conversationId", revalidateThread);
+    app.use("/api/threads/:threadId", revalidateThread);
   }
 
   for (const route of authenticatedRoutes) {
@@ -718,17 +718,15 @@ export function createDashboardApp(
       sentry: getBrowserSentryConfig(),
     });
   };
-  // The client router's `/conversations/:conversationId` route, ahead of the
+  // The client router's `/conversations/:threadId` route, ahead of the
   // nested `/conversations/*` page route. `new` is the composer.
   app.get(
-    `${basePath === "/" ? "" : basePath}/conversations/:conversationId`,
+    `${basePath === "/" ? "" : basePath}/conversations/:threadId`,
     (c) => {
-      const conversationId = c.req.param("conversationId");
+      const threadId = c.req.param("threadId");
       return renderPage(
         c,
-        conversationId === "new"
-          ? undefined
-          : threadOpenReadPath(conversationId),
+        threadId === "new" ? undefined : threadOpenReadPath(threadId),
       );
     },
   );

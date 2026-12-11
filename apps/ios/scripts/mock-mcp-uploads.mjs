@@ -1,7 +1,7 @@
 // File uploads of the mock MCP server: the `createAttachmentUpload` tool and
 // the send check that `uploadIds` need, the same as the real operation in
 // `packages/junior/src/threads/operations` and `mcpSendInputError`.
-import { conversationId, idempotencyKey, MANAGE } from "./mock-mcp-inputs.mjs";
+import { threadId, idempotencyKey, MANAGE } from "./mock-mcp-inputs.mjs";
 
 /** Refuse a send that cannot form one message, like `mcpSendInputError`. */
 export function requireSendInput({ key, message, uploadIds }) {
@@ -45,8 +45,8 @@ export function createAttachmentUploadTool({ apiJson, origin }) {
         min: 1,
         description: "Exact size of the file in bytes.",
       },
-      conversationId: {
-        ...conversationId,
+      threadId: {
+        ...threadId,
         optional: true,
         description:
           "Conversation that the message goes to. Omit it for the first message of a new conversation.",

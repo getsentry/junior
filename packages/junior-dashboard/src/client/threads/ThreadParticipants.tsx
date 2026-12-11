@@ -35,7 +35,7 @@ function canInvite(detail: ThreadDetailReport | undefined): boolean {
  * dialog that lists everyone and Invites more people.
  */
 export function ThreadParticipants(props: {
-  conversationId: string;
+  threadId: string;
   detail: ThreadDetailReport | undefined;
   participants: readonly ActorIdentity[];
   trailing?: ReactNode;
@@ -81,7 +81,7 @@ export function ThreadParticipants(props: {
       {open ? (
         <Suspense fallback={null}>
           <ParticipantsDialog
-            conversationId={props.conversationId}
+            threadId={props.threadId}
             detail={props.detail}
             invitable={invitable}
             onClose={() => {

@@ -43,7 +43,7 @@ export type TranscriptViewToolCallPart = {
 
 export type TranscriptViewSubagentPart = {
   agentName?: string;
-  childConversationId: string;
+  childThreadId: string;
   /** A Thread renders as a link to its page; Tasks collapse to one line. */
   childKind: "thread" | "task";
   /** When the child reached its current terminal status. */
@@ -220,7 +220,7 @@ export type Thread = {
   traceId?: string | undefined;
   isPriority?: boolean | undefined;
   kind: ThreadSummaryReport["kind"];
-  parentConversationId?: string | undefined;
+  parentThreadId?: string | undefined;
   /** Visible Threads under this row, newest first. */
   threads?: Thread[] | undefined;
   /** Threads that the feed left out of `threads`. Roots only. */

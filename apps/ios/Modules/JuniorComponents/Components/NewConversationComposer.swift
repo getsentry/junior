@@ -2,7 +2,7 @@ import JuniorKit
 import JuniorState
 import SwiftUI
 
-/// The home composer: start a new Conversation (`createConversation`).
+/// The home composer: start a new Conversation (`createThread`).
 /// Pasted images show above the field and send with the message. `docked`
 /// puts it at the bottom of the screen, under the list. Ask Junior passes
 /// `listens`, to listen at once with Junior under the composer, and

@@ -43,10 +43,10 @@ export function useFileUrl(file: File): string | undefined {
 
 /** Build the private read route for one stored conversation attachment. */
 export function threadAttachmentUrl(
-  conversationId: string,
+  threadId: string,
   attachmentId: string,
 ): string {
-  return `/api/conversations/${encodeURIComponent(conversationId)}/attachments/${encodeURIComponent(attachmentId)}`;
+  return `/api/threads/${encodeURIComponent(threadId)}/attachments/${encodeURIComponent(attachmentId)}`;
 }
 
 /** Short size label, such as `3.2 MB`. */
@@ -71,13 +71,13 @@ function attachmentMeta(attachment: MessageAttachment): string {
 }
 
 function previewImages(
-  conversationId: string,
+  threadId: string,
   attachments: readonly MessageAttachment[],
 ): PreviewImage[] {
   return attachments.filter(isInlineImage).map((attachment) => ({
     context: attachmentMeta(attachment),
     filename: attachment.filename,
-    src: threadAttachmentUrl(conversationId, attachment.id),
+    src: threadAttachmentUrl(threadId, attachment.id),
   }));
 }
 
@@ -87,20 +87,20 @@ function previewImages(
  * any number of messages, form that message's response.
  */
 export function transcriptImageGroups(
-  conversationId: string,
+  threadId: string,
   messages: readonly TranscriptViewMessage[],
 ): PreviewImage[][] {
   const groups: PreviewImage[][] = [];
   let response: PreviewImage[] | undefined;
   for (const message of messages) {
     if (message.role === "user") {
-      const sent = previewImages(conversationId, message.attachments ?? []);
+      const sent = previewImages(threadId, message.attachments ?? []);
       if (sent.length > 0) groups.push(sent);
       // A context message can arrive during a response. It does not start one.
       if (!message.context) response = undefined;
       continue;
     }
-    const delivered = previewImages(conversationId, [
+    const delivered = previewImages(threadId, [
       ...(message.attachments ?? []),
       ...message.parts.flatMap((part) =>
         part.type === "attachments_delivered" ? part.attachments : [],
@@ -123,12 +123,12 @@ const TranscriptImageGroupsContext = createContext<
 /** Share the transcript image groups with each image preview below it. */
 export function TranscriptImagesProvider(props: {
   children: ReactNode;
-  conversationId: string;
+  threadId: string;
   messages: readonly TranscriptViewMessage[];
 }) {
   const groups = useMemo(
-    () => transcriptImageGroups(props.conversationId, props.messages),
-    [props.conversationId, props.messages],
+    () => transcriptImageGroups(props.threadId, props.messages),
+    [props.threadId, props.messages],
   );
   return (
     <TranscriptImageGroupsContext.Provider value={groups}>
@@ -151,7 +151,7 @@ const TRANSCRIPT_IMAGE_TRIGGER_CLASS = `${MEDIA_FRAME_CLASS} transition-colors h
 /** Show message media in equal tiles, then files in equal rows below them. */
 export function TranscriptAttachments(props: {
   attachments: MessageAttachment[];
-  conversationId: string;
+  threadId: string;
 }) {
   const search = useTranscriptSearch();
   if (props.attachments.length === 0) return null;
@@ -174,7 +174,7 @@ export function TranscriptAttachments(props: {
           {media.map((entry) => (
             <TranscriptMediaTile
               attachment={entry.attachment}
-              conversationId={props.conversationId}
+              threadId={props.threadId}
               key={entry.key}
             />
           ))}
@@ -185,7 +185,7 @@ export function TranscriptAttachments(props: {
           {files.map((entry) => (
             <TranscriptFileRow
               attachment={entry.attachment}
-              conversationId={props.conversationId}
+              threadId={props.threadId}
               key={entry.key}
             />
           ))}
@@ -287,10 +287,10 @@ function MediaCaption(props: {
 /** Render one stored image or video in a fixed media frame. */
 function TranscriptMediaTile(props: {
   attachment: MessageAttachment;
-  conversationId: string;
+  threadId: string;
 }) {
   const groups = useContext(TranscriptImageGroupsContext);
-  const href = threadAttachmentUrl(props.conversationId, props.attachment.id);
+  const href = threadAttachmentUrl(props.threadId, props.attachment.id);
   const { filename, bytes } = props.attachment;
 
   if (isInlineImage(props.attachment)) {
@@ -351,10 +351,10 @@ const PENDING_FILE_ROW_CLASS = `${FILE_ROW_SHELL_CLASS} grid-cols-[auto_minmax(0
  */
 function PendingFileRow(props: {
   attachment: MessageAttachment;
-  conversationId: string;
+  threadId: string;
 }) {
   const downloadHref = `${threadAttachmentUrl(
-    props.conversationId,
+    props.threadId,
     props.attachment.id,
   )}?download=true`;
   const { filename } = props.attachment;
@@ -414,10 +414,10 @@ function PendingFileRow(props: {
 /** Render one stored file as a row that previews text or downloads the file. */
 function TranscriptFileRow(props: {
   attachment: MessageAttachment;
-  conversationId: string;
+  threadId: string;
 }) {
   const [previewOpen, setPreviewOpen] = useState(false);
-  const href = threadAttachmentUrl(props.conversationId, props.attachment.id);
+  const href = threadAttachmentUrl(props.threadId, props.attachment.id);
   const meta = attachmentMeta(props.attachment);
   const language = textPreviewLanguage(props.attachment);
   const label = (
@@ -426,10 +426,7 @@ function TranscriptFileRow(props: {
 
   if (props.attachment.pending) {
     return (
-      <PendingFileRow
-        attachment={props.attachment}
-        conversationId={props.conversationId}
-      />
+      <PendingFileRow attachment={props.attachment} threadId={props.threadId} />
     );
   }
 

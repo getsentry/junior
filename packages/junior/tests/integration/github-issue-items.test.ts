@@ -520,7 +520,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       );
       expect(card).toMatchObject({
         canAct: true,
-        conversationIds: [],
+        threadIds: [],
         body: expect.stringContaining(ISSUE_URL),
         subject: {
           kind: "github:issue",

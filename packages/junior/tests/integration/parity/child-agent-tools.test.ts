@@ -32,7 +32,7 @@ const updateTodos = (args: Parameters<typeof calls>[0]["arguments"]) =>
 async function todosOf(fixture: Fixture, conversationId: string) {
   const body = (await (
     await fixture.webRequest(
-      `/api/conversations/${encodeURIComponent(conversationId)}/todos`,
+      `/api/threads/${encodeURIComponent(conversationId)}/todos`,
       {},
     )
   ).json()) as {
@@ -202,15 +202,15 @@ describe.each(ENGINES)(
         expect(await todosOf(fixture, rootId)).toEqual([
           expect.objectContaining({ status: "open" }),
         ]);
-        const child = `/api/conversations/${encodeURIComponent(childId)}`;
+        const child = `/api/threads/${encodeURIComponent(childId)}`;
         const { lastSeenAt } = await (
           await fixture.webRequest(child, {})
         ).json();
-        await fixture.webRequest("/api/conversations/archive", {
+        await fixture.webRequest("/api/threads/archive", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            conversations: [{ conversationId: childId, lastSeenAt }],
+            threads: [{ threadId: childId, lastSeenAt }],
           }),
         });
         fixture.model.replyIn(

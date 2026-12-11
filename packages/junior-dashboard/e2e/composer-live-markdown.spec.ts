@@ -18,7 +18,7 @@ async function openComposer(page: Page, baseURL: string) {
 // The messages that the composer sends.
 async function recordSent(page: Page): Promise<string[]> {
   const sent: string[] = [];
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }

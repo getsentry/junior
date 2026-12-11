@@ -60,18 +60,18 @@ export const TranscriptEvents = createContext<
 export function useInboxItemTurnMessage(
   item: InboxItemPayload,
 ): TurnMessage | undefined {
-  const conversationId = itemThreadId(item);
+  const threadId = itemThreadId(item);
   const turnId = item.addedByTurnId;
   const transcriptEvents = use(TranscriptEvents);
   const { data: read } = useQuery({
-    enabled: Boolean(!transcriptEvents && conversationId && turnId),
+    enabled: Boolean(!transcriptEvents && threadId && turnId),
     // Not under ["dashboard", "conversations"]: every key there is a feed,
     // and the feed updates read each one as a feed.
-    queryKey: ["dashboard", "conversation-turn", conversationId, turnId],
+    queryKey: ["dashboard", "conversation-turn", threadId, turnId],
     queryFn: ({ signal }) =>
       fetchDashboardJson(
         threadEventPageSchema,
-        `/api/conversations/${encodeURIComponent(conversationId!)}/events?${new URLSearchParams({ turn: turnId! })}`,
+        `/api/threads/${encodeURIComponent(threadId!)}/events?${new URLSearchParams({ turn: turnId! })}`,
         signal,
       ),
     retry: false,

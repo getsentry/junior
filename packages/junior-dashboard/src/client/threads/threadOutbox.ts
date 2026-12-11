@@ -50,8 +50,8 @@ export function outboxActorIdentity(
 }
 
 /** Stable React Query key for one conversation's local send outbox. */
-export function threadOutboxQueryKey(conversationId: string | undefined) {
-  return ["conversation", conversationId, "outbox"] as const;
+export function threadOutboxQueryKey(threadId: string | undefined) {
+  return ["conversation", threadId, "outbox"] as const;
 }
 
 /** Build one optimistic outbox row for a composer submit. */

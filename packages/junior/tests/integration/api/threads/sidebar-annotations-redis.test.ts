@@ -130,9 +130,7 @@ describe("conversation list card reads", () => {
         );
         outbound.stop();
         expect(outbound.urls).toEqual([]);
-        expect(
-          result.conversations.map((row) => row.sidebarAnnotations),
-        ).toEqual(
+        expect(result.threads.map((row) => row.sidebarAnnotations)).toEqual(
           Array.from({ length: rows }, (_, index) => [
             {
               key: `getsentry/junior#${index + 100}`,
@@ -201,7 +199,7 @@ describe("conversation list card reads", () => {
         });
       }
       const {
-        result: { conversations },
+        result: { threads: conversations },
         sql,
       } = await measureSql(() => readThreadFeedFromSql(appContext, { viewer }));
       expect(

@@ -47,16 +47,13 @@ describe("conversation list API activity preview", () => {
       }
 
       const response = await createJuniorApi({ app: testApp() }).request(
-        "http://localhost/api/conversations",
+        "http://localhost/api/threads",
       );
       expect(response.status).toBe(200);
       const previews = new Map(
         threadFeedSchema
           .parse(await response.json())
-          .conversations.map((item) => [
-            item.conversationId,
-            item.activityPreview,
-          ]),
+          .threads.map((item) => [item.threadId, item.activityPreview]),
       );
 
       expect(previews.get("slack:C123:long")?.text).toBe(

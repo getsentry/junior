@@ -12,10 +12,10 @@ const THREAD_SIDE_READS = ["agents", "memories", "questions", "todos"] as const;
  * panel or the transcript's questions. A detail change refreshes it.
  */
 export function threadSideReadQueryKey(
-  conversationId: string,
+  threadId: string,
   read: (typeof THREAD_SIDE_READS)[number],
 ) {
-  return ["conversation", conversationId, read] as const;
+  return ["conversation", threadId, read] as const;
 }
 
 /**
@@ -34,7 +34,7 @@ export function threadSideReadQueryKey(
  */
 export function refreshSideReadsOnChange(
   client: QueryClient,
-  conversationId: string,
+  threadId: string,
   previous: { detailEtag?: string } | undefined,
   next: { detailEtag?: string },
 ) {
@@ -47,11 +47,11 @@ export function refreshSideReadsOnChange(
   }
   for (const read of THREAD_SIDE_READS) {
     void client.invalidateQueries({
-      queryKey: threadSideReadQueryKey(conversationId, read),
+      queryKey: threadSideReadQueryKey(threadId, read),
     });
   }
   void client.invalidateQueries({
-    queryKey: inboxItemListQueryKey({ conversationId }),
+    queryKey: inboxItemListQueryKey({ threadId }),
   });
-  void invalidateInboxItemListsOfThread(client, conversationId);
+  void invalidateInboxItemListsOfThread(client, threadId);
 }

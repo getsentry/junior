@@ -61,7 +61,7 @@ export async function stopThreadTurnForViewer(
     });
     if (result.status !== "requested") {
       return {
-        conversationId,
+        threadId: conversationId,
         status: "no_work",
         stoppedInboundMessageIds: [],
         stoppedMessages: [],
@@ -73,7 +73,7 @@ export async function stopThreadTurnForViewer(
       messages: result.pendingMessages,
     });
     return {
-      conversationId,
+      threadId: conversationId,
       status: "requested",
       stoppedInboundMessageIds: result.pendingMessages.map(
         (message) => message.inboundMessageId,

@@ -19,7 +19,7 @@ const feeds = { queryKey: ["dashboard", "conversations"] };
 
 /** One drop: the full Pinned order after it, and what to do if it fails. */
 export type PinOrderMove = {
-  conversationIds: string[];
+  threadIds: string[];
   onError(): void;
 };
 
@@ -43,9 +43,9 @@ export function useReorderPinnedThreads(): ReorderPins {
   const { mutate } = useMutation({
     mutationKey: PIN_ORDER_MUTATION_KEY,
     scope: { id: "pin-order" },
-    mutationFn: ({ conversationIds }: PinOrderMove) =>
-      put(reorderPinnedThreadsResponseSchema, "/api/conversations/pin-order", {
-        conversationIds,
+    mutationFn: ({ threadIds }: PinOrderMove) =>
+      put(reorderPinnedThreadsResponseSchema, "/api/threads/pin-order", {
+        threadIds,
       }),
     onError: (_error, move) => move.onError(),
     // A later queued drop owns the cache, so only the last save refetches.
@@ -58,7 +58,7 @@ export function useReorderPinnedThreads(): ReorderPins {
     (move: PinOrderMove) => {
       // Drop feed reads in flight, so they cannot write the old order.
       void queryClient.cancelQueries(feeds);
-      setPinPositions(queryClient, move.conversationIds);
+      setPinPositions(queryClient, move.threadIds);
       renderDrop();
       mutate(move);
     },
@@ -74,13 +74,13 @@ export function usePinOrderSaving(): boolean {
   return useIsMutating({ mutationKey: PIN_ORDER_MUTATION_KEY }) > 0;
 }
 
-function setPinPositions(queryClient: QueryClient, conversationIds: string[]) {
-  const positions = new Map(conversationIds.map((id, index) => [id, index]));
+function setPinPositions(queryClient: QueryClient, threadIds: string[]) {
+  const positions = new Map(threadIds.map((id, index) => [id, index]));
   queryClient.setQueriesData<ThreadFeedCache>(feeds, (feed) =>
     feed
       ? mapThreadFeedCache(feed, (conversations) =>
           conversations.map((conversation) => {
-            const pinPosition = positions.get(conversation.conversationId);
+            const pinPosition = positions.get(conversation.threadId);
             return pinPosition === undefined
               ? conversation
               : { ...conversation, pinPosition };

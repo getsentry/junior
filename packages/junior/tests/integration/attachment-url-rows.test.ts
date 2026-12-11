@@ -90,13 +90,13 @@ describe("url Attachments", () => {
       const feed = threadFeedSchema.parse(
         await (
           await createJuniorApi({ app: testApp() }).request(
-            "http://localhost/api/conversations?include=links,media",
+            "http://localhost/api/threads?include=links,media",
           )
         ).json(),
       );
-      expect(feed.conversations).toMatchObject([
+      expect(feed.threads).toMatchObject([
         {
-          conversationId,
+          threadId: conversationId,
           links: ["https://example.com/plan"],
           media: [
             { contentType: "image/png", filename: "chart.png", id: file.id },

@@ -21,7 +21,7 @@ const testApp = useAppContext();
 
 const THREAD_ID = "slack:C123:1700000000.000300";
 
-describe("getConversation MCP tool", () => {
+describe("getThread MCP tool", () => {
   it("returns the metadata, the summary, and only the last assistant reply", async () => {
     await seedMcpThread(testApp(), {
       conversationId: THREAD_ID,
@@ -40,13 +40,13 @@ describe("getConversation MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const result = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const result = await call("getThread", {
+      threadId: THREAD_ID,
     });
 
     expect(result.structuredContent).toEqual({
-      conversation: expect.objectContaining({
-        conversationId: THREAD_ID,
+      thread: expect.objectContaining({
+        threadId: THREAD_ID,
         summary: "Relay was rolled back.",
         title: "Viewer incident",
       }),
@@ -96,8 +96,8 @@ describe("getConversation MCP tool", () => {
     ]);
     const call = await connectMcpTools();
 
-    const result = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const result = await call("getThread", {
+      threadId: THREAD_ID,
     });
 
     expect(result.structuredContent).toMatchObject({
@@ -139,8 +139,8 @@ describe("getConversation MCP tool", () => {
     await appendMcpReasoning(testApp(), THREAD_ID, "Find the deploy.");
     await appendMcpReasoning(testApp(), THREAD_ID, "Revert it.");
     const call = await connectMcpTools();
-    const idle = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const idle = await call("getThread", {
+      threadId: THREAD_ID,
       includeReasoning: true,
     });
     await testApp()
@@ -148,27 +148,27 @@ describe("getConversation MCP tool", () => {
       .update(juniorThreads)
       .set({ executionStatus: "running" })
       .where(eq(juniorThreads.conversationId, THREAD_ID));
-    const running = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const running = await call("getThread", {
+      threadId: THREAD_ID,
       includeReasoning: true,
     });
-    const withoutReasoning = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const withoutReasoning = await call("getThread", {
+      threadId: THREAD_ID,
     });
     await appendMcpMessages(testApp(), THREAD_ID, [
       { messageId: "message-progress", role: "assistant", text: "Reverting." },
     ]);
-    const afterMessage = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const afterMessage = await call("getThread", {
+      threadId: THREAD_ID,
       includeReasoning: true,
     });
 
     expect(idle.structuredContent).toMatchObject({
-      conversation: { turnActive: false },
+      thread: { turnActive: false },
     });
     expect(idle.structuredContent).not.toHaveProperty("reasoning");
     expect(running.structuredContent).toMatchObject({
-      conversation: { turnActive: true },
+      thread: { turnActive: true },
       reasoning: "Revert it.",
     });
     expect(withoutReasoning.structuredContent).not.toHaveProperty("reasoning");
@@ -195,16 +195,16 @@ describe("getConversation MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const result = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const result = await call("getThread", {
+      threadId: THREAD_ID,
     });
-    const list = await call("searchConversations");
+    const list = await call("searchThreads");
 
     expect(result.structuredContent).toMatchObject({
-      conversation: { status: "done", treeState: "needs_input" },
+      thread: { status: "done", treeState: "needs_input" },
     });
     expect(list.structuredContent).toMatchObject({
-      conversations: [{ conversationId: THREAD_ID, treeState: "needs_input" }],
+      threads: [{ threadId: THREAD_ID, treeState: "needs_input" }],
     });
   });
 
@@ -219,9 +219,8 @@ describe("getConversation MCP tool", () => {
       { role: "assistant", text: "The relay deploy broke ingestion." },
     ]);
     const call = await connectMcpTools();
-    const { cursor } = (
-      await call("getConversation", { conversationId: THREAD_ID })
-    ).structuredContent as { cursor: string };
+    const { cursor } = (await call("getThread", { threadId: THREAD_ID }))
+      .structuredContent as { cursor: string };
     await appendMcpMessages(testApp(), THREAD_ID, [
       {
         role: "user",
@@ -259,22 +258,22 @@ describe("getConversation MCP tool", () => {
       { role: "assistant", text: "The rollback is done." },
     ]);
 
-    const newer = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const newer = await call("getThread", {
+      threadId: THREAD_ID,
       after: cursor,
     });
     const next = (newer.structuredContent as { cursor: string }).cursor;
-    const caughtUp = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const caughtUp = await call("getThread", {
+      threadId: THREAD_ID,
       after: next,
     });
-    const invalid = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const invalid = await call("getThread", {
+      threadId: THREAD_ID,
       after: "not-a-cursor",
     });
 
-    const history = await call("listConversationMessages", {
-      conversationId: THREAD_ID,
+    const history = await call("listThreadMessages", {
+      threadId: THREAD_ID,
       limit: 5,
     });
     const { messages } = newer.structuredContent as { messages: McpMessage[] };
@@ -302,13 +301,13 @@ describe("getConversation MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const result = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const result = await call("getThread", {
+      threadId: THREAD_ID,
     });
 
     expect(result).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation not found." }],
+      content: [{ type: "text", text: "Thread not found." }],
     });
   });
 });

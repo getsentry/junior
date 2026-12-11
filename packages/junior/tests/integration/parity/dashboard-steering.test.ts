@@ -35,7 +35,7 @@ async function joinAs(
   viewerEmail: string,
 ) {
   await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+    `/api/threads/${encodeURIComponent(conversationId)}/participants/me`,
     { method: "PUT" },
     viewerEmail,
   );
@@ -75,7 +75,7 @@ describe.each(ENGINES)(
         toolCalls: [{ name: "systemTime", arguments: {} }],
       });
       fixture.model.reply(step, "FIRST-DONE", "NEXT-DONE");
-      const first = await post(fixture, "/api/conversations", {
+      const first = await post(fixture, "/api/threads", {
         idempotencyKey: "first",
         message: "WEB-FIRST",
         visibility: "public",
@@ -83,8 +83,8 @@ describe.each(ENGINES)(
       await step.requested;
       return {
         fixture,
-        conversationId: first.conversationId,
-        messagesPath: `/api/conversations/${encodeURIComponent(first.conversationId)}/messages`,
+        conversationId: first.threadId,
+        messagesPath: `/api/threads/${encodeURIComponent(first.threadId)}/messages`,
         release: step.release,
       };
     }
@@ -144,7 +144,7 @@ describe.each(ENGINES)(
         const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
           await (
             await fixture.webRequest(
-              `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
+              `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
               {
                 method: "DELETE",
                 headers: { "content-type": "application/json" },

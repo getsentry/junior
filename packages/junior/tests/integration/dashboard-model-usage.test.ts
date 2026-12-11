@@ -224,10 +224,8 @@ describe("dashboard model usage reporting", () => {
       "Unprojected child answer",
     );
 
-    const rootSummary = (
-      await readThreadFeedFromSql(testApp())
-    ).conversations.find(
-      (conversation) => conversation.conversationId === rootConversationId,
+    const rootSummary = (await readThreadFeedFromSql(testApp())).threads.find(
+      (conversation) => conversation.threadId === rootConversationId,
     );
     expect(rootSummary?.cumulativeDurationMs).toBe(1_000);
 

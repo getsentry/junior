@@ -121,7 +121,7 @@ public actor MCPClient {
       "filename": .string(file.filename), "contentType": .string(file.contentType),
       "bytes": .number(Double(file.data.count)), "idempotencyKey": .string(idempotencyKey),
     ]
-    if let conversationId { arguments["conversationId"] = .string(conversationId) }
+    if let conversationId { arguments["threadId"] = .string(conversationId) }
     let upload = try await call("createAttachmentUpload", arguments, as: AttachmentUpload.self)
     try await logged("upload") { _ in
       var request = URLRequest(url: upload.target.url)

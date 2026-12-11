@@ -13,7 +13,7 @@ const TITLE = "Investigate checkout latency";
 function isThreadUpdate(request: Request): boolean {
   return (
     request.method() === "PATCH" &&
-    /^\/api\/conversations\/[^/]+$/.test(new URL(request.url()).pathname)
+    /^\/api\/threads\/[^/]+$/.test(new URL(request.url()).pathname)
   );
 }
 
@@ -88,7 +88,7 @@ test("a failed rename on a phone keeps the old title", async ({
 }) => {
   await viewAsParticipant(page);
   await page.route(
-    (url) => /^\/api\/conversations\/[^/]+$/.test(url.pathname),
+    (url) => /^\/api\/threads\/[^/]+$/.test(url.pathname),
     (route) =>
       route.request().method() === "PATCH"
         ? route.fulfill({ json: { error: "unavailable" }, status: 503 })

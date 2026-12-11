@@ -535,14 +535,14 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
             await (
               await fixture.dashboardRequest(
                 "testuser@example.com",
-                `/api/conversations/${encodeURIComponent(conversationId)}`,
+                `/api/threads/${encodeURIComponent(conversationId)}`,
               )
             ).json(),
           )
           .events.flatMap((event) => event.agentMessagePeers ?? []);
       expect(await peersOf(other)).toEqual([
         {
-          conversationId: sender,
+          threadId: sender,
           title: expect.any(String),
           actor: expect.objectContaining({
             email: "testuser@example.com",
@@ -552,7 +552,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       ]);
       expect(await peersOf(sender)).toEqual([
         {
-          conversationId: other,
+          threadId: other,
           title: expect.any(String),
         },
       ]);

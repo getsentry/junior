@@ -136,13 +136,13 @@ test.describe("with a slow server", () => {
       await route.fallback();
     });
     // A change to the Conversation moves its token and its detail version.
-    const detailPath = `/api/conversations/${encodeURIComponent(ONE_QUESTION_ID)}`;
+    const detailPath = `/api/threads/${encodeURIComponent(ONE_QUESTION_ID)}`;
     let token = "1:1";
     await page.route("**/api/versions*", (route) =>
       route.fulfill({
         json: {
-          conversationDetails: { [ONE_QUESTION_ID]: token },
-          conversations: "mock",
+          threadDetails: { [ONE_QUESTION_ID]: token },
+          threads: "mock",
           inboxItems: "mock",
           spend: "mock",
         },

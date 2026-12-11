@@ -188,18 +188,18 @@ describe("people list API", () => {
         },
       });
       expect(alice?.windows[90]).toMatchObject({
-        conversations: 3,
+        threads: 3,
         costUsd: 0.42,
         durationMs: 1_500,
         priorCostUsd: 0,
       });
       expect(alice?.windows[7]).toMatchObject({
-        conversations: 3,
+        threads: 3,
         costUsd: 0.42,
         durationMs: 1_500,
       });
       expect(alice?.windows[1]).toMatchObject({
-        conversations: 0,
+        threads: 0,
         costUsd: 0,
         durationMs: 0,
         priorCostUsd: 0,
@@ -221,7 +221,7 @@ describe("people list API", () => {
         windows: Object.fromEntries(
           [1, 7, 30, 90].map((range) => [
             range,
-            { conversations: 0, costUsd: 0, durationMs: 0, priorCostUsd: 0 },
+            { threads: 0, costUsd: 0, durationMs: 0, priorCostUsd: 0 },
           ]),
         ),
       });
@@ -237,7 +237,7 @@ describe("people list API", () => {
         report.activityDays.find((day) => day.date === "2026-06-12"),
       ).toEqual({
         activePeople: 2,
-        conversations: 3,
+        threads: 3,
         date: "2026-06-12",
       });
       expect(report.windowStart).toBe("2026-03-18T00:00:00.000Z");
@@ -299,13 +299,13 @@ describe("people list API", () => {
       const person = (email: string) =>
         report.people.find((entry) => entry.actor.email === email);
       expect(person("ana@example.com")).toMatchObject({
-        windows: { 7: { conversations: 1, costUsd: 0.1, durationMs: 1_000 } },
+        windows: { 7: { threads: 1, costUsd: 0.1, durationMs: 1_000 } },
       });
       // Ben did not start the Conversation, but his Turn counts it for him.
       expect(person("ben@example.com")).toMatchObject({
         actor: { fullName: "Ben Example" },
         lastSeenAt: "2026-06-14T11:00:00.000Z",
-        windows: { 7: { conversations: 1, costUsd: 0.3, durationMs: 1_000 } },
+        windows: { 7: { threads: 1, costUsd: 0.3, durationMs: 1_000 } },
       });
       // Ana ran two Turns on two days in her own Conversation. It failed.
       for (const [turnId, at, status] of [
@@ -330,15 +330,16 @@ describe("people list API", () => {
         "ana@example.com",
       );
       // Recent order follows Ana's own last Turn, not Ben's later activity.
-      expect(
-        profile.recentConversations.map((item) => item.conversationId),
-      ).toEqual(["slack:C1:ana-own", conversationId]);
+      expect(profile.recentThreads.map((item) => item.threadId)).toEqual([
+        "slack:C1:ana-own",
+        conversationId,
+      ]);
       // The failure counts once, on the day of her last Turn in it.
       const day = (date: string) =>
         profile.activityDays.find((entry) => entry.date === date);
-      expect(day("2026-06-13")).toMatchObject({ conversations: 1, failed: 0 });
-      expect(day("2026-06-14")).toMatchObject({ conversations: 2, failed: 1 });
-      expect(profile.totals).toMatchObject({ conversations: 2, failed: 1 });
+      expect(day("2026-06-13")).toMatchObject({ threads: 1, failed: 0 });
+      expect(day("2026-06-14")).toMatchObject({ threads: 2, failed: 1 });
+      expect(profile.totals).toMatchObject({ threads: 2, failed: 1 });
       // A failed Turn fails the shared root for each person who ran a Turn
       // in it, on the day of their last Turn, until a later Turn starts.
       const failed = async (email: string) => {

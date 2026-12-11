@@ -105,20 +105,20 @@ export function registerGetThreadTool(
   { app, user }: McpToolContext,
 ): void {
   server.registerTool(
-    "getConversation",
+    "getThread",
     {
-      title: "Get conversation",
+      title: "Get thread",
       description:
-        "Get one conversation: its metadata, including its summary, its linked work, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
+        "Get one thread: its metadata, including its summary, its linked work, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a thread, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listThreadMessages for older messages.",
       inputSchema: {
-        conversationId: mcpThreadIdSchema,
+        threadId: mcpThreadIdSchema,
         after: z
           .string()
           .min(1)
           .max(1_000)
           .optional()
           .describe(
-            "`cursor` from sendMessage, createConversation, or an earlier getConversation call.",
+            "`cursor` from sendMessage, createThread, or an earlier getThread call.",
           ),
         includeReasoning: z
           .boolean()
@@ -126,7 +126,7 @@ export function registerGetThreadTool(
           .describe("Also return `reasoning` while a Turn runs."),
       },
       outputSchema: {
-        conversation: mcpThreadSchema,
+        thread: mcpThreadSchema,
         lastReply: mcpMessageSchema
           .optional()
           .describe(
@@ -162,26 +162,23 @@ export function registerGetThreadTool(
         readOnlyHint: true,
       },
     },
-    async ({ after, conversationId, includeReasoning }) => {
+    async ({ after, threadId, includeReasoning }) => {
       const afterSeq = after
-        ? decodeThreadCursor(app, { conversationId, cursor: after })?.seq
+        ? decodeThreadCursor(app, { conversationId: threadId, cursor: after })
+            ?.seq
         : undefined;
       if (after && afterSeq === undefined) {
         return mcpToolError(
           "The cursor is not valid. Omit `after` to read the current state.",
         );
       }
-      const detail = (await isThreadParticipant(
-        app.sql.db(),
-        user,
-        conversationId,
-      ))
-        ? await readThreadDetail(app, conversationId, {
+      const detail = (await isThreadParticipant(app.sql.db(), user, threadId))
+        ? await readThreadDetail(app, threadId, {
             limit: RECENT_EVENT_LIMIT,
             viewer: user,
           })
         : undefined;
-      if (!detail) return mcpToolError("Conversation not found.");
+      if (!detail) return mcpToolError("Thread not found.");
       // Read the Messages after the status. A client that sees a finished
       // status then also gets every Message that the Turn wrote.
       const newer =
@@ -191,7 +188,7 @@ export function registerGetThreadTool(
             ? { messages: [], hasMore: false, seq: afterSeq }
             : await readMessagesAfter(
                 app,
-                conversationId,
+                threadId,
                 afterSeq,
                 detail.authors ?? {},
               );
@@ -207,15 +204,15 @@ export function registerGetThreadTool(
       const linkedWork = mcpLinkedWork(detail);
       const cursorSeq = newer?.seq ?? detail.events.at(-1)?.seq ?? -1;
       return mcpToolResult({
-        conversation: mcpThread(app, detail),
+        thread: mcpThread(app, detail),
         ...(lastReply ? { lastReply } : undefined),
         ...(newer ? { messages: newer.messages } : undefined),
         ...(newer?.hasMore ? { hasMore: true } : undefined),
         ...(reasoning ? { reasoning } : undefined),
         ...(linkedWork.length > 0 ? { linkedWork } : undefined),
-        ...(await readMcpPendingWork(app, user, conversationId)),
+        ...(await readMcpPendingWork(app, user, threadId)),
         cursor: encodeThreadCursor(app, {
-          conversationId: conversationId,
+          conversationId: threadId,
           seq: cursorSeq,
         }),
       });
