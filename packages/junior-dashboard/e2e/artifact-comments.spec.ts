@@ -183,7 +183,7 @@ const RESTORING_PAGE = PREVIEW_PAGE.replace(
   '<button onclick="location.reload()">Load again</button>\n<button id="edited">',
 );
 
-test("a dev preview that loads again gets its comments back", async ({
+test("a dev preview or dashboard that loads again gets its comments back", async ({
   page,
   dashboard,
 }) => {
@@ -192,15 +192,20 @@ test("a dev preview that loads again gets its comments back", async ({
   const rows = page.getByRole("list", { name: "Comments on the preview" });
   await expect(rows.getByRole("listitem")).toHaveCount(2);
 
+  const restore = frame.getByRole("list", { name: "Received" }).getByText(
+    JSON.stringify({
+      type: "junior-preview:restore",
+      comments: [heading, phrase],
+    }),
+    { exact: true },
+  );
   await frame.getByRole("button", { name: "Load again" }).click();
-  await expect(
-    frame.getByRole("list", { name: "Received" }).getByText(
-      JSON.stringify({
-        type: "junior-preview:restore",
-        comments: [heading, phrase],
-      }),
-      { exact: true },
-    ),
-  ).toBeVisible();
+  await expect(restore).toBeVisible();
+  await expect(rows.getByRole("listitem")).toHaveCount(2);
+
+  // A reload of the dashboard keeps them too.
+  await page.reload();
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  await expect(restore).toBeVisible();
   await expect(rows.getByRole("listitem")).toHaveCount(2);
 });

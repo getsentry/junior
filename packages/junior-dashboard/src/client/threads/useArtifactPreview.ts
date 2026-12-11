@@ -18,7 +18,7 @@ export function useArtifactPreview(
   detail: ThreadSnapshot | undefined,
 ) {
   const [preview, setPreview] = useState<ArtifactPreviewCard>();
-  const comments = useArtifactCommentsStore(preview);
+  const comments = useArtifactCommentsStore(preview, conversationId);
   useAutoOpenArtifactPreview({ conversationId, detail, open: setPreview });
   return [preview, setPreview, comments] as const;
 }
