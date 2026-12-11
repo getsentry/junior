@@ -7,27 +7,25 @@ import { expect, test } from "../test";
 import { desktop, mobile, screenshot } from "../screenshot";
 import {
   mockDashboardApis,
-  openConversationInApp,
-  routeConversationVersion,
+  openThreadInApp,
+  routeThreadVersion,
   withRequestedMailbox,
 } from "../harness";
 import { pickOption } from "../pick-option";
-import { conversationQuestions } from "./inbox-fixture";
+import { threadQuestions } from "./inbox-fixture";
 
 test.describe("new UI", () => {
   test.use({ locale: "en-US", timezoneId: "America/New_York" });
 
-  const conversationId = "slack:CQA123:1770003600.000200";
+  const threadId = "slack:CQA123:1770003600.000200";
 
   /** Read the mock Conversation report, then open its transcript. */
   async function openConversation(page: Page, baseURL: string) {
     const response = await page.request.get(
-      `${baseURL}/api/conversations/${encodeURIComponent(conversationId)}`,
+      `${baseURL}/api/threads/${encodeURIComponent(threadId)}`,
     );
     const report = await response.json();
-    await page.goto(
-      `${baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-    );
+    await page.goto(`${baseURL}/conversations/${encodeURIComponent(threadId)}`);
     return report;
   }
 
@@ -139,14 +137,14 @@ test.describe("new UI", () => {
     await page
       .getByRole("button", { name: "Conversation details", exact: true })
       .click();
-    const conversationDetails = page.getByRole("complementary", {
+    const threadDetails = page.getByRole("complementary", {
       name: "Conversation details",
       exact: true,
     });
-    await expect(conversationDetails).toBeVisible();
+    await expect(threadDetails).toBeVisible();
     await entry.focus();
     await page.keyboard.press("Enter");
-    await expect(conversationDetails).toBeHidden();
+    await expect(threadDetails).toBeHidden();
     await expect(entry).toBeFocused();
     const panel = page.getByRole("complementary", {
       name: "Event details",
@@ -191,10 +189,10 @@ test.describe("new UI", () => {
     ).toBeVisible();
     // Conversation details were open before the event, so they come back.
     await close.click();
-    await expect(conversationDetails).toBeVisible();
+    await expect(threadDetails).toBeVisible();
     await expect(entry).toBeFocused();
     await entry.click();
-    await expect(conversationDetails).toBeHidden();
+    await expect(threadDetails).toBeHidden();
     await screenshot(page, "conversation-event-details");
 
     // A transcript search does not filter the log, so the step buttons visit
@@ -408,9 +406,9 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const conversationId = "slack:CQA456:1770021600.000600";
+    const threadId = "slack:CQA456:1770021600.000600";
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
 
     await expect(
@@ -440,7 +438,7 @@ test.describe("new UI", () => {
     // A link to an event before the first page loads earlier history to open it.
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}?event=2`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}?event=2`,
     );
     const linked = page.getByRole("complementary", {
       name: "Event details",
@@ -476,8 +474,8 @@ test.describe("new UI", () => {
     // The rich transcript renders all 2,000 events before the event log opens.
     test.setTimeout(60_000);
     await page.setViewportSize(desktop);
-    const conversationId = "slack:CQA456:1770021600.000600";
-    const api = `/api/conversations/${encodeURIComponent(conversationId)}`;
+    const threadId = "slack:CQA456:1770021600.000600";
+    const api = `/api/threads/${encodeURIComponent(threadId)}`;
     const response = await page.request.get(`${dashboard.baseURL}${api}`);
     const report = await response.json();
     const startedAt = Date.parse(report.startedAt);
@@ -505,7 +503,7 @@ test.describe("new UI", () => {
         },
       }),
     );
-    await openConversationInApp(page, dashboard.baseURL, conversationId);
+    await openThreadInApp(page, dashboard.baseURL, threadId);
     await chooseTranscriptView(page, "Event log");
     const log = page.getByRole("region", { name: "Conversation event log" });
     const entry = (seq: number) =>
@@ -543,12 +541,7 @@ test.describe("new UI", () => {
     await expect(entry(target)).toHaveAttribute("aria-expanded", "true");
 
     // A link to a far event mounts and reveals its row.
-    await openConversationInApp(
-      page,
-      dashboard.baseURL,
-      conversationId,
-      "?event=1000",
-    );
+    await openThreadInApp(page, dashboard.baseURL, threadId, "?event=1000");
     const details = page.getByRole("complementary", {
       name: "Event details",
       exact: true,
@@ -579,8 +572,8 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.setViewportSize({ width, height: 900 });
-      const conversationId = "slack:CQA123:1770003600.000200";
-      const api = `/api/conversations/${encodeURIComponent(conversationId)}`;
+      const threadId = "slack:CQA123:1770003600.000200";
+      const api = `/api/threads/${encodeURIComponent(threadId)}`;
       const response = await page.request.get(`${dashboard.baseURL}${api}`);
       const report = await response.json();
       report.events = Array.from({ length: 40 }, (_, seq) => ({
@@ -606,9 +599,9 @@ test.describe("new UI", () => {
           json: withRequestedMailbox(route, report),
         }),
       );
-      await routeConversationVersion(page, conversationVersion);
+      await routeThreadVersion(page, conversationVersion);
       await page.goto(
-        `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+        `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
       );
       await expect(
         page.getByText("Message 39", { exact: true }),
@@ -712,16 +705,16 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.setViewportSize(view);
-      const conversationId = "slack:CQA123:1770003600.000200";
-      const api = `/api/conversations/${encodeURIComponent(conversationId)}`;
+      const threadId = "slack:CQA123:1770003600.000200";
+      const api = `/api/threads/${encodeURIComponent(threadId)}`;
       const response = await page.request.get(`${dashboard.baseURL}${api}`);
       const report = await response.json();
       const mailbox = await (
         await page.request.get(`${dashboard.baseURL}${api}/queued-messages`)
       ).json();
       const item = {
-        owner: { id: conversationId, kind: "conversation" },
-        rootConversationId: conversationId,
+        owner: { id: threadId, kind: "conversation" },
+        rootThreadId: threadId,
         assignedToEveryone: false,
         assignees: [
           {
@@ -734,7 +727,7 @@ test.describe("new UI", () => {
         canAct: true,
         canAnswer: true,
         canTake: false,
-        conversationIds: [conversationId],
+        threadIds: [threadId],
         createdAt: report.startedAt,
         id: "item-tall",
         subject: { id: "item-tall", kind: "question" },
@@ -775,7 +768,7 @@ test.describe("new UI", () => {
       // The transcript reads the question, which waits until the dismiss
       // closes it.
       await page.route(`**${api}/questions?*`, (route) =>
-        route.fulfill({ json: conversationQuestions(route, [current()]) }),
+        route.fulfill({ json: threadQuestions(route, [current()]) }),
       );
       report.events = [
         ...Array.from({ length: 20 }, (_, seq) => ({
@@ -822,7 +815,7 @@ test.describe("new UI", () => {
         route.fulfill({ json: withRequestedMailbox(route, report, mailbox) }),
       );
       await page.goto(
-        `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+        `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
       );
 
       // The question shows in its card in the transcript. Nothing docks, so

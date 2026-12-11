@@ -3,6 +3,9 @@ import JuniorKit
 import JuniorState
 import Sentry
 
+/// The tag, span operation, and log attribute that name a Junior call.
+private let juniorCallKey = "junior.call"
+
 /// Starts the Sentry SDK when the build has a DSN. Only TestFlight builds get
 /// one (`fastlane/Fastfile`), so local builds, CI, and UI tests send nothing
 /// unless the `SENTRY_DSN` launch variable sets one.
@@ -14,16 +17,27 @@ func startSentry() {
   SentrySDK.start { options in
     options.dsn = dsn
     options.environment = build.channel ?? "development"
-    // No App Hang reports. MetricKit, the SDK's replacement for them, stays off too.
+    // No App Hang reports. MetricKit reports hangs from the system's own data.
     options.enableAppHangTracking = false
+    options.enableMetricKit = true
     options.tracesSampleRate = 1
+    // Screens trace as SwiftUI views (`sentryTrace`). View controller
+    // transactions named every screen `Controller`.
+    options.enableUIViewControllerTracing = false
+    // UIKit's text selection and keyboard taps made most of these, and they
+    // ran to the idle timeout. `traceInSentry` times the calls behind actions.
+    options.enableUserInteractionTracing = false
+    // Only TestFlight builds have a DSN, and they have few testers. Half of
+    // the sessions get profiles and a full replay, to limit their overhead.
     options.configureProfiling = { profiling in
       profiling.lifecycle = .trace
-      profiling.sessionSampleRate = 0.1
+      profiling.sessionSampleRate = 0.5
     }
     // The default masks all text and images, so replays show no message text.
-    options.sessionReplay.sessionSampleRate = 0.1
-    options.sessionReplay.onErrorSampleRate = 1
+    // Any error sample rate above 0 makes the other sessions record replay
+    // into a buffer too, so only the sampled half records.
+    options.sessionReplay.sessionSampleRate = 0.5
+    options.sessionReplay.onErrorSampleRate = 0
     options.initialScope = { scope in
       if let commit = build.commit { scope.setTag(value: commit, key: "commit") }
       return scope
@@ -35,9 +49,37 @@ func startSentry() {
 /// A no-op when `startSentry()` did not start the SDK.
 func reportToSentry(_ error: JuniorAPIError, call: String) {
   _ = SentrySDK.capture(error: error) { scope in
-    scope.setTag(value: call, key: "junior.call")
+    scope.setTag(value: call, key: juniorCallKey)
     scope.setFingerprint(["{{ default }}", call])
     scope.setContext(value: ["description": String(describing: error)], key: "junior_api")
+  }
+}
+
+/// Times a Junior call as a `junior.call` span, in the current transaction
+/// or in one of its own, and logs its outcome. Its headers make Junior's
+/// spans and errors for the call children of this span. Tool errors and
+/// offline calls make no issue, so the span and the logs are where they show.
+func traceInSentry(_ call: String) -> CallTrace {
+  nonisolated(unsafe) let span =
+    SentrySDK.span?.startChild(operation: juniorCallKey, description: call)
+    ?? SentrySDK.startTransaction(name: call, operation: juniorCallKey)
+  var headers = ["sentry-trace": span.toTraceHeader().value()]
+  if let baggage = span.baggageHttpHeader() { headers["baggage"] = baggage }
+  return CallTrace(headers: headers) { error in
+    let attributes = [juniorCallKey: call]
+    if let error, error is CancellationError {
+      // A screen that went away stopped the call; it did not fail.
+      span.finish(status: .cancelled)
+    } else if let error {
+      let message = "\(call) failed: \(String(describing: error))"
+      span.setData(value: message, key: "error.message")
+      span.finish(status: .internalError)
+      SentrySDK.logger.warn(message, attributes: attributes)
+    } else {
+      span.finish(status: .ok)
+      let message = "\(call) ok"
+      SentrySDK.logger.info(message, attributes: attributes)
+    }
   }
 }
 

@@ -10,6 +10,8 @@ import SwiftUI
 struct ConversationComposer: View {
   @Environment(AppModel.self) private var app
   let model: ConversationModel
+  /// After a send succeeds and the transcript has refreshed.
+  let sent: () -> Void
   @State private var text = ""
   @State private var files: [ComposerFile] = []
   @State private var focused = false
@@ -108,6 +110,7 @@ struct ConversationComposer: View {
         text = ""
         files = []
         size = .fitting
+        sent()
       }
     }
   }

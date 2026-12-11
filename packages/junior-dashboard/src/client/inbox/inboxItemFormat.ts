@@ -8,7 +8,7 @@ import {
   type UserInputRequest,
 } from "@sentry/junior/api/schema";
 
-import { conversationPath } from "../conversations/conversationRoutes";
+import { threadPath } from "../threads/threadRoutes";
 import { withoutStandaloneUrl } from "../display-text/DisplayText";
 import { automationPath } from "../format";
 import { displayPlainText } from "../display-text/plainText";
@@ -168,20 +168,20 @@ export function answerLine(
  * API then names no root for it, as for a person whose role on the subject
  * puts them on the item.
  */
-export function itemConversationHidden(
-  item: Pick<InboxItemPayload, "owner" | "rootConversationId">,
+export function itemThreadHidden(
+  item: Pick<InboxItemPayload, "owner" | "rootThreadId">,
 ): boolean {
-  return item.owner.kind === "conversation" && !item.rootConversationId;
+  return item.owner.kind === "conversation" && !item.rootThreadId;
 }
 
 /**
  * The Conversation that owns an item, or undefined when something else owns
  * it, such as an Automation, or when the viewer cannot see it.
  */
-export function itemConversationId(
-  item: Pick<InboxItemPayload, "owner" | "rootConversationId">,
+export function itemThreadId(
+  item: Pick<InboxItemPayload, "owner" | "rootThreadId">,
 ): string | undefined {
-  return item.owner.kind === "conversation" && !itemConversationHidden(item)
+  return item.owner.kind === "conversation" && !itemThreadHidden(item)
     ? item.owner.id
     : undefined;
 }
@@ -192,16 +192,13 @@ export function itemConversationId(
  * row, so nothing links to the Conversation.
  */
 export function itemOwnerPath(
-  item: Pick<
-    InboxItemPayload,
-    "id" | "owner" | "rootConversationId" | "status"
-  >,
-  options?: Parameters<typeof conversationPath>[1],
+  item: Pick<InboxItemPayload, "id" | "owner" | "rootThreadId" | "status">,
+  options?: Parameters<typeof threadPath>[1],
 ): string {
   if (item.owner.kind === "automation") return automationPath(item.owner.id);
-  return itemConversationHidden(item)
+  return itemThreadHidden(item)
     ? inboxRowPath(item)
-    : conversationPath(item.owner.id, options);
+    : threadPath(item.owner.id, options);
 }
 
 /** The label of a link that opens the item's owner (`itemOwnerPath`). */
@@ -218,7 +215,7 @@ export function itemOwnerLinkLabel(
  * the owner is not a Conversation.
  */
 export function itemStackKey(item: InboxItemPayload): string {
-  return item.rootConversationId ?? `${item.owner.kind}:${item.owner.id}`;
+  return item.rootThreadId ?? `${item.owner.kind}:${item.owner.id}`;
 }
 
 /**
@@ -235,9 +232,9 @@ export type InboxBundle = {
   key: string;
   /**
    * The root Conversation whose stack shows the items
-   * (`rootConversationId`). Undefined for another owner's stack.
+   * (`rootThreadId`). Undefined for another owner's stack.
    */
-  conversationId?: string;
+  threadId?: string;
   /** Items in inbox order: questions first, then the oldest. */
   items: InboxItemPayload[];
   /** The item added last, which the collapsed bundle shows. */
@@ -307,7 +304,7 @@ export function inboxBundles(
       ),
     );
     return {
-      conversationId: sorted[0]!.rootConversationId,
+      threadId: sorted[0]!.rootThreadId,
       items: sorted,
       key,
       newest,

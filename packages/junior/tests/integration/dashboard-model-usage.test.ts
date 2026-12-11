@@ -1,10 +1,10 @@
 import { and, eq, max, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { readConversationFeedFromSql } from "@/conversations/list";
-import { purgeConversation } from "@/conversations/retention";
+import { readThreadFeedFromSql } from "@/threads/list";
+import { purgeThread } from "@/threads/retention";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import {
   appendVisibleHistory,
   recordRoot,
@@ -22,14 +22,14 @@ const testApp = useAppContext();
 async function changeStoredCallInput(conversationId: string): Promise<void> {
   await testApp()
     .sql.db()
-    .update(juniorConversationEvents)
+    .update(juniorThreadEvents)
     .set({
-      payload: sql`jsonb_set(${juniorConversationEvents.payload}, '{usage,input}', '1000')`,
+      payload: sql`jsonb_set(${juniorThreadEvents.payload}, '{usage,input}', '1000')`,
     })
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.type, "assistant_message"),
+        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.type, "assistant_message"),
       ),
     );
 }
@@ -194,7 +194,7 @@ describe("dashboard model usage reporting", () => {
     const childAt = new Date(3);
     await testApp()
       .sql.db()
-      .insert(juniorConversations)
+      .insert(juniorThreads)
       .values({
         conversationId: childConversationId,
         parentConversationId: rootConversationId,
@@ -208,7 +208,7 @@ describe("dashboard model usage reporting", () => {
       });
     await testApp()
       .sql.db()
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({
         durationMs: 300,
         usage: {
@@ -217,17 +217,15 @@ describe("dashboard model usage reporting", () => {
           cost: { total: 0.001 },
         },
       })
-      .where(eq(juniorConversations.conversationId, rootConversationId));
+      .where(eq(juniorThreads.conversationId, rootConversationId));
     await appendVisibleHistory(
       testApp(),
       childConversationId,
       "Unprojected child answer",
     );
 
-    const rootSummary = (
-      await readConversationFeedFromSql(testApp())
-    ).conversations.find(
-      (conversation) => conversation.conversationId === rootConversationId,
+    const rootSummary = (await readThreadFeedFromSql(testApp())).threads.find(
+      (conversation) => conversation.threadId === rootConversationId,
     );
     expect(rootSummary?.cumulativeDurationMs).toBe(1_000);
 
@@ -278,11 +276,11 @@ describe("dashboard model usage reporting", () => {
     await changeStoredCallInput(rootConversationId);
     const [childBeforePurge] = await testApp()
       .sql.db()
-      .select({ seq: max(juniorConversationEvents.seq) })
-      .from(juniorConversationEvents)
-      .where(eq(juniorConversationEvents.conversationId, childConversationId));
+      .select({ seq: max(juniorThreadEvents.seq) })
+      .from(juniorThreadEvents)
+      .where(eq(juniorThreadEvents.conversationId, childConversationId));
     const reopenedCalls = (childBeforePurge?.seq ?? -1) + 1;
-    await purgeConversation(testApp(), childConversationId, {
+    await purgeThread(testApp(), childConversationId, {
       nowMs: 50,
     });
     // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
@@ -332,7 +330,7 @@ describe("dashboard model usage reporting", () => {
       await recordRoot(testApp(), rootConversationId, "public");
       await appendVisibleHistory(testApp(), rootConversationId);
       const childAt = new Date(100);
-      await testApp().sql.db().insert(juniorConversations).values({
+      await testApp().sql.db().insert(juniorThreads).values({
         conversationId: childConversationId,
         parentConversationId: rootConversationId,
         rootConversationId,
@@ -424,7 +422,7 @@ describe("dashboard model usage reporting", () => {
       const laterChildConversationId = "agent:reporting-fork-child-later";
       await testApp()
         .sql.db()
-        .insert(juniorConversations)
+        .insert(juniorThreads)
         .values({
           conversationId: laterChildConversationId,
           parentConversationId: rootConversationId,

@@ -4,13 +4,10 @@ import {
   type IdentityDispatchOptions,
   type IdentityDispatchResult,
 } from "@sentry/junior-plugin-api";
-import {
-  createAndEnqueueConversation,
-  webActorFromUser,
-} from "@/conversations/web-input";
+import { createAndEnqueueThread, webActorFromUser } from "@/threads/web-input";
 import { findTrustedUser } from "@/chat/identities/trust";
 import { logInfo } from "@/chat/logging";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 
 /** Start a public Conversation for one person on behalf of one plugin. */
 export type IdentityDispatcher = (
@@ -44,7 +41,7 @@ export function createIdentityDispatcher(
     | "stores"
   >,
   args: {
-    conversationWorkQueue: () => ConversationWorkQueue;
+    conversationWorkQueue: () => ThreadWorkQueue;
   },
 ): IdentityDispatcher {
   const notLinked = (plugin: string, reason: string) => {
@@ -66,7 +63,7 @@ export function createIdentityDispatcher(
     );
     if (trust.status === "untrusted") return notLinked(plugin, trust.reason);
 
-    const accepted = await createAndEnqueueConversation(
+    const accepted = await createAndEnqueueThread(
       app,
       {
         actor: webActorFromUser(trust.user),
@@ -77,8 +74,9 @@ export function createIdentityDispatcher(
       },
       { queue: args.conversationWorkQueue() },
     );
+    const { threadId } = accepted;
     return {
-      conversationId: accepted.conversationId,
+      conversationId: threadId,
       status: accepted.status === "duplicate" ? "already_exists" : "created",
     };
   };

@@ -7,18 +7,18 @@ import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getSpaceRoot } from "@/spaces/root";
 import { createSpace } from "@/spaces/store";
-import { leaveConversation } from "@/conversations/participation";
-import { juniorConversationParticipants, juniorIdentities } from "@/db/schema";
+import { leaveThread } from "@/threads/participation";
+import { juniorThreadParticipants, juniorIdentities } from "@/db/schema";
 import { getInboxItem, insertInboxItem, takeInboxItem } from "@/inbox/store";
 import { sendInboxItemMessages } from "@/inbox/messages";
-import { loadTurnConversationNotes } from "@/conversations/notes";
-import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
+import { loadTurnThreadNotes } from "@/threads/notes";
+import { createTurnLifecycle } from "@/threads/turn-lifecycle";
 import { and, eq } from "drizzle-orm";
 import { buildSlackInboxItemCard } from "@/chat/slack/inbox-item-card";
 import {
-  createConversationFixture,
-  type ConversationFixture,
-} from "../../../fixtures/conversation";
+  createThreadFixture,
+  type ThreadFixture,
+} from "../../../fixtures/thread";
 import { useAppContext } from "../../../fixtures/app-context";
 import {
   REQUEST,
@@ -31,10 +31,10 @@ import {
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "slack:CPUB:1.000001";
-const CLI_CONVERSATION_ID = "local:cli:inbox-items";
+const THREAD_ID = "slack:CPUB:1.000001";
+const CLI_THREAD_ID = "local:cli:inbox-items";
 
-function api(fixture: ConversationFixture, viewer: User) {
+function api(fixture: ThreadFixture, viewer: User) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -57,11 +57,11 @@ async function addAsk(input: {
   nowMs: number;
 }): Promise<string> {
   const created = await insertInboxItem(testApp(), testApp().sql.db(), {
-    owner: { id: CONVERSATION_ID, kind: "conversation" },
+    owner: { id: THREAD_ID, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: input.assigneeUserIds,
     body: "It waits on a person.",
-    conversationIds: [CONVERSATION_ID],
+    conversationIds: [THREAD_ID],
     subject: { id: input.key, kind: "question" },
     kind: "action",
     nowMs: input.nowMs,
@@ -84,10 +84,10 @@ async function addAsk(input: {
 
 describe("inbox item with no assignees", () => {
   it("is up for grabs like an item for Everyone, so To do and its count match", async () => {
-    const fixture = await createConversationFixture(testApp());
+    const fixture = await createThreadFixture(testApp());
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
     await testApp().stores.conversations.recordActivity({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
       nowMs,
       source: "slack",
@@ -114,8 +114,8 @@ describe("inbox item with no assignees", () => {
     const count = await api(fixture, ana)("/count");
     expect(count).toMatchObject({ needsViewer: 1 });
     expect(todo).toHaveLength(count.needsViewer);
-    expect(await api(fixture, ana)("/waiting-conversations")).toMatchObject({
-      conversations: [{ items: [{ title: "Ask b" }] }],
+    expect(await api(fixture, ana)("/waiting-threads")).toMatchObject({
+      threads: [{ items: [{ title: "Ask b" }] }],
     });
 
     // Everyone stays in the owner's workspace: a person of another
@@ -140,7 +140,7 @@ describe("inbox item with no assignees", () => {
 
 describe("inbox item in a private Conversation", () => {
   it("is only for the people who can see its private Conversation", async () => {
-    const fixture = await createConversationFixture(testApp());
+    const fixture = await createThreadFixture(testApp());
     const privateId = "slack:CPRIV:1.000001";
     await testApp().stores.conversations.recordActivity({
       conversationId: privateId,
@@ -154,7 +154,7 @@ describe("inbox item in a private Conversation", () => {
     // Ana takes part in the private Conversation. Ben does not.
     await testApp()
       .sql.db()
-      .insert(juniorConversationParticipants)
+      .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date("2026-10-01T12:00:00.000Z"),
         rootConversationId: privateId,
@@ -208,7 +208,7 @@ describe("inbox item in a private Conversation", () => {
 
 describe("inbox item in a private Space", () => {
   it("is up for grabs for the Space's members, not for a member who left it", async () => {
-    const fixture = await createConversationFixture(testApp());
+    const fixture = await createThreadFixture(testApp());
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
     const ana = await user(testApp(), "ana@example.com");
     const ben = await user(testApp(), "ben@example.com");
@@ -225,7 +225,7 @@ describe("inbox item in a private Space", () => {
     // A Space's members are its Lead's Participants.
     await testApp()
       .sql.db()
-      .insert(juniorConversationParticipants)
+      .insert(juniorThreadParticipants)
       .values(
         [cy, ben].map((member) => ({
           lastMessageAt: new Date(nowMs),
@@ -233,7 +233,7 @@ describe("inbox item in a private Space", () => {
           userId: member.id,
         })),
       );
-    await leaveConversation(testApp(), ben, privateId);
+    await leaveThread(testApp(), ben, privateId);
     const created = await insertInboxItem(testApp(), testApp().sql.db(), {
       owner: { id: privateId, kind: "conversation" },
       assignedToEveryone: false,
@@ -259,7 +259,7 @@ describe("inbox item in a private Space", () => {
 
 describe("inbox item for Everyone", () => {
   it("lets anyone take an item assigned to Everyone", async () => {
-    const fixture = await createConversationFixture(testApp());
+    const fixture = await createThreadFixture(testApp());
     await slackConversation(testApp(), "slack:CPUB:1.000001");
     const cal = await user(testApp(), "cal@example.com");
     const id = await addItem(testApp(), {
@@ -286,11 +286,9 @@ describe("inbox item for Everyone", () => {
     });
     expect(
       await (
-        await inboxItemsApi(testApp(), fixture, cal).get(
-          "/waiting-conversations",
-        )
+        await inboxItemsApi(testApp(), fixture, cal).get("/waiting-threads")
       ).json(),
-    ).toEqual({ conversations: [] });
+    ).toEqual({ threads: [] });
 
     // The next item is created later, so the list order is fixed.
     await new Promise((resolve) => setTimeout(resolve, 2));
@@ -391,14 +389,12 @@ describe("inbox item for Everyone", () => {
     });
     expect(
       await (
-        await inboxItemsApi(testApp(), fixture, cal).get(
-          "/waiting-conversations",
-        )
+        await inboxItemsApi(testApp(), fixture, cal).get("/waiting-threads")
       ).json(),
     ).toEqual({
-      conversations: [
+      threads: [
         {
-          conversationId: "slack:CPUB:1.000001",
+          threadId: "slack:CPUB:1.000001",
           items: [{ title: "Pull request needs review" }],
           waitingSince: expect.any(String),
         },
@@ -420,8 +416,8 @@ describe("inbox item for Everyone", () => {
     ]);
     // A local CLI Conversation saves it the same way.
     await testApp().stores.conversations.recordActivity({
-      conversationId: CLI_CONVERSATION_ID,
-      destination: { platform: "local", conversationId: CLI_CONVERSATION_ID },
+      conversationId: CLI_THREAD_ID,
+      destination: { platform: "local", conversationId: CLI_THREAD_ID },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       source: "local",
       visibility: "public",
@@ -429,14 +425,14 @@ describe("inbox item for Everyone", () => {
     const item = await getInboxItem(testApp().sql.db(), id);
     await sendInboxItemMessages(testApp(), {
       change: { kind: "taken", user: cal },
-      item: { ...item!, conversationIds: [CLI_CONVERSATION_ID] },
+      item: { ...item!, conversationIds: [CLI_THREAD_ID] },
       nowMs: Date.now(),
       queue: fixture.queue,
     });
-    expect(await pendingMessages(testApp(), CLI_CONVERSATION_ID)).toEqual([]);
-    expect(
-      await savedChanges(testApp(), CLI_CONVERSATION_ID, "taken"),
-    ).toHaveLength(1);
+    expect(await pendingMessages(testApp(), CLI_THREAD_ID)).toEqual([]);
+    expect(await savedChanges(testApp(), CLI_THREAD_ID, "taken")).toHaveLength(
+      1,
+    );
 
     // A dismiss also starts no Turn. It is saved the same way.
     const dismissed = await inboxItemsApi(testApp(), fixture, cal).act(id, {
@@ -476,7 +472,7 @@ describe("inbox item for Everyone", () => {
       turnId: "after-dismiss",
     });
     expect(
-      await loadTurnConversationNotes(testApp(), {
+      await loadTurnThreadNotes(testApp(), {
         conversationId: "slack:CPUB:1.000001",
         turnId: "after-dismiss",
       }),

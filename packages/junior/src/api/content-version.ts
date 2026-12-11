@@ -55,12 +55,12 @@ export const revalidateContent: MiddlewareHandler = async (context, next) => {
  * dashboard sends their tokens back.
  */
 export const REVALIDATED_READ_PATHS = [
-  "/api/conversations/:conversationId/agents",
-  "/api/conversations/:conversationId/questions",
-  "/api/conversations/:conversationId/todos",
-  "/api/conversations/:conversationId/watches",
+  "/api/threads/:threadId/agents",
+  "/api/threads/:threadId/questions",
+  "/api/threads/:threadId/todos",
+  "/api/threads/:threadId/watches",
   // The list. `/:id` also matches an item, `count`, and
-  // `waiting-conversations`.
+  // `waiting-threads`.
   "/api/inbox-items",
   "/api/inbox-items/:id",
   "/api/people/me/spend",

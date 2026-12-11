@@ -1,6 +1,6 @@
 import {
-  conversationDisplayTitle,
-  formatConversationCostTotal,
+  threadDisplayTitle,
+  formatThreadCostTotal,
   formatUsageTotal,
   actorLabel,
   slackLocationLabel,
@@ -11,52 +11,49 @@ import {
 import {
   groupTranscriptMessages,
   messageRawText,
-} from "./conversations/transcriptRenderModel";
-import { conversationTranscriptMessages } from "./conversations/eventTranscript";
+} from "./threads/transcriptRenderModel";
+import { threadTranscriptMessages } from "./threads/eventTranscript";
 import {
   transcriptFailureDescription,
   transcriptFailureTitle,
-} from "./conversations/transcriptFailure";
+} from "./threads/transcriptFailure";
 import type {
-  ConversationTurnFailureCode,
-  ConversationTurnFailureReason,
+  ThreadTurnFailureCode,
+  ThreadTurnFailureReason,
 } from "@sentry/junior/api/schema";
 import type {
-  Conversation,
-  ConversationTranscript,
+  Thread,
+  ThreadTranscript,
   TranscriptViewMessage,
   TranscriptViewContextEventPart,
   TranscriptViewSubagentPart,
   TranscriptViewToolCallPart,
   TranscriptViewTurnContext,
 } from "./types";
-import { memoryRecallContent } from "./conversations/turnContext";
+import { memoryRecallContent } from "./threads/turnContext";
 import { formatDuration, formatElapsedDuration } from "./time";
 
 /** Build a clipboard Markdown transcript from the already-authorized dashboard report. */
-export function buildConversationMarkdown(
-  detail: ConversationTranscript,
-  conversation?: Conversation,
+export function buildThreadMarkdown(
+  detail: ThreadTranscript,
+  conversation?: Thread,
 ): string {
   if (detail.previousCursor) {
     throw new Error("Cannot export a partial conversation transcript");
   }
   const lines: string[] = [];
 
-  lines.push(`# ${headingText(conversationTitle(detail, conversation))}`, "");
-  addMetaLine(lines, "Conversation ID", inlineCode(detail.conversationId));
+  lines.push(`# ${headingText(threadTitle(detail, conversation))}`, "");
+  addMetaLine(lines, "Conversation ID", inlineCode(detail.threadId));
   addMetaLine(lines, "Generated", detail.generatedAt);
-  addMetaLine(lines, "Actor", conversationActor(conversation, detail));
-  addMetaLine(lines, "Location", conversationLocation(conversation, detail));
+  addMetaLine(lines, "Actor", threadActor(conversation, detail));
+  addMetaLine(lines, "Location", threadLocation(conversation, detail));
   addMetaLine(
     lines,
     "Usage",
     [
       formatUsageTotal(detail.cumulativeUsage),
-      formatConversationCostTotal(
-        detail.cumulativeUsage,
-        detail.auxiliaryCosts,
-      ),
+      formatThreadCostTotal(detail.cumulativeUsage, detail.auxiliaryCosts),
     ]
       .filter(Boolean)
       .join(" · "),
@@ -64,16 +61,16 @@ export function buildConversationMarkdown(
   addMetaLine(lines, "Sentry conversation", detail.sentryConversationUrl);
 
   lines.push("", "## Transcript");
-  appendConversationTranscript(lines, detail);
+  appendThreadTranscript(lines, detail);
 
   return finishMarkdown(lines);
 }
 
-function appendConversationTranscript(
+function appendThreadTranscript(
   lines: string[],
-  conversationTranscript: ConversationTranscript,
+  conversationTranscript: ThreadTranscript,
 ): void {
-  const transcript = conversationTranscriptMessages(conversationTranscript);
+  const transcript = threadTranscriptMessages(conversationTranscript);
 
   if (conversationTranscript.eventHistory.status === "available") {
     appendTranscriptMessages(lines, conversationTranscript, transcript, false);
@@ -102,7 +99,7 @@ function appendConversationTranscript(
 
 function appendTranscriptMessages(
   lines: string[],
-  conversationTranscript: ConversationTranscript,
+  conversationTranscript: ThreadTranscript,
   messages: TranscriptViewMessage[],
   redacted: boolean,
 ): void {
@@ -205,7 +202,7 @@ function appendTranscriptMessages(
 
 function appendReasoning(
   lines: string[],
-  conversationTranscript: ConversationTranscript,
+  conversationTranscript: ThreadTranscript,
   part: Extract<TranscriptViewMessage["parts"][number], { type: "reasoning" }>,
   timestamp: number | undefined,
 ): void {
@@ -216,9 +213,9 @@ function appendReasoning(
 
 function appendFailure(
   lines: string[],
-  conversationTranscript: ConversationTranscript,
-  failureCode: ConversationTurnFailureCode,
-  failureReason: ConversationTurnFailureReason | undefined,
+  conversationTranscript: ThreadTranscript,
+  failureCode: ThreadTurnFailureCode,
+  failureReason: ThreadTurnFailureReason | undefined,
   eventId: string | undefined,
   sentryEventUrl: string | undefined,
   timestamp: number | undefined,
@@ -241,7 +238,7 @@ function appendFailure(
 
 function appendContextEvent(
   lines: string[],
-  conversationTranscript: ConversationTranscript,
+  conversationTranscript: ThreadTranscript,
   part: TranscriptViewContextEventPart,
   timestamp: number | undefined,
 ): void {
@@ -291,7 +288,7 @@ function appendContextEvent(
 
 function appendEvent(
   lines: string[],
-  conversationTranscript: ConversationTranscript,
+  conversationTranscript: ThreadTranscript,
   message: TranscriptViewMessage,
   redacted: boolean,
 ): void {
@@ -309,7 +306,7 @@ function appendEvent(
 
 function appendMessageContext(
   lines: string[],
-  conversationTranscript: ConversationTranscript,
+  conversationTranscript: ThreadTranscript,
   message: TranscriptViewMessage,
   redacted: boolean,
 ): void {
@@ -326,7 +323,7 @@ function appendMessageContext(
 
 function appendMessage(
   lines: string[],
-  conversationTranscript: ConversationTranscript,
+  conversationTranscript: ThreadTranscript,
   message: TranscriptViewMessage,
   redacted: boolean,
 ): void {
@@ -381,7 +378,7 @@ function appendTurnContexts(
 
 function appendSubagent(
   lines: string[],
-  conversationTranscript: ConversationTranscript,
+  conversationTranscript: ThreadTranscript,
   part: TranscriptViewSubagentPart,
   timestamp: number | undefined,
 ): void {
@@ -397,7 +394,7 @@ function appendSubagent(
 
 function appendTool(
   lines: string[],
-  conversationTranscript: ConversationTranscript,
+  conversationTranscript: ThreadTranscript,
   part: TranscriptViewToolCallPart,
   timestamp: number | undefined,
 ): void {
@@ -429,7 +426,7 @@ function appendTool(
 
 function addEventMeta(
   lines: string[],
-  conversationTranscript: ConversationTranscript,
+  conversationTranscript: ThreadTranscript,
   timestamp: number | undefined,
 ): void {
   const meta = [
@@ -441,18 +438,18 @@ function addEventMeta(
   }
 }
 
-function conversationTitle(
-  detail: ConversationTranscript,
-  conversation: Conversation | undefined,
+function threadTitle(
+  detail: ThreadTranscript,
+  conversation: Thread | undefined,
 ): string {
   const title = detail.displayTitle.trim();
   if (title) return title;
-  return conversation ? conversationDisplayTitle(conversation) : "Conversation";
+  return conversation ? threadDisplayTitle(conversation) : "Conversation";
 }
 
-function conversationActor(
-  conversation: Conversation | undefined,
-  conversationTranscript: ConversationTranscript | undefined,
+function threadActor(
+  conversation: Thread | undefined,
+  conversationTranscript: ThreadTranscript | undefined,
 ): string {
   return (
     actorLabel(
@@ -461,9 +458,9 @@ function conversationActor(
   );
 }
 
-function conversationLocation(
-  conversation: Conversation | undefined,
-  conversationTranscript: ConversationTranscript | undefined,
+function threadLocation(
+  conversation: Thread | undefined,
+  conversationTranscript: ThreadTranscript | undefined,
 ): string {
   if (conversation) return slackLocationLabel(conversation) ?? "";
   return conversationTranscript
@@ -473,7 +470,7 @@ function conversationLocation(
 
 function messageRoleLabel(
   message: TranscriptViewMessage,
-  conversationTranscript: ConversationTranscript,
+  conversationTranscript: ThreadTranscript,
 ): string {
   return headingText(
     transcriptMessageActorLabel(conversationTranscript, message),
@@ -486,7 +483,7 @@ function eventTimestamp(timestamp: number | undefined): string {
 }
 
 function eventOffset(
-  conversationTranscript: ConversationTranscript,
+  conversationTranscript: ThreadTranscript,
   timestamp: number | undefined,
 ): string {
   if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) return "";

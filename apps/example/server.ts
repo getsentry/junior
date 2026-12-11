@@ -4,7 +4,7 @@ initSentry();
 
 const [
   { createApp },
-  { exampleDashboardAuthRequired, exampleDashboardMockConversations },
+  { exampleDashboardAuthRequired, exampleDashboardMockThreads },
   { plugins },
   { withExampleLivePreview },
 ] = await Promise.all([
@@ -18,7 +18,7 @@ const { app } = await createApp({
   allowedDomains: ["sentry.io"],
   dashboard: {
     authRequired: exampleDashboardAuthRequired(),
-    mockConversations: exampleDashboardMockConversations(),
+    mockConversations: exampleDashboardMockThreads(),
   },
   plugins,
   configDefaults: {

@@ -3,7 +3,7 @@ import { openRow } from "./inbox-fixture";
 import { scrollTranscriptUntil } from "./scroll-until";
 import { expect, test } from "../test";
 import {
-  mockReadPositionConversation,
+  mockReadPositionThread,
   recordPageRequests,
 } from "../read-position-fixture";
 import { desktop, mobile, screenshot } from "../screenshot";
@@ -14,7 +14,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockReadPositionConversation(page, {
+    const mock = await mockReadPositionThread(page, {
       eventCount: 60,
       lastReadSeq: 20,
     });
@@ -30,12 +30,9 @@ test.describe("new UI", () => {
       await route.fallback();
     });
 
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${mock.conversationId}`,
-      {
-        waitUntil: "commit",
-      },
-    );
+    await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`, {
+      waitUntil: "commit",
+    });
     await expect
       .poll(() => mock.detailRequests)
       .toEqual(["?unreadPage=true&mailbox=true"]);
@@ -70,9 +67,7 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/settings`);
     await page.getByRole("radio", { name: /Latest message/ }).click();
     const detailRequestCount = mock.detailRequests.length;
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${mock.conversationId}`,
-    );
+    await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
     await expect(latest).toBeInViewport();
     await expect(marker).not.toBeInViewport();
     expect(mock.detailRequests.slice(detailRequestCount)).toEqual([
@@ -85,14 +80,14 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockReadPositionConversation(page, {
+    const mock = await mockReadPositionThread(page, {
       eventCount: 60,
       lastReadSeq: 20,
     });
     mock.turnEndSeqs = [40, 50];
     const requested: unknown[] = [];
     await page.route(
-      `**/api/conversations/${mock.conversationId}/catch-up`,
+      `**/api/threads/${mock.threadId}/catch-up`,
       async (route) => {
         requested.push(route.request().postDataJSON());
         await route.fulfill({
@@ -104,9 +99,7 @@ test.describe("new UI", () => {
       },
     );
 
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${mock.conversationId}`,
-    );
+    await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
     const transcript = page.getByLabel("Conversation transcript");
     const offer = transcript.getByRole("button", { name: "Catch me up" });
     // Seqs 21 to 59 are unread, and two of them finish Turns.
@@ -143,13 +136,11 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.setViewportSize(mobile);
-      const mock = await mockReadPositionConversation(page, {
+      const mock = await mockReadPositionThread(page, {
         eventCount: 40,
         lastReadSeq: 39,
       });
-      await page.goto(
-        `${dashboard.baseURL}/conversations/${mock.conversationId}`,
-      );
+      await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
       const transcript = page.getByLabel("Conversation transcript");
       const marker = transcript.getByRole("separator", {
         name: "New messages",
@@ -254,7 +245,7 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.setViewportSize(desktop);
-      const mock = await mockReadPositionConversation(page, {
+      const mock = await mockReadPositionThread(page, {
         eventCount: 120,
         lastReadSeq: 20,
       });
@@ -307,15 +298,13 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockReadPositionConversation(page, {
+    const mock = await mockReadPositionThread(page, {
       eventCount: 80,
       lastReadSeq: 79,
     });
     mock.pagedDetail = true;
     const pageRequests = recordPageRequests(page);
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${mock.conversationId}`,
-    );
+    await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
     const transcript = page.getByLabel("Conversation transcript");
     await expect(
       transcript.getByText("Transcript message 79 "),
@@ -377,7 +366,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize(mobile);
-    const mock = await mockReadPositionConversation(page, {
+    const mock = await mockReadPositionThread(page, {
       eventCount: 200,
       lastReadSeq: 20,
     });
@@ -389,9 +378,7 @@ test.describe("new UI", () => {
       releaseNewer = resolve;
     });
     const pageRequests = recordPageRequests(page);
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${mock.conversationId}`,
-    );
+    await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
     const transcript = page.getByLabel("Conversation transcript");
     await expect(
       transcript.getByRole("separator", { name: "New messages" }),
@@ -437,9 +424,9 @@ test.describe("new UI", () => {
   }) => {
     await page.setViewportSize(mobile);
     const generatedAt = "2026-08-07T11:00:00.000Z";
-    const conversationId = "far-behind";
+    const threadId = "far-behind";
     const conversation = {
-      conversationId,
+      threadId,
       cumulativeDurationMs: 1_000,
       displayTitle: "Far behind",
       isParticipant: true,
@@ -483,66 +470,63 @@ test.describe("new UI", () => {
     });
 
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
-        if (new URL(route.request().url()).pathname !== "/api/conversations") {
+        if (new URL(route.request().url()).pathname !== "/api/threads") {
           await route.fallback();
           return;
         }
         await route.fulfill({
           json: {
-            conversations: [conversation],
+            threads: [conversation],
             generatedAt,
             source: "conversation_index",
           },
         });
       },
     );
-    await page.route(
-      `**/api/conversations/${conversationId}/events?*`,
-      async (route) => {
-        const query = new URL(route.request().url()).searchParams;
-        const after = query.get("after");
-        const around = query.get("around");
-        const before = query.get("before");
-        cursors.push(
-          after
-            ? `after-${after}`
-            : around
-              ? `around-${around}`
-              : `before-${before}`,
-        );
-        if (around) {
-          await route.fulfill({ json: aroundPage(Number(around)) });
-          return;
-        }
-        if (after) {
-          const from = Number(after) + 1;
-          const to = Math.min(from + 39, latestSeq);
-          if (from > 21) await newerPageGate;
-          await route.fulfill({
-            json: {
-              eventHistory: { status: "available" },
-              events: events(from, to),
-              generatedAt,
-              previousCursor: String(from),
-              ...(to < latestSeq ? { nextCursor: String(to) } : undefined),
-            },
-          });
-          return;
-        }
-        const to = Number(before) - 1;
-        const from = Math.max(0, to - 39);
+    await page.route(`**/api/threads/${threadId}/events?*`, async (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      const after = query.get("after");
+      const around = query.get("around");
+      const before = query.get("before");
+      cursors.push(
+        after
+          ? `after-${after}`
+          : around
+            ? `around-${around}`
+            : `before-${before}`,
+      );
+      if (around) {
+        await route.fulfill({ json: aroundPage(Number(around)) });
+        return;
+      }
+      if (after) {
+        const from = Number(after) + 1;
+        const to = Math.min(from + 39, latestSeq);
+        if (from > 21) await newerPageGate;
         await route.fulfill({
           json: {
             eventHistory: { status: "available" },
             events: events(from, to),
             generatedAt,
-            ...(from > 0 ? { previousCursor: String(from) } : undefined),
+            previousCursor: String(from),
+            ...(to < latestSeq ? { nextCursor: String(to) } : undefined),
           },
         });
-      },
-    );
+        return;
+      }
+      const to = Number(before) - 1;
+      const from = Math.max(0, to - 39);
+      await route.fulfill({
+        json: {
+          eventHistory: { status: "available" },
+          events: events(from, to),
+          generatedAt,
+          ...(from > 0 ? { previousCursor: String(from) } : undefined),
+        },
+      });
+    });
     const detailRequests: string[] = [];
     let detailServed = () => {};
     const firstDetail = new Promise<void>((resolve) => {
@@ -555,7 +539,7 @@ test.describe("new UI", () => {
       await route.fallback();
     });
     await page.route(
-      (url) => url.pathname === `/api/conversations/${conversationId}`,
+      (url) => url.pathname === `/api/threads/${threadId}`,
       async (route) => {
         const { search } = new URL(route.request().url());
         detailRequests.push(search);
@@ -578,7 +562,7 @@ test.describe("new UI", () => {
 
     // On a direct load, the shell fetches the detail before the page mounts.
     // The page uses that fetch and does not fetch again.
-    await page.goto(`${dashboard.baseURL}/conversations/${conversationId}`);
+    await page.goto(`${dashboard.baseURL}/conversations/${threadId}`);
     const transcript = page.getByLabel("Conversation transcript");
     const marker = transcript.getByRole("separator", { name: "New messages" });
     const firstUnread = transcript.getByText("Transcript message 21 ");

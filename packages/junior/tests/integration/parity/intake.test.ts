@@ -3,18 +3,16 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { CLAIM_MS } from "@/chat/events/timer-index";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
+import { callEach, toolResults } from "../../fixtures/agent-teams";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
   type Engine,
 } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
-import {
-  conversationsInfoOk,
-  usersInfoOk,
-} from "../../fixtures/slack/factories/api";
+import { threadsInfoOk, usersInfoOk } from "../../fixtures/slack/factories/api";
 import {
   TEST_BOT_USER_ID,
   TEST_CHANNEL_ID,
@@ -30,7 +28,7 @@ const THREAD_TS = "1712345.000100";
 const LATER_TS = "1712345.000200";
 const REPLY = "The deploy looks fine.";
 
-const personMessages = (events: ConversationEvent[]) =>
+const personMessages = (events: ThreadEvent[]) =>
   events.filter(
     (event) => event.type === "message" && event.payload["role"] === "user",
   );
@@ -42,12 +40,14 @@ const PNG = Buffer.from(
   "base64",
 );
 
-const completedTurns = (events: ConversationEvent[]) =>
+const completedTurns = (events: ThreadEvent[]) =>
   events.filter((event) => event.type === "turn_completed");
 
 // As the Turn context escapes it.
 const MEMORY_WRITE_REFUSAL =
-  "Only a person&apos;s message in a public Conversation can write memory.";
+  "memory_createMemory is disabled in this Turn. Only a person's message in a public Conversation can write memory.";
+// A first step that tries a memory write, which a private Source refuses.
+const MEMORY_PROBE = callEach([], ["memory_createMemory"]);
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -66,10 +66,10 @@ const mentionFrom = async (
     ...(args.channelType ? { channel_type: args.channelType } : undefined),
   });
 
-/** The memory write tools are disabled in the Turn's model request. */
+/** The Turn refused the memory write of `MEMORY_PROBE`. */
 const memoryWritesDisabled = (fixture: Fixture) =>
-  JSON.stringify(fixture.model.agentPrompts().at(-1)?.messages).includes(
-    MEMORY_WRITE_REFUSAL,
+  toolResults(fixture.model.agentPrompts().at(-1)).some((result) =>
+    result.startsWith(MEMORY_WRITE_REFUSAL),
   );
 
 /** Start a Turn whose model reply waits until the Turn stops. */
@@ -91,7 +91,7 @@ const statusClears = (fixture: Fixture) =>
         call.params["status"] === "",
     );
 
-const turnOutcomes = (events: ConversationEvent[]) =>
+const turnOutcomes = (events: ThreadEvent[]) =>
   completedTurns(events).map((event) => event.payload["outcome"]);
 
 describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
@@ -368,7 +368,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
   describe("intake:slack-source-visibility", () => {
     it("runs a mention in a public channel as public", async () => {
       const fixture = await createEngineFixture({ engine });
-      fixture.model.reply(REPLY);
+      fixture.model.reply(MEMORY_PROBE, REPLY);
 
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
@@ -379,9 +379,9 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
 
     it("runs a mention in a private channel as private", async () => {
       const fixture = await createEngineFixture({ engine });
-      fixture.model.reply(REPLY);
+      fixture.model.reply(MEMORY_PROBE, REPLY);
       queueSlackApiResponse("conversations.info", {
-        body: conversationsInfoOk({ isPrivate: true, isGroup: true }),
+        body: threadsInfoOk({ isPrivate: true, isGroup: true }),
       });
 
       await mentionFrom(fixture, {
@@ -397,12 +397,12 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
 
     it("runs a direct message as private", async () => {
       const fixture = await createEngineFixture({ engine });
-      fixture.model.reply(REPLY);
+      fixture.model.reply(MEMORY_PROBE, REPLY);
 
       await fixture.directMessage({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      expect(fixture.model.agentRequests()).toBe(1);
+      expect(fixture.model.agentRequests()).toBe(2);
       expect(memoryWritesDisabled(fixture)).toBe(true);
     });
   });

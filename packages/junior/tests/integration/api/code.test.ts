@@ -14,21 +14,21 @@ import {
   codeOverviewReportSchema,
   codePersonReportSchema,
   codeRepositoryReportSchema,
-  conversationFeedSchema,
+  threadFeedSchema,
 } from "@/api/schema";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { recordCodeChange, recordCodeChangeActivity } from "@/chat/code/store";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import {
   juniorCodeChanges,
   juniorCodeRepositories,
-  juniorConversations,
+  juniorThreads,
   juniorWorkspaceRepos,
   juniorWorkspaces,
 } from "@/db/schema";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createConfiguredJuniorSqlFixture,
 } from "../../fixtures/sql";
 import { createTestApp } from "../../fixtures/test-app";
@@ -66,13 +66,13 @@ describe("code API", () => {
       // A change costs its whole linked tree, child Conversations included.
       await fixture.sql
         .db()
-        .insert(juniorConversations)
+        .insert(juniorThreads)
         .values([
-          buildJuniorSqlConversation({
+          buildJuniorSqlThread({
             conversationId: "conversation-1",
             usage: { cost: { total: 0.5 } },
           }),
-          buildJuniorSqlConversation({
+          buildJuniorSqlThread({
             conversationId: "conversation-1-child",
             parentConversationId: "conversation-1",
             rootConversationId: "conversation-1",
@@ -412,17 +412,15 @@ describe("code API", () => {
         { id: "workspace-1", name: "junior" },
       ]);
 
-      const conversations = conversationFeedSchema.parse(
+      const conversations = threadFeedSchema.parse(
         await (
           await api.request(
-            `http://localhost/api/conversations?codeRepositoryId=${repository!.id}`,
+            `http://localhost/api/threads?codeRepositoryId=${repository!.id}`,
           )
         ).json(),
       );
       expect(
-        conversations.conversations.map(
-          (conversation) => conversation.conversationId,
-        ),
+        conversations.threads.map((conversation) => conversation.threadId),
       ).toEqual(["slack:C123:linked"]);
 
       const missing = await api.request(

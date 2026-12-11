@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { desktop, screenshot } from "../screenshot";
 import { expect, test } from "../test";
-import { openConversationInApp } from "../harness";
-import { mockConversationDetail } from "../mock-reports";
+import { openThreadInApp } from "../harness";
+import { mockThreadDetail } from "../mock-reports";
 
 test.describe("new UI", () => {
   // The mock release Conversation saves Annotations for these pull requests,
@@ -19,10 +19,9 @@ test.describe("new UI", () => {
   ): Promise<void> {
     await page.route(
       (url) =>
-        url.pathname ===
-        `/api/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
+        url.pathname === `/api/threads/${encodeURIComponent(CONVERSATION_ID)}`,
       async (route) => {
-        const detail = await mockConversationDetail(route);
+        const detail = await mockThreadDetail(route);
         await route.fulfill({
           json: {
             ...detail,
@@ -772,7 +771,7 @@ test.describe("new UI", () => {
         updatedAt: now,
       },
     ]);
-    await openConversationInApp(page, dashboard.baseURL, CONVERSATION_ID);
+    await openThreadInApp(page, dashboard.baseURL, CONVERSATION_ID);
     const linkedWork = page.getByTestId("conversation-side-panel");
     // A Doc needs nobody, so only the full list shows it.
     const showAll = linkedWork
@@ -792,7 +791,7 @@ test.describe("new UI", () => {
       (url) => url.pathname === "/api/objects",
       (route) => route.fulfill({ json: { objects: [] } }),
     );
-    await openConversationInApp(page, dashboard.baseURL, CONVERSATION_ID);
+    await openThreadInApp(page, dashboard.baseURL, CONVERSATION_ID);
     await showAll.click();
     await expect(linkedWork.getByRole("link", { name: DOC_URL })).toBeVisible();
     await expect(linkedWork).not.toContainText("Release 4.2 checklist");
@@ -811,10 +810,9 @@ test.describe("new UI", () => {
     // Move the two links of the reply apart, so that only one is in view.
     await page.route(
       (url) =>
-        url.pathname ===
-        `/api/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
+        url.pathname === `/api/threads/${encodeURIComponent(CONVERSATION_ID)}`,
       async (route) => {
-        const text = JSON.stringify(await mockConversationDetail(route));
+        const text = JSON.stringify(await mockThreadDetail(route));
         // A pull request description also says "picks up", so match the reply.
         const body = text.replace(
           "dev%40example.com picks up ",
@@ -828,7 +826,7 @@ test.describe("new UI", () => {
       const url = new URL(request.url());
       if (url.pathname === "/api/objects") requests.push(url);
     });
-    await openConversationInApp(page, dashboard.baseURL, CONVERSATION_ID);
+    await openThreadInApp(page, dashboard.baseURL, CONVERSATION_ID);
     await expect(page.getByText("More release notes.").first()).toBeAttached();
     await expect(
       page

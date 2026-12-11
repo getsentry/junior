@@ -432,6 +432,8 @@ describe("Pi tool adapter", () => {
     }));
     const callMcpTool = createCallMcpToolTool(
       {
+        activateProvider: async () => false,
+        getAvailableProviderCatalog: () => [],
         getResolvedActiveTools: () => activeTools,
       },
       createToolState(),
@@ -760,58 +762,39 @@ describe("Pi tool adapter", () => {
     expect(editTool?.executionMode).toBe("sequential");
   });
 
-  it("serializes tools whose actions may require review", () => {
+  it("runs reviewed tools and sandbox bash in parallel", () => {
     const sandbox = new SkillSandbox([], []);
-    const [automaticReviewTool, requiredReviewTool] = createPiAgentTools(
-      testApp(),
-      {
-        automaticReview: {
-          approvalMode: "auto",
-          description: "automatic review",
-          inputSchema: {},
-          executionMode: "parallel",
-          execute: async () => ({ ok: true }),
+    const [automaticReviewTool, requiredReviewTool, bashTool] =
+      createPiAgentTools(
+        testApp(),
+        {
+          automaticReview: {
+            approvalMode: "auto",
+            description: "automatic review",
+            inputSchema: {},
+            execute: async () => ({ ok: true }),
+          },
+          requiredReview: {
+            approvalMode: "review",
+            description: "required review",
+            inputSchema: {},
+            execute: async () => ({ ok: true }),
+          },
+          bash: createBashTool(),
         },
-        requiredReview: {
-          approvalMode: "review",
-          description: "required review",
-          inputSchema: {},
-          executionMode: "parallel",
-          execute: async () => ({ ok: true }),
+        sandbox,
+        {
+          spanContext: {},
+          searchToolsRerank: {
+            cost: { owner: "none" },
+            modelId: "test-fast-model",
+          },
         },
-      },
-      sandbox,
-      {
-        spanContext: {},
-        searchToolsRerank: {
-          cost: { owner: "none" },
-          modelId: "test-fast-model",
-        },
-      },
-    );
+      );
 
-    expect(automaticReviewTool?.executionMode).toBe("sequential");
-    expect(requiredReviewTool?.executionMode).toBe("sequential");
-  });
-
-  it("marks sandbox bash as sequential", () => {
-    const sandbox = new SkillSandbox([], []);
-    const [bashTool] = createPiAgentTools(
-      testApp(),
-      {
-        bash: createBashTool(),
-      },
-      sandbox,
-      {
-        spanContext: {},
-        searchToolsRerank: {
-          cost: { owner: "none" },
-          modelId: "test-fast-model",
-        },
-      },
-    );
-
-    expect(bashTool?.executionMode).toBe("sequential");
+    expect(automaticReviewTool?.executionMode).toBeUndefined();
+    expect(requiredReviewTool?.executionMode).toBeUndefined();
+    expect(bashTool?.executionMode).toBeUndefined();
   });
 
   it("rethrows plugin auth pauses", async () => {

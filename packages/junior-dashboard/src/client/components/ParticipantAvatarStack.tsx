@@ -1,7 +1,7 @@
 import type { ActorIdentity } from "@sentry/junior/api/schema";
 
 import { actorLabel } from "../format";
-import type { Conversation } from "../types";
+import type { Thread } from "../types";
 import { ActorAvatar } from "./ActorAvatar";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -86,8 +86,8 @@ export function ParticipantAvatar(props: {
 }
 
 /** Use projected participants, with the root actor as a legacy fallback. */
-export function conversationParticipants(
-  conversation: Conversation | undefined,
+export function threadParticipants(
+  conversation: Thread | undefined,
 ): readonly ActorIdentity[] {
   if (conversation?.participants?.length) return conversation.participants;
   return conversation?.actorIdentity ? [conversation.actorIdentity] : [];

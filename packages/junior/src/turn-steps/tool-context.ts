@@ -3,7 +3,7 @@
 // Turn acts and for whom, the Turn's tools, the requester's credential
 // egress, and the sandbox. Egress that needs a sign-in stops the call with
 // main's `auth_required` signal, for the auth gate.
-import { loadForkPromptLocation } from "@/conversations/fork-prompt";
+import { loadForkPromptLocation } from "@/threads/fork-prompt";
 import type { Destination, Location, Source } from "@sentry/junior-plugin-api";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import {
@@ -14,22 +14,22 @@ import {
 import type { MessageAgent, SpawnAgent } from "@/chat/agent/types";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
-import { resolveConversationPrivacy } from "@/chat/conversation-privacy";
+import { resolveThreadPrivacy } from "@/chat/thread-privacy";
 import {
-  answersInConversation,
-  promptModeTurnTools,
+  answersInThread,
+  LISTED_TURN_TOOLS,
   type TurnBehavior,
-} from "@/conversations/kind-behavior";
+} from "@/threads/kind-behavior";
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { watchCreatorFor } from "@/chat/events/watch-creator";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
-import { readConversationSpace } from "@/spaces/configuration";
+import { readThreadSpace } from "@/spaces/configuration";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { throwAuthRequired } from "./auth-signal";
@@ -47,12 +47,12 @@ import {
   type TurnContextDeps,
 } from "./turn-context";
 import { openSlackActionToken } from "@/chat/slack/action-token";
-import { readTurnConversation } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
 
 // On the core Turn engine, main's mailbox writes append core inputs and send
 // nothing on a work queue. Main's Inbox item tools and messageAgent still
 // take one, so core passes this one, which fails if anything sends on it.
-const NO_WORK_QUEUE: ConversationWorkQueue = {
+const NO_WORK_QUEUE: ThreadWorkQueue = {
   send: async () => {
     throw new Error("Core Turns have no conversation work queue");
   },
@@ -61,7 +61,7 @@ const NO_WORK_QUEUE: ConversationWorkQueue = {
 /** What a core Turn's tools read: the Turn context, and main's work queue. */
 export type TurnToolDeps = TurnContextDeps & {
   /** Compat: main's queue, which wakes main for the agent inputs it takes. */
-  compat__mainWorkQueue: ConversationWorkQueue;
+  compat__mainWorkQueue: ThreadWorkQueue;
   /** The domains whose sandbox egress carries trace headers, as on main. */
   sandboxTracePropagation?: SandboxEgressTracePropagationConfig | undefined;
   /** Where the local CLI reads sandbox egress signals, as main's CLI does. */
@@ -126,11 +126,11 @@ export async function buildTurnToolContext(
   context: ToolRuntimeContext;
   behavior: TurnBehavior;
 }> {
-  const conversationRead = readTurnConversation(deps, turn, requester);
+  const conversationRead = readTurnThread(deps, turn, requester);
   const [conversation, space, configuration, forkPromptLocation] =
     await Promise.all([
       conversationRead,
-      readConversationSpace(deps.app, turn.conversationId),
+      readThreadSpace(deps.app, turn.conversationId),
       resolveTurnConfiguration(deps.app, turn.conversationId, destination),
       conversationRead.then(({ behavior }) =>
         loadForkPromptLocation(
@@ -160,7 +160,7 @@ export async function buildTurnToolContext(
     turnId: turn.turnId,
     parentConversationId: conversation.parentConversationId,
     ...(location ? { location, locationId: location.id } : undefined),
-    conversationPrivacy: resolveConversationPrivacy({
+    conversationPrivacy: resolveThreadPrivacy({
       visibility: conversation.visibility,
     }),
     spaceId: space?.id,
@@ -197,11 +197,11 @@ export async function buildTurnToolContext(
     turnTools: {
       ...behavior.tools,
       ...(postsNothing(requester) ? { reply: false } : undefined),
-      ...(answersInConversation(requester.source.kind)
+      ...(answersInThread(requester.source.kind)
         ? { postsToLocation: false }
         : undefined),
     },
-    listedTools: promptModeTurnTools(behavior.promptMode),
+    listedTools: LISTED_TURN_TOOLS,
     ...agentToolsFor(deps, turn, requester, credentialContext, behavior),
     // As on main, tools and plugins get a Slack Destination's channel, with
     // no thread (`chat/providers/slack/turn.ts:1055`).

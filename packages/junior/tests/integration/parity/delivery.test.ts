@@ -2,8 +2,8 @@ import { http, HttpResponse } from "msw";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { describe, expect, it, vi } from "vitest";
-import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
-import { pauseConversationDelivery } from "@/conversations/delivery-pause";
+import { acceptedThreadMessageSchema } from "@/threads/schema/create";
+import { pauseThreadDelivery } from "@/threads/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   queueSlackApiError,
@@ -19,7 +19,7 @@ import { useLogRecords } from "../../fixtures/logging";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { rateLimitSlackPosts } from "../../fixtures/slack-post-faults";
@@ -70,7 +70,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy later", ts: THREAD_TS });
       await fixture.drain();
       const conversationId = fixture.conversationId(THREAD_TS);
-      await pauseConversationDelivery(testApp(), conversationId);
+      await pauseThreadDelivery(testApp(), conversationId);
 
       fixture.model.reply("The deploy finished.");
       await fixture.timerFires({ conversationId, intent: "Check the deploy." });
@@ -285,19 +285,17 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply("WEB-REPLY");
       const response = await fixture.dashboardRequest(
         "alice@example.com",
-        "/api/conversations",
+        "/api/threads",
         {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ idempotencyKey: "web-1", message: "Hi." }),
         },
       );
-      const accepted = acceptedConversationMessageSchema.parse(
-        await response.json(),
-      );
+      const accepted = acceptedThreadMessageSchema.parse(await response.json());
       await fixture.drain();
 
-      const messages = (await fixture.events(accepted.conversationId))
+      const messages = (await fixture.events(accepted.threadId))
         .filter(({ type }) => type === "message")
         .map(({ payload }) => ({
           messageId: payload["messageId"],
@@ -661,7 +659,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
 
 const MODEL_DOWN = { text: "", error: { status: 400, message: "Bad request" } };
 
-const assistantMessages = (events: ConversationEvent[]) =>
+const assistantMessages = (events: ThreadEvent[]) =>
   events.filter(
     (event) =>
       event.type === "message" && event.payload["role"] === "assistant",

@@ -3,8 +3,8 @@ import { eq, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { inboxItemsNeedingUserVersionQuery } from "@/inbox/waiting";
 import { juniorUsers } from "@/db/schema";
-import { conversationVersionsQuery } from "@/conversations/detail-etag";
-import { conversationFeedVersionQuery } from "@/conversations/list";
+import { threadVersionsQuery } from "@/threads/detail-etag";
+import { threadFeedVersionQuery } from "@/threads/list";
 import { personalSpendVersionQuery } from "@/people/spend.query";
 import type { Versions } from "../schema/versions";
 
@@ -12,7 +12,7 @@ import type { Versions } from "../schema/versions";
  * Build a JSON object of each Conversation's tree token by id, with no entry
  * for a missing one. The tokens come from one grouped pass over all the ids.
  */
-function conversationDetailsVersionQuery(
+function threadDetailsVersionQuery(
   db: JuniorDatabase,
   conversationIds: readonly string[],
   viewerId: string,
@@ -20,7 +20,7 @@ function conversationDetailsVersionQuery(
   if (conversationIds.length === 0) {
     return sql<Record<string, string>>`'{}'::jsonb`;
   }
-  const versions = conversationVersionsQuery(db, conversationIds, viewerId).as(
+  const versions = threadVersionsQuery(db, conversationIds, viewerId).as(
     "conversation_versions",
   );
   const byId = db
@@ -40,16 +40,16 @@ function conversationDetailsVersionQuery(
 export async function readVersions(
   db: JuniorDatabase,
   viewer: User,
-  options: { conversationIds: readonly string[] },
+  options: { threadIds: readonly string[] },
 ): Promise<Versions> {
   const [row] = await db
     .select({
-      conversationDetails: conversationDetailsVersionQuery(
+      threadDetails: threadDetailsVersionQuery(
         db,
-        options.conversationIds,
+        options.threadIds,
         viewer.id,
       ),
-      conversations: sql<string>`(${conversationFeedVersionQuery(db, viewer.id)})`,
+      threads: sql<string>`(${threadFeedVersionQuery(db, viewer.id)})`,
       inboxItems: sql<string>`(${inboxItemsNeedingUserVersionQuery(db, viewer.id)})`,
       spend: sql<string>`(${personalSpendVersionQuery(db, viewer.email, Date.now())})`,
     })

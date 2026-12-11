@@ -37,7 +37,7 @@ import { experimentalSchema } from "@/config/experimental";
 import type { Env } from "@/config/fields";
 import {
   functionMaxDurationSecondsSchema,
-  resolveConversationWorkSoftYieldAfterMs,
+  resolveThreadWorkSoftYieldAfterMs,
 } from "@/config/function-duration";
 import {
   killSwitchEnvNames,
@@ -112,7 +112,7 @@ function derive({
     ...config,
     bot: deriveBot(bot, limits, functionMaxDurationSeconds),
     deployment: deriveDeployment(deployment),
-    conversationWorkSoftYieldAfterMs: resolveConversationWorkSoftYieldAfterMs(
+    conversationWorkSoftYieldAfterMs: resolveThreadWorkSoftYieldAfterMs(
       functionMaxDurationSeconds,
     ),
     sql: deriveSql(sql),

@@ -6,9 +6,9 @@
 import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import { conversationDetailReportSchema } from "@/api/schema";
-import { juniorConversationEvents } from "@/db/schema/conversation-events";
-import { juniorConversations } from "@/db/schema/conversations";
+import { threadDetailReportSchema } from "@/api/schema";
+import { juniorThreadEvents } from "@/db/schema/thread-events";
+import { juniorThreads } from "@/db/schema/threads";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
@@ -267,20 +267,20 @@ describe.each(ENGINES)(
           (
             await testApp()
               .sql.db()
-              .select({ id: juniorConversations.actorIdentityId })
-              .from(juniorConversations)
-              .where(eq(juniorConversations.conversationId, conversationId))
+              .select({ id: juniorThreads.actorIdentityId })
+              .from(juniorThreads)
+              .where(eq(juniorThreads.conversationId, conversationId))
           )[0]!.id;
         const personId = await actorOf(fixture.conversationId(THREAD_TS));
         expect(personId).not.toBeNull();
         expect(await actorOf(childId)).toBe(personId);
         const person = { email: "testuser@example.com", slackUserId: "U0TEST" };
         expect(
-          conversationDetailReportSchema.parse(
+          threadDetailReportSchema.parse(
             await (
               await fixture.dashboardRequest(
                 "testuser@example.com",
-                `/api/conversations/${encodeURIComponent(childId)}`,
+                `/api/threads/${encodeURIComponent(childId)}`,
               )
             ).json(),
           ),
@@ -294,17 +294,17 @@ describe.each(ENGINES)(
         const [task] = await testApp()
           .sql.db()
           .select({
-            actorIdentityId: juniorConversationEvents.actorIdentityId,
-            payload: juniorConversationEvents.payload,
+            actorIdentityId: juniorThreadEvents.actorIdentityId,
+            payload: juniorThreadEvents.payload,
           })
-          .from(juniorConversationEvents)
+          .from(juniorThreadEvents)
           .where(
             and(
-              eq(juniorConversationEvents.conversationId, childId),
-              eq(juniorConversationEvents.type, "message"),
+              eq(juniorThreadEvents.conversationId, childId),
+              eq(juniorThreadEvents.type, "message"),
             ),
           )
-          .orderBy(asc(juniorConversationEvents.seq))
+          .orderBy(asc(juniorThreadEvents.seq))
           .limit(1);
         expect(task).toMatchObject({
           actorIdentityId: "system",
@@ -370,7 +370,7 @@ describe.each(ENGINES)(
         let rootId = "";
         const stopped = spawn.requested.then(async () => {
           await fixture.webRequest(
-            `/api/conversations/${encodeURIComponent(rootId)}/stop`,
+            `/api/threads/${encodeURIComponent(rootId)}/stop`,
             { method: "POST" },
           );
           spawn.release();
@@ -407,7 +407,7 @@ describe.each(ENGINES)(
         let rootId = "";
         const stopped = held.requested.then(async () => {
           await fixture.webRequest(
-            `/api/conversations/${encodeURIComponent(rootId)}/stop`,
+            `/api/threads/${encodeURIComponent(rootId)}/stop`,
             { method: "POST" },
           );
           held.release();
@@ -451,7 +451,7 @@ describe.each(ENGINES)(
         const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
         await fixture.dashboardRequest(
           "testuser@example.com",
-          `/api/conversations/${encodeURIComponent(childId)}/stop`,
+          `/api/threads/${encodeURIComponent(childId)}/stop`,
           { method: "POST" },
         );
         await fixture.drain();
@@ -506,11 +506,11 @@ describe.each(ENGINES)(
         expect(
           await testApp()
             .sql.db()
-            .select({ id: juniorConversations.conversationId })
-            .from(juniorConversations)
+            .select({ id: juniorThreads.conversationId })
+            .from(juniorThreads)
             .where(
               eq(
-                juniorConversations.parentConversationId,
+                juniorThreads.parentConversationId,
                 fixture.conversationId(THREAD_TS),
               ),
             ),

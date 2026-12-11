@@ -3,9 +3,9 @@ import { describe, expect, test, vi } from "vitest";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { readLocationDetailFromSql } from "@/api/locations/query";
 import { apiErrorSchema, locationDetailReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
-import { juniorConversations, juniorDestinations } from "@/db/schema";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
+import { juniorThreads, juniorDestinations } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { useAppContext } from "../../../fixtures/app-context";
 
@@ -34,7 +34,7 @@ describe("location detail API", () => {
       });
       await fixture.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({ stoppedAt: new Date("2026-06-15T11:30:00.000Z") });
       const [destination] = await fixture.sql
         .db()
@@ -48,11 +48,11 @@ describe("location detail API", () => {
         destination?.id ?? "",
       );
       expect(detail).toMatchObject({
-        conversations: 1,
+        threads: 1,
         label: "#proj-alpha",
-        recentConversations: [
+        recentThreads: [
           expect.objectContaining({
-            conversationId: "slack:C1:detail",
+            threadId: "slack:C1:detail",
             status: "idle",
           }),
         ],
@@ -60,7 +60,7 @@ describe("location detail API", () => {
       expect(detail?.activityDays).toHaveLength(90);
       expect(
         detail?.activityDays.find((day) => day.date === "2026-06-15"),
-      ).toMatchObject({ conversations: 1 });
+      ).toMatchObject({ threads: 1 });
 
       const response = await (
         await signedInJuniorApi(testApp(), "reader@example.com")
@@ -82,10 +82,10 @@ describe("location detail API", () => {
           "dashboard",
         ),
       ).toMatchObject({
-        conversations: 1,
+        threads: 1,
         label: "Dashboard",
-        recentConversations: [
-          expect.objectContaining({ conversationId: "local:web:detail" }),
+        recentThreads: [
+          expect.objectContaining({ threadId: "local:web:detail" }),
         ],
       });
       const [localDestination] = await fixture.sql

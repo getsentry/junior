@@ -1,6 +1,6 @@
 import type { Page, Request } from "@playwright/test";
 
-import { conversationMenuRow, viewAsParticipant } from "./conversationMenu";
+import { threadMenuRow, viewAsParticipant } from "./conversationMenu";
 import { mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 
@@ -9,11 +9,11 @@ const CONVERSATION_PATH = `/conversations/${encodeURIComponent(
 )}`;
 const TITLE = "Investigate checkout latency";
 
-/** Whether a request is an `updateConversation` call. */
-function isConversationUpdate(request: Request): boolean {
+/** Whether a request is an `updateThread` call. */
+function isThreadUpdate(request: Request): boolean {
   return (
     request.method() === "PATCH" &&
-    /^\/api\/conversations\/[^/]+$/.test(new URL(request.url()).pathname)
+    /^\/api\/threads\/[^/]+$/.test(new URL(request.url()).pathname)
   );
 }
 
@@ -21,7 +21,7 @@ function isConversationUpdate(request: Request): boolean {
 function recordRenames(page: Page): unknown[] {
   const bodies: unknown[] = [];
   page.on("request", (request) => {
-    if (isConversationUpdate(request)) {
+    if (isThreadUpdate(request)) {
       bodies.push(request.postDataJSON());
     }
   });
@@ -34,7 +34,7 @@ function recordRenames(page: Page): unknown[] {
  */
 async function openRename(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Rename").click();
+  await threadMenuRow(page, "Rename").click();
 }
 
 test("renames a conversation from the menu", async ({ page, dashboard }) => {
@@ -70,7 +70,7 @@ test("renames a conversation from the menu", async ({ page, dashboard }) => {
   await expect(title).toBeVisible();
 
   const saved = page.waitForResponse((response) =>
-    isConversationUpdate(response.request()),
+    isThreadUpdate(response.request()),
   );
   await openRename(page);
   await page.keyboard.type("  Checkout latency follow-up ");
@@ -88,7 +88,7 @@ test("a failed rename on a phone keeps the old title", async ({
 }) => {
   await viewAsParticipant(page);
   await page.route(
-    (url) => /^\/api\/conversations\/[^/]+$/.test(url.pathname),
+    (url) => /^\/api\/threads\/[^/]+$/.test(url.pathname),
     (route) =>
       route.request().method() === "PATCH"
         ? route.fulfill({ json: { error: "unavailable" }, status: 503 })

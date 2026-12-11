@@ -5,8 +5,8 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { conversationChildAgentsReportSchema } from "@/api/schema/child-agent";
-import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
+import { threadChildAgentsReportSchema } from "@/api/schema/child-agent";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
@@ -53,8 +53,7 @@ const budgetPlugin = defineJuniorPlugin({
   },
 });
 
-const conversationPath = (id: string) =>
-  `/api/conversations/${encodeURIComponent(id)}`;
+const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
 const settle = async (fixture: Fixture) => {
   await fixture.drain();
@@ -63,10 +62,7 @@ const settle = async (fixture: Fixture) => {
 };
 
 async function status(fixture: Fixture, conversationId: string) {
-  const response = await fixture.webRequest(
-    conversationPath(conversationId),
-    {},
-  );
+  const response = await fixture.webRequest(threadPath(conversationId), {});
   return ((await response.json()) as { status: unknown }).status;
 }
 
@@ -168,7 +164,7 @@ describe.each(ENGINES)(
           child.requested,
           grandchild.requested,
         ]).then(async () => {
-          await fixture.webRequest(`${conversationPath(rootId)}/stop`, {
+          await fixture.webRequest(`${threadPath(rootId)}/stop`, {
             method: "POST",
           });
           child.release();
@@ -225,11 +221,11 @@ describe.each(ENGINES)(
         // A child that the stop missed would wait at its held reply.
         await settle(fixture);
 
-        const { agents } = conversationChildAgentsReportSchema.parse(
+        const { agents } = threadChildAgentsReportSchema.parse(
           await (
             await fixture.dashboardRequest(
               SLACK_PERSON_EMAIL,
-              `${conversationPath(fixture.conversationId(THREAD_TS))}/agents`,
+              `${threadPath(fixture.conversationId(THREAD_TS))}/agents`,
             )
           ).json(),
         );
@@ -369,10 +365,10 @@ describe.each(ENGINES)(
           ),
         );
         const authorization = async () =>
-          conversationPendingMessagesReportSchema.parse(
+          threadPendingMessagesReportSchema.parse(
             await (
               await fixture.webRequest(
-                `${conversationPath(threadId)}/queued-messages`,
+                `${threadPath(threadId)}/queued-messages`,
                 {},
               )
             ).json(),
@@ -452,7 +448,7 @@ describe.each(ENGINES)(
         ]).then(async () => {
           leadSends.release();
           await leadSent.requested;
-          await fixture.webRequest(`${conversationPath(rootId)}/stop`, {
+          await fixture.webRequest(`${threadPath(rootId)}/stop`, {
             method: "POST",
           });
           helper.release();

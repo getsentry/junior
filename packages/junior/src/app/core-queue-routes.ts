@@ -28,7 +28,7 @@ import { assistantThreadTitleConsumer } from "@/turn-steps/assistant-thread-titl
 import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 
 /**
@@ -47,7 +47,7 @@ export function mountCoreQueueRoutes(
      * Main's queue, which a core Turn's end wakes when main work waited, and
      * which wakes main for the agent inputs that its intake takes.
      */
-    conversationWorkQueue: ConversationWorkQueue;
+    conversationWorkQueue: ThreadWorkQueue;
     /** The domains whose sandbox egress carries trace headers. */
     sandboxTracePropagation: SandboxEgressTracePropagationConfig;
   },

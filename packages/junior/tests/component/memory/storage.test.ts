@@ -27,7 +27,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CONTENT_VERSION_HEADER } from "@/api/schema";
 import * as memorySqlSchema from "@/db/schema/memory";
 import {
-  conversationMemoryListResponseSchema,
+  threadMemoryListResponseSchema,
   createMemoryApi,
   memoryApiSchema,
   memoryDashboardResponseSchema,
@@ -2595,9 +2595,7 @@ describe("memory plugin storage", () => {
       );
       expect(conversationResponse.status).toBe(200);
       expect(
-        conversationMemoryListResponseSchema.parse(
-          await conversationResponse.json(),
-        ),
+        threadMemoryListResponseSchema.parse(await conversationResponse.json()),
       ).toEqual({
         // The viewer cannot read private rows in the store, so a recall drops
         // them even though a capture snapshot has one, and a recall with only

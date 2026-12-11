@@ -47,7 +47,6 @@ describe("Sentry context", () => {
       runId: "run_123",
       assistantUserName: "junior",
       modelId: "openai/gpt-5.4",
-      httpMethod: "POST",
     });
 
     const event = capturedEvent();
@@ -61,7 +60,6 @@ describe("Sentry context", () => {
       expect.objectContaining({
         "gen_ai.agent.name": "junior",
         "gen_ai.request.model": "openai/gpt-5.4",
-        "http.request.method": "POST",
         "messaging.system": "slack",
       }),
     );

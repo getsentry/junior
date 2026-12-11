@@ -2,9 +2,9 @@ export interface DashboardBaseURLConfig {
   baseURL?: string | undefined;
 }
 
-export interface DashboardConversationURLConfig extends DashboardBaseURLConfig {
+export interface DashboardThreadURLConfig extends DashboardBaseURLConfig {
   basePath?: string;
-  conversationId: string;
+  threadId: string;
 }
 
 function withHttps(host: string): string {

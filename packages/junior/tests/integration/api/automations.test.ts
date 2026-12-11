@@ -11,8 +11,8 @@ import {
 } from "@/automations/schema";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import {
   createEventAutomation,
   getEventAutomation,
@@ -26,7 +26,7 @@ import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorIdentities } from "@/db/schema/identities";
-import { juniorConversations } from "@/db/schema/conversations";
+import { juniorThreads } from "@/db/schema/threads";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";
 
@@ -331,24 +331,20 @@ describe("Automations API", () => {
       });
       await fixture.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({
           durationMs: 42_000,
           usage: { cost: { total: 0.42 }, totalTokens: 1200 },
         })
-        .where(
-          eq(juniorConversations.conversationId, "agent-dispatch:sched-run-2"),
-        );
+        .where(eq(juniorThreads.conversationId, "agent-dispatch:sched-run-2"));
       await fixture.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({
           durationMs: 18_000,
           usage: { cost: { total: 0.18 }, totalTokens: 400 },
         })
-        .where(
-          eq(juniorConversations.conversationId, "agent-dispatch:sched-run-1"),
-        );
+        .where(eq(juniorThreads.conversationId, "agent-dispatch:sched-run-1"));
 
       await recordAutomationExecution(app, "sched_tasks_api", {
         conversationId: "agent-dispatch:sched-run-1",
@@ -430,7 +426,7 @@ describe("Automations API", () => {
             createdByEmail: "viewer@example.com",
             id: "event_automations_api",
             kind: "event",
-            lastConversationId: "agent-dispatch:event-run-1",
+            lastThreadId: "agent-dispatch:event-run-1",
             lastRunAt: new Date(eventRunAtMs).toISOString(),
             ownedByViewer: true,
             source: "linear",
@@ -453,7 +449,7 @@ describe("Automations API", () => {
               instruction: "Post the daily digest.",
             },
             kind: "scheduled",
-            lastConversationId: "agent-dispatch:sched-run-2",
+            lastThreadId: "agent-dispatch:sched-run-2",
             lastRunAt: new Date(scheduledRun2AtMs).toISOString(),
             ownedByViewer: true,
             // The list strip gets the newest runs, oldest first.
@@ -502,7 +498,7 @@ describe("Automations API", () => {
             [scheduledRun1AtMs, 0.18],
             [scheduledRun2AtMs, 0.42],
           ),
-          lastConversationId: "agent-dispatch:sched-run-2",
+          lastThreadId: "agent-dispatch:sched-run-2",
           lastRunAt: new Date(scheduledRun2AtMs).toISOString(),
           lastRunStatus: "failed",
           recentRuns: [
@@ -640,7 +636,7 @@ describe("Automations API", () => {
         executions: [
           {
             automationVersion: 1,
-            conversationId: "agent-dispatch:sched-run-2",
+            threadId: "agent-dispatch:sched-run-2",
             costUsd: 0.42,
             credentialMode: "creator",
             durationMs: 42_000,
@@ -654,7 +650,7 @@ describe("Automations API", () => {
             totalTokens: 1_200,
           },
           {
-            conversationId: "agent-dispatch:sched-run-1",
+            threadId: "agent-dispatch:sched-run-1",
             costUsd: 0.18,
             durationMs: 18_000,
             executedAt: new Date(scheduledRun1AtMs).toISOString(),

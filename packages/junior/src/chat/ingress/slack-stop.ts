@@ -6,16 +6,16 @@ import {
   type StateAdapter,
 } from "chat";
 import {
-  stopConversation,
-  type StopConversationResult,
+  stopThread,
+  type StopThreadResult,
   type StopRequest,
-} from "@/conversations/stop";
-import type { ConversationStore } from "@/conversations/store";
+} from "@/threads/stop";
+import type { ThreadStore } from "@/threads/store";
 import { createSlackDestination } from "@/chat/destination";
 import { SubscribedReplyReason } from "@/chat/services/subscribed-decision";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import { createSlackWebApiStatusSender } from "@/chat/slack/assistant-thread/status-send";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   clearSlackPendingReactions,
   slackInboundMessageId,
@@ -84,8 +84,8 @@ export async function handleSlackStop(
     adapter: SlackAdapter;
     canonicalSlackThreadId: string;
     conversationId: string;
-    conversationStore?: ConversationStore | undefined;
-    queue: ConversationWorkQueue;
+    conversationStore?: ThreadStore | undefined;
+    queue: ThreadWorkQueue;
     /** The message or button press that asked for the stop. */
     request?: StopRequest | undefined;
     /** The Slack thread whose status the stop clears. */
@@ -103,9 +103,9 @@ export async function handleSlackStop(
     });
   }
   let duplicate = false;
-  let stopped: StopConversationResult;
+  let stopped: StopThreadResult;
   try {
-    stopped = await stopConversation(app, {
+    stopped = await stopThread(app, {
       conversationId: args.conversationId,
       conversationStore: args.conversationStore,
       message: args.request,

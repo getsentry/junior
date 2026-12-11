@@ -1,6 +1,6 @@
 import { expect, test } from "./test";
 import {
-  mockReadPositionConversation,
+  mockReadPositionThread,
   recordPageRequests,
 } from "./read-position-fixture";
 import { screenshot } from "./screenshot";
@@ -12,7 +12,7 @@ test("opens links outside the loaded rows from the page around them", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const mock = await mockReadPositionConversation(page, {
+  const mock = await mockReadPositionThread(page, {
     eventCount: 120,
     lastReadSeq: 10,
   });
@@ -27,7 +27,7 @@ test("opens links outside the loaded rows from the page around them", async ({
   // toward it, and the page around the read position is not read. Pages
   // next to it then load as the reader nears them.
   await page.goto(
-    `${dashboard.baseURL}/conversations/${mock.conversationId}?event=70`,
+    `${dashboard.baseURL}/conversations/${mock.threadId}?event=70`,
   );
   await expect(linked).toContainText("Transcript message 70 ");
   const log = page.getByRole("region", { name: "Conversation event log" });
@@ -42,7 +42,7 @@ test("opens links outside the loaded rows from the page around them", async ({
   // A Turn link opens at the event that started the Turn.
   pageRequests.length = 0;
   await page.goto(
-    `${dashboard.baseURL}/conversations/${mock.conversationId}?turn=turn-30`,
+    `${dashboard.baseURL}/conversations/${mock.threadId}?turn=turn-30`,
   );
   await expect(page).toHaveURL(/[?&]event=30(&|$)/);
   await expect(
@@ -55,7 +55,7 @@ test("opens links outside the loaded rows from the page around them", async ({
   // A Message link shows its row in the transcript.
   pageRequests.length = 0;
   await page.goto(
-    `${dashboard.baseURL}/conversations/${mock.conversationId}?message=message-51`,
+    `${dashboard.baseURL}/conversations/${mock.threadId}?message=message-51`,
   );
   await expect(
     page
@@ -68,7 +68,7 @@ test("opens links outside the loaded rows from the page around them", async ({
 
   // A link that the server cannot find is dropped.
   await page.goto(
-    `${dashboard.baseURL}/conversations/${mock.conversationId}?turn=turn-missing`,
+    `${dashboard.baseURL}/conversations/${mock.threadId}?turn=turn-missing`,
   );
   await expect(page).not.toHaveURL(/[?&](turn|event)=/);
   await expect(linked).toBeHidden();
@@ -80,7 +80,7 @@ test("opens a Message link at the start of its reply", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const mock = await mockReadPositionConversation(page, {
+  const mock = await mockReadPositionThread(page, {
     eventCount: 160,
     lastReadSeq: 10,
   });
@@ -90,7 +90,7 @@ test("opens a Message link at the start of its reply", async ({
   // Tasks of the Turn show under its reply, so the row ends at a Task.
   mock.taskSeqs = [82, 83];
   await page.goto(
-    `${dashboard.baseURL}/conversations/${mock.conversationId}?message=message-81`,
+    `${dashboard.baseURL}/conversations/${mock.threadId}?message=message-81`,
   );
   await expect(transcript.getByText("Transcript message 81 ")).toBeInViewport();
 
@@ -98,7 +98,7 @@ test("opens a Message link at the start of its reply", async ({
   mock.taskSeqs = [];
   mock.tallSeqs = [85];
   await page.goto(
-    `${dashboard.baseURL}/conversations/${mock.conversationId}?message=message-85`,
+    `${dashboard.baseURL}/conversations/${mock.threadId}?message=message-85`,
   );
   await expect(
     transcript.getByText("Transcript message 85 starts here."),
@@ -110,7 +110,7 @@ test("opens a link that the cached latest page holds at its row", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const mock = await mockReadPositionConversation(page, {
+  const mock = await mockReadPositionThread(page, {
     eventCount: 120,
     lastReadSeq: 10,
   });
@@ -120,8 +120,7 @@ test("opens a link that the cached latest page holds at its row", async ({
   await page.goto(`${dashboard.baseURL}${conversationListPath}`);
   const prefetched = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname ===
-      `/api/conversations/${mock.conversationId}`,
+      new URL(response.url()).pathname === `/api/threads/${mock.threadId}`,
   );
   await page
     .getByRole("link", { name: /Read position/ })
@@ -131,7 +130,7 @@ test("opens a link that the cached latest page holds at its row", async ({
   await page.evaluate((url) => {
     history.pushState(null, "", url);
     dispatchEvent(new PopStateEvent("popstate"));
-  }, `/conversations/${mock.conversationId}?event=100`);
+  }, `/conversations/${mock.threadId}?event=100`);
   await expect(
     page.getByRole("complementary", { name: "Event details", exact: true }),
   ).toContainText("Transcript message 100 ");
@@ -151,7 +150,7 @@ test("opens at the latest event when a link at open fails", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const mock = await mockReadPositionConversation(page, {
+  const mock = await mockReadPositionThread(page, {
     eventCount: 120,
     lastReadSeq: 119,
   });
@@ -160,8 +159,7 @@ test("opens at the latest event when a link at open fails", async ({
   await page.goto(`${dashboard.baseURL}${conversationListPath}`);
   const prefetched = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname ===
-      `/api/conversations/${mock.conversationId}`,
+      new URL(response.url()).pathname === `/api/threads/${mock.threadId}`,
   );
   await page
     .getByRole("link", { name: /Read position/ })
@@ -171,7 +169,7 @@ test("opens at the latest event when a link at open fails", async ({
   await page.evaluate((url) => {
     history.pushState(null, "", url);
     dispatchEvent(new PopStateEvent("popstate"));
-  }, `/conversations/${mock.conversationId}?turn=turn-missing`);
+  }, `/conversations/${mock.threadId}?turn=turn-missing`);
   await expect(page).not.toHaveURL(/[?&](turn|event)=/);
   await expect(
     page
@@ -186,7 +184,7 @@ test("opens a memory outside the loaded rows from the page around it", async ({
   dashboard,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const mock = await mockReadPositionConversation(page, {
+  const mock = await mockReadPositionThread(page, {
     eventCount: 120,
     lastReadSeq: 119,
   });
@@ -194,7 +192,7 @@ test("opens a memory outside the loaded rows from the page around it", async ({
   // The shared memory mock says that event 13 captured two memories.
   mock.memoryCaptureSeq = 13;
   const pageRequests = recordPageRequests(page);
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const transcript = page.getByLabel("Conversation transcript");
   await expect(transcript.getByText("Transcript message 119 ")).toBeVisible();
 

@@ -11,7 +11,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { ArtifactManifest } from "@/artifacts/types";
-import { juniorConversations } from "./conversations";
+import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
 
@@ -88,6 +88,8 @@ export const juniorArtifactPreviews = pgTable(
     sandboxId: text("sandbox_id").notNull(),
     /** The sandbox's public URL of the dev server port. */
     upstreamUrl: text("upstream_url").notNull(),
+    /** The checkout of the dev server, so a viewer can start it again. */
+    checkoutPath: text("checkout_path"),
     updatedAt: timestamptz("updated_at").notNull(),
   },
   (table) => [
@@ -99,7 +101,7 @@ export const juniorArtifactPreviews = pgTable(
     foreignKey({
       name: "junior_artifact_previews_conversation_id_fk",
       columns: [table.conversationId],
-      foreignColumns: [juniorConversations.conversationId],
+      foreignColumns: [juniorThreads.conversationId],
     }).onDelete("cascade"),
     // A Conversation delete cascades here.
     index("junior_artifact_previews_conversation_id_idx").on(

@@ -626,10 +626,11 @@ function buildContextSection(params: {
   return renderTagBlock("context", body);
 }
 
-// The Slack system prompt of a Quick question's source keeps the source's
-// cached prompt prefix, and this section corrects the rules that it changes.
+// A web fork of a Slack Conversation, such as a Quick question, keeps its
+// source's Slack system prompt and cached prompt prefix. This section
+// corrects the rules that the prompt gets wrong for it.
 const REPLIES_ON_WEB =
-  "This Quick question replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
+  "This Conversation replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
 
 /**
  * Capability sections: the skills, MCP catalogs, tool guidance, Workspaces,
@@ -645,7 +646,7 @@ export function buildCapabilitySections(params: {
   scriptTools: string;
   toolGuidance: ToolPromptContext[];
   workspaces: PromptWorkspace[];
-  /** A Quick question that has its Slack source's system prompt. */
+  /** A web fork that has its Slack source's system prompt. */
   repliesOnWeb?: boolean;
 }): Record<string, string | null> {
   const contents: Record<CapabilitySectionTag, string | null> = {
@@ -734,12 +735,6 @@ export function readPluginContributions(
     .map((block) => unescapeTagText(block.body).trim());
 }
 
-/** One tool that the current Turn cannot run. */
-export interface DisabledToolPromptContext {
-  name: string;
-  reason: string;
-}
-
 const TURN_INPUT_FACTS: Record<TurnInputSender, string> = {
   person: "A person sent the input of this Turn.",
   agent: "An agent sent the input of this Turn.",
@@ -758,37 +753,7 @@ function buildTurnInputSection(
   );
 }
 
-function buildDisabledToolsSection(
-  tools: DisabledToolPromptContext[] | undefined,
-): string | null {
-  if (!tools || tools.length === 0) {
-    return null;
-  }
-  // Disabled tools stay in the cached tool list. Tell the model here, in the
-  // request, so it does not call them.
-  const namesByReason = new Map<string, string[]>();
-  for (const tool of tools) {
-    namesByReason.set(tool.reason, [
-      ...(namesByReason.get(tool.reason) ?? []),
-      tool.name,
-    ]);
-  }
-  const lines = [
-    "These tools are disabled in this Turn. Do not call them.",
-    ...[...namesByReason].map(
-      ([reason, names]) =>
-        `- ${names.map((name) => `\`${name}\``).join(", ")}: ${reason}`,
-    ),
-  ];
-  return renderTagBlock(
-    REQUEST_CONTEXT_SECTION_TAG.disabledTools,
-    escapeTagTextAndQuotes(lines.join("\n")),
-  );
-}
-
-function buildConversationNotesSection(
-  notes: string[] | undefined,
-): string | null {
+function buildThreadNotesSection(notes: string[] | undefined): string | null {
   if (!notes?.length) {
     return null;
   }
@@ -846,7 +811,6 @@ type TurnContextPromptInput = {
   askerTimezone?: string | undefined;
   includeSessionContext?: boolean;
   conversationNotes?: string[];
-  disabledTools?: DisabledToolPromptContext[];
   pluginPromptContributions?: PluginPromptContributionContext[];
   /** Text the current actor saved to change how Junior replies to them. */
   userCustomization?: string;
@@ -910,10 +874,7 @@ export function buildTurnContextPrompt(
   const pluginPromptContributions = renderPluginContextSection(
     params.pluginPromptContributions,
   );
-  const conversationNotes = buildConversationNotesSection(
-    params.conversationNotes,
-  );
-  const disabledTools = buildDisabledToolsSection(params.disabledTools);
+  const conversationNotes = buildThreadNotesSection(params.conversationNotes);
   const userCustomization = buildUserCustomizationSection(
     params.userCustomization,
   );
@@ -931,7 +892,6 @@ export function buildTurnContextPrompt(
     !includeSessionContext &&
     !pluginPromptContributions &&
     !conversationNotes &&
-    !disabledTools &&
     !userCustomization &&
     !askerTimezone &&
     !turnInput
@@ -942,7 +902,6 @@ export function buildTurnContextPrompt(
   const runtimeSections = [
     pluginPromptContributions,
     conversationNotes,
-    disabledTools,
     userCustomization,
     askerTimezone,
     turnInput,

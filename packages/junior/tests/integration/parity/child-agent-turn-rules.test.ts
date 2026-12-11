@@ -3,7 +3,7 @@
 // person's sign-in.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
-import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
 import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -45,10 +45,10 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 // The sign-in that a Conversation waits for, if any.
 async function pendingAuthorization(fixture: Fixture, conversationId: string) {
   const response = await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
+    `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
     {},
   );
-  return conversationPendingMessagesReportSchema.parse(await response.json())
+  return threadPendingMessagesReportSchema.parse(await response.json())
     .authorization;
 }
 

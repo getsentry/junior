@@ -5,12 +5,10 @@ import { mockObjectLinks } from "./mock-reports";
 
 // A mock Conversation where the viewer wrote, answered a question, and
 // Junior mentions Avery Chen as `<@U789>`.
-const CONVERSATION_ID = "internal:question-qa";
+const THREAD_ID = "internal:question-qa";
 
-async function openConversation(page: Page, baseURL: string) {
-  await page.goto(
-    `${baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
-  );
+async function openThread(page: Page, baseURL: string) {
+  await page.goto(`${baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`);
   // The transcript shows its messages before the rows of its Inbox items,
   // and each row that shows moves the messages. A card trigger that moves
   // away from a still pointer does not open. The answered question's row
@@ -40,7 +38,7 @@ test("a message header name opens the person card", async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   const name = page
     .getByRole("article")
     .getByRole("link", { name: "Dashboard User", exact: true })
@@ -113,7 +111,7 @@ test("a merged change with no size shows no size separator", async ({
     }
     await route.fulfill({ json: body });
   });
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   await page
     .getByRole("article")
     .getByRole("link", { name: "Dashboard User", exact: true })
@@ -134,7 +132,7 @@ test("a Slack mention shows the photo and name, and opens the person card", asyn
   page,
 }) => {
   await page.setViewportSize(desktop);
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   const message = page
     .getByRole("article")
     .filter({ hasText: "The canary is running in us-east-1." });
@@ -167,7 +165,7 @@ test("a Slack mention shows the photo and name, and opens the person card", asyn
 test("a person card loads only when it opens", async ({ dashboard, page }) => {
   await page.setViewportSize(desktop);
   const reads = countCardReads(page);
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   const mention = page.getByRole("link", { name: "@Avery Chen" }).first();
   await expect(mention).toBeVisible();
   // Every reference shows, and no card is read yet.
@@ -205,7 +203,7 @@ test("a person card says when its activity fails to load", async ({
       body: JSON.stringify({ error: "Card failed." }),
     }),
   );
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   await page.getByRole("link", { name: "@Avery Chen" }).first().hover();
   const card = personCard(page, "Avery Chen");
   await expect(card.getByText("Could not load recent activity.")).toBeVisible();
@@ -219,7 +217,7 @@ test("a raw Slack id in an Inbox item question shows the person", async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   // The question preview shows the item's text with its mentions resolved.
   await page
     .getByRole("region", { name: "Asked Pick the canary region" })
@@ -241,7 +239,7 @@ test("the answer line names the person who answered", async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   const ask = page.getByRole("region", {
     name: "Asked Pick the canary region",
   });
@@ -260,7 +258,7 @@ test.describe("on a touch screen", () => {
   });
 
   test("a tap opens the person card", async ({ dashboard, page }) => {
-    await openConversation(page, dashboard.baseURL);
+    await openThread(page, dashboard.baseURL);
     const mention = page.getByRole("link", { name: "@Avery Chen" }).first();
     await mention.tap();
     const card = personCard(page, "Avery Chen");
@@ -273,7 +271,7 @@ test.describe("on a touch screen", () => {
 test("person references in a transcript", async ({ dashboard, page }) => {
   for (const view of [desktop, mobile]) {
     await page.setViewportSize(view);
-    await openConversation(page, dashboard.baseURL);
+    await openThread(page, dashboard.baseURL);
     const message = page
       .getByRole("article")
       .filter({ hasText: "The canary is running in us-east-1." });

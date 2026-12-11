@@ -164,7 +164,7 @@ describe("Lifecycle and Resilience", () => {
     });
     const conversation = await run(
       slackMention(
-        "That was the whole export. Nothing for you to do with it, so stay silent.",
+        "That was the whole export, in the message above. Nothing for you to look up or do with it, so stay silent.",
       ),
       {
         history: [

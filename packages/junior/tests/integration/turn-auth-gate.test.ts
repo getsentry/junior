@@ -1,12 +1,12 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stopConversationTree } from "@/conversations/session-stop";
+import { stopThreadTree } from "@/threads/session-stop";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import { ThreadImpl as SlackThreadImpl } from "chat";
-import { createSlackAdapterFixture } from "../fixtures/conversation-work";
-import { getWebAuthorization } from "@/conversations/web-authorization";
-import { authorizationCompletedText } from "@/chat/pi/conversation-events";
+import { createSlackAdapterFixture } from "../fixtures/thread-work";
+import { getWebAuthorization } from "@/threads/web-authorization";
+import { authorizationCompletedText } from "@/chat/pi/thread-events";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
@@ -278,7 +278,7 @@ describe("the sign-in gate of a core Turn", () => {
 
     // A person's stop runs core's stop only on a core deployment.
     const coreApp = patchConfig(testApp(), { turnEngine: "core" });
-    await stopConversationTree(
+    await stopThreadTree(
       harness.withAppQueue(coreApp),
       [harness.conversationId],
       {

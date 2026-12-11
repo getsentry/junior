@@ -2,10 +2,7 @@ import type { AppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindAgentTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
-import {
-  promptModeTurnTools,
-  turnBehavior,
-} from "@/conversations/kind-behavior";
+import { LISTED_TURN_TOOLS, turnBehavior } from "@/threads/kind-behavior";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   createEventSource,
@@ -232,12 +229,12 @@ describe("Slack tool registration", () => {
       .sort();
 
   it.each([
-    { kind: "task", personInput: false, mode: "child_agent" },
-    { kind: "thread", personInput: false, mode: "thread" },
-    { kind: "thread", personInput: true, mode: "thread" },
+    { kind: "task", personInput: false },
+    { kind: "thread", personInput: false },
+    { kind: "thread", personInput: true },
   ] as const)(
     "lists a $kind child's root's Slack tools and disables the ones that post to its Location (person: $personInput)",
-    ({ kind, personInput, mode }) => {
+    ({ kind, personInput }) => {
       const root = createTools(
         [],
         {},
@@ -255,7 +252,7 @@ describe("Slack tool registration", () => {
           attachmentStorage: createMemoryAttachmentStorage(),
           parentConversationId: "slack:C12345:1700000000.100000",
           turnTools: turnBehavior({ kind, hasParent: true, personInput }).tools,
-          listedTools: promptModeTurnTools(mode),
+          listedTools: LISTED_TURN_TOOLS,
         },
         { toolState: createToolState() },
       );

@@ -13,7 +13,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../components/ui/popover";
-import { ATTENTION_TONE_CLASS } from "../conversations/ConversationMeta";
+import { ATTENTION_TONE_CLASS } from "../threads/ThreadMeta";
 import { formatTime } from "../time";
 import { ButtonLabel, LOOK_CLASSES, type ButtonLook } from "./RowDismissButton";
 import { SOMEDAY, snoozeChoicesAt, type EventSnooze } from "./snoozeChoices";

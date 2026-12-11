@@ -1,11 +1,11 @@
-import { conversationMenuRow } from "./conversationMenu";
+import { threadMenuRow } from "./conversationMenu";
 import type { Page } from "@playwright/test";
 import { readClipboard } from "../clipboard";
 import { withRequestedMailbox, waitForOutlineRead } from "../harness";
 import { expectRequestBudget } from "../request-budget";
 import { expect, test } from "../test";
 import { screenshot } from "../screenshot";
-import { mockConversationDetail } from "../mock-reports";
+import { mockThreadDetail } from "../mock-reports";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 
 test.describe("new UI", () => {
@@ -30,7 +30,7 @@ test.describe("new UI", () => {
       releaseFeed = resolve;
     });
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         await feedPending;
         await route.fallback();
@@ -180,14 +180,14 @@ test.describe("new UI", () => {
   }) => {
     let requests = 0;
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         if (route.request().method() !== "GET") {
           await route.fallback();
           return;
         }
         const pathname = new URL(route.request().url()).pathname;
-        if (pathname !== "/api/conversations") {
+        if (pathname !== "/api/threads") {
           await route.fallback();
           return;
         }
@@ -219,7 +219,7 @@ test.describe("new UI", () => {
       .waitForRequest(
         (request) => {
           if (request.method() !== "GET") return false;
-          return new URL(request.url()).pathname === "/api/conversations";
+          return new URL(request.url()).pathname === "/api/threads";
         },
         { timeout: 500 },
       )
@@ -301,9 +301,9 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const conversationId = "slack:CQA123:1770003600.000200";
+    const threadId = "slack:CQA123:1770003600.000200";
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
     const heading = page.getByRole("heading", {
       name: "Investigate checkout latency",
@@ -349,10 +349,10 @@ test.describe("new UI", () => {
   });
 
   test("collapses long pending message stacks", async ({ page, dashboard }) => {
-    const conversationId = "slack:CQA123:1770003600.000200";
+    const threadId = "slack:CQA123:1770003600.000200";
     await page.setViewportSize({ height: 900, width: 1600 });
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
     const pending = page.getByLabel("Pending messages");
     await expect(pending).toBeVisible();
@@ -402,7 +402,7 @@ test.describe("new UI", () => {
     await page.setViewportSize({ height: 800, width: 1440 });
     const generatedAt = "2026-06-12T00:00:00.000Z";
     const conversations = Array.from({ length: 40 }, (_, index) => ({
-      conversationId: `long-${index}`,
+      threadId: `long-${index}`,
       cumulativeDurationMs: 1_000 + index,
       displayTitle: `Conversation ${String(index + 1).padStart(2, "0")}`,
       kind: "thread",
@@ -416,35 +416,32 @@ test.describe("new UI", () => {
     }));
 
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         if (route.request().method() !== "GET") {
           await route.fallback();
           return;
         }
         const pathname = new URL(route.request().url()).pathname;
-        if (pathname !== "/api/conversations") {
+        if (pathname !== "/api/threads") {
           await route.fallback();
           return;
         }
         await route.fulfill({
           json: {
-            conversations,
+            threads: conversations,
             generatedAt,
             source: "conversation_index",
           },
         });
       },
     );
-    await page.route(
-      "**/api/conversations/long-0/queued-messages",
-      async (route) => {
-        await route.fulfill({
-          json: { conversationId: "long-0", generatedAt, messages: [] },
-        });
-      },
-    );
-    await page.route("**/api/conversations/long-0*", async (route) => {
+    await page.route("**/api/threads/long-0/queued-messages", async (route) => {
+      await route.fulfill({
+        json: { threadId: "long-0", generatedAt, messages: [] },
+      });
+    });
+    await page.route("**/api/threads/long-0*", async (route) => {
       await route.fulfill({
         json: withRequestedMailbox(route, {
           ...conversations[0]!,
@@ -614,7 +611,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const childConversationId = "junior:internal:dashboard-qa:advisor-plan";
+    const childThreadId = "junior:internal:dashboard-qa:advisor-plan";
     await context.grantPermissions(["clipboard-read", "clipboard-write"], {
       origin: dashboard.baseURL,
     });
@@ -688,7 +685,7 @@ test.describe("new UI", () => {
       drawer.getByRole("link", { name: "Open conversation" }),
     ).toHaveAttribute(
       "href",
-      `/conversations/${encodeURIComponent(childConversationId)}`,
+      `/conversations/${encodeURIComponent(childThreadId)}`,
     );
     const copy = drawer.getByRole("button", { name: "Copy as Markdown" });
     await expect(copy).toBeEnabled();
@@ -712,7 +709,7 @@ test.describe("new UI", () => {
     );
     await reply.getByRole("button", { name: "Copy link to message" }).click();
     expect(await readClipboard(page)).toBe(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(childConversationId)}?message=${encodeURIComponent(`${childConversationId}:output`)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(childThreadId)}?message=${encodeURIComponent(`${childThreadId}:output`)}`,
     );
 
     // Its input is a Parent message, so it shows as a message from the
@@ -769,23 +766,23 @@ test.describe("new UI", () => {
 
     // A child uses its root's pin, so its own page cannot pin, even for a
     // participant of the root. The QA root has none, so mark the viewer as one.
-    const childDetailPath = `/api/conversations/${encodeURIComponent(childConversationId)}`;
+    const childDetailPath = `/api/threads/${encodeURIComponent(childThreadId)}`;
     await page.route(
       (url) => url.pathname === childDetailPath,
       async (route) => {
         await route.fulfill({
           json: {
-            ...(await mockConversationDetail(route)),
+            ...(await mockThreadDetail(route)),
             isParticipant: true,
           },
         });
       },
     );
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(childConversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(childThreadId)}`,
     );
     await page.getByRole("button", { name: "Conversation menu" }).click();
-    await expect(conversationMenuRow(page, "Pin")).toBeDisabled();
+    await expect(threadMenuRow(page, "Pin")).toBeDisabled();
   });
 
   test("rates a Junior Reply once, with time to change it", async ({

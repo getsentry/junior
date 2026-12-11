@@ -877,7 +877,7 @@ describe("createApp plugin config", () => {
   it("rejects app-level plugin routes that conflict with core dashboard routes", async () => {
     for (const path of [
       "/api/plugins/*",
-      "/api/conversations/*",
+      "/api/threads/*",
       "/api/locations/*",
       "/api/people/*",
       "/conversations/*",

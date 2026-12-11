@@ -12,7 +12,7 @@ import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
-  getDispatchConversationId,
+  getDispatchThreadId,
   getDispatchRecord,
   getDispatchStorageKey,
   markDispatchBlocked,
@@ -21,7 +21,7 @@ import {
 import { GET as heartbeat } from "@/handlers/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { useConfig } from "../fixtures/config";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
@@ -40,7 +40,7 @@ const SLACK_DESTINATION = {
   teamId: "T123",
   channelId: "C123",
 } satisfies Destination;
-let conversationWorkQueue = createConversationWorkQueueTestAdapter();
+let threadWorkQueue = createThreadWorkQueueTestAdapter();
 let creatorIdentityId = "";
 
 function testHeartbeat(
@@ -49,7 +49,7 @@ function testHeartbeat(
   waitUntil: Parameters<typeof heartbeat>[1],
   options: Partial<Parameters<typeof heartbeat>[2]> = {},
 ) {
-  const queue = options.conversationWorkQueue ?? conversationWorkQueue;
+  const queue = options.conversationWorkQueue ?? threadWorkQueue;
   return heartbeat(request, waitUntil, {
     app: context,
     conversationWorkQueue: queue,
@@ -152,7 +152,7 @@ describe("scheduled automation heartbeat", () => {
 
   let appContext: AppContext;
   beforeEach(async () => {
-    conversationWorkQueue = createConversationWorkQueueTestAdapter();
+    threadWorkQueue = createThreadWorkQueueTestAdapter();
     vi.useFakeTimers({ now: TEST_NOW_MS });
     appContext = useConfig(
       testApp(),
@@ -221,7 +221,7 @@ describe("scheduled automation heartbeat", () => {
     });
     // The run links its Conversation when it is dispatched.
     expect(running?.conversationId).toBe(
-      getDispatchConversationId({ id: running!.dispatchId! }),
+      getDispatchThreadId({ id: running!.dispatchId! }),
     );
     await expect(
       appContext.stores.conversations.get({
@@ -229,7 +229,7 @@ describe("scheduled automation heartbeat", () => {
       }),
     ).resolves.toMatchObject({ kind: "automation" });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(conversationWorkQueue.sentRecords()).toHaveLength(1);
+    expect(threadWorkQueue.sentRecords()).toHaveLength(1);
     const dispatchRecord = await getDispatchRecord(
       appContext,
       running!.dispatchId!,
@@ -401,7 +401,7 @@ describe("scheduled automation heartbeat", () => {
     await saveScheduledAutomation(appContext, db, task);
     // The dispatch links the run to its Conversation, then the queue fails.
     // Work that the Conversation already holds still belongs to the run.
-    conversationWorkQueue.rejectSends();
+    threadWorkQueue.rejectSends();
     await runAuthorizedHeartbeat(appContext);
 
     const run = await readScheduledRun(db, `${task.id}:${TEST_RUN_AT_MS}`);
@@ -496,7 +496,7 @@ describe("scheduled automation heartbeat", () => {
     await expect(
       readScheduledAutomation(db, "sched_plugin_1"),
     ).resolves.toMatchObject({ status: "blocked", statusReason: reason });
-    expect(conversationWorkQueue.sentRecords()).toHaveLength(0);
+    expect(threadWorkQueue.sentRecords()).toHaveLength(0);
     // The creator hears that the Automation is blocked.
     expect(getCapturedSlackApiCalls("conversations.open")).toHaveLength(1);
   }, 30_000);

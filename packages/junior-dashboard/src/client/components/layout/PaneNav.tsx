@@ -16,22 +16,19 @@ import {
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { getDashboardAgentName } from "../../agentName";
-import { HeaderIconButton } from "../../conversations/ConversationHeaderActions";
+import { HeaderIconButton } from "../../threads/ThreadHeaderActions";
 import {
   PANE_WIDTH,
   readPaneWidth,
   savePaneWidth,
   useSidebarFits,
-} from "../../conversations/conversationSidebarLayout";
+} from "../../threads/threadSidebarLayout";
 import { isPlatformShortcut, platformShortcut } from "../../keyboard";
 import { DESKTOP_LAYOUT_QUERY } from "../../layoutMedia";
-import {
-  FOCUS_REPLY_STATE,
-  COMPOSER_PATH,
-} from "../../conversations/conversationRoutes";
-import { useNewConversationShortcutText } from "../../conversations/newConversationShortcut";
-import { paneRowLinkState } from "../../inbox/conversationOrigin";
-import { useInboxConversationOrigin } from "../../inbox/inboxListState";
+import { FOCUS_REPLY_STATE, COMPOSER_PATH } from "../../threads/threadRoutes";
+import { useNewThreadShortcutText } from "../../threads/newThreadShortcut";
+import { paneRowLinkState } from "../../inbox/threadOrigin";
+import { useInboxThreadOrigin } from "../../inbox/inboxListState";
 import { cn } from "../../styles";
 import {
   COMMAND_PALETTE_LABEL,
@@ -157,7 +154,7 @@ export function PaneNavProvider(props: {
   // Remember where each row was, so going back reopens its selection, its
   // search, and (through `scroll`) its list position.
   const [lastRow, setLastRow] = useState<PaneRow>("inbox");
-  const origin = useInboxConversationOrigin();
+  const origin = useInboxThreadOrigin();
   const row = paneRowForPath(location, props.navItems, origin);
   const here = `${location.pathname}${location.search}`;
   const [rowPaths, setRowPaths] = useState<Partial<Record<PaneRow, string>>>(
@@ -411,7 +408,7 @@ function runNewAction(
 }
 
 /** New where a page names nothing else, such as the Inbox and areas. */
-const NEW_CONVERSATION_ACTION: PaneNewAction = {
+const NEW_THREAD_ACTION: PaneNewAction = {
   label: "New conversation",
   to: COMPOSER_PATH,
 };
@@ -634,7 +631,7 @@ export function ListPane(props: {
 }) {
   const pane = usePaneNav();
   const scroll = usePaneScrollMemory(props.scrollList);
-  const newConversationShortcut = useNewConversationShortcutText();
+  const newConversationShortcut = useNewThreadShortcutText();
   return (
     <div
       className={cn(
@@ -646,7 +643,7 @@ export function ListPane(props: {
       <PaneNavHeader
         newAction={
           props.newAction ?? {
-            ...NEW_CONVERSATION_ACTION,
+            ...NEW_THREAD_ACTION,
             shortcut: newConversationShortcut,
           }
         }

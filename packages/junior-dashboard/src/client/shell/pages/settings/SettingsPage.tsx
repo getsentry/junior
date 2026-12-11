@@ -22,11 +22,11 @@ import {
 } from "../../../components/ui/field";
 import { RadioGroup, RadioGroupItem } from "../../../components/ui/radio-group";
 import {
-  useConversationStartPosition,
-  type ConversationStartPosition,
-} from "../../../conversations/transcriptReadPosition";
-import { useComposerAutocorrect } from "../../../conversations/composerAutocorrect";
-import { useComposerLiveMarkdown } from "../../../conversations/composerLiveMarkdownSetting";
+  useThreadStartPosition,
+  type ThreadStartPosition,
+} from "../../../threads/transcriptReadPosition";
+import { useComposerAutocorrect } from "../../../threads/composerAutocorrect";
+import { useComposerLiveMarkdown } from "../../../threads/composerLiveMarkdownSetting";
 import { useInboxTabCountSetting } from "../../../inbox/inboxTabIcon";
 import { useInboxMagnify } from "../../../inbox/inboxFocus";
 import { useSingleKeyShortcutsSetting } from "../../../singleKeyShortcut";
@@ -173,7 +173,7 @@ function InterfaceSettings() {
         padding="md"
         variant="raised"
       >
-        <ConversationStartSetting />
+        <ThreadStartSetting />
         <TranscriptScrollerSetting frame="row" />
         <MessageBoxSetting />
         <KeyboardShortcutsSetting />
@@ -187,7 +187,7 @@ function InterfaceSettings() {
 const startPositionOptions: {
   description: string;
   label: string;
-  value: ConversationStartPosition;
+  value: ThreadStartPosition;
 }[] = [
   {
     description: "Open at the first new message, below a “New” line.",
@@ -202,8 +202,8 @@ const startPositionOptions: {
 ];
 
 /** Let the user choose where a Conversation opens on this browser. */
-function ConversationStartSetting() {
-  const [startPosition, setStartPosition] = useConversationStartPosition();
+function ThreadStartSetting() {
+  const [startPosition, setStartPosition] = useThreadStartPosition();
   return (
     <SettingFrame
       anchor="open-conversations-at"
@@ -214,7 +214,7 @@ function ConversationStartSetting() {
         {getDashboardAgentName()} keeps your place in each conversation on all
         your devices.
       </p>
-      <RadioGroup<ConversationStartPosition>
+      <RadioGroup<ThreadStartPosition>
         aria-label="Open conversations at"
         className="grid gap-3"
         onValueChange={setStartPosition}

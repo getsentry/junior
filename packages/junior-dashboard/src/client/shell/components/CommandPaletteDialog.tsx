@@ -29,18 +29,18 @@ import { useLocation, useNavigate } from "react-router";
 
 import {
   useAutomationsData,
-  useCodeRepositoryConversationsData,
-  useConversationsData,
+  useCodeRepositoryThreadsData,
+  useThreadsData,
   useDashboardCoreData,
 } from "../../api";
 import {
   FOCUS_REPLY_STATE,
   COMPOSER_PATH,
-  conversationPath,
-} from "../../conversations/conversationRoutes";
-import { todoStatusIcons } from "../../conversations/todoStatusIcons";
+  threadPath,
+} from "../../threads/threadRoutes";
+import { todoStatusIcons } from "../../threads/todoStatusIcons";
 import { useDebouncedValue } from "../../debouncedValue";
-import { buildConversations, conversationDisplayTitle } from "../../format";
+import { buildThreads, threadDisplayTitle } from "../../format";
 import { paletteNavPages, type PalettePage } from "../../navPages";
 import {
   AUTOMATION_LIST_SEARCH,
@@ -50,7 +50,7 @@ import { useInboxItemsData } from "../../inbox/queries";
 import { useSearchData } from "../../search";
 import { inboxViewPath } from "../../inbox/inboxModel";
 import { inboxRowPath } from "../../inbox/inboxItemFormat";
-import type { Conversation } from "../../types";
+import type { Thread } from "../../types";
 import type { DashboardHeaderNavItem } from "./layout/DashboardHeader";
 import { navItemIcon } from "../../components/layout/navIcons";
 import {
@@ -73,7 +73,7 @@ import {
 } from "../../components/ui/command";
 import { Kbd } from "../../components/ui/kbd";
 import { spacePath } from "../../spaces/spaceRoutes";
-import { ConversationIcon } from "../../conversations/ConversationIcon";
+import { ThreadIcon } from "../../threads/ThreadIcon";
 import { formatCompactAge } from "../../time";
 import { fadeTextClass } from "../../textFade";
 import { isSpaceRoot } from "../../spaces/spaceRoot";
@@ -133,8 +133,8 @@ function CommandPaletteBody(props: {
   const search = useDebouncedValue(query.trim());
   // The shell already holds the feed, so rows filter on each keystroke with
   // no request. The server search only reaches conversations outside it.
-  const feed = useConversationsData();
-  const searched = useConversationsData(search);
+  const feed = useThreadsData();
+  const searched = useThreadsData(search);
   // The pages' own lists, so the palette reads their cache for the recent
   // rows before the viewer types.
   const inbox = useInboxItemsData({ forViewer: true, sort: "waiting" });
@@ -162,7 +162,7 @@ function CommandPaletteBody(props: {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   // On a repository page, its matching Conversations lead their group.
-  const repositorySearched = useCodeRepositoryConversationsData(
+  const repositorySearched = useCodeRepositoryThreadsData(
     search ? repositoryIdForPath(pathname) : undefined,
     search,
   );
@@ -179,7 +179,7 @@ function CommandPaletteBody(props: {
     !sourcesSearched.isPlaceholderData;
   const directories = useDirectoryPaletteItems({
     activeGroup,
-    conversationId: props.currentConversationId,
+    threadId: props.currentConversationId,
     navItems: props.navItems,
     pathname,
     query: query.trim(),
@@ -202,7 +202,7 @@ function CommandPaletteBody(props: {
           : [],
         currentConversationId: props.currentConversationId,
         directories: directories.items,
-        feed: buildConversations(feed.data?.conversations ?? []),
+        feed: buildThreads(feed.data?.threads ?? []),
         inbox: inbox.items,
         inboxSearched: sourcesSearchedCurrent
           ? (sourcesSearched.data?.inboxItems ?? [])
@@ -211,10 +211,10 @@ function CommandPaletteBody(props: {
         navPages,
         query: query.trim(),
         repositorySearched: repositorySearchedCurrent
-          ? buildConversations(repositorySearched.data?.conversations ?? [])
+          ? buildThreads(repositorySearched.data?.threads ?? [])
           : [],
         searched: searchedCurrent
-          ? buildConversations(searched.data?.conversations ?? [])
+          ? buildThreads(searched.data?.threads ?? [])
           : [],
         todosSearched: sourcesSearchedCurrent
           ? (sourcesSearched.data?.todos ?? [])
@@ -222,7 +222,7 @@ function CommandPaletteBody(props: {
       }),
     [
       automations.data?.automations,
-      feed.data?.conversations,
+      feed.data?.threads,
       inbox.items,
       directories.items,
       navPages,
@@ -231,9 +231,9 @@ function CommandPaletteBody(props: {
       props.currentConversationId,
       props.navItems,
       query,
-      repositorySearched.data?.conversations,
+      repositorySearched.data?.threads,
       repositorySearchedCurrent,
-      searched.data?.conversations,
+      searched.data?.threads,
       searchedCurrent,
       sourcesSearched.data,
       sourcesSearchedCurrent,
@@ -287,7 +287,7 @@ function CommandPaletteBody(props: {
                   value={item.id}
                 >
                   {item.space ? (
-                    <ConversationIcon
+                    <ThreadIcon
                       iconId={item.space.id}
                       name={item.space.name}
                       size="sm"
@@ -332,7 +332,7 @@ function paletteItems(input: {
   currentConversationId?: string;
   /** Directory rows, already matched and ranked. */
   directories: PaletteItem[];
-  feed: Conversation[];
+  feed: Thread[];
   inbox: InboxItemPayload[];
   /** Server matches on title and body text, open ones first. */
   inboxSearched: SearchInboxItem[];
@@ -341,12 +341,12 @@ function paletteItems(input: {
   navPages: PalettePage[];
   query: string;
   /** Server matches linked to the open repository page. */
-  repositorySearched: Conversation[];
-  searched: Conversation[];
+  repositorySearched: Thread[];
+  searched: Thread[];
   /** Server matches on To-do titles, open ones first. */
   todosSearched: SearchTodo[];
 }): PaletteItem[] {
-  const others = (conversations: Conversation[]) =>
+  const others = (conversations: Thread[]) =>
     conversations.filter(
       (conversation) => conversation.id !== input.currentConversationId,
     );
@@ -419,7 +419,7 @@ function paletteItems(input: {
     const recent = others(input.feed)
       .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
       .slice(0, RECENT_LIMIT)
-      .map((conversation) => conversationItem(conversation, "Recent"));
+      .map((conversation) => threadItem(conversation, "Recent"));
     return lead(
       {
         Automations: input.automations
@@ -444,14 +444,14 @@ function paletteItems(input: {
   );
   const conversations = [
     ...others(input.repositorySearched).map((conversation) => {
-      const item = conversationItem(conversation, "Conversations", query);
+      const item = threadItem(conversation, "Conversations", query);
       return { ...item, score: Math.max(item.score, 1) };
     }),
     ...ranked(
       others(input.feed)
         .filter((conversation) => !inRepository.has(conversation.id))
         .map((conversation) =>
-          conversationItem(conversation, "Conversations", query),
+          threadItem(conversation, "Conversations", query),
         ),
     ),
   ];
@@ -478,7 +478,7 @@ function paletteItems(input: {
     )
     .slice(0, MORE_LIMIT)
     .map((conversation) =>
-      conversationItem(conversation, "More conversations", query),
+      threadItem(conversation, "More conversations", query),
     );
   // The server ranks its matches. Closed matches open in Done, after the
   // open ones.
@@ -560,14 +560,14 @@ function todoItem(
   return {
     group,
     icon: todoStatusIcons[todo.status],
-    id: `todo-${todo.conversationId}-${todo.id}`,
+    id: `todo-${todo.threadId}-${todo.id}`,
     label: todo.title,
     matches: match?.indices,
     // Done also holds Inbox items, so a closed To-do says what it is.
     meta: group === "Done" ? "To-do" : undefined,
     // The server matched the title, maybe through a typo, so the row stays.
     score: match?.score ?? 1,
-    to: conversationPath(todo.conversationId),
+    to: threadPath(todo.threadId),
   };
 }
 
@@ -588,7 +588,7 @@ function automationItem(
 }
 
 function spaceItem(
-  root: Conversation,
+  root: Thread,
   space: SpaceRefReport,
   query: string,
 ): PaletteItem {
@@ -606,12 +606,12 @@ function spaceItem(
   };
 }
 
-function conversationItem(
-  conversation: Conversation,
+function threadItem(
+  conversation: Thread,
   group: string,
   query?: string,
 ): PaletteItem {
-  const label = conversationDisplayTitle(conversation);
+  const label = threadDisplayTitle(conversation);
   const match = query ? quickOpenMatch(label, query) : undefined;
   return {
     group,
@@ -625,6 +625,6 @@ function conversationItem(
     score: match?.score ?? 0,
     // The reader switched there to talk, so the reply box takes focus.
     state: FOCUS_REPLY_STATE,
-    to: conversationPath(conversation.id),
+    to: threadPath(conversation.id),
   };
 }

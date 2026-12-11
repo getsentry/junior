@@ -376,10 +376,6 @@ function normalizeAttributeKey(key: string): string {
   if (mapped) {
     return mapped;
   }
-  if (key === "trace_id" || key === "span_id" || key === "trace_flags") {
-    return key;
-  }
-
   if (isSemanticKey(key)) {
     return key;
   }
@@ -530,8 +526,10 @@ type LogRecordWriter = (record: EmittedLogRecord) => void;
 
 /**
  * LogTape config that sends Junior's records to the console, to Sentry, and to
- * each extra writer. Deployment identity comes from `env` and wins over event
- * attributes, because the process owns it.
+ * each extra writer. Only console lines get the trace ids and deployment
+ * identity: the SDK adds the trace and the global scope attributes to Sentry
+ * logs. Deployment identity comes from `env` and wins over event attributes,
+ * because the process owns it.
  */
 export function createLogConfig(
   env: NodeJS.ProcessEnv,
@@ -543,12 +541,11 @@ export function createLogConfig(
   const production = isProductionEnv(env);
   const allWriters: Record<string, LogRecordWriter> = {
     console: (record) =>
-      emitConsole(
-        record.level,
-        record.eventName,
-        record.body,
-        record.attributes,
-      ),
+      emitConsole(record.level, record.eventName, record.body, {
+        ...getTraceCorrelationAttributes(),
+        ...record.attributes,
+        ...deploymentAttributes,
+      }),
     sentry: (record) =>
       emitSentry(production, record.level, record.body, record.attributes),
     ...writers,
@@ -562,7 +559,6 @@ export function createLogConfig(
         attributes: {
           ...getBoundLogAttributes(),
           ...emitted.attributes,
-          ...deploymentAttributes,
         },
       });
     };
@@ -1018,7 +1014,7 @@ function emitRecord(
   const normalizedEventName = normalizeEventName(eventName);
   const message = body ? redactSecrets(body) : normalizedEventName;
   const source = getLogSource([...ROOT_LOGGER_CATEGORY, ...category]);
-  const attributes = mergeAttributes(getTraceCorrelationAttributes(), {
+  const attributes = mergeAttributes({
     "event.name": normalizedEventName,
     ...(source ? { "app.log.source": source } : undefined),
     ...attrs,
@@ -1259,22 +1255,6 @@ export function getLogContextAttributes(): LogAttributes {
   return getBoundLogAttributes();
 }
 
-function createLogContextFromRequest(
-  request: Request,
-  context: Partial<LogContext> = {},
-): LogContext {
-  const url = new URL(request.url);
-  return {
-    ...context,
-    requestId:
-      context.requestId ?? request.headers.get("x-request-id") ?? undefined,
-    httpMethod: request.method,
-    httpPath: url.pathname,
-    urlFull: url.toString(),
-    userAgent: request.headers.get("user-agent") ?? undefined,
-  };
-}
-
 /** Attach filterable non-user context tags to Sentry. */
 function setSentryTagsFromContext(context: LogContext): void {
   const attrs = contextToAttributes(context);
@@ -1499,12 +1479,19 @@ export function setTags(context: LogContext = {}): void {
   setSentryUser(sentryUserIdentityFromContext(context));
 }
 
-/** Create a LogContext from an incoming HTTP request. */
+/**
+ * Create a LogContext from an incoming HTTP request. The SDK's `http.server`
+ * span already records the method, URL, and user agent.
+ */
 export function createRequestContext(
   request: Request,
   context: Partial<LogContext> = {},
 ): LogContext {
-  return createLogContextFromRequest(request, context);
+  return {
+    ...context,
+    requestId:
+      context.requestId ?? request.headers.get("x-request-id") ?? undefined,
+  };
 }
 
 /** Run a callback within a scoped log context. */

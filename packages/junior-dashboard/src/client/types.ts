@@ -10,14 +10,14 @@ import type {
 import type {
   ActorIdentity,
   AgentMessagePeer,
-  ConversationReportMessageEvent,
-  ConversationFeedItem,
-  ConversationSummaryReport,
-  ConversationTurnFailureCode,
-  ConversationTurnFailureReason,
+  ThreadReportMessageEvent,
+  ThreadFeedItem,
+  ThreadSummaryReport,
+  ThreadTurnFailureCode,
+  ThreadTurnFailureReason,
   InboxItemChangeRecord,
 } from "@sentry/junior/api/schema";
-import type { ConversationDetailReport } from "@sentry/junior/api/schema";
+import type { ThreadDetailReport } from "@sentry/junior/api/schema";
 import type { ConversationEventPresentation } from "@sentry/junior-plugin-api";
 import type { DashboardConfig, DashboardIdentity } from "../api/schema";
 import type { ArtifactComments } from "@sentry/junior/api/schema";
@@ -43,7 +43,7 @@ export type TranscriptViewToolCallPart = {
 
 export type TranscriptViewSubagentPart = {
   agentName?: string;
-  childConversationId: string;
+  childThreadId: string;
   /** A Thread renders as a link to its page; Tasks collapse to one line. */
   childKind: "thread" | "task";
   /** When the child reached its current terminal status. */
@@ -138,7 +138,7 @@ export type TranscriptViewMessage = {
   /** Short summary supplied by the Event publisher. */
   trustedSummary?: string;
   /** Every Event when several arrived together in one message. */
-  events?: ConversationReportMessageEvent[];
+  events?: ThreadReportMessageEvent[];
   /** Whether the source message addressed Junior directly. */
   explicitMention?: boolean;
   /** Quiet message: stored, but not delivered to the Location. */
@@ -154,8 +154,8 @@ export type TranscriptViewMessage = {
   /** True while the message is accepted in the mailbox but not yet in history. */
   pending?: boolean;
   eventId?: string;
-  failureCode?: ConversationTurnFailureCode;
-  failureReason?: ConversationTurnFailureReason;
+  failureCode?: ThreadTurnFailureCode;
+  failureReason?: ThreadTurnFailureReason;
   sentryEventUrl?: string;
   attachments?: MessageAttachment[];
   /** Comments on an artifact's dev preview that the message carries. */
@@ -171,21 +171,19 @@ export type TranscriptViewMessage = {
   timestamp?: number;
 };
 
-export type ConversationTranscript = ConversationDetailReport;
+export type ThreadTranscript = ThreadDetailReport;
 
-export type Conversation = {
-  activityPreview?: ConversationSummaryReport["activityPreview"] | undefined;
-  summary?: ConversationSummaryReport["summary"] | undefined;
+export type Thread = {
+  activityPreview?: ThreadSummaryReport["activityPreview"] | undefined;
+  summary?: ThreadSummaryReport["summary"] | undefined;
   /** The newest stored files, when private content is visible. */
-  media?: ConversationFeedItem["media"] | undefined;
-  links?: ConversationFeedItem["links"] | undefined;
-  sidebarAnnotations?:
-    | ConversationSummaryReport["sidebarAnnotations"]
-    | undefined;
+  media?: ThreadFeedItem["media"] | undefined;
+  links?: ThreadFeedItem["links"] | undefined;
+  sidebarAnnotations?: ThreadSummaryReport["sidebarAnnotations"] | undefined;
   archivedAt?: string | null | undefined;
   pinnedAt?: string | null | undefined;
   pinPosition?: number | undefined;
-  auxiliaryCosts?: ConversationSummaryReport["auxiliaryCosts"] | undefined;
+  auxiliaryCosts?: ThreadSummaryReport["auxiliaryCosts"] | undefined;
   channel?: string | undefined;
   channelName?: string | undefined;
   channelNameRedacted?: boolean | undefined;
@@ -194,9 +192,9 @@ export type Conversation = {
   deliveryPaused?: boolean | undefined;
   leaveEndsAccess?: true | undefined;
   joined?: boolean | undefined;
-  childAgentTotals?: ConversationSummaryReport["childAgentTotals"] | undefined;
+  childAgentTotals?: ThreadSummaryReport["childAgentTotals"] | undefined;
   cumulativeDurationMs: number;
-  cumulativeUsage?: ConversationSummaryReport["cumulativeUsage"] | undefined;
+  cumulativeUsage?: ThreadSummaryReport["cumulativeUsage"] | undefined;
   displayTitle: string;
   id: string;
   /** The viewer takes part, so they can pin, archive, rename, and mark it. */
@@ -207,29 +205,29 @@ export type Conversation = {
   lastSeenAt: string;
   locationId?: string | undefined;
   locationUrl?: string | undefined;
-  actorIdentity?: ConversationSummaryReport["actorIdentity"] | undefined;
-  participants?: ConversationSummaryReport["participants"] | undefined;
+  actorIdentity?: ThreadSummaryReport["actorIdentity"] | undefined;
+  participants?: ThreadSummaryReport["participants"] | undefined;
   sentryTraceUrl?: string | undefined;
   startedAt: string;
-  status: ConversationStatus;
+  status: ThreadStatus;
   /** The roll-up status of the Conversation and its child Conversations. */
-  treeState?: ConversationSummaryReport["treeState"] | undefined;
+  treeState?: ThreadSummaryReport["treeState"] | undefined;
   /** A Conversation in the tree watches for an Event or a Timer. */
   watching?: boolean | undefined;
-  /** A Turn is queued or running. Read it with `conversationTurnIsActive`. */
+  /** A Turn is queued or running. Read it with `threadTurnIsActive`. */
   turnActive: boolean;
-  surface: ConversationSummaryReport["surface"];
+  surface: ThreadSummaryReport["surface"];
   traceId?: string | undefined;
   isPriority?: boolean | undefined;
-  kind: ConversationSummaryReport["kind"];
-  parentConversationId?: string | undefined;
+  kind: ThreadSummaryReport["kind"];
+  parentThreadId?: string | undefined;
   /** Visible Threads under this row, newest first. */
-  threads?: Conversation[] | undefined;
+  threads?: Thread[] | undefined;
   /** Threads that the feed left out of `threads`. Roots only. */
   omittedThreadCount?: number | undefined;
-  visibility?: ConversationSummaryReport["visibility"] | undefined;
+  visibility?: ThreadSummaryReport["visibility"] | undefined;
   /** The Space of the root, or null for a one-off. Feed rows and details. */
-  space?: ConversationSummaryReport["space"] | undefined;
+  space?: ThreadSummaryReport["space"] | undefined;
 };
 
 export type Identity = DashboardIdentity;
@@ -249,7 +247,7 @@ export type SystemPluginsData = {
 };
 
 /** The status of one Conversation's own work, as the API derives it. */
-export type ConversationStatus = ConversationSummaryReport["status"];
+export type ThreadStatus = ThreadSummaryReport["status"];
 
 export type CodeBlock = {
   code: string;

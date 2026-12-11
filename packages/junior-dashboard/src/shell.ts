@@ -7,10 +7,10 @@ import {
   dashboardInstallIconAsset,
 } from "./assets";
 import {
-  conversationOpenDetailScript,
-  conversationOpenScript,
-  type ConversationOpenDetail,
-} from "./conversation-open";
+  threadOpenDetailScript,
+  threadOpenScript,
+  type ThreadOpenDetail,
+} from "./thread-open";
 import { dashboardRainbowProgressClass } from "./dashboardLoader";
 import { inboxOpenScript } from "./inbox-open";
 import {
@@ -214,7 +214,7 @@ function streamDocument(
 }
 
 /**
- * Render the authenticated dashboard HTML shell. With `conversationDetail`,
+ * Render the authenticated dashboard HTML shell. With `threadDetail`,
  * the document streams, and its end hands that read to the client.
  */
 export function renderDashboard(
@@ -226,7 +226,7 @@ export function renderDashboard(
     sentry,
   }: {
     bootstrap?: DashboardBootstrap | undefined;
-    conversationDetail?: Promise<ConversationOpenDetail | undefined>;
+    conversationDetail?: Promise<ThreadOpenDetail | undefined>;
     sentry?: BrowserSentryConfig | undefined;
   } = {},
 ): Response {
@@ -261,7 +261,7 @@ export function renderDashboard(
   <link rel="icon" href="/favicon.ico" type="image/png" />
   <link rel="apple-touch-icon" href="${DASHBOARD_INSTALL_ICON_PATH}" />
   ${renderSentryHead(sentry)}
-  <script>${conversationOpenScript(basePath, Boolean(conversationDetail))}</script>
+  <script>${threadOpenScript(basePath, Boolean(conversationDetail))}</script>
   <script>${inboxOpenScript(basePath)}</script>
   ${stylesheetLink()}
   ${clientPreloads}
@@ -339,7 +339,7 @@ export function renderDashboard(
           shell,
           conversationDetail.then(
             (detail) =>
-              `\n  <script>${conversationOpenDetailScript(detail)}</script>${end}`,
+              `\n  <script>${threadOpenDetailScript(detail)}</script>${end}`,
           ),
         )
       : shell + end,

@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
-import { findMockConversationDetail, mockFeedPage } from "../mock-reports";
+import { findMockThreadDetail, mockFeedPage } from "../mock-reports";
 
 /**
  * Find a row of the open conversation `⋯` menu: a menu item, or a button of
  * the bottom sheet that the new UI shows on a phone.
  */
-export function conversationMenuRow(page: Page, name: string | RegExp) {
+export function threadMenuRow(page: Page, name: string | RegExp) {
   return page
     .getByRole("menuitem", { name, exact: true })
     .or(page.getByRole("dialog").getByRole("button", { name, exact: true }));
@@ -18,7 +18,7 @@ export async function chooseTranscriptView(
 ) {
   await page.getByRole("button", { name: "Conversation menu" }).click();
   const name = view === "Event log" ? "Open event log" : "Back to conversation";
-  await conversationMenuRow(page, name).click();
+  await threadMenuRow(page, name).click();
 }
 
 /**
@@ -28,24 +28,24 @@ export async function chooseTranscriptView(
  */
 export async function viewAsParticipant(page: Page) {
   await page.route(
-    (url) => /^\/api\/conversations(?:\/[^/]+)?$/.test(url.pathname),
+    (url) => /^\/api\/threads(?:\/[^/]+)?$/.test(url.pathname),
     async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const url = new URL(route.request().url());
-      if (url.pathname === "/api/conversations") {
+      if (url.pathname === "/api/threads") {
         const feed = await mockFeedPage(route);
         return route.fulfill({
           json: {
             ...feed,
-            conversations: feed.conversations.map((conversation) => ({
+            threads: feed.threads.map((conversation) => ({
               ...conversation,
               isParticipant: true,
             })),
           },
         });
       }
-      const detail = await findMockConversationDetail(route);
-      // Not a Conversation, such as `/api/conversations/stats`.
+      const detail = await findMockThreadDetail(route);
+      // Not a Conversation, such as `/api/threads/stats`.
       if (!detail) return route.fallback();
       await route.fulfill({ json: { ...detail, isParticipant: true } });
     },

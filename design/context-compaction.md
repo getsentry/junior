@@ -1,6 +1,6 @@
 # Context compaction
 
-A long Conversation keeps working when its history gets near the model's
+A long Thread keeps working when its history gets near the model's
 context window. Junior replaces older history with a summary, and keeps the
 prompt cache warm while a person is away, so that a return is fast and cheap.
 
@@ -15,16 +15,16 @@ prompt cache warm while a person is away, so that a return is fast and cheap.
 - In a Turn, history is replaced only at the compaction threshold. A
   replacement rewrites the cached prompt, so the next request writes the
   whole prefix to the cache again.
-- An idle Conversation costs as little as possible for the return that
+- An idle Thread costs as little as possible for the return that
   comes next. Junior warms the cache only when the chance of a return pays
   for the warmup ([Cache warming](./cache-warming.md)).
-- At or above the background compaction mark, an idle Conversation compacts
+- At or above the background compaction mark, an idle Thread compacts
   instead of warming when that costs less. A returning Turn at that size is
   close to the compaction threshold, so it can compact in the Turn, and
   then pays for the full prefix and the compacted one. A compacted prefix
   of 120K tokens, against 360K, also makes each model call of the returning
   Turn about $0.05 cheaper to read.
-- Junior accepts a quality cost for that saving. A Conversation that
+- Junior accepts a quality cost for that saving. A Thread that
   compacts on idle may not have compacted in its returning Turn. It then
   gets a summary in place of history that it would have kept, which can
   make an answer worse. This is a good trade: the mark is 306K tokens for
@@ -50,7 +50,7 @@ prompt cache warm while a person is away, so that a return is fast and cheap.
   - Stop: a return before the cache expires reads P. A later return
     writes P.
 - Warming wins only while a return is likely before the warmups cost more
-  than the write of C. A Conversation with a likely quick return, such as
+  than the write of C. A Thread with a likely quick return, such as
   one that waits for a child agent, warms first and compacts at a later
   slot. Stop wins only when the return likely comes before the current
   cache expires. On a tie, compaction wins, because a return after the
@@ -68,5 +68,5 @@ prompt cache warm while a person is away, so that a return is fast and cheap.
   write. A return writes it once either way, so no return chance pays for
   that warmup.
 - Compaction on idle never changes history under a running Turn. While a
-  Run holds the Conversation, Junior warms instead.
+  Run holds the Thread, Junior warms instead.
 - Compaction on idle runs only while cache warming is on.

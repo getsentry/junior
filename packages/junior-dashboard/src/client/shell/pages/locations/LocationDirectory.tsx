@@ -86,7 +86,7 @@ export function LocationDirectory(props: {
             />
             <DirectoryMetric
               label="Conversations"
-              value={formatCompactNumber(location.conversations)}
+              value={formatCompactNumber(location.threads)}
             />
             <DirectoryMetric
               label="Tokens"

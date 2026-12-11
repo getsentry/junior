@@ -5,12 +5,16 @@ import { searchAutomationsOperation } from "@/automations/operations/search-auto
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { updateSpaceOperation } from "@/spaces/operations/update-space";
+import {
+  getCacheHealthOperation,
+  getCacheWarmingSavingsOperation,
+} from "@/api/cache-warming/operations";
+import { getStatsOperation } from "@/api/system/operations";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
-import { isEventEmbeddingsEnabled } from "@/conversations/event-embedding-config";
-import { createConversationEmbedder } from "@/conversations/embedding";
-import { listedToolExposure } from "@/chat/tool-exposure";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { isEventEmbeddingsEnabled } from "@/threads/event-embedding-config";
+import { createThreadEmbedder } from "@/threads/embedding";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createCreatePreviewTool } from "@/chat/tools/sandbox/create-preview";
 import { recordPreviewOrigin } from "@/personal-tokens/preview-origins";
@@ -42,8 +46,8 @@ import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
-import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
-import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/conversation-message-search";
+import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
+import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/thread-message-search";
 import { createSlackPublicSearchTool } from "@/chat/slack/tools/public-search";
 import {
   getSlackToolContext,
@@ -70,20 +74,19 @@ import { createSystemTimeTool } from "@/chat/tools/system-time";
 import { createSubmitFeedbackTool } from "@/chat/tools/submit-feedback";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
-import { createJoinConversationTool } from "@/chat/tools/join-conversation";
-import { createLeaveConversationTool } from "@/chat/tools/leave-conversation";
+import { createJoinThreadTool } from "@/chat/tools/join-thread";
+import { createLeaveThreadTool } from "@/chat/tools/leave-thread";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
-import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
-import { createSetConversationSpaceRootTool } from "@/chat/tools/set-conversation-space-root";
+import { createMoveThreadToSpaceTool } from "@/chat/tools/move-thread-to-space";
+import { createSetThreadSpaceRootTool } from "@/chat/tools/set-thread-space-root";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
-import type { TurnBehavior } from "@/conversations/kind-behavior";
+import type { TurnBehavior } from "@/threads/kind-behavior";
 import type {
   AnyToolDefinition,
   ToolRegistry,
 } from "@/chat/tool-support/definition";
 import {
   coreToolSlots,
-  enabledMode,
   type RunBuiltToolSlot,
   type StaticToolName,
 } from "@/chat/tool-support/registry";
@@ -112,8 +115,8 @@ import {
 } from "@/artifacts/tool-support";
 import { createUnpublishImageTool } from "@/chat/tools/unpublish-image";
 import { createLoadAttachmentTool } from "@/chat/tools/load-attachment";
-import { createReadConversationEventTool } from "@/chat/tools/read-conversation-event";
-import { createSearchConversationEventsTool } from "@/chat/tools/search-conversation-events";
+import { createReadThreadEventTool } from "@/chat/tools/read-thread-event";
+import { createSearchThreadEventsTool } from "@/chat/tools/search-thread-events";
 import type {
   ToolHooks,
   ToolRuntimeContext,
@@ -191,8 +194,8 @@ function workspaceWriteTool(
 }
 
 // Embeds the query of a Conversation search, at the cost of this Turn.
-function conversationSearchEmbedder(run: ToolRun) {
-  return createConversationEmbedder(run.context.app, {
+function threadSearchEmbedder(run: ToolRun) {
+  return createThreadEmbedder(run.context.app, {
     modelId: run.context.app.config.bot.embeddingModelId,
     cost: {
       conversationId: run.context.conversationId,
@@ -202,16 +205,21 @@ function conversationSearchEmbedder(run: ToolRun) {
   });
 }
 
-// A Quick question replies on the web, so it cannot act in Slack.
+// A web fork of a Slack Conversation replies on the web, so it cannot act
+// in Slack.
 function forkSlackTool(
   tool: AnyToolDefinition | undefined,
 ): AnyToolDefinition | undefined {
   return (
-    tool && withDisabledReason(tool, "A Quick question cannot use Slack tools.")
+    tool &&
+    withDisabledReason(
+      tool,
+      "This Conversation replies on the web, so it cannot use Slack tools.",
+    )
   );
 }
 
-// A Quick question lists a run-built tool when its source did. One that only
+// A web fork lists a run-built tool when its source did. One that only
 // the source's Slack context builds is disabled.
 function forkRunBuiltTool(
   build: ToolBinder,
@@ -254,23 +262,6 @@ function configuredMcpToolManager(run: ToolRun) {
 function isPublic(run: ToolRun): boolean {
   return run.context.conversationPrivacy === "public";
 }
-
-// The answer tools read only the listed Turn tools, so a host that builds
-// no run can bind them too.
-type AnswerToolName =
-  | typeof REPLY_TOOL_NAME
-  | typeof REPORT_BLOCKED_TOOL_NAME
-  | typeof NO_REPLY_TOOL_NAME;
-
-const ANSWER_TOOL_BINDERS: Record<
-  AnswerToolName,
-  (listedTools: TurnTools) => AnyToolDefinition
-> = {
-  [REPLY_TOOL_NAME]: () => createReplyTool(),
-  [REPORT_BLOCKED_TOOL_NAME]: (listedTools) =>
-    createReportBlockedTool(enabledMode(listedTools.reportBlocked)),
-  [NO_REPLY_TOOL_NAME]: () => createNoReplyTool(),
-};
 
 // One binder for each static tool in the registry. The registry decides
 // whether a Turn lists the tool, from the platform, the listed Turn tools and
@@ -328,7 +319,7 @@ const STATIC_TOOL_BINDERS = {
       app: run.context.app,
       conversationId: run.context.conversationId,
       db: run.context.app.sql.db(),
-      embedder: conversationSearchEmbedder(run),
+      embedder: threadSearchEmbedder(run),
     }),
   listAutomationVersions: (run) =>
     withDisabledReason(
@@ -360,13 +351,11 @@ const STATIC_TOOL_BINDERS = {
     isPublic(run) ? undefined : createRunOperatorSqlTool(run.context.app),
   updateUserCustomization: (run) =>
     createUpdateUserCustomizationTool(run.context),
-  joinConversation: (run) => createJoinConversationTool(run.context),
-  leaveConversation: (run) => createLeaveConversationTool(run.context),
+  joinConversation: (run) => createJoinThreadTool(run.context),
+  leaveConversation: (run) => createLeaveThreadTool(run.context),
   listSpaces: (run) => createListSpacesTool(run.context),
-  moveConversationToSpace: (run) =>
-    createMoveConversationToSpaceTool(run.context),
-  setConversationSpaceRoot: (run) =>
-    createSetConversationSpaceRootTool(run.context),
+  moveConversationToSpace: (run) => createMoveThreadToSpaceTool(run.context),
+  setConversationSpaceRoot: (run) => createSetThreadSpaceRootTool(run.context),
   updateSpace: (run) =>
     createAgentOperationTool(updateSpaceOperation, run.context),
   // The Turn keeps the tool listed, so its tool list stays the same, but only
@@ -379,11 +368,11 @@ const STATIC_TOOL_BINDERS = {
         : "This conversation has no Slack channel or Space, so it has no configuration to change.",
     ),
   searchConversationEvents: (run) =>
-    createSearchConversationEventsTool(
+    createSearchThreadEventsTool(
       run.context,
       isEventEmbeddingsEnabled(run.context.app)
         ? {
-            embedder: createConversationEmbedder(run.context.app, {
+            embedder: createThreadEmbedder(run.context.app, {
               modelId: run.context.app.config.bot.embeddingModelId,
               cost: {
                 conversationId: run.context.conversationId,
@@ -396,7 +385,7 @@ const STATIC_TOOL_BINDERS = {
           }
         : undefined,
     ),
-  readConversationEvent: (run) => createReadConversationEventTool(run.context),
+  readConversationEvent: (run) => createReadThreadEventTool(run.context),
   startAgent: (run) =>
     run.context.spawnAgent
       ? createStartAgentTool(run.context.app, run.context.spawnAgent, {
@@ -425,7 +414,7 @@ const STATIC_TOOL_BINDERS = {
           }
         : undefined),
       conversationId: run.context.conversationId,
-      embedder: conversationSearchEmbedder(run),
+      embedder: threadSearchEmbedder(run),
       parentConversationId: run.context.parentConversationId,
       resolvePersonUserId: async () =>
         (await run.context.resolveActorIdentity?.())?.user?.id,
@@ -434,12 +423,9 @@ const STATIC_TOOL_BINDERS = {
     run.context.messageAgent
       ? createMessageAgentTool(run.context.messageAgent)
       : undefined,
-  [REPLY_TOOL_NAME]: (run) =>
-    ANSWER_TOOL_BINDERS[REPLY_TOOL_NAME](run.listedTools),
-  [REPORT_BLOCKED_TOOL_NAME]: (run) =>
-    ANSWER_TOOL_BINDERS[REPORT_BLOCKED_TOOL_NAME](run.listedTools),
-  [NO_REPLY_TOOL_NAME]: (run) =>
-    ANSWER_TOOL_BINDERS[NO_REPLY_TOOL_NAME](run.listedTools),
+  [REPLY_TOOL_NAME]: () => createReplyTool(),
+  [REPORT_BLOCKED_TOOL_NAME]: () => createReportBlockedTool(),
+  [NO_REPLY_TOOL_NAME]: () => createNoReplyTool(),
   slackCanvasRead: (run) => createSlackCanvasReadTool(run.context.app),
   slackCanvasEdit: (run) =>
     createSlackCanvasEditTool(run.context.app, run.state),
@@ -497,6 +483,11 @@ const STATIC_TOOL_BINDERS = {
     createSearchInboxItemsTool(run.context, run.inboxItemServices()),
   updateInboxItem: (run) =>
     createUpdateInboxItemTool(run.context, run.inboxItemServices()),
+  getStats: (run) => createAgentOperationTool(getStatsOperation, run.context),
+  getCacheWarmingSavings: (run) =>
+    createAgentOperationTool(getCacheWarmingSavingsOperation, run.context),
+  getCacheHealth: (run) =>
+    createAgentOperationTool(getCacheHealthOperation, run.context),
 } satisfies Record<StaticToolName, ToolBinder>;
 
 type TurnTools = TurnBehavior["tools"];
@@ -756,7 +747,9 @@ const RUN_BUILT_TOOL_BUILDERS = {
   },
   callMcpTool: (run) => {
     const manager = configuredMcpToolManager(run);
-    return manager ? createCallMcpToolTool(manager, run.state) : undefined;
+    return manager
+      ? createCallMcpToolTool(manager, run.state, run.context.workspace)
+      : undefined;
   },
   // The Slack write tools that post to the Turn's own place get only its
   // post target, which a Conversation that posts nothing to its Location
@@ -846,12 +839,12 @@ export function createTools(
         context.app,
         () =>
           context.conversationWorkQueue ??
-          createVercelConversationWorkQueue(context.app),
+          createVercelThreadWorkQueue(context.app),
       ),
     ),
   };
 
-  // A Quick question of a Slack Conversation lists its source's Slack tools,
+  // A web fork of a Slack Conversation lists its source's Slack tools,
   // bound to the source's Slack context and disabled.
   const forkSlack =
     !slack && context.forkPromptLocation
@@ -883,22 +876,16 @@ export function createTools(
           ? forkRunBuiltTool(RUN_BUILT_TOOL_BUILDERS[slot.slot], run, forkRun)
           : RUN_BUILT_TOOL_BUILDERS[slot.slot](run);
     if (!tool) continue;
-    tools[slot.name] = listedToolExposure(
-      listedTools,
-      slot.name,
+    tools[slot.name] =
       slot.kind === "static"
         ? withDisabledReason(
             tool,
             TURN_TOOL_LIMITS[slot.name]?.(context.turnTools),
           )
-        : tool,
-    );
+        : tool;
   }
 
-  // A Turn with an `only` list gets no plugin tools.
-  const pluginTools = listedTools.only
-    ? {}
-    : getPluginTools(context, options.pluginSandbox);
+  const pluginTools = getPluginTools(context, options.pluginSandbox);
   for (const [name, pluginTool] of Object.entries(pluginTools)) {
     if (tools[name]) {
       throw new Error(`Plugin tool "${name}" conflicts with a core tool`);

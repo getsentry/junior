@@ -3,18 +3,18 @@ import {
   codePersonReportSchema,
   codeRepositoryQuerySchema,
   codeRepositoryReportSchema,
-  conversationDetailQuerySchema,
-  conversationDetailReportSchema,
-  conversationFeedQuerySchema,
-  conversationFeedSchema,
-  conversationOutlineSchema,
+  threadDetailQuerySchema,
+  threadDetailReportSchema,
+  threadFeedQuerySchema,
+  threadFeedSchema,
+  threadOutlineSchema,
   inboxItemCountSchema,
   objectLinksReportSchema,
   spaceListSchema,
   type CodePersonReport,
   type CodeRepositoryReport,
-  type ConversationDetailReport,
-  type ConversationFeed,
+  type ThreadDetailReport,
+  type ThreadFeed,
   type ObjectLinksReport,
 } from "@sentry/junior/api/schema";
 import type { z } from "zod";
@@ -44,46 +44,46 @@ function pathSegment(url: URL, fromEnd = 1): string {
 export async function mockFeedPage(
   route: Route,
   url = new URL(route.request().url()),
-): Promise<ConversationFeed> {
-  const query = conversationFeedQuerySchema.parse(
+): Promise<ThreadFeed> {
+  const query = threadFeedQuerySchema.parse(
     Object.fromEntries(url.searchParams),
   );
   const page = (await mockReports()).conversationFeedPage(query, url.origin);
   if (!page) throw new Error(`No mock feed page for ${url.search}`);
-  return conversationFeedSchema.parse(page);
+  return threadFeedSchema.parse(page);
 }
 
-type MockConversationDetail = ConversationDetailReport & { mailbox?: unknown };
+type MockThreadDetail = ThreadDetailReport & { mailbox?: unknown };
 
 /**
  * The detail that the mock API answers for a Conversation, with the mailbox
  * when the route's request asks for it, or undefined when the mock API has no
- * such Conversation. `conversationId` defaults to the one that the request
+ * such Conversation. `threadId` defaults to the one that the request
  * names.
  */
-export async function findMockConversationDetail(
+export async function findMockThreadDetail(
   route: Route,
-  conversationId?: string,
-): Promise<MockConversationDetail | undefined> {
+  threadId?: string,
+): Promise<MockThreadDetail | undefined> {
   const url = new URL(route.request().url());
-  const query = conversationDetailQuerySchema.parse(
+  const query = threadDetailQuerySchema.parse(
     Object.fromEntries(url.searchParams),
   );
   const report = (await mockReports()).conversationDetail(
-    conversationId ?? pathSegment(url),
+    threadId ?? pathSegment(url),
     query,
   );
   if (!report) return undefined;
-  const detail = conversationDetailReportSchema.parse(report.detail);
+  const detail = threadDetailReportSchema.parse(report.detail);
   return report.mailbox ? { ...detail, mailbox: report.mailbox } : detail;
 }
 
-/** Like `findMockConversationDetail`, for a Conversation that must exist. */
-export async function mockConversationDetail(
+/** Like `findMockThreadDetail`, for a Conversation that must exist. */
+export async function mockThreadDetail(
   route: Route,
-  conversationId?: string,
-): Promise<MockConversationDetail> {
-  const detail = await findMockConversationDetail(route, conversationId);
+  threadId?: string,
+): Promise<MockThreadDetail> {
+  const detail = await findMockThreadDetail(route, threadId);
   if (!detail)
     throw new Error(`No mock Conversation for ${route.request().url()}`);
   return detail;
@@ -140,10 +140,10 @@ export async function mockNotificationSettings() {
 }
 
 /** The outline that the mock API answers for a Conversation. */
-export async function mockConversationOutline(conversationId: string) {
-  const outline = (await mockReports()).conversationOutline(conversationId);
-  if (!outline) throw new Error(`No mock Conversation ${conversationId}`);
-  return conversationOutlineSchema.parse(outline);
+export async function mockThreadOutline(threadId: string) {
+  const outline = (await mockReports()).conversationOutline(threadId);
+  if (!outline) throw new Error(`No mock Conversation ${threadId}`);
+  return threadOutlineSchema.parse(outline);
 }
 
 /** The Spaces that the mock API lists for the query of `/api/spaces`. */

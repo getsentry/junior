@@ -17,11 +17,10 @@ export const SEND = {
   readOnlyHint: false,
 };
 
-export const conversationId = {
+export const threadId = {
   type: "string",
   min: 1,
-  description:
-    "Conversation id from searchConversations or createConversation.",
+  description: "Conversation id from searchThreads or createThread.",
 };
 export const messageText = {
   type: "string",

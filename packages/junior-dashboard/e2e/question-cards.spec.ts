@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
 import {
-  CONVERSATION_DETAIL_VERSION_HEADER,
+  THREAD_DETAIL_VERSION_HEADER,
   CONVERSATION_VERSION_HEADER,
 } from "@sentry/junior/api/schema";
 import { openAsk } from "./askSheet";
-import { openConversationInApp, withRequestedMailbox } from "./harness";
-import { mockConversationDetail } from "./mock-reports";
+import { openThreadInApp, withRequestedMailbox } from "./harness";
+import { mockThreadDetail } from "./mock-reports";
 import { desktop, mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 
@@ -13,7 +13,7 @@ import { expect, test } from "./test";
 const ONE_QUESTION_ID = "internal:question-qa";
 const THREE_QUESTIONS_ID = "internal:questions-qa";
 
-async function openConversation(page: Page, baseURL: string, id: string) {
+async function openThread(page: Page, baseURL: string, id: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(id)}`);
 }
 
@@ -35,7 +35,7 @@ for (const view of [desktop, mobile]) {
   }) => {
     await page.setViewportSize(view);
     const actions = recordActions(page);
-    await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
+    await openThread(page, dashboard.baseURL, ONE_QUESTION_ID);
 
     const card = page.getByRole("region", {
       name: "Asked Approve the payments-v42 rollout",
@@ -136,13 +136,13 @@ test.describe("with a slow server", () => {
       await route.fallback();
     });
     // A change to the Conversation moves its token and its detail version.
-    const detailPath = `/api/conversations/${encodeURIComponent(ONE_QUESTION_ID)}`;
+    const detailPath = `/api/threads/${encodeURIComponent(ONE_QUESTION_ID)}`;
     let token = "1:1";
     await page.route("**/api/versions*", (route) =>
       route.fulfill({
         json: {
-          conversationDetails: { [ONE_QUESTION_ID]: token },
-          conversations: "mock",
+          threadDetails: { [ONE_QUESTION_ID]: token },
+          threads: "mock",
           inboxItems: "mock",
           spend: "mock",
         },
@@ -153,17 +153,14 @@ test.describe("with a slow server", () => {
       async (route) => {
         await route.fulfill({
           headers: {
-            [CONVERSATION_DETAIL_VERSION_HEADER]: `detail-${token}`,
+            [THREAD_DETAIL_VERSION_HEADER]: `detail-${token}`,
             [CONVERSATION_VERSION_HEADER]: token,
           },
-          json: withRequestedMailbox(
-            route,
-            await mockConversationDetail(route),
-          ),
+          json: withRequestedMailbox(route, await mockThreadDetail(route)),
         });
       },
     );
-    await openConversationInApp(page, dashboard.baseURL, ONE_QUESTION_ID);
+    await openThreadInApp(page, dashboard.baseURL, ONE_QUESTION_ID);
     const card = page.getByRole("region", {
       name: "Asked Approve the payments-v42 rollout",
     });
@@ -213,7 +210,7 @@ test.describe("with a slow server", () => {
         status: 409,
       });
     });
-    await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
+    await openThread(page, dashboard.baseURL, ONE_QUESTION_ID);
     const card = page.getByRole("region", {
       name: "Asked Approve the payments-v42 rollout",
     });
@@ -248,7 +245,7 @@ test("a second click takes the pick back, and a note alone answers", async ({
 }) => {
   await page.setViewportSize(desktop);
   const actions = recordActions(page);
-  await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
+  await openThread(page, dashboard.baseURL, ONE_QUESTION_ID);
   const card = page.getByRole("region", {
     name: "Asked Approve the payments-v42 rollout",
   });
@@ -287,7 +284,7 @@ test("the questions pill goes to each waiting question", async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
-  await openConversation(page, dashboard.baseURL, THREE_QUESTIONS_ID);
+  await openThread(page, dashboard.baseURL, THREE_QUESTIONS_ID);
   const card = (title: string) =>
     page.getByRole("region", { name: `Asked ${title}` });
   const windowCard = card("Pick the billing migration window");
@@ -320,7 +317,7 @@ test("a typed message still answers the question", async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
-  await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
+  await openThread(page, dashboard.baseURL, ONE_QUESTION_ID);
   const card = page.getByRole("region", {
     name: "Asked Approve the payments-v42 rollout",
   });
@@ -339,7 +336,7 @@ test("Respond quotes into the message box beside a question", async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
-  await openConversation(page, dashboard.baseURL, ONE_QUESTION_ID);
+  await openThread(page, dashboard.baseURL, ONE_QUESTION_ID);
   const card = page.getByRole("region", {
     name: "Asked Approve the payments-v42 rollout",
   });

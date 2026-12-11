@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type {
-  ConversationReportEvent,
-  ConversationReportEventData,
+  ThreadReportEvent,
+  ThreadReportEventData,
 } from "@sentry/junior/api/schema";
 
-import { buildConversationMarkdown } from "../src/client/markdownExport";
-import type { ConversationTranscript } from "../src/client/types";
+import { buildThreadMarkdown } from "../src/client/markdownExport";
+import type { ThreadTranscript } from "../src/client/types";
 
-function event(
-  seq: number,
-  data: ConversationReportEventData,
-): ConversationReportEvent {
+function event(seq: number, data: ThreadReportEventData): ThreadReportEvent {
   return {
     seq,
     createdAt: `2026-01-01T00:00:${String(seq).padStart(2, "0")}.000Z`,
@@ -18,16 +15,16 @@ function event(
   };
 }
 
-function conversation(
-  events: ConversationReportEvent[],
-  overrides: Partial<ConversationTranscript> = {},
-): ConversationTranscript {
+function thread(
+  events: ThreadReportEvent[],
+  overrides: Partial<ThreadTranscript> = {},
+): ThreadTranscript {
   return {
     kind: "thread",
     actorIdentity: { email: "alice@example.com" },
     channel: "C1",
     channelName: "proj-alpha",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 3_000,
     displayTitle: "Canonical conversation",
     eventHistory: { status: "available" },
@@ -47,15 +44,13 @@ function conversation(
 describe("dashboard canonical-event Markdown export", () => {
   it("rejects partial transcript exports", () => {
     expect(() =>
-      buildConversationMarkdown(
-        conversation([], { previousCursor: "older-events" }),
-      ),
+      buildThreadMarkdown(thread([], { previousCursor: "older-events" })),
     ).toThrow("Cannot export a partial conversation transcript");
   });
 
   it("exports visible user and assistant messages", () => {
-    const markdown = buildConversationMarkdown(
-      conversation([
+    const markdown = buildThreadMarkdown(
+      thread([
         event(0, {
           type: "message",
           messageId: "user-1",
@@ -85,8 +80,8 @@ describe("dashboard canonical-event Markdown export", () => {
   });
 
   it("exports recalled memory context with its user message", () => {
-    const markdown = buildConversationMarkdown(
-      conversation([
+    const markdown = buildThreadMarkdown(
+      thread([
         event(0, {
           type: "message",
           messageId: "user-1",
@@ -136,8 +131,8 @@ describe("dashboard canonical-event Markdown export", () => {
   });
 
   it("exports recalled memory context on acted-on non-mention inputs", () => {
-    const markdown = buildConversationMarkdown(
-      conversation([
+    const markdown = buildThreadMarkdown(
+      thread([
         event(0, {
           type: "message",
           messageId: "context-1",
@@ -183,8 +178,8 @@ describe("dashboard canonical-event Markdown export", () => {
   });
 
   it("exports events without attributing them to the actor", () => {
-    const markdown = buildConversationMarkdown(
-      conversation([
+    const markdown = buildThreadMarkdown(
+      thread([
         event(0, {
           type: "message",
           messageId: "event-1",
@@ -201,8 +196,8 @@ describe("dashboard canonical-event Markdown export", () => {
   });
 
   it("exports structural tool, context, subagent, and failure rows", () => {
-    const markdown = buildConversationMarkdown(
-      conversation([
+    const markdown = buildThreadMarkdown(
+      thread([
         event(0, {
           type: "tool_calls",
           calls: [
@@ -239,7 +234,7 @@ describe("dashboard canonical-event Markdown export", () => {
           type: "subagent",
           startedSeq: 3,
           startedAt: "2026-01-01T00:00:00.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           status: "running",
@@ -298,8 +293,8 @@ describe("dashboard canonical-event Markdown export", () => {
   });
 
   it("exports a delivery terminal failure without mislabeling it as an agent failure", () => {
-    const markdown = buildConversationMarkdown(
-      conversation([
+    const markdown = buildThreadMarkdown(
+      thread([
         event(0, {
           type: "turn_lifecycle",
           turnId: "turn-1",
@@ -317,8 +312,8 @@ describe("dashboard canonical-event Markdown export", () => {
   });
 
   it("labels redacted in-progress tools without inventing a completion", () => {
-    const markdown = buildConversationMarkdown(
-      conversation(
+    const markdown = buildThreadMarkdown(
+      thread(
         [
           event(0, {
             type: "tool_calls",
@@ -346,8 +341,8 @@ describe("dashboard canonical-event Markdown export", () => {
   });
 
   it("exports only safe placeholders for redacted event history", () => {
-    const markdown = buildConversationMarkdown(
-      conversation(
+    const markdown = buildThreadMarkdown(
+      thread(
         [
           event(0, {
             type: "message",
@@ -372,8 +367,8 @@ describe("dashboard canonical-event Markdown export", () => {
   });
 
   it("explains expired event history", () => {
-    const markdown = buildConversationMarkdown(
-      conversation([], {
+    const markdown = buildThreadMarkdown(
+      thread([], {
         eventHistory: {
           status: "expired",
           expiredAt: "2026-01-01T00:00:00.000Z",
@@ -393,8 +388,8 @@ describe("dashboard canonical-event Markdown export", () => {
       "console.log('hi')",
       "```",
     ].join("\n");
-    const markdown = buildConversationMarkdown(
-      conversation([
+    const markdown = buildThreadMarkdown(
+      thread([
         event(0, {
           type: "structured_event",
           namespace: "junior",

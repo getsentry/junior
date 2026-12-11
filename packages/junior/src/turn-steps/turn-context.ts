@@ -10,7 +10,7 @@ import { artifactCommentsText } from "@/artifacts/comments";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { isUserActor } from "@/chat/actor";
 import {
-  getDispatchIdForConversation,
+  getDispatchIdForThread,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
 import { toolInvocationDestination } from "@/chat/agent/types";
@@ -22,10 +22,10 @@ import {
   userCustomizationTurnContext,
   type PromptHookContext,
 } from "@/chat/agent/prompt";
-import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
-import { ownLocalDestination } from "@/conversations/destination";
-import { loadTurnConversationNotes } from "@/conversations/notes";
-import { locationSchema, type Location } from "@/conversations/location";
+import { resolveThreadConfiguration } from "@/chat/configuration/thread";
+import { ownLocalDestination } from "@/threads/destination";
+import { loadTurnThreadNotes } from "@/threads/notes";
+import { locationSchema, type Location } from "@/threads/location";
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
@@ -33,7 +33,7 @@ import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { hasRuntimeTurnContext } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
-import { readConversationSpace } from "@/spaces/configuration";
+import { readThreadSpace } from "@/spaces/configuration";
 import {
   resolveSlackConversationContext,
   type SlackConversationContext,
@@ -47,12 +47,11 @@ import {
 } from "@/core/prompt/layout";
 import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnInputPayloadSchema } from "./input-payload";
-import { findStepToolPlan } from "./tool-plan";
 import { readsSteeredInputs } from "./steered-inputs";
-import { readTurnConversation } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
 import {
   findTurnRequester,
   instructionText,
@@ -97,9 +96,9 @@ export async function readTurnDestination(
     findTurnDestination({ executor }, turn.turnId),
     executor
       .db()
-      .select({ location: juniorConversations.location })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, turn.conversationId)),
+      .select({ location: juniorThreads.location })
+      .from(juniorThreads)
+      .where(eq(juniorThreads.conversationId, turn.conversationId)),
   ]);
   const location = conversation?.location
     ? locationSchema.parse(conversation.location)
@@ -119,7 +118,7 @@ export async function resolveTurnConfiguration(
   conversationId: string,
   destination: Destination,
 ): Promise<Record<string, unknown>> {
-  return await resolveConversationConfiguration(app, {
+  return await resolveThreadConfiguration(app, {
     conversationId,
     locationConfiguration:
       destination.platform === "slack"
@@ -228,7 +227,7 @@ async function loadNotes(
   turnInputs: TurnRequester["inputs"],
 ): Promise<string[] | undefined> {
   if (turnInputs.length > inputs.length) return undefined;
-  return await loadTurnConversationNotes(app, {
+  return await loadTurnThreadNotes(app, {
     conversationId: turn.conversationId,
     turnId: turn.turnId,
   });
@@ -245,7 +244,7 @@ async function loadTurnContext(
   const requester = await findTurnRequester(deps, ctx.turn);
   const [{ context, location }, { behavior }] = await Promise.all([
     promptHookContext(deps, ctx, requester),
-    readTurnConversation(deps, ctx.turn, requester.requester),
+    readTurnThread(deps, ctx.turn, requester.requester),
   ]);
   const { actor } = context;
   const includeSessionContext = !hasRuntimeTurnContext(ctx.history);
@@ -279,14 +278,13 @@ async function loadTurnContext(
       ? loadDispatch(deps.app, ctx.turn.conversationId, requester)
       : undefined,
     includeSessionContext
-      ? readConversationSpace(deps.app, ctx.turn.conversationId)
+      ? readThreadSpace(deps.app, ctx.turn.conversationId)
       : undefined,
   ]);
   const text = buildTurnContextPrompt({
     askerTimezone,
     configuration,
     conversationNotes,
-    disabledTools: findStepToolPlan(deps.app, ctx.turn)?.disabledTools,
     includeSessionContext,
     pluginPromptContributions,
     userCustomization,
@@ -329,7 +327,7 @@ async function loadDispatch(
   ) {
     return undefined;
   }
-  const dispatchId = getDispatchIdForConversation(conversationId);
+  const dispatchId = getDispatchIdForThread(conversationId);
   const record = dispatchId
     ? await getDispatchRecord(app, dispatchId)
     : undefined;

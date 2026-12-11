@@ -14,11 +14,11 @@ import { operations } from "../operations";
 import type { McpScope } from "./oauth/scopes";
 import type { McpToolContext } from "./tool-context";
 import { registerMcpOperationTool } from "./tools/operation";
-import { registerCreateConversationTool } from "./tools/create-conversation";
+import { registerCreateThreadTool } from "./tools/create-thread";
 import { registerGetAutomationTool } from "./tools/get-automation";
-import { registerGetConversationTool } from "./tools/get-conversation";
-import { registerListConversationMessagesTool } from "./tools/list-conversation-messages";
-import { registerSearchConversationsTool } from "./tools/search-conversations";
+import { registerGetThreadTool } from "./tools/get-thread";
+import { registerListThreadMessagesTool } from "./tools/list-thread-messages";
+import { registerSearchThreadsTool } from "./tools/search-threads";
 import { registerSendMessageTool } from "./tools/send-message";
 
 type RegisterTool = (server: McpServer, context: McpToolContext) => void;
@@ -29,15 +29,12 @@ type RegisterTool = (server: McpServer, context: McpToolContext) => void;
  */
 const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
   "conversations:read": [
-    registerSearchConversationsTool,
-    registerGetConversationTool,
-    registerListConversationMessagesTool,
+    registerSearchThreadsTool,
+    registerGetThreadTool,
+    registerListThreadMessagesTool,
   ],
   "conversations:manage": [],
-  "conversations:write": [
-    registerCreateConversationTool,
-    registerSendMessageTool,
-  ],
+  "conversations:write": [registerCreateThreadTool, registerSendMessageTool],
   "inbox_items:read": [],
   "automations:read": [registerGetAutomationTool],
   "automations:manage": [],
@@ -45,11 +42,11 @@ const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
 };
 
 function readInstructions(agentName: string): string {
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations and automations, and read your inbox items. They cannot send a message. To ask ${agentName} for work or to answer an inbox item, use the Slack or dashboard link in a result.`;
+  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} threads and automations, and read your inbox items. They cannot send a message. To ask ${agentName} for work or to answer an inbox item, use the Slack or dashboard link in a result.`;
 }
 
 function writeInstructions(agentName: string): string {
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations and automations, and read your inbox items. createConversation and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getConversation with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
+  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} threads and automations, and read your inbox items. createThread and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getThread with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
 }
 
 /**

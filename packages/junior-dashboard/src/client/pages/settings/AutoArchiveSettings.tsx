@@ -18,7 +18,7 @@ import { NativeSelect } from "../../components/ui/native-select";
 import { InlineError } from "../../components/InlineError";
 import { AnchorHeading } from "../../components/layout/AnchorHeading";
 import { Card } from "../../components/layout/Card";
-import { useArchiveDoneConversations } from "../../conversations/autoArchiveQueries";
+import { useArchiveDoneThreads } from "../../threads/autoArchiveQueries";
 import { patch } from "../../http";
 import type { DashboardCoreData } from "../../types";
 
@@ -65,7 +65,7 @@ export function AutoArchiveSettings({
       );
     },
   });
-  const archiveDone = useArchiveDoneConversations();
+  const archiveDone = useArchiveDoneThreads();
   const enabled = identity.autoArchiveDefault ?? false;
   const graceHours = identity.autoArchiveGraceHours ?? 24;
   // Keep a saved value that is not a preset, so the select shows the truth.
@@ -142,7 +142,7 @@ export function AutoArchiveSettings({
           </Button>
           {archiveDone.isSuccess ? (
             <p className="m-0 text-sm text-dashboard-text-muted" role="status">
-              {formatArchivedCount(archiveDone.data.conversations.length)}
+              {formatArchivedCount(archiveDone.data.threads.length)}
             </p>
           ) : null}
           {archiveDone.isError ? (

@@ -11,7 +11,7 @@ import {
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
 import { JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE } from "@/deployment";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { mswServer } from "../msw/server";
 import { useAppContext } from "../fixtures/app-context";
@@ -139,7 +139,7 @@ describe("plugin tasks that a route starts", () => {
   async function startQueuedApp(appContext: AppContext, store: DemoStore) {
     await appContext.state.close();
     const { app } = await createTestApp({
-      conversationWorkQueue: () => createConversationWorkQueueTestAdapter(),
+      conversationWorkQueue: () => createThreadWorkQueueTestAdapter(),
       plugins: defineJuniorPlugins([demoPlugin(store)]),
       queue: { apiUrl: `http://127.0.0.1:${port}` },
       waitUntil: createWaitUntilCollector().fn,

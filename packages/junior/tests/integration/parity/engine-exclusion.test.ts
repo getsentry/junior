@@ -4,11 +4,11 @@
 // old engine's Turn ends.
 import { eq } from "drizzle-orm";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
 import { describe, expect, it, vi } from "vitest";
 import { useLogRecords } from "../../fixtures/logging";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import { juniorConversationEvents, juniorTurns } from "@/db/schema";
+import { juniorThreadEvents, juniorTurns } from "@/db/schema";
 import {
   calls,
   messageAgent,
@@ -65,9 +65,9 @@ async function startedTurns() {
   const db = testApp().sql.db();
   const started = (
     await db
-      .select({ payload: juniorConversationEvents.payload })
-      .from(juniorConversationEvents)
-      .where(eq(juniorConversationEvents.type, "turn_started"))
+      .select({ payload: juniorThreadEvents.payload })
+      .from(juniorThreadEvents)
+      .where(eq(juniorThreadEvents.type, "turn_started"))
   ).map(({ payload }) => String(payload["turnId"]));
   const core = new Set(
     (await db.select({ id: juniorTurns.id }).from(juniorTurns)).map(
@@ -158,10 +158,10 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
         const authorization = async () =>
-          conversationPendingMessagesReportSchema.parse(
+          threadPendingMessagesReportSchema.parse(
             await (
               await fixture.webRequest(
-                `/api/conversations/${encodeURIComponent(id)}/queued-messages`,
+                `/api/threads/${encodeURIComponent(id)}/queued-messages`,
                 { method: "GET" },
               )
             ).json(),

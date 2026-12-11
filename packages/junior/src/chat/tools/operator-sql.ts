@@ -32,7 +32,6 @@ function findSqlState(
 export const runOperatorSqlToolDefinition = zodToolDefinition({
   exposure: "deferred",
   source: OPERATOR_TOOL_SOURCE,
-  executionMode: "sequential",
   annotations: {
     destructiveHint: true,
     idempotentHint: false,

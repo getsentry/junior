@@ -2,12 +2,12 @@ import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { readAutomationTitlesByConversationId } from "@/automations/execution-stats";
-import { conversationIsActiveSql } from "@/conversations/sql/status";
+import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { threadIsActiveSql } from "@/threads/sql/status";
 import { microUsdSql, microUsdToUsd } from "@/db/micro-usd";
 import {
-  juniorConversationMetrics,
-  juniorConversations,
+  juniorThreadMetrics,
+  juniorThreads,
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
@@ -15,12 +15,12 @@ import {
   slackLocationLabel,
   summaryFromRow,
   surfaceLabel,
-} from "@/conversations/reporting";
-import { readConversationAccessFromSql } from "@/conversations/access";
-import { readFirstHumanMessageTexts } from "@/conversations/first-message";
-import { readConversationTreeMetricsFromSql } from "@/conversations/usage";
+} from "@/threads/reporting";
+import { readThreadAccessFromSql } from "@/threads/access";
+import { readFirstHumanMessageTexts } from "@/threads/first-message";
+import { readThreadTreeMetricsFromSql } from "@/threads/usage";
 import type {
-  ConversationStatsItem,
+  ThreadStatsItem,
   ActorActivityDayReport,
   ActorIdentity,
   ActorProfileReport,
@@ -30,7 +30,7 @@ import {
   activityDays,
   activityHours,
   activitySixHours,
-  conversationRootId,
+  threadRootId,
   emptyActivityDay,
   emptyTotals,
   metricSum,
@@ -48,7 +48,7 @@ import { trailingUtcHourWindow } from "@/api/reporting-window";
 
 type AggregateRow = {
   active: number;
-  conversations: number;
+  threads: number;
   durationMs: number;
   failed: number;
   tokens: number | null;
@@ -65,7 +65,7 @@ function emptyProfile(email: string, nowMs: number): ActorProfileReport {
     activitySixHours: activitySixHours(new Map(), nowMs),
     generatedAt: new Date(nowMs).toISOString(),
     locations: [],
-    recentConversations: [],
+    recentThreads: [],
     actor: { email },
     source: "conversation_index",
     surfaces: [],
@@ -76,19 +76,19 @@ function emptyProfile(email: string, nowMs: number): ActorProfileReport {
 }
 
 function addAggregate(
-  map: Map<string, ConversationStatsItem>,
+  map: Map<string, ThreadStatsItem>,
   label: string,
   row: AggregateRow,
 ): void {
   const item = map.get(label) ?? {
     active: 0,
-    conversations: 0,
+    threads: 0,
     durationMs: 0,
     failed: 0,
     label,
   };
   item.active += row.active;
-  item.conversations += row.conversations;
+  item.threads += row.threads;
   item.durationMs += row.durationMs;
   item.failed += row.failed;
   if (row.tokens !== null) item.tokens = (item.tokens ?? 0) + row.tokens;
@@ -161,7 +161,7 @@ function rootBucketRows(
     unit: "day" | "hour";
   },
 ) {
-  const metrics = juniorConversationMetrics;
+  const metrics = juniorThreadMetrics;
   // A literal, so the grouped and selected bucket expressions match.
   const unit = sql.raw(`'${args.unit}'`);
   const bucket = sql<Date>`date_trunc(${unit}, ${metrics.occurredAt} AT TIME ZONE 'UTC')`;
@@ -170,7 +170,7 @@ function rootBucketRows(
   const rootBuckets = db
     .select({
       bucket: bucket.as("bucket_start"),
-      rootConversationId: conversationRootId.as("bucket_root_id"),
+      rootConversationId: threadRootId.as("bucket_root_id"),
       lastAt: sql`max(${metrics.occurredAt})`.as("bucket_last_at"),
       costMicroUsd: metricSum("cost_micro_usd").as("bucket_cost_micro_usd"),
       durationMs: metricSum("duration_ms").as("bucket_duration_ms"),
@@ -183,8 +183,8 @@ function rootBucketRows(
     )
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .innerJoin(
-      juniorConversations,
-      eq(juniorConversations.conversationId, metrics.conversationId),
+      juniorThreads,
+      eq(juniorThreads.conversationId, metrics.conversationId),
     )
     .where(
       and(
@@ -196,7 +196,7 @@ function rootBucketRows(
         ]),
       ),
     )
-    .groupBy(bucket, conversationRootId)
+    .groupBy(bucket, threadRootId)
     .as("person_root_buckets");
   // The window reads one row per bucket and root, not one per metric row.
   const buckets = db
@@ -216,9 +216,9 @@ function rootBucketRows(
   return db
     .select({
       active: sql<number>`(count(*) FILTER (
-        WHERE ${buckets.isLastTurn} AND ${conversationIsActiveSql(turnRoot)}
+        WHERE ${buckets.isLastTurn} AND ${threadIsActiveSql(turnRoot)}
       ))::integer`,
-      conversations: sql<number>`count(*)::integer`,
+      threads: sql<number>`count(*)::integer`,
       costMicroUsd: microUsdSql(sql`sum(${buckets.costMicroUsd})`),
       date: sql<string>`TO_CHAR(${buckets.bucket}, ${sql.raw(`'${format}'`)})`,
       durationMs: sql<number>`COALESCE(sum(${buckets.durationMs}), 0)::double precision`,
@@ -308,11 +308,11 @@ export async function readPeopleProfileFromSql(
   };
   const days = activityBuckets(dayRows);
   const hours = activityBuckets(hourRows);
-  const locations = new Map<string, ConversationStatsItem>();
+  const locations = new Map<string, ThreadStatsItem>();
   for (const row of locationRows) {
     addAggregate(locations, locationLabel(row), row);
   }
-  const surfaces = new Map<string, ConversationStatsItem>();
+  const surfaces = new Map<string, ThreadStatsItem>();
   for (const row of surfaceRows) {
     addAggregate(
       surfaces,
@@ -327,9 +327,9 @@ export async function readPeopleProfileFromSql(
     automationTitleByConversation,
     firstHumanMessageTextByConversation,
   ] = await Promise.all([
-    readConversationAccessFromSql(db, recentConversationIds, options.viewer),
-    readConversationTreeMetricsFromSql(db, recentConversationIds),
-    readAutomationTitlesByConversationId(app, recentRows),
+    readThreadAccessFromSql(db, recentConversationIds, options.viewer),
+    readThreadTreeMetricsFromSql(db, recentConversationIds),
+    readAutomationTitlesByThreadId(app, recentRows),
     readFirstHumanMessageTexts(db, recentRows),
   ]);
 
@@ -339,7 +339,7 @@ export async function readPeopleProfileFromSql(
     activitySixHours: activitySixHours(hours, nowMs),
     generatedAt: new Date(nowMs).toISOString(),
     locations: statsItems(locations),
-    recentConversations: recentRows.map((row) =>
+    recentThreads: recentRows.map((row) =>
       summaryFromRow(row, {
         access: accessByConversation.get(row.conversationId),
         automationTitle: automationTitleByConversation.get(row.conversationId),
@@ -355,7 +355,7 @@ export async function readPeopleProfileFromSql(
     totals: {
       active: person.active,
       activeDays: person.activeDays,
-      conversations: person.conversations,
+      threads: person.threads,
       durationMs: person.durationMs,
       failed: person.failed,
       ...(person.tokens !== null ? { tokens: person.tokens } : undefined),

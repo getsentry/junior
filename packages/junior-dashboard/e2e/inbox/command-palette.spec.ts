@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { mockLandingAutomationApis } from "../automation-landing-fixture";
 import {
-  conversationQuestions,
+  threadQuestions,
   expandRow,
   mockInboxItems,
   rollout,
@@ -13,7 +13,7 @@ import { waitForRequestsToEnd, waitForSettingsReads } from "../harness";
 import { desktop, mobile, screenshot } from "../screenshot";
 import { pickOption } from "../pick-option";
 import { expectRequestBudget } from "../request-budget";
-import { mockConversationDetail } from "../mock-reports";
+import { mockThreadDetail } from "../mock-reports";
 
 test.describe("new UI", () => {
   const CHECKOUT_TRIAGE_ID = "slack:CQA123:1770000000.000100";
@@ -21,7 +21,7 @@ test.describe("new UI", () => {
 
   const question = {
     owner: { id: CLOSED_ISSUE_ID, kind: "conversation" },
-    rootConversationId: CLOSED_ISSUE_ID,
+    rootThreadId: CLOSED_ISSUE_ID,
     assignedToEveryone: false,
     assignees: [
       {
@@ -34,7 +34,7 @@ test.describe("new UI", () => {
     canAct: true,
     canAnswer: true,
     canTake: false,
-    conversationIds: [CLOSED_ISSUE_ID],
+    threadIds: [CLOSED_ISSUE_ID],
     createdAt: "2026-08-07T08:00:00.000Z",
     id: "item-rollback",
     subject: { id: "item-rollback", kind: "question" },
@@ -62,13 +62,13 @@ test.describe("new UI", () => {
    */
   async function routeAsParticipant(
     page: Page,
-    conversationId: string,
+    threadId: string,
     inboxItemId?: string,
   ) {
     await page.route(
-      `**/api/conversations/${encodeURIComponent(conversationId)}*`,
+      `**/api/threads/${encodeURIComponent(threadId)}*`,
       async (route) => {
-        const detail = await mockConversationDetail(route);
+        const detail = await mockThreadDetail(route);
         const last = detail.events.at(-1)!;
         const events = inboxItemId
           ? [
@@ -103,7 +103,7 @@ test.describe("new UI", () => {
   }) => {
     await page.setViewportSize({ height: 800, width: 1280 });
     // Rows must not wait on the server search.
-    await page.route(/\/api\/conversations\?q=/, (route) => route.abort());
+    await page.route(/\/api\/threads\?q=/, (route) => route.abort());
     await routeAsParticipant(page, CHECKOUT_TRIAGE_ID);
     await page.goto(`${dashboard.baseURL}/inbox`);
 
@@ -163,10 +163,10 @@ test.describe("new UI", () => {
       releaseQuestion = resolve;
     });
     await page.route(
-      `**/api/conversations/${encodeURIComponent(CLOSED_ISSUE_ID)}/questions?*`,
+      `**/api/threads/${encodeURIComponent(CLOSED_ISSUE_ID)}/questions?*`,
       async (route) => {
         await questionHeld;
-        await route.fulfill({ json: conversationQuestions(route, [question]) });
+        await route.fulfill({ json: threadQuestions(route, [question]) });
       },
     );
     await page.goto(`${dashboard.baseURL}/inbox`);
@@ -587,7 +587,7 @@ test.describe("new UI", () => {
     await page.keyboard.press("ControlOrMeta+k");
     const palette = page.getByRole("dialog", { name: "Go to conversation" });
     const conversationsSearched = page.waitForResponse((response) =>
-      response.url().includes("/api/conversations?q="),
+      response.url().includes("/api/threads?q="),
     );
     await palette.getByRole("combobox").fill("zzqx nothing");
     // The conversation search has answered; `/api/search` still reads.

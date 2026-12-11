@@ -5,13 +5,13 @@ import { createFreshAppContext, useAppContext } from "../fixtures/app-context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import {
   SLACK_DESTINATION,
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../fixtures/thread-work";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
-import { hydrateConversationMessages } from "@/conversations/messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { hydrateThreadMessages } from "@/threads/messages";
+import { coerceThreadState } from "@/chat/state/thread";
 import type { AgentRun } from "@/chat/agent/types";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
@@ -60,7 +60,7 @@ let requestDeadlineModule: RequestDeadlineModule;
 let turnSessionStoreModule: TurnSessionStoreModule;
 let turnWakeModule: TurnWakeModule;
 let taskExecutionStoreModule: TaskExecutionStoreModule;
-let queue: ConversationWorkQueueTestAdapter;
+let queue: ThreadWorkQueueTestAdapter;
 let agentRunner: AgentRunner;
 let agentRuns: AgentRun[];
 
@@ -97,7 +97,7 @@ const EVENT_TASK = ["<task>", "subscribed PR checks failed", "</task>"].join(
 
 describe("paused turn Slack integration", () => {
   beforeEach(async () => {
-    queue = createConversationWorkQueueTestAdapter();
+    queue = createThreadWorkQueueTestAdapter();
     agentRuns = [];
     agentRunner = createModelAgentRunnerForRun(testApp(), (run) => {
       agentRuns.push(run);
@@ -296,8 +296,8 @@ describe("paused turn Slack integration", () => {
       }
     ).processing;
     expect(processing?.activeTurnId).toBeUndefined();
-    const conversation = coerceThreadConversationState({});
-    await hydrateConversationMessages(app, {
+    const conversation = coerceThreadState({});
+    await hydrateThreadMessages(app, {
       conversation,
       conversationId,
     });
@@ -558,7 +558,7 @@ describe("paused turn Slack integration", () => {
       },
     ];
     // The first three messages are an earlier Turn.
-    const { commitMessages } = await import("@/conversations/projection");
+    const { commitMessages } = await import("@/threads/projection");
     await commitMessages(app, {
       conversationId,
       messages: piMessages.slice(0, 3),
@@ -905,7 +905,7 @@ describe("paused turn Slack integration", () => {
       resumedFromSliceId: 1,
       errorMessage: "Agent turn timed out",
     });
-    await taskExecutionStoreModule.recordConversationActivity(app, {
+    await taskExecutionStoreModule.recordThreadActivity(app, {
       state: app.state,
       conversationId,
       destination: SLACK_DESTINATION,

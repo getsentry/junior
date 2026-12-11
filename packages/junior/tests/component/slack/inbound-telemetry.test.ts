@@ -4,11 +4,11 @@ import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { slackMessageAttributes } from "@/chat/ingress/slack-message-telemetry";
 import { slackEventEnvelopeSchema } from "@/chat/ingress/slack-payload";
 import {
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
   slackWebhookRequest,
-} from "../../fixtures/conversation-work";
+} from "../../fixtures/thread-work";
 import { slackEventsApiEnvelope } from "../../fixtures/slack/factories/events";
 import { useAppContext } from "../../fixtures/app-context";
 import { useSentryCapture } from "../../fixtures/sentry";
@@ -42,7 +42,7 @@ describe("Slack inbound telemetry", () => {
           app: testApp(),
           getSlackAdapter: createSlackAdapterFixture,
           state,
-          queue: createConversationWorkQueueTestAdapter(),
+          queue: createThreadWorkQueueTestAdapter(),
           runtime: createNoopSlackWebhookRuntime(),
         },
         waitUntil: () => {},
