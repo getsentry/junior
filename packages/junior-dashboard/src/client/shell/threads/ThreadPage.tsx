@@ -619,31 +619,34 @@ export function ThreadPage(props: {
     <ArtifactCommentsContext value={artifactComments}>
       <ArtifactPreviewPanel
         card={preview}
+        conversationId={threadId}
         onClose={() => setPreview(undefined)}
       />
     </ArtifactCommentsContext>
   ) : (
     <>
       {detailsShown ? (
-        <ThreadDetailsPanel
-          conversation={conversation}
-          threadId={threadId}
-          detail={conversationDetail}
-          highlightReview={reviewOpen}
-          links={links}
-          memoryList={memoryList}
-          onClose={closeDetails}
-          onOpenSubagent={subagent.open}
-          onEditSpace={spaceActions.edit}
-          onSelectMemory={(entry) => {
-            // Memory rows show only in the Conversation view, and search
-            // can hide them.
-            if (view !== "rich") onViewChange("rich");
-            setSearch("");
-            setRevealSeq(entry.seq);
-            setMemoryJumpSeq(entry.seq);
-          }}
-        />
+        <OpenArtifactPreviewContext value={setPreview}>
+          <ThreadDetailsPanel
+            conversation={conversation}
+            threadId={threadId}
+            detail={conversationDetail}
+            highlightReview={reviewOpen}
+            links={links}
+            memoryList={memoryList}
+            onClose={closeDetails}
+            onOpenSubagent={subagent.open}
+            onEditSpace={spaceActions.edit}
+            onSelectMemory={(entry) => {
+              // Memory rows show only in the Conversation view, and search
+              // can hide them.
+              if (view !== "rich") onViewChange("rich");
+              setSearch("");
+              setRevealSeq(entry.seq);
+              setMemoryJumpSeq(entry.seq);
+            }}
+          />
+        </OpenArtifactPreviewContext>
       ) : null}
       {showEvent ? (
         <ThreadEventDetails

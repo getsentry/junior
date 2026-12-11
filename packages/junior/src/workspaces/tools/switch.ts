@@ -82,7 +82,6 @@ function buildingWorkspaceResult(input: {
 
 /** Static definition of `switchWorkspace`. */
 export const switchWorkspaceToolDefinition = zodToolDefinition({
-  executionMode: "sequential",
   exposure: "modelOnly",
   annotations: {
     destructiveHint: true,

@@ -11,7 +11,6 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 export const setThreadSpaceRootToolDefinition = zodToolDefinition({
   exposure: "deferred",
   source: SPACES_TOOL_SOURCE,
-  executionMode: "sequential",
   annotations: {
     // Turning a Space back deletes its instructions and configuration.
     destructiveHint: true,

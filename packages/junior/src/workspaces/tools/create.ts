@@ -28,7 +28,6 @@ export function createWorkspaceToolDefinition(
     guardian: ({ name }) => ({
       target: { ref: `Workspace ${name}`, audience: "internal" },
     }),
-    executionMode: "sequential",
     annotations: {
       destructiveHint: false,
       idempotentHint: false,

@@ -4036,7 +4036,7 @@
       }
     ],
     "mergedIds": ["turn-lifecycle:status-needs-input-after-failure"],
-    "note": "Covered on both engines in reader-turn-failure.test.ts: a web message reads working before its Turn starts, failed after the Turn fails, and done after a later Turn. Main sets working when the message queues work (src/threads/sql/store.ts:952). Core now writes working in the commit of a web input (src/turn-steps/ingress.ts appendAcceptedInput), so the Turn's start and end set the status after it. Two paths drop a web input that started no Turn. A stop sets stopped after the drop (src/threads/session-stop.ts:181; case turn-lifecycle:dashboard-stop-returns-queued-text in queued-messages.test.ts). A cancel or edit of a queued message sets idle over working when no queued or running Turn and no waiting input is left, as main sets idle for work that ended with no Turn end (src/threads/sql/store.ts:957); core does it in src/threads/compat__cancel-pending.ts settleDroppedWork, and queued-messages.test.ts checks it on both engines. The status stays stored, not derived from the inbox, because design/conversation-status.md (`current`) says a reader never derives it. Slack input still sets working only at turn_started; main's Slack status before a Turn starts is not checked.",
+    "note": "Covered on both engines in reader-turn-failure.test.ts: a web message reads working before its Turn starts, failed after the Turn fails, and done after a later Turn. Main sets working when the message queues work (src/threads/sql/store.ts:952). Core now writes working in the commit of a web input (src/turn-steps/ingress.ts appendAcceptedInput), so the Turn's start and end set the status after it. Two paths drop a web input that started no Turn. A stop sets stopped after the drop (src/threads/session-stop.ts:181; case turn-lifecycle:dashboard-stop-returns-queued-text in queued-messages.test.ts). A cancel or edit of a queued message sets idle over working when no queued or running Turn and no waiting input is left, as main sets idle for work that ended with no Turn end (src/threads/sql/store.ts:957); core does it in src/threads/compat__cancel-pending.ts settleDroppedWork, and queued-messages.test.ts checks it on both engines. The status stays stored, not derived from the inbox, because design/thread-status.md (`current`) says a reader never derives it. Slack input still sets working only at turn_started; main's Slack status before a Turn starts is not checked.",
     "decision": "Decided 2026-12-04 (Thomas Jiang): \"Yes, continue\" on \"Show `working` before a web message's Turn starts, like main.\""
   },
   {
@@ -14148,7 +14148,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 63,
+        "line": 66,
         "name": "does not run a call that Guardian asks about, and tells the model to ask for it",
         "path": "switchable"
       }
@@ -14206,7 +14206,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 900,
+        "line": 881,
         "name": "rethrows disabled authorization errors",
         "path": "main-only"
       }
@@ -14372,13 +14372,6 @@
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
         "line": 1763,
         "name": "runs bash in an explicit workspace cwd",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 797,
-        "name": "marks sandbox bash as sequential",
         "path": "main-only"
       }
     ],
@@ -14733,7 +14726,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Covered on both engines in codemode-calls.test.ts:145: three calls of a reviewed plugin tool (sequential for direct calls) that a script starts before it awaits get three Guardian reviews before any of them runs, and run at the same time. Main's bridge batches the drain (src/chat/codemode/bridge.ts). Main reviews it in pi-tool-adapter.ts:622-627 and runs each call after its review (pi-tool-adapter.ts:671-676); core reviews it in src/turn-steps/script-pipeline.ts:73-74 and runs each call after its review (script-pipeline.ts:121-144)."
+    "note": "Covered on both engines in codemode-calls.test.ts:145: three calls of a reviewed plugin tool that a script starts before it awaits get three Guardian reviews before any of them runs, and run at the same time. Main's bridge batches the drain (src/chat/codemode/bridge.ts). Main reviews it in pi-tool-adapter.ts:622-627 and runs each call after its review (pi-tool-adapter.ts:671-676); core reviews it in src/turn-steps/script-pipeline.ts:73-74 and runs each call after its review (script-pipeline.ts:121-144)."
   },
   {
     "id": "tools-guardian:codemode-picks-scripts",
@@ -15114,7 +15107,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 83,
+        "line": 86,
         "name": "does not run a call that Guardian denies, and tells the model not to work around it",
         "path": "switchable"
       }
@@ -15522,7 +15515,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 154,
+        "line": 167,
         "name": "counts the cost of each review in the Conversation's usage",
         "path": "switchable"
       }
@@ -16046,16 +16039,15 @@
     ]
   },
   {
-    "id": "tools-guardian:sign-in-wait-skips-later-calls",
+    "id": "tools-guardian:sign-in-wait-runs-other-calls",
     "domain": "tools-guardian",
     "area": "mcp-and-auth",
-    "behavior": "When a call in a sequential tool batch waits for the person's MCP or plugin sign-in, the later calls of that batch do not run, and after the sign-in the model gets a \"No result provided\" error for each of them.",
+    "behavior": "When a call waits for the person's plugin sign-in, the other calls of its step still run, because they start at the same time, and after the sign-in the model gets their results.",
     "sources": [
-      "packages/junior/src/chat/services/mcp-auth-orchestration.ts (abortAgent)",
-      "@earendil-works/pi-agent-core dist/agent-loop.js executeToolCallsSequential (break when the run aborted)",
-      "@earendil-works/pi-ai dist/api/transform-messages.js (\"No result provided\" for a call without a result)"
+      "packages/junior/src/chat/tool-support/pi-tool-adapter.ts:createPiAgentTools executionMode",
+      "packages/junior/src/core/turn/step.ts:finishToolCalls"
     ],
-    "entryPoints": ["searchMcpTools", "callMcpTool", "plugin tools"]
+    "entryPoints": ["plugin tools"]
   },
   {
     "id": "tools-guardian:mcp-auth-pause",
@@ -16207,7 +16199,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 747,
+        "line": 739,
         "name": "answers a person who never connected, until the Admin disconnects it",
         "path": "switchable"
       }
@@ -16275,7 +16267,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 103,
+        "line": 106,
         "name": "keeps an ask in a scheduled Automation run, so the run asks the person",
         "path": "switchable"
       }
@@ -16425,7 +16417,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 41,
+        "line": 44,
         "name": "runs a reviewed write that Guardian allows, with no question",
         "path": "switchable"
       }
@@ -16603,7 +16595,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 817,
+        "line": 798,
         "name": "rethrows plugin auth pauses",
         "path": "main-only"
       },
@@ -17044,7 +17036,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 665,
+        "line": 657,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17066,7 +17058,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 665,
+        "line": 657,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17075,10 +17067,10 @@
     "decision": "Decided 2026-12-05 (Thomas Jiang): \"Keep core's\", answering: \"If a Turn connects an MCP provider and then fails (for example on an action review), core keeps the provider connected for the next Turn. Main forgets it, so the model has to search for the tools again. Keep core's, or match main?\""
   },
   {
-    "id": "tools-guardian:reviewed-tools-sequential",
+    "id": "tools-guardian:reviewed-tools-parallel",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "A direct tool that may need review runs one at a time, so each call is reviewed alone before it runs.",
+    "behavior": "The calls of a direct tool that may need review run at the same time as the other calls of their step: their reviews overlap, and each call runs right after its own review.",
     "sources": [
       "packages/junior/src/chat/tool-support/pi-tool-adapter.ts:createPiAgentTools executionMode"
     ],
@@ -17088,18 +17080,18 @@
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
         "line": 763,
-        "name": "serializes tools whose actions may require review",
+        "name": "runs reviewed tools and sandbox bash in parallel",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 130,
-        "name": "reviews each call of a step alone, right before it runs",
+        "line": 133,
+        "name": "reviews the calls of a step at the same time, and runs each right after its own review",
         "path": "switchable"
       }
     ],
-    "note": "Parity case: parity/guardian-decisions.test.ts:133, with shared asserts on both engines: two calls of a reviewed tool in one model step get two reviews of one action each, and each call runs right after its own review. Main marks the tool sequential for Pi (src/chat/tool-support/pi-tool-adapter.ts:826); core marks it so for its step (src/turn-steps/tools.ts:185), both with isSequentialTool (src/chat/tool-support/definition.ts:207)."
+    "note": "Parity case: parity/guardian-decisions.test.ts, with shared asserts on both engines: two calls of a reviewed tool in one model step both run, get two reviews that overlap, and each call runs after its own review. Only a tool with `executionMode: sequential` runs its step one call at a time (main: src/chat/tool-support/pi-tool-adapter.ts:createPiAgentTools; core: src/turn-steps/tools.ts:coreTool)."
   },
   {
     "id": "tools-guardian:run-built-tools-by-capability",
@@ -19771,14 +19763,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/sign-in-wait.test.ts",
-        "line": 137,
+        "line": 112,
         "name": "keeps waiting for an MCP sign-in after its link expires",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/sign-in-wait.test.ts",
-        "line": 160,
+        "line": 135,
         "name": "keeps waiting for a plugin sign-in after its link expires",
         "path": "switchable"
       }

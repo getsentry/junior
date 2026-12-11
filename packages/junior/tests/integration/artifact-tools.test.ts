@@ -21,6 +21,8 @@ const CHECKOUT = "/vercel/sandbox/repos/junior-artifacts";
 const REPOSITORY = "https://git.example.com/acme/artifacts";
 // The scp form of REPOSITORY, in other case, which still matches it.
 const ORIGIN = "git@git.example.com:Acme/Artifacts.git";
+/** The engine fixture's web viewer. */
+const VIEWER = "alice@example.com";
 
 type Args = Record<string, unknown>;
 
@@ -170,7 +172,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     );
   });
 
-  it("starts a dev preview of the checkout as it is", async () => {
+  it("starts a dev preview of the checkout, and a viewer starts it again", async () => {
     const fixture = await createFixture();
     let created = "";
     // A dev server that answers only with the preview's secret, like
@@ -238,6 +240,26 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       .where(eq(juniorArtifactPreviews.slug, created));
     // The server answered only because it got the secret and the origin.
     expect(preview?.upstreamUrl).toMatch(/-5173\.preview\.localhost$/);
+    expect(preview?.checkoutPath).toBe(CHECKOUT);
+
+    // The Turn stopped the server. A viewer starts it again with no Turn.
+    await fixture.webJoin(fixture.conversationId(THREAD_TS));
+    const path = `/api/artifacts/${created}/preview`;
+    const status = async () =>
+      await (await fixture.dashboardRequest(VIEWER, path)).json();
+    expect(await status()).toEqual({ status: "stopped" });
+    const start = await fixture.dashboardRequest(VIEWER, `${path}/start`, {
+      method: "POST",
+    });
+    expect(await start.json()).toEqual({ status: "starting" });
+    await expect
+      .poll(status, { timeout: 15_000 })
+      .toEqual({ status: "running" });
+    // A start while it runs leaves it running.
+    const again = await fixture.dashboardRequest(VIEWER, `${path}/start`, {
+      method: "POST",
+    });
+    expect(await again.json()).toEqual({ status: "running" });
   });
 
   it("shows the dev server's output when it does not start", async () => {

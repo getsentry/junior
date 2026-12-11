@@ -375,7 +375,6 @@ export function createUpdateAutomationTool(
       openWorldHint: true,
       readOnlyHint: false,
     },
-    executionMode: "sequential",
     description:
       "Update the title, instruction or skill and its context, trigger, outcomes, credential use, or status of a scheduled or event automation. Anyone in the workspace can update anything on an automation in a public channel, including its outcomes and destination. Automations in private channels and DMs can be updated from there or by their creator; only their creator can move them. A non-creator who changes the instruction, skill, context, trigger, outcomes, or destination switches it to system credentials.",
     inputSchema,
