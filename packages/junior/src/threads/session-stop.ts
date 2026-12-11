@@ -254,7 +254,7 @@ export async function stopThreadTree(
     if (stopped.turnIds.length === 0 && stopped.dropped.length === 0) continue;
     onStopSaved();
     // A waiting Turn is no work to stop, as main's Turn paused for a sign-in
-    // is not runnable (`chat/task-execution/state.ts:stopConversationWork`).
+    // is not runnable (`chat/task-execution/state.ts:stopThreadWork`).
     const worked = stopped.turnIds.filter(
       (turnId) => !stopped.waitingTurnIds.includes(turnId),
     );
