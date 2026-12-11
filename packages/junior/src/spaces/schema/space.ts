@@ -54,7 +54,7 @@ export const createSpaceBodySchema = z
     kind: spaceKindSchema
       .default("thread")
       .describe(
-        "How the agent works in the Space. `thread` does each task that people ask for. `lead` takes a goal, runs the work in Threads, checks the results, and asks people only when it needs them. It cannot change later.",
+        "Kind of the Space's root. `thread`, the default, does the work there. `lead` is experimental: it hands each piece of work to its own Thread and checks the result. It cannot change later.",
       ),
   })
   .strict();
