@@ -129,6 +129,12 @@ export interface GitHubPullRequestActionTarget extends GitHubPullRequestTarget {
    * people and by Junior with no GitHub read.
    */
   commentBy?: string;
+  /**
+   * A merge, a close, or a review request: its sync runs in the webhook,
+   * because the item must end or ask the reviewer at once. Other events
+   * start the windowed sync task (`startPullRequestActionSyncs`).
+   */
+  now?: true;
   /** The login of the reviewer that a `review_requested` webhook asks. */
   reviewRequested?: string;
 }
@@ -159,14 +165,12 @@ const commentWebhookSchema = z.object({
   repository: repositorySchema,
 });
 
-/**
- * Return the pull requests whose next action one webhook can change. Check
- * suites start `startCheckSuitePullRequestActionSyncs` instead.
- */
+/** Return the pull requests whose next action one webhook can change. */
 export function pullRequestActionTargets(
   eventName: string,
   body: unknown,
 ): GitHubPullRequestActionTarget[] {
+  if (eventName === "check_suite") return checkSuitePullRequests(body);
   if (
     eventName === "issue_comment" ||
     eventName === "pull_request_review_comment"
@@ -195,14 +199,18 @@ export function pullRequestActionTargets(
   ) {
     return [];
   }
+  const { action } = parsed.data;
   const reviewer =
-    parsed.data.action === "review_requested"
+    action === "review_requested"
       ? parsed.data.requested_reviewer?.login
       : undefined;
   return [
     {
       number: parsed.data.pull_request.number,
       repositoryFullName: parsed.data.repository.full_name,
+      ...((action === "closed" || action === "review_requested") && {
+        now: true as const,
+      }),
       ...(reviewer ? { reviewRequested: reviewer } : undefined),
     },
   ];
@@ -447,12 +455,6 @@ async function syncOne(
   if (!opener?.conversationId) return;
   const items = args.inboxItems.forConversation(opener.conversationId);
   const requesterLogin = await args.loadGitHubLogin?.(opener.identityId);
-  if (
-    target.commentBy !== undefined &&
-    !sameLogin(target.commentBy, requesterLogin)
-  ) {
-    return;
-  }
   // Junior owns only the pull requests in its code index.
   const pullRequestId = (await findGitHubPullRequest(args.codeChanges, target))
     ?.providerId;
@@ -671,38 +673,52 @@ async function syncOne(
 }
 
 /**
- * The task that syncs one pull request after its check suites finish, or
+ * The task that syncs one pull request after the webhooks of a window, or
  * again after a webhook's sync failed.
  */
 export const GITHUB_PULL_REQUEST_ACTION_SYNC_TASK = "syncPullRequestAction";
 
 /**
- * Start the sync of each Junior pull request of a completed check suite.
- * Suites of one pull request in one window (`task-windows.ts`) share the
- * task, so a burst reads GitHub once. A later suite starts a new task,
- * because the task of its window ran before it finished.
+ * Start the sync of each Junior pull request that a webhook can change.
+ * Webhooks of one pull request in one window (`task-windows.ts`), such as
+ * the suites of a push or the comments of a review, share the task, so a
+ * burst reads GitHub once. A later webhook starts a new task, because the
+ * task of its window ran before it arrived.
  */
-export async function startCheckSuitePullRequestActionSyncs(args: {
-  body: unknown;
+export async function startPullRequestActionSyncs(args: {
   db: GitHubDb;
+  loadGitHubLogin: PullRequestActionSyncContext["loadGitHubLogin"];
   nowMs: number;
+  targets: GitHubPullRequestActionTarget[];
   tasks: PluginTaskStarter;
 }): Promise<void> {
-  const targets = checkSuitePullRequests(args.body);
-  const [first] = targets;
+  const [first] = args.targets;
   if (!first) return;
-  // Every target is in the suite's repository. Only a pull request that a
-  // person asked Junior to open has an item, so the others start no task.
+  // Every target is in the webhook's repository. Only a pull request that
+  // a person asked Junior to open has an item, so the others start no task.
   const openers = await listGitHubPullRequestOpeners(args.db, {
-    numbers: targets.map((target) => target.number),
+    numbers: args.targets.map((target) => target.number),
     repositoryFullName: first.repositoryFullName,
   });
   await pLimit(PULL_REQUEST_SYNC_CONCURRENCY).map(
-    targets.filter((target) => openers.get(target.number)?.conversationId),
+    args.targets,
     async (target) => {
+      const opener = openers.get(target.number);
+      if (!opener?.conversationId) return;
+      // The task of a window syncs for every webhook in it, so a comment by
+      // someone other than the requester, which changes nothing, starts none.
+      if (
+        target.commentBy !== undefined &&
+        !sameLogin(
+          target.commentBy,
+          await args.loadGitHubLogin?.(opener.identityId),
+        )
+      ) {
+        return;
+      }
       await args.tasks.start({
         ...gitHubTaskWindow(
-          `pull-request-action-sync:${`${target.repositoryFullName}#${target.number}`.toLowerCase()}:checks`,
+          `pull-request-action-sync:${`${target.repositoryFullName}#${target.number}`.toLowerCase()}`,
           args.nowMs,
         ),
         name: GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,

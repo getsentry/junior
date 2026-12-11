@@ -4048,7 +4048,7 @@
       }
     ],
     "mergedIds": ["turn-lifecycle:status-needs-input-after-failure"],
-    "note": "Covered on both engines in reader-turn-failure.test.ts: a web message reads working before its Turn starts, failed after the Turn fails, and done after a later Turn. Main sets working when the message queues work (src/threads/sql/store.ts:952). Core now writes working in the commit of a web input (src/turn-steps/ingress.ts appendAcceptedInput), so the Turn's start and end set the status after it. Two paths drop a web input that started no Turn. A stop sets stopped after the drop (src/threads/session-stop.ts:181; case turn-lifecycle:dashboard-stop-returns-queued-text in queued-messages.test.ts). A cancel or edit of a queued message sets idle over working when no queued or running Turn and no waiting input is left, as main sets idle for work that ended with no Turn end (src/threads/sql/store.ts:957); core does it in src/threads/compat__cancel-pending.ts settleDroppedWork, and queued-messages.test.ts checks it on both engines. The status stays stored, not derived from the inbox, because design/conversation-status.md (`current`) says a reader never derives it. Slack input still sets working only at turn_started; main's Slack status before a Turn starts is not checked.",
+    "note": "Covered on both engines in reader-turn-failure.test.ts: a web message reads working before its Turn starts, failed after the Turn fails, and done after a later Turn. Main sets working when the message queues work (src/threads/sql/store.ts:952). Core now writes working in the commit of a web input (src/turn-steps/ingress.ts appendAcceptedInput), so the Turn's start and end set the status after it. Two paths drop a web input that started no Turn. A stop sets stopped after the drop (src/threads/session-stop.ts:181; case turn-lifecycle:dashboard-stop-returns-queued-text in queued-messages.test.ts). A cancel or edit of a queued message sets idle over working when no queued or running Turn and no waiting input is left, as main sets idle for work that ended with no Turn end (src/threads/sql/store.ts:957); core does it in src/threads/compat__cancel-pending.ts settleDroppedWork, and queued-messages.test.ts checks it on both engines. The status stays stored, not derived from the inbox, because design/thread-status.md (`current`) says a reader never derives it. Slack input still sets working only at turn_started; main's Slack status before a Turn starts is not checked.",
     "decision": "Decided 2026-12-04 (Thomas Jiang): \"Yes, continue\" on \"Show `working` before a web message's Turn starts, like main.\""
   },
   {
@@ -4606,14 +4606,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 306,
+        "line": 327,
         "name": "shows no processing reaction while the Turn waits for a sign-in, and adds it again on resume",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 328,
+        "line": 349,
         "name": "completes the processing reaction while a restored provider's sign-in parks a Turn before its prompt",
         "path": "switchable"
       }
@@ -4944,7 +4944,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/annotation-cards.test.ts",
-        "line": 589,
+        "line": 590,
         "name": "reads each delivered card once with the access of the person who started the Conversation, and posts only the title, label, and link when it cannot read it",
         "path": "main-only"
       }
@@ -4965,7 +4965,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 517,
+        "line": 582,
         "name": "leaves replies that wait behind a reply still retried, and sends one message per stream",
         "path": "core-only"
       }
@@ -10833,7 +10833,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/annotation-cards.test.ts",
-        "line": 589,
+        "line": 590,
         "name": "reads each delivered card once with the access of the person who started the Conversation, and posts only the title, label, and link when it cannot read it",
         "path": "main-only"
       },
@@ -14160,7 +14160,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 63,
+        "line": 66,
         "name": "does not run a call that Guardian asks about, and tells the model to ask for it",
         "path": "switchable"
       }
@@ -14218,7 +14218,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 900,
+        "line": 883,
         "name": "rethrows disabled authorization errors",
         "path": "main-only"
       }
@@ -14340,7 +14340,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1836,
+        "line": 1945,
         "name": "aborts bash commands when the agent turn is cancelled",
         "path": "main-only"
       },
@@ -14375,22 +14375,15 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1732,
+        "line": 1841,
         "name": "runs bash commands through a noninteractive shell",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1763,
+        "line": 1872,
         "name": "runs bash in an explicit workspace cwd",
-        "path": "main-only"
-      },
-      {
-        "kind": "component-test",
-        "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 797,
-        "name": "marks sandbox bash as sequential",
         "path": "main-only"
       }
     ],
@@ -14410,7 +14403,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1789,
+        "line": 1898,
         "name": "applies a host timeout to bash commands when the model omits one",
         "path": "main-only"
       }
@@ -14444,7 +14437,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 486,
+        "line": 488,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       }
@@ -14515,12 +14508,12 @@
     "engineNeutral": true
   },
   {
-    "id": "tools-guardian:call-mcp-inactive-tool",
+    "id": "tools-guardian:call-mcp-connects-provider",
     "domain": "tools-guardian",
     "area": "mcp-and-auth",
-    "behavior": "callMcpTool with a tool that is not active this Turn fails with 'MCP tool is not active for this turn: <name>' and says to call searchMcpTools (with the provider) and retry.",
+    "behavior": "callMcpTool connects the configured provider that its tool name names when it is not active, and runs the call. An unknown tool name fails with the tool names of its provider, and an error result for arguments that break the tool's input schema carries that schema.",
     "sources": [
-      "packages/junior/src/chat/tools/skill/call-mcp-tool.ts:missingToolMessage"
+      "packages/junior/src/chat/tools/skill/call-mcp-tool.ts:activateNamedProvider, missingToolMessage"
     ],
     "entryPoints": ["callMcpTool"],
     "mainCases": []
@@ -14745,7 +14738,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Covered on both engines in codemode-calls.test.ts:145: three calls of a reviewed plugin tool (sequential for direct calls) that a script starts before it awaits get three Guardian reviews before any of them runs, and run at the same time. Main's bridge batches the drain (src/chat/codemode/bridge.ts). Main reviews it in pi-tool-adapter.ts:622-627 and runs each call after its review (pi-tool-adapter.ts:671-676); core reviews it in src/turn-steps/script-pipeline.ts:73-74 and runs each call after its review (script-pipeline.ts:121-144)."
+    "note": "Covered on both engines in codemode-calls.test.ts:145: three calls of a reviewed plugin tool that a script starts before it awaits get three Guardian reviews before any of them runs, and run at the same time. Main's bridge batches the drain (src/chat/codemode/bridge.ts). Main reviews it in pi-tool-adapter.ts:622-627 and runs each call after its review (pi-tool-adapter.ts:671-676); core reviews it in src/turn-steps/script-pipeline.ts:73-74 and runs each call after its review (script-pipeline.ts:121-144)."
   },
   {
     "id": "tools-guardian:codemode-picks-scripts",
@@ -14942,7 +14935,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 596,
+        "line": 604,
         "name": "creates a preview URL and keeps the ports that are already exposed",
         "path": "main-only"
       },
@@ -15126,7 +15119,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 83,
+        "line": 86,
         "name": "does not run a call that Guardian denies, and tells the model not to work around it",
         "path": "switchable"
       }
@@ -15148,7 +15141,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 551,
+        "line": 553,
         "name": "reviews each attempt and interrupts after three consecutive rejections",
         "path": "main-only"
       }
@@ -15170,7 +15163,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 460,
+        "line": 504,
         "name": "starts the count again after a sign-in wait",
         "path": "switchable"
       }
@@ -15294,7 +15287,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 2002,
+        "line": 2111,
         "name": "configures lazy user actor auth for sandbox egress",
         "path": "main-only",
         "note": "asserts export SENTRY_AUTH_TOKEN='host_managed_credential' at line 2160"
@@ -15409,7 +15402,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 486,
+        "line": 488,
         "name": "reviews semantic env without exposing hook-injected env",
         "path": "main-only"
       },
@@ -15534,7 +15527,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 154,
+        "line": 167,
         "name": "counts the cost of each review in the Conversation's usage",
         "path": "switchable"
       }
@@ -15710,14 +15703,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3242,
+        "line": 3361,
         "name": "replaces a session near the provider's session cap when a Turn starts (stop fails: $stopFails)",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3280,
+        "line": 3399,
         "name": "keeps an old session when a later Run resumes the Turn",
         "path": "main-only"
       }
@@ -16058,16 +16051,15 @@
     ]
   },
   {
-    "id": "tools-guardian:sign-in-wait-skips-later-calls",
+    "id": "tools-guardian:sign-in-wait-runs-other-calls",
     "domain": "tools-guardian",
     "area": "mcp-and-auth",
-    "behavior": "When a call in a sequential tool batch waits for the person's MCP or plugin sign-in, the later calls of that batch do not run, and after the sign-in the model gets a \"No result provided\" error for each of them.",
+    "behavior": "When a call waits for the person's plugin sign-in, the other calls of its step still run, because they start at the same time, and after the sign-in the model gets their results.",
     "sources": [
-      "packages/junior/src/chat/services/mcp-auth-orchestration.ts (abortAgent)",
-      "@earendil-works/pi-agent-core dist/agent-loop.js executeToolCallsSequential (break when the run aborted)",
-      "@earendil-works/pi-ai dist/api/transform-messages.js (\"No result provided\" for a call without a result)"
+      "packages/junior/src/chat/tool-support/pi-tool-adapter.ts:createPiAgentTools executionMode",
+      "packages/junior/src/core/turn/step.ts:finishToolCalls"
     ],
-    "entryPoints": ["searchMcpTools", "callMcpTool", "plugin tools"]
+    "entryPoints": ["plugin tools"]
   },
   {
     "id": "tools-guardian:mcp-auth-pause",
@@ -16106,14 +16098,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 199,
+        "line": 220,
         "name": "parks the Turn again when the provider rejects its grant during a call",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 240,
+        "line": 261,
         "name": "gives the sign-in wait only to the call whose provider needs it",
         "path": "switchable"
       }
@@ -16197,7 +16189,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 520,
+        "line": 541,
         "name": "answers no message whose sign-in link expired, and keeps it out of later requests",
         "path": "switchable"
       }
@@ -16219,7 +16211,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 747,
+        "line": 783,
         "name": "answers a person who never connected, until the Admin disconnects it",
         "path": "switchable"
       }
@@ -16287,7 +16279,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 103,
+        "line": 106,
         "name": "keeps an ask in a scheduled Automation run, so the run asks the person",
         "path": "switchable"
       }
@@ -16437,7 +16429,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 41,
+        "line": 44,
         "name": "runs a reviewed write that Guardian allows, with no question",
         "path": "switchable"
       }
@@ -16615,7 +16607,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 817,
+        "line": 800,
         "name": "rethrows plugin auth pauses",
         "path": "main-only"
       },
@@ -17042,7 +17034,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 653,
+        "line": 655,
         "name": "escalates unavailable Guardian review to the run boundary",
         "path": "main-only"
       },
@@ -17056,7 +17048,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 665,
+        "line": 701,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17078,7 +17070,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 665,
+        "line": 701,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17087,10 +17079,10 @@
     "decision": "Decided 2026-12-05 (Thomas Jiang): \"Keep core's\", answering: \"If a Turn connects an MCP provider and then fails (for example on an action review), core keeps the provider connected for the next Turn. Main forgets it, so the model has to search for the tools again. Keep core's, or match main?\""
   },
   {
-    "id": "tools-guardian:reviewed-tools-sequential",
+    "id": "tools-guardian:reviewed-tools-parallel",
     "domain": "tools-guardian",
     "area": "guardian",
-    "behavior": "A direct tool that may need review runs one at a time, so each call is reviewed alone before it runs.",
+    "behavior": "The calls of a direct tool that may need review run at the same time as the other calls of their step: their reviews overlap, and each call runs right after its own review.",
     "sources": [
       "packages/junior/src/chat/tool-support/pi-tool-adapter.ts:createPiAgentTools executionMode"
     ],
@@ -17099,19 +17091,19 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 763,
-        "name": "serializes tools whose actions may require review",
+        "line": 765,
+        "name": "runs reviewed tools and sandbox bash in parallel",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-decisions.test.ts",
-        "line": 130,
-        "name": "reviews each call of a step alone, right before it runs",
+        "line": 133,
+        "name": "reviews the calls of a step at the same time, and runs each right after its own review",
         "path": "switchable"
       }
     ],
-    "note": "Parity case: parity/guardian-decisions.test.ts:133, with shared asserts on both engines: two calls of a reviewed tool in one model step get two reviews of one action each, and each call runs right after its own review. Main marks the tool sequential for Pi (src/chat/tool-support/pi-tool-adapter.ts:826); core marks it so for its step (src/turn-steps/tools.ts:185), both with isSequentialTool (src/chat/tool-support/definition.ts:207)."
+    "note": "Parity case: parity/guardian-decisions.test.ts, with shared asserts on both engines: two calls of a reviewed tool in one model step both run, get two reviews that overlap, and each call runs after its own review. Only a tool with `executionMode: sequential` runs its step one call at a time (main: src/chat/tool-support/pi-tool-adapter.ts:createPiAgentTools; core: src/turn-steps/tools.ts:coreTool)."
   },
   {
     "id": "tools-guardian:run-built-tools-by-capability",
@@ -17836,7 +17828,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 695,
+        "line": 697,
         "name": "reports thrown tool errors to observers",
         "path": "main-only"
       }
@@ -18001,21 +17993,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 855,
+        "line": 876,
         "name": "asks the person to sign in again after they disconnect the provider on App Home",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 878,
+        "line": 899,
         "name": "sends a new link when the provider revokes the grant before the Turn resumes",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 896,
+        "line": 917,
         "name": "sends a new link that asks for the scope that the provider needs",
         "path": "switchable"
       }
@@ -18271,7 +18263,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 694,
+        "line": 715,
         "name": "resumes a Turn after its sign-in with its own person's credentials, also after another person's message",
         "path": "switchable"
       }
@@ -18295,14 +18287,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 776,
+        "line": 797,
         "name": "sends a second private link when one step needs the same sign-in twice",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 795,
+        "line": 816,
         "name": "sends a new link when a later step needs the sign-in after the person's next message",
         "path": "switchable"
       }
@@ -19057,7 +19049,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 303,
+        "line": 368,
         "name": "takes over a running Turn whose worker died and whose redelivery was lost",
         "path": "core-only"
       }
@@ -19227,9 +19219,16 @@
         "line": 92,
         "name": "runs a mention whose wake send failed once the heartbeat finds it",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-sweep.test.ts",
+        "line": 241,
+        "name": "sends one wake per stale window for an input that stays unplaced",
+        "path": "core-only"
       }
     ],
-    "note": "parity/turn-recovery.test.ts:91 fails a mention's wake send, advances past both windows, and shows that the heartbeat gives the input one Turn on both engines. Main: src/chat/task-execution/heartbeat.ts:134-150 recoverThreadWork wakes pending work with no lease. Core: src/core/turn/sweep.ts:37 sweepTurns republishes a queued Turn stalled for 5 min (core-only test tests/integration/turn-sweep.test.ts, \"runs an input whose intake wake failed, once it stayed unplaced\"). The stall window differs (60 s vs 5 min), so the case does not assert when the Turn runs."
+    "note": "parity/turn-recovery.test.ts:91 fails a mention's wake send, advances past both windows, and shows that the heartbeat gives the input one Turn on both engines. Main: src/chat/task-execution/heartbeat.ts:134-150 recoverThreadWork wakes pending work with no lease. Core: src/core/turn/sweep.ts:37 sweepTurns republishes a queued Turn stalled for 5 min, once each time the stall grows by 5 min (core-only test tests/integration/turn-sweep.test.ts, \"runs an input whose intake wake failed, once it stayed unplaced\"). The stall window differs (60 s vs 5 min), so the case does not assert when the Turn runs."
   },
   {
     "id": "turn-lifecycle:tree-stop-across-engines",
@@ -19273,7 +19272,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 235,
+        "line": 300,
         "name": "runs an input whose intake wake failed, once it stayed unplaced",
         "path": "core-only"
       }
@@ -19740,9 +19739,16 @@
         "line": 88,
         "name": "starts the new engine's Turn only after the old engine's Turn ends",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-sweep.test.ts",
+        "line": 251,
+        "name": "keeps one wake for an input that main's Run holds, however often the sweep finds it",
+        "path": "core-only"
       }
     ],
-    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake 15 s later. A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one."
+    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake at the next point of a 15 s grid, so every wake in the same window asks for the same keyed wake and a long Run keeps one wake (core-only test turn-sweep.test.ts). A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one."
   },
   {
     "id": "turn-lifecycle:sign-in-wait-across-flip",
@@ -19783,14 +19789,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/sign-in-wait.test.ts",
-        "line": 137,
+        "line": 112,
         "name": "keeps waiting for an MCP sign-in after its link expires",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/sign-in-wait.test.ts",
-        "line": 160,
+        "line": 135,
         "name": "keeps waiting for a plugin sign-in after its link expires",
         "path": "switchable"
       }
@@ -19906,7 +19912,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp-auth.test.ts",
-        "line": 740,
+        "line": 761,
         "name": "parks a Turn whose last tool call asks for a sign-in while another person's mention replaces it, and answers both",
         "path": "switchable"
       }
@@ -20560,7 +20566,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 303,
+        "line": 368,
         "name": "takes over a running Turn whose worker died and whose redelivery was lost",
         "path": "core-only"
       }

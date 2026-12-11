@@ -105,14 +105,22 @@ function adaptSession(
     previewUrls() {
       return session.routes.map((route) => session.domain(route.port));
     },
-    extendTimeout(duration) {
-      return run(async () => await session.extendTimeout(duration));
+    keepRunningUntil(untilMs) {
+      return run(async () => {
+        // `session.timeout` includes earlier extensions.
+        const deadline = stopDeadline(session);
+        if (deadline < untilMs) {
+          await session.extendTimeout(untilMs - deadline);
+        }
+      });
     },
     mkDir(path) {
       return run(async () => await session.mkDir(path));
     },
-    readFileToBuffer(input) {
-      return run(async () => await session.readFileToBuffer(input));
+    readFileToBuffer(input, callOptions) {
+      return run(
+        async () => await session.readFileToBuffer(input, callOptions),
+      );
     },
     async runCommand(input) {
       return await runSessionCommand(input, async (command) => {
@@ -137,7 +145,7 @@ function adaptSession(
     stop() {
       return run(async () => await session.stop());
     },
-    update(params) {
+    update(params, callOptions) {
       return run(
         async () =>
           await session.update(
@@ -149,11 +157,12 @@ function adaptSession(
                   ),
                 }
               : {},
+            callOptions,
           ),
       );
     },
-    writeFiles(files) {
-      return run(async () => await session.writeFiles(files));
+    writeFiles(files, callOptions) {
+      return run(async () => await session.writeFiles(files, callOptions));
     },
   };
 }
@@ -231,6 +240,11 @@ async function getSandboxSession(
   return session;
 }
 
+/** When Vercel stops this session. `extendTimeout` adds to this deadline. */
+function stopDeadline(session: ReturnType<Sandbox["currentSession"]>): number {
+  return (session.startedAt ?? session.createdAt).getTime() + session.timeout;
+}
+
 /**
  * Move a running Sandbox's deadline to at least `untilMs`. `get` without
  * `resume` reads the Sandbox, and the pinned session never resumes it.
@@ -253,8 +267,7 @@ async function keepSandboxRunningUntil(
   }
   const session = sandbox.currentSession();
   if (session.status !== "running") return false;
-  const deadline =
-    (session.startedAt ?? session.createdAt).getTime() + session.timeout;
+  const deadline = stopDeadline(session);
   if (deadline >= input.untilMs) return true;
   try {
     await session.extendTimeout(input.untilMs - deadline);

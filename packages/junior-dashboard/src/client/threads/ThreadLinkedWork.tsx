@@ -14,6 +14,7 @@ import {
 } from "../components/ui/tooltip";
 import { githubRepositoryFromUrl } from "./ThreadContextTags";
 import { objectSource } from "./objectSource";
+import { isArtifactAnnotation } from "./ThreadArtifacts";
 import { DetailsGroups, DetailsRow, DetailsSection } from "./DetailsList";
 
 type ThreadAnnotation = NonNullable<ThreadDetailReport["annotations"]>[number];
@@ -63,7 +64,8 @@ export function threadLinks(
 ): ThreadLink[] {
   return (detail?.annotations ?? []).flatMap(
     (annotation: ThreadAnnotation): ThreadLink[] => {
-      if (!annotation.url) return [];
+      // Details lists artifacts on their own, where a dev preview opens.
+      if (!annotation.url || isArtifactAnnotation(annotation)) return [];
       const sidebar = detail?.sidebarAnnotations?.find(
         (candidate) => candidate.key === annotation.key,
       );

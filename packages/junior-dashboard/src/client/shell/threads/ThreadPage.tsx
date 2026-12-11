@@ -38,6 +38,7 @@ import {
 import { buildThreadMarkdown } from "../../markdownExport";
 import {
   THREAD_ASK_PARAM,
+  THREAD_PREVIEW_PARAM,
   THREAD_EVENT_PARAM,
   THREAD_MESSAGE_PARAM,
   THREAD_TURN_PARAM,
@@ -197,7 +198,6 @@ export function ThreadPage(props: {
   );
   if (revealConversationId !== props.conversationId) {
     setRevealConversationId(props.conversationId);
-    setPreview(undefined);
     setMemoryJumpSeq(undefined);
     setRevealSeq(undefined);
     setAskReveal(undefined);
@@ -464,12 +464,15 @@ export function ThreadPage(props: {
   const live = threadTurnIsActive(detail.data, conversation);
   const setSelectedEventSeq = useCallback(
     (seq: number | undefined) => {
-      if (seq !== undefined) setPreview(undefined);
       // Keep the event log after close, even when a link opened the page.
       setView("raw");
+      // One write: each write starts from the params of the last render.
+      // An event closes the preview, as do Details and a Quick question,
+      // which close the event too.
       setSearchParams(
         (current) => {
           const next = new URLSearchParams(current);
+          next.delete(THREAD_PREVIEW_PARAM);
           next.delete(THREAD_TURN_PARAM);
           if (seq === undefined) next.delete(THREAD_EVENT_PARAM);
           else next.set(THREAD_EVENT_PARAM, String(seq));
@@ -478,7 +481,7 @@ export function ThreadPage(props: {
         { replace: true },
       );
     },
-    [setPreview, setSearchParams],
+    [setSearchParams],
   );
   const onViewChange = useCallback(
     (value: TranscriptViewMode) => {
@@ -623,31 +626,34 @@ export function ThreadPage(props: {
     <ArtifactCommentsContext value={artifactComments}>
       <ArtifactPreviewPanel
         card={preview}
+        conversationId={conversationId}
         onClose={() => setPreview(undefined)}
       />
     </ArtifactCommentsContext>
   ) : (
     <>
       {detailsShown ? (
-        <ThreadDetailsPanel
-          conversation={conversation}
-          conversationId={conversationId}
-          detail={conversationDetail}
-          highlightReview={reviewOpen}
-          links={links}
-          memoryList={memoryList}
-          onClose={closeDetails}
-          onOpenSubagent={subagent.open}
-          onEditSpace={spaceActions.edit}
-          onSelectMemory={(entry) => {
-            // Memory rows show only in the Conversation view, and search
-            // can hide them.
-            if (view !== "rich") onViewChange("rich");
-            setSearch("");
-            setRevealSeq(entry.seq);
-            setMemoryJumpSeq(entry.seq);
-          }}
-        />
+        <OpenArtifactPreviewContext value={setPreview}>
+          <ThreadDetailsPanel
+            conversation={conversation}
+            conversationId={conversationId}
+            detail={conversationDetail}
+            highlightReview={reviewOpen}
+            links={links}
+            memoryList={memoryList}
+            onClose={closeDetails}
+            onOpenSubagent={subagent.open}
+            onEditSpace={spaceActions.edit}
+            onSelectMemory={(entry) => {
+              // Memory rows show only in the Conversation view, and search
+              // can hide them.
+              if (view !== "rich") onViewChange("rich");
+              setSearch("");
+              setRevealSeq(entry.seq);
+              setMemoryJumpSeq(entry.seq);
+            }}
+          />
+        </OpenArtifactPreviewContext>
       ) : null}
       {showEvent ? (
         <ThreadEventDetails
@@ -724,8 +730,8 @@ export function ThreadPage(props: {
               ].filter(Boolean)}
               onDetailsClick={() => {
                 if (eventOpen) setSelectedEventSeq(undefined);
+                else setPreview(undefined);
                 setTurnContext(undefined);
-                setPreview(undefined);
                 quickQuestion.close();
                 if (showDetails) {
                   closeDetails();
@@ -955,8 +961,8 @@ export function ThreadPage(props: {
       <QuickQuestionSelectionButton
         onAsk={(selection) => {
           if (eventOpen) setSelectedEventSeq(undefined);
+          else setPreview(undefined);
           setTurnContext(undefined);
-          setPreview(undefined);
           quickQuestion.open(selection);
         }}
         onRespond={

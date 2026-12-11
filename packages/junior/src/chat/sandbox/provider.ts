@@ -63,7 +63,7 @@ export interface SandboxProvider {
   ): Promise<SandboxSession>;
   /**
    * Keep a named Sandbox that runs now running until at least `untilMs`, in
-   * epoch ms. It never starts a stopped Sandbox, so a viewer cannot wake one.
+   * epoch ms. It never starts a stopped Sandbox, so viewing cannot wake one.
    * Returns false when the Sandbox is stopped or missing.
    */
   keepRunningUntil(input: { name: string; untilMs: number }): Promise<boolean>;

@@ -150,7 +150,7 @@ export const juniorThreads = pgTable(
      * still stores them. A person's next mention in the Location clears it.
      */
     deliveryPausedAt: timestamptz("delivery_paused_at"),
-    // The Conversation status (`design/conversation-status.md`), written
+    // The Conversation status (`design/thread-status.md`), written
     // only by `setThreadStatus`.
     status: text("status").$type<StoredThreadStatus>().default("idle"),
     durationMs: integer("duration_ms").notNull().default(0),

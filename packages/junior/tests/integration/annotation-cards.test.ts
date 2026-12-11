@@ -523,6 +523,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
       label: "repo#1",
       objectType: "code_change",
       plugin: "objects",
+      subject: { id: "1", kind: "change" },
       title: annotation.title,
       url: annotation.url,
       createdAt: expect.any(String),

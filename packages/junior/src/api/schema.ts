@@ -24,6 +24,10 @@ export {
 export { ASK_TOOL_NAMES, inboxItemQuestion } from "../inbox/request";
 export type { ArtifactComments } from "../artifacts/comments";
 export { artifactOpenPath } from "../artifacts/open-path";
+export {
+  artifactPreviewStartSchema,
+  artifactPreviewStatusSchema,
+} from "../artifacts/preview-schema";
 export type {
   UserInputAnswer,
   UserInputField,

@@ -169,7 +169,7 @@ function fakeSandbox(
         return { isDirectory: () => false };
       },
     },
-    async extendTimeout() {},
+    async keepRunningUntil() {},
     async mkDir() {},
     async readFileToBuffer() {
       return null;
