@@ -316,7 +316,10 @@ test("a saved version shows in the panel, and its button publishes or unpublishe
     "src",
     new RegExp(`host=aaaaaaa--${slug}`),
   );
-  await panel.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(
+    panel.getByText(/You're looking at the version from/),
+  ).toBeVisible();
+  await panel.getByRole("button", { name: "Publish this version" }).click();
   await expect(panel.getByRole("button", { name: "Live" })).toBeVisible();
   await panel.getByRole("button", { name: "Unpublish" }).click();
   await expect(
@@ -330,8 +333,9 @@ test("a saved version shows in the panel, and its button publishes or unpublishe
       response.request().method() === "POST" &&
       response.url().endsWith(`/${encodeURIComponent(THREAD_ID)}/messages`),
   );
-  await panel.getByRole("button", { name: "First draft" }).click();
-  await page.getByRole("button", { name: "Unpublished changes" }).click();
+  await panel
+    .getByRole("button", { name: "Back to unpublished changes" })
+    .click();
   await expect(frame).toHaveAttribute("src", /host=dev--/);
   await panel.getByRole("button", { name: "Publish", exact: true }).click();
   const body: { message?: string } = (await send).request().postDataJSON();

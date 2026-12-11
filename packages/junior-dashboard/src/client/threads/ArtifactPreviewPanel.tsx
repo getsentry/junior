@@ -19,6 +19,7 @@ import {
 import { DetailsPanel } from "../components/DetailsPanel";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
+import { formatRelativeTime } from "../time";
 import { ArtifactVersionPicker } from "./ArtifactVersionPicker";
 import { useArtifactComments } from "./artifactComments";
 import { useArtifactVersions } from "./artifactVersions";
@@ -144,18 +145,33 @@ export function ArtifactPreviewPanel(props: {
           title="The preview didn't open"
         />
       ) : (
-        <>
+        <div className="flex h-full flex-col">
+          {selected && !selected.published ? (
+            <div className="flex flex-none items-center gap-3 border-b border-dashboard-border bg-dashboard-surface-raised px-4 py-2 text-sm text-dashboard-text-muted">
+              <span className="min-w-0 flex-1 truncate">
+                You're looking at the version from{" "}
+                {formatRelativeTime(selected.createdAt)}.
+              </span>
+              <button
+                className="flex-none cursor-pointer text-dashboard-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus"
+                onClick={() => setSelectedSha(undefined)}
+                type="button"
+              >
+                Back to unpublished changes
+              </button>
+            </div>
+          ) : null}
           {/* The frame starts at the dashboard, where the viewer is signed in,
           so the artifact host can sign the frame in too. A frame takes the
           pointer from the page, so it lets go while a resize drag runs. */}
           <iframe
-            className="block h-full min-h-[60dvh] w-full border-0 [body:has([data-separator=active])_&]:pointer-events-none"
+            className="block min-h-[60dvh] w-full flex-1 border-0 [body:has([data-separator=active])_&]:pointer-events-none"
             key={url.href}
             ref={frameRef}
             src={artifactOpenPath(url.host, `${url.pathname}${url.search}`)}
             title={props.card.title}
           />
-        </>
+        </div>
       )}
     </DetailsPanel>
   );
