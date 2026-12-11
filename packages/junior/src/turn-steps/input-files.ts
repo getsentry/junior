@@ -26,6 +26,7 @@ import {
   createVisionContextService,
   hasPotentialImageAttachment,
 } from "@/chat/slack/vision-context";
+import type { EventTaskFacts } from "@/chat/events/watch-creator";
 import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import { loader, type Loader } from "@/core/prompt/layout";
@@ -34,6 +35,7 @@ import { turnInputPayloadSchema, type SlackFile } from "./input-payload";
 import { inputSource } from "./input-source";
 import { loadInvokedSkills } from "./skills";
 import { readsSteeredInputs } from "./steered-inputs";
+import { findStepToolPlan } from "./tool-plan";
 
 // Long enough for main's per-file download and image summary limits.
 const INPUT_FILES_TIMEOUT_MS = 120_000;
@@ -44,12 +46,14 @@ export type InputFiles = ReadonlyMap<string, UserContentPart[]>;
 /**
  * What a step's inputs need beyond their payloads: their files, the
  * `<invoked-skill>` parts of the skills that they invoke, by input id, and
- * whether they were steered into a running Turn.
+ * whether they were steered into a running Turn. `switchedEvents` has the
+ * task facts of each Event that the step switched the sandbox for.
  */
 export type StepInputs = {
   files: InputFiles;
   invokedSkills: ReadonlyMap<string, string[]>;
   steered: boolean;
+  switchedEvents: ReadonlyMap<string, EventTaskFacts>;
 };
 
 /**
@@ -119,7 +123,13 @@ export function stepInputsLoader(
         loadInvokedSkills(app, turn, inputs),
         readsSteeredInputs(deps, ctx),
       ]);
-      return { files, invokedSkills, steered };
+      return {
+        files,
+        invokedSkills,
+        steered,
+        switchedEvents:
+          findStepToolPlan(app, turn)?.switchedEvents ?? new Map(),
+      };
     },
     { timeoutMs: INPUT_FILES_TIMEOUT_MS },
   );

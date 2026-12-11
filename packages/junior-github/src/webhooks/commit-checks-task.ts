@@ -12,10 +12,14 @@ import * as z from "zod";
 import { issueInstallationToken } from "../credential-support.js";
 import { gitHubDbSchema } from "../db/database.js";
 import { gitHubTaskWindow } from "../task-windows.js";
-import type { GitHubCheckSuitePullRequestFacts } from "./check-suite-pull-requests.js";
+import {
+  checkSuitePullRequestFactsNeed,
+  loadCheckSuitePullRequestFacts,
+} from "./check-suite-pull-requests.js";
 import {
   checkSuiteWebhookSchema,
   normalizeCommitCheckEvents,
+  parseCheckSuiteFactsTarget,
 } from "./check-suite.js";
 import { loadFinishedCheckSuites } from "./commit-check-suites.js";
 import {
@@ -38,19 +42,8 @@ const payloadSchema = z
     /** The webhook of the first suite in the window. */
     body: checkSuiteWebhookSchema,
     deliveryId: z.string().min(1),
-    /** The keys that the webhook read for the suite's events. */
+    /** The keys that the webhook read for the commit check events. */
     matchKeys: z.array(z.string()),
-    /** Pull request match fields that the webhook loaded, by number. */
-    pullRequestFactsByNumber: z
-      .record(
-        z.string(),
-        z.object({
-          isDraft: z.boolean().exactOptional(),
-          openerEmail: z.string().exactOptional(),
-          openerUsername: z.string().exactOptional(),
-        }),
-      )
-      .optional(),
   })
   .strict();
 
@@ -60,9 +53,6 @@ export async function startGitHubCommitChecks(args: {
   deliveryId: string;
   matchKeys: readonly string[];
   nowMs: number;
-  pullRequestFactsByNumber:
-    | Record<number, GitHubCheckSuitePullRequestFacts>
-    | undefined;
   tasks: PluginTaskStarter;
 }): Promise<void> {
   const parsed = checkSuiteWebhookSchema.safeParse(args.body);
@@ -89,9 +79,6 @@ export async function startGitHubCommitChecks(args: {
       },
       deliveryId: args.deliveryId,
       matchKeys: [...args.matchKeys],
-      ...(args.pullRequestFactsByNumber && {
-        pullRequestFactsByNumber: args.pullRequestFactsByNumber,
-      }),
     },
   });
 }
@@ -109,8 +96,7 @@ export function githubCommitChecksTask(options: {
   return {
     payload: payloadSchema,
     async run(ctx) {
-      const { body, deliveryId, matchKeys, pullRequestFactsByNumber } =
-        ctx.payload;
+      const { body, deliveryId, matchKeys } = ctx.payload;
       const suite = body.check_suite;
       const repository = body.repository;
       if (!suite.head_sha || suite.id === undefined || !suite.conclusion) {
@@ -145,6 +131,27 @@ export function githubCommitChecksTask(options: {
             },
           }
         : body;
+      // One read of each pull request's values for the whole window.
+      const need = checkSuitePullRequestFactsNeed(matchKeys);
+      const pullRequests = need
+        ? parseCheckSuiteFactsTarget(finishedBody, {
+            loadPullRequestFacts: true,
+          })
+        : undefined;
+      const pullRequestFactsByNumber =
+        need && pullRequests?.loadPullRequestFacts
+          ? await loadCheckSuitePullRequestFacts({
+              ...env,
+              cache: ctx.cache,
+              checkSuiteId: pullRequests.checkSuiteId,
+              log: ctx.log,
+              need,
+              owner: pullRequests.owner,
+              pullRequestNumbers: pullRequests.pullRequestNumbers,
+              repoName: pullRequests.repoName,
+              repositoryFullName: pullRequests.repositoryFullName,
+            })
+          : undefined;
       const commitPages = shareCommitPages(
         async (pullRequest) =>
           await loadPullRequestCommitPages(env, pullRequest),

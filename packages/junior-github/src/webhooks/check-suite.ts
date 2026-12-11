@@ -190,6 +190,14 @@ const CHECKS_PASSED = "pull_request.checks.passed";
 /** Events that describe every suite on the head commit, not one suite. */
 const COMMIT_CHECK_EVENTS = new Set<string>([CHECKS_COMPLETED, CHECKS_PASSED]);
 
+/**
+ * True for an event that describes every suite on the head commit, which
+ * the commit checks task publishes (`commit-checks-task.ts`).
+ */
+export function isCommitCheckEvent(eventType: string): boolean {
+  return COMMIT_CHECK_EVENTS.has(eventType);
+}
+
 /** Map a completed check suite conclusion to the event type we publish. */
 function checkSuiteEventType(
   conclusion: string | null | undefined,
