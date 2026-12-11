@@ -385,7 +385,7 @@ function ComposerBehavior(
         },
         COMMAND_PRIORITY_HIGH,
       ),
-      // The composer form takes dropped files. Keep the editor from
+      // The composer takes dropped files. Keep the editor from
       // inserting their names.
       editor.registerCommand(
         DROP_COMMAND,

@@ -230,6 +230,8 @@ export function ThreadWorkspace(props: {
           : "grid-rows-[minmax(0,1fr)]",
         pendingCreate ? "hidden" : "grid",
       )}
+      // Files dropped anywhere in the pane go to the composer.
+      data-file-drop-zone=""
     >
       <div
         className={cn(

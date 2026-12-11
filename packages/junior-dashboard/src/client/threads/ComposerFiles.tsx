@@ -54,10 +54,12 @@ export function ComposerFiles(props: {
   onRemove(index: number): void;
 }) {
   return (
-    <div className="col-span-full flex min-w-0 flex-wrap gap-2 px-3 pt-3">
+    // One row that scrolls on a phone, so the files never push the draft
+    // and Send out of the dock. Wider screens wrap.
+    <div className="col-span-full flex min-w-0 gap-2 overflow-x-auto px-3 pt-3 md:flex-wrap md:overflow-x-visible">
       {props.files.map((file, index) => (
         <div
-          className="relative min-w-0 rounded-lg border border-dashboard-border p-1"
+          className="relative min-w-0 shrink-0 rounded-lg border border-dashboard-border p-1"
           key={index}
         >
           {isImageFile(file) ? (
