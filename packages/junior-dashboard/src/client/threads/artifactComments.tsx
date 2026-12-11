@@ -35,7 +35,11 @@ const pageCommentSchema = z.object({
 type PageComment = z.output<typeof pageCommentSchema>;
 
 const pageMessageSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("junior-preview:ready") }),
+  // `restores`: the page takes back the comments from before a reload.
+  z.object({
+    type: z.literal("junior-preview:ready"),
+    restores: z.literal(true).optional(),
+  }),
   z.object({
     type: z.literal("junior-preview:comments"),
     comments: z.array(pageCommentSchema),
@@ -48,7 +52,8 @@ type DashboardMessage =
   | { type: "junior-preview:clear" }
   | { type: "junior-preview:remove"; id: string }
   | { type: "junior-preview:edit"; id: string; comment: string }
-  | { type: "junior-preview:focus"; id: string | null };
+  | { type: "junior-preview:focus"; id: string | null }
+  | { type: "junior-preview:restore"; comments: readonly PageComment[] };
 
 /** The open preview's comments, shared by its panel and the composer. */
 export type ArtifactCommentsStore = {
@@ -84,6 +89,11 @@ export function useArtifactCommentsStore(
   const [selecting, setSelectingState] = useState(false);
   const [ready, setReady] = useState(false);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
+  // A page that loads again reads them from here.
+  const commentsRef = useRef(comments);
+  useEffect(() => {
+    commentsRef.current = comments;
+  }, [comments]);
   const origin = card ? new URL(card.url).origin : undefined;
   const slug = card?.subject?.id;
   useEffect(() => {
@@ -117,11 +127,17 @@ export function useArtifactCommentsStore(
         const data = parsed.data;
         if (data.type === "junior-preview:comments") setComments(data.comments);
         if (data.type === "junior-preview:select-off") setSelectingState(false);
-        // A page that loads again holds no comments.
+        // A page that loads again, such as after a full reload, starts with
+        // no comments. One that restores gets them back.
         if (data.type === "junior-preview:ready") {
           setReady(true);
-          setComments([]);
           setSelectingState(false);
+          const kept = commentsRef.current;
+          if (data.restores && kept.length) {
+            post({ type: "junior-preview:restore", comments: kept });
+          } else {
+            setComments([]);
+          }
         }
       };
       window.addEventListener("message", onMessage);
@@ -132,7 +148,7 @@ export function useArtifactCommentsStore(
         setSelectingState(false);
       };
     },
-    [origin],
+    [origin, post],
   );
   const store = useMemo<ArtifactCommentsStore>(
     () => ({
