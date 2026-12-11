@@ -8,6 +8,11 @@ public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, U
 /// called. The app sends it to Sentry, so JuniorKit does not depend on Sentry.
 public typealias ErrorReporter = @Sendable (JuniorAPIError, _ call: String) -> Void
 
+/// Starts timing one call, by the tool or method it called, and returns what
+/// ends it with the call's error, or nil when it worked. The app sends it to
+/// Sentry as a span.
+public typealias CallTracer = @Sendable (_ call: String) -> @Sendable (_ error: (any Error)?) -> Void
+
 /// Client for Junior's MCP server (`/api/mcp`), the public API. Each tool call
 /// is one JSON-RPC POST, which Junior answers with JSON. The client refreshes
 /// the access token before it expires and once more after a 401; an actor, so
@@ -18,6 +23,7 @@ public actor MCPClient {
   private let session: URLSession
   private let transport: HTTPTransport
   private let reportError: ErrorReporter?
+  private let traceCall: CallTracer?
   private var credentials: OAuthCredentials?
   private var refreshing: Task<OAuthCredentials, Error>?
   private var nextID = 0
@@ -28,13 +34,14 @@ public actor MCPClient {
 
   public init(
     server: JuniorServer, store: CredentialStore, session: URLSession = .shared, transport: HTTPTransport? = nil,
-    reportError: ErrorReporter? = nil
+    reportError: ErrorReporter? = nil, traceCall: CallTracer? = nil
   ) {
     self.server = server
     self.store = store
     self.session = session
     self.transport = transport ?? { request in try await session.data(for: request) }
     self.reportError = reportError
+    self.traceCall = traceCall
     credentials = store.load().flatMap { $0.server == server ? $0 : nil }
   }
 
@@ -147,11 +154,14 @@ public actor MCPClient {
   private func logged<Value: Sendable>(_ name: String, _ work: () async throws -> Value) async throws -> Value {
     let started = ContinuousClock.now
     func milliseconds() -> Int { Int(started.duration(to: .now) / .milliseconds(1)) }
+    let finishTrace = traceCall?(name)
     do {
       let value = try await work()
+      finishTrace?(nil)
       Log.api.info("\(name, privacy: .public) ok in \(milliseconds(), privacy: .public)ms")
       return value
     } catch {
+      finishTrace?(error)
       Log.api.error(
         "\(name, privacy: .public) failed in \(milliseconds(), privacy: .public)ms: \(String(describing: error), privacy: .public)"
       )
