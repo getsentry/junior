@@ -53,6 +53,12 @@ routes:
 
 Personal tokens do not grant MCP access. See [MCP Server](/operate/mcp-server/).
 
+The same OAuth flow also signs in Junior's iOS app for the REST API
+(`/api/*`). The app asks for the resource `<origin>/api` and the scope `api`.
+Only the iOS app can ask for this resource. Its access token reads and writes
+`/api/*` as the user, the same as the dashboard. It does not work on
+`/api/mcp`, and an MCP token does not work on `/api/*`.
+
 ## Expected behavior
 
 - Unknown routes return `404`.
