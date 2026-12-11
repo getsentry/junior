@@ -57,7 +57,7 @@ const VISIBILITIES: [SpaceVisibilityReport, string, string][] = [
 /**
  * Create a Space and open it, or edit `space`. Both ask for a name and
  * optional instructions. Only a new Space asks who can read it and offers the
- * experimental Lead, because a Space keeps both from when it was created.
+ * experimental Coordinator, a Lead root, because a Space keeps both.
  */
 export function SpaceFormDialog(props: {
   onClose(): void;
@@ -202,11 +202,11 @@ export function SpaceFormDialog(props: {
               />
               <FieldContent>
                 <FieldLabel htmlFor={leadId}>
-                  Lead mode <Badge variant="outline">Experimental</Badge>
+                  Coordinator <Badge variant="outline">Experimental</Badge>
                 </FieldLabel>
                 <FieldDescription id={leadHelpId}>
-                  {getDashboardAgentName()} hands each piece of work to its own
-                  Thread and checks the result, instead of doing it here.
+                  {getDashboardAgentName()} splits the work into Threads and
+                  checks each result, instead of doing it here.
                 </FieldDescription>
               </FieldContent>
             </Field>

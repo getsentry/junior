@@ -320,8 +320,9 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
   await dialog
     .getByRole("textbox", { name: "Instructions" })
     .fill("Keep checkout fast and error-free.");
-  const lead = dialog.getByRole("checkbox", { name: /Lead mode/ });
-  // A new Space gets a Thread root unless the person turns on Lead mode.
+  const lead = dialog.getByRole("checkbox", { name: /Coordinator/ });
+  // A new Space gets a Thread root unless the person picks a Coordinator,
+  // a Lead root.
   await expect(lead).not.toBeChecked();
   await lead.click();
   await expect(lead).toBeChecked();
