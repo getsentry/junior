@@ -2,11 +2,11 @@ import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import type { AssistantThreadStartedEvent } from "@slack/types";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import {
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   createSlackAdapterFixture,
   handleSlackWebhookAndFlush,
   slackWebhookRequest,
-} from "../../fixtures/conversation-work";
+} from "../../fixtures/thread-work";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSlackRuntime } from "@/chat/app/factory";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
@@ -80,7 +80,7 @@ describe("Slack contract: assistant lifecycle delivery", () => {
   it("validates assistant callbacks and preserves the title on context changes", async () => {
     const slack = createSlackAdapterFixture();
     const state = createMemoryState();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const services = {
       app: testApp(),
       getSlackAdapter: () => slack,

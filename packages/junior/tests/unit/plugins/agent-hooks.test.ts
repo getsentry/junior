@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import {
   createLocalSource,
   createSlackSource,
@@ -169,7 +169,7 @@ function fakeSandbox(
         return { isDirectory: () => false };
       },
     },
-    async extendTimeout() {},
+    async keepRunningUntil() {},
     async mkDir() {},
     async readFileToBuffer() {
       return null;

@@ -12,7 +12,7 @@ import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { SPARE_STEPS, startAgent } from "../../fixtures/agent-teams";
 import {
   createEngineFixture,
-  type ConversationEvent,
+  type ThreadEvent,
   ENGINES,
 } from "../../fixtures/engine";
 import { mockGuardianModel } from "../../fixtures/guardian-model";
@@ -87,7 +87,7 @@ function lastPostEntities(): unknown {
 }
 
 /** The card references of each stored assistant reply Message. */
-function replyCardRefs(events: ConversationEvent[]): unknown[] {
+function replyCardRefs(events: ThreadEvent[]): unknown[] {
   return events.flatMap((event) =>
     event.type === "message" && event.payload["role"] === "assistant"
       ? [withObjectCards.safeParse(event.payload).data?.meta.objectCards]

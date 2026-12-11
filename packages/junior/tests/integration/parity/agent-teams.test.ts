@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { FORK_INSTRUCTIONS } from "@/chat/child-agents/fork-history";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import { conversationDetailReportSchema } from "@/api/schema";
+import { threadDetailReportSchema } from "@/api/schema";
 import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
 import {
   THREAD_TS,
@@ -131,13 +131,20 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
         ),
       );
       fixture.model.replyIn("TASK-NAMED", "Done.", ...SPARE_STEPS);
+      fixture.model.replyIn("TASK-SECOND", "Done.", ...SPARE_STEPS);
 
       const prompts = await run();
 
-      expect(rootResults(prompts, 1)[1]).toBe(
+      // The calls run at the same time, so either one can take the name.
+      expect(rootResults(prompts, 1)).toContain(
         'A child agent named "logs" already exists. Use messageAgent to give it more work, or choose a different name.',
       );
-      expect(promptWith(prompts, "TASK-SECOND")).toBeUndefined();
+      expect(
+        [
+          promptWith(prompts, "TASK-NAMED"),
+          promptWith(prompts, "TASK-SECOND"),
+        ].filter(Boolean),
+      ).toHaveLength(1);
     });
   });
 
@@ -533,7 +540,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       // person whose Turn sent the message, though it does not act as them.
       const sender = fixture.conversationId(THREAD_TS);
       const peersOf = async (conversationId: string) =>
-        conversationDetailReportSchema
+        threadDetailReportSchema
           .parse(
             await (
               await fixture.dashboardRequest(

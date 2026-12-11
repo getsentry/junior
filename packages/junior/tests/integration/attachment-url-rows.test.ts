@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { conversationFeedSchema } from "@/api/schema";
+import { threadFeedSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   collectAttachmentGarbage,
@@ -9,9 +9,9 @@ import {
   storeAttachment,
 } from "@/chat/attachments/store";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
-import { urlAttachmentId } from "@/conversations/message-links";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { urlAttachmentId } from "@/threads/message-links";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -87,7 +87,7 @@ describe("url Attachments", () => {
           providerIds: ["F1"],
         }),
       ).toEqual([]);
-      const feed = conversationFeedSchema.parse(
+      const feed = threadFeedSchema.parse(
         await (
           await createJuniorApi({ app: testApp() }).request(
             "http://localhost/api/conversations?include=links,media",

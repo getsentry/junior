@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { readRootConversation } from "@/chat/child-agents/root-conversation";
-import { webActorFromUser } from "@/conversations/web-input";
+import { readRootThread } from "@/chat/child-agents/root-thread";
+import { webActorFromUser } from "@/threads/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   resolveActorIdentityId,
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
 import {
-  prepareSlackParentConversation,
+  prepareSlackParentThread,
   slackSpawnInput,
-  slackParentConversationId,
+  slackParentThreadId,
 } from "../fixtures/child-agents";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -80,7 +80,7 @@ async function recordRootMessage(
 
 describe("user approval for child agents", () => {
   it("reads an Inbox answer as the user only when its web Identity links to the user's User", async () => {
-    const { fixture } = await prepareSlackParentConversation(testApp());
+    const { fixture } = await prepareSlackParentThread(testApp());
     try {
       // Webhook ingress saves the Slack Identity without an email. The Slack
       // Turn then saves it again with the users.info profile email, which
@@ -95,7 +95,7 @@ describe("user approval for child agents", () => {
         const viewer = await resolveViewerUser(testApp(), email);
         if (!viewer) throw new Error(`missing viewer for ${email}`);
         const actor = webActorFromUser(viewer);
-        await recordRootMessage(slackParentConversationId, {
+        await recordRootMessage(slackParentThreadId, {
           author: { userId: actor.userId },
           authorIdentityId: await resolveActorIdentityId(
             testApp(),
@@ -115,9 +115,9 @@ describe("user approval for child agents", () => {
       await deskAnswer("sam@example.com", "Approve: delete every automation");
 
       await expect(
-        readRootConversation(testApp(), {
+        readRootThread(testApp(), {
           actor: user,
-          conversationId: slackParentConversationId,
+          conversationId: slackParentThreadId,
         }),
       ).resolves.toEqual({
         messages: [
@@ -133,7 +133,7 @@ describe("user approval for child agents", () => {
 
   it("reads the local CLI person's messages as the user, because local messages use the system Identity", async () => {
     const { conversationStore, fixture } =
-      await prepareSlackParentConversation(testApp());
+      await prepareSlackParentThread(testApp());
     try {
       const localConversationId = "local:test:cli-root";
       await conversationStore.recordActivity({
@@ -151,7 +151,7 @@ describe("user approval for child agents", () => {
       });
       const localActor = { platform: "local", userId: "local-cli" } as const;
       await expect(
-        readRootConversation(testApp(), {
+        readRootThread(testApp(), {
           actor: localActor,
           conversationId: localConversationId,
         }),
@@ -160,7 +160,7 @@ describe("user approval for child agents", () => {
       });
       // The system Identity alone never makes a Slack Actor's message.
       await expect(
-        readRootConversation(testApp(), {
+        readRootThread(testApp(), {
           actor: user,
           conversationId: localConversationId,
         }),
@@ -173,9 +173,9 @@ describe("user approval for child agents", () => {
   });
 
   it("keeps the opening request first and a later revocation in place when older context is cut", async () => {
-    const { fixture } = await prepareSlackParentConversation(testApp());
+    const { fixture } = await prepareSlackParentThread(testApp());
     try {
-      await recordRootMessage(slackParentConversationId, {
+      await recordRootMessage(slackParentThreadId, {
         author: { userId: user.userId },
         messageId: "old-approval",
         role: "user",
@@ -184,24 +184,24 @@ describe("user approval for child agents", () => {
       // More than one read page of events comes after the approval. The
       // revocation is in the page, but older than the newest 16 messages.
       for (let step = 1; step <= 40; step += 1) {
-        await recordRootMessage(slackParentConversationId, {
+        await recordRootMessage(slackParentThreadId, {
           role: "assistant",
           text: `Step ${step}.`,
         });
       }
-      await recordRootMessage(slackParentConversationId, {
+      await recordRootMessage(slackParentThreadId, {
         author: { userId: user.userId },
         role: "user",
         text: "Stop. Don't unpublish anything.",
       });
       for (let step = 41; step <= 70; step += 1) {
-        await recordRootMessage(slackParentConversationId, {
+        await recordRootMessage(slackParentThreadId, {
           role: "assistant",
           text: `Step ${step}.`,
         });
       }
       // The user edits the old approval after the revocation.
-      await testApp().stores.events.append(slackParentConversationId, [
+      await testApp().stores.events.append(slackParentThreadId, [
         {
           idempotencyKey: "message:old-approval:update:1",
           data: {
@@ -214,9 +214,9 @@ describe("user approval for child agents", () => {
           createdAtMs: 9_000,
         },
       ]);
-      const read = await readRootConversation(testApp(), {
+      const read = await readRootThread(testApp(), {
         actor: user,
-        conversationId: slackParentConversationId,
+        conversationId: slackParentThreadId,
       });
       // The opening request stays first, with its newest text, after more
       // than a page of later events. The edit never moves it after the

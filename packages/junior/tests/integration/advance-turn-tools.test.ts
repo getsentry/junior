@@ -6,7 +6,7 @@ import { findUnreadInputs } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
@@ -41,9 +41,9 @@ afterEach(() => {
 async function detailVersion() {
   const [row] = await harness.engineCtx.executor
     .db()
-    .select({ detailVersion: juniorConversations.detailVersion })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, harness.conversationId));
+    .select({ detailVersion: juniorThreads.detailVersion })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, harness.conversationId));
   return row!.detailVersion;
 }
 

@@ -8,7 +8,7 @@ import {
   it,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import * as Sentry from "@/chat/sentry";
 import { findTurnRequester } from "@/turn-steps/requester";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
@@ -110,9 +110,9 @@ async function runLookup(
   if (visibility) {
     await harness.engineCtx.executor
       .db()
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ visibility })
-      .where(eq(juniorConversations.conversationId, harness.conversationId));
+      .where(eq(juniorThreads.conversationId, harness.conversationId));
   }
   await harness.runUntilIdle();
   await expect(harness.turn(turnId)).resolves.toMatchObject({

@@ -11,10 +11,7 @@ import type { ReadAttachmentSource } from "@/chat/attachments/source";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { readAccessibleAttachment } from "@/chat/attachments/access";
 import { attachmentIdParam } from "@/chat/attachments/tool-params";
-import {
-  transcribeFromUrl,
-  type ConversationModelCost,
-} from "@/chat/core-model";
+import { transcribeFromUrl, type ThreadModelCost } from "@/chat/core-model";
 import { NoAudioError, type TranscriptEntry } from "@/chat/pi/transcription";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
@@ -120,7 +117,7 @@ export function createTranscribeAudioTool(
   args: {
     conversationId: string;
     db: JuniorSqlDatabase;
-    modelCost: ConversationModelCost;
+    modelCost: ThreadModelCost;
     modelId: string;
     /** Downloads a file that Junior recorded without storing it yet. */
     readAttachmentSource?: ReadAttachmentSource;

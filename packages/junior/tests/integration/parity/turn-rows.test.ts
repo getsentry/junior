@@ -2,7 +2,7 @@
 // Turn leaves: its note, and its late input and own input for the next one.
 import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 import {
   calls,
   delegate,
@@ -16,7 +16,7 @@ import { useAppContext } from "../../fixtures/app-context";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
@@ -24,7 +24,7 @@ const LATER_TS = "1712345.000200";
 const OTHER_TS = "1712345.000300";
 const MODEL_DOWN = { text: "", error: { status: 400, message: "Bad request" } };
 
-const ofType = (events: ConversationEvent[], type: string) =>
+const ofType = (events: ThreadEvent[], type: string) =>
   events.filter((event) => event.type === type);
 
 const testApp = useAppContext();
@@ -35,13 +35,13 @@ async function threadContextTexts(conversationId: string) {
   const rows = await testApp()
     .sql.db()
     .select({
-      seq: juniorConversationEvents.seq,
-      type: juniorConversationEvents.type,
-      payload: juniorConversationEvents.payload,
+      seq: juniorThreadEvents.seq,
+      type: juniorThreadEvents.type,
+      payload: juniorThreadEvents.payload,
     })
-    .from(juniorConversationEvents)
-    .where(eq(juniorConversationEvents.conversationId, conversationId))
-    .orderBy(asc(juniorConversationEvents.seq));
+    .from(juniorThreadEvents)
+    .where(eq(juniorThreadEvents.conversationId, conversationId))
+    .orderBy(asc(juniorThreadEvents.seq));
   return rows
     .filter((row) => row.type === "turn_started")
     .map((row) => {

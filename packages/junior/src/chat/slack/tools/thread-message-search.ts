@@ -1,0 +1,233 @@
+import type { AppContext } from "@/app/context-types";
+import * as z from "zod";
+import type { ThreadMessageSearchFilters } from "@/threads/message-search";
+import { THREADS_TOOL_SOURCE } from "@/threads/tool-source";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
+import { parseSlackThreadId } from "@/chat/slack/context";
+import type { SlackTeamId } from "@/chat/slack/ids";
+import {
+  resolveSlackChannelRef,
+  slackChannelRefParam,
+} from "@/chat/slack/tool-support/channel-target";
+import { getSlackMessagePermalink } from "@/chat/slack/outbound";
+import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
+import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 50;
+
+const threadMessageSearchOutputSchema = juniorToolOutputSchema.extend({
+  after: z.string().datetime().optional(),
+  annotation: z.string().min(1).optional(),
+  before: z.string().datetime().optional(),
+  channel_id: z.string().min(1).optional(),
+  count: z.number().int().nonnegative(),
+  query: z.string().optional(),
+  matches: z.array(
+    z
+      .object({
+        channel_id: z.string().min(1),
+        channel_name: z.string().min(1).optional(),
+        conversation_id: z.string().min(1),
+        excerpt: z.string(),
+        message_id: z.string().min(1),
+        message_role: z.enum(["assistant", "user"]),
+        message_timestamp: z.string().datetime(),
+        url: z.string().url().optional().describe("Link to the conversation."),
+        thread_ts: z.string().min(1),
+      })
+      .strict(),
+  ),
+});
+
+function parseTimestamp(
+  field: "after" | "before",
+  value: string | null | undefined,
+): number | undefined {
+  if (value == null || value.trim() === "") {
+    return undefined;
+  }
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) {
+    throw new ToolInputError(`${field} must be a valid ISO-8601 timestamp`);
+  }
+  return parsed;
+}
+
+async function resolveSearchFilters(
+  app: Pick<AppContext, "stores">,
+  input: {
+    after?: string | null | undefined;
+    annotation?: string | null | undefined;
+    before?: string | null | undefined;
+    channel_id?: string | null | undefined;
+    query?: string | null | undefined;
+    teamId: SlackTeamId;
+  },
+): Promise<ThreadMessageSearchFilters> {
+  const query = input.query?.trim() || undefined;
+  const annotation = input.annotation?.trim() || undefined;
+  const afterMs = parseTimestamp("after", input.after);
+  const beforeMs = parseTimestamp("before", input.before);
+  let channelId: string | undefined;
+
+  if (input.channel_id != null && input.channel_id.trim() !== "") {
+    const target = await resolveSlackChannelRef(app, {
+      field: "channel_id",
+      value: input.channel_id,
+      teamId: input.teamId,
+    });
+    channelId = target.channelId;
+  }
+
+  if (afterMs !== undefined && beforeMs !== undefined && afterMs >= beforeMs) {
+    throw new ToolInputError("`after` must be earlier than `before`");
+  }
+  if (!query && !channelId && !annotation) {
+    throw new ToolInputError(
+      "Provide at least one of `query`, `channel_id`, or `annotation`.",
+    );
+  }
+
+  return {
+    ...(afterMs !== undefined ? { afterMs } : undefined),
+    ...(annotation ? { annotation } : undefined),
+    ...(beforeMs !== undefined ? { beforeMs } : undefined),
+    ...(channelId ? { channelId } : undefined),
+    ...(query ? { query } : undefined),
+  };
+}
+
+export const searchThreadMessagesToolDefinition = zodToolDefinition({
+  description:
+    "Search retained user and assistant messages from public Slack conversations. Filter by message text, channel, time range, or linked resource. Excludes the current conversation. Not live Slack workspace search.",
+  exposure: "deferred",
+  source: THREADS_TOOL_SOURCE,
+  annotations: {
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+    readOnlyHint: true,
+  },
+  inputSchema: z
+    .object({
+      after: z
+        .string()
+        .datetime()
+        .nullable()
+        .describe("Include conversations active at or after this timestamp.")
+        .optional(),
+      annotation: z
+        .string()
+        .trim()
+        .min(1)
+        .max(256)
+        .nullable()
+        .describe(
+          "Linked resource, by its reference such as owner/repo#123 or by its link. owner/repo matches each resource of the repository.",
+        )
+        .optional(),
+      before: z
+        .string()
+        .datetime()
+        .nullable()
+        .describe("Include conversations active before this timestamp.")
+        .optional(),
+      channel_id: slackChannelRefParam.nullable().optional(),
+      query: z
+        .string()
+        .trim()
+        .min(1)
+        .max(200)
+        .nullable()
+        .describe("Words or phrase to match in message text.")
+        .optional(),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_LIMIT)
+        .describe(
+          `Maximum conversations. Default ${DEFAULT_LIMIT}; max ${MAX_LIMIT}.`,
+        )
+        .nullable()
+        .optional(),
+    })
+    .strict(),
+  outputSchema: threadMessageSearchOutputSchema,
+});
+
+/**
+ * Create a tool that searches retained messages of public Slack
+ * Conversations. `teamId` resolves the `channel_id` filter.
+ */
+export function createSlackConversationMessageSearchTool(
+  app: Pick<AppContext, "config" | "stores">,
+  teamId: SlackTeamId,
+  currentConversationId: string,
+) {
+  return zodTool({
+    ...searchThreadMessagesToolDefinition,
+    execute: async (input) => {
+      const filters = await resolveSearchFilters(app, { ...input, teamId });
+      const store = app.stores.search;
+      const matches = await store.search({
+        currentConversationId,
+        filters,
+        limit: input.limit ?? DEFAULT_LIMIT,
+      });
+      const matchesOutput = await Promise.all(
+        // oxlint-disable-next-line junior/bounded-fan-out -- The search returns at most 50 matches.
+        matches.map(async (match) => {
+          // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
+          const reference = parseSlackThreadId(match.conversationId);
+          if (
+            !reference ||
+            reference.channelId !== match.providerDestinationId
+          ) {
+            throw new Error(
+              "Stored Slack conversation search returned an invalid destination",
+            );
+          }
+          // Link the dashboard. The Slack thread is only a fallback.
+          const url =
+            getDashboardThreadLink(app, match.conversationId) ??
+            (await getSlackMessagePermalink(app, {
+              channelId: reference.channelId,
+              messageTs: reference.threadTs,
+            }));
+          return {
+            conversation_id: match.conversationId,
+            thread_ts: reference.threadTs,
+            message_id: match.messageId,
+            message_role: match.role,
+            message_timestamp: new Date(match.messageCreatedAtMs).toISOString(),
+            excerpt: match.excerpt,
+            channel_id: match.providerDestinationId,
+            ...(match.channelName
+              ? { channel_name: match.channelName }
+              : undefined),
+            ...(url ? { url } : undefined),
+          };
+        }),
+      );
+
+      return {
+        ...(filters.afterMs !== undefined
+          ? { after: new Date(filters.afterMs).toISOString() }
+          : undefined),
+        ...(filters.annotation
+          ? { annotation: filters.annotation }
+          : undefined),
+        ...(filters.beforeMs !== undefined
+          ? { before: new Date(filters.beforeMs).toISOString() }
+          : undefined),
+        ...(filters.query ? { query: filters.query } : undefined),
+        ...(filters.channelId ? { channel_id: filters.channelId } : undefined),
+        count: matchesOutput.length,
+        matches: matchesOutput,
+      };
+    },
+  });
+}

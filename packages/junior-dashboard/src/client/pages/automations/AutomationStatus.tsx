@@ -12,7 +12,7 @@ import {
 } from "../../components/ui/accordion";
 import { FormNotice } from "../../components/FormNotice";
 import { StatusChip } from "../../components/StatusChip";
-import { conversationPath } from "../../conversations/conversationRoutes";
+import { threadPath } from "../../threads/threadRoutes";
 import { automationPath } from "../../format";
 import { buttonVariants } from "../../components/ui/button";
 import { cn } from "../../styles";
@@ -129,7 +129,7 @@ export function automationProblemSummary(
     : automation.lastConversationId
       ? {
           label: "Open last run",
-          to: conversationPath(automation.lastConversationId),
+          to: threadPath(automation.lastConversationId),
         }
       : runs;
   if (problem === "trigger") {
@@ -241,7 +241,7 @@ export function AutomationAttention({
       ) : automation.lastConversationId ? (
         <Link
           className={cn(buttonVariants({ variant: "default" }), "mt-3")}
-          to={conversationPath(automation.lastConversationId)}
+          to={threadPath(automation.lastConversationId)}
         >
           Open last run
         </Link>

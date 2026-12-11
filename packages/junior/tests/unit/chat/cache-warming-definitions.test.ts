@@ -37,9 +37,9 @@ const testApp = useAppContext({ options: { state: REDIS_STATE } });
 const queue = useInProcessQueue();
 
 const MINUTE = 60_000;
-const conversationId = "local:test:cache-warming-definitions";
-const newConversationId = "local:test:cache-warming-definitions-new";
-const oldConversationId = "local:test:cache-warming-definitions-old";
+const threadId = "local:test:cache-warming-definitions";
+const newThreadId = "local:test:cache-warming-definitions-new";
+const oldThreadId = "local:test:cache-warming-definitions-old";
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");
 const context: Context = {
   systemPrompt: "Answer the person.",
@@ -120,7 +120,7 @@ function deploy(
 async function endTurn(
   app: AppContext,
   userActor: boolean,
-  id = conversationId,
+  id = threadId,
   turnContext = context,
   mode: PromptMode = definitionsKey.mode,
 ) {
@@ -141,7 +141,7 @@ describe("cache warming definitions", () => {
   afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
-    for (const id of [conversationId, newConversationId, oldConversationId]) {
+    for (const id of [threadId, newThreadId, oldThreadId]) {
       await testApp().state.delete(`junior:cache_warming:conversation:${id}`);
     }
     for (const key of [
@@ -175,17 +175,17 @@ describe("cache warming definitions", () => {
         onRequest: (request) => warmupRequests.push(request),
       });
       app = deploy("dpl_old", oldPlugins);
-      await endTurn(app, true, oldConversationId);
+      await endTurn(app, true, oldThreadId);
       vi.advanceTimersByTime(MINUTE);
       app = deploy("dpl_new", newPlugins);
-      await endTurn(app, true, newConversationId);
+      await endTurn(app, true, newThreadId);
       vi.advanceTimersByTime(MINUTE);
       app = deploy("dpl_old", oldPlugins);
-      await endTurn(app, true, conversationId);
+      await endTurn(app, true, threadId);
       const warmup = scheduledWarmup(app);
       await runCacheWarmup(app, warmup);
       const snapshot = await state.get(
-        `junior:cache_warming:snapshot:${conversationId}:${warmup.generation}`,
+        `junior:cache_warming:snapshot:${threadId}:${warmup.generation}`,
       );
       return { warmupRequests, snapshot };
     } finally {
@@ -242,19 +242,19 @@ describe("cache warming definitions", () => {
       // TTL of the records that each one wrote on its first day.
       for (let day = 0; day < 7; day++) {
         app = deploy("dpl_old", oldPlugins);
-        await endTurn(app, true, oldConversationId);
+        await endTurn(app, true, oldThreadId);
         vi.advanceTimersByTime(60 * MINUTE);
         app = deploy("dpl_new", newPlugins);
-        await endTurn(app, true, newConversationId);
+        await endTurn(app, true, newThreadId);
         vi.advanceTimersByTime(23 * 60 * MINUTE);
       }
       app = deploy("dpl_new", newPlugins);
-      await endTurn(app, true, conversationId);
+      await endTurn(app, true, threadId);
       const warmup = scheduledWarmup(app);
       // A late Turn of `dpl_old` starts an idle period.
       vi.advanceTimersByTime(MINUTE);
       app = deploy("dpl_old", oldPlugins);
-      await endTurn(app, true, oldConversationId);
+      await endTurn(app, true, oldThreadId);
       app = deploy("dpl_new", newPlugins);
       await runCacheWarmup(app, warmup);
 

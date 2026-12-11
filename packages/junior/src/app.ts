@@ -54,19 +54,19 @@ import {
   JUNIOR_AUTO_ARCHIVE_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
-  JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
+  JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
   JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE,
 } from "@/deployment";
 import {
-  consumeConversationQueueMessage,
-  createVercelConversationWorkCallback,
+  consumeThreadQueueMessage,
+  createVercelThreadWorkCallback,
 } from "@/chat/task-execution/vercel-callback";
 import type {
-  ConversationQueueMessage,
-  ConversationWorkQueue,
+  ThreadQueueMessage,
+  ThreadWorkQueue,
 } from "@/chat/task-execution/queue";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import {
@@ -101,17 +101,17 @@ import {
   type BackgroundCompactionQueue,
 } from "@/chat/services/background-compaction-queue";
 import {
-  createProductionConversationWorkOptions,
+  createProductionThreadWorkOptions,
   createProductionSlackWebhookServices,
 } from "@/chat/app/production";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
-import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
+import type { ThreadWorkCallbackOptions } from "@/chat/app/thread-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
 import {
-  parseArtifactHost,
   createArtifactOpenRoute,
   handleArtifactSignIn,
 } from "@/artifacts/sign-in";
+import { parseArtifactHost } from "@/artifacts/session";
 import { serveArtifactPreview } from "@/artifacts/preview";
 import { refuseUnhookedUpgrades } from "@/app/websocket-upgrades";
 import { serveArtifact } from "@/artifacts/serve";
@@ -122,7 +122,7 @@ import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
 import type { StateAdapter } from "chat";
-import { createAcpConversations } from "@/api/acp/conversations";
+import { createAcpThreads } from "@/api/acp/threads";
 import { createAcpHttpHandler } from "@/api/acp/route";
 import { handleMcpConsentPage } from "@/api/mcp/oauth/consent-page";
 import { MCP_CONSENT_PATH } from "@/api/mcp/oauth/metadata";
@@ -215,7 +215,7 @@ export interface JuniorAppOptions extends BotModelConfig {
   /** Install-wide provider defaults. Unregistered `provider.key` entries warn at startup. */
   configDefaults?: Record<string, unknown>;
   /** Build the conversation worker's queue wiring from this app's context. */
-  conversationWork?: (context: AppContext) => ConversationWorkCallbackOptions;
+  conversationWork?: (context: AppContext) => ThreadWorkCallbackOptions;
   /**
    * Replace the Vercel Queue transport for conversation work, for example
    * with an in-process queue. `consume` runs one message through this app's
@@ -223,10 +223,10 @@ export interface JuniorAppOptions extends BotModelConfig {
    */
   conversationWorkQueue?: (
     consume: (
-      message: ConversationQueueMessage,
+      message: ThreadQueueMessage,
       delivery: { messageId: string },
     ) => Promise<void>,
-  ) => ConversationWorkQueue;
+  ) => ThreadWorkQueue;
   /**
    * Replace the Vercel Queue transport for plugin tasks, for example with an
    * in-process queue. `consume` runs one task through this app's task runner.
@@ -553,15 +553,15 @@ async function mountApp({
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
   const tracePropagation = { domains: sandboxEgressTracePropagationDomains };
   const providedConversationWork = options?.conversationWork?.(context);
-  const conversationWorkQueue: ConversationWorkQueue =
+  const conversationWorkQueue: ThreadWorkQueue =
     providedConversationWork?.queue ??
     options?.conversationWorkQueue?.((message, delivery) =>
-      consumeConversationQueueMessage(context, message, {
+      consumeThreadQueueMessage(context, message, {
         ...getConversationWorkOptions(),
         messageId: delivery.messageId,
       }),
     ) ??
-    createVercelConversationWorkQueue(context);
+    createVercelThreadWorkQueue(context);
   const pluginTaskQueue = options?.pluginTaskQueue?.((message, delivery) =>
     processPluginTask(message, {
       app: context,
@@ -619,11 +619,11 @@ async function mountApp({
     sandbox: { tracePropagation },
     visionContext: { attachmentStorage },
   };
-  let conversationWorkOptions: ConversationWorkCallbackOptions | undefined;
-  const getConversationWorkOptions = (): ConversationWorkCallbackOptions => {
+  let conversationWorkOptions: ThreadWorkCallbackOptions | undefined;
+  const getConversationWorkOptions = (): ThreadWorkCallbackOptions => {
     conversationWorkOptions ??=
       providedConversationWork ??
-      createProductionConversationWorkOptions({
+      createProductionThreadWorkOptions({
         agentRunner,
         app: context,
         queue: conversationWorkQueue,
@@ -654,7 +654,7 @@ async function mountApp({
               },
             }
           : undefined),
-        conversations: createAcpConversations(context, {
+        conversations: createAcpThreads(context, {
           conversationStore: work.conversationStore,
           coreTurns: engineCtx,
           sql: context.sql,
@@ -884,7 +884,7 @@ async function mountApp({
   });
 
   let agentContinuePOST:
-    | ReturnType<typeof createVercelConversationWorkCallback>
+    | ReturnType<typeof createVercelThreadWorkCallback>
     | undefined;
   let pluginTaskPOST:
     | ReturnType<typeof createVercelPluginTaskCallback>
@@ -892,8 +892,8 @@ async function mountApp({
   const engineCtx = createEngineContext(context, {
     backgroundCompaction: { app: context, queue: backgroundCompactionQueue },
   });
-  app.post(JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE, (c) => {
-    agentContinuePOST ??= createVercelConversationWorkCallback(
+  app.post(JUNIOR_THREAD_WORK_CALLBACK_ROUTE, (c) => {
+    agentContinuePOST ??= createVercelThreadWorkCallback(
       context,
       getConversationWorkOptions(),
     );
@@ -914,7 +914,10 @@ async function mountApp({
   app.post(JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE, (c) => {
     workspaceSnapshotJobPOST ??= createVercelWorkspaceSnapshotJobCallback(
       context,
-      (message) => processWorkspaceSnapshotJob(context, message),
+      (message) =>
+        processWorkspaceSnapshotJob(context, message, {
+          queue: conversationWorkQueue,
+        }),
     );
     return workspaceSnapshotJobPOST(c.req.raw);
   });

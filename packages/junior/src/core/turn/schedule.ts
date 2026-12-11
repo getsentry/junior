@@ -6,7 +6,7 @@
 // After any change to a Turn, `reconcileTurn` brings the queue in line with
 // the Turn's stored state. It lives here because a failed or stopped Turn
 // returns its late inputs to wait, and only this file writes input rows.
-// Every part of it is safe to repeat: every path in `advanceConversation`
+// Every part of it is safe to repeat: every path in `advanceThread`
 // runs it, and each wake sends the Turn-ended messages that are not sent.
 import { randomUUID } from "node:crypto";
 import {
@@ -31,7 +31,7 @@ import {
   type AgentTurnUsage,
   extractGenAiUsageSummary,
 } from "@/usage";
-import { withConversationEventLock } from "@/conversation-events/lock";
+import { withThreadEventLock } from "@/thread-events/lock";
 import { appendTurnHistory } from "@/core/history/write";
 import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
@@ -136,7 +136,7 @@ export async function writeExclusiveInput(
   input: TurnInput & { delivery: MailboxDelivery },
 ): Promise<"written" | "duplicate" | "active"> {
   return await executor.transaction(() =>
-    withConversationEventLock(executor, input.conversationId, async () => {
+    withThreadEventLock(executor, input.conversationId, async () => {
       if (await hasInput({ executor }, input)) return "duplicate";
       const open = await findOpenInputKeys({ executor }, input.conversationId);
       if (open.length > 0) return "active";
@@ -184,7 +184,7 @@ export async function placeInputs(
   rules: PlacementRules,
 ): Promise<void> {
   const placed = await executor.transaction(() =>
-    withConversationEventLock(executor, conversationId, async () => {
+    withThreadEventLock(executor, conversationId, async () => {
       const { inputs, nowMs } = await findWaitingInputs(
         { executor },
         conversationId,
@@ -359,7 +359,7 @@ export async function dropWaitingInputsWhere(
   where: SQL,
 ): Promise<void> {
   await executor.transaction(() =>
-    withConversationEventLock(executor, conversationId, async () => {
+    withThreadEventLock(executor, conversationId, async () => {
       await executor
         .db()
         .update(juniorTurnInbox)
@@ -387,7 +387,7 @@ export async function steerWaitingInputsWhere(
   where: SQL,
 ): Promise<string[]> {
   const steered = await executor.transaction(() =>
-    withConversationEventLock(executor, conversationId, async () =>
+    withThreadEventLock(executor, conversationId, async () =>
       executor
         .db()
         .update(juniorTurnInbox)
@@ -424,7 +424,7 @@ export async function dropUnclaimedInputsWhere(
 ): Promise<SourcedUnreadInput[]> {
   const { executor } = ctx;
   const { inputs, emptied } = await executor.transaction(() =>
-    withConversationEventLock(executor, conversationId, async () => {
+    withThreadEventLock(executor, conversationId, async () => {
       const openTurn = executor
         .db()
         .select({ one: sql`1` })
@@ -494,7 +494,7 @@ export async function takeUnreadInputs(
   claim: TurnLease & { conversationId: string },
 ): Promise<UnreadInput[] | undefined> {
   return await executor.transaction(() =>
-    withConversationEventLock(executor, claim.conversationId, async () => {
+    withThreadEventLock(executor, claim.conversationId, async () => {
       if (!(await holdsLease({ executor }, claim))) {
         return undefined;
       }
@@ -592,7 +592,7 @@ export async function endFailedTurn(
   },
 ): Promise<boolean> {
   return executor.transaction(() =>
-    withConversationEventLock(executor, lease.conversationId, async () => {
+    withThreadEventLock(executor, lease.conversationId, async () => {
       // Every lease change takes this lock, so the lease holds until the end.
       if (!(await holdsLease({ executor }, lease))) {
         return false;
@@ -699,7 +699,7 @@ export async function stopTurnsInTransaction(
     sentAtOrBeforeMs !== undefined &&
     input.sentAt.getTime() > sentAtOrBeforeMs &&
     canMove(input);
-  return await withConversationEventLock(executor, conversationId, async () => {
+  return await withThreadEventLock(executor, conversationId, async () => {
     const waiting = await findSourcedWaitingInputs(
       { executor },
       conversationId,

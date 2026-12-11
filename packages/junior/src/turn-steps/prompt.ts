@@ -3,24 +3,26 @@
 // the inputs and turns each unread input into a user message with authority
 // for its Actor, and the Turn's model settings. The host gives the database
 // and the bot settings, so this file reads no globals.
+import { artifactCommentsInput } from "@/artifacts/comments";
 import type { BotNames } from "@/chat/bot-name";
 import type { Platform, Source } from "@sentry/junior-plugin-api";
 import type { BotConfig } from "@/chat/config";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import {
-  resolveConversationPrivacy,
-  type ConversationPrivacy,
-} from "@/chat/conversation-privacy";
+  resolveThreadPrivacy,
+  type ThreadPrivacy,
+} from "@/chat/thread-privacy";
 import {
   isPersonSource,
   steeredInputNamesAuthor,
-} from "@/conversations/kind-behavior";
+} from "@/threads/kind-behavior";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
-import { readAgentConfig } from "@/conversations/agent-config";
-import { resolveRootVisibility } from "@/conversations/sql/privacy";
+import { readAgentConfig } from "@/threads/agent-config";
+import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { renderEventTaskBatch } from "@/chat/events/notification";
-import { authorizationCompletedText } from "@/chat/pi/conversation-events";
+import { renderTaskInput } from "@/chat/task-input";
+import { authorizationCompletedText } from "@/chat/pi/thread-events";
 import { readSystemPromptFiles, type SystemPromptFiles } from "@/chat/prompt";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
@@ -39,7 +41,7 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
 import { agentsInstructionsFragment } from "./agents-instructions";
 import { capabilitySectionsFragment } from "./capability-sections";
-import { loadForkPromptLocation } from "@/conversations/fork-prompt";
+import { loadForkPromptLocation } from "@/threads/fork-prompt";
 import { stepInputsLoader, type StepInputs } from "./input-files";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import {
@@ -50,7 +52,7 @@ import {
 import { threadContextFragment } from "./thread-context";
 import { answerReminderFragment } from "./turn-answer";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
-import { readTurnConversation, turnPromptPlatform } from "./turn-behavior";
+import { readTurnThread, turnPromptPlatform } from "./turn-behavior";
 import { inputSource } from "./input-source";
 
 // Main's rendering of each Source's input: a person's text goes in
@@ -87,12 +89,31 @@ function inputText(
   return renderCurrentInstruction(text, author);
 }
 
-function promptText(input: UnreadInput, steered: boolean): string {
+// An input's prompt text parts. A web message's artifact comments are their
+// own part after its text, as main renders them, and a message with only
+// comments has no `<current-instruction>`. An Event that the step switched
+// the sandbox for shows the outcome.
+function promptTexts(
+  input: UnreadInput,
+  { steered, switchedEvents }: Pick<StepInputs, "steered" | "switchedEvents">,
+): string[] {
   const payload = turnInputPayloadSchema.parse(input.payload);
-  return (
-    payload.runtimeInput?.text ??
-    inputText(payload, inputSource(input.source), steered)
-  );
+  const source = inputSource(input.source);
+  const switched = switchedEvents.get(input.inputId);
+  if (switched && source.kind === "event") {
+    return [
+      renderTaskInput({
+        ...switched,
+        event: source.eventType,
+        source: source.namespace,
+      }),
+    ];
+  }
+  if (payload.runtimeInput) return [payload.runtimeInput.text];
+  const text = () => inputText(payload, source, steered);
+  if (!payload.artifactComments) return [text()];
+  const comments = artifactCommentsInput(payload.artifactComments).text;
+  return payload.text.trim() ? [text(), comments] : [comments];
 }
 
 function promptProvenance(input: UnreadInput) {
@@ -102,17 +123,22 @@ function promptProvenance(input: UnreadInput) {
   });
 }
 
-// Main's prompt parts of an input's files follow its text.
-function formatInput(
-  input: UnreadInput,
-  { files, steered }: StepInputs,
-): InputPrompt {
+// The text parts of an input, then the `<invoked-skill>` of each skill that
+// it invokes. Main's prompt parts of its files follow them.
+function inputParts(input: UnreadInput, step: StepInputs) {
+  return [
+    ...promptTexts(input, step),
+    ...(step.invokedSkills.get(input.inputId) ?? []),
+  ].map((text) => ({ type: "text" as const, text }));
+}
+
+function formatInput(input: UnreadInput, value: StepInputs): InputPrompt {
   return {
     message: {
       role: "user",
       content: [
-        { type: "text", text: promptText(input, steered) },
-        ...(files.get(input.inputId) ?? []),
+        ...inputParts(input, value),
+        ...(value.files.get(input.inputId) ?? []),
       ],
     },
     provenance: promptProvenance(input),
@@ -123,7 +149,10 @@ const isEventTask = (input: UnreadInput) =>
   Boolean(turnInputPayloadSchema.parse(input.payload).eventTask);
 
 // Main's one `<task>` for two or more Watch Events of a Turn.
-function eventTaskText(events: readonly UnreadInput[]): string {
+function eventTaskText(
+  events: readonly UnreadInput[],
+  switchedEvents: StepInputs["switchedEvents"],
+): string {
   return renderEventTaskBatch(
     events.map((input) => {
       const { eventTask } = turnInputPayloadSchema.parse(input.payload);
@@ -133,7 +162,7 @@ function eventTaskText(events: readonly UnreadInput[]): string {
       }
       return {
         watchId: eventTask.watchId,
-        facts: eventTask.facts,
+        facts: switchedEvents.get(input.inputId) ?? eventTask.facts,
         eventType: source.eventType,
         source: source.namespace,
       };
@@ -143,7 +172,7 @@ function eventTaskText(events: readonly UnreadInput[]): string {
 
 // Main's batch that starts a Turn, such as a parent's messages, a child's
 // message and result, or one person's web messages, is one user message:
-// one text part per input, then their files. Two or more Watch Events are
+// each input's parts, then their files. Two or more Watch Events are
 // one `<task>` part first. Main steers each Slack message and each input of
 // a running Turn in as its own message, and a batch has one Actor.
 const inputBatch: InputBatch<StepInputs> = {
@@ -162,25 +191,27 @@ const inputBatch: InputBatch<StepInputs> = {
     }
     return [...groups.values()];
   },
-  format: (group, { files, steered }) => {
+  format: (group, value) => {
     const [first] = group;
     if (!first) throw new Error("An input batch has no input");
     const events = group.filter(isEventTask);
-    const texts =
-      events.length < 2
-        ? group.map((input) => promptText(input, steered))
-        : [
-            eventTaskText(events),
-            ...group
-              .filter((input) => !events.includes(input))
-              .map((input) => promptText(input, steered)),
-          ];
+    const taskBatch = events.length > 1;
     return {
       message: {
         role: "user",
         content: [
-          ...texts.map((text) => ({ type: "text" as const, text })),
-          ...group.flatMap((input) => files.get(input.inputId) ?? []),
+          ...(taskBatch
+            ? [
+                {
+                  type: "text" as const,
+                  text: eventTaskText(events, value.switchedEvents),
+                },
+              ]
+            : []),
+          ...group
+            .filter((input) => !taskBatch || !events.includes(input))
+            .flatMap((input) => inputParts(input, value)),
+          ...group.flatMap((input) => value.files.get(input.inputId) ?? []),
         ],
       },
       provenance: promptProvenance(first),
@@ -304,11 +335,9 @@ export function turnPromptLayout(
 ) {
   return async (turn: ClaimedTurn): Promise<PromptLayout> => {
     const source = await findTurnRequesterSource({ executor }, turn);
-    const { location, behavior } = await readTurnConversation(
-      { executor },
-      turn,
-      { source },
-    );
+    const { location, behavior } = await readTurnThread({ executor }, turn, {
+      source,
+    });
     const mode = behavior.promptMode;
     const forkLocation = await loadForkPromptLocation(
       executor,
@@ -339,16 +368,16 @@ export function turnModelSettings({
       (await readAgentConfig({ sql: executor }, turn.conversationId))
         ?.reasoningLevel ?? bot.reasoningLevel,
     recordContent:
-      (await conversationPrivacy(executor, turn.conversationId)) === "public",
+      (await threadPrivacy(executor, turn.conversationId)) === "public",
     refusalFallbackId: bot.refusalFallbackModelId ?? null,
   });
 }
 
 /** Gives a Conversation's privacy from its root's stored visibility. */
-export async function conversationPrivacy(
+export async function threadPrivacy(
   executor: EngineContext["executor"],
   conversationId: string,
-): Promise<ConversationPrivacy> {
+): Promise<ThreadPrivacy> {
   const { visibility } = await resolveRootVisibility(executor, conversationId);
-  return resolveConversationPrivacy({ visibility: visibility ?? undefined });
+  return resolveThreadPrivacy({ visibility: visibility ?? undefined });
 }

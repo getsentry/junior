@@ -8,6 +8,7 @@ import type { AgentSandbox } from "@/chat/agent/sandbox";
 import type { ToolPlan } from "@/chat/agent/tools";
 import type { ChatConfig } from "@/chat/config";
 import type { AppStores } from "@/chat/db";
+import type { EventTaskFacts } from "@/chat/events/watch-creator";
 import type { GatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
@@ -100,14 +101,17 @@ export interface AppContext {
     ClaimedTurn,
     ToolPlan & {
       activeMcpCatalogs: ActiveMcpCatalogSummary[];
-      /** False for a Turn with an `only` tool list, which gets no skills. */
-      listsSkills: boolean;
-      /** A Quick question with its Slack source's system prompt. */
+      /** A web fork with its Slack source's system prompt. */
       repliesOnWeb: boolean;
       sandbox: Pick<
         AgentSandbox,
         "captureRepositoryInstructions" | "sandboxRef"
       >;
+      /**
+       * The task facts that the prompt shows for each snapshot ready Event
+       * that the step switched for, by input id.
+       */
+      switchedEvents: ReadonlyMap<string, EventTaskFacts>;
     }
   >;
   /** Release the SQL pool, the state connection, and lock heartbeats. */

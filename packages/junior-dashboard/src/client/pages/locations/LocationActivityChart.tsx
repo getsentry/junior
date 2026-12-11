@@ -2,7 +2,7 @@ import {
   type TimeRangeBucketUnit,
   timeRangeBucketAverageUnit,
 } from "../../components/controls/TimeRangeSelector";
-import type { DailyConversationActivity } from "@sentry/junior/api/schema";
+import type { DailyThreadActivity } from "@sentry/junior/api/schema";
 
 import { Bar, BarChart, CartesianGrid } from "recharts";
 import {
@@ -23,7 +23,7 @@ import { formatActivityChartAverage } from "../../format";
 export function LocationActivityChart(props: {
   bucketUnit?: TimeRangeBucketUnit;
 
-  days: DailyConversationActivity[];
+  days: DailyThreadActivity[];
 }) {
   const bucketUnit = props.bucketUnit ?? "day";
 
@@ -74,7 +74,7 @@ export function LocationActivityChart(props: {
             <ChartTooltip
               content={
                 <ActivityChartTooltipContent
-                  rows={(day: DailyConversationActivity) => [
+                  rows={(day: DailyThreadActivity) => [
                     ["conversations", day.conversations],
                     ["active", day.active],
                     ["failed", day.failed],

@@ -12,7 +12,7 @@ import {
   createAgentSandbox,
   createPluginToolSandbox,
 } from "@/chat/agent/sandbox";
-import { instructionActors } from "@/conversations/provenance";
+import { instructionActors } from "@/threads/provenance";
 import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
 import {
   createPluginHookRunner,
@@ -38,7 +38,6 @@ import {
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
 import {
   disabledToolMessage,
-  isSequentialTool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
@@ -61,6 +60,7 @@ import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import type { ToolsWake } from "@/core/tool";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
 import type { TurnToolsBuilder } from "./consumer";
+import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
@@ -98,6 +98,7 @@ import { forgetStepTools, planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
 import { answerTextStop } from "./turn-answer";
 import { silentEndContinuation } from "./silent-end";
+import { stepPendingSwitches } from "./snapshot-ready";
 
 // The history stores a tool's details as JSON text, which drops undefined
 // fields. Main's tools leave optional fields undefined, so the details take
@@ -191,7 +192,7 @@ function coreTool(
     description: tool.description,
     parameters: tool.inputSchema,
     replay: tool.annotations?.idempotentHint ? "safe" : "never",
-    sequential: isSequentialTool(tool),
+    sequential: tool.executionMode === "sequential",
     // Main's own parse, so an invalid call fails with main's wording.
     ...(tool.prepareArguments
       ? { prepareArguments: tool.prepareArguments.bind(tool) }
@@ -273,8 +274,8 @@ export function createTurnTools(
   deps: TurnToolDeps,
   limits: TurnLimits,
 ): TurnToolsBuilder {
-  return (turn, _inputs, wake, client, afterScriptCall) =>
-    turnTools(deps, turn, wake, limits, client, afterScriptCall);
+  return (turn, inputs, wake, client, afterScriptCall) =>
+    turnTools(deps, turn, inputs, wake, limits, client, afterScriptCall);
 }
 
 /**
@@ -285,6 +286,7 @@ export function createTurnTools(
 async function turnTools(
   deps: TurnToolDeps,
   turn: ClaimedTurn,
+  inputs: TurnInputRecord[],
   wake: ToolsWake,
   limits: TurnLimits,
   client: ModelClient,
@@ -401,13 +403,12 @@ async function turnTools(
     }),
   });
   const toolContext = { ...turnContext, mcpToolManager: mcp.manager };
-  // As on main, a Turn with an `only` list has no MCP tools to restore.
-  const activeMcpCatalogs = toolContext.listedTools?.only
-    ? []
-    : await mcp.restore().catch(async (error: unknown) => {
-        await mcp.close();
-        throw error;
-      });
+  const activeMcpCatalogs = await mcp
+    .restore()
+    .catch(async (error: unknown) => {
+      await mcp.close();
+      throw error;
+    });
   const writeGeneratedFiles = (files: FileUpload[]) =>
     sandbox.writeGeneratedFiles(files);
   const tools = createTools(
@@ -432,11 +433,17 @@ async function turnTools(
       toolState,
     },
   );
+  const pendingSwitches = stepPendingSwitches(
+    deps,
+    turn,
+    inputs,
+    sandbox.switchWorkspace,
+  );
   const plan = planStepTools(deps.app, turn, tools, {
     activeMcpCatalogs,
-    listsSkills: !toolContext.listedTools?.only,
     repliesOnWeb: Boolean(toolContext.forkPromptLocation),
     sandbox,
+    switchedEvents: pendingSwitches.facts,
   });
   if (
     plan.directTools[SEARCH_TOOLS_NAME] ||
@@ -613,7 +620,6 @@ async function turnTools(
         description: executeTool.description,
         parameters: executeTool.inputSchema,
         replay: "never",
-        sequential: isSequentialTool(executeTool),
         // Main's own parse of the envelope, so a bad one fails with main's
         // wording.
         prepareArguments: executeTool.prepareArguments.bind(executeTool),
@@ -664,7 +670,13 @@ async function turnTools(
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
     onSilentEnd: silentEndContinuation,
-    waitBeforeRequest: () => mcpWaitBeforeRequest(deps, turn, mcp),
+    waitBeforeRequest: async (signal) => {
+      const wait = await mcpWaitBeforeRequest(deps, turn, mcp);
+      if (wait) return wait;
+      // Before the prompt, so its AGENTS.md and inputs see the new sandbox.
+      await pendingSwitches.beforeRequest(signal);
+      return undefined;
+    },
     afterReply: (messages) =>
       agentsInstructionsAfterReply(deps.app, turn, sandbox, messages),
     close: async () => {

@@ -44,7 +44,6 @@ export function createCreateArtifactTool(
     approvalMode: "approve",
     description:
       "Reserve a new artifact and make the person who asked its owner. Returns its slug, the git repository, branch, and directory for its source, and the URL where it serves once published. Make the branch from the repository's default branch, follow the repository's instructions to build the source, push it, then publish. Only the owner can unpublish it.",
-    executionMode: "sequential",
     inputSchema: z
       .object({
         name: z

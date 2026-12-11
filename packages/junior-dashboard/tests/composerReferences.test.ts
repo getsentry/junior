@@ -4,7 +4,7 @@ import {
   hashTokenAt,
   referenceText,
   splitComposerText,
-} from "../src/client/conversations/composerReferences";
+} from "../src/client/threads/composerReferences";
 
 const ORIGIN = "https://junior.example.com";
 

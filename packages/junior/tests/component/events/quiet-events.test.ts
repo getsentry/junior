@@ -1,4 +1,4 @@
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import {
   createSlackSource,
   defineJuniorPlugin,
@@ -8,10 +8,10 @@ import { describe, expect, it } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   SLACK_DESTINATION,
-  createConversationWorkQueueTestAdapter,
-} from "../../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+} from "../../fixtures/thread-work";
 import { useDatabase } from "../../fixtures/sql";
 import { createTestApp } from "../../fixtures/test-app";
 
@@ -32,7 +32,7 @@ const resource = {
 };
 
 async function pluginEvents(
-  queue: ReturnType<typeof createConversationWorkQueueTestAdapter>,
+  queue: ReturnType<typeof createThreadWorkQueueTestAdapter>,
 ) {
   let events: ToolRegistrationHookContext["events"] | undefined;
   const { context } = await createTestApp({
@@ -67,7 +67,7 @@ async function pluginEvents(
   getPluginTools({
     app: context,
     turnTools: rootTurnTools,
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     destination: SLACK_DESTINATION,
     egress: { fetch: async () => new Response("ok") },
     source: createSlackSource({
@@ -83,7 +83,7 @@ async function pluginEvents(
 describe("Quiet Events", () => {
   // tests/integration/quiet-watch-events.test.ts covers delivery.
   it("lists only the events that start a Turn in the subscribe result", async () => {
-    const events = await pluginEvents(createConversationWorkQueueTestAdapter());
+    const events = await pluginEvents(createThreadWorkQueueTestAdapter());
 
     await expect(
       events.subscribe({
@@ -96,7 +96,7 @@ describe("Quiet Events", () => {
   });
 
   it("rejects a Watch whose every event is quiet", async () => {
-    const events = await pluginEvents(createConversationWorkQueueTestAdapter());
+    const events = await pluginEvents(createThreadWorkQueueTestAdapter());
 
     await expect(
       events.subscribe({

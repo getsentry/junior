@@ -1,6 +1,10 @@
-import type { PluginWorkOwner } from "@sentry/junior-plugin-api";
+import type {
+  PluginPublicImages,
+  PluginWorkOwner,
+} from "@sentry/junior-plugin-api";
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { describe, expect, it, vi } from "vitest";
+import { createGitHubTools } from "../src/tools";
 import { gitHubCommentOnIssueTool } from "../src/tools/comment-on-issue";
 import { createGitHubUpdateIssueCommentTool } from "../src/tools/update-issue-comment";
 
@@ -165,5 +169,131 @@ describe("updateIssueComment", () => {
       ),
     ).rejects.toThrow("This bot can only edit issue comments it posted.");
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function pluginCommentOnIssue(input: {
+  files?: Record<string, Uint8Array>;
+  publicImages?: PluginPublicImages | false;
+}) {
+  const fetch = vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          id: 99,
+          html_url:
+            "https://github.com/getsentry/junior/issues/2888#issuecomment-99",
+        }),
+        { status: 201 },
+      ),
+  );
+  const published: Uint8Array[] = [];
+  const publicImages: PluginPublicImages = {
+    async publishImage({ body }) {
+      published.push(body);
+      return {
+        url: `https://junior.test/public/files/${published.length}.png`,
+      };
+    },
+    async unpublishImage() {},
+  };
+  const images = input.publicImages ?? publicImages;
+  const tool = bindPluginTool(createGitHubTools()["commentOnIssue"], {
+    egress: { fetch },
+    log,
+    resolveWorkOwner: async () => requester,
+    sandbox: {
+      readFile: async (path: string) => input.files?.[path] ?? null,
+    },
+    users: { replaceSlackMentions: async <T>(value: T) => value },
+    ...(images ? { publicImages: images } : undefined),
+  } as any);
+  const post = (body: string) =>
+    tool.execute(
+      { repo: "getsentry/junior", issue: 2888, body },
+      { toolCallId: "comment" },
+    );
+  const sentBody = async () => {
+    const request = fetch.mock.calls[0]?.[0] as
+      | { request: Request }
+      | undefined;
+    const json = (await request?.request.clone().json()) as { body: string };
+    return json.body.split("\n\n<!-- junior-request-attribution")[0];
+  };
+  return { fetch, post, published, sentBody };
+}
+
+describe("GitHub text images", () => {
+  it("publishes each sandbox image once and leaves other images as written", async () => {
+    const github = pluginCommentOnIssue({
+      files: { "/tmp/before.png": PNG, "/tmp/after.png": PNG },
+    });
+
+    await github.post(
+      [
+        '![before](/tmp/before.png) ![after](</tmp/after.png> "After")',
+        "![again](/tmp/before.png) ![web](https://example.com/web.png)",
+        "`![code](/tmp/missing.png)`",
+      ].join("\n"),
+    );
+
+    expect(github.published).toEqual([PNG, PNG]);
+    await expect(github.sentBody()).resolves.toBe(
+      [
+        '![before](https://junior.test/public/files/1.png) ![after](<https://junior.test/public/files/2.png> "After")',
+        "![again](https://junior.test/public/files/1.png) ![web](https://example.com/web.png)",
+        "`![code](/tmp/missing.png)`",
+      ].join("\n"),
+    );
+  });
+
+  it("fails on a missing sandbox image before it publishes or posts", async () => {
+    const github = pluginCommentOnIssue({ files: { "/tmp/shot.png": PNG } });
+
+    await expect(
+      github.post("![shot](/tmp/shot.png) ![gone](/tmp/gone.png)"),
+    ).rejects.toThrow(
+      "No sandbox file at /tmp/gone.png, so the image cannot be embedded.",
+    );
+    expect(github.published).toEqual([]);
+    expect(github.fetch).not.toHaveBeenCalled();
+  });
+
+  it("stops serving the images it published when another publish fails", async () => {
+    let calls = 0;
+    const unpublished: string[] = [];
+    const github = pluginCommentOnIssue({
+      files: { "/tmp/a.png": PNG, "/tmp/b.png": PNG },
+      publicImages: {
+        async publishImage() {
+          calls += 1;
+          if (calls === 2) throw new Error("store down");
+          return { url: "https://junior.test/public/files/a.png" };
+        },
+        async unpublishImage(url) {
+          unpublished.push(url);
+        },
+      },
+    });
+
+    await expect(
+      github.post("![a](/tmp/a.png) ![b](/tmp/b.png)"),
+    ).rejects.toThrow("store down");
+    expect(unpublished).toEqual(["https://junior.test/public/files/a.png"]);
+    expect(github.fetch).not.toHaveBeenCalled();
+  });
+
+  it("refuses a sandbox image when the install cannot publish images", async () => {
+    const github = pluginCommentOnIssue({
+      files: { "/tmp/shot.png": PNG },
+      publicImages: false,
+    });
+
+    await expect(github.post("![shot](/tmp/shot.png)")).rejects.toThrow(
+      "This install cannot publish public images",
+    );
+    expect(github.fetch).not.toHaveBeenCalled();
   });
 });

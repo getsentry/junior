@@ -3,8 +3,8 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   toGenAiPayloadMetadata,
   toGenAiPayloadTraceAttributes,
-  type ConversationPrivacy,
-} from "@/chat/conversation-privacy";
+  type ThreadPrivacy,
+} from "@/chat/thread-privacy";
 import { serializeGenAiAttribute } from "@/chat/logging";
 import {
   logWarn,
@@ -24,7 +24,6 @@ import type { SandboxTools } from "@/chat/sandbox/sandbox";
 import type { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import {
   disabledToolMessage,
-  isSequentialTool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
@@ -136,7 +135,7 @@ export interface ToolPipelineOptions {
       ) => void | Promise<void>)
     | undefined;
   agentHooks?: PluginHookRunner | undefined;
-  conversationPrivacy?: ConversationPrivacy | undefined;
+  conversationPrivacy?: ThreadPrivacy | undefined;
   onToolResult?:
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;
@@ -745,7 +744,7 @@ export interface PiAgentToolsOptions {
     params: Record<string, unknown>,
   ) => void | Promise<void>;
   agentHooks?: PluginHookRunner;
-  conversationPrivacy?: ConversationPrivacy | undefined;
+  conversationPrivacy?: ThreadPrivacy | undefined;
   onToolResult?:
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;
@@ -835,10 +834,10 @@ export function createPiAgentTools(
     description: toolDef.description,
     parameters: toolDef.inputSchema as AgentTool["parameters"],
     prepareArguments: toolDef.prepareArguments,
-    // Code Mode reviews a drain as one batch instead.
-    executionMode: isSequentialTool(toolDef)
-      ? "sequential"
-      : toolDef.executionMode,
+    // The calls of one message run at the same time unless a tool asks to
+    // run them one at a time. Each call is still reviewed alone, right
+    // before it runs.
+    executionMode: toolDef.executionMode,
     execute: async (
       toolCallId: unknown,
       params: unknown,

@@ -8,7 +8,7 @@ import {
   inboxItemNoticeRequestSchema,
   inboxItemRequestSchema,
 } from "@/inbox/request";
-import { actorIdentitySchema } from "../conversations/schema/conversation";
+import { actorIdentitySchema } from "../threads/schema/thread";
 import {
   inboxSnoozeResourceSchema,
   inboxSnoozeWakeSchema,
@@ -40,7 +40,7 @@ export const inboxItemSchema = z
   .object({
     /**
      * Names the Conversation that owns the item when it is not
-     * `rootConversationId`, such as a child agent's Thread title.
+     * `rootThreadId`, such as a child agent's Thread title.
      */
     addedByLabel: z.string().min(1).optional(),
     /** Turn that added the item. Unset for a plugin item. */
@@ -342,7 +342,7 @@ export const inboxItemCountSchema = z
  * is the newest such item; `count` is how many there are; `waitingSince` is
  * when the oldest was added.
  */
-export const inboxItemWaitingConversationsSchema = z
+export const inboxItemWaitingThreadsSchema = z
   .object({
     conversations: z.array(
       z

@@ -1,5 +1,5 @@
 // Main reads an Event Turn's Location when its worker runs
-// (chat/task-execution/conversation-turn.ts:372-394), so a Conversation that
+// (chat/task-execution/thread-turn.ts:372-394), so a Conversation that
 // moves while its Events wait answers in its new place. Ingress reads the
 // Location when the Event arrives, so the Turn's first step reads it again.
 import type { AppContext } from "@/app/context-types";

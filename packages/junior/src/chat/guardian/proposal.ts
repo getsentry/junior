@@ -36,7 +36,7 @@ export interface ToolActionEvidence {
 }
 
 /** One root Conversation message, labeled with its real author. */
-export interface RootConversationMessage {
+export interface RootThreadMessage {
   /**
    * `user` is a message from the Run's own Actor, and `other person` one from
    * any other person in the Conversation. Both can authorize an action. Each
@@ -58,8 +58,8 @@ export interface RootConversationMessage {
  * Bounded projection of the Run's own Conversation, read by core when
  * Guardian reviews one action.
  */
-export interface RootConversation {
-  messages: RootConversationMessage[];
+export interface RootThread {
+  messages: RootThreadMessage[];
   /** Older root messages are not in `messages`. */
   truncated: boolean;
 }
@@ -98,7 +98,7 @@ export interface ToolActionProposal {
   evidence?: ToolActionEvidence;
   input: Record<string, unknown>;
   /** The root Conversation, with each message labeled by its real author. */
-  rootConversation?: RootConversation;
+  rootConversation?: RootThread;
   /** Set when a Code Mode script made the call. */
   script?: ToolActionScript;
   tool: {

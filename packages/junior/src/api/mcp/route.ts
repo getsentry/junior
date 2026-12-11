@@ -11,7 +11,7 @@ import { AVATAR_WIDTH } from "@/chat/identities/avatar";
 import { readImage } from "@/chat/images/read";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
 import { handleMcpAuthorize } from "./oauth/authorization";
 import { authenticateMcpAccessToken } from "./oauth/grants";
@@ -51,7 +51,7 @@ type McpHttpHandlerOptions = {
   /** Configured public origin. Unset allows only loopback request origins. */
   baseURL?: string | undefined;
   /** Conversation work queue. Stopping a Turn clears its queued work. */
-  queue: ConversationWorkQueue;
+  queue: ThreadWorkQueue;
   state: McpState;
 };
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cardPlacement } from "../src/client/conversations/ComposerMenu";
+import { cardPlacement } from "../src/client/threads/ComposerMenu";
 
 const REM = 16;
 

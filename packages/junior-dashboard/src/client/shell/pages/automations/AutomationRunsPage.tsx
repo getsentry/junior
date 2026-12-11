@@ -27,7 +27,7 @@ import { useSearchParamEnum } from "../../../searchParams";
 import { cn } from "../../../styles";
 import {
   AutomationRunDetails,
-  RunConversationLink,
+  RunThreadLink,
   useAutomationRunSelection,
 } from "../../../pages/automations/AutomationRunDetails";
 import {
@@ -354,7 +354,7 @@ function AutomationRunRow(props: {
         <MetricCell label="Tokens" value={tokensLabel} />
         <MetricCell label="Cost" value={costLabel} />
         <div className="max-md:hidden">
-          <RunConversationLink conversationId={run.conversationId} />
+          <RunThreadLink conversationId={run.conversationId} />
         </div>
       </SelectableRow>
     </div>

@@ -2,10 +2,7 @@ import type { AppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindAgentTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
-import {
-  promptModeTurnTools,
-  turnBehavior,
-} from "@/conversations/kind-behavior";
+import { promptModeTurnTools, turnBehavior } from "@/threads/kind-behavior";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   createEventSource,

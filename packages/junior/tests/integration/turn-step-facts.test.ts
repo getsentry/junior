@@ -12,7 +12,7 @@ import {
   fakeModelClient,
 } from "../fixtures/model-stream";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   sendTool,
   signInCallReply,
   startTurnEngine,
@@ -241,7 +241,7 @@ describe("the outcome of a wake", () => {
     // Another person's input waits behind the first Turn, and takes its own
     // Turn in the same wake once the first Turn fails.
     await appendInput(engine.engineCtx, {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       actorIdentityId: OTHER,
       groupKey: turnGroupKey(OTHER, source),
       payload: { text: "Something else." },

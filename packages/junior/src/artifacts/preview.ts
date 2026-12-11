@@ -9,11 +9,11 @@ import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { WebSocket } from "undici";
 import type { AppContext } from "@/app/context-types";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { conversationVisibleTo } from "@/conversations/membership";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
+import { threadVisibleTo } from "@/threads/membership";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
-import { juniorConversations } from "@/db/schema/conversations";
+import { juniorThreads } from "@/db/schema/threads";
 import {
   isWebSocketUpgrade,
   upgradeWebSocket,
@@ -58,6 +58,7 @@ type PreviewApp = Pick<
 >;
 
 type VisiblePreview = {
+  checkoutPath: string | null;
   conversationId: string;
   sandboxId: string;
   slug: string;
@@ -96,6 +97,7 @@ export async function readVisibleArtifactPreview(
   const [row] = await db
     .db()
     .select({
+      checkoutPath: juniorArtifactPreviews.checkoutPath,
       conversationId: juniorArtifactPreviews.conversationId,
       sandboxId: juniorArtifactPreviews.sandboxId,
       slug: juniorArtifactPreviews.slug,
@@ -104,16 +106,13 @@ export async function readVisibleArtifactPreview(
     })
     .from(juniorArtifactPreviews)
     .innerJoin(
-      juniorConversations,
-      eq(
-        juniorConversations.conversationId,
-        juniorArtifactPreviews.conversationId,
-      ),
+      juniorThreads,
+      eq(juniorThreads.conversationId, juniorArtifactPreviews.conversationId),
     )
     .where(
       and(
         eq(juniorArtifactPreviews.slug, slug),
-        conversationVisibleTo(juniorConversations, viewerUserId),
+        threadVisibleTo(juniorThreads, viewerUserId),
       ),
     );
   return row;
@@ -186,11 +185,11 @@ function proxySocket(
 
 /**
  * Report whether a preview's sandbox runs, and keep it running while people
- * view the preview. A viewer never starts a stopped sandbox: only the
- * Conversation's agent does, with openArtifactPreview, which also moves
- * `updatedAt` and so starts a new check.
+ * view the preview. Viewing never starts a stopped sandbox: only
+ * openArtifactPreview and the start operation do, and they also move
+ * `updatedAt`, which starts a new check.
  */
-async function previewSandboxRuns(
+export async function previewSandboxRuns(
   app: PreviewApp,
   preview: VisiblePreview,
 ): Promise<boolean> {
@@ -238,10 +237,7 @@ export async function serveArtifactPreview(args: {
   const notRunning = () =>
     notRunningPage({
       botName: app.config.bot.name,
-      conversationUrl: getDashboardConversationLink(
-        app,
-        preview.conversationId,
-      ),
+      conversationUrl: getDashboardThreadLink(app, preview.conversationId),
       dashboardOrigin: args.dashboardOrigin,
     });
   if (!(await previewSandboxRuns(app, preview))) return notRunning();

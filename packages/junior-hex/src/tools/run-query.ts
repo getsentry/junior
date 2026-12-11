@@ -151,6 +151,13 @@ export const hexRunQueryTool = definePluginTool({
   },
   description:
     "Ask Hex's Threads agent a data question, or a follow-up in an earlier thread, and wait up to about 3 minutes for its answer. Returns the thread status, ID, link, and messages.",
+  // Hex threads are readable only by members of the Hex workspace.
+  guardian: async (input) => ({
+    target: input.thread_id
+      ? `Hex thread ${input.thread_id}`
+      : "new Hex thread",
+    audience: "internal",
+  }),
   inputSchema: z
     .object({
       prompt: z

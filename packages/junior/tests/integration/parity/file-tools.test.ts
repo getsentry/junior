@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { pauseConversationDelivery } from "@/conversations/delivery-pause";
+import { pauseThreadDelivery } from "@/threads/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   heldReply,
@@ -202,7 +202,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "Send me the dot later.", ts: THREAD_TS });
       await fixture.drain();
       const conversationId = fixture.conversationId(THREAD_TS);
-      await pauseConversationDelivery(testApp(), conversationId);
+      await pauseThreadDelivery(testApp(), conversationId);
 
       fixture.model.reply(
         WRITE_DOT,

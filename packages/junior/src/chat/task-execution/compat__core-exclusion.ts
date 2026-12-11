@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { isPersonInput } from "@/conversations/kind-behavior";
-import { withConversationEventLock } from "@/conversation-events/lock";
+import { isPersonInput } from "@/threads/kind-behavior";
+import { withThreadEventLock } from "@/thread-events/lock";
 import { publishEndedTurns } from "@/core/turn/ended";
 import { dropUnreadInputs, findWaitingInputs } from "@/core/turn/inbox";
 import { endTurns, findOpenTurns, SUPERSEDED_END } from "@/core/turn/state";
@@ -32,7 +32,7 @@ export function compat__whileCoreIdle(
   conversationId: string,
 ): WriteWhileOtherEngineIdle {
   return async (write, waiting) => {
-    const written = await withConversationEventLock(
+    const written = await withThreadEventLock(
       app.sql,
       conversationId,
       async () => {

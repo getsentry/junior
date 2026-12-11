@@ -12,10 +12,7 @@ import { promptPlatform } from "@/chat/agent/prompt";
 import { bindTurnTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import {
-  promptModeTurnTools,
-  turnBehavior,
-} from "@/conversations/kind-behavior";
+import { promptModeTurnTools, turnBehavior } from "@/threads/kind-behavior";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
@@ -399,12 +396,13 @@ describe("static tool registry", () => {
     );
   });
 
-  // A Lead finds, starts, steers, and moves work, and never does it. A
-  // person's Turn and a Watch Turn send the same tools and system prompt.
-  it("sends a Lead only the tools that steer work", async () => {
+  // A Lead reads and checks for itself, and hands the work to child agents.
+  // It lists a root's tools. A person's Turn and a Watch Turn send the same
+  // tools and system prompt.
+  it("sends a Lead the tools of a root", async () => {
     const conversationId = "local:web:lead";
-    const [person, watch] = await Promise.all(
-      [true, false].map((personInput) =>
+    const [person, watch, root] = await Promise.all([
+      ...[true, false].map((personInput) =>
         sentTurn(
           app,
           turnBehavior({ kind: "lead", hasParent: false, personInput }),
@@ -420,38 +418,25 @@ describe("static tool registry", () => {
           ),
         ),
       ),
-    ).then((turns) => turns as [SentTurn, SentTurn]);
+      sentTurn(
+        app,
+        turnBehavior({ kind: "thread", hasParent: false, personInput: true }),
+        turnRun("local:web:root", true, { kind: "parent_message" }),
+      ),
+    ]).then((turns) => turns as [SentTurn, SentTurn, SentTurn]);
 
     expectSameCachedPrefix([person, watch]);
+    // A Lead's Participants are the Space's members, so it does not join or
+    // leave. It is never a child, so it does not report blocked.
+    const notLead = ["joinConversation", "leaveConversation", "reportBlocked"];
     expect(Object.keys(person.tools).sort()).toEqual(
-      [
-        "askUserQuestion",
-        "archiveAgent",
-        "listAgents",
-        "listSpaces",
-        "listWatches",
-        "messageAgent",
-        "moveConversationToSpace",
-        "noReply",
-        "readConversationEvent",
-        "searchConversationEvents",
-        "searchEventTypes",
-        "searchInboxItems",
-        "setConfiguration",
-        "startAgent",
-        "stopAgent",
-        "stopWatchingResources",
-        "systemTime",
-        "updateInboxItem",
-        "updateSpace",
-        // `updateUserCustomization` is listed only with its experiment on.
-        "watchEvents",
-        "watchTimer",
-      ].sort(),
+      Object.keys(root.tools)
+        .filter((name) => !notLead.includes(name))
+        .sort(),
     );
     // This Lead has no Slack channel and no Space, so it has no
     // configuration to change.
-    expect(person.disabled).toEqual(["setConfiguration"]);
+    expect(person.disabled).toContain("setConfiguration");
     // Only a person's request moves a Conversation or changes configuration.
     expect(watch.disabled).toEqual(
       expect.arrayContaining(["moveConversationToSpace", "setConfiguration"]),
