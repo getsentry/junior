@@ -96,9 +96,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(transcript.getByText("Check the deploy")).toBeVisible();
   expect(sends).toEqual([
-    expect.stringMatching(
-      /^\/api\/threads\/local%3Aweb%3A[^/]+\/messages$/,
-    ),
+    expect.stringMatching(/^\/api\/threads\/local%3Aweb%3A[^/]+\/messages$/),
   ]);
 
   // A child agent row opens its Conversation.

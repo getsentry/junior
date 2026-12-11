@@ -133,9 +133,7 @@ describe("dashboard canonical-event mock routes", () => {
     const nextBody = (await nextPage.json()) as typeof body;
     expect(nextBody.nextCursor).toBeUndefined();
     const allConversations = [...body.threads, ...nextBody.threads];
-    expect(body.threads[0]?.threadId).toBe(
-      "slack:CQA123:1770003600.000200",
-    );
+    expect(body.threads[0]?.threadId).toBe("slack:CQA123:1770003600.000200");
     expect(body.threads.map((item) => item.threadId)).toContain(
       DASHBOARD_QA_ROOT_THREAD_ID,
     );

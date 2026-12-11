@@ -563,29 +563,26 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    await page.route(
-      /\/api\/threads\?.*codeRepositoryId=/,
-      async (route) => {
-        const feed = await mockFeedPage(route);
-        const first = feed.threads[0]!;
-        const listed = (name: string, treeState: string) => ({
-          ...first,
-          threadId: `${first.threadId}-${treeState}`,
-          displayTitle: name,
-          pinnedAt: null,
-          treeState,
-        });
-        return route.fulfill({
-          json: {
-            ...feed,
-            threads: [
-              listed("Working conversation", "working"),
-              listed("Done conversation", "done"),
-            ],
-          },
-        });
-      },
-    );
+    await page.route(/\/api\/threads\?.*codeRepositoryId=/, async (route) => {
+      const feed = await mockFeedPage(route);
+      const first = feed.threads[0]!;
+      const listed = (name: string, treeState: string) => ({
+        ...first,
+        threadId: `${first.threadId}-${treeState}`,
+        displayTitle: name,
+        pinnedAt: null,
+        treeState,
+      });
+      return route.fulfill({
+        json: {
+          ...feed,
+          threads: [
+            listed("Working conversation", "working"),
+            listed("Done conversation", "done"),
+          ],
+        },
+      });
+    });
     const list = await openRepositoryThreads(page, dashboard.baseURL);
     const working = list.getByRole("link", {
       name: "Open Working conversation",
@@ -647,29 +644,26 @@ test.describe("new UI", () => {
       await page.route("**/api/versions*", (route) =>
         route.fulfill({ json: versions }),
       );
-      await page.route(
-        /\/api\/threads\?.*codeRepositoryId=/,
-        async (route) => {
-          const feed = await mockFeedPage(route);
-          const first = feed.threads[0]!;
-          const row = (name: string, ageMs: number) => ({
-            ...first,
-            threadId: `${first.threadId}-${name}`,
-            displayTitle: `${name} conversation`,
-            lastSeenAt: new Date(NOW_MS - ageMs).toISOString(),
-            pinnedAt: null,
-          });
-          return route.fulfill({
-            json: {
-              ...feed,
-              threads: [
-                row("Older", moved ? 60_000 : 180_000),
-                row("Newer", 120_000),
-              ],
-            },
-          });
-        },
-      );
+      await page.route(/\/api\/threads\?.*codeRepositoryId=/, async (route) => {
+        const feed = await mockFeedPage(route);
+        const first = feed.threads[0]!;
+        const row = (name: string, ageMs: number) => ({
+          ...first,
+          threadId: `${first.threadId}-${name}`,
+          displayTitle: `${name} conversation`,
+          lastSeenAt: new Date(NOW_MS - ageMs).toISOString(),
+          pinnedAt: null,
+        });
+        return route.fulfill({
+          json: {
+            ...feed,
+            threads: [
+              row("Older", moved ? 60_000 : 180_000),
+              row("Newer", 120_000),
+            ],
+          },
+        });
+      });
       let version = 1;
       return (next: boolean) => {
         moved = next;

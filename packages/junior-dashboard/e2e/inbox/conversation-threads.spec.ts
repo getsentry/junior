@@ -138,9 +138,7 @@ test.describe("new UI", () => {
       calls.push({
         applyToChildren: body.applyToChildren,
         archived: body.archived,
-        threadIds: body.threads.map(
-          (conversation) => conversation.threadId,
-        ),
+        threadIds: body.threads.map((conversation) => conversation.threadId),
       });
       held.push(route.request());
       await released;

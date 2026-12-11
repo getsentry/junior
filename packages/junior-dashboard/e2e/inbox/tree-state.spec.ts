@@ -21,12 +21,10 @@ test.describe("new UI", () => {
       return route.fulfill({
         json: {
           ...feed,
-          threads: feed.threads.map(
-            (conversation: { threadId: string }) => {
-              const state = treeStates[conversation.threadId];
-              return state ? { ...conversation, ...state } : conversation;
-            },
-          ),
+          threads: feed.threads.map((conversation: { threadId: string }) => {
+            const state = treeStates[conversation.threadId];
+            return state ? { ...conversation, ...state } : conversation;
+          }),
         },
       });
     });

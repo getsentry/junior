@@ -358,11 +358,10 @@ test.describe("new UI", () => {
       return route.fulfill({
         json: {
           ...feed,
-          threads: feed.threads.map(
-            (conversation: { threadId: string }) =>
-              conversation.threadId === releaseNotes.rootThreadId
-                ? { ...conversation, pinnedAt: "2026-08-07T10:00:00.000Z" }
-                : conversation,
+          threads: feed.threads.map((conversation: { threadId: string }) =>
+            conversation.threadId === releaseNotes.rootThreadId
+              ? { ...conversation, pinnedAt: "2026-08-07T10:00:00.000Z" }
+              : conversation,
           ),
         },
       });
