@@ -7956,7 +7956,7 @@
         "path": "main-only"
       }
     ],
-    "note": "The parity test in tests/integration/parity/intake-web.test.ts checks on both engines that a web root's message takes its Conversation's privacy and that a message to a public root's Thread is private, through the memory write tools that a private Source disables."
+    "note": "The parity test in tests/integration/parity/intake-web.test.ts checks on both engines that a web root's message takes its Conversation's privacy and that a message to a public root's Thread takes the Thread's stored public privacy, through the memory write tools that a private Source disables."
   },
   {
     "id": "intake:web-space-start",

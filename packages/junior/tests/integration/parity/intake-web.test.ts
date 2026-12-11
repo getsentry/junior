@@ -308,7 +308,9 @@ describe.each(ENGINES)(
         expect(privateSource(fixture)).toBe(true);
       });
 
-      it("makes a message to a public root's Thread private", async () => {
+      // A Thread stores its public root's visibility, so a person's message
+      // in it is a message in a public Conversation.
+      it("gives a message to a public root's Thread the Thread's privacy", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.replyIn("IN-THREAD", MEMORY_PROBE, "THREAD-DONE");
         fixture.model.replyIn("TASK-THREAD", "TASK-DONE");
@@ -330,9 +332,9 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        expect(
-          refusesMemory(resultsIn(fixture.model.agentPrompts(), "IN-THREAD")),
-        ).toBe(true);
+        const results = resultsIn(fixture.model.agentPrompts(), "IN-THREAD");
+        expect(results).toHaveLength(1);
+        expect(refusesMemory(results)).toBe(false);
       });
     });
 
