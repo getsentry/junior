@@ -295,6 +295,7 @@ interface MockSandbox {
   session: {
     sessionId: string;
     createdAt: Date;
+    timeout: number;
     fs: MockSandbox["fs"];
     mkDir: MockSandbox["mkDir"];
     writeFiles: MockSandbox["writeFiles"];
@@ -350,6 +351,7 @@ function makeSandbox(
   name: string,
   options: {
     persistent?: boolean;
+    timeoutMs?: number;
     writeFilesError?: unknown;
   } = {},
 ): MockSandbox {
@@ -372,13 +374,17 @@ function makeSandbox(
     stderr: async () => "",
   }));
   const stop = vi.fn(async () => {});
-  const extendTimeout = vi.fn(async () => {});
+  // Like Vercel, an extension adds to the deadline.
+  const extendTimeout = vi.fn(async (duration: number) => {
+    session.timeout += duration;
+  });
   const snapshot = vi.fn(async () => ({ snapshotId: "snap_test" }));
   const update = vi.fn(async () => {});
   const ensureDocker = vi.fn(async () => {});
   const session = {
     sessionId: `${name}_session`,
     createdAt: new Date(),
+    timeout: options.timeoutMs ?? 30 * 60_000,
     fs,
     mkDir,
     writeFiles,
@@ -2996,7 +3002,7 @@ describe("createTestSandbox", () => {
   it("extends sandbox keepalive while the turn is active", async () => {
     vi.useFakeTimers();
     const app = await useSandboxConfig({ keepAliveMs: 5000 });
-    const sandbox = makeSandbox("sbx_active_keepalive");
+    const sandbox = makeSandbox("sbx_active_keepalive", { timeoutMs: 0 });
     sandboxCreateMock.mockResolvedValue(sandbox);
 
     const runtime = createTestSandboxRuntime(app);
@@ -3006,6 +3012,9 @@ describe("createTestSandbox", () => {
     expect(sandbox.extendTimeout).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(2500);
     expect(sandbox.extendTimeout).toHaveBeenCalledTimes(2);
+    // Each extension moves the deadline to 5s from now. It never adds 5s.
+    expect(sandbox.extendTimeout).toHaveBeenNthCalledWith(1, 5000);
+    expect(sandbox.extendTimeout).toHaveBeenNthCalledWith(2, 2500);
 
     runtime.close();
     await vi.advanceTimersByTimeAsync(2500);
@@ -3015,7 +3024,7 @@ describe("createTestSandbox", () => {
   it("does not reschedule keepalive when closed during an extension", async () => {
     vi.useFakeTimers();
     const app = await useSandboxConfig({ keepAliveMs: 5000 });
-    const sandbox = makeSandbox("sbx_close_during_keepalive");
+    const sandbox = makeSandbox("sbx_close_during_keepalive", { timeoutMs: 0 });
     sandboxCreateMock.mockResolvedValue(sandbox);
 
     const runtime = createTestSandboxRuntime(app);
@@ -3039,36 +3048,43 @@ describe("createTestSandbox", () => {
     expect(sandbox.extendTimeout).toHaveBeenCalledTimes(2);
   });
 
-  it("extends sandbox keepalive for each tool execution", async () => {
+  it("keeps the sandbox deadline one keepalive from now across tool executions", async () => {
     const app = await useSandboxConfig({ keepAliveMs: 5000 });
-    const sandbox = makeSandbox("sbx_keepalive");
+    const sandbox = makeSandbox("sbx_keepalive", { timeoutMs: 0 });
     sandboxCreateMock.mockResolvedValue(sandbox);
 
     const executor = createTestSandbox(app);
     executor.configureSkills([]);
 
-    await executor.execute({
-      toolName: "bash",
-      input: {
-        command: "echo first",
-      },
-    });
-    await executor.execute({
-      toolName: "bash",
-      input: {
-        command: "echo second",
-      },
-    });
+    for (const command of ["echo first", "echo second", "echo third"]) {
+      await executor.execute({ toolName: "bash", input: { command } });
+    }
 
-    expect(sandbox.extendTimeout).toHaveBeenCalledTimes(2);
-    expect(sandbox.extendTimeout).toHaveBeenNthCalledWith(1, 5000);
-    expect(sandbox.extendTimeout).toHaveBeenNthCalledWith(2, 5000);
+    const { createdAt, timeout } = sandbox.session;
+    const remainingMs = createdAt.getTime() + timeout - Date.now();
+    expect(sandbox.extendTimeout).toHaveBeenCalled();
+    expect(remainingMs).toBeGreaterThan(0);
+    expect(remainingMs).toBeLessThanOrEqual(5000);
+  });
+
+  it("does not extend a sandbox whose deadline is already later", async () => {
+    const app = await useSandboxConfig({ keepAliveMs: 5000 });
+    const sandbox = makeSandbox("sbx_keepalive_later");
+    sandboxCreateMock.mockResolvedValue(sandbox);
+
+    const executor = createTestSandbox(app);
+    executor.configureSkills([]);
+    await executor.execute({ toolName: "bash", input: { command: "echo ok" } });
+
+    expect(sandbox.extendTimeout).not.toHaveBeenCalled();
   });
 
   it("fails the current tool when keepalive finds an unavailable session", async () => {
     const app = await useSandboxConfig({ keepAliveMs: 5000 });
     const unavailable = createClosedStreamError();
-    const firstSandbox = makeSandbox("sbx_keepalive_recovery");
+    const firstSandbox = makeSandbox("sbx_keepalive_recovery", {
+      timeoutMs: 0,
+    });
     firstSandbox.extendTimeout.mockRejectedValueOnce(unavailable);
     const recoveredSandbox = makeSandbox("sbx_keepalive_recovery");
     recoveredSandbox.session.sessionId = "sbx_keepalive_recovered_session";

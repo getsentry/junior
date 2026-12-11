@@ -780,7 +780,7 @@ export function createSandboxRuntime(
         "sandbox.keepalive",
         { "app.sandbox.keepalive_ms": keepAliveMs },
         async () => {
-          await session.extendTimeout(keepAliveMs);
+          await session.keepRunningUntil(Date.now() + keepAliveMs);
         },
       );
     } catch (error) {

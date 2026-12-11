@@ -7,7 +7,7 @@ import {
   dockerStream,
 } from "@/chat/sandbox/docker/api";
 import {
-  extendDeadline,
+  keepDeadlineAtLeast,
   SANDBOX_FILE_OWNER,
   stopContainer,
   type SandboxContainer,
@@ -239,7 +239,8 @@ export function adaptSession(
     keepsFilesAcrossSessions: false,
     startedAtMs: container.startedAtMs,
     fs: wrapped,
-    extendTimeout: (duration) => run(() => extendDeadline(app, id, duration)),
+    keepRunningUntil: (untilMs) =>
+      run(() => keepDeadlineAtLeast(app, id, untilMs)),
     mkDir: (dirPath) =>
       run(async () => {
         const target = absolute(dirPath);

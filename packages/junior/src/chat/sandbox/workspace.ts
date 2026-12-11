@@ -118,7 +118,8 @@ export interface SandboxSession extends SandboxWorkspace {
   /** When this session started, in epoch milliseconds. */
   readonly startedAtMs: number;
   readonly fs: SandboxFileSystem;
-  extendTimeout(duration: number): Promise<void>;
+  /** Move the stop deadline to at least `untilMs`. A later deadline stays. */
+  keepRunningUntil(untilMs: number): Promise<void>;
   mkDir(path: string): Promise<void>;
   // Sandbox acquisition passes its signal to these calls.
   readFileToBuffer(
