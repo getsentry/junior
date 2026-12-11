@@ -1,6 +1,6 @@
 /**
  * Slack render of the automated-turn limit notice
- * (`conversations/automated-turn-limit.ts`). The post is best-effort:
+ * (`threads/automated-turn-limit.ts`). The post is best-effort:
  * a failed post must not fail the Turn or undo the hold.
  */
 import type { AppContext } from "@/app/context-types";

@@ -1,5 +1,5 @@
 // The plugin prompt contexts of a core Turn context, stored as main's
-// `turn_context` events (src/conversations/projection.ts:499). Main's
+// `turn_context` events (src/threads/projection.ts:499). Main's
 // loadPluginPromptHistory (src/chat/plugins/prompt-history.ts) reads them,
 // with the latest compaction as the start, for a plugin's userPrompt hook
 // (src/chat/plugins/hooks/context.ts:141), such as Memory recall.

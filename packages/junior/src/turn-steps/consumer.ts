@@ -319,7 +319,7 @@ export async function turnWakeConsumer(
       // Main stops its recorder when its run ends (chat/agent/index.ts:1774).
       await cacheWarming.stop();
       // As main's run that sees its stop late, also when the run fails
-      // (chat/app/conversation-work.ts:122-162), a wake that ran a step
+      // (chat/app/thread-work.ts:122-162), a wake that ran a step
       // stops the child agents that it spawned after the stop. Its tool
       // calls ended before the step gave up its lease.
       if (outcome !== "idle") {

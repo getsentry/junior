@@ -142,7 +142,7 @@ function slackThreadLogContext(source: Source | undefined): LogContext {
 
 /**
  * Main's `app.conversation.root_id`: the Conversation's tree root, itself
- * for a top-level Conversation with no row (chat/app/conversation-work.ts).
+ * for a top-level Conversation with no row (chat/app/thread-work.ts).
  */
 export async function findRootThreadId(
   executor: EngineContext["executor"],

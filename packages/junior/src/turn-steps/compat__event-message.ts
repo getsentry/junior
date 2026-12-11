@@ -37,7 +37,7 @@ export function compat__eventMessage(
 
 /**
  * Compat: main's meta of the skipped message that saves this Event input
- * when a stop or the limit holds it (conversations/session-stop.ts:
+ * when a stop or the limit holds it (threads/session-stop.ts:
  * saveHeldInput), as for a held batch of only this input.
  */
 export function compat__heldEventMessageMeta(

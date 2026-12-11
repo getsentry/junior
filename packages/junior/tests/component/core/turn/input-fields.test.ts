@@ -151,7 +151,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
 
   // A child-agent stop drops a stopped child's updates with a where
   // (`turn-steps/child-stops.ts`). A cancel drops a person's unclaimed
-  // inputs (`conversations/compat__cancel-pending.ts`).
+  // inputs (`threads/compat__cancel-pending.ts`).
   it.each([
     ["a where", dropWaitingInputsWhere],
     ["a cancel", dropUnclaimedInputsWhere],

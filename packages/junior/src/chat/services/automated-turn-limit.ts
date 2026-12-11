@@ -1,7 +1,7 @@
 /**
  * Rate-limits one Conversation's automated Turns in a sliding window, to stop
  * a runaway loop. At the limit, the Turn that reached it holds the
- * Conversation's automated input (`conversations/automated-turn-limit.ts`).
+ * Conversation's automated input (`threads/automated-turn-limit.ts`).
  * A finished user Turn clears the count.
  */
 import type { AppContext } from "@/app/context-types";

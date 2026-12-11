@@ -47,7 +47,7 @@ export function compat__turnFailureLabels(failure: {
  * Main's agent update for a core Turn that failed. For a failed model
  * request, main passes the reply's error text, or else its text, as the
  * failure text, and the cut-off error for final text that hit the output
- * limit (src/chat/task-execution/conversation-turn.ts:846).
+ * limit (src/chat/task-execution/thread-turn.ts:846).
  */
 export async function compat__failedTurnUpdate(
   engineCtx: Pick<EngineContext, "executor">,

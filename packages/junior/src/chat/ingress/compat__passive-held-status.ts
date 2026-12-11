@@ -44,7 +44,7 @@ export async function compat__markHeldMessage(
 /**
  * Ends the pending execution once no held message waits for its decision,
  * and sets `idle` over `working` unless core work is open, as main's
- * `endedWork` (src/conversations/sql/store.ts).
+ * `endedWork` (src/threads/sql/store.ts).
  */
 export async function compat__clearHeldMessages(
   app: Pick<AppContext, "sql">,

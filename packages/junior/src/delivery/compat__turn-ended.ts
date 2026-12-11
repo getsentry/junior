@@ -145,7 +145,7 @@ export async function compat__writeReplySettled(
 /**
  * Compat: writes main's `message` for each reply that an open Turn with no
  * Destination stored so far, as main commits each tool-free message while
- * its Turn runs (chat/task-execution/conversation-turn.ts:536-584). The
+ * its Turn runs (chat/task-execution/thread-turn.ts:536-584). The
  * dashboard and ACP's `readTurn` then show it before the Turn ends. The
  * Turn-ended message writes the rest; written ones are skipped by key.
  */
@@ -299,7 +299,7 @@ export async function compat__writeFailureNotice(
   const idempotencyKey = `message:${message.messageId}`;
   await createSqlThreadEventStore(executor, state).append(args.conversationId, [
     // As main, the notice is the Turn's reply, so the inputs are handled
-    // before it (chat/services/conversation-memory.ts:146-182).
+    // before it (chat/services/thread-memory.ts:146-182).
     ...(await compatReplyEvents(
       { executor, state },
       args.conversationId,
@@ -429,7 +429,7 @@ export async function compat__writeTurnEnded(
     replies.length > 0 ||
     settled.some((row) => row.state === "sent" || row.state === "skipped");
   // As main, a Turn that ends on `reportBlocked` ends as blocked
-  // (chat/task-execution/conversation-turn.ts:833).
+  // (chat/task-execution/thread-turn.ts:833).
   const history =
     turn.state === "completed"
       ? await loadTurnAgentHistory({ executor }, turn.turnId)

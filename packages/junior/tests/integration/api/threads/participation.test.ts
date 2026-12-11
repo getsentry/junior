@@ -27,7 +27,7 @@ const rootTurnTools = turnBehavior({
 }).tools;
 
 // The contract is the comment at the top of
-// `src/conversations/participation.ts`. Each test is one of its
+// `src/threads/participation.ts`. Each test is one of its
 // scenarios. Tests go through the public API, the agent tool, and stored
 // Slack Turns only, so storage can change without test changes.
 

@@ -3850,7 +3850,7 @@
     "domain": "delivery",
     "area": "turn-readers",
     "behavior": "The Conversation feed's last Message is the latest reply, not a progress acknowledgment.",
-    "sources": ["packages/junior/src/conversations (last message)"],
+    "sources": ["packages/junior/src/threads (last message)"],
     "entryPoints": ["dashboard feed"],
     "mainCases": [
       {
@@ -3889,7 +3889,7 @@
         "path": "switchable"
       }
     ],
-    "note": "On core, turn-steps/turn-end-tasks.ts runs runTurnEndTasks after main's end event of the Turn, and the tasks read the Turn through conversations/completed-turn.ts. The title is delivery:conversation-title."
+    "note": "On core, turn-steps/turn-end-tasks.ts runs runTurnEndTasks after main's end event of the Turn, and the tasks read the Turn through threads/completed-turn.ts. The title is delivery:conversation-title."
   },
   {
     "id": "delivery:turn-end-task-across-flip",
@@ -3920,8 +3920,8 @@
       "packages/junior/src/chat/pi/thread-events.ts:91-97 (main's history projection skips core's turn_step_fact rows, and throws on any other unknown type at :100)",
       "packages/junior/src/threads/history.ts:569 (an event type that main does not know decodes as unknown)",
       "packages/junior/src/chat/services/background-compaction.ts:302,505 (compaction reads the history through the projection)",
-      "packages/junior/src/threads/event-page.ts:73 (the transcript reads only threadReportSourceEventTypes, conversations/events.ts:27)",
-      "packages/junior/src/threads/event-lexemes.ts:86 (the search index reads only SEARCHABLE_EVENT_TYPES, conversation-events/search-watermark.ts:15)"
+      "packages/junior/src/threads/event-page.ts:73 (the transcript reads only threadReportSourceEventTypes, threads/events.ts:27)",
+      "packages/junior/src/threads/event-lexemes.ts:86 (the search index reads only SEARCHABLE_EVENT_TYPES, thread-events/search-watermark.ts:15)"
     ],
     "entryPoints": [
       "GET /api/conversations/:id/events",
@@ -6183,7 +6183,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core reads Conversation notes with main's loadTurnThreadNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts). tests/integration/parity/quiet-events.test.ts proves the note and the skip on both engines. In a stopped Conversation the other Watch's Event is held and starts no Turn, so the quiet Watch still adds its note: main's renderText hold (conversations/session-stop.ts:enqueueAutomatedInput) returns held, and core reports held there too while the hold that its placement reads lasts."
+    "note": "Core reads Conversation notes with main's loadTurnThreadNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts). tests/integration/parity/quiet-events.test.ts proves the note and the skip on both engines. In a stopped Conversation the other Watch's Event is held and starts no Turn, so the quiet Watch still adds its note: main's renderText hold (threads/session-stop.ts:enqueueAutomatedInput) returns held, and core reports held there too while the hold that its placement reads lasts."
   },
   {
     "id": "intake:slack-actor-profile",
@@ -8028,7 +8028,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Main stores the Slack Destination on the web message, and a message that races the move follows it, but main posts to the provider only for an Event Turn (chat/task-execution/conversation-turn.ts:380). Core writes a null Destination for web input, so recordReplies writes no outbox row and the reply goes only to history (delivery/compat__turn-ended.ts)."
+    "note": "Main stores the Slack Destination on the web message, and a message that races the move follows it, but main posts to the provider only for an Event Turn (chat/task-execution/thread-turn.ts:380). Core writes a null Destination for web input, so recordReplies writes no outbox row and the reply goes only to history (delivery/compat__turn-ended.ts)."
   },
   {
     "id": "intake:web-uploads",
@@ -18513,7 +18513,7 @@
       "packages/junior/src/config/bot.ts MAX_AUTOMATED_TURNS=25, AUTOMATED_TURN_WINDOW_MS=1h",
       "design/automations.md Gaps: 'Junior stops it and posts a stop notice to the Destination'",
       "design/inbox.md Gaps: 'the notice ... is a plain Slack reply'",
-      "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:postAutomatedTurnLimitNotice (called from chat/providers/slack/turn.ts and chat/task-execution/conversation-turn.ts)",
+      "packages/junior/src/chat/slack/automated-turn-limit-notice.ts:postAutomatedTurnLimitNotice (called from chat/providers/slack/turn.ts and chat/task-execution/thread-turn.ts)",
       "design/automations.md Gaps: \"Junior stops it and posts a stop notice to the Destination.\"",
       "design/inbox.md Gaps: \"the notice that asks the person to send a message is a plain Slack reply, with no Inbox item.\"",
       "packages/junior/src/chat/services/automated-turn-limit.ts",
@@ -20617,7 +20617,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Main's next Turn writes a new execution status. Core writes none, so its Turn-started and Turn-ended compat writes turn a failed execution idle (conversations/sql/compat__core-work.ts:compat__recordCoreProgress). Main's own active statuses are not touched: main's heartbeat still recovers them after a switch, or fails them."
+    "note": "Main's next Turn writes a new execution status. Core writes none, so its Turn-started and Turn-ended compat writes turn a failed execution idle (threads/sql/compat__core-work.ts:compat__recordCoreProgress). Main's own active statuses are not touched: main's heartbeat still recovers them after a switch, or fails them."
   },
   {
     "id": "turn-lifecycle:status-last-progress-moves",
@@ -20646,7 +20646,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Main moves execution_updated_at with each execution write. Core writes no execution status, so its Turn-started and Turn-ended compat writes move the time (conversations/sql/compat__core-work.ts:compat__recordCoreProgress)."
+    "note": "Main moves execution_updated_at with each execution write. Core writes no execution status, so its Turn-started and Turn-ended compat writes move the time (threads/sql/compat__core-work.ts:compat__recordCoreProgress)."
   },
   {
     "id": "turn-lifecycle:status-last-progress-moves-on-input",
@@ -20686,7 +20686,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core's stop moves the time in its commit when it cancels a Turn or drops an input (conversations/session-stop.ts:coreStopOptions)."
+    "note": "Core's stop moves the time in its commit when it cancels a Turn or drops an input (threads/session-stop.ts:coreStopOptions)."
   },
   {
     "id": "turn-lifecycle:status-watch-read-after-reply-posts",
@@ -20807,7 +20807,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Main writes execution_status through withExecutionUpdate (packages/junior/src/chat/task-execution/state.ts:722), and projection.ts:301 reads turnActive from it. Readers now read threadExecutionStatusSql and threadIsActiveSql (conversations/sql/status.ts), which also see a queued or running core Turn in junior_turns, or a core input that waits for its Turn (see turn-lifecycle:active-on-queued-input). A core Turn that waits for a sign-in is not active, as main's auth pause leaves execution_status idle (mailbox-turn.ts:286). Main's own writers (store.ts failLostExecution and the queued/ended work flags) read mainExecutionIsActiveSql."
+    "note": "Main writes execution_status through withExecutionUpdate (packages/junior/src/chat/task-execution/state.ts:722), and projection.ts:301 reads turnActive from it. Readers now read threadExecutionStatusSql and threadIsActiveSql (threads/sql/status.ts), which also see a queued or running core Turn in junior_turns, or a core input that waits for its Turn (see turn-lifecycle:active-on-queued-input). A core Turn that waits for a sign-in is not active, as main's auth pause leaves execution_status idle (mailbox-turn.ts:286). Main's own writers (store.ts failLostExecution and the queued/ended work flags) read mainExecutionIsActiveSql."
   },
   {
     "id": "turn-lifecycle:steer-queued",

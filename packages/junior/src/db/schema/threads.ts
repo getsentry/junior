@@ -167,7 +167,7 @@ export const juniorThreads = pgTable(
     // Event search watermark: the newest searchable event seq, and the seq
     // through which every searchable event is indexed. The migration gives
     // older rows -2, so their history before it is not indexed. See
-    // `conversation-events/search-watermark.ts`.
+    // `thread-events/search-watermark.ts`.
     lastSearchableSeq: integer("last_searchable_seq"),
     searchIndexedSeq: integer("search_indexed_seq").notNull().default(-1),
   },

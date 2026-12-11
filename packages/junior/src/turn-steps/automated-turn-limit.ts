@@ -1,5 +1,5 @@
 // The automated-Turn limit of core Turns, as main's
-// (`conversations/automated-turn-limit.ts`). Each Turn's end counts in
+// (`threads/automated-turn-limit.ts`). Each Turn's end counts in
 // the commit that ends it, under the Conversation lock, so every later
 // placement, in any worker, sees the hold. The notice follows the Turn's
 // replies (`automated-turn-limit-notice.ts`).

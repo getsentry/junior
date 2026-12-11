@@ -81,7 +81,7 @@ const messageHistoryEventTypes = [
 
 /**
  * True when a Turn input message is addressed to Junior, which joins its
- * author again (contract: `conversations/participation.ts`). A Slack
+ * author again (contract: `threads/participation.ts`). A Slack
  * message in a subscribed thread that does not mention Junior is marked
  * `explicitMention: false`. Other Sources, such as the dashboard and Slack
  * mentions and DMs, always address Junior.
@@ -322,7 +322,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       );
     // A person who restores an archived root also joins again, so a
     // restored root is never left in no feed (contract:
-    // `conversations/participation.ts`).
+    // `threads/participation.ts`).
     const rootArchived = await rootThreadIsArchived(
       this.executor,
       conversationId,

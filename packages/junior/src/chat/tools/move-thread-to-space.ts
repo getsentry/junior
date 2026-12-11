@@ -92,7 +92,7 @@ function targetSpaceId(
  * between Spaces for the person who started the Turn. The registry offers
  * it only to a person's Turn, so a move always comes from a person's
  * request. The actor comes from the runtime, and the move uses the same
- * checks as the dashboard's Move to Space: `conversations/space.ts`.
+ * checks as the dashboard's Move to Space: `threads/space.ts`.
  */
 export function createMoveThreadToSpaceTool(
   context: Pick<

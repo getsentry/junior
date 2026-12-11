@@ -64,7 +64,7 @@ export const setThreadSpaceRootToolDefinition = zodToolDefinition({
  * Build the tool that makes a root Conversation a Space, or turns a Space
  * back, for the person who started the Turn. The registry offers it only to
  * a person's Turn. The actor comes from the runtime, and the change uses the
- * same checks as the API: `conversations/space.ts`.
+ * same checks as the API: `threads/space.ts`.
  */
 export function createSetThreadSpaceRootTool(
   context: Pick<
