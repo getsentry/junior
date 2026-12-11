@@ -41,9 +41,7 @@ type ListFilters = Pick<
 const cursorSchema = z
   .object({
     closedAtMs: z.number().int().optional(),
-    threadId: z.string().min(1).optional(),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
+    conversationId: z.string().min(1).optional(),
     createdAtMs: z.number().int(),
     forUserId: z.string().min(1).optional(),
     id: z.string().min(1),
@@ -89,7 +87,7 @@ function decodeCursor(
 ): InboxItemPosition & { closedAt?: Date; needsUser?: boolean } {
   const parsed = decodePageCursor(cursorSchema, cursor, INVALID_CURSOR);
   if (
-    parsed.threadId !== filters.conversationId ||
+    parsed.conversationId !== filters.conversationId ||
     parsed.forUserId !== filters.forUserId ||
     parsed.ownerKind !== filters.ownerKind ||
     parsed.query !== filters.query ||
