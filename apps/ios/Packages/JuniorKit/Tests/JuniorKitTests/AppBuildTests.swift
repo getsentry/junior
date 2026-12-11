@@ -12,7 +12,7 @@ import Testing
 
   @Test func labelsEachKindOfBuild() {
     #expect(build("beta", commit: "abc1234").label == "0.313.0 beta 42 · abc1234")
-    #expect(build("rc", commit: "abc1234").label == "0.313.0 RC · abc1234")
+    #expect(build("rc", commit: "abc1234").label == "0.313.0 build 42 · abc1234")
     #expect(build(nil, commit: "abc1234").label == "0.313.0 dev · abc1234")
     // Xcode writes an empty string for a build setting that nobody set.
     #expect(build("", commit: "").label == "0.313.0 dev")
