@@ -83,4 +83,62 @@ describe("parseContent", () => {
       "**thanks** <@U0ALICE01> for the fix in <#C0ENG0001|eng_ops> and <#C0OPS0001>",
     );
   });
+
+  it("renders a table that a person pastes, not the text Slack puts in its place", () => {
+    const boldCell = (text: string) => ({
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_section",
+          elements: [{ type: "text", text, style: { bold: true } }],
+        },
+      ],
+    });
+    const content = parseContent({
+      attachments: [],
+      formatted: { type: "root", children: [] },
+      raw: {
+        text: "<@U0BOT0001> adapt the graph\n, with interactive elements",
+        blocks: [
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [
+                  { type: "user", user_id: "U0BOT0001" },
+                  { type: "text", text: " adapt the " },
+                  { type: "text", text: "graph", style: { code: true } },
+                  { type: "text", text: "\n" },
+                ],
+              },
+            ],
+          },
+          {
+            type: "table",
+            rows: [
+              [boldCell("ID"), boldCell("Milestone")],
+              [
+                { type: "raw_text", text: "M1" },
+                { type: "raw_text", text: "Billing | ready" },
+              ],
+              [null, { type: "raw_text", text: "Total" }],
+            ],
+          },
+        ],
+      },
+      text: "",
+    });
+
+    expect(content.text).toBe(
+      [
+        "<@U0BOT0001> adapt the `graph`",
+        "",
+        "| **ID** | **Milestone** |",
+        "| --- | --- |",
+        "| M1 | Billing \\| ready |",
+        "|  | Total |",
+      ].join("\n"),
+    );
+  });
 });
