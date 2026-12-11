@@ -8468,7 +8468,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/cache-warming.test.ts",
-        "line": 187,
+        "line": 201,
         "name": "lets an admin turn warming back on after the breaker opens",
         "path": "engine-neutral"
       }

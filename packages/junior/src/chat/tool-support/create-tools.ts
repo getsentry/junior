@@ -5,6 +5,11 @@ import { searchAutomationsOperation } from "@/automations/operations/search-auto
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { updateSpaceOperation } from "@/spaces/operations/update-space";
+import {
+  getCacheHealthOperation,
+  getCacheWarmingSavingsOperation,
+} from "@/api/cache-warming/operations";
+import { getStatsOperation } from "@/api/system/operations";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/threads/event-embedding-config";
@@ -500,6 +505,11 @@ const STATIC_TOOL_BINDERS = {
     createSearchInboxItemsTool(run.context, run.inboxItemServices()),
   updateInboxItem: (run) =>
     createUpdateInboxItemTool(run.context, run.inboxItemServices()),
+  getStats: (run) => createAgentOperationTool(getStatsOperation, run.context),
+  getCacheWarmingSavings: (run) =>
+    createAgentOperationTool(getCacheWarmingSavingsOperation, run.context),
+  getCacheHealth: (run) =>
+    createAgentOperationTool(getCacheHealthOperation, run.context),
 } satisfies Record<StaticToolName, ToolBinder>;
 
 type TurnTools = TurnBehavior["tools"];
