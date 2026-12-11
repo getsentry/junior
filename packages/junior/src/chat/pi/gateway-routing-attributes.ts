@@ -46,6 +46,19 @@ const messageDeltaSchema = z.object({
   }),
 });
 
+function routingOf(event: unknown) {
+  return messageDeltaSchema.safeParse(event).data?.provider_metadata.gateway
+    .routing;
+}
+
+/**
+ * Return the provider that served an Anthropic Messages stream, from its
+ * stream event that carries the AI Gateway routing.
+ */
+export function gatewayFinalProvider(event: unknown): string | undefined {
+  return routingOf(event)?.finalProvider;
+}
+
 /**
  * Read the AI Gateway routing of one Anthropic Messages stream event as
  * `app.ai.gateway.*` span attributes. Returns undefined for any other event.
@@ -53,11 +66,10 @@ const messageDeltaSchema = z.object({
 export function gatewayRoutingAttributes(
   event: unknown,
 ): Record<string, string | number | boolean> | undefined {
-  const parsed = messageDeltaSchema.safeParse(event);
-  if (!parsed.success) {
+  const routing = routingOf(event);
+  if (!routing) {
     return undefined;
   }
-  const routing = parsed.data.provider_metadata.gateway.routing;
   // Only the provider attempt that served the request succeeded.
   const served = routing.modelAttempts
     ?.flatMap((attempt) => attempt.providerAttempts ?? [])
