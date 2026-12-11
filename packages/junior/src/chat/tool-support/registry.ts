@@ -23,6 +23,7 @@ import {
   getCacheWarmingSavingsOperation,
 } from "@/api/cache-warming/operations";
 import { getStatsOperation } from "@/api/system/operations";
+import { getThreadStatsOperation } from "@/threads/operations/get-thread-stats";
 import { agentOperationToolDefinition } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context-types";
 import { searchInboxItemsToolDefinition } from "@/inbox/tools/search";
@@ -349,6 +350,7 @@ const CORE_TOOLS = {
     agentOperationToolDefinition(getCacheWarmingSavingsOperation),
   ),
   getCacheHealth: always(agentOperationToolDefinition(getCacheHealthOperation)),
+  getThreadStats: always(agentOperationToolDefinition(getThreadStatsOperation)),
 } satisfies Record<string, StaticToolEntry | RunBuiltToolEntry>;
 
 type CoreToolSlotKey = keyof typeof CORE_TOOLS;

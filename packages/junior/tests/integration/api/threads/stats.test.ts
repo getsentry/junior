@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
-import { createJuniorApi } from "@/api";
+import { getThreadStatsOperation } from "@/threads/operations/get-thread-stats";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { StoredSlackActor } from "@/chat/actor";
 import { recordCodeChange } from "@/chat/code/store";
 import { readThreadStatsFromSql } from "@/threads/stats.query";
@@ -18,8 +19,12 @@ import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { createWaitUntilCollector } from "../../../fixtures/wait-until";
 import { recordTurn, turnActorIdentityId } from "../people/fixture";
 import { useAppContext } from "../../../fixtures/app-context";
+import { context, execute } from "../../../fixtures/event-automations";
+import { linkSlackUser } from "../../../fixtures/slack-user";
+import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 
 const testApp = useAppContext();
+const VIEWER = "viewer@example.com";
 
 describe("conversation stats API", () => {
   test("aggregates normalized SQL conversation dimensions", async () => {
@@ -373,11 +378,9 @@ describe("conversation stats API", () => {
 
       // One round of hour-grained reads when the report is not cached.
       await seedDashboardScale(testApp());
+      const api = await signedInJuniorApi(testApp(), VIEWER);
       const response = await expectSqlBudget(
-        () =>
-          createJuniorApi({ app: testApp() }).request(
-            "http://localhost/api/threads/stats",
-          ),
+        () => api.request("http://localhost/api/threads/stats"),
         { statements: 6, serialRounds: 1 },
       );
       expect(response.status).toBe(200);
@@ -580,6 +583,38 @@ describe("conversation stats API", () => {
           .reduce((sum, hour) => sum + hour.threads, 0),
       ).toBe(6);
 
+      // The agent tool reads the same report: 90 day totals, and the spend
+      // of each of the last 30 days.
+      await linkSlackUser(testApp(), VIEWER, "UVIEWER");
+      const agentStats = (await execute(
+        createAgentOperationTool(
+          getThreadStatsOperation,
+          context(testApp(), "UVIEWER", "C123", "public", undefined, "T123"),
+        ),
+        {},
+      )) as { days: Array<{ date: string }>; totals: unknown };
+      expect(agentStats.totals).toEqual({
+        threads: report.metricDays.reduce((sum, day) => sum + day.threads, 0),
+        cost_usd: expect.any(Number),
+        guardian_cost_usd: 0.018,
+        merged_code_changes: expect.any(Number),
+      });
+      expect(agentStats.days).toHaveLength(30);
+      expect(agentStats.days.at(-1)).toEqual({
+        date: "2026-06-15",
+        threads: 5,
+        cost_usd: 0.004,
+        tokens: 444,
+        person_cost_usd: 0.003,
+        people: 1,
+        median_person_cost_usd: 0.003,
+        automation_cost_usd: 0,
+        event_cost_usd: 0,
+        other_cost_usd: 0.001,
+        guardian_cost_usd: 0.01,
+        merged_code_changes: 2,
+      });
+
       // A later read keeps the Guardian hours of the last read and reads only
       // the reviews after it, plus the hour where its late-commit overlap
       // starts.
@@ -651,9 +686,9 @@ describe("conversation stats API", () => {
           ),
         );
 
-      const response = await createJuniorApi({ app: testApp() }).request(
-        "http://localhost/api/threads/stats",
-      );
+      const response = await (
+        await signedInJuniorApi(testApp(), VIEWER)
+      ).request("http://localhost/api/threads/stats");
       expect(response.status).toBe(200);
       const report = threadStatsReportSchema.parse(await response.json());
 
@@ -668,8 +703,7 @@ describe("conversation stats API", () => {
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     const background = createWaitUntilCollector();
-    const api = createJuniorApi({
-      app: testApp(),
+    const api = await signedInJuniorApi(testApp(), VIEWER, {
       waitUntil: background.fn,
     });
     const readStats = async () =>

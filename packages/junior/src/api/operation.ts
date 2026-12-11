@@ -15,6 +15,7 @@ import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
+import type { WaitUntilFn } from "@/handlers/types";
 import {
   emptyResponse,
   invalidRequestMessage,
@@ -30,6 +31,8 @@ export interface OperationServices {
   app: AppContext;
   attachmentStorage: AttachmentStorage;
   queue: ThreadWorkQueue;
+  /** Keeps background work alive after a response. */
+  waitUntil: WaitUntilFn;
 }
 
 /** The hints that an operation gives MCP clients about its effects. */
