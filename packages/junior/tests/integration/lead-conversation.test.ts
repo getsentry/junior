@@ -160,7 +160,7 @@ describe("Lead", () => {
       instructions: null,
       visibility: "public",
       name: "Mobile release",
-      rootKind: "lead",
+      kind: "lead",
     });
     expect(await getSpaceRoot(testApp(), led.id)).toMatchObject({
       kind: "lead",

@@ -756,7 +756,7 @@ export async function createEngineFixture({
     createLead: async (args: { name: string }) => {
       const space = spaceSchema.parse(
         await (
-          await postJson("/api/spaces", { name: args.name, rootKind: "lead" })
+          await postJson("/api/spaces", { name: args.name, kind: "lead" })
         ).json(),
       );
       return { spaceId: space.id, leadId: space.rootConversationId };

@@ -23,7 +23,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { isPublicConversation } from "@/conversations/sql/privacy";
 import { makeSpaceRoot } from "@/spaces/space-root";
-import type { SpaceRootKind } from "./schema/space";
+import type { SpaceKind } from "./schema/space";
 import { setConversationTitle } from "@/conversations/sql/title";
 import {
   recordWebConversationActivity,
@@ -176,7 +176,7 @@ export async function createSpace(
     name: string;
     instructions: string | null;
     visibility: ConversationPrivacy;
-    rootKind?: SpaceRootKind;
+    kind?: SpaceKind;
   },
 ): Promise<Space> {
   const conversationId = `local:web:${randomUUID()}`;
@@ -194,7 +194,7 @@ export async function createSpace(
       conversationId,
       creatorUserId: args.creator.id,
       instructions: args.instructions,
-      kind: args.rootKind,
+      kind: args.kind,
     });
   });
   const space = id ? await readSpace(app, args.creator.id, id) : undefined;

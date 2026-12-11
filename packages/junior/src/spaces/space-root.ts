@@ -11,7 +11,7 @@ import { conversationKindSql } from "@/conversations/sql/conversation-row";
 import { nextDetailVersion } from "@/conversations/sql/detail-version";
 import { withConversationMutationLock } from "@/conversations/sql/store";
 import { juniorConversations, juniorSpaces } from "@/db/schema";
-import type { SpaceRootKind } from "./schema/space";
+import type { SpaceKind } from "./schema/space";
 
 /**
  * Make one unarchived root `thread` with no Space the root of a new Space,
@@ -26,7 +26,7 @@ export async function makeSpaceRoot(
     conversationId: string;
     creatorUserId: string;
     instructions?: string | null;
-    kind?: SpaceRootKind | undefined;
+    kind?: SpaceKind | undefined;
     name?: string;
   },
 ): Promise<string | undefined> {

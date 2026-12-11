@@ -25,8 +25,8 @@ const spaceInstructionsSchema = z
 /** Who can read a Space. Only members read a private Space. */
 export const spaceVisibilitySchema = z.enum(["public", "private"]);
 
-/** The kinds of root that a new Space can have. */
-export const spaceRootKindSchema = z.enum(["thread", "lead"]);
+/** The kinds of Space, which are the kinds of its root Conversation. */
+export const spaceKindSchema = z.enum(["thread", "lead"]);
 
 /** The `:spaceId` route param, which an operation input extends. */
 export const spaceIdFields = {
@@ -51,7 +51,7 @@ export const createSpaceBodySchema = z
     name: spaceNameSchema,
     instructions: spaceInstructionsSchema.optional(),
     visibility: spaceVisibilitySchema.default("public"),
-    rootKind: spaceRootKindSchema
+    kind: spaceKindSchema
       .default("thread")
       .describe(
         "How the agent works in the Space. `thread` does each task that people ask for. `lead` takes a goal, runs the work in Threads, checks the results, and asks people only when it needs them. It cannot change later.",
@@ -121,7 +121,7 @@ export const spaceListSchema = z
   .strict();
 
 export type SpaceVisibilityReport = z.infer<typeof spaceVisibilitySchema>;
-export type SpaceRootKind = z.infer<typeof spaceRootKindSchema>;
+export type SpaceKind = z.infer<typeof spaceKindSchema>;
 export type SpaceRefReport = z.infer<typeof spaceRefSchema>;
 export type SpaceReport = z.infer<typeof spaceSchema>;
 export type SpaceListReport = z.infer<typeof spaceListSchema>;

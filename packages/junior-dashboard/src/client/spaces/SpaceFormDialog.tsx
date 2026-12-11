@@ -4,7 +4,7 @@ import {
   SPACE_INSTRUCTIONS_MAX_CHARS,
   SPACE_NAME_MAX_CHARS,
   type SpaceReport,
-  type SpaceRootKind,
+  type SpaceKind,
   type SpaceVisibilityReport,
 } from "@sentry/junior/api/schema";
 
@@ -54,7 +54,7 @@ const VISIBILITIES: [SpaceVisibilityReport, string, string][] = [
 ];
 
 /** How the agent can work in a new Space, by its root's kind. */
-function rootKinds(agent: string): [SpaceRootKind, string, string][] {
+function spaceKinds(agent: string): [SpaceKind, string, string][] {
   return [
     [
       "thread",
@@ -83,7 +83,7 @@ export function SpaceFormDialog(props: {
   const instructionsId = useId();
   const instructionsHelpId = useId();
   const visibilityId = useId();
-  const rootKindId = useId();
+  const kindId = useId();
   const errorId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const sheet = useSheet(props.onClose, nameRef);
@@ -95,7 +95,7 @@ export function SpaceFormDialog(props: {
   const [name, setName] = useState(space?.name ?? "");
   const [instructions, setInstructions] = useState(space?.instructions ?? "");
   const [visibility, setVisibility] = useState<SpaceVisibilityReport>("public");
-  const [rootKind, setRootKind] = useState<SpaceRootKind>("thread");
+  const [kind, setKind] = useState<SpaceKind>("thread");
   const changes = {
     instructions: instructions.trim() || null,
     name: name.trim(),
@@ -115,7 +115,7 @@ export function SpaceFormDialog(props: {
       return;
     }
     create.mutate(
-      { ...changes, rootKind, visibility },
+      { ...changes, kind, visibility },
       {
         onSuccess: (created) => {
           sheet.close();
@@ -164,13 +164,13 @@ export function SpaceFormDialog(props: {
             />
           </Field>
           {space ? null : (
-            <ChoiceSet<SpaceRootKind>
-              choices={rootKinds(getDashboardAgentName())}
+            <ChoiceSet<SpaceKind>
+              choices={spaceKinds(getDashboardAgentName())}
               disabled={save.isPending}
-              id={rootKindId}
+              id={kindId}
               legend={`How ${getDashboardAgentName()} works`}
-              onChange={setRootKind}
-              value={rootKind}
+              onChange={setKind}
+              value={kind}
             />
           )}
           <Field>

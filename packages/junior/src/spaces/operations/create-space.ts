@@ -17,7 +17,7 @@ export const createSpaceOperation = defineOperation({
         name: body.name,
         instructions: body.instructions ?? null,
         visibility: body.visibility,
-        rootKind: body.rootKind,
+        kind: body.kind,
       }),
     ),
   api: { method: "POST", path: "/api/spaces", status: 201 },
