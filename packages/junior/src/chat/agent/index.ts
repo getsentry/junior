@@ -150,6 +150,7 @@ import { loadTurnStart } from "@/threads/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import {
   discoverRunSkills,
+  loadInvokedSkills,
   restoreActiveSkill,
   skillInvocationText,
 } from "@/chat/agent/skills";
@@ -671,9 +672,16 @@ async function executeAgentRunInPrivacyContext(
       conversationId,
     );
 
-    // A new turn starts with no active skill. A resumed turn recovers the
-    // skill loaded last in this Turn, never skill state from older turns.
-    // Invoked skills wait for the model to call `loadSkill`.
+    // A new turn starts with its invoked skills loaded, and the last one
+    // active. A resumed turn recovers the skill loaded last in this Turn,
+    // never skill state from older turns.
+    const invokedSkills = await loadInvokedSkills(app, {
+      availableSkills,
+      conversationId,
+      invokedSkillNames,
+      resumed: resumedFromSessionRecord,
+      skillSandbox,
+    });
     await restoreActiveSkill(app, {
       currentTurnMessages,
       resumed: resumedFromSessionRecord,
@@ -720,6 +728,7 @@ async function executeAgentRunInPrivacyContext(
       : run.instruction;
     const { contextContentParts, userContentParts } = buildPromptInput({
       instruction,
+      invokedSkills,
     });
     const repositoryInstructionsPromise = runSandbox.agentSandbox.sandboxRef()
       ? runSandbox.agentSandbox.captureRepositoryInstructions()

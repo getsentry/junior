@@ -10889,7 +10889,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 535,
+        "line": 538,
         "name": "adds one Automation alert to the creator's Inbox and posts nothing to the Destination",
         "path": "switchable"
       }
@@ -11778,7 +11778,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 509,
+        "line": 512,
         "name": "blocks a run and its Automation on `reportBlocked`, and tells only the creator",
         "path": "switchable"
       }
@@ -14259,7 +14259,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/routing.eval.ts",
-        "line": 50,
+        "line": 51,
         "name": "auto-selects an available skill when contextually relevant",
         "path": "switchable"
       },
@@ -14273,7 +14273,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/skills.test.ts",
-        "line": 267,
+        "line": 316,
         "name": "returns the skill's name, description, sandbox paths and instructions",
         "path": "switchable"
       }
@@ -15192,9 +15192,10 @@
     "id": "tools-guardian:dollar-invoke-loads-skill",
     "domain": "tools-guardian",
     "area": "skills",
-    "behavior": "A person's message with $name (or older /name at start or after a space) makes the model call loadSkill for that skill in the same Turn, up to six skills per message.",
+    "behavior": "A person's message with $name (or older /name at start or after a space), or an Automation in skill mode, makes the runtime load that skill before the first step and give its loadSkill result in an <invoked-skill> part after the input, up to six skills per message. The skill counts as loaded, so a manual-only one stays loadable.",
     "sources": [
       "packages/junior/src/chat/skills.ts:parseSkillInvocations (MAX_INVOKED_SKILLS=6)",
+      "packages/junior/src/chat/skill-load.ts:renderInvokedSkill",
       "packages/junior/src/chat/skill-references.ts:skillReferences",
       ".agents/skills/verify-junior/features/skills.md#dollar-invoke",
       ".agents/skills/verify-junior/features/skills.md#slash-legacy",
@@ -15206,11 +15207,11 @@
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/routing.eval.ts",
         "line": 27,
-        "name": "loads a user-callable skill when the user explicitly names it",
+        "name": "follows a user-callable skill that the user names, without loading it again",
         "path": "switchable"
       }
     ],
-    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that $name in the person's message makes a manual-only skill loadable in that Turn. That the model calls loadSkill on its own is model behavior, left to evals; the older /name form is not checked. Parity case: parity/skills.test.ts:250, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/skills.test.ts checks on both engines that $name in the person's message gives the skill in an <invoked-skill> part once, and keeps a manual-only skill loadable in that Turn and later Turns; parity/automation-run.test.ts checks the skill-mode Automation run. That the model follows the skill without calling loadSkill for it is model behavior, left to evals; the older /name form is not checked. Parity case: parity/skills.test.ts:250, with shared asserts on both engines."
   },
   {
     "id": "tools-guardian:egress-tool-routing-denial",
@@ -15965,7 +15966,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 93,
+        "line": 87,
         "name": "when a GitHub review names a manual-only skill, do not load it",
         "path": "switchable"
       }
@@ -16323,15 +16324,15 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 93,
+        "line": 87,
         "name": "when a GitHub review names a manual-only skill, do not load it",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 144,
-        "name": "when an automation runs a manual-only skill, load it and follow it with its context",
+        "line": 138,
+        "name": "when an automation runs a manual-only skill, follow it with its context",
         "path": "switchable"
       }
     ],
@@ -17562,7 +17563,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/routing.eval.ts",
-        "line": 84,
+        "line": 85,
         "name": "when a deploy adds a skill after the first turn, load it in a later turn",
         "path": "switchable"
       },
@@ -17939,7 +17940,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/skills/invocation.eval.ts",
-        "line": 63,
+        "line": 61,
         "name": "when one message invokes two manual-only skills, use both",
         "path": "switchable"
       }

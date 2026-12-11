@@ -237,6 +237,55 @@ describe.each(ENGINES)("skills on %s", { timeout: 60_000 }, (engine) => {
         },
       ]);
     });
+
+    it("gives each skill that the person names with $ in an <invoked-skill> part after their message, once", async () => {
+      const { prompts, results } = await runTurns(engine, [
+        { text: "Run $deploy-check now.", steps: [] },
+        { text: "Check it again.", steps: [] },
+      ]);
+      const dir = "/vercel/sandbox/skills/deploy-check";
+      const invoked = (prompt: AgentPrompt) =>
+        messageTexts(prompt).filter((text) =>
+          text.startsWith("<invoked-skill"),
+        );
+
+      const texts = messageTexts(prompts[0]!);
+      expect(texts.at(-2)).toContain("Run $deploy-check now.");
+      expect(texts.at(-1)).toBe(
+        [
+          '<invoked-skill name="deploy-check">',
+          "description: Check a deploy.",
+          `skill_dir: ${dir}`,
+          `working_directory: ${dir}`,
+          `location: ${dir}/SKILL.md`,
+          `path_resolution: Resolve relative paths in this skill against ${dir}. For bash commands from this skill, cd to ${dir} first or use absolute paths.`,
+          "loadable_skills: secret-ops",
+          "",
+          "Run the deploy check. For rollbacks, see $secret-ops.",
+          "</invoked-skill>",
+        ].join("\n"),
+      );
+      // The second Turn's history holds the block once, and adds none.
+      expect(invoked(prompts[1]!)).toEqual([texts.at(-1)]);
+      expect(results).toEqual([]);
+    });
+
+    it("keeps a manual-only skill that the person invoked loadable in a later Turn", async () => {
+      const { prompts, results } = await runTurns(engine, [
+        { text: "Run $other-manual now.", steps: [] },
+        { text: "Run it again.", steps: [loadSkill("other-manual")] },
+      ]);
+
+      expect(messageTexts(prompts[0]!).at(-1)).toMatch(
+        /^<invoked-skill name="other-manual">\n[\s\S]*\nOther\.\n<\/invoked-skill>$/,
+      );
+      expect(results).toEqual([
+        {
+          content: expect.stringContaining('"instructions":"Other."'),
+          isError: false,
+        },
+      ]);
+    });
   });
 
   describe("tools-guardian:two-manual-skills", () => {
