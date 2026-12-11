@@ -914,7 +914,10 @@ async function mountApp({
   app.post(JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE, (c) => {
     workspaceSnapshotJobPOST ??= createVercelWorkspaceSnapshotJobCallback(
       context,
-      (message) => processWorkspaceSnapshotJob(context, message),
+      (message) =>
+        processWorkspaceSnapshotJob(context, message, {
+          queue: conversationWorkQueue,
+        }),
     );
     return workspaceSnapshotJobPOST(c.req.raw);
   });

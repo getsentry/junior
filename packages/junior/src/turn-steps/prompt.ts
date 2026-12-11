@@ -21,6 +21,7 @@ import { readAgentConfig } from "@/threads/agent-config";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { renderEventTaskBatch } from "@/chat/events/notification";
+import { renderTaskInput } from "@/chat/task-input";
 import { authorizationCompletedText } from "@/chat/pi/thread-events";
 import { readSystemPromptFiles, type SystemPromptFiles } from "@/chat/prompt";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
@@ -90,11 +91,26 @@ function inputText(
 
 // An input's prompt text parts. A web message's artifact comments are their
 // own part after its text, as main renders them, and a message with only
-// comments has no `<current-instruction>`.
-function promptTexts(input: UnreadInput, steered: boolean): string[] {
+// comments has no `<current-instruction>`. An Event that the step switched
+// the sandbox for shows the outcome.
+function promptTexts(
+  input: UnreadInput,
+  { steered, switchedEvents }: Omit<StepInputs, "files">,
+): string[] {
   const payload = turnInputPayloadSchema.parse(input.payload);
+  const source = inputSource(input.source);
+  const switched = switchedEvents.get(input.inputId);
+  if (switched && source.kind === "event") {
+    return [
+      renderTaskInput({
+        ...switched,
+        event: source.eventType,
+        source: source.namespace,
+      }),
+    ];
+  }
   if (payload.runtimeInput) return [payload.runtimeInput.text];
-  const text = () => inputText(payload, inputSource(input.source), steered);
+  const text = () => inputText(payload, source, steered);
   if (!payload.artifactComments) return [text()];
   const comments = artifactCommentsInput(payload.artifactComments).text;
   return payload.text.trim() ? [text(), comments] : [comments];
@@ -110,13 +126,13 @@ function promptProvenance(input: UnreadInput) {
 // Main's prompt parts of an input's files follow its text.
 function formatInput(
   input: UnreadInput,
-  { files, steered }: StepInputs,
+  { files, ...step }: StepInputs,
 ): InputPrompt {
   return {
     message: {
       role: "user",
       content: [
-        ...promptTexts(input, steered).map((text) => ({
+        ...promptTexts(input, step).map((text) => ({
           type: "text" as const,
           text,
         })),
@@ -131,7 +147,10 @@ const isEventTask = (input: UnreadInput) =>
   Boolean(turnInputPayloadSchema.parse(input.payload).eventTask);
 
 // Main's one `<task>` for two or more Watch Events of a Turn.
-function eventTaskText(events: readonly UnreadInput[]): string {
+function eventTaskText(
+  events: readonly UnreadInput[],
+  switchedEvents: StepInputs["switchedEvents"],
+): string {
   return renderEventTaskBatch(
     events.map((input) => {
       const { eventTask } = turnInputPayloadSchema.parse(input.payload);
@@ -141,7 +160,7 @@ function eventTaskText(events: readonly UnreadInput[]): string {
       }
       return {
         watchId: eventTask.watchId,
-        facts: eventTask.facts,
+        facts: switchedEvents.get(input.inputId) ?? eventTask.facts,
         eventType: source.eventType,
         source: source.namespace,
       };
@@ -170,18 +189,18 @@ const inputBatch: InputBatch<StepInputs> = {
     }
     return [...groups.values()];
   },
-  format: (group, { files, steered }) => {
+  format: (group, { files, ...step }) => {
     const [first] = group;
     if (!first) throw new Error("An input batch has no input");
     const events = group.filter(isEventTask);
     const texts =
       events.length < 2
-        ? group.flatMap((input) => promptTexts(input, steered))
+        ? group.flatMap((input) => promptTexts(input, step))
         : [
-            eventTaskText(events),
+            eventTaskText(events, step.switchedEvents),
             ...group
               .filter((input) => !events.includes(input))
-              .flatMap((input) => promptTexts(input, steered)),
+              .flatMap((input) => promptTexts(input, step)),
           ];
     return {
       message: {
