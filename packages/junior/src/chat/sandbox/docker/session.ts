@@ -16,9 +16,10 @@ import { applyEgressPolicy } from "@/chat/sandbox/docker/egress";
 import { dockerSandboxErrors } from "@/chat/sandbox/docker/errors";
 import { runRawExec, runSandboxCommand } from "@/chat/sandbox/docker/exec";
 import { DOCKER_SANDBOX_LABEL } from "@/chat/sandbox/docker/settings";
-import { packTar, unpackFirstFile } from "@/chat/sandbox/docker/tar";
+import { packTar, tarFileStream, unpackFirstFile } from "@/chat/sandbox/tar";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import type {
+  SandboxFileStream,
   SandboxFileSystem,
   SandboxSession,
   SandboxSessionOptions,
@@ -96,6 +97,36 @@ async function writeFiles(
         gid: SANDBOX_FILE_OWNER.gid,
       })),
     ),
+    signal,
+  });
+}
+
+async function writeFileStream(
+  app: Pick<AppContext, "config">,
+  id: string,
+  file: SandboxFileStream,
+  signal?: AbortSignal,
+): Promise<void> {
+  const target = absolute(file.path);
+  // Create parent directories as the sandbox user, as `writeFiles` does.
+  await runRawExec(
+    app,
+    id,
+    { cmd: ["mkdir", "-p", path.posix.dirname(target)] },
+    signal,
+  );
+  await dockerRequest(app, {
+    method: "PUT",
+    path: `/containers/${id}/archive`,
+    query: { path: "/" },
+    body: tarFileStream({
+      bytes: file.bytes,
+      content: file.content,
+      gid: SANDBOX_FILE_OWNER.gid,
+      mode: file.mode ?? 0o644,
+      path: target.replace(/^\/+/, ""),
+      uid: SANDBOX_FILE_OWNER.uid,
+    }),
     signal,
   });
 }
@@ -280,5 +311,7 @@ export function adaptSession(
       }),
     writeFiles: (files, callOptions) =>
       run(() => writeFiles(app, id, files, callOptions?.signal)),
+    writeFileStream: (file, callOptions) =>
+      run(() => writeFileStream(app, id, file, callOptions?.signal)),
   };
 }

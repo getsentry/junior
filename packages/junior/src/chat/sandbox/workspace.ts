@@ -84,6 +84,15 @@ export function bindSandboxFileSystem(
   };
 }
 
+/** One file that streams into the Sandbox. */
+export interface SandboxFileStream {
+  /** Exact length of `content`. Any other length fails the write. */
+  bytes: number;
+  content: ReadableStream<Uint8Array>;
+  mode?: number;
+  path: string;
+}
+
 export interface SandboxWorkspace {
   /**
    * Return a public HTTPS URL for a server that listens on `port` in the
@@ -108,6 +117,11 @@ export interface SandboxWorkspace {
       path: string;
     }>,
   ): Promise<void>;
+  /**
+   * Stream one file into the Sandbox, so the host holds no whole file. The
+   * file at `path` changes only when the whole stream lands.
+   */
+  writeFileStream(file: SandboxFileStream): Promise<void>;
 }
 
 export interface SandboxSession extends SandboxWorkspace {
@@ -140,6 +154,11 @@ export interface SandboxSession extends SandboxWorkspace {
       mode?: number;
       path: string;
     }>,
+    options?: { signal?: AbortSignal | undefined },
+  ): Promise<void>;
+  /** Stream one file to `path` in one request. A failure can leave a part. */
+  writeFileStream(
+    file: SandboxFileStream,
     options?: { signal?: AbortSignal | undefined },
   ): Promise<void>;
 }

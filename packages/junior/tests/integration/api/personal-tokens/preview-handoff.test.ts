@@ -62,6 +62,7 @@ async function createPreviewAs(
         readFileToBuffer: unused,
         runCommand: unused,
         writeFiles: unused,
+        writeFileStream: unused,
       },
     },
     { toolState: createToolState() },

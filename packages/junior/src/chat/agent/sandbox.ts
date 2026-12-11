@@ -149,6 +149,9 @@ export function createPluginToolSandbox(
         },
       ]);
     },
+    async writeFileStream(input) {
+      await sandbox.workspace.writeFileStream(input);
+    },
   };
 }
 

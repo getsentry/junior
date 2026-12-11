@@ -134,5 +134,8 @@ export function createSandboxCapability(
         },
       ]);
     },
+    async writeFileStream(input) {
+      await workspace.writeFileStream(input);
+    },
   };
 }

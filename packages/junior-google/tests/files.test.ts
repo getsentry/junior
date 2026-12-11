@@ -26,10 +26,25 @@ const SEARCH_DOC = {
 function toolsFor(email: string | undefined, ...responses: Response[]) {
   const fetch = vi.fn();
   for (const response of responses) fetch.mockResolvedValueOnce(response);
+  const streamed: Array<{ bytes: number; content: Buffer; path: string }> = [];
   const sandbox = {
     root: "/sandbox",
     run: vi.fn(async () => ({ exitCode: 0, stderr: "", stdout: "" })),
     writeFile: vi.fn(async () => undefined),
+    // Reads the stream, as the sandbox does, and records what it got.
+    writeFileStream: vi.fn(
+      async (input: {
+        bytes: number;
+        content: ReadableStream<Uint8Array>;
+        path: string;
+      }) => {
+        streamed.push({
+          bytes: input.bytes,
+          content: Buffer.from(await new Response(input.content).arrayBuffer()),
+          path: input.path,
+        });
+      },
+    ),
   };
   const tools = bindPluginTools(googlePlugin().hooks!.tools!(), {
     egress: { fetch: withReadCheck(fetch, [DOC_ID, SHEET_ID, SLIDES_ID]) },
@@ -39,7 +54,7 @@ function toolsFor(email: string | undefined, ...responses: Response[]) {
       resolveTimezone: async () => "America/Los_Angeles",
     },
   } as never);
-  return { fetch, sandbox, tools };
+  return { fetch, sandbox, streamed, tools };
 }
 
 /** Slides API text with one run. */
@@ -422,9 +437,9 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     ).rejects.toThrow("An admin must reconnect it");
   });
 
-  it("saves any other Drive file in the sandbox, in parts", async () => {
+  it("streams any other Drive file into the sandbox", async () => {
     const pptx = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
-    const { fetch, sandbox, tools } = docsTools(
+    const { fetch, streamed, tools } = docsTools(
       Response.json({
         id: SLIDES_ID,
         mimeType:
@@ -456,31 +471,15 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     expect(download.request.headers.get("X-Goog-Drive-Resource-Keys")).toBe(
       `${SLIDES_ID}/0-key`,
     );
-    const part = `${directory}/.part`;
-    const [written] = sandbox.writeFile.mock.calls.map(([input]) => input);
-    expect(written.path).toBe(part);
-    expect(Buffer.from(written.content)).toEqual(Buffer.from(pptx));
-    // Each part is appended to the file, so no join holds a second copy.
-    expect(sandbox.run).toHaveBeenLastCalledWith({
-      args: ["-c", expect.any(String), "sh", part, path],
-      cmd: "sh",
-    });
+    expect(streamed).toEqual([{ bytes: 4, content: Buffer.from(pptx), path }]);
 
-    // A download larger than one part is written as several parts.
-    sandbox.writeFile.mockClear();
-    fetch
-      .mockResolvedValueOnce(
-        Response.json({
-          id: SLIDES_ID,
-          mimeType: "video/mp4",
-          name: "Demo.mp4",
-        }),
-      )
-      .mockResolvedValueOnce(new Response(new Uint8Array(9 * 1024 * 1024)));
-    await run(tools, "readGoogleFile", { file: SLIDES_ID });
-    expect(
-      sandbox.writeFile.mock.calls.map(([input]) => input.content.byteLength),
-    ).toEqual([8 * 1024 * 1024, 1024 * 1024]);
+    // A file with no size cannot stream, because the length comes first.
+    fetch.mockResolvedValueOnce(
+      Response.json({ id: SLIDES_ID, mimeType: "video/mp4", name: "Demo.mp4" }),
+    );
+    await expect(
+      run(tools, "readGoogleFile", { file: SLIDES_ID }),
+    ).rejects.toThrow('Google reported no size for "Demo.mp4".');
 
     // A file too large for the sandbox is refused before the download.
     fetch.mockResolvedValueOnce(
@@ -494,7 +493,7 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     await expect(
       run(tools, "readGoogleFile", { file: SLIDES_ID }),
     ).rejects.toThrow('"Meet recording" is larger than 2 GB');
-    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 
   it("reads every tab of a Sheet as CSV, and the text and notes of each slide", async () => {

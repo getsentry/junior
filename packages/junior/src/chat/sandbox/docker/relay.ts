@@ -14,7 +14,7 @@ import {
 } from "@/chat/sandbox/docker/container";
 import { ensureRuntimeImage } from "@/chat/sandbox/docker/runtime-image";
 import { DOCKER_SANDBOX_LABEL } from "@/chat/sandbox/docker/settings";
-import { packTar } from "@/chat/sandbox/docker/tar";
+import { packTar } from "@/chat/sandbox/tar";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import type { AppContext } from "@/app/context-types";
 

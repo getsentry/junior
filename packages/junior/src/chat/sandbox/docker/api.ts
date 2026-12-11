@@ -1,5 +1,5 @@
 import http from "node:http";
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
 import type { AppContext } from "@/app/context-types";
 
 // Module overview: a small Docker Engine API client over the local unix
@@ -24,7 +24,7 @@ export interface DockerRequest {
   method?: "GET" | "POST" | "PUT" | "DELETE" | "HEAD";
   path: string;
   query?: Record<string, string | number | boolean | undefined>;
-  /** JSON body, or raw bytes such as a tar archive. */
+  /** JSON body, or raw bytes or a byte stream such as a tar archive. */
   body?: unknown;
   signal?: AbortSignal | undefined;
 }
@@ -56,10 +56,16 @@ export function dockerStream(
   input: DockerRequest,
 ): Promise<http.IncomingMessage> {
   input.signal?.throwIfAborted();
+  const stream =
+    input.body instanceof ReadableStream
+      ? Readable.from(input.body)
+      : undefined;
   const raw =
     input.body instanceof Uint8Array ? Buffer.from(input.body) : undefined;
   const json =
-    input.body !== undefined && !raw ? JSON.stringify(input.body) : undefined;
+    input.body !== undefined && !raw && !stream
+      ? JSON.stringify(input.body)
+      : undefined;
   return new Promise((resolve, reject) => {
     const request = http.request({
       socketPath: dockerSocketPath(app),
@@ -70,13 +76,22 @@ export function dockerStream(
       method: input.method ?? "GET",
       headers: {
         ...(json ? { "content-type": "application/json" } : undefined),
-        ...(raw ? { "content-type": "application/x-tar" } : undefined),
+        ...(raw || stream
+          ? { "content-type": "application/x-tar" }
+          : undefined),
       },
       signal: input.signal,
     });
     request.on("response", resolve);
     request.on("error", reject);
-    request.end(raw ?? json);
+    if (stream) {
+      // A failed body read aborts the request, so the daemon gets no
+      // complete archive.
+      stream.on("error", (error) => request.destroy(error));
+      stream.pipe(request);
+    } else {
+      request.end(raw ?? json);
+    }
   });
 }
 

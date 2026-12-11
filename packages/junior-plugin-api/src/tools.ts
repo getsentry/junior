@@ -104,6 +104,18 @@ export interface PluginSandbox {
     mode?: number;
     path: string;
   }): Promise<void>;
+  /**
+   * Stream one file into the sandbox, so the host holds no whole file, such
+   * as a download. `bytes` is the exact length of `content`; any other
+   * length fails the write. The file at `path` changes only when the whole
+   * stream lands.
+   */
+  writeFileStream(input: {
+    bytes: number;
+    content: ReadableStream<Uint8Array>;
+    mode?: number;
+    path: string;
+  }): Promise<void>;
 }
 
 export interface PluginEgress {

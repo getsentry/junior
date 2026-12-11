@@ -22,6 +22,7 @@ function sandbox(files: Record<string, Buffer> = {}): SandboxWorkspace {
     readFileToBuffer: vi.fn(async ({ path }) => files[path] ?? null),
     runCommand: vi.fn(),
     writeFiles: vi.fn(),
+    writeFileStream: vi.fn(),
   };
 }
 

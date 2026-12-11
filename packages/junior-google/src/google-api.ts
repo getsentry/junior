@@ -19,7 +19,10 @@ export interface GoogleToolContext {
   publicImages?: PluginPublicImages;
   egress: PluginEgress;
   /** Holds full meeting records and slide thumbnails. */
-  sandbox: Pick<PluginSandbox, "readFile" | "root" | "run" | "writeFile">;
+  sandbox: Pick<
+    PluginSandbox,
+    "readFile" | "root" | "run" | "writeFile" | "writeFileStream"
+  >;
   users: {
     resolveActor(): Promise<{ user?: User } | undefined>;
     resolveTimezone(): Promise<string>;
