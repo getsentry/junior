@@ -20,6 +20,7 @@ import type { PluginConversationChanges } from "./conversation-changes";
 import type { PluginHttpCache } from "./http-cache";
 import type { PluginConversationInboxItems } from "./inbox-items";
 import type { PluginTaskStarter } from "./tasks";
+import type { PluginEgress } from "./tools";
 
 /** People that a plugin reads outside a Turn. */
 export interface PluginUsers {
@@ -60,6 +61,11 @@ export interface HeartbeatHookContext extends PluginContext {
   codeChanges: PluginCodeChanges;
   /** Annotation and Inbox item changes in one write, as from a plugin route. */
   conversationChanges: PluginConversationChanges;
+  /**
+   * Provider egress as a system Actor. It gets only credentials that need
+   * no person, such as a service account, and never asks anyone to authorize.
+   */
+  egress: PluginEgress;
   /** Host embedder bound to the configured embedding model. */
   embedder: PluginEmbedder;
   /** Publish events, as from a plugin route. */

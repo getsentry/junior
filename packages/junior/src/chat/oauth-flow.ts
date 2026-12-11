@@ -27,6 +27,7 @@ import type {
 import { buildSlackOAuthAuthorizationMessage } from "@/chat/slack/oauth-authorization-message";
 import type { KnownBlock } from "@slack/types";
 import * as z from "zod";
+import { createPkcePair, setPkceChallenge } from "@/chat/plugins/auth/pkce";
 
 type PrivateDeliveryResult = "in_context" | "fallback_dm" | false;
 
@@ -41,6 +42,7 @@ export type OAuthStatePayload = {
   resumeConversationId?: string | undefined;
   resumeSessionId?: string | undefined;
   scope?: string | undefined;
+  codeVerifier?: string | undefined;
   coreTurn?: CoreTurnLink | undefined;
 };
 
@@ -83,6 +85,8 @@ const oauthStatePayloadSchema = z.object({
   resumeConversationId: optionalStateStringSchema,
   resumeSessionId: optionalStateStringSchema,
   scope: optionalStateStringSchema,
+  /** PKCE verifier, for providers with `oauth.pkce`. */
+  codeVerifier: optionalStateStringSchema,
   coreTurn: z
     .object({ conversationId: z.string().min(1), turnId: z.string().min(1) })
     .optional()
@@ -253,6 +257,7 @@ export async function startOAuthFlow(
     ? await input.authorization.createState()
     : randomBytes(32).toString("hex");
   const requestedScope = input.scope ?? providerConfig.scope;
+  const pkce = providerConfig.pkce ? createPkcePair() : undefined;
 
   await app.state.set(
     `oauth-state:${state}`,
@@ -271,6 +276,7 @@ export async function startOAuthFlow(
         ? { resumeSessionId: input.resumeSessionId }
         : undefined),
       ...(requestedScope ? { scope: requestedScope } : undefined),
+      ...(pkce ? { codeVerifier: pkce.verifier } : undefined),
       ...(input.coreTurn ? { coreTurn: input.coreTurn } : undefined),
     } satisfies OAuthStatePayload,
     OAUTH_STATE_TTL_MS,
@@ -290,6 +296,7 @@ export async function startOAuthFlow(
   )) {
     authorizeParams.set(key, value);
   }
+  if (pkce) setPkceChallenge(authorizeParams, pkce.challenge);
 
   logInfo("jr_rpc.oauth.started", {
     "app.credential.provider": provider,

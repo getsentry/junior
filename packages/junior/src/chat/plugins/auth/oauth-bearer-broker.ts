@@ -300,6 +300,11 @@ export function createOAuthBearerBroker(
         if (lease) {
           return lease;
         }
+        // The env token serves what the service account may not, such as
+        // Sandbox reads with an app-only token.
+        if (!serviceAccountMayServe && envToken) {
+          return buildLease(envToken, getLeaseExpiry(), input.reason);
+        }
         throw new ServiceAccountUnavailableError(
           provider,
           serviceAccountMayServe

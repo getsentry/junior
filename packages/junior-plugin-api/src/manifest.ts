@@ -5,6 +5,8 @@ export interface PluginOAuthConfig {
   authorizeParams?: Record<string, string>;
   clientIdEnv: string;
   clientSecretEnv: string;
+  /** Send a PKCE S256 challenge and verifier, for providers such as X. */
+  pkce?: boolean;
   scope?: string;
   /**
    * Treat a provider token response with `scope: ""` like an omitted scope and
@@ -182,8 +184,8 @@ export interface PluginMcpConfig {
  *
  * With `userOAuth: false`, Junior uses only the service account. It never
  * asks an Actor to connect, ignores their own connections, and hides MCP
- * tools that the service account does not list. Until an Admin connects the
- * account, the plugin is not available.
+ * tools that the service account does not list. Only an `authTokenEnv`
+ * token serves requests that the account may not, such as Sandbox reads.
  */
 export interface PluginAccountsConfig {
   /** Set false to turn off per-actor OAuth for the plugin. Defaults to true. */

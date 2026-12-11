@@ -1,5 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { createPluginCache } from "@/chat/plugins/cache";
+import { credentialContextForActor } from "@/chat/credentials/context";
+import { createPluginEgress } from "@/chat/egress/plugin";
 import type {
   EventPublisher,
   HeartbeatHookContext,
@@ -37,6 +39,10 @@ import {
 } from "./validation";
 
 const MAX_DISPATCHES_PER_HEARTBEAT = 25;
+const HEARTBEAT_SYSTEM_ACTOR = {
+  platform: "system",
+  name: "heartbeat",
+} as const;
 
 function bindDispatchCredentialSubject(
   app: Pick<AppContext, "config">,
@@ -140,6 +146,11 @@ export function createHeartbeatContext(args: {
     }),
     nowMs: args.nowMs,
     db: args.app.sql.db(),
+    egress: createPluginEgress(args.app, {
+      credentialContext: credentialContextForActor(HEARTBEAT_SYSTEM_ACTOR),
+      // No person waits on a heartbeat, so nobody is asked to authorize.
+      pluginAuth: { async handleAuthRequired() {} },
+    }),
     embedder: createPluginEmbedder(args.app.config, pluginName),
     events: args.events,
     inboxItems: {

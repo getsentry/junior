@@ -393,6 +393,7 @@ export function createPluginHarness(
         inboxItems,
       }),
       db: fixture.db(),
+      egress: { fetch: unused },
       embedder: { embedTexts: unused, model: "unused", provider: "unused" },
       events,
       log: {

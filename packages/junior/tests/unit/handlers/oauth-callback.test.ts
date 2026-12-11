@@ -413,6 +413,8 @@ describe("oauth callback handler", () => {
       userId: "U999",
       actor: { platform: "slack", teamId: "T123", userId: "U999" },
       provider: "example",
+      // A provider with `oauth.pkce` stores the verifier with the state.
+      codeVerifier: "example-verifier",
     });
 
     const requests = mockJsonFetch({
@@ -445,6 +447,7 @@ describe("oauth callback handler", () => {
       grant_type: "authorization_code",
       code: "valid-code",
       redirect_uri: `${BASE_URL}/api/oauth/callback/example`,
+      code_verifier: "example-verifier",
     });
 
     const stored = (await getStoredTokens("U999", "example")) as {

@@ -41,6 +41,8 @@ const API_DOMAIN_RE =
 const RUNTIME_POSTINSTALL_CMD_RE = /^[A-Za-z0-9._/-]+$/;
 const RESERVED_AUTHORIZE_PARAM_KEYS = new Set([
   "client_id",
+  "code_challenge",
+  "code_challenge_method",
   "scope",
   "state",
   "redirect_uri",
@@ -237,6 +239,7 @@ const oauthSourceSchema = z
       })
       .optional(),
     "treat-empty-scope-as-unreported": z.boolean().optional(),
+    pkce: z.boolean().optional(),
   })
   .passthrough();
 
@@ -462,6 +465,7 @@ function manifestConfigPatch(
         "treat-empty-scope-as-unreported",
         config.oauth.treatEmptyScopeAsUnreported,
       );
+      setDefined(oauth, "pkce", config.oauth.pkce);
       result["oauth"] = oauth;
     }
   }
@@ -1510,6 +1514,7 @@ function parseManifestSource(
       ...(result.data["treat-empty-scope-as-unreported"]
         ? { treatEmptyScopeAsUnreported: true }
         : undefined),
+      ...(result.data.pkce ? { pkce: true } : undefined),
     };
   }
 

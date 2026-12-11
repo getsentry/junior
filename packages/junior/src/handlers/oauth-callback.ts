@@ -342,6 +342,9 @@ export async function GET(
         grant_type: "authorization_code",
         code,
         redirect_uri: redirectUri,
+        ...(stored.codeVerifier
+          ? { code_verifier: stored.codeVerifier }
+          : undefined),
       },
       tokenAuthMethod: providerConfig.tokenAuthMethod,
       tokenExtraHeaders: providerConfig.tokenExtraHeaders,
