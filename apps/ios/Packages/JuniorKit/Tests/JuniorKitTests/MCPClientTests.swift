@@ -39,12 +39,70 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     #expect(body["params"]?["arguments"]?["status"]?.string == "archived")
   }
 
+  @Test func keepsTheServerVersionFromTheLastResponse() async throws {
+    // Keyed by JSON-RPC id, which counts up from 1.
+    let versions: [Int: String] = [1: "0.314.0", 3: "0.315.0"]
+    let client = MCPClient(
+      server: server, store: MemoryStore(credentials()),
+      transport: { request in
+        let body = try JSONDecoder().decode(JSONValue.self, from: request.httpBody ?? Data())
+        let version = body["id"]?.number.flatMap { versions[Int($0)] }
+        let response = HTTPURLResponse(
+          url: request.url!, statusCode: 200, httpVersion: nil,
+          headerFields: version.map { ["x-junior-version": $0] })!
+        return (Data(emptyFeed.utf8), response)
+      })
+    _ = try await client.call("searchConversations", as: ConversationList.self)
+    #expect(await client.serverVersion == "0.314.0")
+    // A response without the header, such as from an older deploy, keeps it.
+    _ = try await client.call("searchConversations", as: ConversationList.self)
+    #expect(await client.serverVersion == "0.314.0")
+    _ = try await client.call("searchConversations", as: ConversationList.self)
+    #expect(await client.serverVersion == "0.315.0")
+  }
+
   @Test func toolErrorsCarryTheirMessage() async {
     let session = StubServer.serve { _ in (200, notFound) }
     let client = MCPClient(server: server, store: MemoryStore(credentials()), session: session)
     await #expect(throws: JuniorAPIError.tool("Conversation not found.")) {
       try await client.call("getConversation", ["conversationId": "x"], as: ConversationState.self)
     }
+  }
+
+  @Test func sendsTheTokenOnlyForAPhotoOnThisServer() async throws {
+    let session = StubServer.serve { _ in (200, "photo") }
+    let client = MCPClient(server: server, store: MemoryStore(credentials()), session: session)
+    let photo = try await client.photo("/api/mcp/avatars/U1?v=abc")
+    #expect(photo == Data("photo".utf8))
+    let request = try #require(StubServer.requests.first)
+    #expect(request.url.absoluteString == "https://junior.example.com/api/mcp/avatars/U1?v=abc")
+    #expect(request.headers["Authorization"] == "Bearer a1")
+    for path in ["https://evil.example.com/api/mcp/avatars/U1", "/api/people/avatars/U1"] {
+      await #expect(throws: JuniorAPIError.self) { try await client.photo(path) }
+    }
+    #expect(StubServer.requests.count == 1)
+  }
+
+  @Test func uploadsAFileToItsSignedTargetWithoutTheToken() async throws {
+    let reserved =
+      #"{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":{"uploadId":"u1","target":{"method":"PUT","url":"https://blob.example.com/u1?sig=s","headers":{"x-content-type":"image/jpeg"}}}}}"#
+    let session = StubServer.serve { request in
+      request.url.host == "blob.example.com" ? (200, "") : (200, reserved)
+    }
+    let client = MCPClient(server: server, store: MemoryStore(credentials()), session: session)
+    let file = AttachmentFile(data: Data("jpeg".utf8), filename: "image-1.jpg", contentType: "image/jpeg")
+    let id = try await client.upload(file, conversationId: "c1", idempotencyKey: "k1")
+    #expect(id == "u1")
+    let reserve = try JSONDecoder().decode(JSONValue.self, from: StubServer.requests[0].body)
+    #expect(reserve["params"]?["name"]?.string == "createAttachmentUpload")
+    #expect(reserve["params"]?["arguments"]?["bytes"]?.number == 4)
+    #expect(reserve["params"]?["arguments"]?["conversationId"]?.string == "c1")
+    #expect(reserve["params"]?["arguments"]?["idempotencyKey"]?.string == "k1")
+    let put = StubServer.requests[1]
+    #expect(put.url.absoluteString == "https://blob.example.com/u1?sig=s")
+    #expect(put.headers["x-content-type"] == "image/jpeg")
+    #expect(put.headers["Authorization"] == nil)
+    #expect(put.body == file.data)
   }
 
   @Test func reportsOnlyFailuresThatPointToABug() async {

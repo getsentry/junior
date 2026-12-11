@@ -3,22 +3,22 @@ import {
   webMessageId,
 } from "@sentry/junior/api/schema";
 import type {
-  ConversationPendingMessage,
+  ThreadPendingMessage,
   CreateAttachmentUploadBody,
 } from "@sentry/junior/api/schema";
 import type { Route } from "@playwright/test";
 import { chooseTranscriptView } from "./conversationMenu";
 import { expect, test } from "../test";
 import {
-  openConversationInApp,
-  routeConversationVersion,
+  openThreadInApp,
+  routeThreadVersion,
   withRequestedMailbox,
   waitForOutlineRead,
 } from "../harness";
 import { pasteText } from "../paste-text";
 import { screenshot } from "../screenshot";
 import { mockChartPng } from "../../src/mock-reporting/chart-png";
-import { mockConversationDetail } from "../mock-reports";
+import { mockThreadDetail } from "../mock-reports";
 
 test.describe("new UI", () => {
   test("starts and continues conversations from the dashboard", async ({
@@ -282,7 +282,7 @@ test.describe("new UI", () => {
         createdDetailReads += 1;
         await createdDetailHeld;
         // Any mock Conversation with available history.
-        const detail = await mockConversationDetail(
+        const detail = await mockThreadDetail(
           route,
           "slack:CQA123:1770003600.000200",
         );
@@ -343,7 +343,7 @@ test.describe("new UI", () => {
         if (holdDetailRefresh) await detailRefreshHeld;
         await route.fulfill({
           json: {
-            ...(await mockConversationDetail(route)),
+            ...(await mockThreadDetail(route)),
             isParticipant: true,
           },
         });
@@ -453,7 +453,7 @@ test.describe("new UI", () => {
     const conversationId = "slack:CQA123:1770000000.000100";
     const path = `**/api/conversations/${encodeURIComponent(conversationId)}`;
     const createdAt = "2026-06-12T00:00:00.000Z";
-    const web: ConversationPendingMessage & { text: string } = {
+    const web: ThreadPendingMessage & { text: string } = {
       createdAt,
       receivedAt: createdAt,
       delivery: "defer",
@@ -470,8 +470,8 @@ test.describe("new UI", () => {
       source: "slack",
       text: "A follow-up from Slack",
     } as const;
-    let queued: ConversationPendingMessage[] = [];
-    let committed: ConversationPendingMessage[] = [];
+    let queued: ThreadPendingMessage[] = [];
+    let committed: ThreadPendingMessage[] = [];
     let active = false;
     let started = false;
     let detailReads = 0;
@@ -505,7 +505,7 @@ test.describe("new UI", () => {
     // The tree token moves with the mailbox and history, as on the server.
     const conversationVersion = () =>
       JSON.stringify([queued, committed, active, started]);
-    await routeConversationVersion(page, conversationVersion);
+    await routeThreadVersion(page, conversationVersion);
     await page.route(`${path}*`, async (route) => {
       detailReads += 1;
       detailReadsInFlight += 1;
@@ -516,7 +516,7 @@ test.describe("new UI", () => {
         messages: queued,
       };
       await historyHeld;
-      const detail = await mockConversationDetail(route);
+      const detail = await mockThreadDetail(route);
       await route.fulfill({
         headers: { [CONVERSATION_VERSION_HEADER]: conversationVersion() },
         json: {
@@ -590,7 +590,7 @@ test.describe("new UI", () => {
         characterData: true,
       });
     });
-    await openConversationInApp(page, dashboard.baseURL, conversationId);
+    await openThreadInApp(page, dashboard.baseURL, conversationId);
     const composer = page.getByLabel("Continue this conversation");
     const pending = page.getByLabel("Pending messages");
     const transcript = page.getByLabel("Conversation transcript");
@@ -844,7 +844,7 @@ test.describe("new UI", () => {
       `**/api/conversations/${encodeURIComponent(createdConversationId)}*`,
       async (route) => {
         // Any mock Conversation with available history.
-        const detail = await mockConversationDetail(
+        const detail = await mockThreadDetail(
           route,
           "slack:CQA123:1770003600.000200",
         );

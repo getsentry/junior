@@ -388,7 +388,7 @@ export interface SlackUploadedFile {
 }
 
 /** Upload files into a Slack conversation or thread via the shared outbound file boundary. */
-export async function uploadFilesToConversation(
+export async function uploadFilesToThread(
   app: Pick<AppContext, "config">,
   input: {
     channelId: string;
@@ -452,7 +452,7 @@ export async function uploadFilesToSlackThread(
     files: Array<{ data: Buffer; filename: string }>;
   },
 ): Promise<void> {
-  await uploadFilesToConversation(app, {
+  await uploadFilesToThread(app, {
     ...input,
     threadTs: requireSlackThreadTimestamp(input.threadTs, "Slack file upload"),
   });

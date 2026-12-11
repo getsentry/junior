@@ -1,4 +1,4 @@
-// The artifacts group: where Junior serves artifacts.
+// The artifacts group: where Junior serves artifacts and keeps their source.
 import * as z from "zod";
 import type { Env } from "@/config/fields";
 
@@ -14,6 +14,16 @@ export const artifactsSchema = z
       .string()
       .regex(DOMAIN_RE, "JUNIOR_ARTIFACTS_DOMAIN must be a DNS name")
       .optional(),
+    /**
+     * The git repository that holds artifact source, one branch per
+     * artifact. Unset leaves hosting on but turns the artifact tools off.
+     */
+    repository: z
+      .url({
+        protocol: /^https$/,
+        error: "JUNIOR_ARTIFACTS_REPOSITORY must be an https git URL",
+      })
+      .optional(),
   })
   .prefault({});
 
@@ -21,5 +31,6 @@ export const artifactsSchema = z
 export function readArtifactsEnv(env: Env) {
   return {
     domain: env["JUNIOR_ARTIFACTS_DOMAIN"]?.trim().toLowerCase() || undefined,
+    repository: env["JUNIOR_ARTIFACTS_REPOSITORY"]?.trim() || undefined,
   };
 }

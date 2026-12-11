@@ -29,6 +29,7 @@ import {
   OPEN_PULL_REQUEST_MERGEABILITY,
   PULL_REQUEST_CONFLICT_HISTORY,
   pullRequestCards,
+  pullRequestConflictHistories,
   pullRequestHeadFacts,
   pullRequestLifecycles,
 } from "../graphql-documents.js";
@@ -38,6 +39,7 @@ import {
 } from "../pull-request-graphql.js";
 import type { GitHubRead } from "../pull-request-review-again.js";
 import { githubErrorMessage } from "../tool-support/github-api.js";
+import { GITHUB_STACKS_API_VERSION } from "../tool-support/stack-pull-request.js";
 
 /** Environment variable names for the GitHub App installation. */
 export interface GitHubInstallationEnv {
@@ -425,6 +427,60 @@ export async function loadPullRequestConflictHistory(
     },
     token: token.token,
   });
+}
+
+/**
+ * Read the merge conflict histories of pull requests in one aliased query,
+ * with a read-only token.
+ */
+export async function loadPullRequestConflictHistories(
+  env: GitHubInstallationEnv,
+  pullRequests: Array<{ number: number; repositoryFullName: string }>,
+): Promise<unknown> {
+  const refs = pullRequests.map((pullRequest) => ({
+    ...splitRepository(
+      pullRequest.repositoryFullName,
+      "pull request conflict history",
+    ),
+    number: pullRequest.number,
+  }));
+  const token = await issueInstallationToken({
+    ...env,
+    permissions: { pull_requests: "read" },
+    repositories: [...new Set(refs.map((ref) => ref.name))],
+  });
+  return await githubGraphqlRequest({
+    body: {
+      ...pullRequestConflictHistories(refs.length),
+      variables: pullRequestVariables(refs),
+    },
+    token: token.token,
+  });
+}
+
+/** Read the stacks that hold one pull request, with a read-only token. */
+export async function loadPullRequestStacks(
+  env: GitHubInstallationEnv,
+  pullRequest: { number: number; repositoryFullName: string },
+): Promise<unknown> {
+  const { owner, name } = splitRepository(
+    pullRequest.repositoryFullName,
+    "pull request stacks",
+  );
+  const token = await issueInstallationToken({
+    ...env,
+    permissions: { pull_requests: "read" },
+    repositories: [name],
+  });
+  return await githubRequest(
+    "https://api.github.com",
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/stacks?pull_request=${pullRequest.number}`,
+    {
+      apiVersion: GITHUB_STACKS_API_VERSION,
+      responses: env.responses,
+      token: token.token,
+    },
+  );
 }
 
 /** Ask people to review one pull request, with a pull request write token. */

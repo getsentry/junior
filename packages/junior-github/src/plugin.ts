@@ -44,7 +44,9 @@ import { gitHubResourceUrl, gitHubUrlResource } from "./events/resource-url.js";
 import {
   loadGitHubObjectNames,
   loadPullRequest,
+  loadPullRequestConflictHistories,
   loadPullRequestConflictHistory,
+  loadPullRequestStacks,
   loadPullRequestLifecycles,
   loadRepositoryFullNames,
   loadPullRequestCommitPages,
@@ -281,6 +283,11 @@ export function githubPlugin(
             { appIdEnv, installationIdEnv, privateKeyEnv },
             refs,
           ),
+        loadStacks: async (ref) =>
+          await loadPullRequestStacks(
+            { appIdEnv, installationIdEnv, privateKeyEnv },
+            ref,
+          ),
       }),
       [GITHUB_PULL_REQUEST_REQUESTER_BACKFILL_TASK]:
         githubPullRequestRequesterBackfillTask,
@@ -483,6 +490,9 @@ export function githubPlugin(
           itemId: ctx.itemId,
           loadPullRequest: async (pullRequest) =>
             await loadPullRequest(installationEnv, pullRequest),
+          loadStacks: async (pullRequest) =>
+            await loadPullRequestStacks(installationEnv, pullRequest),
+          log: ctx.log,
           nowMs: ctx.nowMs,
           pullRequestId,
           ref: {
@@ -497,15 +507,23 @@ export function githubPlugin(
       },
       async heartbeat(ctx) {
         const db = gitHubDbSchema.parse(ctx.db);
-        const installationEnv = { appIdEnv, installationIdEnv, privateKeyEnv };
+        const installationEnv = {
+          appIdEnv,
+          installationIdEnv,
+          privateKeyEnv,
+          // One run reads a repository's pages and histories with one token.
+          tokens: new Map(),
+        };
         await runGitHubConflictChecks({
           cache: ctx.cache,
           codeChanges: ctx.codeChanges,
           conversationChanges: ctx.conversationChanges,
           db,
           events: ctx.events,
-          loadHistory: async (ref) =>
-            await loadPullRequestConflictHistory(installationEnv, ref),
+          loadHistories: async (refs) =>
+            await loadPullRequestConflictHistories(installationEnv, refs),
+          loadStacks: async (ref) =>
+            await loadPullRequestStacks(installationEnv, ref),
           log: ctx.log,
           now: new Date(ctx.nowMs),
           inboxItems: ctx.inboxItems,
@@ -612,6 +630,8 @@ export function githubPlugin(
                 installationEnv,
                 pullRequest,
               ),
+            loadPullRequestStacks: async (pullRequest) =>
+              await loadPullRequestStacks(installationEnv, pullRequest),
             loadPullRequestCommitPages: async (pullRequest) =>
               await loadPullRequestCommitPages(installationEnv, pullRequest),
             log: ctx.log,
@@ -644,14 +664,21 @@ export function githubPlugin(
           return;
         }
         const command = ctx.tool.input["command"];
-        const commandRedirect =
-          typeof command === "string"
-            ? (await githubCloneCommandRedirect(command, ctx)) ||
-              gitHooksPathOverrideRedirect(command)
-            : undefined;
-        if (commandRedirect) {
-          ctx.decision.redirect(commandRedirect);
-          return;
+        if (typeof command === "string") {
+          const cloneRedirect = await githubCloneCommandRedirect(command, ctx);
+          if (cloneRedirect) {
+            ctx.decision.redirect(cloneRedirect, {
+              reason: "github_clone_in_bash",
+            });
+            return;
+          }
+          const hooksPathRedirect = gitHooksPathOverrideRedirect(command);
+          if (hooksPathRedirect) {
+            ctx.decision.redirect(hooksPathRedirect, {
+              reason: "git_hooks_path_override",
+            });
+            return;
+          }
         }
         const botName = requireEnv(botNameEnv);
         const botEmail = requireEnv(botEmailEnv);

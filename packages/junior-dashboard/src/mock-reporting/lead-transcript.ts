@@ -1,6 +1,6 @@
 import type {
   ActorIdentity,
-  ConversationReportEvent,
+  ThreadReportEvent,
 } from "@sentry/junior/api/schema";
 
 import {
@@ -9,7 +9,7 @@ import {
 } from "./agent-messages";
 import { NOW_MS } from "./fixtures";
 
-type MockEventData = ConversationReportEvent["data"];
+type MockEventData = ThreadReportEvent["data"];
 
 type MockStart = { conversationId: string; task: string; title: string };
 
@@ -46,8 +46,8 @@ const deploy: MockStart = {
 export function mockLeadEvents(
   actorIdentity: ActorIdentity,
   otherMember: ActorIdentity,
-): ConversationReportEvent[] {
-  const events: ConversationReportEvent[] = [];
+): ThreadReportEvent[] {
+  const events: ThreadReportEvent[] = [];
   const push = (atMs: number, data: MockEventData) => {
     events.push({
       createdAt: new Date(atMs).toISOString(),

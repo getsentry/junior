@@ -11,8 +11,8 @@ import {
   ATTACHMENT_UPLOADS_API_PATH,
   CONVERSATIONS_API_PATH,
   createAttachmentUploadRoutes,
-  createConversationRoutes,
-} from "./conversations/routes";
+  createThreadRoutes,
+} from "./threads/routes";
 import { createObjectRoutes } from "./api/objects/routes";
 import { jsonResponse } from "./api/http";
 import { buildOpenApiDocument } from "./api/openapi";
@@ -35,8 +35,8 @@ import {
 } from "./api/schema";
 import { logException } from "./chat/logging";
 import { createInboxItemShow } from "./chat/notifications/inbox-item-show";
-import type { ConversationWorkQueue } from "./chat/task-execution/queue";
-import { createVercelConversationWorkQueue } from "./chat/task-execution/vercel-queue";
+import type { ThreadWorkQueue } from "./chat/task-execution/queue";
+import { createVercelThreadWorkQueue } from "./chat/task-execution/vercel-queue";
 import type { WaitUntilFn } from "./handlers/types";
 import {
   readHealthReport,
@@ -58,7 +58,7 @@ export {
   resolveViewerUser,
   updateViewerDisplayName,
 } from "./chat/plugins/viewer";
-export type { AppContext, ConversationWorkQueue, JuniorApiVariables };
+export type { AppContext, ThreadWorkQueue, JuniorApiVariables };
 export { jsonResponse, REVALIDATED_READ_PATHS, revalidateContent };
 
 /** Options that `createApp()` passes through the dashboard. */
@@ -66,7 +66,7 @@ export interface JuniorApiOptions {
   /** The app context that `createApp()` built. Routes read config from it. */
   app: AppContext;
   /** Queue for accepted web input. Defaults to Vercel Queues. */
-  conversationWorkQueue?: ConversationWorkQueue | undefined;
+  conversationWorkQueue?: ThreadWorkQueue | undefined;
   /** Keeps background work alive after a response. Defaults to Vercel's. */
   waitUntil?: WaitUntilFn | undefined;
 }
@@ -99,8 +99,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   for (const path of REVALIDATED_READ_PATHS) app.use(path, revalidateContent);
 
   const queue =
-    options.conversationWorkQueue ??
-    createVercelConversationWorkQueue(options.app);
+    options.conversationWorkQueue ?? createVercelThreadWorkQueue(options.app);
   const waitUntil: WaitUntilFn =
     options.waitUntil ??
     ((task) => vercelWaitUntil(typeof task === "function" ? task() : task));
@@ -111,7 +110,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   };
   app.route(
     CONVERSATIONS_API_PATH,
-    createConversationRoutes({ ...services, waitUntil }),
+    createThreadRoutes({ ...services, waitUntil }),
   );
   app.route(
     ATTACHMENT_UPLOADS_API_PATH,

@@ -14,11 +14,8 @@ import {
 } from "lucide-react";
 
 import { ScopeTabs, type ScopeTab } from "../components/filters/ScopeTabs";
-import {
-  needsViewer,
-  statusIndicatorState,
-} from "../conversations/StatusIndicator";
-import type { Conversation } from "../types";
+import { needsViewer, statusIndicatorState } from "../threads/StatusIndicator";
+import type { Thread } from "../types";
 import {
   isCodeChangeItem,
   isDecisionItem,
@@ -40,7 +37,7 @@ export type InboxTypeFilter = AskType | "all";
  * The Conversation filter: every Conversation, or the ones in one viewer
  * state, as their row icons show it.
  */
-export type ConversationStateFilter =
+export type ThreadStateFilter =
   | "all"
   | "done"
   | "needs_you"
@@ -67,7 +64,7 @@ const TYPE_FILTERS: readonly Filter<InboxTypeFilter>[] = [
   { key: "all", label: "All" },
 ];
 
-const STATE_FILTERS: readonly Filter<ConversationStateFilter>[] = [
+const STATE_FILTERS: readonly Filter<ThreadStateFilter>[] = [
   { icon: Check, key: "done", label: "Done" },
   { icon: Eye, key: "watching", label: "Watching" },
   { icon: LoaderCircle, key: "working", label: "Working" },
@@ -202,9 +199,7 @@ function InboxTypeFilters(props: {
 }
 
 /** Read the Conversation state filter from `?state=`. Other values show All. */
-export function conversationStateOf(
-  search: URLSearchParams,
-): ConversationStateFilter {
+export function threadStateOf(search: URLSearchParams): ThreadStateFilter {
   const value = search.get(STATE_PARAM);
   return STATE_FILTERS.find((filter) => filter.key === value)?.key ?? "all";
 }
@@ -218,7 +213,7 @@ export function listFiltersOf(
   view: InboxView,
   signedIn: boolean,
 ): {
-  conversationState: ConversationStateFilter;
+  conversationState: ThreadStateFilter;
   pinnedOnly: boolean;
   type: InboxTypeFilter;
 } {
@@ -231,7 +226,7 @@ export function listFiltersOf(
   const others = filters && !pinnedOnly;
   return {
     conversationState:
-      others && view === "conversations" ? conversationStateOf(search) : "all",
+      others && view === "conversations" ? threadStateOf(search) : "all",
     pinnedOnly,
     type: others && signedIn && view === "inbox" ? inboxTypeOf(search) : "all",
   };
@@ -242,10 +237,10 @@ export function listFiltersOf(
  * it, with Watching for a tree that watches and shows Done. Done is the
  * rest, also when it is pinned or archived.
  */
-export function inConversationState(
-  conversation: Conversation | undefined,
+export function inThreadState(
+  conversation: Thread | undefined,
   waitsOnViewer: boolean,
-  state: ConversationStateFilter,
+  state: ThreadStateFilter,
 ): boolean {
   if (state === "all") return true;
   const shown = statusIndicatorState({ ...conversation });
@@ -264,10 +259,10 @@ export function inConversationState(
  * Pick the viewer state of the Conversations that a list shows, or only the
  * pinned ones. Without `pinned`, the list has no Pinned tab.
  */
-export function ConversationStateFilters(props: {
+export function ThreadStateFilters(props: {
   pinned?: boolean;
   search: string;
-  state: ConversationStateFilter;
+  state: ThreadStateFilter;
 }) {
   const tabs = filterTabs(
     STATE_FILTERS,
@@ -292,7 +287,7 @@ export function ConversationStateFilters(props: {
  * Inbox, the states in Conversations, and Pinned in both.
  */
 export function ListFilters(props: {
-  conversationState: ConversationStateFilter;
+  conversationState: ThreadStateFilter;
   counts: Partial<Record<InboxTypeFilter, number>>;
   pinnedOnly: boolean;
   search: string;
@@ -311,7 +306,7 @@ export function ListFilters(props: {
     ) : null;
   }
   return props.view === "conversations" ? (
-    <ConversationStateFilters
+    <ThreadStateFilters
       pinned={props.signedIn ? props.pinnedOnly : undefined}
       search={props.search}
       state={props.conversationState}

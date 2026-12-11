@@ -198,6 +198,8 @@ export function createGitHubWebhookRoute(args: {
   loadPullRequestConflictHistory?(
     pullRequest: GitHubPullRequestRef,
   ): Promise<unknown>;
+  /** Read the stacks that hold one conflicted pull request. */
+  loadPullRequestStacks?(pullRequest: GitHubPullRequestRef): Promise<unknown>;
   /** Load a repository role for `openerRole`. */
   loadRepositoryRole?(target: GitHubRoleTarget): Promise<string>;
   /** Linked GitHub login of the user of one Junior identity, if any. */
@@ -269,8 +271,10 @@ export function createGitHubWebhookRoute(args: {
       if (delivery) {
         args.log?.info("github.pull_request.webhook.received", delivery);
       }
+      const botEmail = args.botEmail();
       await refreshGitHubObjectCache({
         body,
+        botEmail,
         cache: args.cache,
         eventName,
         nowMs: Date.now(),
@@ -279,7 +283,6 @@ export function createGitHubWebhookRoute(args: {
         state: args.state,
         tasks: args.tasks,
       });
-      const botEmail = args.botEmail();
       const pullRequestOutcome =
         eventName === "pull_request"
           ? normalizeGitHubPullRequestOutcome({ body, botEmail })
@@ -491,6 +494,7 @@ export function createGitHubWebhookRoute(args: {
           events,
           hasMatch,
           loadConflictHistory: args.loadPullRequestConflictHistory,
+          loadStacks: args.loadPullRequestStacks,
           log: args.log,
           pullRequestPayload: eventName === "pull_request" ? body : undefined,
           inboxItems: args.inboxItems,

@@ -1,7 +1,7 @@
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 import type { ObjectFacts } from "@sentry/junior-plugin-api";
 
-import type { Conversation } from "../types";
+import type { Thread } from "../types";
 
 /**
  * The head of an Inbox row for one code change item, as "Review requested ·
@@ -54,7 +54,7 @@ function hostName(url: string): string | undefined {
 // from the subject's card.
 function shortRepo(
   url: string,
-  conversation: Pick<Conversation, "sidebarAnnotations"> | undefined,
+  conversation: Pick<Thread, "sidebarAnnotations"> | undefined,
   objectKey: string,
 ): string | undefined {
   const key = conversation
@@ -83,7 +83,7 @@ export function codeChangeAsk(
  */
 export function codeChangeHead(
   item: Pick<InboxItemPayload, "status" | "subject">,
-  conversation: Pick<Conversation, "sidebarAnnotations"> | undefined,
+  conversation: Pick<Thread, "sidebarAnnotations"> | undefined,
 ): CodeChangeHead | undefined {
   const { object, url } = item.subject;
   const kind = codeChangeAsk(item);

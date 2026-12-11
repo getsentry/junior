@@ -8,13 +8,13 @@ import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import type { WatchCreator } from "@/chat/events/watch-creator";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { juniorConversations, juniorTurnInbox } from "@/db/schema";
+import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
 import { findTurnRequester } from "@/turn-steps/requester";
 import { createTurnToolReview } from "@/turn-steps/tool-review";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { patchConfig } from "../fixtures/config";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import {
   DENIED_REASON,
   mockGuardianAllows,
@@ -135,7 +135,7 @@ async function fireTimer(
   });
   await runTimerWatchHeartbeat(harness.withAppQueue(app), {
     nowMs: Date.now(),
-    queue: createConversationWorkQueueTestAdapter(),
+    queue: createThreadWorkQueueTestAdapter(),
   });
   return app;
 }
@@ -327,9 +327,9 @@ describe("core Turn tool review", () => {
     const { harness } = await startHarness(testApp());
     await testApp()
       .sql.db()
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ kind: "lead" })
-      .where(eq(juniorConversations.conversationId, harness.conversationId));
+      .where(eq(juniorThreads.conversationId, harness.conversationId));
     const guardian = mockGuardianModel(["allow"]);
     await setModelReplies([
       callReply("send", "call-1"),

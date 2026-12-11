@@ -1,11 +1,11 @@
 import { type AppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
-import { encodeEventPayload } from "@/conversations/sql/history";
+import { juniorThreadEvents, juniorThreads } from "@/db/schema";
+import { encodeEventPayload } from "@/threads/sql/history";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { readConversationDetail } from "@/conversations/detail";
+import { readThreadDetail } from "@/threads/detail";
 import { slackIdFromText } from "./slack/factories/ids";
 
 /** Build a history replacement entry from a pi message. */
@@ -31,18 +31,18 @@ export async function insertLegacyEvent(
   const [cursor] = await app.sql
     .db()
     .select({
-      seq: sql<number | null>`max(${juniorConversationEvents.seq})`,
+      seq: sql<number | null>`max(${juniorThreadEvents.seq})`,
       historyVersion: sql<
         number | null
-      >`max(${juniorConversationEvents.historyVersion})`,
+      >`max(${juniorThreadEvents.historyVersion})`,
     })
-    .from(juniorConversationEvents)
-    .where(eq(juniorConversationEvents.conversationId, conversationId));
+    .from(juniorThreadEvents)
+    .where(eq(juniorThreadEvents.conversationId, conversationId));
   const historyVersion = cursor?.historyVersion ?? 0;
   const encoded = encodeEventPayload(args.data);
   await app.sql
     .db()
-    .insert(juniorConversationEvents)
+    .insert(juniorThreadEvents)
     .values({
       conversationId,
       seq: (cursor?.seq ?? -1) + 1,
@@ -285,15 +285,15 @@ export async function createChild(
   const [parent] = await app.sql
     .db()
     .select({
-      rootConversationId: juniorConversations.rootConversationId,
-      visibility: juniorConversations.visibility,
+      rootConversationId: juniorThreads.rootConversationId,
+      visibility: juniorThreads.visibility,
     })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, args.parentConversationId));
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, args.parentConversationId));
   if (!parent?.rootConversationId) throw new Error("Missing conversation root");
   await app.sql
     .db()
-    .insert(juniorConversations)
+    .insert(juniorThreads)
     .values({
       conversationId: args.childConversationId,
       kind: args.kind ?? "task",
@@ -330,7 +330,7 @@ export async function createChild(
 
 /** Load conversation detail or fail the test setup. */
 export async function requireDetail(app: AppContext, conversationId: string) {
-  const detail = await readConversationDetail(app, conversationId);
+  const detail = await readThreadDetail(app, conversationId);
   if (!detail) throw new Error(`Missing detail for ${conversationId}`);
   return detail;
 }

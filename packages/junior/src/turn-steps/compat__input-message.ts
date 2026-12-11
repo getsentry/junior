@@ -5,12 +5,12 @@
 import type { Message } from "chat";
 import type { SlackActor, WebActor } from "@/chat/actor";
 import {
-  toStoredConversationMessage,
-  type NewConversationMessage,
-} from "@/conversations/messages";
+  toStoredThreadMessage,
+  type NewThreadMessage,
+} from "@/threads/messages";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import { bindMessageInboxItemChange } from "@/inbox/message-change";
-import { toConversationMessage } from "@/chat/runtime/conversation-message";
+import { toThreadMessage } from "@/chat/runtime/thread-message";
 import {
   bindMessageActorIdentity,
   bindMessageAuthorIdentityId,
@@ -20,23 +20,23 @@ import { parentMessageAuthor } from "@/chat/child-agents/parent-message";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import type { DispatchRecord } from "@/chat/agent-dispatch/types";
 import { dispatchInputMessage } from "@/chat/slack/dispatch-turn";
-import { webConversationMessage } from "@/chat/task-execution/mailbox-input";
+import { webThreadMessage } from "@/chat/task-execution/mailbox-input";
 import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
 import type { SlackConversationRoute } from "@/chat/task-execution/slack-metadata";
 import type { InboundMessage } from "@/chat/task-execution/state";
-import type { ConversationMessage } from "@/chat/state/conversation";
+import type { ThreadMessage } from "@/chat/state/thread";
 
 /** Compat: main's meta and author Identity of an input's visible message. */
 export type CompatVisibleMessage = Pick<
-  NewConversationMessage,
+  NewThreadMessage,
   "authorIdentityId" | "meta"
 >;
 
 /** Compat: the meta and author Identity that main stores for a Message. */
 export function compat__visibleMessage(
-  message: ConversationMessage,
+  message: ThreadMessage,
 ): CompatVisibleMessage {
-  const { authorIdentityId, meta } = toStoredConversationMessage(message);
+  const { authorIdentityId, meta } = toStoredThreadMessage(message);
   return {
     ...(authorIdentityId ? { authorIdentityId } : undefined),
     ...(meta ? { meta } : undefined),
@@ -78,7 +78,7 @@ export function compat__slackMessage(
   }
   bindMessageInboxItemChange(message, args.reviewItemChange);
   return compat__visibleMessage(
-    toConversationMessage({
+    toThreadMessage({
       entry: message,
       explicitMention: args.explicitMention,
       text: args.text,
@@ -91,7 +91,7 @@ export function compat__webMessage(
   message: InboundMessage,
   actor: WebActor,
 ): { id: string; message: CompatVisibleMessage } {
-  const visible = webConversationMessage(message, webMessageAuthor(actor));
+  const visible = webThreadMessage(message, webMessageAuthor(actor));
   return { id: visible.id, message: compat__visibleMessage(visible) };
 }
 
@@ -105,7 +105,7 @@ export function compat__dispatchMessage(
 ): CompatVisibleMessage {
   const message = dispatchInputMessage(dispatch, "");
   return compat__visibleMessage(
-    toConversationMessage({
+    toThreadMessage({
       entry: message,
       explicitMention: true,
       text: dispatch.input,

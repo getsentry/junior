@@ -9,13 +9,13 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias, type PgSelect } from "drizzle-orm/pg-core";
-import type { ProviderTenant } from "@/conversations/access";
+import type { ProviderTenant } from "@/threads/access";
 import type { AppContext } from "@/app/context-types";
 import { INBOX_SUBJECT_KINDS, pluginSubjectKind } from "@/inbox/subjects";
 import {
   juniorAutomations,
-  juniorConversationAnnotations,
-  juniorConversations,
+  juniorThreadAnnotations,
+  juniorThreads,
   juniorDestinations,
   juniorInboxItems,
   juniorQuestions,
@@ -29,7 +29,7 @@ import {
 
 const item = juniorInboxItems;
 
-const annotations = juniorConversationAnnotations;
+const annotations = juniorThreadAnnotations;
 
 // The Conversation that first saved an object Annotation of the subject's
 // object, such as the one that created a GitHub issue. An attached link
@@ -55,20 +55,20 @@ function pluginOwnerCases(app: Pick<AppContext, "plugins">): SQL[] {
 }
 
 // The id of the Conversation that owns a To-do's item.
-function todoItemOwnerConversationId(): SQL<string> {
+function todoItemOwnerThreadId(): SQL<string> {
   return sql<string>`regexp_replace(${item.subjectId}, ':[^:]*$', '')`;
 }
 
 // The owner that the subject names: the asking Conversation of a question,
 // the Automation of an alert, or the Conversation that a plugin's owner
 // table or Annotations name. Null for a subject whose owner row is gone.
-function subjectOwnerConversationId(
+function subjectOwnerThreadId(
   app: Pick<AppContext, "plugins">,
 ): SQL<string | null> {
   return sql<string | null>`(case ${item.subjectKind}
     when ${INBOX_SUBJECT_KINDS.question} then (select ${juniorQuestions.conversationId} from ${juniorQuestions} where ${juniorQuestions.id} = ${item.subjectId})
     when ${INBOX_SUBJECT_KINDS.reply} then ${item.subjectId}
-    when ${INBOX_SUBJECT_KINDS.todo} then ${todoItemOwnerConversationId()}
+    when ${INBOX_SUBJECT_KINDS.todo} then ${todoItemOwnerThreadId()}
     ${sql.join(pluginOwnerCases(app), sql` `)}
   end)`;
 }
@@ -84,18 +84,18 @@ export function subjectOwnerId(
 ): SQL<string | null> {
   return sql<
     string | null
-  >`(case when ${item.subjectKind} = ${INBOX_SUBJECT_KINDS.automation} then ${item.subjectId} else ${subjectOwnerConversationId(app)} end)`;
+  >`(case when ${item.subjectKind} = ${INBOX_SUBJECT_KINDS.automation} then ${item.subjectId} else ${subjectOwnerThreadId(app)} end)`;
 }
 
 /** SQL: the id of the item's owner Conversation, null for an Automation. */
-export function inboxItemOwnerConversationId(): SQL<string | null> {
+export function inboxItemOwnerThreadId(): SQL<string | null> {
   return sql<
     string | null
   >`(case when ${item.ownerKind} = 'conversation' then ${item.ownerId} end)`;
 }
 
 /** SQL: the Conversation owns the item. */
-export function inboxItemOwnedByConversation(
+export function inboxItemOwnedByThread(
   conversationId: SQL | AnyColumn | string,
 ): SQL {
   return and(
@@ -105,7 +105,7 @@ export function inboxItemOwnedByConversation(
 }
 
 /** SQL: one of these Conversations owns the item. */
-export function inboxItemOwnedByConversations(
+export function inboxItemOwnedByThreads(
   conversationIds: readonly string[],
 ): SQL {
   return and(
@@ -115,7 +115,7 @@ export function inboxItemOwnedByConversations(
 }
 
 /** The owner Conversation of the item, joined by `joinInboxItemOwner`. */
-export const inboxItemOwner = alias(juniorConversations, "inbox_item_owner");
+export const inboxItemOwner = alias(juniorThreads, "inbox_item_owner");
 const ownerAutomation = alias(juniorAutomations, "inbox_item_owner_automation");
 const ownerDestination = alias(
   juniorDestinations,
@@ -132,7 +132,7 @@ export function joinInboxItemOwner<T extends PgSelect>(query: T) {
   return query
     .leftJoin(
       inboxItemOwner,
-      inboxItemOwnedByConversation(inboxItemOwner.conversationId),
+      inboxItemOwnedByThread(inboxItemOwner.conversationId),
     )
     .leftJoin(
       ownerAutomation,

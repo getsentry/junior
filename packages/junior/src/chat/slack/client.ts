@@ -655,9 +655,7 @@ export function isDmChannel(channelId: string): boolean {
  * Conversation-scoped Slack contexts backed by a concrete conversation ID.
  * Includes channels/groups/DMs (C/G/D).
  */
-export function isConversationScopedChannel(
-  channelId: string | undefined,
-): boolean {
+export function isThreadScopedChannel(channelId: string | undefined): boolean {
   const normalized = normalizeSlackConversationId(channelId);
   if (!normalized) return false;
   return (
@@ -667,7 +665,7 @@ export function isConversationScopedChannel(
   );
 }
 
-export function isConversationChannel(channelId: string | undefined): boolean {
+export function isThreadChannel(channelId: string | undefined): boolean {
   const normalized = normalizeSlackConversationId(channelId);
   if (!normalized) return false;
   return normalized.startsWith("C") || normalized.startsWith("G");

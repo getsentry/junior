@@ -13,7 +13,7 @@ const ARBITRARY_TEXT_SIZE_PATTERN =
 // Conversation icon.
 const ICON_GLYPH_TEXT_SIZE_PATTERN = /(?<![\w-])(?:[a-z]{2,3}:)*text-3xs\b/;
 const ICON_GLYPH_TEXT_SIZE_OWNER =
-  "packages/junior-dashboard/src/client/conversations/ConversationIcon.tsx";
+  "packages/junior-dashboard/src/client/threads/ThreadIcon.tsx";
 // SVG/chart tick labels and similar absolute px sizes must stay at the compact 12px floor.
 const HARDCODED_FONT_SIZE_PATTERN =
   /\bfontSize\s*=\s*["'`](\d+(?:\.\d+)?)["'`]/g;
@@ -186,7 +186,7 @@ export function findAdditiveSafeAreaPadding(files) {
 export function findComposerSafeAreaBottomPadding(files) {
   return files.flatMap((file) => {
     if (
-      !/(?:Conversation(?:Page|Workspace|Composer)|ComposerDock|ChatLayout)\.tsx$/.test(
+      !/(?:Thread(?:Page|Workspace|Composer)|ComposerDock|ChatLayout)\.tsx$/.test(
         file.path,
       )
     ) {
@@ -332,7 +332,7 @@ export async function run({ root, files: repoFiles }) {
       lines: findAdditiveSafeAreaPadding(files),
     },
     {
-      fix: "conversations/ComposerDock owns the bottom safe-area pad. Remove this safe-area math and let ComposerDock set it.",
+      fix: "threads/ComposerDock owns the bottom safe-area pad. Remove this safe-area math and let ComposerDock set it.",
       lines: findComposerSafeAreaBottomPadding(files),
     },
     {

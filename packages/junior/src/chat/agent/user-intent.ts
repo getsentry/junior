@@ -4,8 +4,8 @@
 import type { Actor } from "@/chat/actor";
 import {
   sameActorIdentity,
-  type ConversationMessageProvenance,
-} from "@/conversations/provenance";
+  type ThreadMessageProvenance,
+} from "@/threads/provenance";
 import { readParentAgentTask } from "@/chat/input-tags";
 
 /**
@@ -19,7 +19,7 @@ export const EMPTY_USER_INTENT = "[empty]";
  * writes the Run's instructions, so only an instruction with no Actor counts.
  */
 export function isRequesterInstruction(
-  provenance: ConversationMessageProvenance | undefined,
+  provenance: ThreadMessageProvenance | undefined,
   requester: Actor | undefined,
 ): boolean {
   return (
@@ -37,7 +37,7 @@ export function isRequesterInstruction(
 export function requesterIntentParts(
   instructions: ReadonlyArray<{
     text: string;
-    provenance: ConversationMessageProvenance | undefined;
+    provenance: ThreadMessageProvenance | undefined;
   }>,
   requester: Actor | undefined,
 ): string[] {

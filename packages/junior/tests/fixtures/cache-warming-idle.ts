@@ -13,21 +13,21 @@ import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
 import { runCacheWarmup } from "@/chat/cache-warming/warmup";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { IDLE_HORIZON_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 
 export const MINUTE = 60_000;
-export const conversationId = "local:test:cache-warming-segments";
+export const threadId = "local:test:cache-warming-segments";
 // Only this Conversation has plugin work, so the other cases keep `none`.
-export const workConversationId = "local:test:cache-warming-segments-work";
-export const childConversationId = `${workConversationId}:child`;
-export const openWorkConversationId = "local:test:cache-warming-segments-open";
+export const workThreadId = "local:test:cache-warming-segments-work";
+export const childConversationId = `${workThreadId}:child`;
+export const openWorkThreadId = "local:test:cache-warming-segments-open";
 // Only these Conversations have a timer or a child agent.
-export const timerConversationId = "local:test:cache-warming-segments-timer";
-export const parentConversationId = "local:test:cache-warming-segments-parent";
+export const timerThreadId = "local:test:cache-warming-segments-timer";
+export const parentThreadId = "local:test:cache-warming-segments-parent";
 // Only this Conversation has an Automation run's Watch.
-export const automationConversationId =
+export const automationThreadId =
   "local:test:cache-warming-segments-automation";
 export const model = resolveGatewayModel("anthropic/claude-opus-5.5");
 export const context: Context = {
@@ -86,7 +86,7 @@ export function turnOf(
 export async function endTurn(
   app: AppContext,
   userActor: boolean,
-  id = conversationId,
+  id = threadId,
   turnContext = context,
   mode: PromptMode = definitionsKey.mode,
 ) {
@@ -120,7 +120,7 @@ export async function endTurnWithAnswerTool(
 ) {
   const recorder = createCacheWarmingRecorder(
     app,
-    conversationId,
+    threadId,
     turnOf(false, mode),
     {
       ...definitionsKey,
@@ -142,10 +142,10 @@ export async function endTurnWithAnswerTool(
 export async function startChildAgent(app: AppContext) {
   const parentDestination = {
     platform: "local",
-    conversationId: parentConversationId,
+    conversationId: parentThreadId,
   } as const;
   await app.stores.conversations.recordActivity({
-    conversationId: parentConversationId,
+    conversationId: parentThreadId,
     destination: parentDestination,
     source: "internal",
   });
@@ -156,7 +156,7 @@ export async function startChildAgent(app: AppContext) {
       actor: { name: "parent-agent", platform: "system" },
       idempotencyKey: "cache-warming-child",
       input: "Summarize the durable task.",
-      parentConversationId,
+      parentConversationId: parentThreadId,
       parentToolCallId: "cache-warming-child",
       parentTurnId: "cache-warming-child",
       reasoningLevel: "medium",

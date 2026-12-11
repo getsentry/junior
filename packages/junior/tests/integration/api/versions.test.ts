@@ -8,14 +8,14 @@ import type { JuniorApiEnv } from "@/api/route";
 import {
   CONVERSATION_VERSION_HEADER,
   type Versions,
-  VERSIONS_CONVERSATION_LIMIT,
+  VERSIONS_THREAD_LIMIT,
   versionsSchema,
 } from "@/api/schema";
-import { setConversationArchive } from "@/conversations/archive";
-import { setConversationStatus } from "@/conversations/sql/stored-status";
-import { setConversationTitle } from "@/conversations/sql/title";
+import { setThreadArchive } from "@/threads/archive";
+import { setThreadStatus } from "@/threads/sql/stored-status";
+import { setThreadTitle } from "@/threads/sql/title";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import { insertInboxItem, takeInboxItem } from "@/inbox/store";
 import { closeInboxItem } from "@/inbox/close";
 import { appendInboundMessage } from "@/chat/task-execution/store";
@@ -259,9 +259,9 @@ describe("versions API", () => {
     const nowMs = Math.floor(Date.now() / 60_000) * 60_000 - 120_000;
     const [root] = await testApp()
       .sql.db()
-      .select({ actorIdentityId: juniorConversations.actorIdentityId })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, OWN));
+      .select({ actorIdentityId: juniorThreads.actorIdentityId })
+      .from(juniorThreads)
+      .where(eq(juniorThreads.conversationId, OWN));
     const actorIdentityId = root!.actorIdentityId ?? undefined;
     await testApp().stores.conversations.recordExecution({
       actorIdentityId,
@@ -409,7 +409,7 @@ describe("versions API", () => {
     const threadEvent = await threadTurn("running", nowMs + 240_000);
     expect(changed(threadRunning, threadEvent)).toEqual(["conversation"]);
     // A live Turn can name its Thread, and the Thread row shows the name.
-    await setConversationTitle(testApp().sql, threadId, "Deploy check");
+    await setThreadTitle(testApp().sql, threadId, "Deploy check");
     const threadTitled = await read();
     expect(feedMoved(threadEvent, threadTitled)).toEqual(["threads"]);
     const threadEnded = await threadTurn("idle", nowMs + 240_000);
@@ -417,7 +417,7 @@ describe("versions API", () => {
     // An archive hides a running Thread from the feed.
     const threadRestarted = await threadTurn("running", nowMs + 250_000);
     expect(
-      await setConversationArchive(testApp(), {
+      await setThreadArchive(testApp(), {
         applyToChildren: false,
         archived: true,
         conversationId: threadId,
@@ -507,12 +507,12 @@ describe("versions API", () => {
     // Reading moves the read position, which no feed row shows.
     const [reply] = await testApp()
       .sql.db()
-      .select({ seq: max(juniorConversationEvents.seq) })
-      .from(juniorConversationEvents)
+      .select({ seq: max(juniorThreadEvents.seq) })
+      .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorConversationEvents.conversationId, OWN),
-          eq(juniorConversationEvents.type, "message"),
+          eq(juniorThreadEvents.conversationId, OWN),
+          eq(juniorThreadEvents.type, "message"),
         ),
       );
     const reportRead = async (lastReadSeq: number) =>
@@ -538,16 +538,16 @@ describe("versions API", () => {
     const nowMs = Date.now();
     await recordRoot(testApp(), OWN, "private", SLACK_ACTOR);
     await db
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ lastActivityAt: new Date(nowMs - 60 * 60_000) })
-      .where(eq(juniorConversations.conversationId, OWN));
+      .where(eq(juniorThreads.conversationId, OWN));
     for (let index = 0; index < 50; index += 1) {
       const conversationId = `slack:CVERSIONS:newer-${index}`;
       await recordRoot(testApp(), conversationId, "private", SLACK_ACTOR);
       await db
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({ lastActivityAt: new Date(nowMs - index * 60_000) })
-        .where(eq(juniorConversations.conversationId, conversationId));
+        .where(eq(juniorThreads.conversationId, conversationId));
     }
     const taskId = `${OWN}:child`;
     await createChild(testApp(), {
@@ -557,7 +557,7 @@ describe("versions API", () => {
     const before = await readVersions(app, []);
     // A Task's status moves no root's activity, so the root stays off the
     // page, but it now joins the first page as a row that needs a person.
-    await setConversationStatus(db, [taskId], { status: "needs_input" });
+    await setThreadStatus(db, [taskId], { status: "needs_input" });
     const after = await readVersions(app, []);
     expect(feedMoved(before, after)).toEqual(["needsPerson"]);
   });
@@ -572,7 +572,7 @@ describe("versions API", () => {
       OTHER,
       missing,
       ...Array.from(
-        { length: VERSIONS_CONVERSATION_LIMIT - 3 },
+        { length: VERSIONS_THREAD_LIMIT - 3 },
         (_, index) => `slack:CVERSIONS:absent-${index}`,
       ),
     ];

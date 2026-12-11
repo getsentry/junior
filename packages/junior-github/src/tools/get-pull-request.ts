@@ -243,7 +243,7 @@ export const gitHubGetPullRequestTool = definePluginTool({
     readOnlyHint: true,
   },
   description:
-    "Get a GitHub pull request with its required checks, merge state, and related conversations, and for a draft, what to check before marking it ready. Use this when an existing PR may need event monitoring; the result includes a subscribable hint when GitHub webhooks are configured.",
+    "Get a GitHub pull request with its required checks, merge state, and related conversations. Use this when an existing PR may need event monitoring; the result includes a subscribable hint when GitHub webhooks are configured.",
   inputSchema,
   outputSchema,
   async execute(

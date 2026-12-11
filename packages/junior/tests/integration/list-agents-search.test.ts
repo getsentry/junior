@@ -5,21 +5,21 @@ import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { recordCodeChange } from "@/chat/code/store";
-import { runConversationEmbeddingBackfill } from "@/conversations/embedding-backfill";
-import { createPluginConversations } from "@/conversations/plugin-search";
+import { runThreadEmbeddingBackfill } from "@/threads/embedding-backfill";
+import { createPluginThreads } from "@/threads/plugin-search";
 import {
   createPluginEmbedder,
   createPluginReranker,
 } from "@/chat/plugins/model";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { parseSlackTeamId } from "@/chat/slack/ids";
-import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
+import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
-import { juniorConversationEmbeddings, juniorConversations } from "@/db/schema";
+import { juniorThreadEmbeddings, juniorThreads } from "@/db/schema";
 import { slackSpawnInput } from "../fixtures/child-agents";
 import { startChildAgent } from "../fixtures/child-agent-start";
-import { storeConversationMetadataFixture } from "../fixtures/conversation-metadata";
-import { seedMcpAutomation, seedMcpConversation } from "../fixtures/mcp-tools";
+import { storeThreadMetadataFixture } from "../fixtures/thread-metadata";
+import { seedMcpAutomation, seedMcpThread } from "../fixtures/mcp-tools";
 import { createHarness } from "../fixtures/thread-input";
 import { signedInViewer } from "../fixtures/user";
 import { patchConfig } from "../fixtures/config";
@@ -70,7 +70,7 @@ describe("listAgents query", () => {
     };
     const other = await recordPublic("CARCHIVE", "Launch decision");
     const summary = `The launch decision uses a blue rollout. ${"More detail. ".repeat(100)}`;
-    await storeConversationMetadataFixture(testApp().sql.db(), {
+    await storeThreadMetadataFixture(testApp().sql.db(), {
       conversationId: other,
       summary,
       throughSeq: 1,
@@ -109,7 +109,7 @@ describe("listAgents query", () => {
       "list-agents-person@example.com",
     );
     const personWork = "slack:CPERSON:1700000000.100000";
-    await seedMcpConversation(testApp(), {
+    await seedMcpThread(testApp(), {
       conversationId: personWork,
       email: "list-agents-person@example.com",
       title: "Launch window and the decision log",
@@ -197,7 +197,7 @@ describe("listAgents query", () => {
       title: "Launch decision",
       visibility: "public",
     });
-    await storeConversationMetadataFixture(appContext.sql.db(), {
+    await storeThreadMetadataFixture(appContext.sql.db(), {
       conversationId,
       summary: "The launch decision uses a blue rollout.",
       throughSeq: 1,
@@ -356,13 +356,13 @@ describe("listAgents query", () => {
         title: `Title for ${channelId}`,
         visibility: "public",
       });
-      await storeConversationMetadataFixture(db, {
+      await storeThreadMetadataFixture(db, {
         conversationId,
         summary,
         throughSeq: 1,
       });
       // The vector of the model before the change.
-      await db.insert(juniorConversationEmbeddings).values({
+      await db.insert(juniorThreadEmbeddings).values({
         conversationId,
         dimensions: 3,
         embedding: [1, 0, 0],
@@ -393,8 +393,8 @@ describe("listAgents query", () => {
       },
     };
 
-    await runConversationEmbeddingBackfill(testApp(), embedder);
-    await runConversationEmbeddingBackfill(testApp(), embedder);
+    await runThreadEmbeddingBackfill(testApp(), embedder);
+    await runThreadEmbeddingBackfill(testApp(), embedder);
 
     // One batch for both summaries. The second run finds the model done.
     expect(requests).toEqual([
@@ -406,12 +406,12 @@ describe("listAgents query", () => {
     await expect(
       db
         .select({
-          conversationId: juniorConversationEmbeddings.conversationId,
-          dimensions: juniorConversationEmbeddings.dimensions,
-          model: juniorConversationEmbeddings.model,
+          conversationId: juniorThreadEmbeddings.conversationId,
+          dimensions: juniorThreadEmbeddings.dimensions,
+          model: juniorThreadEmbeddings.model,
         })
-        .from(juniorConversationEmbeddings)
-        .orderBy(asc(juniorConversationEmbeddings.conversationId)),
+        .from(juniorThreadEmbeddings)
+        .orderBy(asc(juniorThreadEmbeddings.conversationId)),
     ).resolves.toEqual([
       {
         conversationId: kafka,
@@ -634,14 +634,14 @@ describe("listAgents query", () => {
       });
       if (args.annotated !== false) await annotate(conversationId);
       await db
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({
           archivedAt: args.archived ? new Date(args.activityAtMs) : null,
           status: args.status ?? "idle",
         })
-        .where(eq(juniorConversations.conversationId, conversationId));
+        .where(eq(juniorThreads.conversationId, conversationId));
       if (args.summary) {
-        await storeConversationMetadataFixture(db, {
+        await storeThreadMetadataFixture(db, {
           conversationId,
           summary: args.summary,
           throughSeq: 1,
@@ -716,7 +716,7 @@ describe("listAgents query", () => {
       visibility: "public",
     });
 
-    const conversations = createPluginConversations(
+    const conversations = createPluginThreads(
       testApp(),
       ownChild,
       "github",
@@ -789,7 +789,7 @@ describe("listAgents query", () => {
       url,
     });
 
-    const conversations = createPluginConversations(
+    const conversations = createPluginThreads(
       testApp(),
       requester,
       "github",
@@ -825,7 +825,7 @@ describe("listAgents query", () => {
         title: input.title,
         visibility: "public",
       });
-      await storeConversationMetadataFixture(app.sql.db(), {
+      await storeThreadMetadataFixture(app.sql.db(), {
         conversationId,
         summary: input.summary,
         throughSeq: 1,
@@ -863,7 +863,7 @@ describe("listAgents query", () => {
         };
       },
     };
-    await runConversationEmbeddingBackfill(app, embedder);
+    await runThreadEmbeddingBackfill(app, embedder);
     const rerankRequests = await mockRetrievalModels({
       rerank: (_query, document) => (/pull request/.test(document) ? 0.9 : 0.1),
     });
@@ -885,7 +885,7 @@ describe("listAgents query", () => {
       });
     }
 
-    const conversations = createPluginConversations(app, requester, "github", {
+    const conversations = createPluginThreads(app, requester, "github", {
       embedder,
       requesterUserId: async () => undefined,
       reranker: createPluginReranker(app.config, "github"),

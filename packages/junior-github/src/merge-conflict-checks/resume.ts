@@ -8,6 +8,7 @@
 import type {
   EventPublisher,
   PluginConversationWatches,
+  PluginLogger,
 } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { GitHubDb } from "../db/database.js";
@@ -22,6 +23,8 @@ import {
   gitHubMergeConflictEvents,
   gitHubPullRequestMergeSchema,
   type GitHubPullRequestRef,
+  type LoadGitHubPullRequestStacks,
+  withGitHubConflictStack,
 } from "../webhooks/merge-conflict.js";
 
 /**
@@ -35,6 +38,8 @@ export async function resumeGitHubConflictFixes(args: {
   /** The answered item. */
   itemId: string;
   loadPullRequest(ref: GitHubPullRequestRef): Promise<unknown>;
+  loadStacks: LoadGitHubPullRequestStacks;
+  log: Pick<PluginLogger, "error" | "warn">;
   nowMs: number;
   /** GitHub's id of the pull request. */
   pullRequestId: string;
@@ -101,7 +106,11 @@ export async function resumeGitHubConflictFixes(args: {
   }
   // A failed publish saves no fix, so the next conflict check asks again
   // at once.
-  for (const event of events) {
+  for (const event of await withGitHubConflictStack(events, {
+    loadStacks: args.loadStacks,
+    log: args.log,
+    ref: args.ref,
+  })) {
     // oxlint-disable-next-line no-await-in-loop -- Publish in order, so watchers see events in the order they happened.
     await args.events.publish(event);
   }

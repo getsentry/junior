@@ -35,7 +35,7 @@ const SLACK_BLOCK = {
 };
 const SLACK_MRKDWN = `${SLACK}/mrkdwn.ts`;
 const DASHBOARD_MARKDOWN = `${DASHBOARD}/display-text/markdown.tsx`;
-const DASHBOARD_MESSAGE = `${DASHBOARD}/conversations/TranscriptMessageView.tsx`;
+const DASHBOARD_MESSAGE = `${DASHBOARD}/threads/TranscriptMessageView.tsx`;
 const DASHBOARD_MENTIONS = `${DASHBOARD}/display-text/mentions.tsx`;
 const IOS_BLOCKS = `${IOS_KIT}/MarkdownBlock.swift`;
 const IOS_INLINE = `${IOS_MODULES}/JuniorComponents/Components/InlineMarkdown.swift`;
@@ -48,11 +48,11 @@ const IOS_MESSAGE = {
   marker: "struct MessageRow",
 };
 const MCP_TEXT = {
-  file: "packages/junior/src/api/mcp/conversation.ts",
+  file: "packages/junior/src/api/mcp/thread.ts",
   marker: 'const text = data.text ?? "";',
 };
 const MCP_MESSAGES = {
-  file: "packages/junior/src/api/mcp/conversation.ts",
+  file: "packages/junior/src/api/mcp/thread.ts",
   marker: "export function mcpMessages(",
 };
 const ACP_TEXT = {
@@ -349,12 +349,12 @@ export const CONSTRUCTS = [
       slack: native(
         at(
           `${SLACK}/outbound.ts`,
-          "export async function uploadFilesToConversation(",
+          "export async function uploadFilesToThread(",
         ),
       ),
       dashboard: native(
         at(
-          `${DASHBOARD}/conversations/TranscriptAttachmentsDeliveredView.tsx`,
+          `${DASHBOARD}/threads/TranscriptAttachmentsDeliveredView.tsx`,
           "export function TranscriptAttachmentsDeliveredView(",
         ),
       ),

@@ -1,9 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
-import {
-  commitMessages,
-  loadConversationProjection,
-} from "@/conversations/projection";
+import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
@@ -18,9 +15,9 @@ import {
 import { compactOnIdle } from "@/chat/cache-warming/idle-compaction";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import {
-  completeConversationWork,
-  requestConversationWork,
-  startConversationWork,
+  completeThreadWork,
+  requestThreadWork,
+  startThreadWork,
 } from "@/chat/task-execution/store";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -239,7 +236,7 @@ describe("background compaction swap", () => {
         .map((message) => (message as { toolCallId: string }).toolCallId),
     ).toEqual(["call-2", "call-3", "call-4"]);
 
-    const projection = await loadConversationProjection(testApp(), {
+    const projection = await loadThreadProjection(testApp(), {
       conversationId,
     });
     expect(projection.messages).toEqual(messages);
@@ -252,8 +249,7 @@ describe("background compaction swap", () => {
       messages: [...messages, reply],
     });
     expect(
-      (await loadConversationProjection(testApp(), { conversationId }))
-        .messages,
+      (await loadThreadProjection(testApp(), { conversationId })).messages,
     ).toEqual([...messages, reply]);
   });
 
@@ -413,8 +409,7 @@ describe("background compaction swap", () => {
       committed.historyVersion,
     );
     expect(
-      (await loadConversationProjection(testApp(), { conversationId }))
-        .messages,
+      (await loadThreadProjection(testApp(), { conversationId })).messages,
     ).toEqual([...earlier, ...afterMark]);
   });
 
@@ -696,8 +691,7 @@ describe("background compaction swap", () => {
     expect(result).toEqual({ compacted: false, reason: "over_target" });
     expect(summarize).not.toHaveBeenCalled();
     expect(
-      (await loadConversationProjection(testApp(), { conversationId }))
-        .messages,
+      (await loadThreadProjection(testApp(), { conversationId })).messages,
     ).toEqual(turn);
   });
 
@@ -740,8 +734,7 @@ describe("background compaction swap", () => {
     expect(result).toEqual({ compacted: false, reason: "over_input_limit" });
     expect(summarize).not.toHaveBeenCalled();
     expect(
-      (await loadConversationProjection(testApp(), { conversationId }))
-        .messages,
+      (await loadThreadProjection(testApp(), { conversationId })).messages,
     ).toEqual(context);
   });
 
@@ -892,13 +885,13 @@ describe("compaction on idle", () => {
     };
     // The person returns: their work waits, then a Run takes the lease
     // before it reads history.
-    await requestConversationWork(testApp(), {
+    await requestThreadWork(testApp(), {
       state: testApp().state,
       conversationId,
       destination: { platform: "local", conversationId },
     });
     expect((await compactOnIdle(idle))?.outcome).toBe("busy");
-    const lease = await startConversationWork(testApp(), {
+    const lease = await startThreadWork(testApp(), {
       state: testApp().state,
       conversationId,
     });
@@ -910,7 +903,7 @@ describe("compaction on idle", () => {
       committed.historyVersion,
     );
 
-    await completeConversationWork(testApp(), {
+    await completeThreadWork(testApp(), {
       state: testApp().state,
       conversationId,
       leaseToken: lease.leaseToken,

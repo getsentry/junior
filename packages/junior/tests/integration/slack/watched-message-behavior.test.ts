@@ -12,8 +12,8 @@ import {
   type TestSlackThread,
   toPostedText,
 } from "../../fixtures/slack-harness";
-import { hydrateConversationMessages } from "@/conversations/messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { hydrateThreadMessages } from "@/threads/messages";
+import { coerceThreadState } from "@/chat/state/thread";
 import { createWatch, listWatches } from "@/chat/events/store";
 import {
   createModelAgentRunnerForRun,
@@ -655,10 +655,8 @@ describe("Slack behavior: subscribed messages", () => {
 
       expect(classifierCalled).toBe(false);
       expect(thread.posts).toHaveLength(0);
-      const conversation = coerceThreadConversationState(
-        (await thread.state) ?? {},
-      );
-      await hydrateConversationMessages(testApp(), {
+      const conversation = coerceThreadState((await thread.state) ?? {});
+      await hydrateThreadMessages(testApp(), {
         conversation,
         conversationId: thread.id,
       });

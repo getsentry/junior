@@ -25,7 +25,6 @@
   ],
   "ignorePatterns": [
     "**/dist/**",
-    "**/coverage/**",
     "**/.vercel/**",
     "**/.output/**",
     "**/.nitro/**",
@@ -246,6 +245,7 @@
     {
       "files": [
         "packages/junior/src/api/html.ts",
+        "packages/junior/src/artifacts/preview-page.ts",
         "packages/junior/src/api/acp/authorization-page.ts",
         "packages/junior/src/api/mcp/oauth/consent-page.ts",
         "packages/junior/src/api/mcp/oauth/page.ts",

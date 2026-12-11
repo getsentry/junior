@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { OwnedObjectAnnotation } from "@sentry/junior/api/schema";
 import type { ReactNode } from "react";
 
-import { conversationDetailQueryOptions } from "../conversations/queries";
+import { threadDetailQueryOptions } from "../threads/queries";
 import { KnownObjectsProvider } from "../display-text/DisplayText";
 
 /**
@@ -17,7 +17,7 @@ export function InboxItemObjects(props: {
   conversationId: string | undefined;
 }) {
   const annotations = useQuery({
-    ...conversationDetailQueryOptions(props.conversationId),
+    ...threadDetailQueryOptions(props.conversationId),
     enabled: false,
   }).data?.annotations;
   return (

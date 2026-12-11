@@ -158,11 +158,12 @@ See [Dashboard](/operate/dashboard/#configure-push-notifications).
 
 ## Artifacts
 
-Set a domain to serve artifacts at `<slug>.<domain>` behind dashboard sign-in. Point a wildcard DNS record and the wildcard domain at the app. Needs the dashboard and a public base URL.
+Set a domain to serve artifacts at `<slug>.<domain>` behind dashboard sign-in. Point a wildcard DNS record and the wildcard domain at the app. Needs the dashboard and a public base URL. Set a repository too, to give the agent the tools that create and publish artifacts.
 
 | Variable                  | Required | Purpose                                                                          |
 | ------------------------- | -------- | -------------------------------------------------------------------------------- |
 | `JUNIOR_ARTIFACTS_DOMAIN` | No       | Domain whose subdomains serve artifacts, such as `junior-artifacts.dev`. Unset turns artifact hosting off. |
+| `JUNIOR_ARTIFACTS_REPOSITORY` | No | https git URL of the repository that holds artifact source, one branch per artifact. Unset turns the artifact tools off. |
 
 ## Build-time snapshot warmup
 
@@ -270,6 +271,14 @@ Each event automation can start at most 10 runs in a rolling minute. Set
 example, `eventAutomationRunLimit: { maxRuns: 100, windowMs: 3_600_000 }`
 allows 100 runs per hour. When an automation reaches the limit, Junior blocks it, sends
 its creator a direct message, and reports a warning issue to Sentry.
+
+A conversation can run at most 25 automated turns in any hour, such as turns
+that events, automations, or child agent results start. This works like a rate
+limit: it counts the turns that ended in the last hour. At the limit, it holds
+that input until a person writes, so a runaway loop stops. Steady work stays
+under the rate, so it never reaches the limit. Set
+`limits.automatedTurnLimit.maxTurns` to change the count, and
+`limits.automatedTurnLimit.windowMs` to change the window, in ms.
 
 An event, such as a check result on a watched pull request, waits 30 seconds
 for more events before it wakes its agent, so events that arrive close

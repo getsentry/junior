@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import {
   createLocalSource,
   createSlackSource,
@@ -1836,7 +1836,11 @@ describe("agent plugin hooks", () => {
         name: "bash",
         input: { command: "redirected" },
       }),
-    ).rejects.toEqual(new ToolInputError("use otherTool instead"));
+    ).rejects.toEqual(
+      new ToolInputError("use otherTool instead", {
+        reason: "plugin_redirect",
+      }),
+    );
 
     const before = await runner.beforeToolExecute({
       name: "bash",

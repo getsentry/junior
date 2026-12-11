@@ -24,8 +24,8 @@ import {
   setSpanAttributes,
   withSpan,
 } from "@/chat/logging";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
-import { toGenAiPayloadMetadata } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import { toGenAiPayloadMetadata } from "@/chat/thread-privacy";
 import {
   serviceAccountAllows,
   serviceAccountOnly,
@@ -33,6 +33,7 @@ import {
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { unlistedGuardianTools } from "@/chat/plugins/hooks/registry";
+import { toolErrorReason } from "@/chat/tool-support/tool-input-error";
 import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import {
   McpAuthorizationRequiredError,
@@ -183,7 +184,7 @@ export interface ManagedMcpTool extends ManagedMcpToolDescriptor {
     options?: {
       /** Agent-written purpose shown if this call needs user authorization. */
       authorizationIntent?: string;
-      conversationPrivacy?: ConversationPrivacy;
+      conversationPrivacy?: ThreadPrivacy;
       /** Cancels the provider request when the host preempts the call. */
       signal?: AbortSignal;
       toolCallId?: string;
@@ -657,6 +658,7 @@ export class McpToolManager {
                 ...baseAttributes,
                 ...getMcpProviderErrorAttributes(error),
                 "error.type": getMcpAwareErrorType(error, "mcp_tool_error"),
+                "app.tool_error.reason": toolErrorReason(error),
                 "exception.message": getMcpAwareTelemetryMessage(
                   error,
                   conversationPrivacy,
@@ -829,7 +831,7 @@ function toOptionalRecord(value: unknown): Record<string, unknown> | undefined {
 
 function serializeMcpPayload(
   payload: unknown,
-  privacy: ConversationPrivacy,
+  privacy: ThreadPrivacy,
   options: { privateMetadata?: boolean } = {},
 ): string | undefined {
   if (privacy !== "private") {

@@ -3,6 +3,7 @@ import { DockerApiError, dockerRequest } from "@/chat/sandbox/docker/api";
 import {
   createContainer,
   getContainer,
+  keepContainerRunningUntil,
   newSandboxName,
   removeContainer,
 } from "@/chat/sandbox/docker/container";
@@ -222,6 +223,8 @@ export function createDockerSandboxProvider(
     errors: dockerSandboxErrors,
     createSession: (input) => createSession(app, input),
     getSession: (input) => getSession(app, input),
+    keepRunningUntil: (input) =>
+      keepContainerRunningUntil(app, input.name, input.untilMs),
     createWorkspaceSnapshotBuilder: (input) =>
       createWorkspaceSnapshotBuilder(app, input),
     getWorkspaceSnapshotBuilder: (name, signal) =>

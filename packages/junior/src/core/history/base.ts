@@ -6,20 +6,22 @@
 import { and, asc, eq, inArray, lte } from "drizzle-orm";
 import {
   AGENT_HISTORY_ITEM_TYPES,
+  agentHistoryItemSchema,
   HISTORY_BASE_TYPE,
   HISTORY_REPLACEMENT_TYPES,
   historyBaseDataSchema,
   type HistoryBase,
 } from "./items";
+import { encodeAgentHistoryPayload } from "./rows";
 import {
   insertEventRows,
   readEventCursor,
   unseenEvents,
-} from "@/conversation-events/store";
+} from "@/thread-events/store";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { juniorConversationEvents } from "@/db/schema/conversation-events";
+import { juniorThreadEvents } from "@/db/schema/thread-events";
 
-type EventRow = typeof juniorConversationEvents.$inferSelect;
+type EventRow = typeof juniorThreadEvents.$inferSelect;
 
 /** The event types that a History base stands for, and the base itself. */
 const BASE_TYPES = [
@@ -50,7 +52,7 @@ export function historyBaseFromRow(row: EventRow): HistoryBase {
 /**
  * Store the History base of a fork as its next event, above `throughSeq` and
  * at its current History version. A fork stores one base, so a retry stores
- * nothing. Call it under `withConversationEventLock`, before the fork's
+ * nothing. Call it under `withThreadEventLock`, before the fork's
  * other events, so none of them shares a seq with the inherited history.
  */
 export async function appendHistoryBase(
@@ -95,15 +97,33 @@ export async function withHistoryBaseRows(
 ): Promise<EventRow[]> {
   const baseRow = rows.find((row) => row.type === HISTORY_BASE_TYPE);
   if (!baseRow) return rows;
-  const inherited = (
-    await loadBaseRows(executor, historyBaseFromRow(baseRow), hostTypes)
-  ).map((source): EventRow => ({
-    ...source,
-    conversationId: baseRow.conversationId,
-    historyVersion: baseRow.historyVersion,
-    turnId: null,
+  const base = historyBaseFromRow(baseRow);
+  const inherited = (await loadBaseRows(executor, base, hostTypes)).map(
+    (source): EventRow => ({
+      ...source,
+      conversationId: baseRow.conversationId,
+      historyVersion: baseRow.historyVersion,
+      turnId: null,
+    }),
+  );
+  // They take the base row's seq, which readers skip, so they come right
+  // after the inherited history and before the fork's own rows.
+  const toolResults = (base.toolResults ?? []).map((result): EventRow => ({
+    ...baseRow,
+    idempotencyKey: null,
+    type: "tool_result",
+    ...encodeAgentHistoryPayload(
+      agentHistoryItemSchema.parse({
+        type: "tool_result",
+        toolCallId: result.toolCallId,
+        toolName: result.toolName,
+        content: [{ type: "text", text: result.text }],
+        isError: false,
+        timestamp: baseRow.createdAt.getTime(),
+      }),
+    ),
   }));
-  return [...rows, ...inherited].sort((a, b) => a.seq - b.seq);
+  return [...rows, ...inherited, ...toolResults].sort((a, b) => a.seq - b.seq);
 }
 
 /** The source rows of `types` that one base stands for, oldest first. */
@@ -112,7 +132,7 @@ async function selectSourceRows(
   base: HistoryBase,
   types: readonly string[],
 ): Promise<EventRow[]> {
-  const e = juniorConversationEvents;
+  const e = juniorThreadEvents;
   return await executor
     .db()
     .select()
@@ -190,7 +210,7 @@ export async function historyBaseSession(
   executor: JuniorSqlDatabase,
   base: HistoryBase,
 ): Promise<string> {
-  const e = juniorConversationEvents;
+  const e = juniorThreadEvents;
   // The source reads its own base at the fork point when that History
   // version holds it.
   const [sourceBase] = await executor
@@ -220,7 +240,7 @@ export async function loadModelSession(
   executor: JuniorSqlDatabase,
   conversationId: string,
 ): Promise<string> {
-  const e = juniorConversationEvents;
+  const e = juniorThreadEvents;
   const [baseRow] = await executor
     .db()
     .select()
@@ -247,7 +267,7 @@ export async function loadHistoryBaseRow(
   conversationId: string,
   seq: number,
 ): Promise<EventRow | undefined> {
-  const e = juniorConversationEvents;
+  const e = juniorThreadEvents;
   const [baseRow] = await executor
     .db()
     .select()

@@ -14,8 +14,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../components/ui/tooltip";
-import { conversationPath } from "../../conversations/conversationRoutes";
-import { ConversationDrawer } from "../../conversations/ConversationDrawer";
+import { threadPath } from "../../threads/threadRoutes";
+import { ThreadDrawer } from "../../threads/ThreadDrawer";
 import {
   automationPath,
   formatCompactNumber,
@@ -102,9 +102,7 @@ export function useAutomationRunSelection(runIds: readonly string[]) {
 }
 
 /** Open a run's Conversation from its row without opening run details. */
-export function RunConversationLink(props: {
-  conversationId?: string | undefined;
-}) {
+export function RunThreadLink(props: { conversationId?: string | undefined }) {
   if (!props.conversationId) return <span aria-hidden="true" />;
   return (
     <Tooltip>
@@ -116,7 +114,7 @@ export function RunConversationLink(props: {
               buttonVariants({ size: "icon", variant: "ghost" }),
               "size-8",
             )}
-            to={conversationPath(props.conversationId)}
+            to={threadPath(props.conversationId)}
           >
             <MessageSquareText aria-hidden="true" size={15} />
           </Link>
@@ -153,7 +151,7 @@ export function AutomationRunDetails(props: {
   );
   if (run?.conversationId) {
     return (
-      <ConversationDrawer
+      <ThreadDrawer
         details={<RunDetails run={run} showAutomation={props.showAutomation} />}
         icon={icon}
         onClose={props.onClose}

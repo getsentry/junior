@@ -6,7 +6,7 @@ import {
   resolveSlackChannelTypeFromMessage,
   resolveSlackConversationContext,
   resolveSlackConversationContextFromThreadId,
-  slackChannelTypeFromConversationInfo,
+  slackChannelTypeFromThreadInfo,
 } from "@/chat/slack/conversation-context";
 
 describe("Slack conversation prompt context", () => {
@@ -125,12 +125,12 @@ describe("Slack conversation prompt context", () => {
       isMpim: false,
       isPrivate: false,
     };
-    expect(
-      slackChannelTypeFromConversationInfo({ ...info, isChannel: true }),
-    ).toBe("channel");
+    expect(slackChannelTypeFromThreadInfo({ ...info, isChannel: true })).toBe(
+      "channel",
+    );
     // Slack reports a private channel as a channel that is private.
     expect(
-      slackChannelTypeFromConversationInfo({
+      slackChannelTypeFromThreadInfo({
         ...info,
         isChannel: true,
         isPrivate: true,
@@ -138,16 +138,14 @@ describe("Slack conversation prompt context", () => {
     ).toBe("group");
     // Slack reports a group direct message as private too.
     expect(
-      slackChannelTypeFromConversationInfo({
+      slackChannelTypeFromThreadInfo({
         ...info,
         isMpim: true,
         isPrivate: true,
       }),
     ).toBe("mpim");
-    expect(slackChannelTypeFromConversationInfo({ ...info, isIm: true })).toBe(
-      "im",
-    );
-    expect(slackChannelTypeFromConversationInfo(info)).toBeUndefined();
+    expect(slackChannelTypeFromThreadInfo({ ...info, isIm: true })).toBe("im");
+    expect(slackChannelTypeFromThreadInfo(info)).toBeUndefined();
   });
 
   it("formats labels from the shared conversation type vocabulary", () => {

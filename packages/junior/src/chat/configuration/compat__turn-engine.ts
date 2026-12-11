@@ -10,7 +10,7 @@ import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
 import {
-  juniorConversations,
+  juniorThreads,
   juniorDestinations,
   juniorLocationConfigurations,
   juniorSpaceConfigurations,
@@ -27,7 +27,7 @@ export type TurnEngine = z.output<typeof compat__turnEngineSchema>;
 // The layer that set the engine: the first that applies.
 type TurnEngineSource = "space" | "channel" | "default" | "env";
 
-const engineRoot = alias(juniorConversations, "turn_engine_root");
+const engineRoot = alias(juniorThreads, "turn_engine_root");
 
 /**
  * The Turn engine of a Conversation's next input, from the first layer that
@@ -47,13 +47,13 @@ export async function compat__engineFor(
       channel: juniorLocationConfigurations.value,
       destinationId: engineRoot.destinationId,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .innerJoin(
       engineRoot,
       // An older root has no root id, so it matches by its own id.
       eq(
         engineRoot.conversationId,
-        sql`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId})`,
+        sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
       ),
     )
     .leftJoin(
@@ -70,7 +70,7 @@ export async function compat__engineFor(
         eq(juniorLocationConfigurations.key, compat__TURN_ENGINE_KEY),
       ),
     )
-    .where(eq(juniorConversations.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, conversationId))
     .limit(1);
   const channel =
     row?.destinationId || options.destination?.platform !== "slack"

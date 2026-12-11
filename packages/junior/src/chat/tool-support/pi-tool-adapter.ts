@@ -3,8 +3,8 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   toGenAiPayloadMetadata,
   toGenAiPayloadTraceAttributes,
-  type ConversationPrivacy,
-} from "@/chat/conversation-privacy";
+  type ThreadPrivacy,
+} from "@/chat/thread-privacy";
 import { serializeGenAiAttribute } from "@/chat/logging";
 import {
   logWarn,
@@ -36,7 +36,10 @@ import {
 } from "@/chat/tool-support/catalog-tool-call";
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
-import { handleToolExecutionError } from "@/chat/tool-support/tool-error-handler";
+import {
+  handleToolExecutionError,
+  toolErrorSpanAttributes,
+} from "@/chat/tool-support/tool-error-handler";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   toolExecutionInput,
@@ -67,7 +70,10 @@ import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import type { CodeModeToolOptions } from "@/chat/codemode/bridge";
 import { createCodeModeTool } from "@/chat/tools/codemode";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
-import { capToolResult } from "@/chat/tool-support/result-cap";
+import {
+  capToolResult,
+  toolResultModelChars,
+} from "@/chat/tool-support/result-cap";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 
 /**
@@ -130,7 +136,7 @@ export interface ToolPipelineOptions {
       ) => void | Promise<void>)
     | undefined;
   agentHooks?: PluginHookRunner | undefined;
-  conversationPrivacy?: ConversationPrivacy | undefined;
+  conversationPrivacy?: ThreadPrivacy | undefined;
   onToolResult?:
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;
@@ -426,7 +432,13 @@ export function createToolPipeline(
       toolCallId: args.toolCallId,
       workspace,
     });
-    return withToolResultNudges(capped, nudges);
+    const modelResult = withToolResultNudges(capped, nudges);
+    args.setSpanAttributes({
+      "app.tool_call.result.model_chars": toolResultModelChars(
+        modelResult.content,
+      ),
+    });
+    return modelResult;
   };
   const reportStatus = async (
     executionToolName: string,
@@ -522,6 +534,7 @@ export function createToolPipeline(
             error instanceof AuthorizationPauseError ||
             error instanceof AuthorizationFlowDisabledError
           ) {
+            setSpanAttributes(toolErrorSpanAttributes(error));
             throw error;
           }
           if (error instanceof ToolActionRejectedError) {
@@ -732,7 +745,7 @@ export interface PiAgentToolsOptions {
     params: Record<string, unknown>,
   ) => void | Promise<void>;
   agentHooks?: PluginHookRunner;
-  conversationPrivacy?: ConversationPrivacy | undefined;
+  conversationPrivacy?: ThreadPrivacy | undefined;
   onToolResult?:
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;

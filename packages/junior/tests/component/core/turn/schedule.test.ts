@@ -1,10 +1,10 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { withConversationEventLock } from "@/conversation-events/lock";
+import { withThreadEventLock } from "@/thread-events/lock";
 import { engineQueue, type EngineContext } from "@/core/engine-context";
 import { publishEndedTurns } from "@/core/turn/ended";
-import { findInputTurn, findUnplacedConversations } from "@/core/turn/inbox";
+import { findInputTurn, findUnplacedThreads } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
@@ -25,15 +25,15 @@ import {
   releaseTurn,
 } from "@/core/turn/state";
 import {
-  juniorConversationEvents,
-  juniorConversations,
+  juniorThreadEvents,
+  juniorThreads,
   juniorIdentities,
   juniorTurnInbox,
   juniorTurns,
 } from "@/db/schema";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createJuniorSqlFixture,
   hasJuniorPostgresTestDatabase,
   type LocalJuniorSqlFixture,
@@ -134,8 +134,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       );
     await fixture.sql
       .db()
-      .insert(juniorConversations)
-      .values(buildJuniorSqlConversation({ conversationId: CONVERSATION_ID }));
+      .insert(juniorThreads)
+      .values(buildJuniorSqlThread({ conversationId: CONVERSATION_ID }));
     publishes = [];
     ended = [];
     // The queue is the external edge, so the test takes its sends.
@@ -338,7 +338,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
   it("appends while another writer holds the Conversation lock", async () => {
     await observer.sql.transaction(() =>
-      withConversationEventLock(observer.sql, CONVERSATION_ID, async () => {
+      withThreadEventLock(observer.sql, CONVERSATION_ID, async () => {
         await expect(append("event-1")).resolves.toEqual({ duplicate: false });
       }),
     );
@@ -580,7 +580,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     // The observer holds the lock the way placeInputs does while it places
     // inputs, so the claim cannot start the Turn in between.
     await observer.sql.transaction(() =>
-      withConversationEventLock(observer.sql, CONVERSATION_ID, async () => {
+      withThreadEventLock(observer.sql, CONVERSATION_ID, async () => {
         claiming = claimTurn(engineCtx, turn.turnId).then((result) => {
           claimed = result;
         });
@@ -664,9 +664,9 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const readEvents = () =>
       fixture.sql
         .db()
-        .select({ seq: juniorConversationEvents.seq })
-        .from(juniorConversationEvents)
-        .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID));
+        .select({ seq: juniorThreadEvents.seq })
+        .from(juniorThreadEvents)
+        .where(eq(juniorThreadEvents.conversationId, CONVERSATION_ID));
     const before = await readEvents();
     const inputs = await readInputs();
 
@@ -756,9 +756,9 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
     const rows = await fixture.sql
       .db()
-      .select({ payload: juniorConversationEvents.payload })
-      .from(juniorConversationEvents)
-      .where(eq(juniorConversationEvents.type, "host_note"));
+      .select({ payload: juniorThreadEvents.payload })
+      .from(juniorThreadEvents)
+      .where(eq(juniorThreadEvents.type, "host_note"));
     expect(rows).toEqual([{ payload: event.payload }]);
   });
 
@@ -890,7 +890,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       "event-2",
     ]);
     await expect(
-      findUnplacedConversations(engineCtx, { staleMs: 0, limit: 10_000 }),
+      findUnplacedThreads(engineCtx, { staleMs: 0, limit: 10_000 }),
     ).resolves.toContainEqual(
       expect.objectContaining({ conversationId: CONVERSATION_ID }),
     );

@@ -8,7 +8,7 @@ invalid:
   - "const data = { type: 'turn_completed', turnId, outcome };"
   - 'if (event.data.type === "turn_failed") return;'
   - 'const data = { type: "message_handled", messageId };'
-  - "await appendConversationMessages(store, { conversation, conversationId });"
+  - "await appendThreadMessages(store, { conversation, conversationId });"
   - "await commitAcceptedReply({ conversation, conversationId });"
-  - "await claimProviderConversation(executor, { conversationId, provider });"
+  - "await claimProviderThread(executor, { conversationId, provider });"
   - "await startLocationSlackThread(executor, { conversationId, threadTs });"

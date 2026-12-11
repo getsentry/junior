@@ -14,17 +14,17 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import type { ProviderTenant } from "@/conversations/access";
-import { touchConversationDetail } from "@/conversations/sql/detail-version";
+import type { ProviderTenant } from "@/threads/access";
+import { touchThreadDetail } from "@/threads/sql/detail-version";
 import { inboxItemSnoozedBy } from "@/inbox/snoozes/store";
 import type { JuniorDatabase } from "@/db/db";
 import type { InboxItemOwnerKind } from "@/db/schema/inbox-items";
 import {
   InboxItemOwnerMismatchError,
-  inboxItemOwnedByConversation,
-  inboxItemOwnedByConversations,
+  inboxItemOwnedByThread,
+  inboxItemOwnedByThreads,
   inboxItemOwner,
-  inboxItemOwnerConversationId,
+  inboxItemOwnerThreadId,
   inboxItemTenantId,
   inboxItemTenantProvider,
   inboxItemVisibility,
@@ -36,7 +36,7 @@ import {
   juniorAutomations,
   juniorCodeChanges,
   juniorInboxItemAssignees,
-  juniorInboxItemConversations,
+  juniorInboxItemThreads,
   juniorInboxItems,
   juniorQuestions,
   juniorTodos,
@@ -104,14 +104,14 @@ export interface InboxItemOwner {
 }
 
 /** Return the Conversation that owns an item, or undefined for another owner. */
-export function ownerConversationId(
+export function ownerThreadId(
   item: Pick<InboxItem, "owner">,
 ): string | undefined {
   return item.owner.kind === "conversation" ? item.owner.id : undefined;
 }
 
 /** The owner Conversations, whose detail versions an item change moves. */
-function ownerConversationIds(
+function ownerThreadIds(
   owners: readonly { ownerConversationId: string | null }[],
 ): string[] {
   return [
@@ -125,7 +125,7 @@ function ownerConversationIds(
 
 // Read in RETURNING, so a change moves the detail version of its owner.
 function ownerColumns() {
-  return { ownerConversationId: inboxItemOwnerConversationId() };
+  return { ownerConversationId: inboxItemOwnerThreadId() };
 }
 
 /** An Inbox item with its assignees and linked Conversations. */
@@ -230,7 +230,7 @@ function itemRowFields() {
 
 /** The join that reads the Automation of an item's owner run. */
 function ownerRun(): SQL {
-  return inboxItemOwnedByConversation(juniorAutomationRuns.conversationId);
+  return inboxItemOwnedByThread(juniorAutomationRuns.conversationId);
 }
 
 /**
@@ -384,8 +384,8 @@ async function replaceLinks(
     .delete(juniorInboxItemAssignees)
     .where(eq(juniorInboxItemAssignees.itemId, itemId));
   await db
-    .delete(juniorInboxItemConversations)
-    .where(eq(juniorInboxItemConversations.itemId, itemId));
+    .delete(juniorInboxItemThreads)
+    .where(eq(juniorInboxItemThreads.itemId, itemId));
   const userIds = [...new Set(content.assigneeUserIds)];
   if (userIds.length > 0) {
     await db
@@ -395,7 +395,7 @@ async function replaceLinks(
   const conversationIds = [...new Set(content.conversationIds)];
   if (conversationIds.length > 0) {
     await db
-      .insert(juniorInboxItemConversations)
+      .insert(juniorInboxItemThreads)
       .values(
         conversationIds.map((conversationId) => ({ itemId, conversationId })),
       );
@@ -470,7 +470,7 @@ export async function listReplyActionItems(
 ): Promise<InboxItem[]> {
   const rows = await selectItemRows(db).where(
     and(
-      inboxItemOwnedByConversation(conversationId),
+      inboxItemOwnedByThread(conversationId),
       eq(juniorInboxItems.kind, "action"),
       eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.question),
       or(
@@ -594,7 +594,7 @@ export async function insertInboxItem(
     }
     await replaceLinks(tx, inserted[0].id, input);
     if (input.owner.kind === "conversation") {
-      await touchConversationDetail(tx, [input.owner.id]);
+      await touchThreadDetail(tx, [input.owner.id]);
     }
     return inserted[0].id;
   });
@@ -663,7 +663,7 @@ export async function updateInboxItemContent(
       .returning({ ...ownerColumns(), id: juniorInboxItems.id });
     if (!updated[0]) return false;
     await replaceLinks(tx, updated[0].id, input);
-    await touchConversationDetail(tx, ownerConversationIds(updated));
+    await touchThreadDetail(tx, ownerThreadIds(updated));
     return true;
   });
 }
@@ -701,7 +701,7 @@ export async function dismissOpenInboxItems(
           : "automationId" in input
             ? inboxItemAddedByAutomation(input.automationId)
             : and(
-                inboxItemOwnedByConversations(input.ownerConversationIds),
+                inboxItemOwnedByThreads(input.ownerConversationIds),
                 not(inboxItemAddedByAnyAutomation()),
               ),
       ),
@@ -718,7 +718,7 @@ export async function dismissOpenInboxItems(
     dismissed.map((item) => item.id),
     input.nowMs,
   );
-  await touchConversationDetail(db, ownerConversationIds(dismissed));
+  await touchThreadDetail(db, ownerThreadIds(dismissed));
 }
 
 /**
@@ -754,7 +754,7 @@ export async function takeInboxItem(
       skipReason: "taken",
       userId: input.userId,
     });
-    await touchConversationDetail(tx, ownerConversationIds(updated));
+    await touchThreadDetail(tx, ownerThreadIds(updated));
     return true;
   });
 }
