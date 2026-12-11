@@ -11,6 +11,7 @@ table documents its attributes and how to read them. Paths are under
 | ----------------------------------- | ---------------------------- | --------------------------- |
 | `event_id`                          | captured Sentry error        | failure notice in Slack     |
 | `trace_id` / `span_id`              | one trace / one span         | errors, logs, spans         |
+| `sentry.trace.parent_span_id`       | span that wrote a log        | logs                        |
 | `gen_ai.conversation.id`            | Conversation                 | Slack footer, logs, spans   |
 | `app.conversation.root_id`          | root Conversation            | Turn logs and spans         |
 | `messaging.message.conversation_id` | Slack thread                 | logs, spans                 |
@@ -267,7 +268,7 @@ Conversation or trace log history. Use `trace_id:"<trace_id>"` for a trace.
 
 ```text
 dataset=logs query='gen_ai.conversation.id:"<conversation_id>"'
-fields=timestamp,level,event.name,trace_id,span_id,error.type,exception.message
+fields=timestamp,level,event.name,trace_id,sentry.trace.parent_span_id,error.type,exception.message
 sort=timestamp
 ```
 
