@@ -52,7 +52,6 @@ describe("merge conflict check after a push to the default branch", () => {
   let searches: string[];
   let mergeability: Record<number, string>;
   let headSha: string;
-  let drafts: Set<number>;
   let approvals: Set<number>;
   /** The timeline of 946 on GitHub. */
   let timeline: Array<{ __typename: string; [field: string]: unknown }>;
@@ -94,7 +93,6 @@ describe("merge conflict check after a push to the default branch", () => {
     searches = [];
     mergeability = { 946: "CONFLICTING", 947: "MERGEABLE" };
     headSha = "1111111111111111111111111111111111111111";
-    drafts = new Set();
     approvals = new Set();
     timeline = [];
     historyReads = 0;
@@ -149,7 +147,6 @@ describe("merge conflict check after a push to the default branch", () => {
               nodes: [946, 947].map((number) => ({
                 baseRefName: "main",
                 headRefOid: headSha,
-                isDraft: drafts.has(number),
                 mergeable: mergeability[number],
                 number,
                 state: "OPEN",
@@ -440,16 +437,6 @@ describe("merge conflict check after a push to the default branch", () => {
     await checkAt(pushedAt + day + 2 * hour, "1");
     expect(h.closedNotices).toEqual([]);
     expect(h.notices).toHaveLength(1);
-  });
-
-  it("publishes no conflict for a draft", async () => {
-    drafts.add(946);
-    await deliver("push-1", pushRequest("refs/heads/main"));
-    await heartbeat(pushedAt + 2 * minute);
-    expect(searches).toHaveLength(1);
-    expect(conflicts()).toEqual([]);
-    expect(h.notices).toEqual([]);
-    expect(historyReads).toBe(0);
   });
 
   it("fixes once a day while people work on the pull request", async () => {
@@ -747,19 +734,14 @@ describe("merge conflict check after a push to the default branch", () => {
     await askedInSlack();
     await fixThatDoesNotLand();
     expect(h.notices).toHaveLength(1);
-    // A draft gets no fix, so Resume saves nothing, and the next conflict
-    // asks again at once, with no wait for a fix.
-    github.pullRequest.draft = true;
+    // GitHub can merge it by the time of the Resume, so Resume saves
+    // nothing, and the next conflict asks again at once, with no wait.
+    github.pullRequest.mergeable = true;
     const published = conflicts().length;
     await h.act(resume);
-    github.pullRequest.draft = false;
     await checkAt(pushedAt + day + hour + 10 * minute, "1");
-    // The same holds when GitHub can merge it by the time of the Resume.
-    github.pullRequest.mergeable = true;
-    await h.act({ ...resume, itemId: "item-2" });
-    await checkAt(pushedAt + day + hour + 20 * minute, "1");
     expect(conflicts()).toHaveLength(published);
-    expect(h.notices).toHaveLength(3);
+    expect(h.notices).toHaveLength(2);
   });
 
   it("asks again once when the fix that Resume started lands nothing in a day", async () => {
