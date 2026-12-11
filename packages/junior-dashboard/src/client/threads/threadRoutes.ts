@@ -134,6 +134,9 @@ export const THREAD_MESSAGE_PARAM = "message";
 /** Query param that shows the transcript record of one Inbox item. */
 export const THREAD_ASK_PARAM = "ask";
 
+/** Query param that opens one artifact's dev preview by its slug. */
+export const THREAD_PREVIEW_PARAM = "preview";
+
 /** Find the sequence number of the event that stored a Message. */
 export function messageEventSeq(
   events: readonly ThreadReportEvent[] | undefined,
