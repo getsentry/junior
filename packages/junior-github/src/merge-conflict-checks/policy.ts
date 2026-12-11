@@ -1,9 +1,9 @@
 /**
  * When a merge conflict wakes Junior. A fix is a full agent turn, so only a
  * Junior PR within `ACTIVE_MS` of activity by a person or of Junior's push
- * gets one, and a draft only after Junior's push. An approved PR skips that
- * wait, since ready to merge needs a clean merge. A fix that did not land in
- * a day asks to resume, once per Resume. One head commit publishes one fix.
+ * gets one, drafts too. An approved PR skips that wait, since ready to
+ * merge needs a clean merge. A fix that did not land in a day asks to
+ * resume, once per Resume. One head commit publishes one fix.
  */
 import {
   MAX_CONVERSATION_CHANGES,
@@ -192,7 +192,7 @@ const RESUMING_MS = 5 * 60_000;
 /**
  * Read the asks from the item history of one pull request, newest first.
  * A Resume counts only when it started a fix, so one that started none,
- * such as on a draft, lets the next conflict ask again.
+ * such as on a PR that can merge, lets the next conflict ask again.
  */
 export function gitHubConflictAsks(
   items: PluginInboxItemRecord[],
@@ -304,7 +304,6 @@ export async function applyGitHubConflictPolicy(args: {
   codeChanges: Pick<PluginCodeChanges, "list">;
   conflict: GitHubMergeConflict;
   db: GitHubDb;
-  draft: boolean;
   events: EventInput[];
   /** Read the pull request's `PULL_REQUEST_CONFLICT_HISTORY` from GitHub. */
   loadHistory(ref: GitHubPullRequestRef): Promise<unknown>;
@@ -315,7 +314,6 @@ export async function applyGitHubConflictPolicy(args: {
   ref: GitHubPullRequestRef;
   inboxItems: PluginConversationInboxItems;
 }): Promise<EventInput[]> {
-  if (args.draft && args.pushedAtMs === undefined) return [];
   const change = await findGitHubPullRequest(args.codeChanges, args.ref);
   if (change?.state !== "open") return args.events;
   const t = juniorGitHubPullRequests;
