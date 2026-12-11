@@ -15,45 +15,22 @@ import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import type { AuthenticatedRoute } from "@/dashboard-routes";
 import { ARTIFACT_OPEN_PATH, artifactOpenPath } from "./open-path";
+import {
+  ARTIFACT_SESSION_CONTEXT,
+  ARTIFACT_SESSION_COOKIE,
+  artifactSessionSchema,
+  parseArtifactHost,
+  readSessionCookie,
+  readSessionPayload,
+} from "./session";
 
 const CALLBACK_PATH = "/_sign-in/callback";
-const COOKIE_NAME = "__Host-junior-artifact";
 const CODE_TTL_MS = 60 * 1000;
-const SESSION_CONTEXT = "junior-artifact-session";
-const DEV_PREFIX = "dev--";
-// Same rule as the `junior_artifacts` slug check.
-const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-const codeSchema = z.strictObject({
-  exp: z.number(),
-  host: z.string(),
-  userId: z.string(),
-});
-const sessionSchema = z.strictObject({
-  exp: z.number(),
-  host: z.string(),
-  userId: z.string(),
-});
+// A code holds the session that it signs in to.
+const codeSchema = artifactSessionSchema;
 
 type SignInApp = Pick<AppContext, "config" | "state">;
-
-/**
- * Return the artifact that a request host names, or nothing when the host is
- * not one label under the artifact domain. `dev--<slug>` is the artifact's
- * dev preview.
- */
-export function parseArtifactHost(
-  host: string | undefined,
-  domain: string,
-): { dev: boolean; slug: string } | undefined {
-  const name = host?.toLowerCase().replace(/:\d+$/, "");
-  const suffix = `.${domain}`;
-  if (!name?.endsWith(suffix)) return undefined;
-  const label = name.slice(0, -suffix.length);
-  const dev = label.startsWith(DEV_PREFIX);
-  const slug = dev ? label.slice(DEV_PREFIX.length) : label;
-  return SLUG_RE.test(slug) && slug.length <= 58 ? { dev, slug } : undefined;
-}
 
 // State keeps a hash of each code, so a state dump holds no usable codes.
 function codeKey(code: string): string {
@@ -67,13 +44,13 @@ function sign(app: SignInApp, payload: string): string {
     throw new Error("Cannot sign artifact sessions without JUNIOR_SECRET");
   }
   return createHmac("sha256", secret)
-    .update(`${SESSION_CONTEXT}:${payload}`)
+    .update(`${ARTIFACT_SESSION_CONTEXT}:${payload}`)
     .digest("base64url");
 }
 
 function sessionToken(
   app: SignInApp,
-  session: z.infer<typeof sessionSchema>,
+  session: z.infer<typeof artifactSessionSchema>,
 ): string {
   const payload = Buffer.from(JSON.stringify(session)).toString("base64url");
   return `${payload}.${sign(app, payload)}`;
@@ -85,30 +62,14 @@ export function readArtifactSession(
   request: Request,
   host: string,
 ): { userId: string } | undefined {
-  const cookie = request.headers
-    .get("cookie")
-    ?.split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${COOKIE_NAME}=`))
-    ?.slice(COOKIE_NAME.length + 1);
-  const [payload, signature, ...rest] = cookie?.split(".") ?? [];
-  if (!payload || !signature || rest.length > 0) return undefined;
-  const expected = Buffer.from(sign(app, payload));
-  const actual = Buffer.from(signature);
+  const cookie = readSessionCookie(request);
+  if (!cookie) return undefined;
+  const expected = Buffer.from(sign(app, cookie.payload));
+  const actual = Buffer.from(cookie.signature);
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
     return undefined;
   }
-  let session: z.output<typeof sessionSchema>;
-  try {
-    session = sessionSchema.parse(
-      JSON.parse(Buffer.from(payload, "base64url").toString("utf8")),
-    );
-  } catch {
-    return undefined;
-  }
-  return session.host === host && session.exp > Date.now()
-    ? { userId: session.userId }
-    : undefined;
+  return readSessionPayload(cookie.payload, host);
 }
 
 /** Return a same-origin path to send the browser to, or `/`. */
@@ -204,7 +165,7 @@ export async function handleArtifactSignIn(
     const token = sessionToken(app, stored.data);
     const maxAge = Math.ceil((stored.data.exp - Date.now()) / 1000);
     return redirect(next, {
-      "set-cookie": `${COOKIE_NAME}=${token}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=None; Partitioned`,
+      "set-cookie": `${ARTIFACT_SESSION_COOKIE}=${token}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=None; Partitioned`,
     });
   }
   if (!readArtifactSession(app, request, host)) {

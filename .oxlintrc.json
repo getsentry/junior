@@ -148,6 +148,7 @@
         "packages/junior/src/cli/**",
         "packages/junior/src/instrumentation.ts",
         "packages/junior/src/nitro.ts",
+        "packages/junior/src/artifacts-proxy.ts",
         "packages/junior/src/build/**",
         "packages/junior/src/env/files.ts"
       ],

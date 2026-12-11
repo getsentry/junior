@@ -108,10 +108,10 @@ import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ThreadWorkCallbackOptions } from "@/chat/app/thread-work";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
 import {
-  parseArtifactHost,
   createArtifactOpenRoute,
   handleArtifactSignIn,
 } from "@/artifacts/sign-in";
+import { parseArtifactHost } from "@/artifacts/session";
 import { serveArtifactPreview } from "@/artifacts/preview";
 import { refuseUnhookedUpgrades } from "@/app/websocket-upgrades";
 import { serveArtifact } from "@/artifacts/serve";
