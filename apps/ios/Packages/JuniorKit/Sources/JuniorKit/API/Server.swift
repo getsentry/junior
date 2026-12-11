@@ -21,7 +21,7 @@ extension JSONDecoder {
 }
 
 /// The model key of each MCP key that says Thread.
-let threadKeys = [
+private let threadKeys = [
   "thread": "conversation", "threads": "conversations", "threadId": "conversationId",
   "threadIds": "conversationIds", "rootThreadId": "rootConversationId", "lastThreadId": "lastConversationId",
   "parentThreadId": "parentConversationId",
