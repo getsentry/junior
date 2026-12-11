@@ -66,7 +66,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 332,
+        "line": 334,
         "name": "archives a Thread with its children only when asked to",
         "path": "main-only"
       }
@@ -87,7 +87,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 271,
+        "line": 273,
         "name": "archives a child agent of this conversation, and stops it while it works",
         "path": "main-only"
       },
@@ -919,7 +919,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 360,
+        "line": 361,
         "name": "queues a parent message behind the child's waiting task and keeps its agent config",
         "path": "main-only"
       },
@@ -949,21 +949,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 387,
+        "line": 388,
         "name": "ends a stopped child's stop when its parent sends it new work",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 464,
+        "line": 465,
         "name": "ends the markers of a stopped child's waiting tasks, and keeps the stop when a message replays",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 504,
+        "line": 505,
         "name": "runs a grandchild's new task after a tree stop, and not its task from before the stop",
         "path": "main-only"
       },
@@ -1010,21 +1010,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 598,
+        "line": 599,
         "name": "leaves a stopped parent's message as a note that the child's next Turn shows",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 762,
+        "line": 764,
         "name": "counts a parent as stopped when a stop sent before its Turn arrives during it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 804,
+        "line": 806,
         "name": "counts a parent as stopped while its run has a stop request, after a person resumes it",
         "path": "main-only"
       },
@@ -1237,7 +1237,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 843,
+        "line": 845,
         "name": "keeps a Thread that a person resumed running when its parent's late stop runs",
         "path": "main-only"
       }
@@ -1457,7 +1457,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 232,
+        "line": 238,
         "name": "delivers the cards of the child Turn that replied with the parent's reply and shows them on the root",
         "path": "main-only"
       }
@@ -1537,7 +1537,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 295,
+        "line": 296,
         "name": "tells a %s's parent when its Turn fails",
         "path": "main-only"
       },
@@ -1912,14 +1912,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 336,
+        "line": 342,
         "name": "does not wait for a running sibling that already replied %s",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 466,
+        "line": 472,
         "name": "names a sibling that replies at the same moment in only one reply",
         "path": "main-only"
       }
@@ -2016,14 +2016,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 242,
+        "line": 243,
         "name": "counts a spawned child against the parent's limit before its spawn returns",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 234,
+        "line": 236,
         "name": "counts a Thread toward the cap only while it has open work",
         "path": "main-only"
       },
@@ -2053,7 +2053,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 75,
+        "line": 76,
         "name": "runs a spawned child's task as the parent Turn's Actor, grants, and agent config",
         "path": "main-only"
       },
@@ -2137,14 +2137,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 97,
+        "line": 98,
         "name": "keeps each name to one child and stores the child below its parent",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 75,
+        "line": 76,
         "name": "runs a spawned child's task as the parent Turn's Actor, grants, and agent config",
         "path": "main-only"
       },
@@ -2191,14 +2191,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 295,
+        "line": 296,
         "name": "tells a %s's parent when its Turn fails",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 464,
+        "line": 465,
         "name": "ends the markers of a stopped child's waiting tasks, and keeps the stop when a message replays",
         "path": "main-only"
       },
@@ -2235,7 +2235,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 153,
+        "line": 154,
         "name": "refuses a spawn past maxAgentDepth or from a chain with no root",
         "path": "main-only"
       },
@@ -2296,7 +2296,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 97,
+        "line": 98,
         "name": "keeps each name to one child and stores the child below its parent",
         "path": "main-only"
       }
@@ -2318,7 +2318,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 170,
+        "line": 171,
         "name": "keeps the first spawn's task, Actor, and grants on a replay",
         "path": "main-only"
       },
@@ -2346,7 +2346,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 144,
+        "line": 145,
         "name": "spawns a Thread when the parent asks for one and a Task by default",
         "path": "main-only"
       },
@@ -2381,7 +2381,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 97,
+        "line": 98,
         "name": "keeps each name to one child and stores the child below its parent",
         "path": "main-only"
       },
@@ -2420,7 +2420,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 717,
+        "line": 719,
         "name": "lets a parent give work in a Turn that started after its stop",
         "path": "main-only"
       }
@@ -2438,14 +2438,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 151,
+        "line": 152,
         "name": "refuses a spawn replay with $change",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 144,
+        "line": 145,
         "name": "spawns a Thread when the parent asks for one and a Task by default",
         "path": "main-only"
       }
@@ -2466,7 +2466,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 206,
+        "line": 207,
         "name": "drops a spawn's task when the spawn's SQL rolled back, and runs it on the retry",
         "path": "main-only"
       },
@@ -2502,7 +2502,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 501,
+        "line": 507,
         "name": "keeps a child's visibility when its root's channel goes private",
         "path": "main-only"
       },
@@ -2531,7 +2531,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 566,
+        "line": 567,
         "name": "runs parent messages from $name as separate Turns",
         "path": "main-only"
       }
@@ -2554,21 +2554,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 655,
+        "line": 656,
         "name": "refuses a spawn from a stopped parent",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 762,
+        "line": 764,
         "name": "counts a parent as stopped when a stop sent before its Turn arrives during it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 804,
+        "line": 806,
         "name": "counts a parent as stopped while its run has a stop request, after a person resumes it",
         "path": "main-only"
       },
@@ -2617,7 +2617,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 144,
+        "line": 145,
         "name": "spawns a Thread when the parent asks for one and a Task by default",
         "path": "main-only"
       }
@@ -14453,7 +14453,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 330,
+        "line": 331,
         "name": "shows a child's Guardian only its parent's tasks as the user",
         "path": "main-only"
       },
@@ -21488,7 +21488,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-writes.test.ts",
-        "line": 695,
+        "line": 697,
         "name": "stops every child of a parent whose run sees its stop late",
         "path": "main-only"
       },

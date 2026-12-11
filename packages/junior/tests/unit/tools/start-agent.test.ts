@@ -3,6 +3,7 @@ import {
   ChildAgentLimitError,
   AgentNameInUseError,
 } from "@/chat/child-agents/errors";
+import { createToolState } from "@/chat/tool-support/create-tools";
 import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { useAppContext } from "../../fixtures/app-context";
@@ -14,10 +15,15 @@ describe("startAgent", () => {
     const spawnAgent = vi.fn().mockResolvedValue({
       childConversationId: "agent:one",
     });
-    const tool = createStartAgentTool(testApp(), spawnAgent, {
-      cost: { owner: "none" },
-      modelId: testApp().config.bot.fastModelId,
-    });
+    const tool = createStartAgentTool(
+      testApp(),
+      spawnAgent,
+      {
+        cost: { owner: "none" },
+        modelId: testApp().config.bot.fastModelId,
+      },
+      createToolState(),
+    );
 
     await expect(
       tool.execute!(
@@ -45,10 +51,15 @@ describe("startAgent", () => {
     const spawnAgent = vi.fn().mockResolvedValue({
       childConversationId: "agent:one",
     });
-    const tool = createStartAgentTool(testApp(), spawnAgent, {
-      cost: { owner: "none" },
-      modelId: testApp().config.bot.fastModelId,
-    });
+    const tool = createStartAgentTool(
+      testApp(),
+      spawnAgent,
+      {
+        cost: { owner: "none" },
+        modelId: testApp().config.bot.fastModelId,
+      },
+      createToolState(),
+    );
 
     await tool.execute!(
       tool.prepareArguments({
@@ -71,10 +82,15 @@ describe("startAgent", () => {
   });
 
   it("requires the runtime tool call id used for durable replay", async () => {
-    const tool = createStartAgentTool(testApp(), vi.fn(), {
-      cost: { owner: "none" },
-      modelId: testApp().config.bot.fastModelId,
-    });
+    const tool = createStartAgentTool(
+      testApp(),
+      vi.fn(),
+      {
+        cost: { owner: "none" },
+        modelId: testApp().config.bot.fastModelId,
+      },
+      createToolState(),
+    );
 
     await expect(
       tool.execute!(
@@ -92,6 +108,7 @@ describe("startAgent", () => {
         cost: { owner: "none" },
         modelId: testApp().config.bot.fastModelId,
       },
+      createToolState(),
     );
 
     await expect(
@@ -121,6 +138,7 @@ describe("startAgent", () => {
         cost: { owner: "none" },
         modelId: testApp().config.bot.fastModelId,
       },
+      createToolState(),
     );
 
     await expect(

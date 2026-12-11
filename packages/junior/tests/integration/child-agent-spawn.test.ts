@@ -17,6 +17,7 @@ import {
   getThreadWorkState,
 } from "@/chat/task-execution/store";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
+import { createToolState } from "@/chat/tool-support/create-tools";
 import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
 import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import {
@@ -183,10 +184,15 @@ describe("child agent spawn and result delivery", () => {
           },
           { conversationStore, maxAgentDepth: 1, queue, state },
         );
-        const tool = createStartAgentTool(testApp(), spawnAgent!, {
-          cost: { owner: "none" },
-          modelId: testApp().config.bot.fastModelId,
-        });
+        const tool = createStartAgentTool(
+          testApp(),
+          spawnAgent!,
+          {
+            cost: { owner: "none" },
+            modelId: testApp().config.bot.fastModelId,
+          },
+          createToolState(),
+        );
         return tool.execute!(
           tool.prepareArguments({
             task: "Inspect the failing checks.",

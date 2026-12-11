@@ -22,7 +22,8 @@ import {
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext, ToolState } from "@/chat/tool-support/types";
+import { recordTurnStartedChildAgent } from "@/chat/child-agents/turn-start-record";
 
 const startAgentOutputSchema = juniorToolOutputSchema.extend({
   conversation_id: z
@@ -125,6 +126,7 @@ export function createStartAgentTool(
   >,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ThreadModelCost; modelId: string },
+  state: ToolState,
 ) {
   return zodTool({
     ...startAgentToolDefinition,
@@ -189,6 +191,7 @@ export function createStartAgentTool(
         }
         throw error;
       }
+      await recordTurnStartedChildAgent(state);
       const url = getDashboardThreadLink(app, result.childConversationId);
       return {
         conversation_id: result.childConversationId,

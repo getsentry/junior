@@ -85,6 +85,42 @@ describe("a child's message to its parent on core", () => {
   });
 });
 
+describe("a person's Turn that starts a child agent on core", () => {
+  it("replies instead of ending quietly, and its result Turn can end quietly", async () => {
+    const fixture = await createEngineFixture({ engine: "core" });
+    const noReply = {
+      text: "",
+      toolCalls: [{ name: "noReply", arguments: {} }],
+    };
+    fixture.model.reply(
+      {
+        text: "",
+        toolCalls: [
+          {
+            name: "startAgent",
+            arguments: { task: "TASK-SCAN.", title: "Scan" },
+          },
+        ],
+      },
+      noReply,
+      "Started the scan. The result comes later.",
+      noReply,
+    );
+    fixture.model.replyIn("TASK-SCAN", "Scan done.");
+    await fixture.mention({ text: "scan it", ts: "1712345.000100" });
+    await fixture.drain();
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+    await fixture.drain();
+
+    expect(JSON.stringify(await modelCalls())).toContain(
+      "cannot end without a reply",
+    );
+    expect(fixture.slackPosts("1712345.000100")).toEqual([
+      "Started the scan. The result comes later.",
+    ]);
+  });
+});
+
 describe("a top-level agent's message on core", () => {
   it("runs in a Turn of its sender, apart from Watch Events", async () => {
     const fixture = await createEngineFixture({ engine: "core" });
