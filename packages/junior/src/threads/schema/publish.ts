@@ -5,6 +5,4 @@ export const publishThreadResponseSchema = z
   .object({ visibility: z.literal("public") })
   .strict();
 
-export type PublishThreadResponse = z.infer<
-  typeof publishThreadResponseSchema
->;
+export type PublishThreadResponse = z.infer<typeof publishThreadResponseSchema>;

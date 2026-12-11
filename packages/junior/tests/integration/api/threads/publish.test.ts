@@ -9,10 +9,7 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { requestThreadWork } from "@/chat/task-execution/store";
-import {
-  juniorThreadParticipants,
-  juniorThreads,
-} from "@/db/schema";
+import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
 import { patchConfig } from "../../../fixtures/config";
 import {
   createThreadWorkQueueTestAdapter,

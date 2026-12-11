@@ -1211,9 +1211,7 @@ function assertRunDestination(args: {
   assertSameOptionalThreadDestination(args);
 }
 
-function threadWorkState(
-  conversation: ThreadExecutionState,
-): ThreadWorkState {
+function threadWorkState(conversation: ThreadExecutionState): ThreadWorkState {
   const lease = conversation.execution.lease;
   return {
     ...conversation,

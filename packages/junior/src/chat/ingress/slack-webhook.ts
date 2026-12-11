@@ -603,7 +603,9 @@ async function handleSlackEvent(args: {
           // The task runs after the lock is released, also when routing throws.
           const routed = await withLock(
             state,
-            slackIngressLockKey(normalizeMessageSlackThreadId(message).slackThreadId),
+            slackIngressLockKey(
+              normalizeMessageSlackThreadId(message).slackThreadId,
+            ),
             () =>
               routeParsedMessage(args.services.app, {
                 adapter,

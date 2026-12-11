@@ -393,9 +393,7 @@ async function readThreadDetailFromSql(
       : access?.visibility === "public")
       ? { joined: report.isParticipant && state.joined === true }
       : undefined),
-    ...(canInviteToThread(access)
-      ? { canInvite: true as const }
-      : undefined),
+    ...(canInviteToThread(access) ? { canInvite: true as const } : undefined),
     ...(isRoot &&
     report.isParticipant &&
     access?.visibility !== "public" &&

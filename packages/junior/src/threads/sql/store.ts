@@ -281,53 +281,50 @@ export class SqlStore implements ThreadStore {
   }): Promise<void> {
     const nowMs = args.nowMs ?? now();
     await this.withThreadMutation(args.parentConversationId, async () => {
-      await this.withThreadMutation(
-        args.childConversationId,
-        async () => {
-          const existing = await this.get({
-            conversationId: args.childConversationId,
-          });
-          if (existing) {
-            if (existing.parentConversationId !== args.parentConversationId) {
-              throw new Error(
-                `Conversation parent changed for ${args.childConversationId}`,
-              );
-            }
-            if (existing.kind !== args.kind) {
-              throw new Error(
-                `Conversation kind changed for ${args.childConversationId}`,
-              );
-            }
-            return;
-          }
-          const parentRow = await this.readConversationRow(
-            args.parentConversationId,
-          );
-          if (!parentRow) {
+      await this.withThreadMutation(args.childConversationId, async () => {
+        const existing = await this.get({
+          conversationId: args.childConversationId,
+        });
+        if (existing) {
+          if (existing.parentConversationId !== args.parentConversationId) {
             throw new Error(
-              `Conversation parent is missing for ${args.childConversationId}`,
+              `Conversation parent changed for ${args.childConversationId}`,
             );
           }
-          // A child stores its parent's Destination row and Location, so it
-          // reads its Location from its own row, the same as a root.
-          const { location } = threadFromRow(parentRow);
-          const child: Thread = {
-            ...emptyThread({
-              conversationId: args.childConversationId,
-              nowMs,
-              source: args.source,
-            }),
-            kind: args.kind,
-            parentConversationId: args.parentConversationId,
-            ...(location ? { location } : undefined),
-            ...(args.title ? { title: args.title } : undefined),
-          };
-          await this.upsertConversation({
-            conversation: child,
-            destinationId: parentRow.conversation.destinationId ?? undefined,
-          });
-        },
-      );
+          if (existing.kind !== args.kind) {
+            throw new Error(
+              `Conversation kind changed for ${args.childConversationId}`,
+            );
+          }
+          return;
+        }
+        const parentRow = await this.readConversationRow(
+          args.parentConversationId,
+        );
+        if (!parentRow) {
+          throw new Error(
+            `Conversation parent is missing for ${args.childConversationId}`,
+          );
+        }
+        // A child stores its parent's Destination row and Location, so it
+        // reads its Location from its own row, the same as a root.
+        const { location } = threadFromRow(parentRow);
+        const child: Thread = {
+          ...emptyThread({
+            conversationId: args.childConversationId,
+            nowMs,
+            source: args.source,
+          }),
+          kind: args.kind,
+          parentConversationId: args.parentConversationId,
+          ...(location ? { location } : undefined),
+          ...(args.title ? { title: args.title } : undefined),
+        };
+        await this.upsertConversation({
+          conversation: child,
+          destinationId: parentRow.conversation.destinationId ?? undefined,
+        });
+      });
     });
   }
 
