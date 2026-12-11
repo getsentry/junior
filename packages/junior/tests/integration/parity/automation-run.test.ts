@@ -447,7 +447,7 @@ describe.each(ENGINES)(
 
       it("loads the manual-only skill that its run names, which an instruction run cannot load", async () => {
         const fixture = await createEngineFixture({ engine, skills: [skill] });
-        fixture.model.reply(loadSkill, replyDigest, loadSkill, replyDigest);
+        fixture.model.reply(loadSkill, replyDigest, replyDigest);
 
         const instructionId = await fixture.scheduledRunDue("Post the digest.");
         await fixture.drain();
@@ -464,12 +464,15 @@ describe.each(ENGINES)(
         expect(toolResults(prompts[1])).toEqual([
           expect.stringMatching(/^Unknown skill: manual-digest\./),
         ]);
-        expect(messageTexts(prompts[2]!).at(-1)).toContain(
+        // The run's skill follows its task, with no `loadSkill` step.
+        const texts = messageTexts(prompts[2]!);
+        expect(texts.at(-2)).toContain(
           "Run the $manual-digest skill. The instructions below add context for this run.\n<instructions>Only cover getsentry/junior.</instructions>",
         );
-        expect(toolResults(prompts[3])).toEqual([
-          expect.stringContaining("DIGEST-BODY steps."),
-        ]);
+        expect(texts.at(-1)).toMatch(
+          /^<invoked-skill name="manual-digest">\n[\s\S]*\nDIGEST-BODY steps\.\n<\/invoked-skill>$/,
+        );
+        expect(prompts).toHaveLength(3);
         for (const id of [instructionId, skillId]) {
           expect(await fixture.automationRuns(id)).toEqual([
             expect.objectContaining({ status: "completed" }),

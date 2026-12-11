@@ -314,9 +314,14 @@ export function attachmentContentParts(args: {
   return userContentParts;
 }
 
-/** Build the prompt-facing user input. */
+/**
+ * Build the prompt-facing user input: each input's part, then the
+ * `<invoked-skill>` parts of the skills that the inputs invoke, then the
+ * attachments.
+ */
 export function buildPromptInput(args: {
   instruction: AgentInstruction;
+  invokedSkills?: readonly string[] | undefined;
 }): PromptInput {
   const { instruction } = args;
   const promptInput = buildUserTurnInput({
@@ -324,7 +329,10 @@ export function buildPromptInput(args: {
     userAttachments: instruction.attachments
       ? [...instruction.attachments]
       : undefined,
-    inputParts: renderInputParts(instruction),
+    inputParts: [
+      ...renderInputParts(instruction),
+      ...(args.invokedSkills ?? []),
+    ],
   });
   const trimmedContext = instruction.context?.trim();
   return {

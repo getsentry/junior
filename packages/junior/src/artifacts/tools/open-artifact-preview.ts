@@ -2,12 +2,17 @@ import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import { normalizeSandboxPath } from "@/chat/sandbox/file-uploads";
-import { SANDBOX_SCRATCH_ROOT } from "@/chat/sandbox/paths";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
-import { artifactPreviewSecret, PREVIEW_SECRET_HEADER } from "../preview";
+import {
+  DEV_SERVER_PORT,
+  pollPreviewServer,
+  type PreviewServerPoll,
+  previewServerLog,
+  startPreviewServer,
+} from "../preview-server";
 import {
   annotateArtifact,
   ARTIFACTS_TOOL_SOURCE,
@@ -21,25 +26,8 @@ import {
   type ArtifactToolArgs,
 } from "../tool-support";
 
-/** The port of junior-artifacts' `pnpm dev:preview`. */
-const DEV_SERVER_PORT = 5173;
-const PID_FILE = `${SANDBOX_SCRATCH_ROOT}/artifact-preview.pid`;
-const LOG_FILE = `${SANDBOX_SCRATCH_ROOT}/artifact-preview.log`;
 const START_TIMEOUT_MS = 90_000;
 const POLL_INTERVAL_MS = 1_000;
-const MAX_LOG_CHARS = 4_000;
-
-// Each script reads its values from the environment, so nothing is quoted
-// into shell text. `setsid` puts the server in its own process group, so a
-// later preview stops the whole group.
-const STOP_SCRIPT =
-  'if [ -f "$PID_FILE" ]; then read -r pid < "$PID_FILE"; kill -- "-$pid" 2>/dev/null || true; rm -f "$PID_FILE"; fi';
-const START_SCRIPT =
-  'mkdir -p "${PID_FILE%/*}"; setsid nohup pnpm dev:preview > "$LOG_FILE" 2>&1 < /dev/null & echo "$!" > "$PID_FILE"';
-// Exit 3 when the server exited; else print the HTTP status, 000 when it
-// does not answer yet.
-const POLL_SCRIPT =
-  'read -r pid < "$PID_FILE" || exit 3; kill -0 "$pid" 2>/dev/null || exit 3; curl --silent --output /dev/null --max-time 5 --header "$SECRET_HEADER" --write-out "%{http_code}" "http://127.0.0.1:$PORT/" || true';
 
 const outputSchema = juniorToolOutputSchema.extend({
   objectCards: z.array(ownedObjectAnnotationSchema),
@@ -60,14 +48,6 @@ export function createOpenArtifactPreviewTool(
   },
 ) {
   const { workspace } = args;
-  const sh = (cwd: string, script: string, env: Record<string, string>) =>
-    workspace.runCommand({
-      args: ["-c", script],
-      cmd: "sh",
-      cwd,
-      env: { ...env, LOG_FILE, PID_FILE },
-      timeoutMs: GIT_TIMEOUT_MS,
-    });
   return zodTool({
     exposure: "deferred",
     source: ARTIFACTS_TOOL_SOURCE,
@@ -117,47 +97,29 @@ export function createOpenArtifactPreviewTool(
       }
 
       const sandboxId = await args.activeSandboxId();
-      const secret = artifactPreviewSecret(args.app, { sandboxId, slug });
-      const host = new URL(artifactPreviewUrl(args.domain, slug)).host;
-      await sh(cwd, STOP_SCRIPT, {});
-      // The page's comment script talks only to the dashboard that frames
-      // it, and dev:preview takes only an https origin.
-      const dashboard = URL.parse(args.app.config.deployment.baseUrl ?? "");
-      await sh(cwd, START_SCRIPT, {
-        JUNIOR_PREVIEW_HOST: host,
-        JUNIOR_PREVIEW_SECRET: secret,
-        ...(dashboard?.protocol === "https:"
-          ? { JUNIOR_DASHBOARD_ORIGIN: dashboard.origin }
-          : undefined),
-      });
-      const pollEnv = {
-        PORT: String(DEV_SERVER_PORT),
-        SECRET_HEADER: `${PREVIEW_SECRET_HEADER}: ${secret}`,
-      };
+      const server = { cwd, domain: args.domain, sandboxId, slug };
+      await startPreviewServer(args.app, workspace, server);
       const deadline = Date.now() + START_TIMEOUT_MS;
-      let answered = false;
-      while (!answered && Date.now() < deadline) {
+      let poll: PreviewServerPoll = "starting";
+      while (poll === "starting" && Date.now() < deadline) {
         // Each poll waits for the one before it.
         // oxlint-disable-next-line no-await-in-loop
-        const poll = await sh(cwd, POLL_SCRIPT, pollEnv);
-        if (poll.exitCode === 3) break;
-        answered = /^[23]\d\d$/.test(poll.stdout.trim());
-        if (!answered) {
+        poll = await pollPreviewServer(args.app, workspace, server);
+        if (poll === "starting") {
           // oxlint-disable-next-line no-await-in-loop
           await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
         }
       }
-      if (!answered) {
-        const log = await workspace.readFileToBuffer({ path: LOG_FILE });
-        const tail = log?.toString("utf8").trim().slice(-MAX_LOG_CHARS);
+      if (poll !== "answers") {
         throw new ToolInputError(
-          `The dev server did not start. Fix the error in its output, then open the preview again.\n${tail || "(no output)"}`,
+          `The dev server did not start. Fix the error in its output, then open the preview again.\n${await previewServerLog(workspace)}`,
           { reason: "artifact_preview_not_started" },
         );
       }
 
       const upstreamUrl = await args.createPreview(DEV_SERVER_PORT);
       const preview = {
+        checkoutPath: cwd,
         conversationId: args.conversationId,
         sandboxId,
         updatedAt: new Date(),

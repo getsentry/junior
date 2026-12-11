@@ -56,9 +56,11 @@ describe("the ask of a Junior pull request", () => {
 
   it("closes the ask when the pull request merges, and changes no Annotation", async () => {
     const queue = createThreadWorkQueueTestAdapter();
+    const tasks = createPluginTaskQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
       conversationWorkQueue: () => queue,
       plugins: defineJuniorPlugins([githubPlugin()]),
+      pluginTaskQueue: tasks.pluginTaskQueue,
     }));
     // A pull request item needs a person Junior knows: one for nobody is
     // not added.
@@ -147,6 +149,7 @@ describe("the ask of a Junior pull request", () => {
         pull_request: { number: 1592, user: { login: BOT } },
         review: { state: "approved", user: { login: "sam" } },
       });
+      await tasks.deliver();
       expect(await askStatus(configured)).toBe("open");
       const annotations = () =>
         listThreadAnnotations(appDb(configured), slackParentThreadId);
@@ -322,6 +325,7 @@ describe("the ask of a Junior pull request", () => {
       github.approved = true;
       github.requested = false;
       await sendReview("approved", "pat");
+      await tasks.deliver({ name: "syncPullRequestAction" });
 
       // The item stores no link, and its Slack card title still links to
       // the pull request, from the code change records.
@@ -351,8 +355,9 @@ describe("the ask of a Junior pull request", () => {
         await next();
       });
       api.route("/", createJuniorApi({ app: configured }));
-      // A page reads only the caches. The next-action read of the review
-      // webhook wrote the approval into the card, before its patch runs.
+      // A page reads only the caches. The next-action read of the sync that
+      // the review started wrote the approval into the card, before the
+      // patch of the review runs.
       const outbound = recordOutboundRequests();
       const response = await api.request(
         "http://localhost/api/inbox-items?for=viewer",

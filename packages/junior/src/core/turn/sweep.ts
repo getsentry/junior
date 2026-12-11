@@ -91,9 +91,14 @@ export async function sweepTurns(
           byConversation.set(found.conversationId, found);
         }
       }
+      // One wake each time the stall grows by `STALE_MS`, not one each
+      // minute: an input that a hold keeps waiting stays unplaced, and the
+      // hold already wakes it.
       for (const found of byConversation.values()) {
         // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
-        await publishWake(ctx, found.conversationId);
+        await publishWake(ctx, found.conversationId, {
+          idempotencyKey: `sweep:${found.conversationId}:${Math.floor(found.stalledMs / STALE_MS)}`,
+        });
         reportRequeued(ctx, found);
       }
       span.setAttributes({

@@ -54,13 +54,14 @@ public final class AppModel {
 
   private let store = KeychainCredentialStore()
   private let reportError: ErrorReporter?
+  private let traceCall: CallTracer?
   /// Profile photos by path. A path names one photo version.
   @ObservationIgnored private var photos: [String: UIImage] = [:]
   private var photoCache: PhotoCache { PhotoCache(server: server) }
   private var ticking: Task<Void, Never>?
   private var lastInput = Date()
 
-  public init(launch: LaunchOptions = .current, reportError: ErrorReporter? = nil) {
+  public init(launch: LaunchOptions = .current, reportError: ErrorReporter? = nil, traceCall: CallTracer? = nil) {
     let defaults = UserDefaults.standard
     let savedURL = LaunchEnvironment.rememberedServer.urlValue
     let server = JuniorServer(baseURL: launch.server ?? savedURL ?? JuniorServer.production.baseURL)
@@ -77,7 +78,8 @@ public final class AppModel {
     #endif
     self.server = server
     self.reportError = reportError
-    self.client = Self.client(for: server, store: store, reportError: reportError)
+    self.traceCall = traceCall
+    self.client = Self.client(for: server, store: store, reportError: reportError, traceCall: traceCall)
     self.signedIn = store.load()?.server == server
     self.theme = launch.theme ?? ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system
     self.fixedNow = launch.fixedNow
@@ -158,7 +160,7 @@ public final class AppModel {
     LaunchEnvironment.rememberedServer.value = server.baseURL.absoluteString
     try? photoCache.clear()
     self.server = server
-    client = Self.client(for: server, store: store, reportError: reportError)
+    client = Self.client(for: server, store: store, reportError: reportError, traceCall: traceCall)
     photos = [:]
     await client.signIn(credentials)
     signedIn = true
@@ -168,11 +170,10 @@ public final class AppModel {
 
   /// The demo answers in process and starts from fresh mock data.
   private static func client(
-    for server: JuniorServer, store: CredentialStore, reportError: ErrorReporter?
+    for server: JuniorServer, store: CredentialStore, reportError: ErrorReporter?, traceCall: CallTracer?
   ) -> MCPClient {
-    server.isDemo
-      ? MCPClient(server: server, store: store, transport: DemoServer().transport, reportError: reportError)
-      : MCPClient(server: server, store: store, reportError: reportError)
+    let transport: HTTPTransport? = server.isDemo ? DemoServer().transport : nil
+    return MCPClient(server: server, store: store, transport: transport, reportError: reportError, traceCall: traceCall)
   }
 
   public func signOut() {

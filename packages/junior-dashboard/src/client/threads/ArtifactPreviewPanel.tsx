@@ -2,12 +2,19 @@ import {
   artifactOpenPath,
   type OwnedObjectAnnotation,
 } from "@sentry/junior/api/schema";
-import { ExternalLink, MousePointer2 } from "lucide-react";
-import { createContext, useEffect, useRef } from "react";
+import {
+  CircleAlert,
+  ExternalLink,
+  MousePointer2,
+  RotateCw,
+} from "lucide-react";
+import { createContext, useEffect, useRef, type ReactNode } from "react";
 
 import { DetailsPanel } from "../components/DetailsPanel";
-import { buttonVariants } from "../components/ui/button";
+import { Button, buttonVariants } from "../components/ui/button";
+import { Spinner } from "../components/ui/spinner";
 import { useArtifactComments } from "./artifactComments";
+import { useArtifactPreviewOpening } from "./useArtifactPreviewOpening";
 
 /** The card of an artifact's dev preview, with the link that it opens. */
 export type ArtifactPreviewCard = OwnedObjectAnnotation & { url: string };
@@ -35,22 +42,28 @@ export function isArtifactPreviewCard(
 /** Show an artifact's dev preview beside its Conversation. */
 export function ArtifactPreviewPanel(props: {
   card: ArtifactPreviewCard;
+  conversationId: string;
   onClose(): void;
 }) {
   const url = new URL(props.card.url);
   const comments = useArtifactComments();
+  const opening = useArtifactPreviewOpening(
+    props.conversationId,
+    props.card.subject?.id ?? "",
+  );
+  const running = opening.state === "running";
   const frameRef = useRef<HTMLIFrameElement>(null);
   const connect = comments?.connect;
   useEffect(() => {
-    if (!frameRef.current || !connect) return undefined;
+    if (!running || !frameRef.current || !connect) return undefined;
     return connect(frameRef.current);
-  }, [connect, url.href]);
+  }, [connect, running, url.href]);
   return (
     <DetailsPanel
       actions={
         <>
           {/* Only a page with the comments script answers `ready`. */}
-          {comments?.ready ? (
+          {running && comments?.ready ? (
             <button
               aria-pressed={comments.selecting}
               className={buttonVariants({
@@ -66,16 +79,18 @@ export function ArtifactPreviewPanel(props: {
               Select
             </button>
           ) : null}
-          <a
-            aria-label="Open in a new tab"
-            className={buttonVariants({ size: "icon", variant: "ghost" })}
-            href={url.href}
-            rel="noreferrer"
-            target="_blank"
-            title="Open in a new tab"
-          >
-            <ExternalLink aria-hidden="true" size={15} />
-          </a>
+          {running ? (
+            <a
+              aria-label="Open in a new tab"
+              className={buttonVariants({ size: "icon", variant: "ghost" })}
+              href={url.href}
+              rel="noreferrer"
+              target="_blank"
+              title="Open in a new tab"
+            >
+              <ExternalLink aria-hidden="true" size={15} />
+            </a>
+          ) : null}
         </>
       }
       label="Dev preview"
@@ -87,16 +102,69 @@ export function ArtifactPreviewPanel(props: {
         </h2>
       }
     >
-      {/* The frame starts at the dashboard, where the viewer is signed in,
+      {opening.state === "opening" ? (
+        <PreviewStatus
+          description="Getting it ready to work on. This can take a minute."
+          icon={<Spinner className="size-5 text-dashboard-text-muted" />}
+          title="Opening the preview"
+        />
+      ) : opening.state === "failed" ? (
+        <PreviewStatus
+          action={
+            <Button
+              className="gap-1.5"
+              onClick={opening.retry}
+              variant="outline"
+            >
+              <RotateCw aria-hidden="true" size={14} />
+              Try again
+            </Button>
+          }
+          description="It didn't start running."
+          icon={
+            <CircleAlert aria-hidden="true" className="size-5 text-rose-400" />
+          }
+          title="The preview didn't open"
+        />
+      ) : (
+        <>
+          {/* The frame starts at the dashboard, where the viewer is signed in,
           so the artifact host can sign the frame in too. A frame takes the
           pointer from the page, so it lets go while a resize drag runs. */}
-      <iframe
-        className="block h-full min-h-[60dvh] w-full border-0 [body:has([data-separator=active])_&]:pointer-events-none"
-        key={url.href}
-        ref={frameRef}
-        src={artifactOpenPath(url.host, `${url.pathname}${url.search}`)}
-        title={props.card.title}
-      />
+          <iframe
+            className="block h-full min-h-[60dvh] w-full border-0 [body:has([data-separator=active])_&]:pointer-events-none"
+            key={url.href}
+            ref={frameRef}
+            src={artifactOpenPath(url.host, `${url.pathname}${url.search}`)}
+            title={props.card.title}
+          />
+        </>
+      )}
     </DetailsPanel>
+  );
+}
+
+function PreviewStatus(props: {
+  action?: ReactNode;
+  description: string;
+  icon: ReactNode;
+  title: string;
+}) {
+  return (
+    <div
+      className="flex h-full min-h-[60dvh] flex-col items-center justify-center gap-3 px-6 text-center"
+      role="status"
+    >
+      {props.icon}
+      <div>
+        <p className="m-0 text-sm font-medium text-dashboard-text">
+          {props.title}
+        </p>
+        <p className="m-0 mt-1 text-sm text-dashboard-text-muted">
+          {props.description}
+        </p>
+      </div>
+      {props.action}
+    </div>
   );
 }

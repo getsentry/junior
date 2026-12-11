@@ -183,7 +183,6 @@ type PatchContext = PluginStartedTaskContext<z.output<typeof payloadSchema>>;
 /** The pull request fields of a conflict that the head facts do not read. */
 interface ConflictFields {
   baseBranch: string | undefined;
-  draft: boolean | undefined;
   url: string | undefined;
 }
 
@@ -225,7 +224,6 @@ async function observeMergeState(
               headSha: node.headRefOid,
               ...(fields.url && { url: fields.url }),
             },
-            draft: fields.draft === true,
             pushedAtMs: ctx.payload.juniorPushedAtMs,
             ref: pullRequest,
           },
@@ -282,7 +280,6 @@ async function storeCard(
   if (stored && node.state === "OPEN") {
     await observeMergeState(ctx, loaders, ref, node, {
       baseBranch: node.baseRefName,
-      draft: node.isDraft,
       url: node.url,
     });
   }
@@ -348,7 +345,6 @@ export function githubPullRequestPatchTask(
         });
         await observeMergeState(ctx, loaders, ref, node, {
           baseBranch: cached?.base?.ref,
-          draft: cached?.draft,
           url: cached?.html_url,
         });
       }

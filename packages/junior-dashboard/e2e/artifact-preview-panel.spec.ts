@@ -157,3 +157,109 @@ test("Details lists the artifacts, and a row opens the dev preview", async ({
   await panel.getByRole("button", { name: "Close dev preview" }).click();
   await expect(artifacts).toBeVisible();
 });
+
+/**
+ * Serve a stopped preview's status, and start it as `start` says.
+ * Returns the routes' state, which a spec moves between steps.
+ */
+async function routePreviewStatus(
+  page: Page,
+  start: "starting" | "unavailable",
+) {
+  const state = { status: "stopped", starts: 0 };
+  await page.route("**/api/artifacts/*/preview", async (route) => {
+    await route.fulfill({ json: { status: state.status } });
+  });
+  await page.route("**/api/artifacts/*/preview/start", async (route) => {
+    state.starts += 1;
+    await route.fulfill({ json: { status: start } });
+  });
+  return state;
+}
+
+async function openStoppedPreview(page: Page, baseURL: string) {
+  await page.setViewportSize(desktop);
+  await openThreadInApp(page, baseURL, THREAD_ID);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  await expect(panel.getByText("Opening the preview")).toBeVisible();
+  // Nothing to open in a new tab while it does not run.
+  await expect(
+    panel.getByRole("link", { name: "Open in a new tab" }),
+  ).toHaveCount(0);
+  return panel;
+}
+
+test("a stopped dev preview starts again when it opens", async ({
+  page,
+  dashboard,
+}) => {
+  const state = await routePreviewStatus(page, "starting");
+  const panel = await openStoppedPreview(page, dashboard.baseURL);
+  await expect.poll(() => state.starts).toBe(1);
+  state.status = "running";
+  await page.clock.runFor(2_000);
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+  await expect(
+    panel.getByRole("link", { name: "Open in a new tab" }),
+  ).toBeVisible();
+});
+
+test("a dev preview that exits while it starts offers Try again", async ({
+  page,
+  dashboard,
+}) => {
+  const state = await routePreviewStatus(page, "starting");
+  const panel = await openStoppedPreview(page, dashboard.baseURL);
+  await expect.poll(() => state.starts).toBe(1);
+  // Still stopped after the start: its dev server exited.
+  await page.clock.runFor(2_000);
+  await expect(panel.getByText("The preview didn't open")).toBeVisible();
+  state.status = "running";
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+});
+
+test("a dev preview that only Junior can open asks Junior", async ({
+  page,
+  dashboard,
+}) => {
+  const state = await routePreviewStatus(page, "unavailable");
+  const send = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().endsWith(`/${encodeURIComponent(THREAD_ID)}/messages`),
+  );
+  const panel = await openStoppedPreview(page, dashboard.baseURL);
+  const body: { message?: string } = (await send).postDataJSON();
+  expect(body.message).toBe(
+    "Open the dev preview of artifact ingest-latency-a1b2 again.",
+  );
+  // Junior's Turn has not opened it yet, so the panel keeps waiting.
+  await page.clock.runFor(2_000);
+  await expect(panel.getByText("Opening the preview")).toBeVisible();
+  state.status = "running";
+  await page.clock.runFor(2_000);
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+});
+
+test("the URL names the open dev preview, so a link opens it", async ({
+  page,
+  dashboard,
+}) => {
+  await page.setViewportSize(desktop);
+  await openThreadInApp(
+    page,
+    dashboard.baseURL,
+    THREAD_ID,
+    "?preview=ingest-latency-a1b2",
+  );
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+  await panel.getByRole("button", { name: "Close dev preview" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page).not.toHaveURL(/preview=/);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  await expect(page).toHaveURL(/[?&]preview=ingest-latency-a1b2/);
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+});

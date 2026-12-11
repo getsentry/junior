@@ -87,6 +87,7 @@ function liveAnnotation(
       label,
       objectType: annotation.objectType,
       plugin,
+      ...(annotation.subject ? { subject: annotation.subject } : undefined),
       title: annotation.title,
       url,
       createdAt,

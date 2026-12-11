@@ -14,6 +14,7 @@ import {
   WebSocket as UndiciWebSocket,
 } from "undici";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { checkArtifactFileRequest } from "@/artifacts/edge";
 import { ARTIFACT_OPEN_PATH } from "@/artifacts/open-path";
 import {
   artifactPreviewSecret,
@@ -229,6 +230,42 @@ describe("artifact hosts", () => {
     expect(outside.status).toBe(404);
   });
 
+  it("checks a request for an artifact's files at the edge with the host's session", async () => {
+    const { app, context } = await createArtifactApp();
+    const cookie = await signIn(context, app, HOST);
+    const otherCookie = await signIn(context, app, `other-a1b2.${DOMAIN}`);
+    const devCookie = await signIn(context, app, `dev--demo-x7k2.${DOMAIN}`);
+    const options = {
+      domain: DOMAIN,
+      secret: context.config.secrets.juniorSecret!,
+    };
+    const check = async (url: string, headers: Record<string, string> = {}) =>
+      (await checkArtifactFileRequest(new Request(url, { headers }), options))
+        ?.status;
+    const asset = `https://${HOST}/_a/demo-x7k2/assets/index-1a2b.js`;
+
+    expect(await check(asset, { cookie })).toBeUndefined();
+    expect(await check(asset)).toBe(401);
+    expect(await check(asset, { cookie: otherCookie })).toBe(401);
+    const [payload] = cookie.split("=")[1]!.split(".");
+    expect(
+      await check(asset, { cookie: `${cookie.split("=")[0]}=${payload}.AAAA` }),
+    ).toBe(401);
+    // A published host serves only its own artifact's files.
+    expect(
+      await check(`https://${HOST}/_a/other-a1b2/assets/index-1a2b.js`, {
+        cookie,
+      }),
+    ).toBe(404);
+    expect(
+      await check(`https://junior.example.com/_a/demo-x7k2/x.js`, { cookie }),
+    ).toBe(404);
+    // A dev host needs its own session, on any path of its dev server.
+    const devAsset = `https://dev--demo-x7k2.${DOMAIN}/_a/vite.js`;
+    expect(await check(devAsset, { cookie: devCookie })).toBeUndefined();
+    expect(await check(devAsset, { cookie })).toBe(401);
+  });
+
   it("serves the published version of an artifact", async () => {
     const { app, context } = await createArtifactApp();
     const cookie = await signIn(context, app, HOST);
@@ -397,8 +434,8 @@ describe("artifact hosts", () => {
     devServer.mockRejectedValue(new TypeError("fetch failed"));
     expect((await get()).status).toBe(503);
 
-    // A viewer never starts a stopped sandbox. A new openArtifactPreview
-    // moves updatedAt, so the next request checks the sandbox again.
+    // Viewing never starts a stopped sandbox. A new start moves updatedAt,
+    // so the next request checks the sandbox again.
     await session.stop();
     await db
       .update(juniorArtifactPreviews)

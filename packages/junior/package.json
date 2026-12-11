@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior",
-  "version": "0.338.0",
+  "version": "0.340.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -35,6 +35,10 @@
     "./api": {
       "types": "./dist/api.d.ts",
       "default": "./dist/api.js"
+    },
+    "./artifacts-proxy": {
+      "types": "./dist/artifacts-proxy.d.ts",
+      "default": "./dist/artifacts-proxy.js"
     },
     "./api/schema": {
       "types": "./dist/api/schema.d.ts",
