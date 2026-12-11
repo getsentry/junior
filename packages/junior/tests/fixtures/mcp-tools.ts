@@ -1,11 +1,11 @@
 import { type AppContext } from "@/app/context";
-import type { ConversationMessageMeta } from "@/chat/state/conversation";
-import { createSqlStore } from "@/conversations/sql/store";
+import type { ThreadMessageMeta } from "@/chat/state/thread";
+import { createSqlStore } from "@/threads/sql/store";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { insertInboxItem, type InboxItem } from "@/inbox/store";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
-import { juniorConversationParticipants } from "@/db/schema";
+import { juniorThreadParticipants } from "@/db/schema";
 
 const DESTINATION = {
   channelId: "C123",
@@ -20,7 +20,7 @@ async function requireViewer(app: AppContext, email: string) {
 }
 
 /** Store one root Conversation that the named viewer takes part in. */
-export async function seedMcpConversation(
+export async function seedMcpThread(
   app: AppContext,
   args: {
     conversationId: string;
@@ -39,7 +39,7 @@ export async function seedMcpConversation(
     visibility: args.visibility ?? "public",
   });
   const viewer = await requireViewer(app, args.email);
-  await sql.db().insert(juniorConversationParticipants).values({
+  await sql.db().insert(juniorThreadParticipants).values({
     lastMessageAt: new Date(),
     rootConversationId: args.conversationId,
     userId: viewer.id,
@@ -54,7 +54,7 @@ export async function appendMcpMessages(
     messageId?: string;
     role: "assistant" | "user";
     text: string;
-    meta?: ConversationMessageMeta;
+    meta?: ThreadMessageMeta;
   }[],
 ): Promise<void> {
   const nowMs = Date.now();

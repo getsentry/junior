@@ -1,15 +1,15 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
-import type { ConversationStore } from "@/conversations/store";
+import type { ThreadStore } from "@/threads/store";
 import type { AgentRun, SpawnAgent, SpawnAgentInput } from "@/chat/agent/types";
 import { actorFromRun } from "@/chat/agent/types";
-import { readConversationLineage } from "@/conversations/lineage";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import { readThreadLineage } from "@/threads/lineage";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { spawnChildAgent, type ChildTurnInbox } from "./create";
 import { AgentDepthLimitError } from "./errors";
 
 type SpawnOptions = {
-  conversationStore?: ConversationStore;
+  conversationStore?: ThreadStore;
   /**
    * How many levels of child agents can start their own child agents, from
    * `limits.maxAgentDepth`. 0 lets only the root start them.
@@ -18,7 +18,7 @@ type SpawnOptions = {
   state?: StateAdapter;
 } & (
   | {
-      queue: ConversationWorkQueue | (() => ConversationWorkQueue);
+      queue: ThreadWorkQueue | (() => ThreadWorkQueue);
       turnInbox?: undefined;
     }
   | { queue?: undefined; turnInbox: ChildTurnInbox }
@@ -33,7 +33,7 @@ async function assertCanStartChildAgent(
   conversationId: string,
   maxAgentDepth: number,
 ): Promise<void> {
-  const lineage = await readConversationLineage(app, conversationId);
+  const lineage = await readThreadLineage(app, conversationId);
   const root = lineage[0];
   if (
     !root ||

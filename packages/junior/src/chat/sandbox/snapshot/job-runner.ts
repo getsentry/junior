@@ -13,7 +13,7 @@ import { loadSnapshotsForProfile } from "@/chat/sandbox/snapshot/store";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { resolveWorkspaceSnapshot } from "@/chat/sandbox/snapshot/workspace";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { getWorkspace } from "@/workspaces/store";
 import type { Workspace } from "@/workspaces/types";
 import { workspaceSnapshotFinishedEvent } from "./events";
@@ -46,7 +46,7 @@ async function publishFinishedEvent(
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
 ): Promise<void> {
   const event = workspaceSnapshotFinishedEvent(input);
-  const queue = createVercelConversationWorkQueue(app);
+  const queue = createVercelThreadWorkQueue(app);
   await ingestEvent(app, event, { queue });
 }
 

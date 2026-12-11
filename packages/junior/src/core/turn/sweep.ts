@@ -11,7 +11,7 @@ import {
   publishEndedTurns,
   resendUnhandledEnd,
 } from "@/core/turn/ended";
-import { findUnplacedConversations } from "@/core/turn/inbox";
+import { findUnplacedThreads } from "@/core/turn/inbox";
 import { endWorkPending, turnAhead } from "@/core/turn/run-order";
 import { pastNotBefore } from "@/core/turn/state";
 import { expireWaits, findExpiredWaits } from "@/core/turn/wait";
@@ -49,7 +49,7 @@ export async function sweepTurns(
       const [turns, unplaced, expired, unpublished, unhandled] =
         await Promise.all([
           findStalledTurns(ctx, options),
-          findUnplacedConversations(ctx, options),
+          findUnplacedThreads(ctx, options),
           findExpiredWaits(ctx, { limit: BATCH }),
           findStaleUnpublishedEnds(ctx, options),
           findStaleUnhandledEnds(ctx, options),

@@ -1,6 +1,6 @@
 import * as Sentry from "@/chat/sentry";
 import { configureLogging } from "@/chat/logging";
-import { getCurrentConversationPrivacy } from "@/chat/conversation-privacy";
+import { getCurrentThreadPrivacy } from "@/chat/thread-privacy";
 import {
   setChatSpanEndAttributes,
   setChatSpanStartAttributes,
@@ -99,7 +99,7 @@ export function getBrowserSentryConfig(): BrowserSentryConfig | undefined {
 function setAiSdkSpanAttributes(span: Sentry.Span): void {
   span.setAttribute(
     "app.conversation.privacy",
-    getCurrentConversationPrivacy() ?? "private",
+    getCurrentThreadPrivacy() ?? "private",
   );
 }
 

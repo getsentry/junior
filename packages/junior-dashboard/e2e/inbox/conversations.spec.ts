@@ -1,11 +1,11 @@
-import { conversationMenuRow } from "./conversationMenu";
+import { threadMenuRow } from "./conversationMenu";
 import type { Page } from "@playwright/test";
 import { readClipboard } from "../clipboard";
 import { withRequestedMailbox, waitForOutlineRead } from "../harness";
 import { expectRequestBudget } from "../request-budget";
 import { expect, test } from "../test";
 import { screenshot } from "../screenshot";
-import { mockConversationDetail } from "../mock-reports";
+import { mockThreadDetail } from "../mock-reports";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 
 test.describe("new UI", () => {
@@ -775,7 +775,7 @@ test.describe("new UI", () => {
       async (route) => {
         await route.fulfill({
           json: {
-            ...(await mockConversationDetail(route)),
+            ...(await mockThreadDetail(route)),
             isParticipant: true,
           },
         });
@@ -785,7 +785,7 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent(childConversationId)}`,
     );
     await page.getByRole("button", { name: "Conversation menu" }).click();
-    await expect(conversationMenuRow(page, "Pin")).toBeDisabled();
+    await expect(threadMenuRow(page, "Pin")).toBeDisabled();
   });
 
   test("rates a Junior Reply once, with time to change it", async ({

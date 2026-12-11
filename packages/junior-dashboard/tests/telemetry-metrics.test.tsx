@@ -8,7 +8,7 @@ import {
   DurationMetric,
   TokenMetric,
   ToolCallsMetric,
-} from "../src/client/conversations/TelemetryMetrics";
+} from "../src/client/threads/TelemetryMetrics";
 import { renderInDocument } from "./render-in-document";
 
 const shimmerClass = /class="[^"]*\bshimmer\b/;

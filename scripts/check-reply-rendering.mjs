@@ -35,7 +35,7 @@ export const HANDLERS = [
   },
   {
     surface: "dashboard",
-    file: "packages/junior-dashboard/src/client/conversations/TranscriptMessageView.tsx",
+    file: "packages/junior-dashboard/src/client/threads/TranscriptMessageView.tsx",
     block: "switch (card.kind) {",
     name: /case "(\w+)":/g,
     prefix: "card:",

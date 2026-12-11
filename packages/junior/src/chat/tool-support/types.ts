@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { FileUpload } from "chat";
-import type { TurnBehavior } from "@/conversations/kind-behavior";
+import type { TurnBehavior } from "@/threads/kind-behavior";
 import type {
   ParentMessageSource,
   EventAutomationSource,
@@ -30,9 +30,9 @@ import type { SlackActionToken } from "@/chat/slack/action-token";
 import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import type { MessageAgent, SpawnAgent } from "@/chat/agent/types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { Workspace } from "@/workspaces/types";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { WatchCreator } from "@/chat/events/watch-creator";
 
@@ -82,7 +82,7 @@ interface BaseToolRuntimeContext {
   app: AppContext;
   attachmentStorage?: AttachmentStorage | undefined;
   /** Queue of the app. Without it, Inbox item tools use the Vercel queue. */
-  conversationWorkQueue?: ConversationWorkQueue | undefined;
+  conversationWorkQueue?: ThreadWorkQueue | undefined;
   messageAgent?: MessageAgent;
   spawnAgent?: SpawnAgent;
   /**
@@ -117,7 +117,7 @@ interface BaseToolRuntimeContext {
   /** Legacy Location identity used by memory and plugin contexts. */
   locationId?: string;
   /** Stored Conversation visibility used by tools. */
-  conversationPrivacy?: ConversationPrivacy | undefined;
+  conversationPrivacy?: ThreadPrivacy | undefined;
   /** The Space of the Conversation's root, read when the Turn starts. */
   spaceId?: string | undefined;
 

@@ -1,8 +1,5 @@
 import { defineOperation, writeAnnotations } from "@/api/operation";
-import {
-  setConversationArchive,
-  stopArchivedWork,
-} from "@/conversations/archive";
+import { setThreadArchive, stopArchivedWork } from "@/threads/archive";
 import { requireMemberSpace, requireSpace, spaceReport } from "../access";
 import { getSpaceRoot } from "../root";
 import {
@@ -29,7 +26,7 @@ export const archiveSpaceOperation = defineOperation({
     if (archived !== (space.archivedAt !== null)) {
       // A Space archive applies whatever the root did since the page read
       // it, so it does not check the root's activity.
-      await setConversationArchive(
+      await setThreadArchive(
         app,
         archived
           ? {

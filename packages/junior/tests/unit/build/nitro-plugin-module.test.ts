@@ -18,7 +18,7 @@ import {
   JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
-  JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
+  JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_HEARTBEAT_CRON_SCHEDULE,
   JUNIOR_HEARTBEAT_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
@@ -129,9 +129,7 @@ describe("juniorNitro plugin modules", () => {
     expect(vercel.functions).toEqual({
       maxDuration: 300,
     });
-    expect(
-      vercel.functionRules?.[JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE],
-    ).toEqual({
+    expect(vercel.functionRules?.[JUNIOR_THREAD_WORK_CALLBACK_ROUTE]).toEqual({
       maxDuration: 300,
       experimentalTriggers: [
         {
@@ -242,7 +240,7 @@ describe("juniorNitro plugin modules", () => {
             memory: 1024,
           },
           functionRules: {
-            [JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE]: {
+            [JUNIOR_THREAD_WORK_CALLBACK_ROUTE]: {
               memory: 2048,
               experimentalTriggers: [
                 {
@@ -287,9 +285,7 @@ describe("juniorNitro plugin modules", () => {
       maxDuration: 300,
       memory: 1024,
     });
-    expect(
-      vercel.functionRules?.[JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE],
-    ).toEqual({
+    expect(vercel.functionRules?.[JUNIOR_THREAD_WORK_CALLBACK_ROUTE]).toEqual({
       maxDuration: 300,
       memory: 2048,
       experimentalTriggers: [
@@ -335,7 +331,7 @@ describe("juniorNitro plugin modules", () => {
     const vercel = getVercelOptions(nitro);
 
     expect(
-      vercel.functionRules?.[JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE]
+      vercel.functionRules?.[JUNIOR_THREAD_WORK_CALLBACK_ROUTE]
         ?.experimentalTriggers,
     ).toEqual([
       {
@@ -358,7 +354,7 @@ describe("juniorNitro plugin modules", () => {
         rootDir: "/tmp/junior-app",
         vercel: {
           functionRules: {
-            [JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE]: {
+            [JUNIOR_THREAD_WORK_CALLBACK_ROUTE]: {
               experimentalTriggers: [
                 {
                   type: "queue/v2beta",
@@ -384,7 +380,7 @@ describe("juniorNitro plugin modules", () => {
     const vercel = getVercelOptions(nitro);
 
     expect(
-      vercel.functionRules?.[JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE]
+      vercel.functionRules?.[JUNIOR_THREAD_WORK_CALLBACK_ROUTE]
         ?.experimentalTriggers,
     ).toEqual([
       {
@@ -413,7 +409,7 @@ describe("juniorNitro plugin modules", () => {
         vercel: {
           functions: { maxDuration: 120 },
           functionRules: {
-            [JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE]: {
+            [JUNIOR_THREAD_WORK_CALLBACK_ROUTE]: {
               maxDuration: 180,
             },
           },
@@ -428,8 +424,7 @@ describe("juniorNitro plugin modules", () => {
 
     expect(vercel.functions?.["maxDuration"]).toBe(800);
     expect(
-      vercel.functionRules?.[JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE]
-        ?.maxDuration,
+      vercel.functionRules?.[JUNIOR_THREAD_WORK_CALLBACK_ROUTE]?.maxDuration,
     ).toBe(800);
     expect(
       vercel.functionRules?.[JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE]?.maxDuration,

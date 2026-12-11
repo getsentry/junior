@@ -6,7 +6,7 @@ import {
   type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
-import type { ConversationStore } from "@/conversations/store";
+import type { ThreadStore } from "@/threads/store";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { buildAgentsInstructionsMessage } from "@/chat/repository-instructions";
@@ -27,16 +27,16 @@ import {
   loadTurnCheckpoint,
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
-import { resolveDestinationVisibility } from "@/conversations/destination-visibility";
+import { resolveDestinationVisibility } from "@/threads/destination-visibility";
 import { appendInboundMessage } from "@/chat/task-execution/store";
 import { turnCursorKey } from "@/chat/task-execution/turn-cursor-keys";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   commitMessages,
-  loadConversationProjection,
+  loadThreadProjection,
   recordAuthorizationCompleted,
-} from "@/conversations/projection";
-import { loadTurnStart } from "@/conversations/turn-lifecycle";
+} from "@/threads/projection";
+import { loadTurnStart } from "@/threads/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import { recordTurnStart } from "../../fixtures/turn-start";
 import { useSentryCapture } from "../../fixtures/sentry";
@@ -112,7 +112,7 @@ function assistantMessage(text: string, timestamp: number): PiMessage {
   } as PiMessage;
 }
 
-function failingConversationStore(): ConversationStore {
+function failingThreadStore(): ThreadStore {
   return {
     createChild: vi.fn(),
     get: vi.fn(),
@@ -607,7 +607,7 @@ describe("turn checkpoint", () => {
   it("stores Source and Actor on the Turn while keeping Destination out of Redis", async () => {
     const conversationId = "slack:C123:no-nested-routing";
     const turnId = "turn-no-nested-routing";
-    const conversationStore: ConversationStore = {
+    const conversationStore: ThreadStore = {
       createChild: vi.fn(),
       get: vi.fn(),
       getConversationIdByProviderConversation: vi.fn(async () => undefined),
@@ -780,7 +780,7 @@ describe("turn checkpoint", () => {
       upsertTurnRecord(app, {
         source: createWebSource("slack:C123:metadata-failure"),
         conversationId: "slack:C123:metadata-failure",
-        conversationStore: failingConversationStore(),
+        conversationStore: failingThreadStore(),
         destination: SLACK_DESTINATION,
         piMessages: [userMessage("persist anyway")],
         turnId: "turn-metadata-failure",
@@ -803,7 +803,7 @@ describe("turn checkpoint", () => {
     await expect(
       recordTurnSummary(app, {
         conversationId: "slack:C123:summary-metadata-failure",
-        conversationStore: failingConversationStore(),
+        conversationStore: failingThreadStore(),
         destination: SLACK_DESTINATION,
         turnId: "turn-summary-metadata-failure",
         sliceId: 1,
@@ -1030,7 +1030,7 @@ describe("turn checkpoint", () => {
       ).map(({ message }) => message),
     ).toEqual([currentQuestion]);
     expect(scoped).toMatchObject({ actor: SLACK_ACTOR });
-    const projection = await loadConversationProjection(app, {
+    const projection = await loadThreadProjection(app, {
       conversationId: "conversation-turn-scope",
     });
     expect(projection.messages).toEqual([previousQuestion, currentQuestion]);
@@ -1770,7 +1770,7 @@ describe("turn checkpoint", () => {
       authorizationId: "authorization-stale-read",
     });
     const [, authObservation] = (
-      await loadConversationProjection(app, { conversationId })
+      await loadThreadProjection(app, { conversationId })
     ).messages;
 
     await expect(save([request], read)).rejects.toThrow(
@@ -2036,7 +2036,7 @@ describe("turn checkpoint", () => {
 
     expect(
       (
-        await loadConversationProjection(app, {
+        await loadThreadProjection(app, {
           conversationId: "conversation-projection-pin",
         })
       ).messages,

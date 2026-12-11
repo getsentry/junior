@@ -1,11 +1,11 @@
 id: conversation-archive-one-writer
 language: TypeScript
 severity: error
-message: "Only setArchivedAt in packages/junior/src/conversations/sql/conversation-tree.ts may write a Conversation's archived_at. Call setArchivedAt, with a guard when the write must still hold for the latest row."
+message: "Only setArchivedAt in packages/junior/src/threads/sql/thread-tree.ts may write a Conversation's archived_at. Call setArchivedAt, with a guard when the write must still hold for the latest row."
 files:
   - packages/junior/src/**/*.ts
 ignores:
-  - packages/junior/src/conversations/sql/conversation-tree.ts
+  - packages/junior/src/threads/sql/thread-tree.ts
 rule:
   pattern: $DB.set($VALUES)
   has:

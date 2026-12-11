@@ -12,7 +12,7 @@ import {
 } from "./slack-passive-route";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import { SlackEventPersistenceError } from "./slack-event-persistence-error";
-import type { ConversationStore } from "@/conversations/store";
+import type { ThreadStore } from "@/threads/store";
 import {
   normalizeIncomingSlackThreadId,
   withNormalizedSlackThreadId,
@@ -24,7 +24,7 @@ import {
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
 import type { SlackConversationRoute } from "@/chat/task-execution/slack-metadata";
 import type { InboundMessage } from "@/chat/task-execution/state";
@@ -34,7 +34,7 @@ import {
 } from "@/chat/task-execution/store";
 import type { AppContext } from "@/app/context-types";
 import { compat__engineFor } from "@/chat/configuration/compat__turn-engine";
-import { writeConversationTitle } from "@/turn-steps/turn-end-tasks";
+import { writeThreadTitle } from "@/turn-steps/turn-end-tasks";
 
 /** The message with its thread id normalized, and that thread id. */
 export function normalizeMessageSlackThreadId(message: Message): {
@@ -86,7 +86,7 @@ export async function resolveSlackConversationId(
     canonicalSlackThreadId: string;
     /** Claim an unowned thread for the Conversation this message starts. */
     claimAtMs?: number;
-    conversationStore?: ConversationStore | undefined;
+    conversationStore?: ThreadStore | undefined;
     installation: SlackInstallationContext;
   },
 ): Promise<string> {
@@ -156,7 +156,7 @@ export async function buildSlackInput(
 // Persisting a Slack message appends it, and titles a thread whose request
 // ingress answered with no Turn.
 export type PersistApp = Parameters<typeof appendAndEnqueueInboundMessage>[0] &
-  Parameters<typeof writeConversationTitle>[0];
+  Parameters<typeof writeThreadTitle>[0];
 
 /**
  * Appends one Slack message to its Conversation's mailbox with its
@@ -169,8 +169,8 @@ export async function persistSlackMessage(
     facts?: SlackInteractionInputFacts | undefined;
     installation: SlackInstallationContext;
     message: Message;
-    conversationStore?: ConversationStore | undefined;
-    queue: ConversationWorkQueue;
+    conversationStore?: ThreadStore | undefined;
+    queue: ThreadWorkQueue;
     receivedAtMs: number;
     route: SlackConversationRoute;
     state: StateAdapter;
@@ -244,6 +244,6 @@ export async function persistSlackMessage(
   // As main's Slack Turn, a request that ingress answered with no Turn
   // starts the title once its Messages are stored.
   if (appended.answered) {
-    await writeConversationTitle(app, conversationId);
+    await writeThreadTitle(app, conversationId);
   }
 }

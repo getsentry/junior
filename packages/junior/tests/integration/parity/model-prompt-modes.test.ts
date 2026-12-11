@@ -2,7 +2,7 @@
 // engine, compared with its root's Turn.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
 import {
@@ -42,13 +42,10 @@ async function threadTurns(engine: Engine) {
   await fixture.drain();
   const [thread] = await testApp()
     .sql.db()
-    .select({ id: juniorConversations.conversationId })
-    .from(juniorConversations)
+    .select({ id: juniorThreads.conversationId })
+    .from(juniorThreads)
     .where(
-      eq(
-        juniorConversations.parentConversationId,
-        fixture.conversationId(THREAD_TS),
-      ),
+      eq(juniorThreads.parentConversationId, fixture.conversationId(THREAD_TS)),
     );
   // Thread participation follows the root.
   await fixture.webJoin(fixture.conversationId(THREAD_TS));

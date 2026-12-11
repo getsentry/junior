@@ -12,10 +12,7 @@ import { promptPlatform } from "@/chat/agent/prompt";
 import { bindTurnTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import {
-  promptModeTurnTools,
-  turnBehavior,
-} from "@/conversations/kind-behavior";
+import { promptModeTurnTools, turnBehavior } from "@/threads/kind-behavior";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";

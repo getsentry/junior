@@ -1,10 +1,10 @@
 /** Run-scoped skill discovery and explicit invocation. */
 import type { AgentRun } from "@/chat/agent/types";
 import type { Actor } from "@sentry/junior-plugin-api";
-import { dispatchInstructionsInvokeSkills } from "@/conversations/kind-behavior";
-import { recordSkillLoaded } from "@/conversations/projection";
+import { dispatchInstructionsInvokeSkills } from "@/threads/kind-behavior";
+import { recordSkillLoaded } from "@/threads/projection";
 import { logWarn } from "@/chat/logging";
-import { instructionProvenanceFor } from "@/conversations/provenance";
+import { instructionProvenanceFor } from "@/threads/provenance";
 import {
   discoverSkills,
   logSkillDiscovery,

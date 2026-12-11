@@ -8,7 +8,7 @@ import {
   toCanonicalInputMessage,
   toCanonicalOutputMessage,
   toGenAiMessagesTraceAttributes,
-} from "@/chat/conversation-privacy";
+} from "@/chat/thread-privacy";
 import {
   extractGenAiUsageAttributes,
   normalizeGenAiFinishReason,

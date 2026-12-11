@@ -1,12 +1,12 @@
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
 import { readMessageAttachments } from "@/chat/attachments/input";
-import { normalizeConversationText } from "@/chat/services/conversation-memory";
+import { normalizeThreadText } from "@/chat/services/thread-memory";
 import type {
-  ConversationAuthor,
-  ConversationMessage,
-  ThreadConversationState,
-} from "@/chat/state/conversation";
+  ThreadAuthor,
+  ThreadMessage,
+  ThreadState,
+} from "@/chat/state/thread";
 import type { AgentInstructionInput } from "@/chat/agent/types";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import { eventInboxItemInputs, loadInboxItemInput } from "@/inbox/prompt-input";
@@ -60,16 +60,16 @@ export async function webTurnInputs(
  * keeps its own transcript Message and Inbox item change record, so the
  * dashboard shows what each Message did even when several share a Turn.
  */
-export function webConversationMessage(
+export function webThreadMessage(
   message: InboundMessage,
-  author: ConversationAuthor,
-): ConversationMessage {
+  author: ThreadAuthor,
+): ThreadMessage {
   const attachments = readMessageAttachments(message.input.attachments);
   const { artifactComments, reviewItemChange } = message.input;
   return {
     id: message.inboundMessageId,
     role: "user",
-    text: normalizeConversationText(message.input.text),
+    text: normalizeThreadText(message.input.text),
     createdAtMs: message.createdAtMs,
     author,
     ...(message.input.authorIdentityId
@@ -95,9 +95,9 @@ export function webConversationMessage(
  */
 export function webTurnInputMessages(
   batch: readonly Pick<MailboxTurnInput, "author" | "message">[],
-): ConversationMessage[] {
+): ThreadMessage[] {
   return batch.map((entry, index) => {
-    const message = webConversationMessage(entry.message, entry.author);
+    const message = webThreadMessage(entry.message, entry.author);
     return index === 0
       ? { ...message, meta: { ...message.meta, replied: false } }
       : message;
@@ -110,10 +110,10 @@ export function webTurnInputMessages(
  * its other input ids have no saved Message.
  */
 export function savedTurnInputMessages(
-  conversation: ThreadConversationState,
-  turnMessage: ConversationMessage,
+  conversation: ThreadState,
+  turnMessage: ThreadMessage,
   inputMessageIds: readonly string[] | undefined,
-): ConversationMessage[] {
+): ThreadMessage[] {
   const saved = (inputMessageIds ?? []).flatMap(
     (id) =>
       conversation.messages.find(
@@ -138,7 +138,7 @@ export async function mailboxTurnInputs(
 ): Promise<{
   eventMeta: ReturnType<typeof eventBatchMessageMeta>;
   inputs: AgentInstructionInput[];
-  webInputMessages: ConversationMessage[];
+  webInputMessages: ThreadMessage[];
 }> {
   const messages = batch.map((entry) => entry.message);
   if (fromParent) {

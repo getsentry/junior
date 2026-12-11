@@ -239,7 +239,7 @@ const QUESTION_ANSWER_TRUST_RULE =
   "- A `<question-answer tool_use_id>` is an answer to your `askUserQuestion` call with that id, from the person on its `Answered by` line, who may not be an assignee. Continue the work that asked it, as the answer says.";
 
 /** Block 3 line that says which inputs of a person's Turn are the job. */
-const CONVERSATION_JOB_TRUST_RULE =
+const THREAD_JOB_TRUST_RULE =
   "- The job is the `<current-instruction>`, `<task>`, `<question-answer>`, and `<artifact-comments>` inputs of this Turn, in order. An `<agent-result>` or `<agent-message>` reports on earlier work.";
 
 /** Block 3 line that keeps who asks apart from who reported. */
@@ -252,14 +252,14 @@ const ATTRIBUTION_TRUST_RULE =
  */
 const RULE_SET_TRUST_RULES: Record<RuleSet, string[]> = {
   conversation: [
-    CONVERSATION_JOB_TRUST_RULE,
+    THREAD_JOB_TRUST_RULE,
     QUESTION_ANSWER_TRUST_RULE,
     ATTRIBUTION_TRUST_RULE,
   ],
   child_agent: [QUESTION_ANSWER_TRUST_RULE],
   automation_run: [],
   lead: [
-    CONVERSATION_JOB_TRUST_RULE,
+    THREAD_JOB_TRUST_RULE,
     QUESTION_ANSWER_TRUST_RULE,
     ATTRIBUTION_TRUST_RULE,
   ],
@@ -309,7 +309,7 @@ const TOOL_CALL_STYLE_RULES = [
  * child's update needs no reply. It and `<slack-actions>` apply only to a
  * person's input and to a root's Turns.
  */
-const CONVERSATION_RULES = [
+const THREAD_RULES = [
   "- Runtime owns continuation and authorization notices; on resumed turns, answer with the final requested content only.",
   `- When a child agent's result or message has no news for people, such as checks that still run, end the Turn with \`${NO_REPLY_TOOL_NAME}\`. A done signal that is now true is news.`,
 ];
@@ -466,7 +466,7 @@ function buildCommunicationSections(
             TOOL_CALL_STYLE_RULES,
             attributes,
           ),
-          renderRuleSection("conversation", CONVERSATION_RULES, attributes),
+          renderRuleSection("conversation", THREAD_RULES, attributes),
           ...(platform === "slack"
             ? [
                 renderRuleSection(

@@ -1,5 +1,5 @@
 import { NOW_MS } from "../src/mock-reporting/fixtures";
-import { conversationMenuRow } from "./conversationMenu";
+import { threadMenuRow } from "./conversationMenu";
 import { expectRequestBudget } from "./request-budget";
 import { expect, test } from "./test";
 import { desktop, mobile, screenshot } from "./screenshot";
@@ -152,9 +152,9 @@ test("the Lead's own link shows the Conversation header", async ({
   ).toBeVisible();
   // A Space is always in the pane, so its menu has no Pin or Unpin.
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await expect(conversationMenuRow(page, "Edit Space")).toBeVisible();
-  await expect(conversationMenuRow(page, "Rename")).toHaveCount(0);
-  await expect(conversationMenuRow(page, /^(Pin|Unpin)$/)).toHaveCount(0);
+  await expect(threadMenuRow(page, "Edit Space")).toBeVisible();
+  await expect(threadMenuRow(page, "Rename")).toHaveCount(0);
+  await expect(threadMenuRow(page, /^(Pin|Unpin)$/)).toHaveCount(0);
 });
 
 test("home opens the Inbox, and the pane has no Lead", async ({
@@ -204,8 +204,8 @@ test.describe("on a touch screen", () => {
     ).toBeVisible();
     // The phone header holds the Space's menu.
     await page.getByRole("button", { name: "Conversation menu" }).click();
-    await expect(conversationMenuRow(page, "Leave")).toBeVisible();
-    await conversationMenuRow(page, "Conversation details").click();
+    await expect(threadMenuRow(page, "Leave")).toBeVisible();
+    await threadMenuRow(page, "Conversation details").click();
     const sheet = page.getByRole("dialog", { name: "Conversation details" });
     await expect(
       sheet

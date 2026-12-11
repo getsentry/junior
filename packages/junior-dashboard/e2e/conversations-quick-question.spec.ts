@@ -2,9 +2,9 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { screenshot } from "./screenshot";
 import { waitForReadPosition } from "./harness";
-import { mockConversationDetail } from "./mock-reports";
+import { mockThreadDetail } from "./mock-reports";
 
-const conversationId = "slack:CQA123:1770003600.000200";
+const threadId = "slack:CQA123:1770003600.000200";
 
 // Wide enough for details to open beside the chat by default.
 test.use({ viewport: { height: 900, width: 1440 } });
@@ -74,7 +74,7 @@ async function serveQuickQuestionFork(
   forks: ReadonlyArray<{ messageId: string }>,
   messages: Array<{ role: "assistant" | "user"; text: string }>,
 ) {
-  const source = `/api/conversations/${encodeURIComponent(conversationId)}`;
+  const source = `/api/conversations/${encodeURIComponent(threadId)}`;
   const fork = `/api/conversations/${encodeURIComponent(forkId)}`;
   await page.route(
     (url) => url.pathname.startsWith(fork),
@@ -85,7 +85,7 @@ async function serveQuickQuestionFork(
       if (url.pathname !== fork) {
         return route.fallback({ url: url.toString().replace(fork, source) });
       }
-      const detail = await mockConversationDetail(route, conversationId);
+      const detail = await mockThreadDetail(route, threadId);
       const reply = detail.events.findIndex(
         (event) =>
           "messageId" in event.data &&
@@ -124,7 +124,7 @@ test("asks a quick question about selected reply text", async ({
     quote: string;
   }> = [];
   await page.route(
-    `**/api/conversations/${encodeURIComponent(conversationId)}/quick-questions`,
+    `**/api/conversations/${encodeURIComponent(threadId)}/quick-questions`,
     async (route) => {
       forks.push(route.request().postDataJSON());
       await route.fulfill(
@@ -162,7 +162,7 @@ test("asks a quick question about selected reply text", async ({
   );
   await serveQuickQuestionFork(page, forks, messages);
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
   );
   await expect(
     page.locator("[data-quick-question-message-id]").first(),
@@ -250,7 +250,7 @@ test("a quick question finds this workspace's people, and closing it shows detai
     await route.fallback();
   });
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
   );
   const details = page.getByRole("complementary", {
     name: "Conversation details",
@@ -280,7 +280,7 @@ test("a quick question finds this workspace's people, and closing it shows detai
       .first(),
   ).toBeVisible();
   expect(searches.length).toBeGreaterThan(0);
-  expect(new Set(searches)).toEqual(new Set([conversationId]));
+  expect(new Set(searches)).toEqual(new Set([threadId]));
 
   // The first Escape closes the mention menu, the next the quick question.
   await page.keyboard.press("Escape");
@@ -295,7 +295,7 @@ test("quotes selected reply text in the message box", async ({
   dashboard,
 }) => {
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
   );
   await expect(
     page.locator("[data-quick-question-message-id]").first(),
@@ -371,7 +371,7 @@ test.describe("on a touch screen", () => {
     dashboard,
   }) => {
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
     const reply = page.locator("[data-quick-question-message-id]").last();
     await expect(reply).toBeVisible();

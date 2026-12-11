@@ -1,8 +1,8 @@
 // Parity cases for dashboard messages sent while a Turn runs, run on both
 // Turn engines.
 import { describe, expect, it } from "vitest";
-import { acceptedConversationMessageSchema } from "@/api/schema";
-import { cancelConversationPendingMessagesResponseSchema } from "@/conversations/schema/pending-messages";
+import { acceptedThreadMessageSchema } from "@/api/schema";
+import { cancelThreadPendingMessagesResponseSchema } from "@/threads/schema/pending-messages";
 import { heldReply, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
@@ -25,7 +25,7 @@ async function post(
     },
     viewerEmail,
   );
-  return acceptedConversationMessageSchema.parse(await response.json());
+  return acceptedThreadMessageSchema.parse(await response.json());
 }
 
 // The viewer joins the public root, as the dashboard's Join does.
@@ -141,7 +141,7 @@ describe.each(ENGINES)(
           { idempotencyKey: "bob", message: "WEB-BOB" },
           BOB,
         );
-        const cancelled = cancelConversationPendingMessagesResponseSchema.parse(
+        const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
           await (
             await fixture.webRequest(
               `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,

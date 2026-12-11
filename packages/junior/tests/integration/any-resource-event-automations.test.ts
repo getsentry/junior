@@ -7,15 +7,15 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { ingestEventAutomations } from "@/automations/events/ingest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import type { EventAutomationRecord } from "@/automations/events/types";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../fixtures/thread-work";
 import { context, execute, teamId } from "../fixtures/event-automations";
 import {
   createConfiguredJuniorSqlFixture,
@@ -32,13 +32,13 @@ vi.hoisted(() => {
 });
 
 let fixture: LocalJuniorSqlFixture;
-let queue: ConversationWorkQueueTestAdapter;
+let queue: ThreadWorkQueueTestAdapter;
 
 describe("event automations with no identifier", () => {
   beforeEach(async () => {
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    queue = createConversationWorkQueueTestAdapter();
+    queue = createThreadWorkQueueTestAdapter();
     // The automation tools save cards to the creation Conversation.
     await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",

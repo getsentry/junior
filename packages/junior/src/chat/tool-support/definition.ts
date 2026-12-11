@@ -3,7 +3,7 @@ import type { ToolExecutionMode } from "@earendil-works/pi-agent-core";
 import type { ToolAnnotations, ToolExposure } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { Action } from "@/chat/guardian/guardian";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 
 /**
  * Tool definition boundary for Pi-facing agent tools.
@@ -63,7 +63,7 @@ export type ActionDescription = Pick<
 export interface ToolExecuteOptions {
   experimental_context?: unknown;
   signal?: AbortSignal;
-  conversationPrivacy?: ConversationPrivacy;
+  conversationPrivacy?: ThreadPrivacy;
   toolCallId?: string;
 }
 

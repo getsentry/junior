@@ -19,7 +19,7 @@ import type { Identity } from "../../types";
 import type { DashboardHeaderNavItem } from "./layout/DashboardHeader";
 import { navItemIcon } from "../../components/layout/navIcons";
 import { ThemeSwitcher } from "../../components/ThemeSwitcher";
-import { DensitySwitcher } from "../../conversations/conversationDensity";
+import { DensitySwitcher } from "../../threads/threadDensity";
 import {
   Avatar,
   AvatarFallback,

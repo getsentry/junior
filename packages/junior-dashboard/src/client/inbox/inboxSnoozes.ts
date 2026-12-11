@@ -14,7 +14,7 @@ import { useToastManager } from "../components/ui/toast";
 import { useDebouncedValue } from "../debouncedValue";
 import { deleteDashboardResource, fetchDashboardJson, post } from "../http";
 import { inboxItemQueryKey, invalidateInboxItemCollections } from "./queries";
-import { itemConversationId, type InboxBundle } from "./inboxItemFormat";
+import { itemThreadId, type InboxBundle } from "./inboxItemFormat";
 import type { CustomSnoozeEnd } from "./snoozeChoices";
 
 const SNOOZES_PATH = "/api/inbox/snoozes";
@@ -212,7 +212,7 @@ export function useInboxSnoozes(read: SnoozedRead) {
       [
         item.id,
         item.rootConversationId,
-        itemConversationId(item),
+        itemThreadId(item),
         ...item.conversationIds,
       ].some((key) => key !== undefined && hiddenNow(key)),
     /**
