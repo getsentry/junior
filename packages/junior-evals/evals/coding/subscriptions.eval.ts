@@ -377,6 +377,7 @@ describe("Watches", () => {
     });
 
     const merged = await conversation.continue(mergedWebhook());
+    expect(merged.turns).not.toHaveLength(0);
     await expect(merged).toSatisfyJudge(
       RubricJudge,
       rubric({
