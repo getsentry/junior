@@ -1255,22 +1255,6 @@ export function getLogContextAttributes(): LogAttributes {
   return getBoundLogAttributes();
 }
 
-function createLogContextFromRequest(
-  request: Request,
-  context: Partial<LogContext> = {},
-): LogContext {
-  const url = new URL(request.url);
-  return {
-    ...context,
-    requestId:
-      context.requestId ?? request.headers.get("x-request-id") ?? undefined,
-    httpMethod: request.method,
-    httpPath: url.pathname,
-    urlFull: url.toString(),
-    userAgent: request.headers.get("user-agent") ?? undefined,
-  };
-}
-
 /** Attach filterable non-user context tags to Sentry. */
 function setSentryTagsFromContext(context: LogContext): void {
   const attrs = contextToAttributes(context);
@@ -1495,12 +1479,19 @@ export function setTags(context: LogContext = {}): void {
   setSentryUser(sentryUserIdentityFromContext(context));
 }
 
-/** Create a LogContext from an incoming HTTP request. */
+/**
+ * Create a LogContext from an incoming HTTP request. The SDK's `http.server`
+ * span already records the method, URL, and user agent.
+ */
 export function createRequestContext(
   request: Request,
   context: Partial<LogContext> = {},
 ): LogContext {
-  return createLogContextFromRequest(request, context);
+  return {
+    ...context,
+    requestId:
+      context.requestId ?? request.headers.get("x-request-id") ?? undefined,
+  };
 }
 
 /** Run a callback within a scoped log context. */

@@ -36,10 +36,6 @@ export interface LogContext {
   assistantUserName?: string;
   modelId?: string | undefined;
   skillName?: string;
-  httpMethod?: string;
-  httpPath?: string;
-  urlFull?: string;
-  userAgent?: string | undefined;
 }
 
 function definedAttributes(
@@ -79,10 +75,6 @@ export function logContextToAttributes(context: LogContext): LogAttributes {
     "gen_ai.agent.name": context.assistantUserName,
     "gen_ai.request.model": context.modelId,
     "app.skill.name": context.skillName,
-    "http.request.method": context.httpMethod,
-    "url.path": context.httpPath,
-    "url.full": context.urlFull,
-    "user_agent.original": context.userAgent,
   });
 }
 
