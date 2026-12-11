@@ -249,8 +249,10 @@ export function adaptSession(
           throw new Error(`mkdir ${target} failed: ${result.stderr.trim()}`);
         }
       }),
-    readFileToBuffer: (input) =>
-      run(() => readFile(app, id, absolute(input.path, input.cwd))),
+    readFileToBuffer: (input, callOptions) =>
+      run(() =>
+        readFile(app, id, absolute(input.path, input.cwd), callOptions?.signal),
+      ),
     runCommand: (input) =>
       run(() =>
         runSandboxCommand(app, id, {
@@ -269,12 +271,14 @@ export function adaptSession(
         ),
       })),
     stop: () => run(() => stopContainer(app, container)),
-    update: (params) =>
+    update: (params, callOptions) =>
       run(async () => {
+        callOptions?.signal?.throwIfAborted();
         if (params.networkPolicy) {
           await applyEgressPolicy(app, container, params.networkPolicy);
         }
       }),
-    writeFiles: (files) => run(() => writeFiles(app, id, files)),
+    writeFiles: (files, callOptions) =>
+      run(() => writeFiles(app, id, files, callOptions?.signal)),
   };
 }

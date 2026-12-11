@@ -117,8 +117,10 @@ function adaptSession(
     mkDir(path) {
       return run(async () => await session.mkDir(path));
     },
-    readFileToBuffer(input) {
-      return run(async () => await session.readFileToBuffer(input));
+    readFileToBuffer(input, callOptions) {
+      return run(
+        async () => await session.readFileToBuffer(input, callOptions),
+      );
     },
     async runCommand(input) {
       return await runSessionCommand(input, async (command) => {
@@ -143,7 +145,7 @@ function adaptSession(
     stop() {
       return run(async () => await session.stop());
     },
-    update(params) {
+    update(params, callOptions) {
       return run(
         async () =>
           await session.update(
@@ -155,11 +157,12 @@ function adaptSession(
                   ),
                 }
               : {},
+            callOptions,
           ),
       );
     },
-    writeFiles(files) {
-      return run(async () => await session.writeFiles(files));
+    writeFiles(files, callOptions) {
+      return run(async () => await session.writeFiles(files, callOptions));
     },
   };
 }

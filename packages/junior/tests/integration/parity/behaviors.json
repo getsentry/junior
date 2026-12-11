@@ -14328,7 +14328,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1842,
+        "line": 1945,
         "name": "aborts bash commands when the agent turn is cancelled",
         "path": "main-only"
       },
@@ -14363,14 +14363,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1738,
+        "line": 1841,
         "name": "runs bash commands through a noninteractive shell",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1769,
+        "line": 1872,
         "name": "runs bash in an explicit workspace cwd",
         "path": "main-only"
       }
@@ -14391,7 +14391,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1795,
+        "line": 1898,
         "name": "applies a host timeout to bash commands when the model omits one",
         "path": "main-only"
       }
@@ -14923,7 +14923,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 602,
+        "line": 604,
         "name": "creates a preview URL and keeps the ports that are already exposed",
         "path": "main-only"
       },
@@ -15275,7 +15275,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 2008,
+        "line": 2111,
         "name": "configures lazy user actor auth for sandbox egress",
         "path": "main-only",
         "note": "asserts export SENTRY_AUTH_TOKEN='host_managed_credential' at line 2160"
@@ -15691,14 +15691,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3258,
+        "line": 3361,
         "name": "replaces a session near the provider's session cap when a Turn starts (stop fails: $stopFails)",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3296,
+        "line": 3399,
         "name": "keeps an old session when a later Run resumes the Turn",
         "path": "main-only"
       }

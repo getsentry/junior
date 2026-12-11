@@ -36,6 +36,10 @@
       "types": "./dist/api.d.ts",
       "default": "./dist/api.js"
     },
+    "./artifacts-proxy": {
+      "types": "./dist/artifacts-proxy.d.ts",
+      "default": "./dist/artifacts-proxy.js"
+    },
     "./api/schema": {
       "types": "./dist/api/schema.d.ts",
       "default": "./dist/api/schema.js"

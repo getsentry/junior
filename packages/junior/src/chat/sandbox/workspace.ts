@@ -121,11 +121,27 @@ export interface SandboxSession extends SandboxWorkspace {
   /** Move the stop deadline to at least `untilMs`. A later deadline stays. */
   keepRunningUntil(untilMs: number): Promise<void>;
   mkDir(path: string): Promise<void>;
+  // Sandbox acquisition passes its signal to these calls.
+  readFileToBuffer(
+    input: { cwd?: string; path: string },
+    options?: { signal?: AbortSignal | undefined },
+  ): Promise<Buffer | null | undefined>;
   snapshot(options?: {
     signal?: AbortSignal | undefined;
   }): Promise<{ snapshotId: string }>;
   stop(): Promise<unknown>;
-  update(params: { networkPolicy?: SandboxNetworkPolicy }): Promise<void>;
+  update(
+    params: { networkPolicy?: SandboxNetworkPolicy },
+    options?: { signal?: AbortSignal | undefined },
+  ): Promise<void>;
+  writeFiles(
+    files: Array<{
+      content: string | Uint8Array;
+      mode?: number;
+      path: string;
+    }>,
+    options?: { signal?: AbortSignal | undefined },
+  ): Promise<void>;
 }
 
 /** Options shared by every provider call that returns a `SandboxSession`. */
