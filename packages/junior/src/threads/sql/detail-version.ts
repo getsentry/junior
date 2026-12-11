@@ -18,7 +18,7 @@ function bumpDetailVersion(
 /**
  * Return a CTE that marks the detail report of each Conversation as changed,
  * in the same statement as the write that it covers:
- * `db.with(conversationDetailTouch(db, ids)).insert(table)`.
+ * `db.with(threadDetailTouch(db, ids)).insert(table)`.
  * Postgres runs a data-modifying CTE even when the statement does not read it,
  * and both changes commit together.
  */

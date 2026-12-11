@@ -85,7 +85,7 @@ export async function stopChildAgent(
 
 /**
  * Stop the child agents of a Conversation whose run saw its stop. The work
- * path in `app/conversation-work.ts` calls it after the run, for a root or a
+ * path in `app/thread-work.ts` calls it after the run, for a root or a
  * child agent. So this sends no stop request to that Conversation.
  *
  * The run can see its stop late. The stop already reached every child agent
