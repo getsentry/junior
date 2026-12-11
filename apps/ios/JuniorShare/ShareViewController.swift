@@ -7,6 +7,7 @@ import UIKit
 final class ShareViewController: UIViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
+    startSentry()
     let context = extensionContext
     let providers = (context?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
     let host = UIHostingController(

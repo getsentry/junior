@@ -16,7 +16,7 @@ struct ShareView: View {
   @State private var client: MCPClient? = {
     let store = KeychainCredentialStore()
     guard let credentials = store.load(), !credentials.server.isDemo else { return nil }
-    return MCPClient(server: credentials.server, store: store)
+    return MCPClient(server: credentials.server, store: store, reportError: reportToSentry, traceCall: traceInSentry)
   }()
   @State private var images: [SharedImage] = []
   @State private var loading = true

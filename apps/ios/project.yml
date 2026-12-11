@@ -159,8 +159,11 @@ targets:
     platform: iOS
     sources:
       - path: JuniorShare
+      - path: Junior/App/SentryReporting.swift
     dependencies:
       - package: JuniorKit
+      - package: Sentry
+        product: Sentry
     configFiles:
       Debug: Config/JuniorShare.xcconfig
       Test: Config/JuniorShare.xcconfig

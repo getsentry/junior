@@ -21,12 +21,20 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- The TestFlight lane sets these, as in the app's Info.plist. -->
+	<key>JuniorChannel</key>
+	<string>$(JUNIOR_CHANNEL)</string>
+	<key>JuniorCommit</key>
+	<string>$(JUNIOR_COMMIT)</string>
 	<!-- The mock server runs on this Mac (README.md). -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Without it, the extension starts no Sentry SDK. -->
+	<key>SentryDSN</key>
+	<string>$(SENTRY_DSN)</string>
 	<!-- Junior in the share sheet for up to 10 images, the most files on one
 	     message (MAX_INPUT_ATTACHMENTS on the server). -->
 	<key>NSExtension</key>
