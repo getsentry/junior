@@ -28,15 +28,15 @@ export function joinThreadFeedPages(
 ): ThreadFeed {
   const seen = new Set<string>();
   const conversations = data.pages.flatMap((page) =>
-    page.conversations.filter((conversation) => {
-      if (seen.has(conversation.conversationId)) return false;
-      seen.add(conversation.conversationId);
+    page.threads.filter((conversation) => {
+      if (seen.has(conversation.threadId)) return false;
+      seen.add(conversation.threadId);
       return true;
     }),
   );
   const first = data.pages[0]!;
   return {
-    conversations,
+    threads: conversations,
     generatedAt: first.generatedAt,
     source: first.source,
   };
@@ -45,8 +45,8 @@ export function joinThreadFeedPages(
 /** Read every cached row of one feed, in feed order. */
 export function threadFeedCacheRows(cache: ThreadFeedCache): ThreadFeedItem[] {
   return isPagedFeed(cache)
-    ? cache.pages.flatMap((page) => page.conversations)
-    : cache.conversations;
+    ? cache.pages.flatMap((page) => page.threads)
+    : cache.threads;
 }
 
 /**
@@ -58,13 +58,13 @@ export function mapThreadFeedCache(
   map: (conversations: ThreadFeedItem[], first: boolean) => ThreadFeedItem[],
 ): ThreadFeedCache {
   if (!isPagedFeed(cache)) {
-    return { ...cache, conversations: map(cache.conversations, true) };
+    return { ...cache, threads: map(cache.threads, true) };
   }
   return {
     ...cache,
     pages: cache.pages.map((page, index) =>
       withoutVersion(
-        { ...page, conversations: map(page.conversations, index === 0) },
+        { ...page, threads: map(page.threads, index === 0) },
         "pageVersion",
       ),
     ),

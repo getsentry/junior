@@ -5,11 +5,16 @@ import { searchAutomationsOperation } from "@/automations/operations/search-auto
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { updateSpaceOperation } from "@/spaces/operations/update-space";
+import {
+  getCacheHealthOperation,
+  getCacheWarmingSavingsOperation,
+} from "@/api/cache-warming/operations";
+import { getStatsOperation } from "@/api/system/operations";
+import { getThreadStatsOperation } from "@/threads/operations/get-thread-stats";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/threads/event-embedding-config";
 import { createThreadEmbedder } from "@/threads/embedding";
-import { listedToolExposure } from "@/chat/tool-exposure";
 import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createCreatePreviewTool } from "@/chat/tools/sandbox/create-preview";
@@ -83,7 +88,6 @@ import type {
 } from "@/chat/tool-support/definition";
 import {
   coreToolSlots,
-  enabledMode,
   type RunBuiltToolSlot,
   type StaticToolName,
 } from "@/chat/tool-support/registry";
@@ -260,23 +264,6 @@ function isPublic(run: ToolRun): boolean {
   return run.context.conversationPrivacy === "public";
 }
 
-// The answer tools read only the listed Turn tools, so a host that builds
-// no run can bind them too.
-type AnswerToolName =
-  | typeof REPLY_TOOL_NAME
-  | typeof REPORT_BLOCKED_TOOL_NAME
-  | typeof NO_REPLY_TOOL_NAME;
-
-const ANSWER_TOOL_BINDERS: Record<
-  AnswerToolName,
-  (listedTools: TurnTools) => AnyToolDefinition
-> = {
-  [REPLY_TOOL_NAME]: () => createReplyTool(),
-  [REPORT_BLOCKED_TOOL_NAME]: (listedTools) =>
-    createReportBlockedTool(enabledMode(listedTools.reportBlocked)),
-  [NO_REPLY_TOOL_NAME]: () => createNoReplyTool(),
-};
-
 // One binder for each static tool in the registry. The registry decides
 // whether a Turn lists the tool, from the platform, the listed Turn tools and
 // deployment config; a binder never repeats those gates. A binder reads only
@@ -437,12 +424,9 @@ const STATIC_TOOL_BINDERS = {
     run.context.messageAgent
       ? createMessageAgentTool(run.context.messageAgent)
       : undefined,
-  [REPLY_TOOL_NAME]: (run) =>
-    ANSWER_TOOL_BINDERS[REPLY_TOOL_NAME](run.listedTools),
-  [REPORT_BLOCKED_TOOL_NAME]: (run) =>
-    ANSWER_TOOL_BINDERS[REPORT_BLOCKED_TOOL_NAME](run.listedTools),
-  [NO_REPLY_TOOL_NAME]: (run) =>
-    ANSWER_TOOL_BINDERS[NO_REPLY_TOOL_NAME](run.listedTools),
+  [REPLY_TOOL_NAME]: () => createReplyTool(),
+  [REPORT_BLOCKED_TOOL_NAME]: () => createReportBlockedTool(),
+  [NO_REPLY_TOOL_NAME]: () => createNoReplyTool(),
   slackCanvasRead: (run) => createSlackCanvasReadTool(run.context.app),
   slackCanvasEdit: (run) =>
     createSlackCanvasEditTool(run.context.app, run.state),
@@ -500,6 +484,13 @@ const STATIC_TOOL_BINDERS = {
     createSearchInboxItemsTool(run.context, run.inboxItemServices()),
   updateInboxItem: (run) =>
     createUpdateInboxItemTool(run.context, run.inboxItemServices()),
+  getStats: (run) => createAgentOperationTool(getStatsOperation, run.context),
+  getCacheWarmingSavings: (run) =>
+    createAgentOperationTool(getCacheWarmingSavingsOperation, run.context),
+  getCacheHealth: (run) =>
+    createAgentOperationTool(getCacheHealthOperation, run.context),
+  getThreadStats: (run) =>
+    createAgentOperationTool(getThreadStatsOperation, run.context),
 } satisfies Record<StaticToolName, ToolBinder>;
 
 type TurnTools = TurnBehavior["tools"];
@@ -759,7 +750,9 @@ const RUN_BUILT_TOOL_BUILDERS = {
   },
   callMcpTool: (run) => {
     const manager = configuredMcpToolManager(run);
-    return manager ? createCallMcpToolTool(manager, run.state) : undefined;
+    return manager
+      ? createCallMcpToolTool(manager, run.state, run.context.workspace)
+      : undefined;
   },
   // The Slack write tools that post to the Turn's own place get only its
   // post target, which a Conversation that posts nothing to its Location
@@ -886,16 +879,13 @@ export function createTools(
           ? forkRunBuiltTool(RUN_BUILT_TOOL_BUILDERS[slot.slot], run, forkRun)
           : RUN_BUILT_TOOL_BUILDERS[slot.slot](run);
     if (!tool) continue;
-    tools[slot.name] = listedToolExposure(
-      listedTools,
-      slot.name,
+    tools[slot.name] =
       slot.kind === "static"
         ? withDisabledReason(
             tool,
             TURN_TOOL_LIMITS[slot.name]?.(context.turnTools),
           )
-        : tool,
-    );
+        : tool;
   }
 
   const pluginTools = getPluginTools(context, options.pluginSandbox);

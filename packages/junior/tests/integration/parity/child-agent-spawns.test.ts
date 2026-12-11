@@ -280,7 +280,7 @@ describe.each(ENGINES)(
             await (
               await fixture.dashboardRequest(
                 "testuser@example.com",
-                `/api/conversations/${encodeURIComponent(childId)}`,
+                `/api/threads/${encodeURIComponent(childId)}`,
               )
             ).json(),
           ),
@@ -370,7 +370,7 @@ describe.each(ENGINES)(
         let rootId = "";
         const stopped = spawn.requested.then(async () => {
           await fixture.webRequest(
-            `/api/conversations/${encodeURIComponent(rootId)}/stop`,
+            `/api/threads/${encodeURIComponent(rootId)}/stop`,
             { method: "POST" },
           );
           spawn.release();
@@ -407,7 +407,7 @@ describe.each(ENGINES)(
         let rootId = "";
         const stopped = held.requested.then(async () => {
           await fixture.webRequest(
-            `/api/conversations/${encodeURIComponent(rootId)}/stop`,
+            `/api/threads/${encodeURIComponent(rootId)}/stop`,
             { method: "POST" },
           );
           held.release();
@@ -451,7 +451,7 @@ describe.each(ENGINES)(
         const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
         await fixture.dashboardRequest(
           "testuser@example.com",
-          `/api/conversations/${encodeURIComponent(childId)}/stop`,
+          `/api/threads/${encodeURIComponent(childId)}/stop`,
           { method: "POST" },
         );
         await fixture.drain();

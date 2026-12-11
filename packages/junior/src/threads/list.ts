@@ -792,7 +792,7 @@ export async function readThreadFeedFromSql(
   const assignedWork = new Set(conversationWork.assignedIds);
   const unfinishedWork = new Set(conversationWork.unfinishedIds);
   return {
-    conversations: conversations.map((conversation, index) => {
+    threads: conversations.map((conversation, index) => {
       const row = rows[index]!;
       const access = accessByConversation.get(conversation.conversationId);
       const metrics = metricsByRoot.get(conversation.conversationId);

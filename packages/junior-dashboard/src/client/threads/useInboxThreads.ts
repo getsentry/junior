@@ -21,10 +21,10 @@ export function useInboxThreads() {
   const conversations = useMemo(
     () =>
       applyPendingArchiveUpdates(
-        buildThreads(feed.data?.conversations ?? []),
+        buildThreads(feed.data?.threads ?? []),
         pendingArchiveUpdates,
       ),
-    [feed.data?.conversations, pendingArchiveUpdates],
+    [feed.data?.threads, pendingArchiveUpdates],
   );
   return { conversations, feed, pendingArchiveUpdates };
 }
@@ -44,17 +44,17 @@ function applyPendingArchiveUpdates(
   );
   for (const update of updates) {
     if (update.archived) {
-      byId.delete(update.conversationId);
+      byId.delete(update.threadId);
       continue;
     }
-    const existing = byId.get(update.conversationId);
+    const existing = byId.get(update.threadId);
     const conversation =
       existing ??
       (update.conversation
         ? buildThreads([update.conversation])[0]
         : undefined);
     if (!conversation) continue;
-    byId.set(update.conversationId, { ...conversation, archivedAt: null });
+    byId.set(update.threadId, { ...conversation, archivedAt: null });
   }
   const rows = [...byId.values()].sort((a, b) =>
     b.lastSeenAt.localeCompare(a.lastSeenAt),
@@ -63,7 +63,7 @@ function applyPendingArchiveUpdates(
   const archivedIds = new Set(
     updates
       .filter((update) => update.archived)
-      .map((update) => update.conversationId),
+      .map((update) => update.threadId),
   );
   // Keep row identity when nothing is pending, so memoized rows skip renders.
   return archivedIds.size === 0

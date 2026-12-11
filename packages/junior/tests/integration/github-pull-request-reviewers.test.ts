@@ -41,6 +41,7 @@ import {
   stubGitHubAppEnv,
 } from "../fixtures/github-pull-request";
 import { patchConfig } from "../fixtures/config";
+import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue";
 import { createTestApp } from "../fixtures/test-app";
 
 let app: Awaited<ReturnType<typeof createApp>>["app"];
@@ -56,8 +57,10 @@ describe("the requested reviewers of a Junior pull request", () => {
   });
 
   it("removes the person who dismisses from the item, and changes nothing on GitHub", async () => {
+    const tasks = createPluginTaskQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
+      pluginTaskQueue: tasks.pluginTaskQueue,
     }));
     await seedLinkedPerson(appContext, {
       email: "pat@example.com",
@@ -194,6 +197,7 @@ describe("the requested reviewers of a Junior pull request", () => {
         pull_request: { number: 1592, user: { login: BOT } },
         review: { state: "commented", user: { login: "sam" } },
       });
+      await tasks.deliver();
       const inbox = await api.request(
         "http://localhost/api/inbox-items?for=viewer",
       );
@@ -203,8 +207,10 @@ describe("the requested reviewers of a Junior pull request", () => {
     }
   });
   it("puts a requested reviewer from outside a private Conversation on the item, without the Conversation", async () => {
+    const tasks = createPluginTaskQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
+      pluginTaskQueue: tasks.pluginTaskQueue,
     }));
     await seedLinkedPerson(appContext, {
       email: "pat@example.com",
@@ -389,7 +395,7 @@ describe("the requested reviewers of a Junior pull request", () => {
       );
       expect(card).toMatchObject({
         canAct: true,
-        conversationIds: [],
+        threadIds: [],
         subject: {
           kind: "github:pull_request",
           url: PULL_URL,
@@ -409,14 +415,15 @@ describe("the requested reviewers of a Junior pull request", () => {
       expect(dismissed.status).toBe(200);
       expect(removed).toEqual([]);
       expect(await reviewItem()).toMatchObject({ status: "dismissed" });
-      // Someone removes Out on GitHub. The webhook's next-action read keeps
-      // the App on the card.
+      // Someone removes Out on GitHub. The next-action read of the sync
+      // that the webhook starts keeps the App on the card.
       github.reviewers = ["nolink"];
       await sendGitHubWebhook(app, "pull_request", {
         action: "review_request_removed",
         pull_request: pullRequest(body, false, "2026-07-01T12:03:00.000Z"),
         requested_reviewer: { login: "out" },
       });
+      await tasks.deliver();
       const { object } = (await readLiveCards(configured, viewer, [PULL_URL]))
         .objects[0]!;
       expect(object.facts).toMatchObject({ reviewers: ["nolink", "copilot"] });

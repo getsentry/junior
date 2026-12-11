@@ -13,7 +13,7 @@ import { threadIsResponding } from "./transcript";
 
 /** Render the reply composer under the transcript. The page decides who may reply. */
 export function ThreadPageDock(props: {
-  conversationId: string;
+  threadId: string;
   detail: ThreadData;
   focusRequest?: ReplyFocusRequest;
   /** True when newer transcript pages are not loaded. */
@@ -37,15 +37,15 @@ export function ThreadPageDock(props: {
   const pendingGeneratedAtRef = useRef(detail.pendingGeneratedAt);
   pendingGeneratedAtRef.current = detail.pendingGeneratedAt;
   const composerConversation = useMemo(
-    () => ({ conversationId: props.conversationId }),
-    [props.conversationId],
+    () => ({ threadId: props.threadId }),
+    [props.threadId],
   );
 
   if (!detail.data) return null;
   return (
     <ThreadReplyFooter
       authors={detail.data.authors}
-      conversationId={props.conversationId}
+      threadId={props.threadId}
       // Only pass committed ids for mailbox de-dupe. The full transcript is
       // too large to re-enter the footer on every live poll while typing.
       committedMessageIds={mailboxCommittedIds}

@@ -28,16 +28,16 @@ export async function chooseTranscriptView(
  */
 export async function viewAsParticipant(page: Page) {
   await page.route(
-    (url) => /^\/api\/conversations(?:\/[^/]+)?$/.test(url.pathname),
+    (url) => /^\/api\/threads(?:\/[^/]+)?$/.test(url.pathname),
     async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const url = new URL(route.request().url());
-      if (url.pathname === "/api/conversations") {
+      if (url.pathname === "/api/threads") {
         const feed = await mockFeedPage(route);
         return route.fulfill({
           json: {
             ...feed,
-            conversations: feed.conversations.map((conversation) => ({
+            threads: feed.threads.map((conversation) => ({
               ...conversation,
               isParticipant: true,
             })),
@@ -45,7 +45,7 @@ export async function viewAsParticipant(page: Page) {
         });
       }
       const detail = await findMockThreadDetail(route);
-      // Not a Conversation, such as `/api/conversations/stats`.
+      // Not a Conversation, such as `/api/threads/stats`.
       if (!detail) return route.fallback();
       await route.fulfill({ json: { ...detail, isParticipant: true } });
     },

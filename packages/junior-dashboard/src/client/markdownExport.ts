@@ -44,7 +44,7 @@ export function buildThreadMarkdown(
   const lines: string[] = [];
 
   lines.push(`# ${headingText(threadTitle(detail, conversation))}`, "");
-  addMetaLine(lines, "Conversation ID", inlineCode(detail.conversationId));
+  addMetaLine(lines, "Conversation ID", inlineCode(detail.threadId));
   addMetaLine(lines, "Generated", detail.generatedAt);
   addMetaLine(lines, "Actor", threadActor(conversation, detail));
   addMetaLine(lines, "Location", threadLocation(conversation, detail));

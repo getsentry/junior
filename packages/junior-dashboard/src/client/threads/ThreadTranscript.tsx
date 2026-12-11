@@ -203,7 +203,7 @@ export const ThreadTranscriptView = memo(
     return (
       <TranscriptTimestampProvider>
         <TranscriptImagesProvider
-          conversationId={props.conversation.conversationId}
+          threadId={props.conversation.threadId}
           messages={messages}
         >
           <KnownObjectsProvider annotations={annotations}>
@@ -359,8 +359,8 @@ const VisibleTranscriptEntries = memo(function VisibleTranscriptEntries(
       dayLabels={isSpaceRoot(props.conversation)}
       entries={entries}
       // Open rows and row sizes belong to one Conversation.
-      key={props.conversation.conversationId}
-      keyPrefix={props.conversation.conversationId}
+      key={props.conversation.threadId}
+      keyPrefix={props.conversation.threadId}
       responding={props.responding}
       revealSeq={props.revealSeq}
       scrollAnchorKey={props.scrollAnchorKey}
@@ -400,7 +400,7 @@ const VisibleTranscriptEntries = memo(function VisibleTranscriptEntries(
             objectType={entry.message.eventObjectType}
           >
             <TranscriptEventView
-              conversationId={props.conversation.conversationId}
+              threadId={props.conversation.threadId}
               message={entry.message}
               openKey={entry.key}
             />
@@ -858,8 +858,8 @@ function RedactedTranscriptView(
   return (
     <TranscriptEntryList
       entries={groupTranscriptMessages(props.messages)}
-      key={props.conversation.conversationId}
-      keyPrefix={`${props.conversation.conversationId}:redacted`}
+      key={props.conversation.threadId}
+      keyPrefix={`${props.conversation.threadId}:redacted`}
       responding={props.responding}
       revealSeq={props.revealSeq}
       scrollAnchorKey={props.scrollAnchorKey}
@@ -893,7 +893,7 @@ function RedactedTranscriptView(
             objectType={entry.message.eventObjectType}
           >
             <TranscriptEventView
-              conversationId={props.conversation.conversationId}
+              threadId={props.conversation.threadId}
               message={entry.message}
               openKey={entry.key}
             />

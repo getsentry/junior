@@ -2,6 +2,7 @@ import { HTTPException } from "hono/http-exception";
 import type * as z from "zod";
 import type { Operation, OperationOutput } from "@/api/operation";
 import type { Viewer } from "@/api/viewer";
+import { vercelWaitUntil } from "@/handlers/wait-until";
 import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -102,6 +103,7 @@ export function createAgentOperationTool<
         queue:
           context.conversationWorkQueue ??
           createVercelThreadWorkQueue(context.app),
+        waitUntil: vercelWaitUntil,
       };
       try {
         const result = await operation.run(

@@ -314,7 +314,7 @@ test.describe("new UI", () => {
     await expect(page.getByRole("tooltip")).toHaveText(/New conversation\s*N/);
 
     // N asks for a new message, so a failed send's error does not come back.
-    await page.route("**/api/conversations", async (route) => {
+    await page.route("**/api/threads", async (route) => {
       if (route.request().method() !== "POST") {
         await route.fallback();
         return;
@@ -527,9 +527,9 @@ test.describe("new UI", () => {
       open: [
         {
           ...license,
-          conversationIds: [triage],
+          threadIds: [triage],
           owner: { id: triage, kind: "conversation" },
-          rootConversationId: triage,
+          rootThreadId: triage,
         },
       ],
     });

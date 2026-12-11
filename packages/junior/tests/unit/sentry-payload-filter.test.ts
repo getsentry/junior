@@ -217,7 +217,7 @@ describe("Sentry private payload filtering", () => {
           "X-Slack-Signature": "v0=secret",
         },
         query_string: "q=search",
-        url: "https://junior.example/api/conversations?q=search",
+        url: "https://junior.example/api/threads?q=search",
       },
     } as SentryEvent;
 
@@ -241,7 +241,7 @@ describe("Sentry private payload filtering", () => {
     expect(event.transaction).toBe(`GET ${redactedPath}`);
     expect(event.request).toEqual({
       headers: { "User-Agent": "git/2.47" },
-      url: "https://junior.example/api/conversations",
+      url: "https://junior.example/api/threads",
     });
   });
 

@@ -8,7 +8,7 @@ import { MESSAGE_BODY_LIMIT } from "./inputs";
 
 /** Start a Conversation with the viewer's first Message. */
 export const createThreadOperation = defineOperation({
-  name: "createConversation",
+  name: "createThread",
   description:
     "Start a conversation with your first message. Returns the conversation and the accepted message.",
   input: createThreadBodySchema,
@@ -18,7 +18,7 @@ export const createThreadOperation = defineOperation({
     createThreadForViewer(services.app, viewer, body, services),
   api: {
     method: "POST",
-    path: "/api/conversations",
+    path: "/api/threads",
     bodyLimit: MESSAGE_BODY_LIMIT,
   },
 });

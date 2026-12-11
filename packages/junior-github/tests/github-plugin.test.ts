@@ -34,6 +34,7 @@ import { gitHubRepositoryResource } from "../src/events/repository";
 import type { GitHubDb } from "../src/db/database";
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
 import { mswServer } from "./msw";
+import { memoryCache } from "./plugin-harness";
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -437,6 +438,7 @@ function githubToolsContext(input?: {
     request: Request;
   }> = [];
   return {
+    cache: memoryCache(),
     codeChanges: dbFixture.codeIndex.codeChanges,
     db,
     log: pluginLog,
@@ -739,11 +741,6 @@ describe("github plugin", () => {
       "pull_request.comment.created": {
         guidance: expect.stringContaining(
           "exact repo, pull_request, comment_id, and comment_kind from Verified details",
-        ),
-      },
-      "pull_request.review_comment.created": {
-        guidance: expect.stringContaining(
-          "github_resolvePullRequestReviewThread",
         ),
       },
       "deployment.failed": { reach: "all" },
@@ -2074,6 +2071,7 @@ Conversation: \`local:test:old-conversation\`
         title: "Typed PR",
         head: "feature",
         base: "main",
+        draft: false,
       },
       { toolCallId: "call-create-pull-request-subscribe" },
     );
@@ -2191,6 +2189,7 @@ Conversation: \`local:test:old-conversation\`
         title: "Typed PR",
         head: "feature",
         base: "main",
+        draft: false,
       },
       { toolCallId: "call-create-pull-request-default-watch" },
     );
@@ -2316,6 +2315,19 @@ Conversation: \`local:test:old-conversation\`
   ])(
     "assigns pull requests to $name and mentions them in attribution",
     async (requester) => {
+      process.env["GITHUB_APP_ID"] = "123";
+      process.env["GITHUB_INSTALLATION_ID"] = "456";
+      process.env["GITHUB_APP_PRIVATE_KEY"] = generateKeyPairSync("rsa", {
+        modulusLength: 2048,
+      })
+        .privateKey.export({ type: "pkcs8", format: "pem" })
+        .toString();
+      mockGitHubInstallationApi();
+      mswServer.use(
+        http.get("https://api.github.com/repos/getsentry/junior", () =>
+          HttpResponse.json({ default_branch: "trunk" }),
+        ),
+      );
       const ctx = githubToolsContext({
         ...requester,
         egressFetch: async ({ operation }) =>
@@ -2339,13 +2351,12 @@ Conversation: \`local:test:old-conversation\`
           repo: "getsentry/junior",
           title: "Typed PR",
           head: "dcramer/gh-660-pr-create",
-          base: "main",
           body: "PR body",
-          draft: true,
         },
         { toolCallId: "call-create-identity-pull-request" },
       );
 
+      // With no draft or base, the tool opens a draft on the default branch.
       // A draft gets no review request until it is ready for review.
       expect(ctx.egressRequests()).toHaveLength(2);
       const assignment = ctx.egressRequests()[1];
@@ -2362,7 +2373,9 @@ Conversation: \`local:test:old-conversation\`
       });
       const request = ctx.egressRequests()[0];
       await expect(request?.request.json()).resolves.toMatchObject({
+        base: "trunk",
         body: "PR body\n\n<!-- junior-request-attribution:start -->\nvia @dcramer_sentry.\n<!-- junior-request-attribution:end -->",
+        draft: true,
       });
     },
   );
@@ -2433,6 +2446,7 @@ Conversation: \`local:test:old-conversation\`
         title: "Typed PR",
         head: "feature",
         base: "main",
+        draft: false,
         ...named,
       },
       { toolCallId: "call-create-pull-request-reviewers" },
@@ -3003,6 +3017,7 @@ via **Pat Requester**.
         title: "Typed PR",
         head: "dcramer/gh-660-pr-create",
         base: "main",
+        draft: false,
       };
 
       await expect(

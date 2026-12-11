@@ -17,10 +17,10 @@ const BILLING = `/spaces/${BILLING_ID}`;
 async function seedThreads(page: Page) {
   await page.route(
     (url) =>
-      url.pathname.startsWith("/api/conversations/local%3Aweb%3A") &&
+      url.pathname.startsWith("/api/threads/local%3Aweb%3A") &&
       url.pathname.endsWith("/agents"),
     (route) => {
-      const conversationId = decodeURIComponent(
+      const threadId = decodeURIComponent(
         new URL(route.request().url()).pathname.split("/")[3]!,
       );
       const row = (
@@ -29,7 +29,7 @@ async function seedThreads(page: Page) {
         fields: Partial<ThreadChildAgent>,
       ): ThreadChildAgent => ({
         archivedAt: null,
-        conversationId: `internal:space-thread-${index}`,
+        threadId: `internal:space-thread-${index}`,
         cumulativeDurationMs: (index + 1) * 60_000,
         kind: "thread",
         lastResult: "done",
@@ -47,7 +47,7 @@ async function seedThreads(page: Page) {
             // A Thread that the mock API can open. A mock Inbox question
             // asks the viewer in it.
             row(1, "Check refund webhooks", {
-              conversationId: "internal:questions-qa",
+              threadId: "internal:questions-qa",
               status: "working",
               treeState: "working",
             }),
@@ -63,7 +63,7 @@ async function seedThreads(page: Page) {
             }),
             row(6, "Map plan IDs", {}),
           ],
-          conversationId,
+          threadId,
         },
       });
     },

@@ -13,17 +13,17 @@ import { threadDetailQueryKey } from "./queries";
  * attach it again.
  */
 export function useThreadDelivery(
-  conversationId: string,
+  threadId: string,
   options?: { onError?(): void },
 ) {
   const queryClient = useQueryClient();
-  const detailQueryKey = threadDetailQueryKey(conversationId);
+  const detailQueryKey = threadDetailQueryKey(threadId);
   return useMutation({
     onError: () => options?.onError?.(),
     mutationFn: (paused: boolean) =>
       patch(
         updateThreadResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}`,
+        `/api/threads/${encodeURIComponent(threadId)}`,
         { deliveryPaused: paused },
       ),
     onSuccess: (result, paused) => {
@@ -35,7 +35,7 @@ export function useThreadDelivery(
         (feed) =>
           feed
             ? mapThreadFeedCache(feed, (conversations) =>
-                patchFeedThread(conversations, conversationId, {
+                patchFeedThread(conversations, threadId, {
                   deliveryPaused,
                 }),
               )

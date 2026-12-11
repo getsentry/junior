@@ -59,11 +59,11 @@ export function threadIconColor(iconId: string): string {
  * Conversation had an icon, so a Space and its root keep that color.
  */
 export function threadIconId(conversation: {
-  conversationId: string;
+  threadId: string;
   space?: { id: string } | null | undefined;
-  parentConversationId?: string | undefined;
+  parentThreadId?: string | undefined;
 }): string {
   return isSpaceRoot(conversation) && conversation.space
     ? conversation.space.id
-    : conversation.conversationId;
+    : conversation.threadId;
 }

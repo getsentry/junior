@@ -110,7 +110,7 @@ export const spaceSchema = z
     memberCount: z.number().int().nonnegative(),
     viewerIsMember: z.boolean(),
     /** The Space's root Conversation. */
-    rootConversationId: z.string().min(1),
+    rootThreadId: z.string().min(1),
     /** The roll-up of the root's tree. List rows only. */
     treeState: threadReportStatusSchema.optional(),
   })

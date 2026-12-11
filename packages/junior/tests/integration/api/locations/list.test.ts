@@ -197,22 +197,22 @@ describe("locations API", () => {
           (location) => location.label === "#proj-alpha",
         ),
       ).toMatchObject({
-        conversations: 5_004,
+        threads: 5_004,
         durationMs: 10_004,
         failed: 1,
         tokens: 15_007,
       });
       expect(
         directory.locations.find((location) => location.label === "Dashboard"),
-      ).toMatchObject({ conversations: 2, id: "dashboard", provider: "local" });
-      expect(directory.privateActivity.conversations).toBe(3);
+      ).toMatchObject({ threads: 2, id: "dashboard", provider: "local" });
+      expect(directory.privateActivity.threads).toBe(3);
       expect(directory.activityDays).toHaveLength(90);
       expect(
         directory.activityDays.find((day) => day.date === "2026-06-15"),
       ).toEqual({
         date: "2026-06-15",
-        privateConversations: 3,
-        publicConversations: 5_003,
+        privateThreads: 3,
+        publicThreads: 5_003,
       });
       expect(directory.windowStart).toBe("2026-03-18T00:00:00.000Z");
       expect(directory.windowEnd).toBe("2026-06-15T00:00:00.000Z");

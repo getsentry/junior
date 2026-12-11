@@ -83,7 +83,7 @@ export function ThreadWorkspace(props: {
   const params = useParams();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
-  const selectedId = params["conversationId"];
+  const selectedId = params["threadId"];
   const home = !selectedId;
   const { conversations, feed, pendingArchiveUpdates } = useInboxThreads();
   const returnPath = useInboxReturnPath();
@@ -196,19 +196,19 @@ export function ThreadWorkspace(props: {
         }
         // The page then opens with its transcript, not a skeleton. The
         // pending view stays until the route shows it.
-        await prefetchThreadDetail(queryClient, accepted.conversationId);
+        await prefetchThreadDetail(queryClient, accepted.threadId);
         const left = visit?.aborted;
-        if (left && selectedIdRef.current !== accepted.conversationId) {
+        if (left && selectedIdRef.current !== accepted.threadId) {
           // The reply typed meanwhile waits in the new Conversation.
           restoreStoredDraftText(
-            accepted.conversationId,
+            accepted.threadId,
             takeStoredDraftText(pendingDraftId),
           );
           return;
         }
         // The reader may have opened the new Conversation already. Its
         // reply box is mounted then, so pass the draft through the route.
-        await navigate(threadPath(accepted.conversationId), {
+        await navigate(threadPath(accepted.threadId), {
           flushSync: true,
           replace: left,
           // The page's reply box takes focus and the text typed meanwhile.
@@ -230,6 +230,8 @@ export function ThreadWorkspace(props: {
           : "grid-rows-[minmax(0,1fr)]",
         pendingCreate ? "hidden" : "grid",
       )}
+      // Files dropped anywhere in the pane go to the composer.
+      data-file-drop-zone=""
     >
       <div
         className={cn(
@@ -326,13 +328,10 @@ export function ThreadWorkspace(props: {
             className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)] overflow-hidden bg-dashboard-bg"
           >
             {selectedId ? (
-              <UnsentAnswersProvider
-                conversationId={selectedId}
-                key={selectedId}
-              >
+              <UnsentAnswersProvider threadId={selectedId} key={selectedId}>
                 <FeedThreads value={feedThreads}>
                   <ThreadPage
-                    conversationId={selectedId}
+                    threadId={selectedId}
                     detail={props.detail}
                     listPath={returnPath}
                     data={
@@ -343,7 +342,7 @@ export function ThreadWorkspace(props: {
                         : undefined
                     }
                     pendingArchiveUpdate={pendingArchiveUpdates.find(
-                      (update) => update.conversationId === selectedId,
+                      (update) => update.threadId === selectedId,
                     )}
                     sidebarToggle={
                       <span className="flex items-center gap-1">

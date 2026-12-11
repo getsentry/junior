@@ -2,7 +2,7 @@ import * as z from "zod";
 import { mcpThreadIdSchema } from "@/api/mcp/thread";
 
 // The route param, which MCP takes as an input field.
-export const threadIdInput = { conversationId: mcpThreadIdSchema };
+export const threadIdInput = { threadId: mcpThreadIdSchema };
 
 // A read takes only the route param. It ignores other query fields.
 export const threadIdOnly = z.object(threadIdInput);

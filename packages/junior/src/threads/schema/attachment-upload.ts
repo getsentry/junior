@@ -9,7 +9,7 @@ import { idempotencyKeySchema } from "./create";
  */
 export const createAttachmentUploadBodySchema = inputFileSchema
   .safeExtend({
-    conversationId: z
+    threadId: z
       .string()
       .min(1)
       .optional()

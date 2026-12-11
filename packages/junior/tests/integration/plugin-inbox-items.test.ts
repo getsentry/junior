@@ -164,7 +164,7 @@ describe("plugin inbox items", () => {
     // The dashboard shows the plugin's mark next to the title.
     expect(await listWaitingThreads(appContext.sql.db(), ana.user.id)).toEqual([
       {
-        conversationId: "slack:C1:1.000001",
+        threadId: "slack:C1:1.000001",
         items: [{ plugin: "github", title: "Ready to merge" }],
         waitingSince: expect.any(String),
       },

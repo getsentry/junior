@@ -68,7 +68,7 @@ const viewTitles: Record<Exclude<DetailsView, "details">, string> = {
  * Memories.
  */
 export function ThreadDetails(props: {
-  conversationId: string;
+  threadId: string;
   /** The repository and Slack location line under the summary. */
   context: ReactNode;
   /**
@@ -103,16 +103,14 @@ export function ThreadDetails(props: {
   const [task, setTask] = useState<ThreadDrawerTarget>();
   const [view, setView] = useState<DetailsView>("details");
   const [needsYouOpenId, setNeedsYouOpenId] = useState<string>();
-  const [viewConversationId, setViewConversationId] = useState(
-    props.conversationId,
-  );
-  if (viewConversationId !== props.conversationId) {
-    setViewConversationId(props.conversationId);
+  const [viewConversationId, setViewConversationId] = useState(props.threadId);
+  if (viewConversationId !== props.threadId) {
+    setViewConversationId(props.threadId);
     setView("details");
     setTask(undefined);
     setNeedsYouOpenId(undefined);
   }
-  const needsYou = useThreadNeedsYou(props.conversationId);
+  const needsYou = useThreadNeedsYou(props.threadId);
   // Only an open ask that a child added marks it as waiting on the viewer.
   const askingChildIds = new Set(
     needsYou.query.isPlaceholderData
@@ -120,7 +118,7 @@ export function ThreadDetails(props: {
       : needsYou.items.map((item) => item.owner.id),
   );
   const canEdit = detail?.isParticipant === true;
-  const todos = useListedTodos(props.conversationId);
+  const todos = useListedTodos(props.threadId);
   const hasMemories = Boolean(memoryList?.events.length);
   const origin = threadOrigin(detail);
 
@@ -173,7 +171,7 @@ export function ThreadDetails(props: {
         {shown === "needs-you" ? (
           <ThreadInboxItems
             all
-            conversationId={props.conversationId}
+            threadId={props.threadId}
             highlight={props.highlightReview}
             openId={needsYouOpenId}
             setOpenId={setNeedsYouOpenId}
@@ -183,12 +181,12 @@ export function ThreadDetails(props: {
             all
             askingChildIds={askingChildIds}
             canEdit={canEdit}
-            conversationId={props.conversationId}
+            threadId={props.threadId}
             events={detail?.events}
             onOpenTask={openTask}
           />
         ) : shown === "todos" ? (
-          <ThreadTodoList conversationId={props.conversationId} />
+          <ThreadTodoList threadId={props.threadId} />
         ) : shown === "links" ? (
           <ThreadLinkedWork
             all
@@ -210,7 +208,7 @@ export function ThreadDetails(props: {
           <>
             <div className="grid min-w-0 gap-4">
               <ThreadParticipants
-                conversationId={props.conversationId}
+                threadId={props.threadId}
                 detail={detail}
                 participants={props.participants}
                 trailing={
@@ -245,7 +243,7 @@ export function ThreadDetails(props: {
             </div>
             {props.spaceInstructions}
             <ThreadInboxItems
-              conversationId={props.conversationId}
+              threadId={props.threadId}
               highlight={props.highlightReview}
               onShowAll={() => setView("needs-you")}
               openId={needsYouOpenId}
@@ -254,7 +252,7 @@ export function ThreadDetails(props: {
             <ThreadAgents
               askingChildIds={askingChildIds}
               canEdit={canEdit}
-              conversationId={props.conversationId}
+              threadId={props.threadId}
               events={detail?.events}
               onOpenTask={openTask}
               onShowAll={() => setView("agents")}
@@ -346,7 +344,7 @@ function threadOrigin(
       icon: CornerLeftUp,
       kind: "Parent",
       label: parent.label,
-      to: threadPath(parent.conversationId),
+      to: threadPath(parent.threadId),
     };
   }
   const sourceTask = detail?.sourceTask;

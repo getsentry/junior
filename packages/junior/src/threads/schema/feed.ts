@@ -6,7 +6,7 @@ const threadFeedIncludeSchema = z.enum(["links", "media"]);
 /** Extra feed row content that a request asks for with `include=`. */
 export type ThreadFeedInclude = z.infer<typeof threadFeedIncludeSchema>;
 
-/** Query of `GET /api/conversations`. */
+/** Query of `GET /api/threads`. */
 export const threadFeedQuerySchema = z
   .object({
     actorEmail: z
@@ -107,7 +107,7 @@ const threadFeedItemSchema: z.ZodType<ThreadFeedItem> =
 
 export const threadFeedSchema = z
   .object({
-    conversations: z.array(threadFeedItemSchema),
+    threads: z.array(threadFeedItemSchema),
     source: z.literal("conversation_index"),
     generatedAt: z.string(),
     /** Present when older conversations follow this page. */

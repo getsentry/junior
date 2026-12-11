@@ -1,7 +1,7 @@
 // Compat: exists only so main's readers keep working; delete it once they
 // read `junior_turns`. Main's worker still runs a web input that waits when
 // a stop lands, as a Turn that ends cancelled at once
-// (chat/task-execution/turn-cancel.ts:completeCancelledConversationTurn).
+// (chat/task-execution/turn-cancel.ts:completeCancelledThreadTurn).
 // Core's stop drops that input, so this writes main's rows for it.
 import { and, asc, inArray, isNotNull } from "drizzle-orm";
 import { stopEndsWaitingInputAsTurn } from "@/threads/kind-behavior";
@@ -98,7 +98,7 @@ export async function compat__writeStoppedTurn(
 
 // Main's worker that runs a Turn at the stop drops the stopped waiting
 // messages without running them
-// (chat/task-execution/state.ts:2173 completeConversationStop).
+// (chat/task-execution/state.ts:2173 completeThreadStop).
 async function anyStarted(
   executor: HostEngineContext["executor"],
   turnIds: readonly string[],

@@ -272,7 +272,7 @@ export function threadSummaryFromStoredThread(args: {
   );
   const { status } = args;
   return {
-    conversationId: conversation.conversationId,
+    threadId: conversation.conversationId,
     cumulativeDurationMs: durationMs,
     displayTitle: titleFromThread({
       automationTitle: args.automationTitle,
@@ -288,7 +288,7 @@ export function threadSummaryFromStoredThread(args: {
       ? { summary: conversation.summary }
       : undefined),
     ...(conversation.parentConversationId
-      ? { parentConversationId: conversation.parentConversationId }
+      ? { parentThreadId: conversation.parentConversationId }
       : undefined),
     isParticipant: args.access?.isParticipant ?? false,
     ...(visibility ? { visibility } : undefined),

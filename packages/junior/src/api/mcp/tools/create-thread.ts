@@ -29,17 +29,17 @@ export function registerCreateThreadTool(
   { app, attachmentStorage, queue, user }: McpToolContext,
 ): void {
   server.registerTool(
-    "createConversation",
+    "createThread",
     {
-      title: "Create conversation",
+      title: "Create thread",
       description:
-        "Start a new conversation as you, with a first message. The agent works on it in the background. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getConversation to read the reply.",
+        "Start a new thread as you, with a first message. The agent works on it in the background. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getThread to read the reply.",
       inputSchema: {
         message: mcpMessageTextSchema,
         title: threadTitleSchema
           .optional()
           .describe(
-            "Short title for the conversation. Omit it to generate one from the message.",
+            "Short title for the thread. Omit it to generate one from the message.",
           ),
         visibility: z
           .enum(["private", "public"])
@@ -82,19 +82,16 @@ export function registerCreateThreadTool(
       } catch (error) {
         return apiToolError(error);
       }
+      const { threadId } = accepted;
       return mcpToolResult({
         ...accepted,
-        ...(await readMcpPendingWorkAfterSend(
-          app,
-          user,
-          accepted.conversationId,
-        )),
-        // A new Conversation has no events yet.
+        ...(await readMcpPendingWorkAfterSend(app, user, threadId)),
+        // A new Thread has no events yet.
         cursor: encodeThreadCursor(app, {
-          conversationId: accepted.conversationId,
+          conversationId: threadId,
           seq: -1,
         }),
-        url: getDashboardThreadLink(app, accepted.conversationId),
+        url: getDashboardThreadLink(app, threadId),
       });
     },
   );

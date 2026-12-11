@@ -183,6 +183,8 @@ This watch always includes `pull_request.merge_conflict` and `pull_request.merge
 
 When a watch or event automation receives `pull_request.review.approved` or `pull_request.merged`, the event lists the people involved. These are the pull request author and assignees, the commit authors, and the people in `Co-authored-by` commit trailers. Junior only lists people whose GitHub account or email links to a Slack user. When the reviewer or commenter links to a Slack user, Junior knows that the GitHub login and the Slack user are the same person, so it does not name them twice.
 
+`github_createPullRequest` opens a draft unless the call sets `draft: false`. A draft asks for no review until Junior marks it ready. When the call names no `base`, the pull request targets the repository's default branch.
+
 When the base of a new pull request is the head branch of another open pull request in the same repository, `github_createPullRequest` links it into a GitHub stack. It adds the pull request to the stack of the pull request below, or creates a stack from the chain of base branches down to the trunk. A stack merges as one group, and GitHub rebases it after each merge. The pull request stays unstacked when the repository has no stacked pull requests, the pull request below is not on top of its stack, the head is the default branch, or the chain of base branches loops.
 
 `guidance` adds short app guidance when a matching pull request event reaches the agent. It applies within the watch or event automation instruction. It cannot replace or expand that instruction, grant credentials, or bypass action review. Keep each value short.
@@ -648,9 +650,9 @@ default guidance tells the agent to merge the base branch, not rebase. For a
 pull request in a stack, the guidance tells the agent to restack with
 `gh stack rebase`, because a stack merges only with a linear history.
 
-A draft pull request gets this event only after Junior's own push. Each event
-starts an agent turn, so for a pull request that Junior opened, the event
-publishes only while people work on it, or right after Junior's own push:
+A draft pull request gets this event like any other. Each event starts an
+agent turn, so for a pull request that Junior opened, the event publishes
+only while people work on it, or right after Junior's own push:
 
 - In the first 2 days after the latest push, review, or comment by a person,
   or after the pull request opened, the event publishes at most once a day,
@@ -673,8 +675,8 @@ publishes only while people work on it, or right after Junior's own push:
   again. It adds the pull request's watch again if it expired, so the
   event reaches the conversation, and publishes the event at once. Until a
   fix lands after it, Junior publishes no event. If no fix lands in a day,
-  Junior adds the item again. Keep fixing on a draft, or on a pull request
-  that GitHub can merge, does nothing.
+  Junior adds the item again. Keep fixing on a pull request that GitHub can
+  merge does nothing.
 
 For each conflict, Junior reads the pull request's timeline and review
 decision from GitHub, for the latest activity by a person. Only the events

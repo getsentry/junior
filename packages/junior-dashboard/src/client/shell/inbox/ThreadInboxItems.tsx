@@ -23,10 +23,10 @@ import { inboxItemTitleText } from "../../inbox/inboxItemFormat";
  * of its tree; on a child, the items of its own child agents. Notices and
  * items that the viewer snoozed stay out.
  */
-export function useThreadNeedsYou(conversationId: string) {
+export function useThreadNeedsYou(threadId: string) {
   // Items that wait on the viewer page first, so the first page holds them.
   const { items, query } = useInboxItemsData({
-    conversationId,
+    threadId,
     forViewer: true,
     sort: "waiting",
   });
@@ -39,8 +39,8 @@ export function useThreadNeedsYou(conversationId: string) {
     sort: "waiting",
   }).items;
   const childIds = new Set(
-    (useThreadChildAgents(conversationId).data?.agents ?? []).map(
-      (child) => child.conversationId,
+    (useThreadChildAgents(threadId).data?.agents ?? []).map(
+      (child) => child.threadId,
     ),
   );
   // The viewer's actions already took their items out. A read that the
@@ -51,10 +51,10 @@ export function useThreadNeedsYou(conversationId: string) {
     (item) =>
       !ids.has(item.id) &&
       item.owner.kind === "conversation" &&
-      item.owner.id !== conversationId &&
-      (item.rootConversationId === conversationId ||
+      item.owner.id !== threadId &&
+      (item.rootThreadId === threadId ||
         childIds.has(item.owner.id) ||
-        item.conversationIds.some((id) => childIds.has(id))),
+        item.threadIds.some((id) => childIds.has(id))),
   );
   return {
     items: [...items, ...fromChildren].filter(
@@ -84,7 +84,7 @@ function needsYouLabel(kind: string): string {
 export function ThreadInboxItems(props: {
   /** List every item, with more pages on request. */
   all?: boolean;
-  conversationId: string;
+  threadId: string;
   highlight: boolean;
   /** Open the full list. Details link to it with a count. */
   onShowAll?: () => void;
@@ -96,7 +96,7 @@ export function ThreadInboxItems(props: {
   openId: string | undefined;
   setOpenId(id: string | undefined): void;
 }) {
-  const { items, query } = useThreadNeedsYou(props.conversationId);
+  const { items, query } = useThreadNeedsYou(props.threadId);
   const { openId, setOpenId } = props;
   const sectionRef = useRef<HTMLDivElement>(null);
   const mobile = useMobileLayout();
@@ -115,9 +115,7 @@ export function ThreadInboxItems(props: {
   const cards = items.map((item) => (
     <div className="py-0.5" key={item.id}>
       <NeedsYouCard
-        child={
-          item.owner.id === props.conversationId ? undefined : item.addedByLabel
-        }
+        child={item.owner.id === props.threadId ? undefined : item.addedByLabel}
         highlight={props.highlight && !only}
         item={item}
         onOpen={() => setOpenId(item.id)}

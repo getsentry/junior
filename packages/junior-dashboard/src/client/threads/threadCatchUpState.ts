@@ -90,7 +90,7 @@ function hasEnoughUnread(
 
 /** Offer a catch-up only when enough is unread. */
 export function useThreadCatchUp(input: {
-  conversationId: string;
+  threadId: string;
   events?: ThreadDetailReport["events"] | undefined;
   hasNewerPage: boolean;
   hasPreviousPage: boolean;
@@ -101,7 +101,7 @@ export function useThreadCatchUp(input: {
     mutationFn: (range: TranscriptUnreadRange) =>
       post(
         threadCatchUpSchema,
-        `/api/conversations/${encodeURIComponent(input.conversationId)}/catch-up`,
+        `/api/threads/${encodeURIComponent(input.threadId)}/catch-up`,
         range,
       ),
   });
@@ -119,10 +119,10 @@ export function useThreadCatchUp(input: {
     error: mutation.isError,
     markOffered: () => {
       // New rows move the end of the unread range, not its start.
-      const range = `${input.conversationId}:${unread.afterSeq}`;
+      const range = `${input.threadId}:${unread.afterSeq}`;
       if (offeredRange.current === range) return;
       offeredRange.current = range;
-      recordCatchUpOffered(input.conversationId);
+      recordCatchUpOffered(input.threadId);
     },
     pending: mutation.isPending,
     request: () => mutation.mutate(unread),

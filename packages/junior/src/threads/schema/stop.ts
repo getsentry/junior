@@ -17,7 +17,7 @@ const stoppedThreadMessageSchema = z
  */
 export const stopThreadTurnResponseSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     status: z
       .enum(["no_work", "requested"])
       .describe(

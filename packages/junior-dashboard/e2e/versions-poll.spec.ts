@@ -17,11 +17,11 @@ test("refreshes idle reads only when their version moves", async ({
   page,
   dashboard,
 }) => {
-  const detailPath = `/api/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`;
+  const detailPath = `/api/threads/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`;
   const versions = {
     conversation: "1:1",
-    conversationIds: [] as string[],
-    conversations: "feed-1",
+    threadIds: [] as string[],
+    threads: "feed-1",
     inboxItems: "review-1",
     spend: "spend-1",
   };
@@ -30,13 +30,13 @@ test("refreshes idle reads only when their version moves", async ({
   let feedReads = 0;
   let slackReply = false;
   await page.route("**/api/versions*", async (route) => {
-    const { conversation, conversationIds: _, ...tokens } = versions;
-    versions.conversationIds = requestedThreadIds(route);
+    const { conversation, threadIds: _, ...tokens } = versions;
+    versions.threadIds = requestedThreadIds(route);
     await route.fulfill({
       json: {
         ...tokens,
-        conversationDetails: Object.fromEntries(
-          versions.conversationIds.map((id) => [id, conversation]),
+        threadDetails: Object.fromEntries(
+          versions.threadIds.map((id) => [id, conversation]),
         ),
       },
     });
@@ -50,7 +50,7 @@ test("refreshes idle reads only when their version moves", async ({
   };
   const feedStatuses: number[] = [];
   await page.route(
-    (url) => url.pathname === "/api/conversations",
+    (url) => url.pathname === "/api/threads",
     async (route) => {
       if (route.request().method() === "GET") feedReads += 1;
       await route.fallback();
@@ -60,7 +60,7 @@ test("refreshes idle reads only when their version moves", async ({
   page.on("response", (response) => {
     if (response.request().method() !== "GET") return;
     const { pathname } = new URL(response.url());
-    if (pathname === "/api/conversations") feedStatuses.push(response.status());
+    if (pathname === "/api/threads") feedStatuses.push(response.status());
     if (pathname.startsWith("/api/inbox-items/")) {
       inboxItemStatuses.push(response.status());
     }
@@ -110,7 +110,7 @@ test("refreshes idle reads only when their version moves", async ({
     page.getByText("A reply from Slack", { exact: true }),
   ).toBeVisible();
   expect(feedReads).toBe(settled.feedReads);
-  versions.conversations = "feed-2";
+  versions.threads = "feed-2";
   await tick();
   await expect.poll(() => feedReads).toBeGreaterThan(settled.feedReads);
   // The mock feed did not change, so the page comes back with no body and
@@ -145,8 +145,8 @@ test.describe("checks less often while the reader is away", () => {
       const at = await page.evaluate(() => Date.now());
       await route.fulfill({
         json: {
-          conversationDetails: {},
-          conversations: "mock",
+          threadDetails: {},
+          threads: "mock",
           inboxItems: "mock",
           spend: "mock",
         },
@@ -183,12 +183,12 @@ test.describe("refreshes each Conversation on screen from its token", () => {
   }) => {
     // The release Conversation saved the card of this pull request.
     const releaseId = "slack:CQA456:1770021600.000600";
-    const detailPath = `/api/conversations/${encodeURIComponent(releaseId)}`;
+    const detailPath = `/api/threads/${encodeURIComponent(releaseId)}`;
     const item = {
       ...prReview,
       owner: { id: releaseId, kind: "conversation" },
       id: "item-pr-versions",
-      rootConversationId: releaseId,
+      rootThreadId: releaseId,
     };
     let token = "1:1";
     let merged = false;
@@ -206,10 +206,10 @@ test.describe("refreshes each Conversation on screen from its token", () => {
       const ids = requestedThreadIds(route);
       await route.fulfill({
         json: {
-          conversationDetails: Object.fromEntries(
+          threadDetails: Object.fromEntries(
             ids.filter((id) => id === releaseId).map((id) => [id, token]),
           ),
-          conversations: "mock",
+          threads: "mock",
           inboxItems: "mock",
           spend: "mock",
         },
@@ -287,12 +287,12 @@ test.describe("refreshes each Conversation on screen from its token", () => {
   }) => {
     // The release Conversation saved the card of this pull request.
     const releaseId = "slack:CQA456:1770021600.000600";
-    const detailPath = `/api/conversations/${encodeURIComponent(releaseId)}`;
+    const detailPath = `/api/threads/${encodeURIComponent(releaseId)}`;
     const item = {
       ...prReview,
       owner: { id: releaseId, kind: "conversation" },
       id: "item-pr-merged",
-      rootConversationId: releaseId,
+      rootThreadId: releaseId,
     };
     let token = "1:1";
     let merged = false;
@@ -311,10 +311,10 @@ test.describe("refreshes each Conversation on screen from its token", () => {
       // as it closes the item, the Inbox items.
       await route.fulfill({
         json: {
-          conversationDetails: Object.fromEntries(
+          threadDetails: Object.fromEntries(
             ids.filter((id) => id === releaseId).map((id) => [id, token]),
           ),
-          conversations: "mock",
+          threads: "mock",
           inboxItems: merged ? "closed" : "mock",
           spend: "mock",
         },
@@ -387,12 +387,12 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     dashboard,
   }) => {
     const releaseId = "slack:CQA456:1770021600.000600";
-    const detailPath = `/api/conversations/${encodeURIComponent(releaseId)}`;
+    const detailPath = `/api/threads/${encodeURIComponent(releaseId)}`;
     const item = {
       ...prReview,
       owner: { id: releaseId, kind: "conversation" },
       id: "item-pr-versions-retry",
-      rootConversationId: releaseId,
+      rootThreadId: releaseId,
     };
     let failing = true;
     let detailReads = 0;
@@ -410,8 +410,8 @@ test.describe("refreshes each Conversation on screen from its token", () => {
     await page.route("**/api/versions*", async (route) => {
       await route.fulfill({
         json: {
-          conversationDetails: {},
-          conversations: "mock",
+          threadDetails: {},
+          threads: "mock",
           inboxItems: "mock",
           spend: "mock",
         },

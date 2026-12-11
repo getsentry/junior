@@ -45,7 +45,7 @@ type PinnedOrder = {
   disabled: boolean;
   /** The pins, in order. Other rows in the list do not drag. */
   ids: readonly string[];
-  move(conversationId: string, toIndex: number): void;
+  move(threadId: string, toIndex: number): void;
 };
 
 const PinnedOrderContext = createContext<PinnedOrder | null>(null);
@@ -75,12 +75,12 @@ export function PinnedThreadOrder(props: {
     [conversations],
   );
   const move = useCallback(
-    (conversationId: string, toIndex: number) => {
-      const fromIndex = ids.indexOf(conversationId);
+    (threadId: string, toIndex: number) => {
+      const fromIndex = ids.indexOf(threadId);
       if (fromIndex < 0 || toIndex < 0 || toIndex >= ids.length) return;
       if (fromIndex === toIndex) return;
       reorder?.({
-        conversationIds: arrayMove(ids, fromIndex, toIndex),
+        threadIds: arrayMove(ids, fromIndex, toIndex),
         onError: () => onError(conversations[fromIndex]!),
       });
     },
@@ -138,21 +138,18 @@ export function PinnedThreadOrder(props: {
  * drag. Returns nothing when the order is disabled or the row is not a pin,
  * so it renders as a plain row that is neither dragged nor dropped on.
  */
-export function usePinnedRowDrag(
-  conversationId: string,
-): PinnedRowDrag | undefined {
+export function usePinnedRowDrag(threadId: string): PinnedRowDrag | undefined {
   const order = useContext(PinnedOrderContext);
-  const disabled =
-    !order || order.disabled || !order.ids.includes(conversationId);
-  const sortable = useSortable({ disabled, id: conversationId });
+  const disabled = !order || order.disabled || !order.ids.includes(threadId);
+  const sortable = useSortable({ disabled, id: threadId });
   const { index } = sortable;
   if (disabled) return undefined;
   const move: PinnedRowMove = {
     down:
       index < order.count - 1
-        ? () => order.move(conversationId, index + 1)
+        ? () => order.move(threadId, index + 1)
         : undefined,
-    up: index > 0 ? () => order.move(conversationId, index - 1) : undefined,
+    up: index > 0 ? () => order.move(threadId, index - 1) : undefined,
   };
   return {
     dragging: sortable.isDragging,

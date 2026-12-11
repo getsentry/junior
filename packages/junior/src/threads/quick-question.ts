@@ -25,7 +25,7 @@ export async function startQuickQuestion(
   viewer: User,
   sourceConversationId: string,
   body: StartQuickQuestionBody,
-): Promise<{ conversationId: string }> {
+): Promise<{ threadId: string }> {
   const access = await readThreadAccessFromSql(
     app.sql.db(),
     [sourceConversationId],
@@ -35,7 +35,7 @@ export async function startQuickQuestion(
     throwApiError(403, "You do not have access to this conversation.");
   }
   try {
-    return await forkThreadAtReply(app, {
+    const { conversationId } = await forkThreadAtReply(app, {
       sourceConversationId,
       messageId: body.messageId,
       conversationId: createThreadId({
@@ -53,6 +53,7 @@ export async function startQuickQuestion(
       titlePrefix: "Quick question",
       instructions: quickQuestionInstructions(body.quote),
     });
+    return { threadId: conversationId };
   } catch (error) {
     if (error instanceof ThreadForkError) {
       throwApiError(409, error.message);

@@ -84,8 +84,8 @@ export function filterMockThreadsByRepository(
   const name = readMockCodeRepository(repositoryId)?.repository.name;
   return {
     ...feed,
-    conversations: name
-      ? feed.conversations.filter((conversation) =>
+    threads: name
+      ? feed.threads.filter((conversation) =>
           conversation.sidebarAnnotations?.some((annotation) =>
             annotation.key.startsWith(`${name}#`),
           ),

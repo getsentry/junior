@@ -18,7 +18,7 @@ import { isOpenTodoStatus, type TodoStatus } from "./types";
 
 /** A To-do that matches a search. */
 export interface TodoSearchMatch {
-  conversationId: string;
+  threadId: string;
   id: number;
   status: TodoStatus;
   title: string;
@@ -119,7 +119,7 @@ export async function searchTodosForViewer(
   ]
     .slice(0, limit)
     .map(({ conversationId, id, status, title }) => ({
-      conversationId,
+      threadId: conversationId,
       id,
       status,
       title,

@@ -165,7 +165,7 @@ export function InboxRowCard(props: {
           ) : null}
         </>
       )}
-      <InboxItemObjects conversationId={itemThreadId(item)}>
+      <InboxItemObjects threadId={itemThreadId(item)}>
         {/* A reply notice's body is a short preview of its Turn's reply. */}
         {showBody && item.subject.kind === "reply" ? (
           <ReplyNoticeText
@@ -186,7 +186,7 @@ export function InboxRowCard(props: {
         {item.subject.url && !inboxItemQuestion(item.request) ? (
           <InboxItemSubjectPreview
             // The Conversation that added the item keeps its subject card.
-            conversationId={itemThreadId(item)}
+            threadId={itemThreadId(item)}
             subject={item.subject}
             // An item row's head, or the card above it, names the subject.
             titled={!props.headTitled || !item.subject.object?.title}

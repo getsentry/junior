@@ -75,20 +75,20 @@ describe("conversation list API media", () => {
       const plain = threadFeedSchema.parse(
         await (
           await createJuniorApi({ app: testApp() }).request(
-            "http://localhost/api/conversations",
+            "http://localhost/api/threads",
           )
         ).json(),
       );
-      expect(plain.conversations.some((item) => item.media)).toBe(false);
+      expect(plain.threads.some((item) => item.media)).toBe(false);
 
       const response = await createJuniorApi({ app: testApp() }).request(
-        "http://localhost/api/conversations?include=media",
+        "http://localhost/api/threads?include=media",
       );
       expect(response.status).toBe(200);
       const conversations = new Map(
         threadFeedSchema
           .parse(await response.json())
-          .conversations.map((item) => [item.conversationId, item]),
+          .threads.map((item) => [item.threadId, item]),
       );
 
       expect(conversations.get(publicId)?.media).toEqual([

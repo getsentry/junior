@@ -42,12 +42,12 @@ describe("reporting support", () => {
       visibility: "public",
     });
 
-    const summary = (await readThreadFeed(app)).conversations.find(
-      (item) => item.conversationId === conversationId,
+    const summary = (await readThreadFeed(app)).threads.find(
+      (item) => item.threadId === conversationId,
     );
     expect(summary).toMatchObject({
       channelName: "reporting-support-incidents",
-      conversationId,
+      threadId: conversationId,
       displayTitle: expect.any(String),
       surface: "slack",
       status: "idle",
@@ -118,16 +118,16 @@ describe("reporting support", () => {
         : undefined),
     });
 
-    const summaries = (await readThreadFeed(app)).conversations;
+    const summaries = (await readThreadFeed(app)).threads;
     const serialized = JSON.stringify(summaries);
     const summary = summaries.find(
-      (item) => item.conversationId === testCase.conversationId,
+      (item) => item.threadId === testCase.conversationId,
     );
 
     expect(serialized).not.toContain(testCase.channelName);
     expect(serialized).not.toContain(testCase.title);
     expect(summary).toMatchObject({
-      conversationId: testCase.conversationId,
+      threadId: testCase.conversationId,
       channelName: "Private Conversation",
       channelNameRedacted: true,
       displayTitle: "Private Conversation",

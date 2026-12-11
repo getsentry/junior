@@ -75,7 +75,7 @@ export async function lastSeq(
 
 /** The dashboard API path of one Conversation detail. */
 export function detailPath(conversationId: string): string {
-  return `/api/conversations/${encodeURIComponent(conversationId)}`;
+  return `/api/threads/${encodeURIComponent(conversationId)}`;
 }
 
 /** Wire Conversation work and the dashboard API as the web test viewer. */
@@ -125,7 +125,7 @@ export async function createStatusFixture(
           { actor, idempotencyKey, message: "Check the release." },
           services,
         )
-      ).conversationId,
+      ).threadId,
     send: async (conversationId: string, idempotencyKey: string) =>
       await appendAndEnqueueWebMessage(
         appContext,
@@ -144,20 +144,20 @@ export async function createStatusFixture(
       return { treeState, watching };
     },
     feedTree: async (conversationId: string) => {
-      const response = await request("/api/conversations");
+      const response = await request("/api/threads");
       const row = threadFeedSchema
         .parse(await response.json())
-        .conversations.find(
-          (conversation) => conversation.conversationId === conversationId,
+        .threads.find(
+          (conversation) => conversation.threadId === conversationId,
         );
       return row && { treeState: row.treeState, watching: row.watching };
     },
     feedRow: async (conversationId: string) => {
-      const response = await request("/api/conversations");
+      const response = await request("/api/threads");
       return threadFeedSchema
         .parse(await response.json())
-        .conversations.find(
-          (conversation) => conversation.conversationId === conversationId,
+        .threads.find(
+          (conversation) => conversation.threadId === conversationId,
         );
     },
   };

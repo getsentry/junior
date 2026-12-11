@@ -10,7 +10,7 @@ import { mentionName } from "./composerMentionToken";
  * The Conversation that a composer writes to. The `@` menu finds people of
  * its Slack workspace.
  */
-export type ComposerThread = { conversationId: string };
+export type ComposerThread = { threadId: string };
 
 /** Give the `@` menu and mention cards of one composer their Conversation. */
 export const ComposerThreadContext = createContext<ComposerThread | undefined>(

@@ -45,7 +45,7 @@ export async function requireThreadChildAgents(
     const childAgentTotals = childAgentTotalsReport(metrics, auxiliaryCosts);
     const tree = treeByChild.get(agent.childConversationId);
     return {
-      conversationId: agent.childConversationId,
+      threadId: agent.childConversationId,
       cumulativeDurationMs: metrics?.durationMs ?? 0,
       ...(metrics?.usage ? { cumulativeUsage: metrics.usage } : undefined),
       ...(auxiliaryCosts
@@ -71,5 +71,5 @@ export async function requireThreadChildAgents(
     };
   });
 
-  return { agents, conversationId };
+  return { agents, threadId: conversationId };
 }

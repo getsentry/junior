@@ -19,8 +19,7 @@ test.describe("new UI", () => {
   ): Promise<void> {
     await page.route(
       (url) =>
-        url.pathname ===
-        `/api/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
+        url.pathname === `/api/threads/${encodeURIComponent(CONVERSATION_ID)}`,
       async (route) => {
         const detail = await mockThreadDetail(route);
         await route.fulfill({
@@ -811,8 +810,7 @@ test.describe("new UI", () => {
     // Move the two links of the reply apart, so that only one is in view.
     await page.route(
       (url) =>
-        url.pathname ===
-        `/api/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
+        url.pathname === `/api/threads/${encodeURIComponent(CONVERSATION_ID)}`,
       async (route) => {
         const text = JSON.stringify(await mockThreadDetail(route));
         // A pull request description also says "picks up", so match the reply.

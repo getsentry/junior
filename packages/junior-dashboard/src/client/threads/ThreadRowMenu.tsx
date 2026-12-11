@@ -25,7 +25,7 @@ export type ThreadRowMenuProps = Omit<
  */
 function useThreadRowMenuGroups(props: ThreadRowMenuProps) {
   const detail = useQuery({
-    ...threadDetailQueryOptions(props.conversationId),
+    ...threadDetailQueryOptions(props.threadId),
     enabled: false,
   }).data;
   return useThreadMenuItems({
@@ -37,8 +37,7 @@ function useThreadRowMenuGroups(props: ThreadRowMenuProps) {
             await loadCompleteThreadTranscript({
               detail,
               historyPages: [],
-              readPage: (before) =>
-                readThreadEvents(props.conversationId, before),
+              readPage: (before) => readThreadEvents(props.threadId, before),
             }),
             props.conversation,
           )

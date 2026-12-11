@@ -317,8 +317,8 @@ describe("child agent spawn and result delivery", () => {
       ).toEqual(keys);
       const feed = await readThreadFeedFromSql(testApp());
       expect(
-        feed.conversations
-          .find((item) => item.conversationId === slackParentThreadId)
+        feed.threads
+          .find((item) => item.threadId === slackParentThreadId)
           ?.sidebarAnnotations?.map((annotation) => annotation.key)
           .sort(),
       ).toEqual(keys);

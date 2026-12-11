@@ -13,7 +13,7 @@ export function mockThreadFeedPage(
   options: { cursor?: string; pinsFirst: boolean },
 ): ThreadFeed | undefined {
   // Fixtures and new sends are not in activity order.
-  const byActivity = [...feed.conversations].sort((a, b) =>
+  const byActivity = [...feed.threads].sort((a, b) =>
     b.lastSeenAt.localeCompare(a.lastSeenAt),
   );
   const pinned = options.pinsFirst
@@ -24,7 +24,7 @@ export function mockThreadFeedPage(
     : byActivity;
   const start = options.cursor
     ? rows.findIndex(
-        (conversation) => conversation.conversationId === options.cursor,
+        (conversation) => conversation.threadId === options.cursor,
       ) + 1
     : 0;
   if (options.cursor && start === 0) return undefined;
@@ -32,9 +32,9 @@ export function mockThreadFeedPage(
   const last = page.at(-1);
   return {
     ...feed,
-    conversations: options.cursor ? page : [...pinned, ...page],
+    threads: options.cursor ? page : [...pinned, ...page],
     ...(last && start + MOCK_FEED_PAGE_SIZE < rows.length
-      ? { nextCursor: last.conversationId }
+      ? { nextCursor: last.threadId }
       : undefined),
   };
 }

@@ -14,6 +14,14 @@ import {
   recordWarmupCost,
 } from "@/chat/cache-warming/savings";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
+import {
+  getCacheHealthOperation,
+  getCacheWarmingSavingsOperation,
+} from "@/api/cache-warming/operations";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import { createAgentOperationTool } from "@/chat/tools/operation";
+import { context, execute } from "../../fixtures/event-automations";
+import { linkSlackUser } from "../../fixtures/slack-user";
 import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
 
@@ -160,6 +168,12 @@ async function authenticatedApi(email: string) {
   });
   app.route("/", createJuniorApi({ app: testApp() }));
   return app;
+}
+
+// The agent tools run as the Turn's requester, a signed-in person here.
+async function personToolContext() {
+  await linkSlackUser(testApp(), PERSON, "UPERSON");
+  return context(testApp(), "UPERSON", "C123", "public", undefined, "T123");
 }
 
 async function listBreakers(app: Awaited<ReturnType<typeof authenticatedApi>>) {
@@ -309,6 +323,24 @@ describe("cache warming API", () => {
       ).json(),
     );
     expect(empty.totals).toMatchObject({ idlePeriods: 0, effectiveness: null });
+
+    // The agent tool returns the same report in snake_case.
+    vi.setSystemTime(new Date("2031-05-10T20:00:00.000Z"));
+    const agentReport = (await execute(
+      createAgentOperationTool(
+        getCacheWarmingSavingsOperation,
+        await personToolContext(),
+      ),
+      { days: 7 },
+    )) as { days: unknown[]; totals: unknown };
+    expect(agentReport.days).toHaveLength(7);
+    expect(agentReport.totals).toMatchObject({
+      idle_periods: 3,
+      hits: 2,
+      net_savings_usd: expect.closeTo(3.1),
+      warmup_cost_usd: expect.closeTo(0.9),
+      effectiveness: expect.closeTo(3.1 / 3),
+    });
     expect(
       (await person.request(`${BASE_URL}/api/cache-warming/savings?days=5`))
         .status,
@@ -325,6 +357,16 @@ describe("cache warming API", () => {
       status: "unconfigured",
       missing: ["SENTRY_DSN", "SENTRY_READ_TOKEN"],
     });
+    // The agent tool has no report to return, so it says what to set.
+    const healthTool = createAgentOperationTool(
+      getCacheHealthOperation,
+      await personToolContext(),
+    );
+    const unconfigured = execute(healthTool, {});
+    await expect(unconfigured).rejects.toBeInstanceOf(ToolInputError);
+    await expect(unconfigured).rejects.toThrow(
+      "Cache health needs these settings: SENTRY_DSN, SENTRY_READ_TOKEN.",
+    );
 
     vi.stubEnv("SENTRY_DSN", "https://key@o42.ingest.us.sentry.io/4242");
     vi.stubEnv("SENTRY_READ_TOKEN", "sntrys_read");
@@ -375,6 +417,16 @@ describe("cache warming API", () => {
       },
       breakers: [{ provider: "anthropic", open: false }],
       breakerEvents: { opened: 1, closed: 0 },
+    });
+    expect(await execute(healthTool, { window: "24h" })).toMatchObject({
+      window: "24h",
+      buckets: [
+        { start: "2031-05-09T07", input_tokens: 1_000_000, full_rewrites: 1 },
+        { start: "2031-05-09T08", input_tokens: 2_000_000, full_rewrites: 3 },
+      ],
+      last_week: { calls: 40, cache_write_tokens: 80_000 },
+      idle_periods: { saved: 12, stopped_early: 4 },
+      breaker_events: { opened: 1, closed: 0 },
     });
     // The last week read covers the same 24 hours, a week earlier.
     expect(sentry.reads[2]?.searchParams.get("start")).toBe(

@@ -16,22 +16,20 @@ test.describe("new UI", () => {
       "internal:dashboard-qa": { treeState: "done", watching: true },
       "slack:CQA999:1770010800.000400": { treeState: "done" },
     };
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);
       return route.fulfill({
         json: {
           ...feed,
-          conversations: feed.conversations.map(
-            (conversation: { conversationId: string }) => {
-              const state = treeStates[conversation.conversationId];
-              return state ? { ...conversation, ...state } : conversation;
-            },
-          ),
+          threads: feed.threads.map((conversation: { threadId: string }) => {
+            const state = treeStates[conversation.threadId];
+            return state ? { ...conversation, ...state } : conversation;
+          }),
         },
       });
     });
     await page.route(
-      new RegExp(`/api/conversations/${encodeURIComponent(release)}(\\?.*)?$`),
+      new RegExp(`/api/threads/${encodeURIComponent(release)}(\\?.*)?$`),
       async (route) => {
         const detail = await mockThreadDetail(route);
         return route.fulfill({

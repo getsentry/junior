@@ -1,3 +1,4 @@
+import { vercelWaitUntil } from "@/handlers/wait-until";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import type { McpOverrides, SignedInOperation } from "../../operation";
@@ -39,7 +40,12 @@ export function registerMcpOperationTool(
     },
     async (input) => {
       try {
-        const services = { app, attachmentStorage, queue };
+        const services = {
+          app,
+          attachmentStorage,
+          queue,
+          waitUntil: vercelWaitUntil,
+        };
         const result = await operation.run(
           user,
           mcp.input

@@ -273,7 +273,7 @@ export async function readThreadPendingMessages(
           },
         }
       : undefined),
-    conversationId,
+    threadId: conversationId,
     generatedAt: new Date().toISOString(),
     messages,
   };

@@ -30,14 +30,14 @@ export function composerFilesFit(files: readonly File[]): boolean {
 
 /** Read stored attachments back into composer files for an edit. */
 export async function readStoredComposerFiles(
-  conversationId: string,
+  threadId: string,
   attachments: readonly MessageAttachment[] | undefined,
 ): Promise<File[]> {
   return await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- A Message has at most MAX_INPUT_ATTACHMENTS files.
     (attachments ?? []).map(async (attachment) => {
       const response = await fetch(
-        threadAttachmentUrl(conversationId, attachment.id),
+        threadAttachmentUrl(threadId, attachment.id),
       );
       if (!response.ok) throw new Error("Could not read the queued file.");
       return new File([await response.blob()], attachment.filename, {
@@ -54,10 +54,12 @@ export function ComposerFiles(props: {
   onRemove(index: number): void;
 }) {
   return (
-    <div className="col-span-full flex min-w-0 flex-wrap gap-2 px-3 pt-3">
+    // One row that scrolls on a phone, so the files never push the draft
+    // and Send out of the dock. Wider screens wrap.
+    <div className="col-span-full flex min-w-0 gap-2 overflow-x-auto px-3 pt-3 md:flex-wrap md:overflow-x-visible">
       {props.files.map((file, index) => (
         <div
-          className="relative min-w-0 rounded-lg border border-dashboard-border p-1"
+          className="relative min-w-0 shrink-0 rounded-lg border border-dashboard-border p-1"
           key={index}
         >
           {isImageFile(file) ? (

@@ -113,8 +113,7 @@ test("the pane marks the Space of an open Conversation", async ({
   // No seeded child is in a Space, so this one reports its root's Space, as
   // the API does for a child.
   await page.route(
-    (url) =>
-      decodeURIComponent(url.pathname) === `/api/conversations/${CHILD_ID}`,
+    (url) => decodeURIComponent(url.pathname) === `/api/threads/${CHILD_ID}`,
     async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const detail = await findMockThreadDetail(route);
@@ -138,8 +137,8 @@ test("the pane marks the Space of an open Conversation", async ({
     }
   };
   // The page heading shows the detail, which names the Space.
-  const open = async (conversationId: string, title: string) => {
-    await openThreadInApp(page, dashboard.baseURL, conversationId);
+  const open = async (threadId: string, title: string) => {
+    await openThreadInApp(page, dashboard.baseURL, threadId);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   };
   // A phone shows no pane beside a Conversation, so only the desktop pane
@@ -237,7 +236,7 @@ test("another Space's page does not show the last Space's Threads", async ({
   });
   await page.route(
     (url) =>
-      url.pathname.startsWith("/api/conversations/") &&
+      url.pathname.startsWith("/api/threads/") &&
       url.pathname.endsWith("/agents"),
     async (route) => {
       await held;
@@ -468,7 +467,7 @@ test("Move to Space moves a top-level Conversation", async ({
   await expect(page.getByRole("link", { name: /^Space:/ })).toHaveCount(0);
 });
 
-for (const [kind, conversationId] of [
+for (const [kind, threadId] of [
   ["child", CHILD_ID],
   // The API lets only a public Conversation join a Space.
   ["non-public", NON_PUBLIC_ID],
@@ -479,7 +478,7 @@ for (const [kind, conversationId] of [
   }) => {
     await viewAsParticipant(page);
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
     await page.getByRole("button", { name: "Conversation menu" }).click();
     await expect(threadMenuRow(page, "Copy as Markdown")).toBeVisible();

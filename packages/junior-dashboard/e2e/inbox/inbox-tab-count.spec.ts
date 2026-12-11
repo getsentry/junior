@@ -121,8 +121,8 @@ test.describe("new UI", () => {
       const open: unknown[] = [rollout];
       await mockInboxItems(page, { automations: () => 0, open });
       const versions = {
-        conversationDetails: {},
-        conversations: "mock",
+        threadDetails: {},
+        threads: "mock",
         inboxItems: "review-1",
         spend: "mock",
       };

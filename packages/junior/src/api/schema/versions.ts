@@ -9,7 +9,7 @@ export const versionsQuerySchema = z
      * The Conversations on screen, comma separated. Their tokens come back
      * in `conversationDetails`.
      */
-    conversationIds: z
+    threadIds: z
       .string()
       .default("")
       .transform((value) => [...new Set(value.split(",").filter(Boolean))])
@@ -29,13 +29,13 @@ export const versionsSchema = z
      * its detail report's `CONVERSATION_VERSION_HEADER`. A Conversation
      * that does not exist has no entry.
      */
-    conversationDetails: z.record(z.string(), z.string().min(1)),
+    threadDetails: z.record(z.string(), z.string().min(1)),
     /**
      * The viewer's Conversation feed. It lists a short token for each
      * feed-row input as `name:token`, separated by spaces, so the dashboard
      * can record which inputs moved it.
      */
-    conversations: z.string().min(1),
+    threads: z.string().min(1),
     /** Open Inbox items that need the viewer. */
     inboxItems: z.string().min(1),
     /** The viewer's rolling model spend. */

@@ -3,7 +3,6 @@ import { Hono } from "hono";
 import { contentVersion, contentVersionHeaders } from "@/api/content-version";
 import { jsonResponse, throwApiError } from "@/api/http";
 import { CONTENT_VERSION_HEADER } from "@/api/schema/response";
-import type { WaitUntilFn } from "@/handlers/types";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   threadAttachmentParamsSchema,
@@ -23,7 +22,6 @@ import {
   threadDetailWithMailboxReportSchema,
   threadUnchangedDetailWithMailboxSchema,
 } from "./schema/pending-messages";
-import { threadStatsReportSchema } from "./schema/stats";
 import { validateRequest } from "@/api/validation";
 import { requireViewer } from "@/api/viewer";
 import { createThreadAccessReader } from "./access";
@@ -35,18 +33,17 @@ import { readThreadEvents } from "./event-list";
 import { serializeThreadFeed } from "./feed-response";
 import { readThreadFeed } from "./list";
 import { requireThreadPendingMessages } from "./pending-messages";
-import { readThreadStats } from "./stats";
 import type { OperationServices } from "@/api/operation";
 
 /** Where the API mounts these routes. */
-export const CONVERSATIONS_API_PATH = "/api/conversations";
+export const THREADS_API_PATH = "/api/threads";
 
 /** Where the API mounts the upload route. */
 export const ATTACHMENT_UPLOADS_API_PATH = "/api/attachment-uploads";
 
 /** Create the HTTP routes owned by the conversations API. */
 export function createThreadRoutes(
-  options: OperationServices & { waitUntil: WaitUntilFn },
+  options: OperationServices,
 ): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
@@ -97,18 +94,8 @@ export function createThreadRoutes(
     },
   );
 
-  app.get("/stats", async () =>
-    jsonResponse(
-      threadStatsReportSchema,
-      await readThreadStats({
-        app: options.app,
-        waitUntil: options.waitUntil,
-      }),
-    ),
-  );
-
   app.get(
-    "/:conversationId/events",
+    "/:threadId/events",
     validateRequest("param", threadParamsSchema, "Invalid route parameters."),
     validateRequest(
       "query",
@@ -116,7 +103,7 @@ export function createThreadRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { conversationId } = context.req.valid("param");
+      const { threadId: conversationId } = context.req.valid("param");
       const { limit, ...boundary } = context.req.valid("query");
       const viewer = context.get("viewer");
       const report = await readThreadEvents(
@@ -134,7 +121,7 @@ export function createThreadRoutes(
   );
 
   app.get(
-    "/:conversationId/attachments/:attachmentId",
+    "/:threadId/attachments/:attachmentId",
     validateRequest(
       "param",
       threadAttachmentParamsSchema,
@@ -146,7 +133,8 @@ export function createThreadRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { attachmentId, conversationId } = context.req.valid("param");
+      const { attachmentId, threadId: conversationId } =
+        context.req.valid("param");
       const { download } = context.req.valid("query");
       const viewer = context.get("viewer");
       return await threadAttachmentResponse(options.app, {
@@ -163,7 +151,7 @@ export function createThreadRoutes(
   );
 
   app.get(
-    "/:conversationId",
+    "/:threadId",
     validateRequest("param", threadParamsSchema, "Invalid route parameters."),
     validateRequest(
       "query",
@@ -171,7 +159,7 @@ export function createThreadRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { conversationId } = context.req.valid("param");
+      const { threadId: conversationId } = context.req.valid("param");
       const { mailbox: withMailbox, ...query } = context.req.valid("query");
       const viewer = context.get("viewer");
       const viewerOptions = viewer ? { viewer } : undefined;

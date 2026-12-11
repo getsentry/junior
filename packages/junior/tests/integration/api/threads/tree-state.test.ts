@@ -157,7 +157,7 @@ describe("conversation tree roll-up", () => {
     expect(
       Object.fromEntries(
         (row?.threads ?? []).map((thread) => [
-          thread.conversationId,
+          thread.threadId,
           { treeState: thread.treeState, watching: thread.watching },
         ]),
       ),
@@ -282,12 +282,12 @@ describe("conversation tree roll-up", () => {
       watching: boolean;
     }) => {
       const feed = await expectSqlBudget(
-        () => fixture.request("/api/conversations"),
+        () => fixture.request("/api/threads"),
         { statements: 17, serialRounds: 3 },
       );
       const row = threadFeedSchema
         .parse(await feed.json())
-        .conversations.find((row) => row.conversationId === conversationId);
+        .threads.find((row) => row.threadId === conversationId);
       expect({ treeState: row?.treeState, watching: row?.watching }).toEqual(
         tree,
       );
@@ -332,7 +332,7 @@ describe("conversation tree roll-up", () => {
     };
     await expect(spaceTreeState()).resolves.toBe("idle");
 
-    const started = await fixture.request("/api/conversations", {
+    const started = await fixture.request("/api/threads", {
       body: JSON.stringify({
         idempotencyKey: "space-roll-up",
         message: "Check the release.",
@@ -342,7 +342,7 @@ describe("conversation tree roll-up", () => {
       method: "POST",
     });
     expect(started.status).toBe(200);
-    const { conversationId } = acceptedThreadMessageSchema.parse(
+    const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
       await started.json(),
     );
     await fixture.start("space-roll-up-one-off");

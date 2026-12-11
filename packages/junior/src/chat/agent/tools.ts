@@ -13,7 +13,7 @@ import type { AppContext } from "@/app/context-types";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   answersInThread,
-  promptModeTurnTools,
+  LISTED_TURN_TOOLS,
   type AgentTools,
   type TurnBehavior,
 } from "@/threads/kind-behavior";
@@ -47,7 +47,6 @@ import {
 } from "@/chat/mcp/errors";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import type { DisabledToolPromptContext } from "@/chat/prompt";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
 import {
@@ -367,8 +366,6 @@ export interface ToolWiring {
     RepositoryInstructions | undefined
   >;
   close(): Promise<void>;
-  /** Tools this Turn cannot run. They stay in the tool list. */
-  disabledTools: ToolPlan["disabledTools"];
   /**
    * Name the next call in each result of a step that called a tool outside
    * the model tool list. Undefined when no result changed.
@@ -385,8 +382,6 @@ export interface ToolWiring {
 
 /** Who may call each of a Turn's tools, and what the prompt says about them. */
 export interface ToolPlan extends PlannedToolExposure {
-  /** Tools this Turn cannot run. They stay in the tool list. */
-  disabledTools: DisabledToolPromptContext[];
   /** The prompt guidance of each direct tool, for `<tool-guidance>`. */
   toolGuidance: Array<{
     name: string;
@@ -395,16 +390,11 @@ export interface ToolPlan extends PlannedToolExposure {
   }>;
 }
 
-/** Plans a Turn's tools: their exposure, the disabled ones, and guidance. */
+/** Plans a Turn's tools: their exposure and guidance. */
 export function planTools(tools: Record<string, AnyToolDefinition>): ToolPlan {
   const planned = planToolExposure(tools);
   return {
     ...planned,
-    disabledTools: Object.entries(tools).flatMap(([name, definition]) =>
-      definition.disabledReason
-        ? [{ name, reason: definition.disabledReason }]
-        : [],
-    ),
     toolGuidance: Object.entries(planned.directTools).map(
       ([name, definition]) => ({
         name,
@@ -665,7 +655,7 @@ export async function wireAgentTools(
   );
 
   const plannedToolExposure = planTools(tools);
-  const { disabledTools, toolGuidance } = plannedToolExposure;
+  const { toolGuidance } = plannedToolExposure;
 
   // If a prior turn left an MCP provider pending user authorization, skip
   // eager restoration of that provider here. Without this guard, a later
@@ -806,7 +796,6 @@ export async function wireAgentTools(
         });
       }
     },
-    disabledTools,
     explainMissingToolResults: (messages, toolResults) =>
       explainMissingToolResults(messages, toolResults, missingToolRoutes),
     scriptTools: renderScriptTools(plannedToolExposure.scriptTools),
@@ -817,9 +806,8 @@ export async function wireAgentTools(
 
 /**
  * Bind the tools that one Turn lists and the tools that it can use. Every
- * Turn of a Prompt mode lists the same tools, so a Conversation keeps one
- * tool list. `createTools` disables each listed tool that the Turn cannot
- * use.
+ * Turn lists the same tools. `createTools` disables each listed tool that
+ * the Turn cannot use.
  */
 export function bindTurnTools(
   run: AgentRun,
@@ -836,10 +824,6 @@ export function bindTurnTools(
   // `finishedRunReply` when automation dispatches require `outcomes`.
   // Automations have stored outcomes since #1788, and older dispatch records
   // have passed the 7-day state TTL.
-  // The listed tools come from the Prompt mode only. A run with no outcomes
-  // still lists `reply`, like every other Turn of its Conversation, and
-  // cannot call it.
-  const listedTools = promptModeTurnTools(behavior.promptMode);
   return {
     turnTools: {
       ...behavior.tools,
@@ -848,7 +832,7 @@ export function bindTurnTools(
         ? { postsToLocation: false }
         : undefined),
     },
-    listedTools,
+    listedTools: LISTED_TURN_TOOLS,
     ...bindAgentTools(run, behavior.tools.agents, maxAgentDepth),
   };
 }

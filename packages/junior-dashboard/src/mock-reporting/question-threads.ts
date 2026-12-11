@@ -77,12 +77,12 @@ export function mockQuestionThreads(nowMs: number) {
   const at = (minutes: number) =>
     new Date(nowMs - minutes * 60_000).toISOString();
   const conversation = (
-    conversationId: string,
+    threadId: string,
     displayTitle: string,
     events: ThreadReportEvent[],
   ) => ({
     actorIdentity: { email: viewer.email, fullName: viewer.displayName },
-    conversationId,
+    threadId,
     cumulativeDurationMs: 95_000,
     displayTitle,
     events,

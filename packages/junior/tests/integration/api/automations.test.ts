@@ -426,7 +426,7 @@ describe("Automations API", () => {
             createdByEmail: "viewer@example.com",
             id: "event_automations_api",
             kind: "event",
-            lastConversationId: "agent-dispatch:event-run-1",
+            lastThreadId: "agent-dispatch:event-run-1",
             lastRunAt: new Date(eventRunAtMs).toISOString(),
             ownedByViewer: true,
             source: "linear",
@@ -449,7 +449,7 @@ describe("Automations API", () => {
               instruction: "Post the daily digest.",
             },
             kind: "scheduled",
-            lastConversationId: "agent-dispatch:sched-run-2",
+            lastThreadId: "agent-dispatch:sched-run-2",
             lastRunAt: new Date(scheduledRun2AtMs).toISOString(),
             ownedByViewer: true,
             // The list strip gets the newest runs, oldest first.
@@ -498,7 +498,7 @@ describe("Automations API", () => {
             [scheduledRun1AtMs, 0.18],
             [scheduledRun2AtMs, 0.42],
           ),
-          lastConversationId: "agent-dispatch:sched-run-2",
+          lastThreadId: "agent-dispatch:sched-run-2",
           lastRunAt: new Date(scheduledRun2AtMs).toISOString(),
           lastRunStatus: "failed",
           recentRuns: [
@@ -636,7 +636,7 @@ describe("Automations API", () => {
         executions: [
           {
             automationVersion: 1,
-            conversationId: "agent-dispatch:sched-run-2",
+            threadId: "agent-dispatch:sched-run-2",
             costUsd: 0.42,
             credentialMode: "creator",
             durationMs: 42_000,
@@ -650,7 +650,7 @@ describe("Automations API", () => {
             totalTokens: 1_200,
           },
           {
-            conversationId: "agent-dispatch:sched-run-1",
+            threadId: "agent-dispatch:sched-run-1",
             costUsd: 0.18,
             durationMs: 18_000,
             executedAt: new Date(scheduledRun1AtMs).toISOString(),

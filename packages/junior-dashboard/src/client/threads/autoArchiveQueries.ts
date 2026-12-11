@@ -9,7 +9,7 @@ export function useArchiveDoneThreads() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () =>
-      post(archiveThreadsResponseSchema, "/api/conversations/archive", {
+      post(archiveThreadsResponseSchema, "/api/threads/archive", {
         filter: "done",
       }),
     onSuccess: async () => {

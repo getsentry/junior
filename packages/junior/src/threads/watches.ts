@@ -39,7 +39,7 @@ export async function requireThreadWatches(
       ...(childAgent
         ? {
             childAgent: {
-              conversationId: childAgent.conversationId,
+              threadId: childAgent.conversationId,
               ...(canExposePayload && childAgent.name
                 ? { name: childAgent.name }
                 : undefined),
@@ -66,7 +66,7 @@ export async function requireThreadWatches(
     };
   });
 
-  return { conversationId, watches };
+  return { threadId: conversationId, watches };
 }
 
 /**

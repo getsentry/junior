@@ -24,7 +24,7 @@ export function stopRequest(
     }),
   );
   return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/stop`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/stop`,
     { method: "POST" },
   );
 }

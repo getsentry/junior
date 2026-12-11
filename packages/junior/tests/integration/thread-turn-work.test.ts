@@ -55,7 +55,7 @@ describe("Conversation mailbox Turn work", () => {
       { conversationStore, queue, state },
     );
     expect(accepted).toMatchObject({
-      conversationId: expectedConversationId,
+      threadId: expectedConversationId,
       status: "accepted",
     });
 
@@ -70,14 +70,14 @@ describe("Conversation mailbox Turn work", () => {
       { conversationStore, queue, state },
     );
     expect(createRetry).toMatchObject({
-      conversationId: accepted.conversationId,
+      threadId: accepted.threadId,
       messageId: accepted.messageId,
       status: "duplicate",
     });
     await expect(
-      conversationStore.get({ conversationId: accepted.conversationId }),
+      conversationStore.get({ conversationId: accepted.threadId }),
     ).resolves.toMatchObject({
-      sessionSource: createWebSource(accepted.conversationId, "private"),
+      sessionSource: createWebSource(accepted.threadId, "private"),
       visibility: "private",
     });
 
@@ -85,14 +85,14 @@ describe("Conversation mailbox Turn work", () => {
       testApp(),
       {
         actor,
-        conversationId: accepted.conversationId,
+        conversationId: accepted.threadId,
         idempotencyKey: "create-1",
         message: "Start a dashboard turn.",
       },
       { conversationStore, queue, state },
     );
     expect(appendDuplicate).toMatchObject({
-      conversationId: accepted.conversationId,
+      threadId: accepted.threadId,
       messageId: accepted.messageId,
       status: "duplicate",
     });
@@ -111,17 +111,17 @@ describe("Conversation mailbox Turn work", () => {
       { conversationStore, queue, state },
     );
     expect(accepted.status).toBe("accepted");
-    expect(accepted.conversationId.startsWith("local:web:")).toBe(true);
+    expect(accepted.threadId.startsWith("local:web:")).toBe(true);
 
     await expect(
-      conversationStore.get({ conversationId: accepted.conversationId }),
+      conversationStore.get({ conversationId: accepted.threadId }),
     ).resolves.toMatchObject({
       source: "web",
-      sessionSource: createWebSource(accepted.conversationId, "public"),
+      sessionSource: createWebSource(accepted.threadId, "public"),
       visibility: "public",
       destination: {
         platform: "local",
-        conversationId: accepted.conversationId,
+        conversationId: accepted.threadId,
       },
       actor: {
         email: "alice@example.com",
@@ -131,7 +131,7 @@ describe("Conversation mailbox Turn work", () => {
 
     const inbound = buildWebInboundMessage({
       actor,
-      conversationId: accepted.conversationId,
+      conversationId: accepted.threadId,
       message: "Start a dashboard turn.",
       messageId: accepted.messageId,
     });
@@ -166,7 +166,7 @@ describe("Conversation mailbox Turn work", () => {
     expect(agentRuns).toHaveLength(1);
     expect(agentRuns[0]).toEqual(
       expect.objectContaining({
-        source: createWebSource(accepted.conversationId, "public"),
+        source: createWebSource(accepted.threadId, "public"),
         actor: expect.objectContaining({ platform: "web" }),
       }),
     );
@@ -175,11 +175,11 @@ describe("Conversation mailbox Turn work", () => {
     // when that work settles.
     await Promise.all(background);
     await expect(
-      conversationStore.get({ conversationId: accepted.conversationId }),
+      conversationStore.get({ conversationId: accepted.threadId }),
     ).resolves.toMatchObject({ title: expect.stringMatching(/\S/) });
 
     const history = await testApp().stores.events.loadHistory(
-      accepted.conversationId,
+      accepted.threadId,
     );
     const messages = history.filter((event) => event.data.type === "message");
     expect(messages.map((event) => event.data)).toEqual([
@@ -207,7 +207,7 @@ describe("Conversation mailbox Turn work", () => {
     await expect(
       getTurnRecord(
         testApp(),
-        accepted.conversationId,
+        accepted.threadId,
         threadTurnIdForMessage(accepted.messageId),
       ),
     ).resolves.toMatchObject({
@@ -216,7 +216,7 @@ describe("Conversation mailbox Turn work", () => {
     });
 
     const turnEvents = (
-      await testApp().stores.events.loadHistory(accepted.conversationId)
+      await testApp().stores.events.loadHistory(accepted.threadId)
     ).filter(
       (event) =>
         event.data.type === "turn_started" ||
@@ -256,9 +256,9 @@ describe("Conversation mailbox Turn work", () => {
     );
 
     await expect(
-      conversationStore.get({ conversationId: accepted.conversationId }),
+      conversationStore.get({ conversationId: accepted.threadId }),
     ).resolves.toMatchObject({
-      sessionSource: createWebSource(accepted.conversationId, "private"),
+      sessionSource: createWebSource(accepted.threadId, "private"),
       visibility: "private",
     });
 
@@ -277,7 +277,7 @@ describe("Conversation mailbox Turn work", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ visibility: null })
-      .where(eq(juniorThreads.conversationId, unknown.conversationId))
+      .where(eq(juniorThreads.conversationId, unknown.threadId))
       .returning({ destinationId: juniorThreads.destinationId });
     await testApp()
       .sql.db()
@@ -297,10 +297,7 @@ describe("Conversation mailbox Turn work", () => {
     );
     const run = requireThreadTurn(testApp(), worker);
 
-    for (const conversationId of [
-      accepted.conversationId,
-      unknown.conversationId,
-    ]) {
+    for (const conversationId of [accepted.threadId, unknown.threadId]) {
       await expect(
         processThreadQueueMessage(testApp(), queue.takeMessage(), {
           conversationStore,
@@ -328,11 +325,11 @@ describe("Conversation mailbox Turn work", () => {
     );
     const destination = {
       platform: "local" as const,
-      conversationId: accepted.conversationId,
+      conversationId: accepted.threadId,
     };
     const inbound = buildWebInboundMessage({
       actor,
-      conversationId: accepted.conversationId,
+      conversationId: accepted.threadId,
       destination,
       message: "Cancel before this Turn starts.",
       messageId: accepted.messageId,
@@ -357,14 +354,14 @@ describe("Conversation mailbox Turn work", () => {
           ack: async () => {
             throw new Error("lease lost");
           },
-          conversationId: accepted.conversationId,
+          conversationId: accepted.threadId,
           destination,
           drain: async () => [],
           isFinalAttempt: false,
           messages: [inbound],
         },
         checkIn: async () => true,
-        conversationId: accepted.conversationId,
+        conversationId: accepted.threadId,
         destination,
         shouldYield: () => false,
         stopSignal: () => stop.signal,
@@ -397,7 +394,7 @@ describe("Conversation mailbox Turn work", () => {
       },
       receivedAtMs: 2,
       subscription: {
-        conversationId: accepted.conversationId,
+        conversationId: accepted.threadId,
         id: "resource-subscription-after-dashboard-yield",
       },
       text: "Code change checks failed",
@@ -410,9 +407,9 @@ describe("Conversation mailbox Turn work", () => {
     // check runs first, so the resumed slice compacts it.
     const summary = "<summary>## Goal\n- Check the current state.</summary>";
     const compactions = async () =>
-      (
-        await testApp().stores.events.loadHistory(accepted.conversationId)
-      ).filter((event) => event.data.type === "compaction").length;
+      (await testApp().stores.events.loadHistory(accepted.threadId)).filter(
+        (event) => event.data.type === "compaction",
+      ).length;
     let dashboardStarted = false;
     const worker = createThreadTurnWorker(
       testApp(),
@@ -451,7 +448,7 @@ describe("Conversation mailbox Turn work", () => {
     ).resolves.toEqual({ status: "yielded" });
     await expect(compactions()).resolves.toBe(0);
     await expect(
-      getTurnRecord(testApp(), accepted.conversationId, dashboardTurnId),
+      getTurnRecord(testApp(), accepted.threadId, dashboardTurnId),
     ).resolves.toMatchObject({
       resumeReason: "yield",
       state: "paused",
@@ -478,10 +475,10 @@ describe("Conversation mailbox Turn work", () => {
     ]);
     await expect(compactions()).resolves.toBe(1);
     await expect(
-      getTurnRecord(testApp(), accepted.conversationId, dashboardTurnId),
+      getTurnRecord(testApp(), accepted.threadId, dashboardTurnId),
     ).resolves.toMatchObject({ state: "completed" });
     await expect(
-      getTurnRecord(testApp(), accepted.conversationId, resourceTurnId),
+      getTurnRecord(testApp(), accepted.threadId, resourceTurnId),
     ).resolves.toMatchObject({ state: "completed" });
   }, 10_000);
 
@@ -828,7 +825,7 @@ describe("Conversation mailbox Turn work", () => {
       { conversationStore, queue, state },
     );
     expect(accepted).toMatchObject({
-      conversationId,
+      threadId: conversationId,
       status: "accepted",
     });
 

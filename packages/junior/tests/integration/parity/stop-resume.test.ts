@@ -24,8 +24,7 @@ const settle = async (fixture: Fixture) => {
   await fixture.drain();
 };
 
-const threadPath = (id: string) =>
-  `/api/conversations/${encodeURIComponent(id)}`;
+const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
 async function status(fixture: Fixture, conversationId: string) {
   const response = await fixture.webRequest(threadPath(conversationId), {});

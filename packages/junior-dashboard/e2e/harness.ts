@@ -37,7 +37,7 @@ const BUILT_INSTRUMENTATION = pathToFileURL(
 export async function openThreadInApp(
   page: Page,
   baseURL: string,
-  conversationId: string,
+  threadId: string,
   search = "",
 ): Promise<void> {
   await page.goto(`${baseURL}/conversations/new`);
@@ -47,7 +47,7 @@ export async function openThreadInApp(
       history.pushState(null, "", url);
       dispatchEvent(new PopStateEvent("popstate"));
     },
-    `/conversations/${encodeURIComponent(conversationId)}${search}`,
+    `/conversations/${encodeURIComponent(threadId)}${search}`,
   );
 }
 
@@ -55,11 +55,11 @@ export async function openThreadInApp(
  * Add the mailbox that a first detail read asks for, so a mocked detail report
  * answers that read the way the server does. The mailbox is empty by default.
  */
-export function withRequestedMailbox<T extends { conversationId: string }>(
+export function withRequestedMailbox<T extends { threadId: string }>(
   route: Route,
   report: T,
   mailbox: unknown = {
-    conversationId: report.conversationId,
+    threadId: report.threadId,
     generatedAt: NOW,
     messages: [],
   },
@@ -72,9 +72,7 @@ export function withRequestedMailbox<T extends { conversationId: string }>(
 
 /** The Conversation ids that a versions poll asks tokens for. */
 export function requestedThreadIds(route: Route): string[] {
-  const ids = new URL(route.request().url()).searchParams.get(
-    "conversationIds",
-  );
+  const ids = new URL(route.request().url()).searchParams.get("threadIds");
   return ids ? ids.split(",") : [];
 }
 
@@ -91,10 +89,10 @@ export async function routeThreadVersion(
   await page.route("**/api/versions*", (route) =>
     route.fulfill({
       json: {
-        conversationDetails: Object.fromEntries(
+        threadDetails: Object.fromEntries(
           requestedThreadIds(route).map((id) => [id, conversationVersion()]),
         ),
-        conversations: "mock",
+        threads: "mock",
         inboxItems: "mock",
         spend: "mock",
       },
@@ -106,8 +104,8 @@ export async function routeThreadVersion(
  * Wait for the next outline read of a Conversation. Each visit to its page
  * reads the outline once, so a test that ends on the page waits for it.
  */
-export function waitForOutlineRead(page: Page, conversationId: string) {
-  const path = `/api/conversations/${encodeURIComponent(conversationId)}/outline`;
+export function waitForOutlineRead(page: Page, threadId: string) {
+  const path = `/api/threads/${encodeURIComponent(threadId)}/outline`;
   return page.waitForResponse(
     (response) => new URL(response.url()).pathname === path,
   );
@@ -687,7 +685,7 @@ export async function mockDashboardApis(
         executionDays,
         executions: [
           {
-            conversationId: "scheduler:daily-ops-digest",
+            threadId: "scheduler:daily-ops-digest",
             costUsd: 0.42,
             durationMs: 42_000,
             executedAt: "2026-08-06T16:00:00.000Z",
@@ -698,7 +696,7 @@ export async function mockDashboardApis(
           },
           {
             automationVersion: 3,
-            conversationId: "slack:CQA123:1770003600.000200",
+            threadId: "slack:CQA123:1770003600.000200",
             costUsd: 0.18,
             credentialMode: "creator",
             durationMs: 18_000,
@@ -874,7 +872,7 @@ export async function mockDashboardApis(
       date.setUTCDate(date.getUTCDate() + index);
       return {
         activePeople: (index % 4) + 1,
-        conversations: (index % 6) + 2,
+        threads: (index % 6) + 2,
         date: date.toISOString().slice(0, 10),
       };
     });
@@ -883,7 +881,7 @@ export async function mockDashboardApis(
       date.setUTCHours(date.getUTCHours() + index);
       return {
         activePeople: (index % 3) + 1,
-        conversations: (index % 5) + 1,
+        threads: (index % 5) + 1,
         date: date.toISOString().slice(0, 13),
       };
     });
@@ -902,25 +900,25 @@ export async function mockDashboardApis(
             },
             windows: {
               1: {
-                conversations: 4,
+                threads: 4,
                 costUsd: 1.25,
                 durationMs: 8_000,
                 priorCostUsd: 0.4,
               },
               7: {
-                conversations: 28,
+                threads: 28,
                 costUsd: 8.5,
                 durationMs: 24_000,
                 priorCostUsd: 3.1,
               },
               30: {
-                conversations: 90,
+                threads: 90,
                 costUsd: 22.4,
                 durationMs: 40_000,
                 priorCostUsd: 18.2,
               },
               90: {
-                conversations: 180,
+                threads: 180,
                 costUsd: 48.75,
                 durationMs: 60_000,
                 priorCostUsd: 12.1,

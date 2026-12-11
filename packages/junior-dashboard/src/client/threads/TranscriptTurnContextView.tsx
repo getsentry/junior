@@ -332,9 +332,9 @@ function RelatedThreads(props: {
                 />
               )
             }
-            key={conversation.conversationId}
+            key={conversation.threadId}
             title={<HighlightText text={conversation.title || "Untitled"} />}
-            to={threadPath(conversation.conversationId)}
+            to={threadPath(conversation.threadId)}
           >
             <DetailsRowLine>{meta.join(" · ")}</DetailsRowLine>
             {conversation.summary ? (

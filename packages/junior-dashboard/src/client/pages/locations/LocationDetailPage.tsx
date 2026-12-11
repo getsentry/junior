@@ -68,7 +68,7 @@ function LocationDetail(props: { detail: LocationDetailReport }) {
           detail="Persisted conversations"
           icon={MessageSquare}
           label="Conversations"
-          value={formatCompactNumber(detail.conversations)}
+          value={formatCompactNumber(detail.threads)}
         />
         <StatCard
           detail="Verified people seen here"
@@ -121,7 +121,7 @@ function LocationDetail(props: { detail: LocationDetailReport }) {
                     {item.label}
                   </div>
                   <div className="mt-1 font-mono text-xs text-dashboard-text-muted">
-                    {formatCompactNumber(item.conversations)} conversations /{" "}
+                    {formatCompactNumber(item.threads)} conversations /{" "}
                     <Duration value={item.durationMs} />
                   </div>
                 </>

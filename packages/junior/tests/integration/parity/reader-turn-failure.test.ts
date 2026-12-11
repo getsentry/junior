@@ -28,7 +28,7 @@ describe.each(ENGINES)(
         });
         const accepted = acceptedThreadMessageSchema.parse(
           await (
-            await fixture.dashboardRequest(ALICE, "/api/conversations", {
+            await fixture.dashboardRequest(ALICE, "/api/threads", {
               ...POST_JSON,
               body: JSON.stringify({ idempotencyKey: "web-1", message: "Hi." }),
             })
@@ -36,7 +36,7 @@ describe.each(ENGINES)(
         );
         await fixture.drain();
 
-        const path = `/api/conversations/${accepted.conversationId}`;
+        const path = `/api/threads/${accepted.threadId}`;
         const page = eventPageSchema.parse(
           await (
             await fixture.dashboardRequest(
@@ -78,7 +78,7 @@ describe.each(ENGINES)(
             await (
               await fixture.dashboardRequest(
                 ALICE,
-                `/api/conversations/${conversationId}`,
+                `/api/threads/${conversationId}`,
               )
             ).json(),
           ).status;
@@ -93,7 +93,7 @@ describe.each(ENGINES)(
           );
         let conversationId = "";
         await fixture.together(async () => {
-          ({ conversationId } = await post("/api/conversations", {
+          ({ threadId: conversationId } = await post("/api/threads", {
             idempotencyKey: "web-1",
             message: "Hi.",
           }));
@@ -103,7 +103,7 @@ describe.each(ENGINES)(
         expect(await status(conversationId)).toBe("failed");
 
         await post(
-          `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+          `/api/threads/${encodeURIComponent(conversationId)}/messages`,
           {
             idempotencyKey: "web-2",
             message: "Again.",

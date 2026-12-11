@@ -537,9 +537,9 @@ export function threadActorLabel(
 /** Format the root Actor and permalink id line shared by conversation rows and headers. */
 export function threadIdentityMeta(
   conversation: Thread | undefined,
-  conversationId: string | undefined,
+  threadId: string | undefined,
 ): string {
-  const id = conversationId ?? conversation?.id;
+  const id = threadId ?? conversation?.id;
   const actor = threadActorLabel(conversation);
   if (!id) return actor ?? "";
   return actor ? `${actor} · ${id}` : id;
@@ -699,7 +699,7 @@ export function buildThreads(summaries: ThreadFeedItem[]): Thread[] {
       cumulativeDurationMs: summary.cumulativeDurationMs,
       cumulativeUsage: summary.cumulativeUsage,
       displayTitle: summary.displayTitle,
-      id: summary.conversationId,
+      id: summary.threadId,
       isParticipant: summary.isParticipant,
       lastMessageAt: summary.lastMessageAt,
       lastProgressAt: summary.lastProgressAt,
@@ -718,7 +718,7 @@ export function buildThreads(summaries: ThreadFeedItem[]): Thread[] {
       traceId: summary.traceId,
       isPriority: summary.isPriority,
       kind: summary.kind,
-      parentConversationId: summary.parentConversationId,
+      parentThreadId: summary.parentThreadId,
       threads: summary.threads && buildThreads(summary.threads),
       omittedThreadCount: summary.omittedThreadCount,
       visibility: summary.visibility,

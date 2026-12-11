@@ -7,7 +7,7 @@ const linkClassName =
 
 /** Link a conversation to its fork source and to its forks. */
 export function ThreadForkLinks(props: {
-  forkedFrom?: { conversationId: string; title?: string | undefined };
+  forkedFrom?: { threadId: string; title?: string | undefined };
   forks?: string[] | undefined;
 }) {
   return (
@@ -21,7 +21,7 @@ export function ThreadForkLinks(props: {
           Forked from{" "}
           <Link
             className={linkClassName}
-            to={threadPath(props.forkedFrom.conversationId)}
+            to={threadPath(props.forkedFrom.threadId)}
           >
             {props.forkedFrom.title ?? "source conversation"}
           </Link>
