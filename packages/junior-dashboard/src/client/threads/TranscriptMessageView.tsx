@@ -48,6 +48,11 @@ export const TranscriptMessageView = memo(
     const questionMessageId = canAskAbout(props.message, props.conversation)
       ? props.message.messageId
       : undefined;
+    const turnContext = turnContextAction(props.message, props.conversation);
+    const copyable =
+      chatText &&
+      !props.message.pending &&
+      Boolean(rawText || props.message.messageId);
     const text = (
       <div
         className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2"
@@ -88,7 +93,22 @@ export const TranscriptMessageView = memo(
         }}
       >
         <TranscriptMessageHeader
-          action={turnContextAction(props.message, props.conversation)}
+          action={
+            copyable || turnContext ? (
+              <>
+                {turnContext}
+                {copyable && rawText ? (
+                  <CopyButton getText={() => rawText} label="Copy message" />
+                ) : null}
+                {copyable && props.message.messageId ? (
+                  <CopyMessageLinkButton
+                    conversationId={props.conversation.conversationId}
+                    messageId={props.message.messageId}
+                  />
+                ) : null}
+              </>
+            ) : undefined
+          }
           message={props.message}
           conversation={props.conversation}
         />
@@ -129,27 +149,16 @@ export const TranscriptMessageView = memo(
           }
         })}
         {props.footer}
-        {chatText &&
+        {roleKind === "assistant" &&
         !props.message.pending &&
-        (rawText || questionMessageId) ? (
+        props.message.messageId ? (
           // The margins line the first icon up with the text edge and let the
           // icon padding use the space that is already around the message.
           <MessageActions className="-mt-1.5 -mb-2.5 -ml-2 [&>button]:size-8">
-            {rawText ? (
-              <CopyButton getText={() => rawText} label="Copy message" />
-            ) : null}
-            {props.message.messageId ? (
-              <CopyMessageLinkButton
-                conversationId={props.conversation.conversationId}
-                messageId={props.message.messageId}
-              />
-            ) : null}
-            {roleKind === "assistant" && props.message.messageId ? (
-              <ReplyRatingActions
-                conversationId={props.conversation.conversationId}
-                messageId={props.message.messageId}
-              />
-            ) : null}
+            <ReplyRatingActions
+              conversationId={props.conversation.conversationId}
+              messageId={props.message.messageId}
+            />
           </MessageActions>
         ) : null}
       </TranscriptMessageShell>

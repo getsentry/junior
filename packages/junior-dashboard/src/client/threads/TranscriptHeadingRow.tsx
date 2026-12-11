@@ -52,7 +52,7 @@ export function TranscriptMessageHeading(props: {
     <div className="flex min-h-6 min-w-0 flex-wrap items-baseline gap-x-2 text-sm leading-6">
       {props.children}
       {props.action ? (
-        <MessageActions className="h-6 shrink-0 self-center">
+        <MessageActions className="h-6 shrink-0 self-center [&>button]:size-6">
           {props.action}
         </MessageActions>
       ) : null}
