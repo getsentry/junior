@@ -16,6 +16,17 @@ let emptyFeed = #"{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredCont
 let notFound =
   #"{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Conversation not found."}],"isError":true}}"#
 
+/// The tool error that MCP returns for a tool the server does not have.
+func unknownTool(_ name: String) -> String {
+  #"{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"MCP error -32602: Tool "#
+    + name + #" not found"}],"isError":true}}"#
+}
+
+/// A tool result that names the tool that answered.
+func named(_ name: String) -> String {
+  #"{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":{"name":""# + name + #""}}}"#
+}
+
 let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"refresh_token":"r2"}"#
 
 @Suite(.serialized) struct MCPClientTests {
@@ -59,6 +70,45 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     #expect(await client.serverVersion == "0.314.0")
     _ = try await client.call("searchThreads", as: ConversationList.self)
     #expect(await client.serverVersion == "0.315.0")
+  }
+
+  @Test func callsAServerBefore0341ByConversationNames() async throws {
+    let session = StubServer.serve { request in
+      let body = try! JSONDecoder().decode(JSONValue.self, from: request.body)
+      let name = body["params"]?["name"]?.string ?? ""
+      return (200, name.contains("Thread") ? unknownTool(name) : named(name))
+    }
+    let client = MCPClient(server: server, store: MemoryStore(credentials()), session: session)
+    let arguments: [String: JSONValue] = ["threads": .array([.object(["threadId": "c1"])])]
+    _ = try await client.call("archiveThreads", arguments, as: JSONValue.self)
+    _ = try await client.call("archiveThreads", arguments, as: JSONValue.self)
+    let bodies = try StubServer.requests.map { try JSONDecoder().decode(JSONValue.self, from: $0.body) }
+    let names = bodies.map { $0["params"]?["name"]?.string }
+    #expect(names == ["archiveThreads", "archiveConversations", "archiveConversations"])
+    let sent = try #require(bodies.last?["params"]?["arguments"])
+    #expect(sent["threads"]?.array?.first?["threadId"]?.string == "c1")
+    #expect(sent["conversations"]?.array?.first?["conversationId"]?.string == "c1")
+  }
+
+  @Test func usesThreadNamesAgainOnceTheServerHasThem() async throws {
+    // Keyed by JSON-RPC id, which counts up from 1: the server updates
+    // after the third request.
+    let client = MCPClient(
+      server: server, store: MemoryStore(credentials()),
+      transport: { request in
+        let body = try JSONDecoder().decode(JSONValue.self, from: request.httpBody ?? Data())
+        let name = body["params"]?["name"]?.string ?? ""
+        let updated = (body["id"]?.number ?? 0) > 3
+        let text = name.contains("Thread") == updated ? named(name) : unknownTool(name)
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        return (Data(text.utf8), response)
+      })
+    var called: [String?] = []
+    for _ in 0..<4 {
+      let result = try await client.call("pinThread", as: JSONValue.self)
+      called.append(result["name"]?.string)
+    }
+    #expect(called == ["pinConversation", "pinConversation", "pinThread", "pinThread"])
   }
 
   @Test func toolErrorsCarryTheirMessage() async {
