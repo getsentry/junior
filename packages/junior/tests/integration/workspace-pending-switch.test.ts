@@ -112,6 +112,39 @@ describe("pending Workspace switch", { timeout: 30_000 }, () => {
     expect(listed.active_workspace_id).toBe(idOf(listed, "docs"));
   });
 
+  it("does not switch for a delivered Event that a later call replaced", async () => {
+    const fixture = await fixtureWith("relay", "docs");
+    fixture.model.reply(
+      switchTo("relay"),
+      "Building.",
+      switchTo("docs"),
+      "Building docs.",
+      listWorkspaces,
+      "Replaced.",
+    );
+
+    await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
+    await fixture.drain();
+    // The relay Event is delivered, and its Watch completed, before the
+    // person asks for docs.
+    await fixture.snapshotReady("relay", async () => {
+      await fixture.mention({
+        text: "Use docs instead.",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+    });
+
+    const replaced = fixture
+      .inputs()
+      .find((input) => input?.includes("workspace_snapshot.ready"));
+    expect(replaced).toContain(
+      "<summary>A later switchWorkspace call replaced this switch. The sandbox did not change.</summary>",
+    );
+    expect(fixture.listed().active_workspace_id).toBeNull();
+  });
+
   it("waits for a new build when the snapshot is gone at the switch", async () => {
     const fixture = await fixtureWith("relay");
     fixture.model.reply(

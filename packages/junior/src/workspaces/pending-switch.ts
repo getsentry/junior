@@ -1,10 +1,10 @@
 /**
  * A pending switch: a `switchWorkspace` call whose snapshot was still
- * building. Its Watch is marked `switchesWorkspace`, and the Turn that its
- * ready Event starts switches the sandbox before the model reads the Event,
- * so the model never has to repeat the call. A later call for another
- * Workspace cancels the pending switch: the last requested Workspace wins.
+ * building. The Turn of its ready Event switches the sandbox before the
+ * model reads the Event. Each call records its Watch as the latest request,
+ * so an older Watch's Event, even one already delivered, does not switch.
  */
+import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import {
   cancelWatch,
@@ -40,6 +40,17 @@ type PendingSwitchApp = Pick<
   | "state"
 >;
 
+const latestRequestKey = (conversationId: string) =>
+  `junior:workspace_switch_request:v1:${conversationId}`;
+
+async function latestRequestWatchId(
+  app: Pick<AppContext, "state">,
+  conversationId: string,
+): Promise<string | undefined> {
+  const value = await app.state.get(latestRequestKey(conversationId));
+  return z.string().safeParse(value).data;
+}
+
 /** Switch the Turn's sandbox to a Workspace whose snapshot is ready. */
 export type SwitchSandbox = (
   workspace: Workspace,
@@ -59,7 +70,7 @@ export async function watchPendingSwitch(
     workspaceId: input.workspace.id,
     workspaceName: input.workspace.name,
   });
-  return await createWatch(app, {
+  const created = await createWatch(app, {
     conversationId: input.conversationId,
     events: [WORKSPACE_SNAPSHOT_READY_EVENT, WORKSPACE_SNAPSHOT_FAILED_EVENT],
     expiresAtMs: Date.now() + RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS,
@@ -73,6 +84,12 @@ export async function watchPendingSwitch(
     resourceType: watch.type,
     switchesWorkspace: true,
   });
+  await app.state.set(
+    latestRequestKey(input.conversationId),
+    created.id,
+    RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS,
+  );
+  return created;
 }
 
 /** Cancel the Conversation's pending switches to every other Workspace. */
@@ -136,8 +153,8 @@ export type SnapshotReadyEvent = {
 };
 
 /**
- * Switch the sandbox for each ready Event whose Watch is a pending switch of
- * this Conversation, in order. Returns, by input id, the task facts that the
+ * Switch the sandbox for each ready Event whose Watch is this Conversation's
+ * latest switch request. Returns, by input id, the task facts that the
  * model reads in place of the saved ones: the outcome of the switch, which
  * is done, so the main engine's guidance to make the call is dropped.
  */
@@ -151,6 +168,7 @@ export async function switchOnSnapshotReady(
   },
 ): Promise<Map<string, EventTaskFacts>> {
   const switched = new Map<string, EventTaskFacts>();
+  const latest = await latestRequestWatchId(app, input.conversationId);
   /* oxlint-disable no-await-in-loop -- Switches run in order, so the last Event's Workspace wins. */
   for (const event of input.events) {
     const watch = await getWatch(app, { id: event.watchId });
@@ -159,7 +177,12 @@ export async function switchOnSnapshotReady(
     const { guidance: _guidance, ...facts } = event.facts;
     switched.set(event.inputId, {
       ...facts,
-      ...(await switchOutcome(app, { ...input, watch })),
+      ...(watch.id === latest
+        ? await switchOutcome(app, { ...input, watch })
+        : {
+            trustedSummary:
+              "A later switchWorkspace call replaced this switch. The sandbox did not change.",
+          }),
     });
   }
   /* oxlint-enable no-await-in-loop */
