@@ -27,14 +27,16 @@ func startSentry() {
     // UIKit's text selection and keyboard taps made most of these, and they
     // ran to the idle timeout. `traceInSentry` times the calls behind actions.
     options.enableUserInteractionTracing = false
-    // Only TestFlight builds have a DSN, and they have few testers, so every
-    // session gets profiles and a replay.
+    // Only TestFlight builds have a DSN, and they have few testers. Half of
+    // the sessions get profiles and a full replay, to limit their overhead.
     options.configureProfiling = { profiling in
       profiling.lifecycle = .trace
-      profiling.sessionSampleRate = 1
+      profiling.sessionSampleRate = 0.5
     }
     // The default masks all text and images, so replays show no message text.
-    options.sessionReplay.sessionSampleRate = 1
+    // With an error sample rate, the other sessions still record replay into
+    // a buffer, and send it only for an error.
+    options.sessionReplay.sessionSampleRate = 0.5
     options.sessionReplay.onErrorSampleRate = 1
     options.initialScope = { scope in
       if let commit = build.commit { scope.setTag(value: commit, key: "commit") }
@@ -54,20 +56,24 @@ func reportToSentry(_ error: JuniorAPIError, call: String) {
 }
 
 /// Times a Junior call as a `junior.call` span, in the current transaction
-/// or in one of its own, and logs its outcome. Tool errors and offline calls
-/// make no issue, so the logs are where they show.
-func traceInSentry(_ call: String) -> @Sendable ((any Error)?) -> Void {
+/// or in one of its own, and logs its outcome. Its headers make Junior's
+/// spans and errors for the call children of this span. Tool errors and
+/// offline calls make no issue, so the span and the logs are where they show.
+func traceInSentry(_ call: String) -> CallTrace {
   nonisolated(unsafe) let span =
     SentrySDK.span?.startChild(operation: juniorCallKey, description: call)
     ?? SentrySDK.startTransaction(name: call, operation: juniorCallKey)
-  return { error in
+  var headers = ["sentry-trace": span.toTraceHeader().value()]
+  if let baggage = span.baggageHttpHeader() { headers["baggage"] = baggage }
+  return CallTrace(headers: headers) { error in
     let attributes = [juniorCallKey: call]
     if let error, error is CancellationError {
       // A screen that went away stopped the call; it did not fail.
       span.finish(status: .cancelled)
     } else if let error {
-      span.finish(status: .internalError)
       let message = "\(call) failed: \(String(describing: error))"
+      span.setData(value: message, key: "error.message")
+      span.finish(status: .internalError)
       SentrySDK.logger.warn(message, attributes: attributes)
     } else {
       span.finish(status: .ok)
