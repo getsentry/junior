@@ -98,7 +98,11 @@ export function createMcpHttpHandler(
     }),
   );
   app.post(MCP_TOKEN_PATH, mcpTokenBodyLimit, (c) =>
-    handleMcpToken({ request: c.req.raw, state: options.state }),
+    handleMcpToken({
+      app: options.app,
+      request: c.req.raw,
+      state: options.state,
+    }),
   );
   // Personal tokens and dashboard sessions do not pass, because an MCP grant
   // is a separate consent.
@@ -109,6 +113,7 @@ export function createMcpHttpHandler(
     const token = bearerToken(request);
     const grant = token
       ? await authenticateMcpAccessToken({
+          app: options.app,
           resource: requestUrls.resource,
           state: options.state,
           token,

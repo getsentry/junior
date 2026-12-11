@@ -128,6 +128,11 @@ import { handleMcpConsentPage } from "@/api/mcp/oauth/consent-page";
 import { MCP_CONSENT_PATH } from "@/api/mcp/oauth/metadata";
 import { createMcpHttpHandler, MCP_ROUTE_PATHS } from "@/api/mcp/route";
 import {
+  CLIENT_SIGN_IN_PUBLIC_PATHS,
+  createClientSignInRoute,
+  mountClientSignInRoutes,
+} from "@/api/client-sign-in/mount";
+import {
   ACP_AUTHORIZATION_PATH,
   handleAcpAuthorizationPage,
 } from "@/api/acp/authorization-page";
@@ -684,6 +689,7 @@ async function mountApp({
     method: ["GET", "POST"],
     path: MCP_CONSENT_PATH,
   };
+  const clientSignInRoute = createClientSignInRoute(context, config.bot.name);
   // Artifact hosts sign in through the dashboard at the public base URL, so
   // they need both, and that host must not look like an artifact host.
   const artifactsBaseUrl = config.deployment.baseUrl;
@@ -714,7 +720,7 @@ async function mountApp({
             method: ["GET", "POST"],
             path: ACP_AUTHORIZATION_PATH,
           },
-          ...(mcpEnabled ? [mcpConsentRoute] : []),
+          ...(mcpEnabled ? [mcpConsentRoute, clientSignInRoute] : []),
           ...(artifactsDomain && signInConfig
             ? [
                 createArtifactOpenRoute(
@@ -728,7 +734,9 @@ async function mountApp({
       : [];
   validateDashboardRouteOwnership({
     authenticatedRoutes,
-    coreRoutePaths: mcpEnabled ? MCP_ROUTE_PATHS : [],
+    coreRoutePaths: mcpEnabled
+      ? [...MCP_ROUTE_PATHS, ...CLIENT_SIGN_IN_PUBLIC_PATHS]
+      : [],
     dashboard,
     routes: pluginRoutes,
   });
@@ -804,6 +812,7 @@ async function mountApp({
       });
       return handleMcpRequest(c.req.raw);
     });
+    mountClientSignInRoutes(app, context);
   }
   mountRoutes(app, pluginRoutes);
   mountRoutes(

@@ -3,6 +3,7 @@
  * names its `client_id` and carries no client secret. Every response uses
  * `Cache-Control: no-store`.
  */
+import type { AppContext } from "@/app/context-types";
 import { bodyLimit } from "hono/body-limit";
 import {
   exchangeAuthorizationCode,
@@ -39,6 +40,7 @@ function tokenResponse(result: McpTokenResult): Response {
 
 /** Handle `POST /api/mcp/oauth/token` for code exchange and refresh. */
 export async function handleMcpToken(args: {
+  app: Pick<AppContext, "sql">;
   request: Request;
   state: McpState;
 }): Promise<Response> {
@@ -82,6 +84,7 @@ export async function handleMcpToken(args: {
       }
       return tokenResponse(
         await refreshGrant({
+          app: args.app,
           clientId,
           refreshToken,
           resource: value("resource"),

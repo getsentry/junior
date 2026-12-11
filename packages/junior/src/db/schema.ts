@@ -26,6 +26,7 @@ import { juniorThreadBindings } from "./schema/thread-bindings";
 import { juniorThreadParticipants } from "./schema/thread-participants";
 import { juniorThreadReadPositions } from "./schema/thread-read-positions";
 import { juniorThreads } from "./schema/threads";
+import { juniorSignInSessions } from "./schema/sign-in-sessions";
 import { juniorAgentBindings } from "./schema/agent-bindings";
 import { juniorLocationConfigurations } from "./schema/location-configurations";
 import { juniorDestinations } from "./schema/destinations";
@@ -70,6 +71,7 @@ export {
   juniorCodeRepositories,
   juniorThreadAnnotations,
   juniorApiTokens,
+  juniorSignInSessions,
   juniorAgentBindings,
   juniorThreadEvents,
   juniorThreadMetrics,
@@ -126,6 +128,7 @@ export const juniorSqlSchema = {
   juniorCodeRepositories,
   juniorConversationAnnotations: juniorThreadAnnotations,
   juniorApiTokens,
+  juniorSignInSessions,
   juniorAgentBindings,
   juniorConversationEvents: juniorThreadEvents,
   juniorConversationMetrics: juniorThreadMetrics,
