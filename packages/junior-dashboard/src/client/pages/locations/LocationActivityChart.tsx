@@ -83,7 +83,7 @@ export function LocationActivityChart(props: {
               }
             />
             <Bar
-              dataKey="conversations"
+              dataKey="threads"
               fill="url(#location-bars)"
               fillOpacity={0.9}
               isAnimationActive={false}

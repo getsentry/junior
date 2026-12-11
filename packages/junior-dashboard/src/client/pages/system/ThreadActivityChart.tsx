@@ -64,7 +64,7 @@ export function ThreadActivityChart(props: {
               }
             />
             <Bar
-              dataKey="conversations"
+              dataKey="threads"
               fill="var(--color-conversations)"
               fillOpacity={0.78}
               isAnimationActive={false}
