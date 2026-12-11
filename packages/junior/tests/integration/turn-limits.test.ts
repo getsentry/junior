@@ -2,8 +2,8 @@ import type { AppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
-import { contextProvenance } from "@/conversations/provenance";
-import { withConversationEventLock } from "@/conversation-events/lock";
+import { contextProvenance } from "@/threads/provenance";
+import { withThreadEventLock } from "@/thread-events/lock";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { appendAgentHistory } from "@/core/history/write";
 import { juniorTurns } from "@/db/schema";
@@ -184,7 +184,7 @@ describe("core Turn limits", () => {
     const earlier = createAssistantMessage({ type: "text", text: "Working." });
     const { executor } = harness.engineCtx;
     await executor.transaction(() =>
-      withConversationEventLock(executor, harness.conversationId, () =>
+      withThreadEventLock(executor, harness.conversationId, () =>
         appendAgentHistory(executor, harness.conversationId, turnId, [
           {
             item: historyItemFromPiMessage(

@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
 
-import { openConversationInApp } from "./harness";
+import { openThreadInApp } from "./harness";
 import { desktop } from "./screenshot";
 import { expect, test } from "./test";
 
 // The mock Conversation's last reply holds this dev preview card.
-const CONVERSATION_ID = "internal:object-cards-qa";
+const THREAD_ID = "internal:object-cards-qa";
 const PREVIEW_TITLE = "Ingest latency";
 const PREVIEW_ORIGIN = "https://dev--ingest-latency-a1b2.junior-artifacts.dev";
 
@@ -65,7 +65,7 @@ async function openPreview(page: Page, baseURL: string, html: string) {
     (route) => route.fulfill({ body: html, contentType: "text/html" }),
   );
   await page.setViewportSize(desktop);
-  await openConversationInApp(page, baseURL, CONVERSATION_ID);
+  await openThreadInApp(page, baseURL, THREAD_ID);
   await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
   const frame = page.frameLocator(`iframe[title="${PREVIEW_TITLE}"]`);
   await expect(frame.getByRole("heading")).toBeVisible();
@@ -128,7 +128,7 @@ test("comments from the dev preview send with the message", async ({
     (request) =>
       request.method() === "POST" &&
       request.url().endsWith("/messages") &&
-      request.url().includes(encodeURIComponent(CONVERSATION_ID)),
+      request.url().includes(encodeURIComponent(THREAD_ID)),
   );
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const body: { artifactComments?: unknown } = (await send).postDataJSON();

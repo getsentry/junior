@@ -6,8 +6,8 @@ import {
   transcriptListRows,
   type TranscriptListRow,
   UNREAD_MARKER_KEY,
-} from "../src/client/conversations/transcriptListRows";
-import type { RenderedTranscriptEntry } from "../src/client/conversations/transcriptRenderModel";
+} from "../src/client/threads/transcriptListRows";
+import type { RenderedTranscriptEntry } from "../src/client/threads/transcriptRenderModel";
 
 function entryRow(seq: number): TranscriptListRow {
   const key = `entry-${seq}`;

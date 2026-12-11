@@ -36,8 +36,8 @@ import { getMessageTs } from "@/chat/runtime/slack-message";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import type {
-  ConversationWorkerContext,
-  ConversationWorkerResult,
+  ThreadWorkerContext,
+  ThreadWorkerResult,
 } from "@/chat/task-execution/worker";
 import {
   runWithSlackInstallation,
@@ -323,7 +323,7 @@ export function createSlackConversationWorker(
     | "gatewayProviderCopies"
   >,
   options: CreateSlackConversationWorkerOptions,
-): (context: ConversationWorkerContext) => Promise<ConversationWorkerResult> {
+): (context: ThreadWorkerContext) => Promise<ThreadWorkerResult> {
   return async (context) => {
     const adapter = options.getSlackAdapter();
     const state = options.state;
@@ -370,10 +370,10 @@ export function createSlackConversationWorker(
         });
       } catch (error) {
         if (isCooperativeTurnYieldError(error)) {
-          return { status: "yielded" } satisfies ConversationWorkerResult;
+          return { status: "yielded" } satisfies ThreadWorkerResult;
         }
         if (isTurnInputCommitLostError(error)) {
-          return { status: "lost_lease" } satisfies ConversationWorkerResult;
+          return { status: "lost_lease" } satisfies ThreadWorkerResult;
         }
         throw error;
       }
@@ -510,13 +510,13 @@ export function createSlackConversationWorker(
           }
         } catch (error) {
           if (isTurnInputDeferredError(error)) {
-            return { status: "deferred" } satisfies ConversationWorkerResult;
+            return { status: "deferred" } satisfies ThreadWorkerResult;
           }
           if (isCooperativeTurnYieldError(error)) {
-            return { status: "yielded" } satisfies ConversationWorkerResult;
+            return { status: "yielded" } satisfies ThreadWorkerResult;
           }
           if (isTurnInputCommitLostError(error)) {
-            return { status: "lost_lease" } satisfies ConversationWorkerResult;
+            return { status: "lost_lease" } satisfies ThreadWorkerResult;
           }
           throw error;
         }

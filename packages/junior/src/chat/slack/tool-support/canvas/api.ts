@@ -4,7 +4,7 @@ import {
   downloadPrivateSlackFile,
   getFilePermalink,
   getSlackClient,
-  isConversationScopedChannel,
+  isThreadScopedChannel,
   normalizeSlackConversationId,
   withSlackRetries,
 } from "@/chat/slack/client";
@@ -88,7 +88,7 @@ export async function createCanvas(
   // explicit access is granted. Best-effort grant write access to the active
   // conversation (C/G/D) so the humans in the channel or DM can actually see
   // and edit the canvas the bot just produced.
-  if (normalizedChannelId && isConversationScopedChannel(normalizedChannelId)) {
+  if (normalizedChannelId && isThreadScopedChannel(normalizedChannelId)) {
     await grantChannelCanvasAccess(app, result.canvas_id, normalizedChannelId);
   }
 

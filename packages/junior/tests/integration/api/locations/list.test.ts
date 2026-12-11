@@ -2,13 +2,13 @@ import { describe, expect, test, vi } from "vitest";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { readLocationDirectoryFromSql } from "@/api/locations/query";
 import { locationDirectoryReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
-import { juniorConversations, juniorDestinations } from "@/db/schema";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
+import { juniorThreads, juniorDestinations } from "@/db/schema";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createConfiguredJuniorSqlFixture,
-  type JuniorSqlConversationInsert,
+  type JuniorSqlThreadInsert,
 } from "../../../fixtures/sql";
 import {
   recordTurnFailure,
@@ -78,7 +78,7 @@ describe("locations API", () => {
       const now = new Date(nowMs);
       const aggregateNow = new Date(nowMs - 1_000);
       const aggregateConversations = Array.from({ length: 5_000 }, (_, index) =>
-        buildJuniorSqlConversation({
+        buildJuniorSqlThread({
           conversationId: `slack:C1:aggregate:${index}`,
           destinationId: destination?.id,
           visibility: "public",
@@ -96,14 +96,14 @@ describe("locations API", () => {
       ) {
         await fixture.sql
           .db()
-          .insert(juniorConversations)
+          .insert(juniorThreads)
           .values(aggregateConversations.slice(index, index + 1_000));
       }
       await fixture.sql
         .db()
-        .insert(juniorConversations)
+        .insert(juniorThreads)
         .values(
-          buildJuniorSqlConversation({
+          buildJuniorSqlThread({
             conversationId: "internal:private",
             destination: null,
             destinationId: null,
@@ -117,9 +117,9 @@ describe("locations API", () => {
       // at a channel that later went public stays in private activity.
       await fixture.sql
         .db()
-        .insert(juniorConversations)
+        .insert(juniorThreads)
         .values(
-          buildJuniorSqlConversation({
+          buildJuniorSqlThread({
             conversationId: "slack:C1:was-private",
             destinationId: destination?.id,
             visibility: "private",
@@ -131,9 +131,9 @@ describe("locations API", () => {
         );
       await fixture.sql
         .db()
-        .insert(juniorConversations)
+        .insert(juniorThreads)
         .values(
-          buildJuniorSqlConversation({
+          buildJuniorSqlThread({
             conversationId: "child:location-usage",
             parentConversationId: "slack:C1:seed",
             rootConversationId: "slack:C1:seed",
@@ -148,7 +148,7 @@ describe("locations API", () => {
       // A root counts as failed once, however many tree rows it has. Only
       // the root's own newest Turn counts: a failed child does not fail its
       // root, and a stop or a later Turn ends the failure.
-      const failureRoots: Partial<JuniorSqlConversationInsert>[] = [
+      const failureRoots: Partial<JuniorSqlThreadInsert>[] = [
         { conversationId: "slack:C1:failed" },
         {
           conversationId: "slack:C1:failed-sibling",
@@ -166,10 +166,10 @@ describe("locations API", () => {
       ];
       await fixture.sql
         .db()
-        .insert(juniorConversations)
+        .insert(juniorThreads)
         .values(
           failureRoots.map((row) =>
-            buildJuniorSqlConversation({
+            buildJuniorSqlThread({
               destinationId: destination?.id,
               visibility: "public",
               ...row,

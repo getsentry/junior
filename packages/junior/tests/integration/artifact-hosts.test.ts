@@ -36,7 +36,7 @@ import {
   type LocalSandboxProvider,
 } from "../fixtures/local-sandbox-provider";
 import { createTestApp } from "../fixtures/test-app";
-import { seedMcpConversation } from "../fixtures/mcp-tools";
+import { seedMcpThread } from "../fixtures/mcp-tools";
 import { createTestBuild } from "../fixtures/test-build";
 import { signedInViewer } from "../fixtures/user";
 
@@ -314,7 +314,7 @@ describe("artifact hosts", () => {
       ["c-ada", "ada@example.com"],
       ["c-grace", "grace@example.com"],
     ] as const) {
-      await seedMcpConversation(context, {
+      await seedMcpThread(context, {
         conversationId,
         email,
         title: email,
@@ -426,7 +426,7 @@ describe("artifact hosts", () => {
       .db()
       .insert(juniorArtifacts)
       .values({ createdAt: new Date(), slug });
-    await seedMcpConversation(context, {
+    await seedMcpThread(context, {
       conversationId: "c-ada",
       email: "ada@example.com",
       title: "Ada",

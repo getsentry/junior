@@ -3,7 +3,7 @@
 // a model request. The request after a Turn's last reply reads it there.
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { logWarn } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
@@ -27,7 +27,7 @@ export type TurnBackgroundCompactionDeps = {
 
 /** The prefix of a Turn's model request, with its model. */
 type TurnRequestPrefix = BackgroundRequestPrefix & {
-  conversationPrivacy: ConversationPrivacy;
+  conversationPrivacy: ThreadPrivacy;
   modelId: string;
 };
 

@@ -11,10 +11,10 @@ import {
 import { createModelAgentRunnerForRun } from "../../fixtures/agent-runner";
 import { createModelStream } from "../../fixtures/model-stream";
 import {
-  hydrateConversationMessages,
-  persistConversationMessages,
-} from "@/conversations/messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+  hydrateThreadMessages,
+  persistThreadMessages,
+} from "@/threads/messages";
+import { coerceThreadState } from "@/chat/state/thread";
 import { resetTestEnv } from "../../fixtures/stub-env";
 
 const testApp = useAppContext();
@@ -121,7 +121,7 @@ describe("bot image hydration", () => {
 
     // The prior visible message lives in SQL now; thread-state only carries the
     // backfill/vision scratch that keeps this run from re-backfilling.
-    const seededConversation = coerceThreadConversationState({});
+    const seededConversation = coerceThreadState({});
     seededConversation.messages.push({
       id: "1700000000.100",
       role: "user",
@@ -130,7 +130,7 @@ describe("bot image hydration", () => {
       meta: { slackTs: "1700000000.100" },
       author: { userId: "U-user", userName: "user" },
     });
-    await persistConversationMessages(app, {
+    await persistThreadMessages(app, {
       conversation: seededConversation,
       conversationId: "slack:C0IMAGE:1700000000.000",
     });
@@ -218,7 +218,7 @@ describe("bot image hydration", () => {
       { AI_VISION_MODEL: "openai/gpt-5.4" },
     );
     const slackThreadId = "slack:C0IMAGE:1700000008.000";
-    const seededConversation = coerceThreadConversationState({});
+    const seededConversation = coerceThreadState({});
     seededConversation.messages.push({
       id: "1700000008.100",
       role: "user",
@@ -231,7 +231,7 @@ describe("bot image hydration", () => {
       },
       author: { userId: "U-user", userName: "user" },
     });
-    await persistConversationMessages(app, {
+    await persistThreadMessages(app, {
       conversation: seededConversation,
       conversationId: slackThreadId,
     });
@@ -260,12 +260,9 @@ describe("bot image hydration", () => {
 
     expect(downloadFileMock).toHaveBeenCalledTimes(1);
     expect(completeTextMock).toHaveBeenCalledTimes(1);
-    const { loadConversationVisionCache } =
-      await import("@/chat/slack/vision-cache");
+    const { loadThreadVisionCache } = await import("@/chat/slack/vision-cache");
     expect(
-      (await loadConversationVisionCache(app, slackThreadId)).byFileId[
-        "F_EXPIRED"
-      ],
+      (await loadThreadVisionCache(app, slackThreadId)).byFileId["F_EXPIRED"],
     ).toEqual(
       expect.objectContaining({ summary: "Rebuilt screenshot summary" }),
     );
@@ -328,10 +325,8 @@ describe("bot image hydration", () => {
       conversation: Record<string, unknown>;
     };
     expect(persistedState.conversation).not.toHaveProperty("vision");
-    const conversation = coerceThreadConversationState(
-      await slackThread.getState(),
-    );
-    await hydrateConversationMessages(app, {
+    const conversation = coerceThreadState(await slackThread.getState());
+    await hydrateThreadMessages(app, {
       conversation,
       conversationId: slackThread.id,
     });
@@ -472,10 +467,8 @@ describe("bot image hydration", () => {
     const persistedState = (await secondThread.getState()) as {
       conversation: Record<string, unknown>;
     };
-    const conversation = coerceThreadConversationState(
-      await secondThread.getState(),
-    );
-    await hydrateConversationMessages(secondRuntime.app, {
+    const conversation = coerceThreadState(await secondThread.getState());
+    await hydrateThreadMessages(secondRuntime.app, {
       conversation,
       conversationId: secondThread.id,
     });
@@ -489,9 +482,8 @@ describe("bot image hydration", () => {
       }),
     );
     expect(persistedState.conversation).not.toHaveProperty("vision");
-    const { loadConversationVisionCache } =
-      await import("@/chat/slack/vision-cache");
-    const visionCache = await loadConversationVisionCache(
+    const { loadThreadVisionCache } = await import("@/chat/slack/vision-cache");
+    const visionCache = await loadThreadVisionCache(
       secondRuntime.app,
       secondThread.id,
     );

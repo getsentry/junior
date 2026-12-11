@@ -3,13 +3,13 @@ import { renderCurrentInstruction } from "@/chat/current-instruction";
 import {
   ACTIVE_TURN_COMPACTION_SUMMARY_PREFIX,
   COMPACTION_SUMMARY_PREFIX,
-  hasCompactedConversationContext,
+  hasCompactedThreadContext,
 } from "@/chat/services/context-compaction-marker";
 
 describe("hasCompactedConversationContext", () => {
   it("detects active-turn continuation state", () => {
     expect(
-      hasCompactedConversationContext([
+      hasCompactedThreadContext([
         {
           role: "user",
           content: [
@@ -26,7 +26,7 @@ describe("hasCompactedConversationContext", () => {
 
   it("detects a compaction summary wrapped as the current instruction", () => {
     expect(
-      hasCompactedConversationContext([
+      hasCompactedThreadContext([
         {
           role: "user",
           content: [

@@ -5,7 +5,7 @@ import {
   setSpanAttributes,
   type SetSpanAttributes,
 } from "@/chat/logging";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import {
   getOAuthProviderErrorAttributes,
   OAuthProviderError,
@@ -98,7 +98,7 @@ export function handleToolExecutionError(
   toolName: string,
   toolCallId: string | undefined,
   shouldTrace: boolean,
-  conversationPrivacy?: ConversationPrivacy,
+  conversationPrivacy?: ThreadPrivacy,
   setExecutionSpanAttributes?: SetSpanAttributes,
 ): never {
   if (

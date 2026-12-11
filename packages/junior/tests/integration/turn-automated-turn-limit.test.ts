@@ -2,15 +2,12 @@
 // main retries a whole run whose reply fails, and has no placement pass.
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { conversationNoteEvent } from "@/conversations/structured-events";
+import { threadNoteEvent } from "@/threads/structured-events";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorTurnInbox } from "@/db/schema";
 import { heldReply } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
-import {
-  createEngineFixture,
-  type ConversationEvent,
-} from "../fixtures/engine";
+import { createEngineFixture, type ThreadEvent } from "../fixtures/engine";
 import { queueSlackRateLimit } from "../msw/handlers/slack-api";
 
 const testApp = useAppContext();
@@ -18,15 +15,15 @@ const testApp = useAppContext();
 const THREAD_TS = "1712345.000600";
 const NOTICE_START = "I paused automatic updates after 1 automated turns";
 
-const noteTexts = (events: ConversationEvent[]) =>
+const noteTexts = (events: ThreadEvent[]) =>
   events
     .filter((event) => event.payload["name"] === "conversation_note")
     .map((event) =>
-      String(conversationNoteEvent.parse(event.payload["content"])["text"]),
+      String(threadNoteEvent.parse(event.payload["content"])["text"]),
     );
 
 /** A Conversation with a person's Turn, so no automated Turn counts yet. */
-async function startConversation() {
+async function startRootThread() {
   const fixture = await createEngineFixture({
     engine: "core",
     limits: { automatedTurnLimit: { maxTurns: 1 } },
@@ -39,7 +36,7 @@ async function startConversation() {
 
 describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
   it("posts the notice after a reply that waited on a delivery retry", async () => {
-    const fixture = await startConversation();
+    const fixture = await startRootThread();
     fixture.model.reply("Finished.");
     // Three rate limits use up the sender's own tries, so the reply waits
     // for a later delivery.
@@ -58,7 +55,7 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
   });
 
   it("holds an Event that became due while the limit Turn ran", async () => {
-    const fixture = await startConversation();
+    const fixture = await startRootThread();
     const reply = heldReply("Still running.");
     fixture.model.reply(reply);
     await fixture.timerFires({

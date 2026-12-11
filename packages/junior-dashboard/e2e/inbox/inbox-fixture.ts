@@ -90,14 +90,14 @@ export function pullRequestSubject(input: {
   };
 }
 
-export const conversationId = "slack:CQA123:1770003600.000200";
+export const threadId = "slack:CQA123:1770003600.000200";
 
 // Added between messages of the mock Conversation, so the inbox shows the
 // messages before it and a new one after it.
 export const rollout = {
   ...base,
-  owner: { id: conversationId, kind: "conversation" },
-  rootConversationId: conversationId,
+  owner: { id: threadId, kind: "conversation" },
+  rootConversationId: threadId,
   body: "Canary error rate is flat.",
   createdAt: "2026-08-07T11:54:30.000Z",
   id: "item-rollout",
@@ -120,8 +120,8 @@ export const rollout = {
 // links no Conversation, as the server sends it.
 export const todoForYou = {
   ...base,
-  owner: { id: conversationId, kind: "conversation" },
-  rootConversationId: conversationId,
+  owner: { id: threadId, kind: "conversation" },
+  rootConversationId: threadId,
   body: "Check the deploy calendar before the next release.",
   createdAt: "2026-08-07T11:56:00.000Z",
   id: "item-todo-rollback-window",
@@ -206,10 +206,10 @@ const dismissedNotice = {
 // The agent added this item in the Conversation, so a message there closes it.
 export const migration = {
   ...license,
-  owner: { id: conversationId, kind: "conversation" },
-  rootConversationId: conversationId,
+  owner: { id: threadId, kind: "conversation" },
+  rootConversationId: threadId,
   body: "The billing migration is ready.",
-  conversationIds: [conversationId],
+  conversationIds: [threadId],
   createdAt: "2026-08-07T10:20:00.000Z",
   id: "item-migration",
   title: "Pick the billing migration window",
@@ -223,10 +223,10 @@ export const pullRequestResource = PULL_REQUEST_RESOURCE;
 // question. The mock Conversation has the object annotation for the same URL.
 export const prMerge = {
   ...base,
-  owner: { id: conversationId, kind: "conversation" },
-  rootConversationId: conversationId,
+  owner: { id: threadId, kind: "conversation" },
+  rootConversationId: threadId,
   body: "**Retry checkout writes after lock timeouts** is approved, and GitHub says that it can merge.",
-  conversationIds: [conversationId],
+  conversationIds: [threadId],
   createdAt: "2026-08-07T11:00:00.000Z",
   id: "item-pr-merge",
   kind: "action" as const,
@@ -263,7 +263,7 @@ export const prReview = {
 
 // The release Conversation saved the card of this pull request, with its
 // description.
-const releaseConversationId = "slack:CQA456:1770021600.000600";
+const releaseThreadId = "slack:CQA456:1770021600.000600";
 const pinPullRequest = pullRequestSubject({
   kind: "github:pull_request",
   ask: "Review requested",
@@ -277,10 +277,10 @@ const pinPullRequest = pullRequestSubject({
 // The GitHub plugin's review ask, as it writes it: the URL alone on a line.
 export const pinReview = {
   ...base,
-  owner: { id: releaseConversationId, kind: "conversation" },
-  rootConversationId: releaseConversationId,
+  owner: { id: releaseThreadId, kind: "conversation" },
+  rootConversationId: releaseThreadId,
   body: "GitHub asks you to review #91.\n\nhttps://github.com/getsentry/payments/pull/91",
-  conversationIds: [releaseConversationId],
+  conversationIds: [releaseThreadId],
   createdAt: "2026-08-07T09:20:00.000Z",
   id: "item-pin-review",
   subject: pinPullRequest,
@@ -300,10 +300,10 @@ export const pinChecks = {
 // A notice in the same Conversation about nothing that an ask names.
 export const releaseNotes = {
   ...base,
-  owner: { id: releaseConversationId, kind: "conversation" },
-  rootConversationId: releaseConversationId,
+  owner: { id: releaseThreadId, kind: "conversation" },
+  rootConversationId: releaseThreadId,
   body: "Release notes for 0.288.0 are drafted in the release PR.",
-  conversationIds: [releaseConversationId],
+  conversationIds: [releaseThreadId],
   createdAt: "2026-08-07T09:30:00.000Z",
   id: "item-release-notes",
   kind: "notice" as const,
@@ -416,7 +416,7 @@ type AskItem = {
  * `/api/conversations/:id/questions` request, as the API answers it: only
  * the requested ids, newest first.
  */
-export function conversationQuestions(route: Route, items: readonly AskItem[]) {
+export function threadQuestions(route: Route, items: readonly AskItem[]) {
   const url = new URL(route.request().url());
   const conversationId = decodeURIComponent(url.pathname.split("/").at(-2)!);
   const ids = url.searchParams.get("ids")?.split(",") ?? [];
@@ -667,7 +667,7 @@ export async function mockInboxItems(
   // answers given in this test.
   await page.route("**/api/conversations/*/questions?*", (route) =>
     route.fulfill({
-      json: conversationQuestions(route, [...open, ...closedNow, ...archived]),
+      json: threadQuestions(route, [...open, ...closedNow, ...archived]),
     }),
   );
   await page.route("**/api/inbox-items**", async (route) => {

@@ -15,7 +15,7 @@ import {
   authTestOk,
   chatPostEphemeralOk,
   chatPostMessageOk,
-  conversationsRepliesPage,
+  threadsRepliesPage,
   slackError,
   usersInfoOk,
 } from "@junior-tests/fixtures/slack/factories/api";
@@ -329,7 +329,7 @@ export function installSlackMock(testName: string): SlackMock {
         const params = await readSlackParams(request);
         const threadTs = params["ts"] ?? "";
         return HttpResponse.json(
-          conversationsRepliesPage({
+          threadsRepliesPage({
             messages: threads.get(threadKey(params["channel"] ?? "", threadTs)),
             threadTs,
           }),

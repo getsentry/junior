@@ -11,8 +11,8 @@ import {
 } from "@/automations/schema";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import {
   createEventAutomation,
   getEventAutomation,
@@ -26,7 +26,7 @@ import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorIdentities } from "@/db/schema/identities";
-import { juniorConversations } from "@/db/schema/conversations";
+import { juniorThreads } from "@/db/schema/threads";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";
 
@@ -331,24 +331,20 @@ describe("Automations API", () => {
       });
       await fixture.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({
           durationMs: 42_000,
           usage: { cost: { total: 0.42 }, totalTokens: 1200 },
         })
-        .where(
-          eq(juniorConversations.conversationId, "agent-dispatch:sched-run-2"),
-        );
+        .where(eq(juniorThreads.conversationId, "agent-dispatch:sched-run-2"));
       await fixture.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({
           durationMs: 18_000,
           usage: { cost: { total: 0.18 }, totalTokens: 400 },
         })
-        .where(
-          eq(juniorConversations.conversationId, "agent-dispatch:sched-run-1"),
-        );
+        .where(eq(juniorThreads.conversationId, "agent-dispatch:sched-run-1"));
 
       await recordAutomationExecution(app, "sched_tasks_api", {
         conversationId: "agent-dispatch:sched-run-1",

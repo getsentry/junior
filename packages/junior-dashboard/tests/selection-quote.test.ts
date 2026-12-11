@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import {
   isDeliberateSelection,
   markdownQuote,
-} from "../src/client/conversations/selectionQuote";
+} from "../src/client/threads/selectionQuote";
 
 it("ignores accidental selections", () => {
   for (const text of ["...", " — ", ""]) {

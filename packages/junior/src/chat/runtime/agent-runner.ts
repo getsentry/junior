@@ -10,7 +10,7 @@ import type {
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 
 /** Run one agent-run slice behind runtime-owned orchestration boundaries. */
@@ -31,7 +31,7 @@ export function createAgentRunner(
     backgroundCompactionQueue?: BackgroundCompactionQueue;
     bindMessageAgent?: AgentEnvironment["bindMessageAgent"];
     bindSpawnAgent?: AgentEnvironment["bindSpawnAgent"];
-    conversationWorkQueue?: ConversationWorkQueue;
+    conversationWorkQueue?: ThreadWorkQueue;
     streamFn?: AgentRequestStreamFn;
     tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
   },

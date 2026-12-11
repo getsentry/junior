@@ -7,7 +7,7 @@ import { failFirstEventInsert } from "../../fixtures/event-insert-fault";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 
 const testApp = useAppContext();
@@ -19,7 +19,7 @@ const CHECK_TIME = {
 };
 
 /** The tool starts and tool results, as `type:toolName`, in event order. */
-function toolEvents(events: ConversationEvent[]) {
+function toolEvents(events: ThreadEvent[]) {
   return events.flatMap((event) =>
     event.type === "tool_execution_started" || event.type === "tool_result"
       ? [`${event.type}:${String(event.payload["toolName"])}`]

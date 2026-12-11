@@ -6,24 +6,24 @@ import {
   MCP_TEST_VIEWER,
 } from "../../../../fixtures/mcp-http";
 import {
-  seedMcpConversation,
+  seedMcpThread,
   seedMcpInboxItem,
 } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "slack:C123:1700000000.000500";
+const THREAD_ID = "slack:C123:1700000000.000500";
 
 describe("getInboxItem MCP tool", () => {
   it("returns an Inbox item that the viewer can act on", async () => {
-    await seedMcpConversation(testApp(), {
-      conversationId: CONVERSATION_ID,
+    await seedMcpThread(testApp(), {
+      conversationId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Release review",
     });
     const item = await seedMcpInboxItem(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Approve the release",
     });
@@ -45,33 +45,33 @@ describe("getInboxItem MCP tool", () => {
   });
 
   it("marks only open actions that wait on the viewer now", async () => {
-    await seedMcpConversation(testApp(), {
-      conversationId: CONVERSATION_ID,
+    await seedMcpThread(testApp(), {
+      conversationId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Release review",
     });
     const notice = await seedMcpInboxItem(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       kind: "notice",
       title: "Release review replied",
     });
     const forEveryoneAndViewer = await seedMcpInboxItem(testApp(), {
       assignedToEveryone: true,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Approve the rollout",
     });
     // The dashboard badge counts only items that name the viewer.
     const forEveryoneOnly = await seedMcpInboxItem(testApp(), {
       assignedToEveryone: true,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       namesViewer: false,
       title: "Approve the canary",
     });
     const snoozed = await seedMcpInboxItem(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Approve the hotfix",
     });
@@ -117,14 +117,14 @@ describe("getInboxItem MCP tool", () => {
   });
 
   it("refuses another person's private Inbox item", async () => {
-    await seedMcpConversation(testApp(), {
-      conversationId: CONVERSATION_ID,
+    await seedMcpThread(testApp(), {
+      conversationId: THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Budget review",
       visibility: "private",
     });
     const item = await seedMcpInboxItem(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Approve the budget",
     });

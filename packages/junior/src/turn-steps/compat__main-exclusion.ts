@@ -1,24 +1,21 @@
 import type { AppContext } from "@/app/context-types";
-import { isPersonInput } from "@/conversations/kind-behavior";
-import { hydrateConversationMessages } from "@/conversations/messages";
+import { isPersonInput } from "@/threads/kind-behavior";
+import { hydrateThreadMessages } from "@/threads/messages";
 import {
   getPersistedThreadState,
   persistThreadStateById,
 } from "@/chat/runtime/thread-state";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import type { TurnRecord } from "@/chat/task-execution/checkpoint";
 import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
 import { logWarn } from "@/chat/logging";
-import { getConversation, isHeldByRun } from "@/chat/task-execution/state";
+import { getThread, isHeldByRun } from "@/chat/task-execution/state";
 import { supersedeTurns } from "@/chat/task-execution/supersede-turns";
-import { withConversationEventLock } from "@/conversation-events/lock";
+import { withThreadEventLock } from "@/thread-events/lock";
 import { compat__coreTurnOpen } from "@/chat/task-execution/compat__core-exclusion";
-import {
-  ensureConversationWake,
-  runDeferredMove,
-} from "@/chat/task-execution/store";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { CONVERSATION_WORK_DEFER_DELAY_MS } from "@/chat/task-execution/worker";
+import { ensureThreadWake, runDeferredMove } from "@/chat/task-execution/store";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
+import { THREAD_WORK_DEFER_DELAY_MS } from "@/chat/task-execution/worker";
 import type { PlacementDecision, WaitingInput } from "@/core/turn/place";
 
 /** What main's supersede of its open Turns reads and writes. */
@@ -52,9 +49,9 @@ export async function compat__holdWhileMainRuns(
   if (![...decisions.values()].some((decision) => decision.kind === "place")) {
     return decisions;
   }
-  const main = await getConversation({ conversationId, state: app.state });
+  const main = await getThread({ conversationId, state: app.state });
   if (!main || !isHeldByRun(main)) return decisions;
-  const until = nowMs + CONVERSATION_WORK_DEFER_DELAY_MS;
+  const until = nowMs + THREAD_WORK_DEFER_DELAY_MS;
   // Core waits on the other engine.
   logWarn("turn.placement.held_for_main", {
     "gen_ai.conversation.id": conversationId,
@@ -83,13 +80,13 @@ export async function compat__endMainWaitsForPlaced(
   if (!placed.some((input) => isPersonInput(input.source.kind))) return;
   // Most placements find none, so only those that do take the lock.
   if ((await openMainTurns(app, conversationId)).length === 0) return;
-  await withConversationEventLock(app.sql, conversationId, async () => {
+  await withThreadEventLock(app.sql, conversationId, async () => {
     const turns = await openMainTurns(app, conversationId);
     if (turns.length === 0) return;
-    const conversation = coerceThreadConversationState(
+    const conversation = coerceThreadState(
       await getPersistedThreadState(app, conversationId),
     );
-    await hydrateConversationMessages(app, { conversation, conversationId });
+    await hydrateThreadMessages(app, { conversation, conversationId });
     await supersedeTurns(app, { conversation, conversationId, turns });
     await persistThreadStateById(app, conversationId, { conversation });
   });
@@ -100,14 +97,14 @@ async function openMainTurns(
   app: MainTurnsApp,
   conversationId: string,
 ): Promise<TurnRecord[]> {
-  const main = await getConversation({ conversationId, state: app.state });
+  const main = await getThread({ conversationId, state: app.state });
   if (!main || isHeldByRun(main)) return [];
   return await listActiveMailboxTurns(app, conversationId);
 }
 
 /**
  * After a core Turn's end work, when no core Turn stays open, does what main
- * does after its Run ends (`completeConversationWork`): it runs the Slack
+ * does after its Run ends (`completeThreadWork`): it runs the Slack
  * "Continue here" move that waited for the Turn, then wakes main's work that
  * waited for it (`compat__whileCoreIdle`).
  */
@@ -116,7 +113,7 @@ export async function compat__afterCoreTurnEnds(
     AppContext,
     "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
   >,
-  queue: ConversationWorkQueue,
+  queue: ThreadWorkQueue,
   message: { conversationId: string; turnId: string },
 ): Promise<void> {
   if (await compat__coreTurnOpen(app, message.conversationId)) return;
@@ -125,7 +122,7 @@ export async function compat__afterCoreTurnEnds(
     getSlackAdapter: app.slackAdapter,
     state: app.state,
   });
-  await ensureConversationWake(app, {
+  await ensureThreadWake(app, {
     conversationId: message.conversationId,
     idempotencyKey: `core-turn-ended:${message.turnId}`,
     // Main's deferral sent a delayed wake, which this one comes before.

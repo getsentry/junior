@@ -18,7 +18,7 @@ import { googlePlugin } from "@sentry/junior-google";
 import { vercelPlugin } from "@sentry/junior-vercel";
 import { vimeoPlugin } from "@sentry/junior-vimeo";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { actionFromGuardian } from "@/chat/guardian/call-facts";
 import { toolActionNeedsReview, undescribedAction } from "@/chat/guardian/gate";
 import { describedProposal, proposalTool } from "@/chat/guardian/proposal-tool";

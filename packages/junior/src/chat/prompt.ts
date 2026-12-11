@@ -787,9 +787,7 @@ function buildDisabledToolsSection(
   );
 }
 
-function buildConversationNotesSection(
-  notes: string[] | undefined,
-): string | null {
+function buildThreadNotesSection(notes: string[] | undefined): string | null {
   if (!notes?.length) {
     return null;
   }
@@ -911,9 +909,7 @@ export function buildTurnContextPrompt(
   const pluginPromptContributions = renderPluginContextSection(
     params.pluginPromptContributions,
   );
-  const conversationNotes = buildConversationNotesSection(
-    params.conversationNotes,
-  );
+  const conversationNotes = buildThreadNotesSection(params.conversationNotes);
   const disabledTools = buildDisabledToolsSection(params.disabledTools);
   const userCustomization = buildUserCustomizationSection(
     params.userCustomization,

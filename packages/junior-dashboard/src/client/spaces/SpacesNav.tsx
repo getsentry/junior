@@ -12,7 +12,7 @@ import {
 import {
   StatusIndicator,
   statusIndicatorState,
-} from "../conversations/StatusIndicator";
+} from "../threads/StatusIndicator";
 import {
   paneEntryClass,
   paneSectionHeadingClass,
@@ -22,7 +22,7 @@ import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { useMemberSpacesData } from "./queries";
 import { useSpaceActions } from "./SpaceActions";
 import { spacePath } from "./spaceRoutes";
-import { ConversationIcon } from "../conversations/ConversationIcon";
+import { ThreadIcon } from "../threads/ThreadIcon";
 
 // The dialog opens only after a click, so it loads with the first open
 // instead of with every page.
@@ -59,7 +59,7 @@ function SpaceNavRow(props: {
           data-row-menu=""
           to={spacePath(space.id)}
         >
-          <ConversationIcon
+          <ThreadIcon
             className="justify-self-center"
             iconId={space.id}
             name={space.name}

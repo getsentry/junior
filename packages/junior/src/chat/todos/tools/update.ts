@@ -5,8 +5,8 @@ import {
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { readConversationAccessFromSql } from "@/conversations/access";
-import { findChildAgentConversationId } from "@/chat/child-agents/bindings";
+import { readThreadAccessFromSql } from "@/threads/access";
+import { findChildAgentThreadId } from "@/chat/child-agents/bindings";
 import { renderTodoAssignee } from "@/chat/todos/prompt";
 import {
   changeTodos,
@@ -156,7 +156,7 @@ async function resolveTodoAssignee(
   ) {
     return { conversationId: context.conversationId };
   }
-  const childConversationId = await findChildAgentConversationId(app, {
+  const childConversationId = await findChildAgentThreadId(app, {
     parentConversationId: context.conversationId,
     target: text,
   });
@@ -166,7 +166,7 @@ async function resolveTodoAssignee(
   if (text.includes("@")) {
     const db = app.sql.db();
     const tenant = (
-      await readConversationAccessFromSql(db, [context.conversationId])
+      await readThreadAccessFromSql(db, [context.conversationId])
     ).get(context.conversationId)?.tenant;
     const person = await resolveAssignee(
       app,

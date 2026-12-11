@@ -2,22 +2,22 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
-import { conversationUsageCostExpr } from "@/conversations/aggregate";
+import { threadUsageCostExpr } from "@/threads/aggregate";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   automationExecutionListSchema,
   automationSummarySchema,
 } from "@/automations/schema";
 import { recordAutomationExecution } from "@/automations/execution-stats";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,
 } from "@/chat/plugins/viewer";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
-import { juniorConversations } from "@/db/schema/conversations";
+import { juniorThreads } from "@/db/schema/threads";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { expectSqlBudget } from "../../fixtures/sql-budget";
 import { useAppContext } from "../../fixtures/app-context";
@@ -154,16 +154,13 @@ describe("Automation run cost", () => {
       const [parity] = await fixture.sql
         .db()
         .select({
-          conversation: conversationUsageCostExpr(juniorConversations.usage),
+          conversation: threadUsageCostExpr(juniorThreads.usage),
           run: juniorAutomationRuns.costMicroUsd,
         })
         .from(juniorAutomationRuns)
         .innerJoin(
-          juniorConversations,
-          eq(
-            juniorConversations.conversationId,
-            juniorAutomationRuns.conversationId,
-          ),
+          juniorThreads,
+          eq(juniorThreads.conversationId, juniorAutomationRuns.conversationId),
         )
         .where(eq(juniorAutomationRuns.id, "cost-run"));
       expect(parity).toEqual({ conversation: 0.25, run: 250_000 });

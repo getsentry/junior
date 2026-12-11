@@ -3,7 +3,7 @@
 // runtime does. Only the model and the reply's Delivery are fakes; the
 // reactions go to the fake Slack API.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stopConversationTree } from "@/conversations/session-stop";
+import { stopThreadTree } from "@/threads/session-stop";
 import { stopTurns } from "@/core/turn/schedule";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
@@ -376,7 +376,7 @@ describe("Slack receipts of core Turns", () => {
     const app = harness.withAppQueue(
       patchConfig(testApp(), { turnEngine: "core" }),
     );
-    return stopConversationTree(app, [harness.conversationId], {
+    return stopThreadTree(app, [harness.conversationId], {
       stoppedAtMs,
     });
   }
@@ -409,11 +409,9 @@ describe("Slack receipts of core Turns", () => {
       },
     });
 
-    const [stopped] = await stopConversationTree(
-      app,
-      [harness.conversationId],
-      { stoppedAtMs: Date.now() },
-    );
+    const [stopped] = await stopThreadTree(app, [harness.conversationId], {
+      stoppedAtMs: Date.now(),
+    });
 
     expect(stopped).toMatchObject({ status: "requested" });
     expect(reactionCalls()).toHaveLength(1);

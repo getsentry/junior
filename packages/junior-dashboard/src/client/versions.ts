@@ -2,19 +2,19 @@ import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import {
   type Versions,
-  VERSIONS_CONVERSATION_LIMIT,
+  VERSIONS_THREAD_LIMIT,
   versionsSchema,
 } from "@sentry/junior/api/schema";
 
 import {
-  type ConversationSnapshot,
-  conversationDetailIsLive,
-  conversationDetailQueryKey,
-} from "./conversations/queries";
+  type ThreadSnapshot,
+  threadDetailIsLive,
+  threadDetailQueryKey,
+} from "./threads/queries";
 import { fetchDashboardJson } from "./http";
 import { recordMovedVersions } from "./sentry";
 import { INBOX_ITEMS_QUERY_KEY } from "./inbox/queries";
-import { invalidateConversationFeeds } from "./conversations/conversationFeedCache";
+import { invalidateThreadFeeds } from "./threads/threadFeedCache";
 import { invalidateMemberSpaces } from "./spaces/queries";
 
 const VERSIONS_QUERY_KEY = ["dashboard", "versions"] as const;
@@ -73,7 +73,7 @@ function movedFeedInputs(previous: string, next: string) {
  * itself, and a detail with no data has nothing to compare. The ids are
  * sorted, so the same screen asks with the same URL.
  */
-export function onScreenConversationIds(
+export function onScreenThreadIds(
   client: QueryClient,
   openConversationId: string | undefined,
 ) {
@@ -83,20 +83,20 @@ export function onScreenConversationIds(
   })) {
     const [, conversationId, read] = query.queryKey;
     if (typeof conversationId !== "string" || read !== "detail") continue;
-    const detail = client.getQueryData<ConversationSnapshot>(
-      conversationDetailQueryKey(conversationId),
+    const detail = client.getQueryData<ThreadSnapshot>(
+      threadDetailQueryKey(conversationId),
     );
     if (
       query.getObserversCount() === 0 ||
       !detail ||
-      conversationDetailIsLive(detail)
+      threadDetailIsLive(detail)
     ) {
       continue;
     }
     if (conversationId === openConversationId) ids.unshift(conversationId);
     else ids.push(conversationId);
   }
-  return ids.slice(0, VERSIONS_CONVERSATION_LIMIT).sort();
+  return ids.slice(0, VERSIONS_THREAD_LIMIT).sort();
 }
 
 /**
@@ -120,7 +120,7 @@ function retryFailedDetails(client: QueryClient) {
     }
     void client.invalidateQueries({
       exact: true,
-      queryKey: conversationDetailQueryKey(conversationId),
+      queryKey: threadDetailQueryKey(conversationId),
     });
   }
 }
@@ -147,7 +147,7 @@ function refreshChangedReads(
   // Waiting Conversations outside the newest page join the feed. The
   // pane's Spaces roll up the same Conversations.
   if (moved("conversations") || moved("inboxItems")) {
-    void invalidateConversationFeeds(client);
+    void invalidateThreadFeeds(client);
     void invalidateMemberSpaces(client);
   }
   if (moved("inboxItems")) {
@@ -164,12 +164,12 @@ function refreshChangedReads(
   // baseline.
   let cardsMoved = false;
   for (const conversationId of conversationIds) {
-    const detailKey = conversationDetailQueryKey(conversationId);
-    const detail = client.getQueryState<ConversationSnapshot>(detailKey);
+    const detailKey = threadDetailQueryKey(conversationId);
+    const detail = client.getQueryState<ThreadSnapshot>(detailKey);
     if (
       !detail?.data ||
       detail.fetchStatus === "fetching" ||
-      conversationDetailIsLive(detail.data)
+      threadDetailIsLive(detail.data)
     ) {
       continue;
     }
@@ -208,7 +208,7 @@ export function useVersionsPoll(
     queryKey: VERSIONS_QUERY_KEY,
     queryFn: async ({ client, signal }) => {
       const previous = client.getQueryData<Versions>(VERSIONS_QUERY_KEY);
-      const conversationIds = onScreenConversationIds(client, conversationId);
+      const conversationIds = onScreenThreadIds(client, conversationId);
       const next = await fetchDashboardJson(
         versionsSchema,
         conversationIds.length

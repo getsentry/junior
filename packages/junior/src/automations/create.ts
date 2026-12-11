@@ -6,7 +6,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { Identity, TaskOutcome } from "@sentry/junior-plugin-api";
 import type { TaskOutcomeInput } from "@/chat/task-outcomes-schema";
-import { completeText, type ConversationModelCost } from "@/chat/core-model";
+import { completeText, type ThreadModelCost } from "@/chat/core-model";
 import { sameDestination } from "@/chat/destination";
 import {
   createEventAutomation,
@@ -26,7 +26,7 @@ import {
   readScheduledAutomation,
 } from "@/automations/schedules/tasks";
 import { scheduledAutomationAttributes } from "@/automations/schedules/telemetry";
-import { getConversationAccess } from "@/automations/schedules/tool-support";
+import { getThreadAccess } from "@/automations/schedules/tool-support";
 import {
   SCHEDULED_AUTOMATION_SYSTEM_ACTOR,
   type ScheduledAutomationPrincipal,
@@ -98,7 +98,7 @@ export interface NewAutomation {
   outcomes: TaskOutcomeInput[] | undefined;
   title: string | undefined;
   /** Who pays for a generated title. */
-  titleCost: ConversationModelCost;
+  titleCost: ThreadModelCost;
   /** The bot's `fastModelId`. */
   titleModelId: string;
   /** The Junior User whose timezone a schedule without one uses. */
@@ -249,7 +249,7 @@ export async function createAutomation(
     ...common,
     createdAtMs: next.nowMs,
     updatedAtMs: next.nowMs,
-    conversationAccess: getConversationAccess(destination, next.visibility),
+    conversationAccess: getThreadAccess(destination, next.visibility),
     executionActor: SCHEDULED_AUTOMATION_SYSTEM_ACTOR,
     nextRunAtMs: compiled!.nextRunAtMs,
     originalRequest: next.originalRequest,

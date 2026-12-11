@@ -2,7 +2,7 @@ import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { microUsdToUsd } from "@/db/micro-usd";
 import type { JuniorDatabase } from "@/db/db";
 import {
-  juniorConversationMetrics,
+  juniorThreadMetrics,
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
@@ -34,9 +34,9 @@ function viewerWindowWhere(email: string, nowMs: number) {
   return normalizedEmail
     ? and(
         verifiedActorWhere(normalizedEmail),
-        eq(juniorConversationMetrics.metric, "cost_micro_usd"),
-        gte(juniorConversationMetrics.occurredAt, thirtyDayStart),
-        lte(juniorConversationMetrics.occurredAt, end),
+        eq(juniorThreadMetrics.metric, "cost_micro_usd"),
+        gte(juniorThreadMetrics.occurredAt, thirtyDayStart),
+        lte(juniorThreadMetrics.occurredAt, end),
       )
     : sql`false`;
 }
@@ -48,15 +48,15 @@ function personalSpendDaysQuery(
   nowMs: number,
 ) {
   const date = sql<string>`TO_CHAR(
-    ${juniorConversationMetrics.occurredAt} AT TIME ZONE 'UTC',
+    ${juniorThreadMetrics.occurredAt} AT TIME ZONE 'UTC',
     'YYYY-MM-DD'
   )`;
   return db
     .select({ costMicroUsd: turnMetricColumns.costMicroUsd, date })
-    .from(juniorConversationMetrics)
+    .from(juniorThreadMetrics)
     .innerJoin(
       juniorIdentities,
-      eq(juniorIdentities.id, juniorConversationMetrics.actorIdentityId),
+      eq(juniorIdentities.id, juniorThreadMetrics.actorIdentityId),
     )
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(viewerWindowWhere(email, nowMs))
@@ -82,16 +82,16 @@ export function personalSpendVersionQuery(
     .select({
       version: sql<string>`concat_ws(':',
         ${thirtyDayStart.toISOString().slice(0, 10)}::text,
-        sum(${juniorConversationMetrics.value})::bigint,
-        (sum(${juniorConversationMetrics.value}) filter (
-          where ${juniorConversationMetrics.occurredAt} >= ${sevenDayStart}
+        sum(${juniorThreadMetrics.value})::bigint,
+        (sum(${juniorThreadMetrics.value}) filter (
+          where ${juniorThreadMetrics.occurredAt} >= ${sevenDayStart}
         ))::bigint
       )`,
     })
-    .from(juniorConversationMetrics)
+    .from(juniorThreadMetrics)
     .innerJoin(
       juniorIdentities,
-      eq(juniorIdentities.id, juniorConversationMetrics.actorIdentityId),
+      eq(juniorIdentities.id, juniorThreadMetrics.actorIdentityId),
     )
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(viewerWindowWhere(email, nowMs));

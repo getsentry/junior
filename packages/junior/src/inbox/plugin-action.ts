@@ -4,11 +4,11 @@ import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { createPluginEventPublisher } from "@/chat/plugins/hooks/routes";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { createPluginState } from "@/chat/plugins/state";
-import { createPluginConversationWatches } from "@/chat/plugins/watches";
+import { createPluginThreadWatches } from "@/chat/plugins/watches";
 import { inboxItemPlugin } from "./access";
 import type { InboxItemDelivery } from "./changes";
 import { createPluginInboxItems } from "./plugin";
-import { ownerConversationId, type InboxItem } from "./store";
+import { ownerThreadId, type InboxItem } from "./store";
 
 /**
  * Give a kind action that a person ran on a plugin item to the plugin that
@@ -40,7 +40,7 @@ export async function runPluginInboxItemAction(
   const { item } = args;
   const pluginName = inboxItemPlugin(item);
   // A plugin adds items only for a Conversation.
-  const conversationId = ownerConversationId(item);
+  const conversationId = ownerThreadId(item);
   if (!pluginName || !conversationId) return;
   const plugin = app.plugins.find((p) => p.manifest.name === pluginName);
   const hook = plugin?.hooks?.inboxItemAction;
@@ -69,6 +69,6 @@ export async function runPluginInboxItemAction(
         }),
     },
     state: createPluginState(app, pluginName),
-    watches: createPluginConversationWatches(app, plugin, conversationId),
+    watches: createPluginThreadWatches(app, plugin, conversationId),
   });
 }

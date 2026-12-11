@@ -14,11 +14,11 @@ import { operations } from "../operations";
 import type { McpScope } from "./oauth/scopes";
 import type { McpToolContext } from "./tool-context";
 import { registerMcpOperationTool } from "./tools/operation";
-import { registerCreateConversationTool } from "./tools/create-conversation";
+import { registerCreateThreadTool } from "./tools/create-thread";
 import { registerGetAutomationTool } from "./tools/get-automation";
-import { registerGetConversationTool } from "./tools/get-conversation";
-import { registerListConversationMessagesTool } from "./tools/list-conversation-messages";
-import { registerSearchConversationsTool } from "./tools/search-conversations";
+import { registerGetThreadTool } from "./tools/get-thread";
+import { registerListThreadMessagesTool } from "./tools/list-thread-messages";
+import { registerSearchThreadsTool } from "./tools/search-threads";
 import { registerSendMessageTool } from "./tools/send-message";
 
 type RegisterTool = (server: McpServer, context: McpToolContext) => void;
@@ -29,15 +29,12 @@ type RegisterTool = (server: McpServer, context: McpToolContext) => void;
  */
 const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
   "conversations:read": [
-    registerSearchConversationsTool,
-    registerGetConversationTool,
-    registerListConversationMessagesTool,
+    registerSearchThreadsTool,
+    registerGetThreadTool,
+    registerListThreadMessagesTool,
   ],
   "conversations:manage": [],
-  "conversations:write": [
-    registerCreateConversationTool,
-    registerSendMessageTool,
-  ],
+  "conversations:write": [registerCreateThreadTool, registerSendMessageTool],
   "inbox_items:read": [],
   "automations:read": [registerGetAutomationTool],
   "automations:manage": [],

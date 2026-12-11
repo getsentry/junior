@@ -3,7 +3,7 @@
 // read discovery, so they list the same skills.
 import type { AppContext } from "@/app/context-types";
 import { discoverRunSkills, loadableSkills } from "@/chat/agent/skills";
-import { loadConversationSkillNames } from "@/conversations/projection";
+import { loadThreadSkillNames } from "@/threads/projection";
 import { missingAutomationSkillReason } from "@/automations/skill";
 import {
   findSkillByName,
@@ -55,7 +55,7 @@ export async function findTurnSkills(
 ): Promise<TurnSkills> {
   const [available, conversationSkillNames] = await Promise.all([
     discoverRunSkills(app, {}),
-    loadConversationSkillNames(app, turn.conversationId),
+    loadThreadSkillNames(app, turn.conversationId),
   ]);
   // As on main, an Automation's run invokes the skill that it names, and
   // its text is not parsed for one.

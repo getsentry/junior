@@ -18,7 +18,7 @@
  * The live deployment accepts personal tokens only for GET and HEAD, so live
  * data is read-only.
  */
-import { CONVERSATION_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
+import { THREAD_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
 import { exampleDashboardAuthRequired } from "./dashboard.ts";
 
@@ -44,7 +44,7 @@ const FORWARDED_REQUEST_HEADERS = [
   "accept",
   "if-none-match",
   "range",
-  CONVERSATION_DETAIL_VERSION_HEADER,
+  THREAD_DETAIL_VERSION_HEADER,
 ];
 
 function escapeHtml(value: string): string {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runWithConversationPrivacy } from "@/chat/conversation-privacy";
+import { runWithThreadPrivacy } from "@/chat/thread-privacy";
 import { privateTraceResultAttributes } from "@/chat/tool-support/private-trace-result";
 import {
   scrubPrivateSentryEvent,
@@ -266,7 +266,7 @@ describe("Sentry private payload filtering", () => {
       trace_id: "trace",
     } as SentrySpan;
 
-    runWithConversationPrivacy("private", () => scrubPrivateSentrySpan(span));
+    runWithThreadPrivacy("private", () => scrubPrivateSentrySpan(span));
 
     expect(span.attributes?.["gen_ai.input.messages"]).toBeUndefined();
     expect(span.attributes?.["gen_ai.output.messages"]).toBeUndefined();
@@ -291,7 +291,7 @@ describe("Sentry private payload filtering", () => {
       trace_id: "trace",
     } as SentrySpan;
 
-    runWithConversationPrivacy("public", () => scrubPrivateSentrySpan(span));
+    runWithThreadPrivacy("public", () => scrubPrivateSentrySpan(span));
 
     expect(span.attributes?.["gen_ai.input.messages"]).toBe(payload);
     expect(
@@ -335,7 +335,7 @@ describe("Sentry private payload filtering", () => {
       trace_id: "trace",
     } as SentrySpan;
 
-    runWithConversationPrivacy("private", () => scrubPrivateSentrySpan(span));
+    runWithThreadPrivacy("private", () => scrubPrivateSentrySpan(span));
 
     expect(span.attributes?.["gen_ai.tool.call.arguments"]).toBeUndefined();
     expect(span.attributes?.["gen_ai.tool.call.result"]).toBe(projectedResult);
@@ -360,7 +360,7 @@ describe("Sentry private payload filtering", () => {
       trace_id: "trace",
     } as SentrySpan;
 
-    runWithConversationPrivacy("private", () => scrubPrivateSentrySpan(span));
+    runWithThreadPrivacy("private", () => scrubPrivateSentrySpan(span));
 
     expect(span.attributes?.["gen_ai.tool.call.result"]).toBeUndefined();
     expect(span.attributes).not.toHaveProperty(
@@ -382,7 +382,7 @@ describe("Sentry private payload filtering", () => {
       trace_id: "trace",
     } as SentrySpan;
 
-    runWithConversationPrivacy("private", () => scrubPrivateSentrySpan(span));
+    runWithThreadPrivacy("private", () => scrubPrivateSentrySpan(span));
 
     expect(span.attributes?.["gen_ai.tool.call.result"]).toBeUndefined();
     expect(span.attributes?.["app.conversation.payload_redacted"]).toBe(true);
