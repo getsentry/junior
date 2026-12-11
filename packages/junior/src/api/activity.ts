@@ -10,7 +10,9 @@ import {
 export const dailyThreadActivitySchema = z
   .object({
     active: z.number(),
-    conversations: z.number(),
+    threads: z.number(),
+    /** Deprecated: use `threads`. */
+    conversations: z.number().optional().meta({ deprecated: true }),
     date: z.string(),
     durationMs: z.number(),
     failed: z.number(),
@@ -24,7 +26,7 @@ export type DailyThreadActivity = z.infer<typeof dailyThreadActivitySchema>;
 export function emptyActivityDay(date: string): DailyThreadActivity {
   return {
     active: 0,
-    conversations: 0,
+    threads: 0,
     date,
     durationMs: 0,
     failed: 0,

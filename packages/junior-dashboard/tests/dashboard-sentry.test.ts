@@ -65,7 +65,7 @@ describe("dashboard browser Sentry", () => {
         "browser.script.invoker":
           'IMG[src="https://host/x.png?token=abc"].onerror',
         "code.file.path": "http://localhost/conversations/c1?search=secret#top",
-        "url.full": "http://localhost/api/conversations?q=secret",
+        "url.full": "http://localhost/api/threads?q=secret",
         "url.query": "q=secret",
       }),
     );
@@ -75,7 +75,7 @@ describe("dashboard browser Sentry", () => {
       "browser.web_vital.cls.source.1": "li > span.x",
       "browser.script.invoker": "IMG.onerror",
       "code.file.path": "http://localhost/conversations/c1",
-      "url.full": "http://localhost/api/conversations",
+      "url.full": "http://localhost/api/threads",
     });
   });
 
@@ -98,7 +98,7 @@ describe("dashboard browser Sentry", () => {
 
     sendFeedback({
       comment: "Wrong repo",
-      conversationId: "c1",
+      threadId: "c1",
       kind: "reply_rating",
       messageId: "m1",
       rating: "bad",

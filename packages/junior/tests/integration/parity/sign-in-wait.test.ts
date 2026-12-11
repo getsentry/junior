@@ -129,7 +129,7 @@ describe.each(ENGINES)("Sign-in waits on %s", { timeout: 60_000 }, (engine) => {
       const id = encodeURIComponent(fixture.conversationId(THREAD_TS));
       const response = await fixture.dashboardRequest(
         SLACK_PERSON_EMAIL,
-        `/api/conversations/${id}`,
+        `/api/threads/${id}`,
       );
       return ((await response.json()) as { status: unknown }).status;
     };

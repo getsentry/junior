@@ -39,7 +39,9 @@ export const createThreadBodySchema = createThreadMessageBodySchema.safeExtend({
 
 export const acceptedThreadMessageSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     messageId: z.string().min(1),
     status: z.enum(["accepted", "duplicate"]),
   })

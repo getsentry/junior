@@ -23,7 +23,7 @@ test.describe("new UI", () => {
     const takeText = `Dashboard User took inbox item "${answered.title}".`;
     const answerText = `Dashboard User answered inbox item "${answered.title}".`;
     await page.route(
-      `**/api/conversations/${encodeURIComponent(threadId)}*`,
+      `**/api/threads/${encodeURIComponent(threadId)}*`,
       async (route) => {
         const detail = await mockThreadDetail(route);
         const askedAt = Date.parse(rollout.createdAt);
@@ -97,7 +97,7 @@ test.describe("new UI", () => {
     );
 
     await page.route(
-      `**/api/conversations/${encodeURIComponent(threadId)}/questions?*`,
+      `**/api/threads/${encodeURIComponent(threadId)}/questions?*`,
       (route) =>
         route.fulfill({
           json: threadQuestions(route, [
@@ -146,7 +146,7 @@ test.describe("new UI", () => {
     const actions = await mockInboxItems(page, { open: [migration] });
     // Each message records how many answers were sent before it.
     const messages: { answersBefore: number; message: string }[] = [];
-    const path = `**/api/conversations/${encodeURIComponent(threadId)}`;
+    const path = `**/api/threads/${encodeURIComponent(threadId)}`;
     await page.route(`${path}/messages`, async (route) => {
       messages.push({
         answersBefore: actions.length,
@@ -154,7 +154,7 @@ test.describe("new UI", () => {
       });
       await route.fulfill({
         json: {
-          conversationId: threadId,
+          threadId,
           messageId: "reply",
           status: "accepted",
         },

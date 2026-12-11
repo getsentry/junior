@@ -143,7 +143,7 @@ describe("dashboard canonical event reporting", () => {
         type: "subagent",
         startedSeq: 7,
         startedAt: "1970-01-01T00:00:00.017Z",
-        childConversationId: `${conversationId}:child`,
+        childThreadId: `${conversationId}:child`,
         childKind: "task",
         subagentKind: "review",
         status: "running",
@@ -152,7 +152,7 @@ describe("dashboard canonical event reporting", () => {
         type: "subagent",
         startedSeq: 7,
         startedAt: "1970-01-01T00:00:00.017Z",
-        childConversationId: `${conversationId}:child`,
+        childThreadId: `${conversationId}:child`,
         childKind: "task",
         subagentKind: "review",
         status: "completed",
@@ -297,8 +297,8 @@ describe("dashboard canonical event reporting", () => {
       await readThreadFeedFromSql(testApp(), {
         viewer: rootViewer!,
       })
-    ).conversations.find(
-      (conversation) => conversation.conversationId === rootConversationId,
+    ).threads.find(
+      (conversation) => conversation.threadId === rootConversationId,
     );
     expect(rootParticipantSummary).toBeDefined();
     expect(rootParticipantSummary).toMatchObject({
@@ -306,7 +306,7 @@ describe("dashboard canonical event reporting", () => {
     });
     // Feed-only Priority/work fields are absent on detail reports.
     expect(rootParticipantDetail).toMatchObject({
-      conversationId: rootParticipantSummary!.conversationId,
+      threadId: rootParticipantSummary!.threadId,
       cumulativeDurationMs: rootParticipantSummary!.cumulativeDurationMs,
       displayTitle: rootParticipantSummary!.displayTitle,
       isParticipant: rootParticipantSummary!.isParticipant,
@@ -447,8 +447,8 @@ describe("dashboard canonical event reporting", () => {
       await readThreadFeedFromSql(freshApp, {
         viewer: destinationlessViewer!,
       })
-    ).conversations.find(
-      (conversation) => conversation.conversationId === destinationlessRoot,
+    ).threads.find(
+      (conversation) => conversation.threadId === destinationlessRoot,
     );
     expect(destinationlessSummary).toMatchObject({
       displayTitle: "Canonical event report",
@@ -491,8 +491,8 @@ describe("dashboard canonical event reporting", () => {
       await readThreadFeedFromSql(freshApp, {
         viewer: foreignViewer!,
       })
-    ).conversations.find(
-      (conversation) => conversation.conversationId === malformedTopLevel,
+    ).threads.find(
+      (conversation) => conversation.threadId === malformedTopLevel,
     );
     expect(malformedSummary).toBeUndefined();
   });

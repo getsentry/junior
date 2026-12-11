@@ -160,7 +160,7 @@ export function useThreadsData(search = "") {
       return readRevalidated<ThreadFeedPage>(
         {
           header: CONTENT_VERSION_HEADER,
-          path: `/api/conversations${query ? `?${query}` : ""}`,
+          path: `/api/threads${query ? `?${query}` : ""}`,
           signal,
         },
         page && { data: page, version: page.pageVersion },
@@ -236,7 +236,7 @@ export function useCodeRepositoryThreadsData(
       if (search) params.set("q", search);
       return fetchDashboardJson(
         threadFeedSchema,
-        `/api/conversations?${params.toString()}`,
+        `/api/threads?${params.toString()}`,
         signal,
       );
     },
@@ -628,11 +628,7 @@ export function useThreadStatsData(options: { enabled?: boolean } = {}) {
     enabled: options.enabled ?? true,
     queryKey: ["dashboard", "conversation-stats"],
     queryFn: ({ signal }) =>
-      fetchDashboardJson(
-        threadStatsReportSchema,
-        "/api/conversations/stats",
-        signal,
-      ),
+      fetchDashboardJson(threadStatsReportSchema, "/api/threads/stats", signal),
     refetchOnWindowFocus: false,
     retry: false,
     staleTime: dashboardAggregateStaleTimeMs,

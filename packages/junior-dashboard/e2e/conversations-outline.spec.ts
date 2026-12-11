@@ -18,7 +18,7 @@ test("jumps to a far message from the outline", async ({ page, dashboard }) => {
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const transcript = page.getByLabel("Conversation transcript");
   const outline = page.getByRole("navigation", {
     name: "Conversation outline",
@@ -76,7 +76,7 @@ test("scrolls with the outline instead of the scrollbar", async ({
   });
   await page.goto(`${dashboard.baseURL}/settings#scroll-conversations-with`);
   await page.getByRole("radio", { name: "Outline" }).click();
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const transcript = page.getByLabel("Conversation transcript");
   const outline = page.getByRole("navigation", {
     name: "Conversation outline",
@@ -145,7 +145,7 @@ test("shows a far message at once while its page loads", async ({
   });
   await page.goto(`${dashboard.baseURL}/settings#scroll-conversations-with`);
   await page.getByRole("radio", { name: "Outline" }).click();
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const transcript = page.getByLabel("Conversation transcript");
   const outline = page.getByRole("navigation", {
     name: "Conversation outline",
@@ -204,7 +204,7 @@ test("holds read events, so a near jump reads only the events it lacks", async (
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const transcript = page.getByLabel("Conversation transcript");
   const outline = page.getByRole("navigation", {
     name: "Conversation outline",
@@ -278,7 +278,7 @@ test("drags the outline through messages whose pages load slowly", async ({
   mock.readDelayMs = 500;
   await page.goto(`${dashboard.baseURL}/settings#scroll-conversations-with`);
   await page.getByRole("radio", { name: "Outline" }).click();
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const outline = page.getByRole("navigation", {
     name: "Conversation outline",
   });
@@ -345,7 +345,7 @@ test("points at the outline item under a still pointer while the list scrolls", 
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   const outline = page.getByRole("navigation", {
     name: "Conversation outline",
   });
@@ -375,7 +375,7 @@ test("points at the outline item under the pointer with a larger font size", asy
     lastReadSeq: EVENT_COUNT - 1,
     paged: true,
   });
-  await page.goto(`${dashboard.baseURL}/conversations/${mock.conversationId}`);
+  await page.goto(`${dashboard.baseURL}/conversations/${mock.threadId}`);
   // A browser font size or a text-only zoom changes rem.
   await page.addStyleTag({ content: "html { font-size: 20px; }" });
   const outline = page.getByRole("navigation", {

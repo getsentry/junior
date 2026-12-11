@@ -125,8 +125,8 @@ async function annotationsOf(app: AppContext, conversationId: string) {
 }
 
 async function threadsFound(app: AppContext, q: string): Promise<string[]> {
-  return (await readThreadFeedFromSql(app, { q })).conversations.map(
-    (row) => row.conversationId,
+  return (await readThreadFeedFromSql(app, { q })).threads.map(
+    (row) => row.threadId,
   );
 }
 

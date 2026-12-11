@@ -21,13 +21,13 @@ export const viewer = {
 
 const base = {
   owner: { id: "slack:CREVIEW:1770003600.000200", kind: "conversation" },
-  rootConversationId: "slack:CREVIEW:1770003600.000200",
+  rootThreadId: "slack:CREVIEW:1770003600.000200",
   assignedToEveryone: false,
   assignees: [viewer],
   canAct: true,
   canAnswer: true,
   canTake: false,
-  conversationIds: [] as string[],
+  threadIds: [] as string[],
   createdAt: "2026-08-07T08:00:00.000Z",
   kind: "action" as const,
   status: "open" as const,
@@ -97,7 +97,7 @@ export const threadId = "slack:CQA123:1770003600.000200";
 export const rollout = {
   ...base,
   owner: { id: threadId, kind: "conversation" },
-  rootConversationId: threadId,
+  rootThreadId: threadId,
   body: "Canary error rate is flat.",
   createdAt: "2026-08-07T11:54:30.000Z",
   id: "item-rollout",
@@ -121,7 +121,7 @@ export const rollout = {
 export const todoForYou = {
   ...base,
   owner: { id: threadId, kind: "conversation" },
-  rootConversationId: threadId,
+  rootThreadId: threadId,
   body: "Check the deploy calendar before the next release.",
   createdAt: "2026-08-07T11:56:00.000Z",
   id: "item-todo-rollback-window",
@@ -207,9 +207,9 @@ const dismissedNotice = {
 export const migration = {
   ...license,
   owner: { id: threadId, kind: "conversation" },
-  rootConversationId: threadId,
+  rootThreadId: threadId,
   body: "The billing migration is ready.",
-  conversationIds: [threadId],
+  threadIds: [threadId],
   createdAt: "2026-08-07T10:20:00.000Z",
   id: "item-migration",
   title: "Pick the billing migration window",
@@ -224,9 +224,9 @@ export const pullRequestResource = PULL_REQUEST_RESOURCE;
 export const prMerge = {
   ...base,
   owner: { id: threadId, kind: "conversation" },
-  rootConversationId: threadId,
+  rootThreadId: threadId,
   body: "**Retry checkout writes after lock timeouts** is approved, and GitHub says that it can merge.",
-  conversationIds: [threadId],
+  threadIds: [threadId],
   createdAt: "2026-08-07T11:00:00.000Z",
   id: "item-pr-merge",
   kind: "action" as const,
@@ -245,9 +245,9 @@ export const prMerge = {
 export const prReview = {
   ...prMerge,
   owner: { id: "slack:CREVIEW:1770003600.000200", kind: "conversation" },
-  rootConversationId: "slack:CREVIEW:1770003600.000200",
+  rootThreadId: "slack:CREVIEW:1770003600.000200",
   body: "GitHub asks you to review **Pin the release train**.",
-  conversationIds: [],
+  threadIds: [],
   createdAt: "2026-08-07T09:00:00.000Z",
   id: "item-pr-review",
   subject: pullRequestSubject({
@@ -278,9 +278,9 @@ const pinPullRequest = pullRequestSubject({
 export const pinReview = {
   ...base,
   owner: { id: releaseThreadId, kind: "conversation" },
-  rootConversationId: releaseThreadId,
+  rootThreadId: releaseThreadId,
   body: "GitHub asks you to review #91.\n\nhttps://github.com/getsentry/payments/pull/91",
-  conversationIds: [releaseThreadId],
+  threadIds: [releaseThreadId],
   createdAt: "2026-08-07T09:20:00.000Z",
   id: "item-pin-review",
   subject: pinPullRequest,
@@ -301,9 +301,9 @@ export const pinChecks = {
 export const releaseNotes = {
   ...base,
   owner: { id: releaseThreadId, kind: "conversation" },
-  rootConversationId: releaseThreadId,
+  rootThreadId: releaseThreadId,
   body: "Release notes for 0.288.0 are drafted in the release PR.",
-  conversationIds: [releaseThreadId],
+  threadIds: [releaseThreadId],
   createdAt: "2026-08-07T09:30:00.000Z",
   id: "item-release-notes",
   kind: "notice" as const,
@@ -315,7 +315,7 @@ export const releaseNotes = {
 export const digest = {
   ...base,
   owner: { id: "scheduler:daily-ops-digest", kind: "conversation" },
-  rootConversationId: "scheduler:daily-ops-digest",
+  rootThreadId: "scheduler:daily-ops-digest",
   assignedToEveryone: true,
   assignees: [],
   body: "The digest skipped two noisy alerts.",
@@ -331,7 +331,7 @@ export const digest = {
 export const grab = {
   ...base,
   owner: { id: "slack:CGRAB:1770003600.000300", kind: "conversation" },
-  rootConversationId: "slack:CGRAB:1770003600.000300",
+  rootThreadId: "slack:CGRAB:1770003600.000300",
   assignedToEveryone: true,
   assignees: [],
   body: "The usual on-call is out on Friday.",
@@ -365,7 +365,7 @@ export function automationAlert(automationId: string, title: string) {
     id: `alert-${automationId}`,
     owner: { id: automationId, kind: "automation" },
     // An Automation's item has no root Conversation. JSON drops the key.
-    rootConversationId: undefined,
+    rootThreadId: undefined,
     subject: { id: automationId, kind: "automation" },
     title,
   };
@@ -413,20 +413,20 @@ type AskItem = {
 
 /**
  * The questions that `items` ask in the Conversation of a
- * `/api/conversations/:id/questions` request, as the API answers it: only
+ * `/api/threads/:id/questions` request, as the API answers it: only
  * the requested ids, newest first.
  */
 export function threadQuestions(route: Route, items: readonly AskItem[]) {
   const url = new URL(route.request().url());
-  const conversationId = decodeURIComponent(url.pathname.split("/").at(-2)!);
+  const threadId = decodeURIComponent(url.pathname.split("/").at(-2)!);
   const ids = url.searchParams.get("ids")?.split(",") ?? [];
   return {
-    conversationId,
+    threadId,
     questions: items
       .filter(
         (item) =>
           item.subject?.kind === "question" &&
-          item.owner.id === conversationId &&
+          item.owner.id === threadId &&
           ids.includes(item.subject.id ?? item.id),
       )
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
@@ -529,16 +529,16 @@ export async function mockInboxItems(
   // As on the server, a root Conversation's row also holds the items that
   // link it.
   const inRow = (
-    conversationId: string,
+    threadId: string,
     item: {
-      conversationIds: readonly string[];
+      threadIds: readonly string[];
       owner: { id: string };
-      rootConversationId?: string;
+      rootThreadId?: string;
     },
   ) =>
-    item.rootConversationId === conversationId ||
-    item.owner.id === conversationId ||
-    item.conversationIds.includes(conversationId);
+    item.rootThreadId === threadId ||
+    item.owner.id === threadId ||
+    item.threadIds.includes(threadId);
   /** The open items of a snooze subject: one item, or a row's items. */
   const itemsOf = (subject: {
     conversationId?: string;
@@ -638,8 +638,8 @@ export async function mockInboxItems(
     // The mock API's tokens stay fixed. This one also moves with snoozes.
     return route.fulfill({
       json: {
-        conversationDetails: {},
-        conversations: "mock",
+        threadDetails: {},
+        threads: "mock",
         inboxItems: `mock:${snoozeChanges}:${sleeping}`,
         spend: "mock",
       },
@@ -665,7 +665,7 @@ export async function mockInboxItems(
   });
   // The transcript reads the questions of its Conversation, which hold the
   // answers given in this test.
-  await page.route("**/api/conversations/*/questions?*", (route) =>
+  await page.route("**/api/threads/*/questions?*", (route) =>
     route.fulfill({
       json: threadQuestions(route, [...open, ...closedNow, ...archived]),
     }),
@@ -703,7 +703,7 @@ export async function mockInboxItems(
       });
     }
     if (path === "" || path === "/") {
-      const linked = url.searchParams.get("conversationId");
+      const linked = url.searchParams.get("threadId");
       const owner = url.searchParams.get("owner");
       const q = url.searchParams.get("q")?.toLowerCase() ?? "";
       // A status list has only closed items, newest closed first. A search
@@ -722,7 +722,7 @@ export async function mockInboxItems(
             : open
       ).filter(
         (i) =>
-          (!linked || i.conversationIds.includes(linked)) &&
+          (!linked || i.threadIds.includes(linked)) &&
           (!owner || i.owner.kind === owner) &&
           `${i.title}\n${i.body}`.toLowerCase().includes(q) &&
           (snoozedOnly

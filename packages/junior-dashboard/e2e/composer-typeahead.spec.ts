@@ -80,12 +80,10 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   const sent: string[] = [];
   const searches: (string | null)[] = [];
   await page.route("**/api/people/search?*", async (route) => {
-    searches.push(
-      new URL(route.request().url()).searchParams.get("conversationId"),
-    );
+    searches.push(new URL(route.request().url()).searchParams.get("threadId"));
     await route.fallback();
   });
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }
@@ -150,7 +148,7 @@ test("Enter and Tab wait while a people search loads", async ({
   dashboard,
 }) => {
   const sent: string[] = [];
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }
@@ -292,7 +290,7 @@ test("$ finds a skill by its words, and the words after it are text", async ({
     }),
   );
   const sent: string[] = [];
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }

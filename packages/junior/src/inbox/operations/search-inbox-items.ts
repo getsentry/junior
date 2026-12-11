@@ -41,7 +41,9 @@ type ListFilters = Pick<
 const cursorSchema = z
   .object({
     closedAtMs: z.number().int().optional(),
-    conversationId: z.string().min(1).optional(),
+    threadId: z.string().min(1).optional(),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     createdAtMs: z.number().int(),
     forUserId: z.string().min(1).optional(),
     id: z.string().min(1),
@@ -87,7 +89,7 @@ function decodeCursor(
 ): InboxItemPosition & { closedAt?: Date; needsUser?: boolean } {
   const parsed = decodePageCursor(cursorSchema, cursor, INVALID_CURSOR);
   if (
-    parsed.conversationId !== filters.conversationId ||
+    parsed.threadId !== filters.conversationId ||
     parsed.forUserId !== filters.forUserId ||
     parsed.ownerKind !== filters.ownerKind ||
     parsed.query !== filters.query ||
@@ -120,10 +122,9 @@ export const searchInboxItemsOperation = defineOperation({
   output: inboxItemListSchema,
   annotations: readAnnotations,
   run: async (viewer: User, input, { app }) => {
+    const { threadId } = input;
     const filters: ListFilters = {
-      ...(input.conversationId
-        ? { conversationId: input.conversationId }
-        : undefined),
+      ...(threadId ? { conversationId: threadId } : undefined),
       ...(input.for === "viewer" ? { forUserId: viewer.id } : undefined),
       ...(input.owner ? { ownerKind: input.owner } : undefined),
       ...(input.q ? { query: input.q } : undefined),

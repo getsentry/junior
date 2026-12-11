@@ -99,7 +99,7 @@ async function rootWithWorker(
   await fixture.drain();
   const todos = (await (
     await fixture.webRequest(
-      `/api/conversations/${encodeURIComponent(rootId)}/todos`,
+      `/api/threads/${encodeURIComponent(rootId)}/todos`,
       {},
     )
   ).json()) as { todos: Array<{ title: string; status: string }> };
@@ -153,7 +153,7 @@ describe.each(ENGINES)(
             // A retried stop reports nothing more.
             for (let attempt = 0; attempt < 2; attempt++) {
               await fixture.webRequest(
-                `/api/conversations/${encodeURIComponent(childId)}/stop`,
+                `/api/threads/${encodeURIComponent(childId)}/stop`,
                 { method: "POST" },
               );
             }
@@ -195,7 +195,7 @@ describe.each(ENGINES)(
           for (let attempt = 0; attempt < 2; attempt++) {
             await fixture.dashboardRequest(
               SLACK_PERSON_EMAIL,
-              `/api/conversations/${encodeURIComponent(childId)}/stop`,
+              `/api/threads/${encodeURIComponent(childId)}/stop`,
               { method: "POST" },
             );
             // Each dashboard stop takes its own stop time. `advanceTime`
@@ -221,7 +221,7 @@ describe.each(ENGINES)(
           engine,
           async ({ childId, fixture }) => {
             await fixture.webRequest(
-              `/api/conversations/${encodeURIComponent(childId)}/stop`,
+              `/api/threads/${encodeURIComponent(childId)}/stop`,
               { method: "POST" },
             );
           },
@@ -243,7 +243,7 @@ describe.each(ENGINES)(
           async ({ childId, fixture }) => {
             fixture.flipEngine();
             await fixture.webRequest(
-              `/api/conversations/${encodeURIComponent(childId)}/stop`,
+              `/api/threads/${encodeURIComponent(childId)}/stop`,
               { method: "POST" },
             );
           },
@@ -279,7 +279,7 @@ describe.each(ENGINES)(
 
         fixture.flipEngine();
         await fixture.webRequest(
-          `/api/conversations/${encodeURIComponent(childId)}/stop`,
+          `/api/threads/${encodeURIComponent(childId)}/stop`,
           { method: "POST" },
         );
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -317,7 +317,7 @@ describe.each(ENGINES)(
         ).conversation_id;
         await fixture.dashboardRequest(
           SLACK_PERSON_EMAIL,
-          `/api/conversations/${encodeURIComponent(childId)}/stop`,
+          `/api/threads/${encodeURIComponent(childId)}/stop`,
           { method: "POST" },
         );
         // The parent's message comes after the stop.
@@ -361,7 +361,7 @@ describe.each(ENGINES)(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
         ).conversation_id;
         await fixture.webRequest(
-          `/api/conversations/${encodeURIComponent(childId)}/stop`,
+          `/api/threads/${encodeURIComponent(childId)}/stop`,
           { method: "POST" },
         );
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);

@@ -44,7 +44,7 @@ function api(fixture: ThreadFixture, viewer: User) {
       app.request(`http://localhost/api/inbox-items${path}`),
     questions: (conversationId: string, ids: readonly string[]) =>
       app.request(
-        `http://localhost/api/conversations/${conversationId}/questions?ids=${ids.join(",")}`,
+        `http://localhost/api/threads/${conversationId}/questions?ids=${ids.join(",")}`,
       ),
   };
 }

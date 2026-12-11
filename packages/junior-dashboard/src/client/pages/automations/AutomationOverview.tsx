@@ -260,12 +260,12 @@ function AutomationRunLine(props: {
       <span className="text-right text-xs tabular-nums text-dashboard-text-muted">
         {metrics}
       </span>
-      {run.conversationId ? (
+      {run.threadId ? (
         <Link
           aria-label="Open conversation"
           className="grid size-9 place-items-center rounded-md text-dashboard-text-muted hover:bg-dashboard-fill-strong hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-dashboard-focus"
           title="Open conversation"
-          to={threadPath(run.conversationId)}
+          to={threadPath(run.threadId)}
         >
           <MessageSquareText aria-hidden="true" size={15} />
         </Link>

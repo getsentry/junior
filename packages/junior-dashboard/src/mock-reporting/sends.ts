@@ -30,7 +30,7 @@ type MockFork = {
 
 type MockCreatedThread = {
   actorIdentity: ActorIdentity;
-  conversationId: string;
+  threadId: string;
   createdAtMs: number;
   fork?: MockFork;
   /** A Lead's Space and its first events. Lists leave a Lead out. */
@@ -70,20 +70,20 @@ export function createMockThread(args: {
   message: string;
   visibility?: "private" | "public" | undefined;
 }): string {
-  const conversationId = mockThreadId(
+  const threadId = mockThreadId(
     args.actorIdentity.email ?? "",
     args.idempotencyKey,
   );
-  if (!createdThreads.has(conversationId)) {
-    createdThreads.set(conversationId, {
+  if (!createdThreads.has(threadId)) {
+    createdThreads.set(threadId, {
       actorIdentity: args.actorIdentity,
-      conversationId,
+      threadId,
       createdAtMs: Date.now(),
       title: titleFromMessage(args.message),
       ...(args.visibility ? { visibility: args.visibility } : undefined),
     });
   }
-  return conversationId;
+  return threadId;
 }
 
 /** The id of a Space's mock Lead. */
@@ -101,23 +101,23 @@ export function createMockLead(args: {
   spaceId: string;
   title: string;
 }): string {
-  const conversationId = mockLeadId(args.spaceId);
-  if (!createdThreads.has(conversationId)) {
-    createdThreads.set(conversationId, {
+  const threadId = mockLeadId(args.spaceId);
+  if (!createdThreads.has(threadId)) {
+    createdThreads.set(threadId, {
       actorIdentity: args.actorIdentity,
-      conversationId,
+      threadId,
       createdAtMs: Date.now(),
       lead: { events: args.events, spaceId: args.spaceId },
       title: args.title,
       visibility: "public",
     });
   }
-  return conversationId;
+  return threadId;
 }
 
 /** The Space of a mock Lead, or undefined for another Conversation. */
-export function mockLeadSpaceId(conversationId: string): string | undefined {
-  return createdThreads.get(conversationId)?.lead?.spaceId;
+export function mockLeadSpaceId(threadId: string): string | undefined {
+  return createdThreads.get(threadId)?.lead?.spaceId;
 }
 
 /** Start a mock Quick question at a reply. A retry with the same key finds it. */
@@ -127,15 +127,15 @@ export function forkMockThread(args: {
   messageId: string;
   sourceConversationId: string;
 }): string {
-  const conversationId = mockThreadId(
+  const threadId = mockThreadId(
     "fork",
     args.sourceConversationId,
     args.idempotencyKey,
   );
-  if (!createdThreads.has(conversationId)) {
-    createdThreads.set(conversationId, {
+  if (!createdThreads.has(threadId)) {
+    createdThreads.set(threadId, {
       actorIdentity: args.actorIdentity,
-      conversationId,
+      threadId,
       createdAtMs: Date.now(),
       fork: {
         messageId: args.messageId,
@@ -143,28 +143,25 @@ export function forkMockThread(args: {
       },
     });
   }
-  return conversationId;
+  return threadId;
 }
 
 /** Add one web message to a mock Conversation. */
 export function recordMockSend(
-  conversationId: string,
+  threadId: string,
   send: Omit<MockSend, "sentAtMs">,
 ): "accepted" | "duplicate" {
-  const sends = sendsByThreadId.get(conversationId) ?? [];
+  const sends = sendsByThreadId.get(threadId) ?? [];
   if (sends.some((existing) => existing.messageId === send.messageId)) {
     return "duplicate";
   }
-  sendsByThreadId.set(conversationId, [
-    ...sends,
-    { ...send, sentAtMs: Date.now() },
-  ]);
+  sendsByThreadId.set(threadId, [...sends, { ...send, sentAtMs: Date.now() }]);
   return "accepted";
 }
 
 /** Return whether lists hide this Conversation: a Lead or a Quick question. */
-export function isUnlistedMockThread(conversationId: string): boolean {
-  const created = createdThreads.get(conversationId);
+export function isUnlistedMockThread(threadId: string): boolean {
+  const created = createdThreads.get(threadId);
   return Boolean(created?.lead || created?.fork);
 }
 
@@ -231,7 +228,7 @@ function withSends<T extends ThreadDetailReport>(
   conversation: T,
   nowMs: number,
 ): T {
-  const sends = sendsByThreadId.get(conversation.conversationId);
+  const sends = sendsByThreadId.get(conversation.threadId);
   if (!sends?.length) return conversation;
   const events = [...conversation.events];
   let pending = false;
@@ -258,7 +255,7 @@ function createdThread(
   const startedAt = iso(created.createdAtMs);
   const base = {
     actorIdentity: created.actorIdentity,
-    conversationId: created.conversationId,
+    threadId: created.threadId,
     cumulativeDurationMs: 0,
     eventHistory: { status: "available" as const },
     generatedAt: startedAt,
@@ -303,7 +300,7 @@ function createdThread(
           copiedTurnIds.has(data.turnId)),
     ),
     forkedFrom: {
-      conversationId: sourceConversationId,
+      threadId: sourceConversationId,
       title: source.displayTitle,
     },
   };
@@ -318,16 +315,13 @@ export function withMockSends<T extends ThreadDetailReport>(
 ): (T | ThreadDetailReport)[] {
   const nowMs = Date.now();
   const conversations = new Map<string, T | ThreadDetailReport>(
-    fixtures.map((fixture) => [
-      fixture.conversationId,
-      withSends(fixture, nowMs),
-    ]),
+    fixtures.map((fixture) => [fixture.threadId, withSends(fixture, nowMs)]),
   );
   // Insertion order puts each fork source before its forks.
   for (const created of createdThreads.values()) {
     const conversation = createdThread(created, conversations);
     if (conversation) {
-      conversations.set(created.conversationId, withSends(conversation, nowMs));
+      conversations.set(created.threadId, withSends(conversation, nowMs));
     }
   }
   return [...conversations.values()];

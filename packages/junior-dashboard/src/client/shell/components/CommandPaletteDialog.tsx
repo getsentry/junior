@@ -179,7 +179,7 @@ function CommandPaletteBody(props: {
     !sourcesSearched.isPlaceholderData;
   const directories = useDirectoryPaletteItems({
     activeGroup,
-    conversationId: props.currentConversationId,
+    threadId: props.currentConversationId,
     navItems: props.navItems,
     pathname,
     query: query.trim(),
@@ -202,7 +202,7 @@ function CommandPaletteBody(props: {
           : [],
         currentConversationId: props.currentConversationId,
         directories: directories.items,
-        feed: buildThreads(feed.data?.conversations ?? []),
+        feed: buildThreads(feed.data?.threads ?? []),
         inbox: inbox.items,
         inboxSearched: sourcesSearchedCurrent
           ? (sourcesSearched.data?.inboxItems ?? [])
@@ -211,10 +211,10 @@ function CommandPaletteBody(props: {
         navPages,
         query: query.trim(),
         repositorySearched: repositorySearchedCurrent
-          ? buildThreads(repositorySearched.data?.conversations ?? [])
+          ? buildThreads(repositorySearched.data?.threads ?? [])
           : [],
         searched: searchedCurrent
-          ? buildThreads(searched.data?.conversations ?? [])
+          ? buildThreads(searched.data?.threads ?? [])
           : [],
         todosSearched: sourcesSearchedCurrent
           ? (sourcesSearched.data?.todos ?? [])
@@ -222,7 +222,7 @@ function CommandPaletteBody(props: {
       }),
     [
       automations.data?.automations,
-      feed.data?.conversations,
+      feed.data?.threads,
       inbox.items,
       directories.items,
       navPages,
@@ -231,9 +231,9 @@ function CommandPaletteBody(props: {
       props.currentConversationId,
       props.navItems,
       query,
-      repositorySearched.data?.conversations,
+      repositorySearched.data?.threads,
       repositorySearchedCurrent,
-      searched.data?.conversations,
+      searched.data?.threads,
       searchedCurrent,
       sourcesSearched.data,
       sourcesSearchedCurrent,
@@ -560,14 +560,14 @@ function todoItem(
   return {
     group,
     icon: todoStatusIcons[todo.status],
-    id: `todo-${todo.conversationId}-${todo.id}`,
+    id: `todo-${todo.threadId}-${todo.id}`,
     label: todo.title,
     matches: match?.indices,
     // Done also holds Inbox items, so a closed To-do says what it is.
     meta: group === "Done" ? "To-do" : undefined,
     // The server matched the title, maybe through a typo, so the row stays.
     score: match?.score ?? 1,
-    to: threadPath(todo.conversationId),
+    to: threadPath(todo.threadId),
   };
 }
 

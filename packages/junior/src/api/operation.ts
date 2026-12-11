@@ -5,6 +5,11 @@
  * agent keys, and adds the fields that only it needs. Hand-write a tool only
  * when no operation does the same work.
  */
+import {
+  deprecatedOperationPath,
+  serializeWithDeprecatedConversationKeys,
+  withThreadInputKeys,
+} from "@/api/deprecated-conversation-keys";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -247,13 +252,21 @@ async function readJsonBody(
 function apiOperationHandler<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
->(operation: SignedInOperation<TInput, TOutput>, services: OperationServices) {
+>(
+  operation: SignedInOperation<TInput, TOutput>,
+  services: OperationServices,
+  deprecatedPath: boolean,
+) {
   return async (context: Context<AuthenticatedApiEnv>): Promise<Response> => {
     const body = await readJsonBody(context);
     // A body that is not an object fails the input schema as it is.
     const input = operation.input.safeParse(
       typeof body === "object" && body !== null && !Array.isArray(body)
-        ? { ...context.req.query(), ...body, ...context.req.param() }
+        ? withThreadInputKeys(operation.input, {
+            ...context.req.query(),
+            ...body,
+            ...context.req.param(),
+          })
         : body,
     );
     if (!input.success) {
@@ -275,10 +288,14 @@ function apiOperationHandler<
     );
     const status = operation.api?.status;
     if (status === 204) return emptyResponse();
-    return jsonResponse(operation.output, result, {
-      headers: operation.api?.headers,
-      status: status ?? 200,
-    });
+    return jsonResponse(
+      operation.output,
+      result,
+      { headers: operation.api?.headers, status: status ?? 200 },
+      deprecatedPath
+        ? serializeWithDeprecatedConversationKeys(operation.output)
+        : undefined,
+    );
   };
 }
 
@@ -297,16 +314,32 @@ export function serveOperation<
 ): void {
   const route = operation.api;
   if (!route) return;
-  const handler = apiOperationHandler(operation, services);
-  if (route.bodyLimit) {
-    router.on(
-      route.method,
-      route.path,
-      requireViewer,
-      bodyLimit({ maxSize: route.bodyLimit }),
-      handler,
-    );
-  } else {
-    router.on(route.method, route.path, requireViewer, handler);
+  const deprecatedPath = deprecatedOperationPath(route.path);
+  const routes = [
+    {
+      path: route.path,
+      handler: apiOperationHandler(operation, services, false),
+    },
+    ...(deprecatedPath
+      ? [
+          {
+            path: deprecatedPath,
+            handler: apiOperationHandler(operation, services, true),
+          },
+        ]
+      : []),
+  ];
+  for (const { path, handler } of routes) {
+    if (route.bodyLimit) {
+      router.on(
+        route.method,
+        path,
+        requireViewer,
+        bodyLimit({ maxSize: route.bodyLimit }),
+        handler,
+      );
+    } else {
+      router.on(route.method, path, requireViewer, handler);
+    }
   }
 }

@@ -166,7 +166,7 @@ describe.each(ENGINES)(
         const detail = threadDetailReportSchema.parse(
           await (
             await fixture.webRequest(
-              `/api/conversations/${encodeURIComponent(conversationId)}`,
+              `/api/threads/${encodeURIComponent(conversationId)}`,
               {},
             )
           ).json(),

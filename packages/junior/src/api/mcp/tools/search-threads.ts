@@ -51,7 +51,7 @@ export function registerSearchThreadsTool(
     async ({ q, status }) => {
       const feed = await readThreadFeed(app, { q, status, viewer: user });
       return mcpToolResult({
-        conversations: feed.conversations.map((row) => ({
+        conversations: feed.threads.map((row) => ({
           ...mcpThread(app, row),
           kind: row.kind,
           space: row.space ?? undefined,

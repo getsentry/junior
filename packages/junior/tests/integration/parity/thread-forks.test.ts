@@ -16,7 +16,7 @@ async function fork(fixture: Fixture, conversationId: string, text: string) {
       payload["text"] === text,
   );
   const response = await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/quick-questions`,
+    `/api/threads/${encodeURIComponent(conversationId)}/quick-questions`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -27,7 +27,7 @@ async function fork(fixture: Fixture, conversationId: string, text: string) {
       }),
     },
   );
-  return ((await response.json()) as { conversationId: string }).conversationId;
+  return ((await response.json()) as { threadId: string }).threadId;
 }
 
 // The provider caches a request prefix of tools, system prompt, and

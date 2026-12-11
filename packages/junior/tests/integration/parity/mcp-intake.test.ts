@@ -83,6 +83,7 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
         },
       ];
       expect(created.structuredContent).toEqual({
+        threadId: conversationId,
         conversationId,
         cursor: expect.any(String),
         messageId: expect.any(String),
@@ -175,7 +176,7 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
       );
       const steer = (viewerEmail: string) =>
         fixture.webRequest(
-          `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages/steer`,
+          `/api/threads/${encodeURIComponent(conversationId)}/queued-messages/steer`,
           {
             method: "POST",
             headers: { "content-type": "application/json" },

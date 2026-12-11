@@ -202,12 +202,12 @@ describe("conversation auto-archive API", () => {
     };
 
     const { app } = await authenticatedApi(created, viewer.email);
-    const detailUrl = `http://localhost/api/conversations/${optedOutId}`;
+    const detailUrl = `http://localhost/api/threads/${optedOutId}`;
     const beforeEtag = (await app.request(detailUrl)).headers.get(
       THREAD_DETAIL_VERSION_HEADER,
     )!;
     const optOut = await app.request(
-      `http://localhost/api/conversations/${optedOutId}/auto-archive`,
+      `http://localhost/api/threads/${optedOutId}/auto-archive`,
       {
         body: JSON.stringify({ autoArchive: false }),
         headers: { "content-type": "application/json" },
@@ -253,7 +253,7 @@ describe("conversation auto-archive API", () => {
     // other participant too.
     await expect(
       readThreadFeedFromSql(created, { viewer: otherViewer }),
-    ).resolves.toMatchObject({ conversations: [] });
+    ).resolves.toMatchObject({ threads: [] });
 
     // The other participant's manual restore turns auto-archive off for
     // them, so this viewer's next sweep keeps it for everyone.
@@ -262,13 +262,13 @@ describe("conversation auto-archive API", () => {
       otherViewer.email,
     );
     const restore = await otherApp.request(
-      "http://localhost/api/conversations/archive",
+      "http://localhost/api/threads/archive",
       {
         body: JSON.stringify({
           archived: false,
-          conversations: [
+          threads: [
             {
-              conversationId: doneId,
+              threadId: doneId,
               lastSeenAt: new Date(nowMs - 48 * hour).toISOString(),
             },
           ],
@@ -325,16 +325,13 @@ describe("conversation auto-archive API", () => {
     });
 
     const { app } = await authenticatedApi(created.context, viewer.email);
-    const response = await app.request(
-      "http://localhost/api/conversations/archive",
-      {
-        body: JSON.stringify({ filter: "done" }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      },
-    );
+    const response = await app.request("http://localhost/api/threads/archive", {
+      body: JSON.stringify({ filter: "done" }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
     expect(archiveThreadsResponseSchema.parse(await response.json())).toEqual({
-      conversations: [],
+      threads: [],
     });
   });
 
@@ -458,19 +455,14 @@ describe("conversation auto-archive API", () => {
     });
 
     const { app } = await authenticatedApi(created.context, viewer.email);
-    const response = await app.request(
-      "http://localhost/api/conversations/archive",
-      {
-        body: JSON.stringify({ filter: "done" }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      },
-    );
+    const response = await app.request("http://localhost/api/threads/archive", {
+      body: JSON.stringify({ filter: "done" }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
     expect(response.status).toBe(200);
     expect(archiveThreadsResponseSchema.parse(await response.json())).toEqual({
-      conversations: [
-        { archivedAt: expect.any(String), conversationId: doneId },
-      ],
+      threads: [{ archivedAt: expect.any(String), threadId: doneId }],
     });
     // The waiting conversation stays in the feed after it falls out of the
     // newest page, so Needs attention can show it.
@@ -478,16 +470,15 @@ describe("conversation auto-archive API", () => {
       limit: 1,
       viewer,
     });
-    expect(
-      feed.conversations.map((conversation) => conversation.conversationId),
-    ).toEqual([recentId, waitingId]);
+    expect(feed.threads.map((conversation) => conversation.threadId)).toEqual([
+      recentId,
+      waitingId,
+    ]);
     const fullFeed = await readThreadFeedFromSql(created.context, {
       viewer,
     });
     expect(
-      fullFeed.conversations
-        .map((conversation) => conversation.conversationId)
-        .sort(),
+      fullFeed.threads.map((conversation) => conversation.threadId).sort(),
     ).toEqual([optedOutId, recentId, unfinishedId, waitingId].sort());
     expect(
       threadDetailReportSchema.parse(
@@ -589,24 +580,19 @@ describe("conversation auto-archive API", () => {
     const created = await createTestApp({ dashboard: { disabled: true } });
 
     const { app } = await authenticatedApi(created.context, viewer.email);
-    const response = await app.request(
-      "http://localhost/api/conversations/archive",
-      {
-        body: JSON.stringify({ filter: "done" }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      },
-    );
+    const response = await app.request("http://localhost/api/threads/archive", {
+      body: JSON.stringify({ filter: "done" }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
     expect(
-      archiveThreadsResponseSchema.parse(await response.json()).conversations,
+      archiveThreadsResponseSchema.parse(await response.json()).threads,
     ).toHaveLength(1);
     const remaining = await readThreadFeedFromSql(created.context, {
       viewer,
     });
     expect(
-      remaining.conversations
-        .map((conversation) => conversation.conversationId)
-        .sort(),
+      remaining.threads.map((conversation) => conversation.threadId).sort(),
     ).toEqual([childConnectingId, connectingId].sort());
   });
   it("keeps a conversation whose tree needs a person", async () => {
@@ -785,7 +771,7 @@ describe("conversation auto-archive API", () => {
     });
     const { app } = await authenticatedApi(created, viewer.email);
     const read = await app.request(
-      `http://localhost/api/conversations/${readId}/read-position`,
+      `http://localhost/api/threads/${readId}/read-position`,
       {
         body: JSON.stringify({
           lastReadSeq: await lastSeq(created, readId),

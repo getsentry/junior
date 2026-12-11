@@ -5,12 +5,12 @@ import { threadIdOnly } from "./inputs";
 
 /** List the child agents of one Conversation. */
 export const listThreadAgentsOperation = defineOperation({
-  name: "listConversationAgents",
+  name: "listThreadAgents",
   description: "List the child agents of a conversation that you can read.",
   input: threadIdOnly,
   output: threadChildAgentsReportSchema,
   annotations: readAnnotations,
-  run: (viewer, { conversationId }, services) =>
+  run: (viewer, { threadId: conversationId }, services) =>
     requireThreadChildAgents(services.app, conversationId, { viewer }),
-  api: { method: "GET", path: "/api/conversations/:conversationId/agents" },
+  api: { method: "GET", path: "/api/threads/:threadId/agents" },
 });

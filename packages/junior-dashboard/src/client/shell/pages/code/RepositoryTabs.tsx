@@ -65,7 +65,7 @@ export function RepositoryThreadsTab(props: { repositoryId: string }) {
   const feed = useCodeRepositoryThreadsData(props.repositoryId);
   const waitingConversations = useWaitingThreads();
   const conversations = newestFirst(
-    buildThreads(feed.data?.conversations ?? []),
+    buildThreads(feed.data?.threads ?? []),
   ).filter(
     (conversation) =>
       (!pinnedOnly || conversation.pinnedAt) &&

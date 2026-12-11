@@ -109,10 +109,10 @@ describe("To-dos for a person in the Inbox", () => {
         body: "Check the deploy calendar.",
         canAct: true,
         canTake: false,
-        conversationIds: [],
+        threadIds: [],
         kind: "action",
         owner: { id: ROOT, kind: "conversation" },
-        rootConversationId: ROOT,
+        rootThreadId: ROOT,
         status: "open",
         title: "Confirm the rollback window",
         todoId,
@@ -131,7 +131,7 @@ describe("To-dos for a person in the Inbox", () => {
     );
     expect(
       (await listWaitingThreads(appContext.sql.db(), ana.id)).map(
-        (row) => row.conversationId,
+        (row) => row.threadId,
       ),
     ).toContain(ROOT);
 

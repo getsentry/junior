@@ -294,7 +294,7 @@ export function inboxItemCardHarness(
       }),
     );
     return await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(THREAD)}/messages`,
+      `http://localhost/api/threads/${encodeURIComponent(THREAD)}/messages`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },

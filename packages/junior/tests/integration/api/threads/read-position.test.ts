@@ -82,7 +82,7 @@ function putReadPosition(
   lastReadSeq: number,
 ) {
   return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/read-position`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/read-position`,
     {
       body: JSON.stringify({ lastReadSeq }),
       headers: { "content-type": "application/json" },
@@ -100,7 +100,7 @@ describe("conversation read position API", () => {
       "other-reader@example.com",
     );
     const opened = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
     );
     expect(opened.status).toBe(200);
     const etag = opened.headers.get(THREAD_DETAIL_VERSION_HEADER)!;
@@ -133,7 +133,7 @@ describe("conversation read position API", () => {
     // The reader's client already has the stored position, so a poll after
     // a read does not rebuild the detail.
     const poll = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
       { headers: { [THREAD_DETAIL_VERSION_HEADER]: etag } },
     );
     expect(poll.status).toBe(304);
@@ -165,7 +165,7 @@ describe("conversation read position API", () => {
     await putReadPosition(app, conversationId, 5);
 
     const detailResponse = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}?limit=10&unreadPage=true`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}?limit=10&unreadPage=true`,
     );
     expect(detailResponse.status).toBe(200);
     const detail = threadDetailReportSchema.parse(await detailResponse.json());
@@ -185,7 +185,7 @@ describe("conversation read position API", () => {
 
     const readPage = async (query: string) => {
       const response = await app.request(
-        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/events?${query}&limit=10`,
+        `http://localhost/api/threads/${encodeURIComponent(conversationId)}/events?${query}&limit=10`,
       );
       expect(response.status).toBe(200);
       return threadEventPageSchema.parse(await response.json());
@@ -308,7 +308,7 @@ describe("conversation read position API", () => {
     const unauthenticated = await createJuniorApi({
       app: testApp(),
     }).request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/read-position`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/read-position`,
       {
         body: JSON.stringify({ lastReadSeq: 0 }),
         headers: { "content-type": "application/json" },

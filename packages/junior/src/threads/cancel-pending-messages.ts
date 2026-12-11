@@ -52,7 +52,7 @@ export async function cancelThreadPendingMessagesForViewer(
     return {
       cancelledCount: result.cancelledInboundMessageIds.length,
       cancelledInboundMessageIds: result.cancelledInboundMessageIds,
-      conversationId,
+      threadId: conversationId,
     };
   } catch (error) {
     throwApiError(500, "Unable to cancel queued messages.", error);

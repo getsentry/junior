@@ -72,7 +72,7 @@ describe("conversation cancel pending messages API", () => {
       testApp(),
       {
         actor,
-        conversationId: created.conversationId,
+        conversationId: created.threadId,
         idempotencyKey: "cancel-second",
         message: "second",
       },
@@ -80,20 +80,20 @@ describe("conversation cancel pending messages API", () => {
     );
 
     const lease = await startThreadWork(testApp(), {
-      conversationId: created.conversationId,
+      conversationId: created.threadId,
       nowMs: 2_000,
       state,
     });
     expect(lease.status).toBe("acquired");
     if (lease.status !== "acquired") throw new Error("Expected work lease");
     await releaseThreadWork(testApp(), {
-      conversationId: created.conversationId,
+      conversationId: created.threadId,
       leaseToken: lease.leaseToken,
       nowMs: 3_000,
       state,
     });
     await expect(
-      getThread({ conversationId: created.conversationId, state }),
+      getThread({ conversationId: created.threadId, state }),
     ).resolves.toMatchObject({
       execution: { runId: expect.any(String), status: "pending" },
     });
@@ -106,7 +106,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
+      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/queued-messages`,
       {
         body: JSON.stringify({}),
         headers: { "content-type": "application/json" },
@@ -117,14 +117,14 @@ describe("conversation cancel pending messages API", () => {
     const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
       await response.json(),
     );
-    expect(cancelled.conversationId).toBe(created.conversationId);
+    expect(cancelled.threadId).toBe(created.threadId);
     expect(cancelled.cancelledCount).toBe(2);
     expect(cancelled.cancelledInboundMessageIds.sort()).toEqual(
       [created.messageId, continued.messageId].sort(),
     );
 
     const pending = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
+      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/queued-messages`,
     );
     expect(pending.status).toBe(200);
     const report = threadPendingMessagesReportSchema.parse(
@@ -133,7 +133,7 @@ describe("conversation cancel pending messages API", () => {
     expect(report.messages).toEqual([]);
 
     const work = await getThread({
-      conversationId: created.conversationId,
+      conversationId: created.threadId,
       state,
     });
     expect(work?.execution.pendingMessages).toEqual([]);
@@ -161,7 +161,7 @@ describe("conversation cancel pending messages API", () => {
       testApp(),
       {
         actor,
-        conversationId: created.conversationId,
+        conversationId: created.threadId,
         idempotencyKey: "cancel-snapshot-later",
         message: "later",
       },
@@ -176,7 +176,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
+      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/queued-messages`,
       {
         body: JSON.stringify({
           inboundMessageIds: [created.messageId, later.messageId],
@@ -193,7 +193,7 @@ describe("conversation cancel pending messages API", () => {
     expect(cancelled.cancelledInboundMessageIds).toEqual([created.messageId]);
 
     const work = await getThread({
-      conversationId: created.conversationId,
+      conversationId: created.threadId,
       state,
     });
     expect(
@@ -229,7 +229,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
+      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/queued-messages`,
       {
         body: JSON.stringify({}),
         headers: { "content-type": "application/json" },
@@ -239,7 +239,7 @@ describe("conversation cancel pending messages API", () => {
     expect(response.status).toBe(404);
 
     const work = await getThread({
-      conversationId: created.conversationId,
+      conversationId: created.threadId,
       state,
     });
     expect(work?.execution.pendingMessages).toHaveLength(1);
@@ -259,12 +259,12 @@ describe("conversation cancel pending messages API", () => {
     );
 
     const existing = await getThread({
-      conversationId: created.conversationId,
+      conversationId: created.threadId,
       state,
     });
     await appendInboundMessage(testApp(), {
       message: {
-        conversationId: created.conversationId,
+        conversationId: created.threadId,
         createdAtMs: Date.now(),
         delivery: "defer",
         ...(existing?.destination
@@ -289,7 +289,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
+      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/queued-messages`,
       {
         body: JSON.stringify({}),
         headers: { "content-type": "application/json" },
@@ -303,7 +303,7 @@ describe("conversation cancel pending messages API", () => {
     expect(cancelled.cancelledInboundMessageIds).toEqual([created.messageId]);
 
     const work = await getThread({
-      conversationId: created.conversationId,
+      conversationId: created.threadId,
       state,
     });
     expect(
@@ -325,7 +325,7 @@ describe("conversation cancel pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      "http://localhost/api/conversations/missing/queued-messages",
+      "http://localhost/api/threads/missing/queued-messages",
       {
         body: JSON.stringify({}),
         headers: { "content-type": "application/json" },

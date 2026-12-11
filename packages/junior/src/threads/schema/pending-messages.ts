@@ -70,7 +70,9 @@ export const threadPendingAuthorizationSchema = z
 export const threadPendingMessagesReportSchema = z
   .object({
     authorization: threadPendingAuthorizationSchema.optional(),
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     generatedAt: z.string().datetime(),
     messages: z.array(threadPendingMessageSchema),
   })
@@ -118,7 +120,9 @@ export const cancelThreadPendingMessagesResponseSchema = z
       .nonnegative()
       .describe("Messages dropped."),
     cancelledInboundMessageIds: z.array(z.string().min(1)),
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
   })
   .strict();
 
@@ -130,7 +134,9 @@ export const steerThreadPendingMessagesBodySchema = z
 /** Result of steering queued web messages into the conversation. */
 export const steerThreadPendingMessagesResponseSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     steeredInboundMessageIds: z.array(z.string().min(1)),
   })
   .strict();

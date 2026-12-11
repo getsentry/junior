@@ -200,14 +200,14 @@ export interface CallEvents {
   visibleMessages: VisibleMessage[];
 }
 
-/** Read one Conversation through `GET /api/conversations/:id`. */
+/** Read one Conversation through `GET /api/threads/:id`. */
 export async function readThreadDetail(
   api: RequestApp,
   conversationId: string,
   viewerEmail: string,
 ): Promise<ThreadDetail> {
   const response = await api.request(
-    `/api/conversations/${encodeURIComponent(conversationId)}?limit=1000`,
+    `/api/threads/${encodeURIComponent(conversationId)}?limit=1000`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {
@@ -274,7 +274,7 @@ export async function readFailedCallRun(args: {
 
 /**
  * Ids of the active Watches of one Conversation, read through
- * `GET /api/conversations/:id/watches`.
+ * `GET /api/threads/:id/watches`.
  */
 export async function readWatchIds(
   api: RequestApp,
@@ -282,7 +282,7 @@ export async function readWatchIds(
   viewerEmail: string,
 ): Promise<string[]> {
   const response = await api.request(
-    `/api/conversations/${encodeURIComponent(conversationId)}/watches`,
+    `/api/threads/${encodeURIComponent(conversationId)}/watches`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {
@@ -302,7 +302,7 @@ export interface AuthorizationPrompt {
 
 /**
  * Read the connect prompt of one Conversation through
- * `GET /api/conversations/:id/queued-messages`, as the dashboard does.
+ * `GET /api/threads/:id/queued-messages`, as the dashboard does.
  */
 export async function readAuthorizationPrompt(
   api: RequestApp,
@@ -310,7 +310,7 @@ export async function readAuthorizationPrompt(
   viewerEmail: string,
 ): Promise<AuthorizationPrompt | undefined> {
   const response = await api.request(
-    `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
+    `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {

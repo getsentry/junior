@@ -169,7 +169,7 @@ test("the active row stays put when a source above it loads", async ({
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route(
-    (url) => url.pathname === "/api/conversations" && url.searchParams.has("q"),
+    (url) => url.pathname === "/api/threads" && url.searchParams.has("q"),
     async (route) => {
       await held;
       await route.fallback();

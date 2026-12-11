@@ -7,14 +7,14 @@ import { mockFeedPage } from "./mock-reports";
  */
 export async function pinFirstRepositoryThread(page: Page) {
   await page.route(
-    /\/api\/conversations\?.*codeRepositoryId=/,
+    /\/api\/threads\?.*codeRepositoryId=/,
     async (route) => {
       const feed = await mockFeedPage(route);
-      const first = feed.conversations[0]!;
+      const first = feed.threads[0]!;
       return route.fulfill({
         json: {
           ...feed,
-          conversations: [
+          threads: [
             {
               ...first,
               displayTitle: "Pinned conversation",
@@ -22,7 +22,7 @@ export async function pinFirstRepositoryThread(page: Page) {
             },
             {
               ...first,
-              conversationId: `${first.conversationId}-unpinned`,
+              threadId: `${first.threadId}-unpinned`,
               displayTitle: "Unpinned conversation",
               pinnedAt: null,
             },

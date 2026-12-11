@@ -119,7 +119,7 @@ export function mockWatchEventThread(nowMs: number) {
   ];
   return {
     actorIdentity: { email: viewer.email, fullName: viewer.displayName },
-    conversationId: id,
+    threadId: id,
     cumulativeDurationMs: 41_000,
     displayTitle: "Generate the iOS CI module matrix",
     events,

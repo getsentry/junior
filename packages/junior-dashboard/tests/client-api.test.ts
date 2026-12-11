@@ -58,15 +58,13 @@ describe("dashboard client API", () => {
   });
 
   it("preserves stored web Message ids when deriving them in the browser", async () => {
-    const conversationId = "slack:C1:123";
+    const threadId = "slack:C1:123";
     const idempotencyKey = "attempt-1";
     const storedId = `api-msg:${createHash("sha256")
-      .update(`${conversationId}\u0000${idempotencyKey}`)
+      .update(`${threadId}\u0000${idempotencyKey}`)
       .digest("hex")
       .slice(0, 24)}`;
-    expect(await webMessageId({ conversationId, idempotencyKey })).toBe(
-      storedId,
-    );
+    expect(await webMessageId({ threadId, idempotencyKey })).toBe(storedId);
   });
 
   it("seeds core data from the page shell once, then reads the API", async () => {
@@ -122,7 +120,7 @@ describe("dashboard client API", () => {
     });
 
     await expect(readThreadData("slack:C1:123")).rejects.toThrow(
-      "/api/conversations/slack%3AC1%3A123 returned 401",
+      "/api/threads/slack%3AC1%3A123 returned 401",
     );
     expect(assign).toHaveBeenCalledWith(
       "/auth/login?next=%2Fconversations%3Ffilter%3Drecent",
@@ -142,15 +140,15 @@ describe("dashboard client API", () => {
       readThreadEvents("slack:C1:123", "history cursor"),
     ).resolves.toEqual(response);
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/conversations/slack%3AC1%3A123/events?before=history+cursor",
+      "/api/threads/slack%3AC1%3A123/events?before=history+cursor",
       { credentials: "same-origin" },
     );
   });
 
   it("appends a poll's newer events to the cached detail", async () => {
-    const conversationId = "slack:C1:123";
+    const threadId = "slack:C1:123";
     const detail = {
-      conversationId,
+      threadId,
       kind: "thread" as const,
       cumulativeDurationMs: 1,
       displayTitle: "Active conversation",
@@ -160,7 +158,7 @@ describe("dashboard client API", () => {
       isParticipant: true,
       lastProgressAt: generatedAt,
       lastSeenAt: generatedAt,
-      mailbox: { conversationId, generatedAt, messages: [] },
+      mailbox: { threadId, generatedAt, messages: [] },
       startedAt: generatedAt,
       status: "working" as const,
       surface: "slack" as const,
@@ -177,13 +175,13 @@ describe("dashboard client API", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const next = await readThreadData(
-      conversationId,
+      threadId,
       undefined,
       { ...detail, appendCursor: "after-5", previousCursor: "before-4" },
       { mailbox: true },
     );
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/conversations/slack%3AC1%3A123?mailbox=true&after=after-5",
+      "/api/threads/slack%3AC1%3A123?mailbox=true&after=after-5",
       expect.anything(),
     );
     expect(next.events.map((item) => item.seq)).toEqual([4, 5, 6]);
@@ -237,7 +235,7 @@ describe("dashboard client API", () => {
     });
     const client = new QueryClient();
     const options = threadDetailQueryOptions(ARCHIVED_THREAD_ID);
-    const detailPath = `/api/conversations/${encodeURIComponent(ARCHIVED_THREAD_ID)}`;
+    const detailPath = `/api/threads/${encodeURIComponent(ARCHIVED_THREAD_ID)}`;
     // The details panel and the transcript's questions read these beside
     // the detail report. An Inbox list that
     // shows an item of this Conversation shows its subject from this
@@ -248,13 +246,13 @@ describe("dashboard client API", () => {
     const sideReads = [
       threadSideReadQueryKey(ARCHIVED_THREAD_ID, "agents"),
       threadSideReadQueryKey(ARCHIVED_THREAD_ID, "questions"),
-      inboxItemListQueryKey({ conversationId: ARCHIVED_THREAD_ID }),
+      inboxItemListQueryKey({ threadId: ARCHIVED_THREAD_ID }),
       inbox,
       [...INBOX_ITEMS_QUERY_KEY, "detail", "item-1"],
-      inboxItemListQueryKey({ conversationId: "slack:C1:other" }),
+      inboxItemListQueryKey({ threadId: "slack:C1:other" }),
       otherInbox,
       [...INBOX_ITEMS_QUERY_KEY, "count"],
-      [...INBOX_ITEMS_QUERY_KEY, "waiting-conversations"],
+      [...INBOX_ITEMS_QUERY_KEY, "waiting-threads"],
     ];
     const listOf = (ownerId: string) => ({
       pageParams: [undefined],
@@ -264,7 +262,7 @@ describe("dashboard client API", () => {
           items: [
             {
               owner: { id: ownerId, kind: "conversation" },
-              rootConversationId: ownerId,
+              rootThreadId: ownerId,
             },
           ],
         },
@@ -296,7 +294,7 @@ describe("dashboard client API", () => {
         [`${detailPath}?mailbox=true`, 200],
         [`${detailPath}?mailbox=true`, 200],
       ]);
-      expect(first.mailbox?.conversationId).toBe(ARCHIVED_THREAD_ID);
+      expect(first.mailbox?.threadId).toBe(ARCHIVED_THREAD_ID);
       expect(second.mailbox).not.toBe(first.mailbox);
 
       setMockThreadArchived(ARCHIVED_THREAD_ID, false);
@@ -344,7 +342,7 @@ describe("dashboard client API", () => {
     const query = {
       state: {
         data: {
-          conversationId: "slack:C1:123",
+          threadId: "slack:C1:123",
           cumulativeDurationMs: 1,
           displayTitle: "Active conversation",
           eventHistory: { status: "available" },
@@ -437,7 +435,7 @@ describe("dashboard client API", () => {
     });
 
     await expect(readThreadData("slack:C1:123")).rejects.toThrow(
-      "/api/conversations/slack%3AC1%3A123 returned 403",
+      "/api/threads/slack%3AC1%3A123 returned 403",
     );
     expect(assign).not.toHaveBeenCalled();
   });

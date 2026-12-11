@@ -53,7 +53,7 @@ export function userCustomizationContent(context: TranscriptViewTurnContext) {
 const relatedThreadsContentSchema = z.object({
   conversations: z.array(
     z.object({
-      conversationId: z.string(),
+      threadId: z.string(),
       participants: z
         .object({ names: z.array(z.string()), others: z.number() })
         .optional(),

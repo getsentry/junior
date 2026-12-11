@@ -59,7 +59,7 @@ async function readLeadId(
 ): Promise<string> {
   const response = await app.request(spacePath(spaceId));
   expect(response.status).toBe(200);
-  return spaceSchema.parse(await response.json()).rootConversationId;
+  return spaceSchema.parse(await response.json()).rootThreadId;
 }
 
 async function postMessage(
@@ -68,7 +68,7 @@ async function postMessage(
   idempotencyKey: string,
 ): Promise<Response> {
   return await app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/messages`,
     {
       body: JSON.stringify({ idempotencyKey, message: "Check the deploy." }),
       headers: { "content-type": "application/json" },
@@ -103,7 +103,7 @@ describe("Lead API", () => {
     );
     expect(renamed.status).toBe(200);
     const leadDetail = await ana.request(
-      `http://localhost/api/conversations/${encodeURIComponent(leadId)}`,
+      `http://localhost/api/threads/${encodeURIComponent(leadId)}`,
     );
     expect(
       threadDetailReportSchema.parse(await leadDetail.json()).displayTitle,
@@ -112,7 +112,7 @@ describe("Lead API", () => {
     const sent = await postMessage(ana, leadId, "lead-api-ana-message");
     expect(sent.status).toBe(200);
     expect(acceptedThreadMessageSchema.parse(await sent.json())).toMatchObject({
-      conversationId: leadId,
+      threadId: leadId,
       status: "accepted",
     });
     // Only members message a Lead, as any root.
@@ -175,11 +175,11 @@ describe("Lead API", () => {
       threadFeedSchema
         .parse(
           await (
-            await api.request(`http://localhost/api/conversations${query}`)
+            await api.request(`http://localhost/api/threads${query}`)
           ).json(),
         )
-        .conversations.map((conversation) => conversation.conversationId);
-    expect(await feedIds("")).toEqual([work.conversationId]);
+        .threads.map((conversation) => conversation.threadId);
+    expect(await feedIds("")).toEqual([work.threadId]);
     expect(await feedIds(`?spaceId=${spaceId}`)).toEqual([]);
     // A search finds the Space by its Lead, whose title is the Space's name.
     expect(await feedIds("?q=Release")).toEqual([leadId]);
@@ -213,8 +213,8 @@ describe("Lead API", () => {
         )
       ).json(),
     );
-    expect(
-      profile.recentConversations.map((item) => item.conversationId),
-    ).not.toContain(leadId);
+    expect(profile.recentThreads.map((item) => item.threadId)).not.toContain(
+      leadId,
+    );
   });
 });

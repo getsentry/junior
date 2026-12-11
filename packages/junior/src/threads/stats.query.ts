@@ -143,7 +143,7 @@ function metricPoint(
     | undefined,
 ): ThreadMetricDay {
   return {
-    conversations: row?.conversations ?? 0,
+    threads: row?.conversations ?? 0,
     date,
     durationMs: row?.durationMs ?? 0,
     ...(row?.cachedInputTokens !== null && row?.cachedInputTokens !== undefined
@@ -193,7 +193,7 @@ function metricDays(rows: MetricRow[], endMs: number): ThreadMetricDay[] {
 }
 
 function emptyMetricDay(date: string): ThreadMetricDay {
-  return { conversations: 0, date, durationMs: 0 };
+  return { threads: 0, date, durationMs: 0 };
 }
 
 function emptyGuardianDay(date: string): GuardianMetricDay {

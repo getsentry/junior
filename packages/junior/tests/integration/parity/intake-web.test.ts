@@ -60,8 +60,7 @@ async function post(fixture: Fixture, path: string, body: unknown) {
 }
 
 const messagesOf = (path: string) => `${path}/messages`;
-const threadPath = (id: string) =>
-  `/api/conversations/${encodeURIComponent(id)}`;
+const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
 /** The person messages that the Conversation's events hold. */
 async function personMessages(fixture: Fixture, conversationId: string) {
@@ -101,7 +100,7 @@ async function runningThread(engine: Engine) {
     toolCalls: [{ name: "systemTime", arguments: {} }],
   });
   fixture.model.reply(step, "FIRST-DONE", "SECOND-DONE");
-  const first = await post(fixture, "/api/conversations", {
+  const first = await post(fixture, "/api/threads", {
     idempotencyKey: "first",
     message: "WEB-FIRST",
     visibility: "private",
@@ -123,17 +122,15 @@ describe.each(ENGINES)(
 
         expect(first.status).toBe("accepted");
         const detail = await (
-          await fixture.webRequest(threadPath(first.conversationId), {})
+          await fixture.webRequest(threadPath(first.threadId), {})
         ).json();
         expect(detail).toMatchObject({
           displayTitle: "Deploy check",
           visibility: "private",
         });
-        expect(await startedTurns(fixture, first.conversationId)).toHaveLength(
-          1,
-        );
+        expect(await startedTurns(fixture, first.threadId)).toHaveLength(1);
         expect(
-          (await personMessages(fixture, first.conversationId)).map(
+          (await personMessages(fixture, first.threadId)).map(
             (message) => message.text,
           ),
         ).toEqual(["WEB-FIRST"]);
@@ -142,14 +139,14 @@ describe.each(ENGINES)(
       it("makes a new root public by default", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("DONE");
-        const created = await post(fixture, "/api/conversations", {
+        const created = await post(fixture, "/api/threads", {
           idempotencyKey: "public",
           message: "WEB-PUBLIC",
         });
         await fixture.drain();
 
         const detail = await (
-          await fixture.webRequest(threadPath(created.conversationId), {})
+          await fixture.webRequest(threadPath(created.threadId), {})
         ).json();
         expect(detail.visibility).toBe("public");
       });
@@ -158,7 +155,7 @@ describe.each(ENGINES)(
     describe("intake:web-idempotency", () => {
       it("returns the same Conversation and message for a retry, and runs it once", async () => {
         const { fixture, first, release } = await runningThread(engine);
-        const retry = await post(fixture, "/api/conversations", {
+        const retry = await post(fixture, "/api/threads", {
           idempotencyKey: "first",
           message: "WEB-FIRST",
           visibility: "private",
@@ -168,12 +165,8 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(retry).toEqual({ ...first, status: "duplicate" });
-        expect(await startedTurns(fixture, first.conversationId)).toHaveLength(
-          1,
-        );
-        expect(
-          await personMessages(fixture, first.conversationId),
-        ).toHaveLength(1);
+        expect(await startedTurns(fixture, first.threadId)).toHaveLength(1);
+        expect(await personMessages(fixture, first.threadId)).toHaveLength(1);
       });
     });
 
@@ -182,7 +175,7 @@ describe.each(ENGINES)(
         const fixture = await createEngineFixture({ engine });
 
         await expect(
-          post(fixture, "/api/conversations", {
+          post(fixture, "/api/threads", {
             idempotencyKey: "empty",
             message: "   ",
           }),
@@ -191,7 +184,7 @@ describe.each(ENGINES)(
         );
         await fixture.drain();
         const feed = await (
-          await fixture.webRequest("/api/conversations", {})
+          await fixture.webRequest("/api/threads", {})
         ).json();
         expect(JSON.stringify(feed)).not.toContain("local:web:");
         expect(fixture.model.agentRequests()).toBe(0);
@@ -201,16 +194,14 @@ describe.each(ENGINES)(
     describe("intake:web-message-steers", () => {
       it("gives a message to the running Turn at its next step", async () => {
         const { fixture, first, release } = await runningThread(engine);
-        await post(fixture, messagesOf(threadPath(first.conversationId)), {
+        await post(fixture, messagesOf(threadPath(first.threadId)), {
           idempotencyKey: "steer",
           message: "WEB-STEER",
         });
         release();
         await fixture.drain();
 
-        expect(await startedTurns(fixture, first.conversationId)).toHaveLength(
-          1,
-        );
+        expect(await startedTurns(fixture, first.threadId)).toHaveLength(1);
         expect(
           fixture.model
             .agentPrompts()
@@ -227,7 +218,7 @@ describe.each(ENGINES)(
         release();
         await fixture.drain();
 
-        const [message] = await personMessages(fixture, first.conversationId);
+        const [message] = await personMessages(fixture, first.threadId);
         expect(message?.author).toMatchObject({
           email: "alice@example.com",
           userName: "alice",
@@ -246,11 +237,11 @@ describe.each(ENGINES)(
         const { fixture, first, release } = await runningThread(engine);
         const steer = await post(
           fixture,
-          messagesOf(threadPath(first.conversationId)),
+          messagesOf(threadPath(first.threadId)),
           { idempotencyKey: "steer", message: "WEB-STEER" },
         );
         const pending = await fixture.webRequest(
-          `${threadPath(first.conversationId)}/queued-messages`,
+          `${threadPath(first.threadId)}/queued-messages`,
           { method: "GET" },
         );
         const { messages } = threadPendingMessagesReportSchema.parse(
@@ -268,7 +259,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(
-          (await personMessages(fixture, first.conversationId)).map(
+          (await personMessages(fixture, first.threadId)).map(
             (message) => message.messageId,
           ),
         ).toEqual([first.messageId, steer.messageId]);
@@ -279,14 +270,14 @@ describe.each(ENGINES)(
       it("gives a root's message its Conversation's privacy", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("PUBLIC-DONE", "PRIVATE-DONE");
-        await post(fixture, "/api/conversations", {
+        await post(fixture, "/api/threads", {
           idempotencyKey: "public",
           message: "WEB-PUBLIC",
           visibility: "public",
         });
         await fixture.drain();
         expect(privateSource(fixture)).toBe(false);
-        await post(fixture, "/api/conversations", {
+        await post(fixture, "/api/threads", {
           idempotencyKey: "private",
           message: "WEB-PRIVATE",
           visibility: "private",

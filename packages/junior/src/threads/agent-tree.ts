@@ -72,18 +72,18 @@ export async function readThreadAgentTree(
         status: rootRecord.status,
       });
       return {
-        conversationId: id,
+        threadId: id,
         kind: root.kind,
         label: summary.displayTitle,
       };
     }
     const kind = kindById.get(id)!;
     if (!itemAccess?.canViewPrivateContent) {
-      return { conversationId: id, kind, label: childLabel(kind) };
+      return { threadId: id, kind, label: childLabel(kind) };
     }
     const agent = await getChildAgentLabel(app, id);
     return {
-      conversationId: id,
+      threadId: id,
       kind,
       label: agent?.title ?? agent?.agentName ?? childLabel(kind),
       ...(agent?.agentType ? { agentType: agent.agentType } : undefined),

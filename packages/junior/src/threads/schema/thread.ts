@@ -38,13 +38,19 @@ export const threadCostSchema = usageCostSchema;
 export const threadUsageSchema = usageSchema;
 
 export const threadParamsSchema = z
-  .object({ conversationId: z.string().min(1) })
+  .object({
+    threadId: z.string().min(1),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
+  })
   .strict();
 
 export const threadAttachmentParamsSchema = z
   .object({
     attachmentId: z.string().min(1),
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
   })
   .strict();
 
@@ -213,10 +219,18 @@ export const threadSummaryReportSchema = z
     cumulativeUsage: threadUsageSchema.optional(),
     auxiliaryCosts: threadAuxiliaryCostsSchema.optional(),
     childAgentTotals: threadChildAgentTotalsSchema.optional(),
-    conversationId: z.string(),
+    threadId: z.string(),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().optional().meta({ deprecated: true }),
     kind: threadKindSchema,
     /** Present on Threads and Tasks. */
-    parentConversationId: z.string().min(1).optional(),
+    parentThreadId: z.string().min(1).optional(),
+    /** Deprecated: use `parentThreadId`. */
+    parentConversationId: z
+      .string()
+      .min(1)
+      .optional()
+      .meta({ deprecated: true }),
     isParticipant: z.boolean(),
     visibility: z.enum(["private", "public"]).optional(),
     /**
@@ -611,7 +625,13 @@ const threadReportSubagentEventDataSchema = z
     type: z.literal("subagent"),
     startedSeq: z.number().int().nonnegative(),
     startedAt: z.string().datetime(),
-    childConversationId: z.string().min(1),
+    childThreadId: z.string().min(1),
+    /** Deprecated: use `childThreadId`. */
+    childConversationId: z
+      .string()
+      .min(1)
+      .optional()
+      .meta({ deprecated: true }),
     /** The child's Conversation kind. Only a Thread has its own page link. */
     childKind: z.enum(["thread", "task"]),
     subagentKind: z.string().min(1),
@@ -646,7 +666,9 @@ export const threadReportEventDataSchema = z.discriminatedUnion("type", [
  */
 export const agentMessagePeerSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     title: z.string().min(1),
     /**
      * The person whose Turn sent a received message. It names them. The
@@ -812,7 +834,9 @@ function validateThreadEvents(
 /** One Conversation in the agent tree of a child Conversation. */
 export const threadAgentTreeNodeSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     kind: threadKindSchema,
     label: z.string().min(1),
     /**
@@ -888,7 +912,12 @@ export const threadDetailReportSchema = threadSummaryReportSchema
     unreadPage: threadEventPageSchema.optional(),
     /** The source of this fork, when the viewer can open it. */
     forkedFrom: z
-      .object({ conversationId: z.string(), title: z.string().optional() })
+      .object({
+        threadId: z.string(),
+        /** Deprecated: use `threadId`. */
+        conversationId: z.string().optional().meta({ deprecated: true }),
+        title: z.string().optional(),
+      })
       .strict()
       .optional(),
     /** Listed forks of this Conversation that the viewer can open. */

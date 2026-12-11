@@ -11,7 +11,7 @@ const testApp = useAppContext();
 
 const THREAD_ID = "slack:C123:1700000000.000300";
 
-describe("pinConversation MCP tool", () => {
+describe("pinThread MCP tool", () => {
   it("pins a Conversation for the viewer and unpins it", async () => {
     await seedMcpThread(testApp(), {
       conversationId: THREAD_ID,
@@ -20,12 +20,12 @@ describe("pinConversation MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const pinned = await call("pinConversation", {
-      conversationId: THREAD_ID,
+    const pinned = await call("pinThread", {
+      threadId: THREAD_ID,
     });
     const listed = await call("searchConversations");
-    const unpinned = await call("pinConversation", {
-      conversationId: THREAD_ID,
+    const unpinned = await call("pinThread", {
+      threadId: THREAD_ID,
       pinned: false,
     });
 
@@ -48,8 +48,8 @@ describe("pinConversation MCP tool", () => {
     });
     const call = await connectMcpTools();
 
-    const result = await call("pinConversation", {
-      conversationId: THREAD_ID,
+    const result = await call("pinThread", {
+      threadId: THREAD_ID,
     });
 
     expect(result).toMatchObject({

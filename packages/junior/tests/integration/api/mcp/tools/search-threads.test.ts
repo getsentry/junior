@@ -36,6 +36,7 @@ describe("searchConversations MCP tool", () => {
       structuredContent: {
         conversations: [
           {
+            threadId: "slack:C123:1700000000.000100",
             conversationId: "slack:C123:1700000000.000100",
             title: "Viewer launch plan",
             kind: "thread",

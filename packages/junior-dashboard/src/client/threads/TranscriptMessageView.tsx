@@ -95,7 +95,7 @@ export const TranscriptMessageView = memo(
         {props.message.reviewItemChanges?.length
           ? props.message.reviewItemChanges.map((record, index) => (
               <InboxItemChangeRow
-                conversationId={props.conversation.conversationId}
+                threadId={props.conversation.threadId}
                 fallback={text}
                 key={index}
                 record={record}
@@ -110,7 +110,7 @@ export const TranscriptMessageView = memo(
         {props.message.attachments?.length ? (
           <TranscriptAttachments
             attachments={props.message.attachments}
-            conversationId={props.conversation.conversationId}
+            threadId={props.conversation.threadId}
           />
         ) : null}
         {props.message.files?.length ? (
@@ -140,13 +140,13 @@ export const TranscriptMessageView = memo(
             ) : null}
             {props.message.messageId ? (
               <CopyMessageLinkButton
-                conversationId={props.conversation.conversationId}
+                threadId={props.conversation.threadId}
                 messageId={props.message.messageId}
               />
             ) : null}
             {roleKind === "assistant" && props.message.messageId ? (
               <ReplyRatingActions
-                conversationId={props.conversation.conversationId}
+                threadId={props.conversation.threadId}
                 messageId={props.message.messageId}
               />
             ) : null}
@@ -158,19 +158,16 @@ export const TranscriptMessageView = memo(
   (previous, next) =>
     previous.footer === next.footer &&
     previous.message === next.message &&
-    previous.conversation.conversationId === next.conversation.conversationId &&
+    previous.conversation.threadId === next.conversation.threadId &&
     previous.conversation.canAskQuickQuestion ===
       next.conversation.canAskQuickQuestion &&
     previous.conversation.actorIdentity === next.conversation.actorIdentity &&
     previous.conversation.authors === next.conversation.authors,
 );
 
-function CopyMessageLinkButton(props: {
-  conversationId: string;
-  messageId: string;
-}) {
+function CopyMessageLinkButton(props: { threadId: string; messageId: string }) {
   const href = useHref(
-    threadPath(props.conversationId, { messageId: props.messageId }),
+    threadPath(props.threadId, { messageId: props.messageId }),
   );
   return (
     <CopyButton

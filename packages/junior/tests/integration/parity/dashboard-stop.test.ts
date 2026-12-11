@@ -32,8 +32,7 @@ async function post(fixture: Fixture, path: string, body: unknown) {
   return acceptedThreadMessageSchema.parse(await response.json());
 }
 
-const threadPath = (id: string) =>
-  `/api/conversations/${encodeURIComponent(id)}`;
+const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
 async function stop(fixture: Fixture, path: string) {
   const response = await fixture.webRequest(`${path}/stop`, {
@@ -101,7 +100,7 @@ async function runningThread(engine: Engine) {
     toolCalls: [{ name: "systemTime", arguments: {} }],
   });
   fixture.model.reply(step, "FIRST-DONE", "AFTER-DONE");
-  const first = await post(fixture, "/api/conversations", {
+  const first = await post(fixture, "/api/threads", {
     idempotencyKey: "first",
     message: "WEB-FIRST",
     visibility: "private",
@@ -109,8 +108,8 @@ async function runningThread(engine: Engine) {
   await step.requested;
   return {
     fixture,
-    conversationId: first.conversationId,
-    path: threadPath(first.conversationId),
+    conversationId: first.threadId,
+    path: threadPath(first.threadId),
     release: step.release,
   };
 }
@@ -143,12 +142,12 @@ describe.each(ENGINES)(
         fixture.model.reply("NEVER");
         let conversationId = "";
         await fixture.together(async () => {
-          const first = await post(fixture, "/api/conversations", {
+          const first = await post(fixture, "/api/threads", {
             idempotencyKey: "first",
             message: "WEB-FIRST",
             visibility: "private",
           });
-          conversationId = first.conversationId;
+          conversationId = first.threadId;
           await stop(fixture, threadPath(conversationId));
         });
         await fixture.drain();
@@ -168,12 +167,12 @@ describe.each(ENGINES)(
         let conversationId = "";
         let firstStopFailed = false;
         await fixture.together(async () => {
-          const first = await post(fixture, "/api/conversations", {
+          const first = await post(fixture, "/api/threads", {
             idempotencyKey: "first",
             message: "WEB-FIRST",
             visibility: "private",
           });
-          conversationId = first.conversationId;
+          conversationId = first.threadId;
           const path = threadPath(conversationId);
           await stop(fixture, path).catch(() => {
             firstStopFailed = true;
@@ -268,12 +267,12 @@ describe.each(ENGINES)(
         // Placement waits until the stop returns, so the message waits at
         // the stop, and the drain then places it after the failed stop.
         await fixture.together(async () => {
-          const first = await post(fixture, "/api/conversations", {
+          const first = await post(fixture, "/api/threads", {
             idempotencyKey: "first",
             message: "WEB-FIRST",
             visibility: "private",
           });
-          conversationId = first.conversationId;
+          conversationId = first.threadId;
           failWrites = engine === "main";
           await fixture
             .webRequest(`${threadPath(conversationId)}/stop`, {
@@ -352,11 +351,15 @@ describe.each(ENGINES)(
           plugins: [budgetPlugin],
         });
         fixture.model.reply(searchBudget);
-        const { conversationId } = await post(fixture, "/api/conversations", {
-          idempotencyKey: "sign-in-ask",
-          message: `/eval-auth Look up the budget.`,
-          visibility: "private",
-        });
+        const { threadId: conversationId } = await post(
+          fixture,
+          "/api/threads",
+          {
+            idempotencyKey: "sign-in-ask",
+            message: `/eval-auth Look up the budget.`,
+            visibility: "private",
+          },
+        );
         await fixture.drain();
         const path = threadPath(conversationId);
         const authorization = async () =>

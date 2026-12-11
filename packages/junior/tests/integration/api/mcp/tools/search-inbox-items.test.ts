@@ -44,7 +44,7 @@ describe("searchInboxItems MCP tool", () => {
         expect.objectContaining({
           id: mine.id,
           canAct: true,
-          conversationIds: [THREAD_ID],
+          threadIds: [THREAD_ID],
           needsViewer: true,
           question: "Ship it?",
           status: "open",

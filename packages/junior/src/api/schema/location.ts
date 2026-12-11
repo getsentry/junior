@@ -35,8 +35,12 @@ export const locationMetricBucketSchema = z
 export const locationActivityDayReportSchema = z
   .object({
     date: locationMetricBucketSchema,
-    privateConversations: z.number(),
-    publicConversations: z.number(),
+    privateThreads: z.number(),
+    /** Deprecated: use `privateThreads`. */
+    privateConversations: z.number().optional().meta({ deprecated: true }),
+    publicThreads: z.number(),
+    /** Deprecated: use `publicThreads`. */
+    publicConversations: z.number().optional().meta({ deprecated: true }),
   })
   .strict();
 
@@ -61,7 +65,12 @@ export const locationDetailReportSchema = locationSummaryReportSchema
     activitySixHours: z.array(dailyThreadActivitySchema).optional(),
     actors: z.array(locationActorSummaryReportSchema),
     generatedAt: z.string(),
-    recentConversations: z.array(threadSummaryReportSchema),
+    recentThreads: z.array(threadSummaryReportSchema),
+    /** Deprecated: use `recentThreads`. */
+    recentConversations: z
+      .array(threadSummaryReportSchema)
+      .optional()
+      .meta({ deprecated: true }),
     source: z.literal("conversation_index"),
     windowEnd: z.string(),
     windowStart: z.string(),

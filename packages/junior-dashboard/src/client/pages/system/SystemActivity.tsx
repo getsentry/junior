@@ -25,7 +25,7 @@ import { SystemActivityLoading } from "./SystemActivityLoading";
 function periodTotals(days: ThreadMetricDay[]) {
   return days.reduce(
     (total, day) => ({
-      conversations: total.conversations + day.conversations,
+      conversations: total.conversations + day.threads,
       costUsd: total.costUsd + (day.costUsd ?? 0),
       tokens: total.tokens + (day.tokens ?? 0),
     }),
@@ -77,7 +77,7 @@ export function SystemActivity(props: {
     hours: props.stats.metricHours,
     sixHours: props.stats.metricSixHours,
     range: props.range,
-    emptySixHour: (date) => ({ conversations: 0, date, durationMs: 0 }),
+    emptySixHour: (date) => ({ threads: 0, date, durationMs: 0 }),
   });
   const guardianDays = selectTimeSeries({
     days: props.stats.guardian.metricDays,

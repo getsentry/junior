@@ -3,12 +3,21 @@ import * as z from "zod";
 /** One Conversation to archive or restore. */
 const archiveThreadTargetSchema = z
   .object({
-    conversationId: z
+    threadId: z
       .string()
       .min(1)
       .describe(
         "Conversation id from searchConversations or createConversation.",
       ),
+    /** Deprecated: use `threadId`. */
+    conversationId: z
+      .string()
+      .min(1)
+      .describe(
+        "Conversation id from searchConversations or createConversation.",
+      )
+      .optional()
+      .meta({ deprecated: true }),
     lastSeenAt: z
       .string()
       .datetime()
@@ -39,7 +48,7 @@ export const archiveThreadsBodySchema = z
       .describe(
         "On archive, true also archives every child of each listed conversation at any depth; without it, the archive fails while any of its children is not archived. On restore, true also restores the children that were archived with it.",
       ),
-    conversations: z
+    threads: z
       .array(archiveThreadTargetSchema)
       .min(1)
       .max(50)
@@ -47,6 +56,11 @@ export const archiveThreadsBodySchema = z
       .describe(
         "The conversations to change, in order. The first one that fails stops the request, and the ones before it stay changed.",
       ),
+    /** Deprecated: use `threads`. */
+    conversations: z
+      .array(archiveThreadTargetSchema)
+      .optional()
+      .meta({ deprecated: true, description: "Deprecated: use `threads`." }),
     filter: z
       .literal("done")
       .optional()
@@ -56,30 +70,36 @@ export const archiveThreadsBodySchema = z
   })
   .strict()
   .refine(
-    (body) =>
-      (body.conversations === undefined) !== (body.filter === undefined),
+    (body) => (body.threads === undefined) !== (body.filter === undefined),
     { message: "Pass `conversations` or `filter`, not both." },
   )
   .refine((body) => body.archived || body.filter === undefined, {
     message: "A restore takes `conversations`, not `filter`.",
   });
 
+const archivedThreadSchema = z
+  .object({
+    threadId: z.string(),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().optional().meta({ deprecated: true }),
+    archivedAt: z
+      .string()
+      .datetime()
+      .nullable()
+      .describe("Null when the conversation is not archived."),
+  })
+  .strict();
+
 export const archiveThreadsResponseSchema = z
   .object({
-    conversations: z
-      .array(
-        z
-          .object({
-            conversationId: z.string(),
-            archivedAt: z
-              .string()
-              .datetime()
-              .nullable()
-              .describe("Null when the conversation is not archived."),
-          })
-          .strict(),
-      )
+    threads: z
+      .array(archivedThreadSchema)
       .describe("Each conversation that this request changed."),
+    /** Deprecated: use `threads`. */
+    conversations: z
+      .array(archivedThreadSchema)
+      .optional()
+      .meta({ deprecated: true }),
   })
   .strict();
 

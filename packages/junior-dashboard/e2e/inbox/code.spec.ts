@@ -564,13 +564,13 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.route(
-      /\/api\/conversations\?.*codeRepositoryId=/,
+      /\/api\/threads\?.*codeRepositoryId=/,
       async (route) => {
         const feed = await mockFeedPage(route);
-        const first = feed.conversations[0]!;
+        const first = feed.threads[0]!;
         const listed = (name: string, treeState: string) => ({
           ...first,
-          conversationId: `${first.conversationId}-${treeState}`,
+          threadId: `${first.threadId}-${treeState}`,
           displayTitle: name,
           pinnedAt: null,
           treeState,
@@ -578,7 +578,7 @@ test.describe("new UI", () => {
         return route.fulfill({
           json: {
             ...feed,
-            conversations: [
+            threads: [
               listed("Working conversation", "working"),
               listed("Done conversation", "done"),
             ],
@@ -639,8 +639,8 @@ test.describe("new UI", () => {
     async function mockMovingConversations(page: Page) {
       let moved = false;
       const versions = {
-        conversationDetails: {},
-        conversations: "feed-1",
+        threadDetails: {},
+        threads: "feed-1",
         inboxItems: "items-1",
         spend: "spend-1",
       };
@@ -648,13 +648,13 @@ test.describe("new UI", () => {
         route.fulfill({ json: versions }),
       );
       await page.route(
-        /\/api\/conversations\?.*codeRepositoryId=/,
+        /\/api\/threads\?.*codeRepositoryId=/,
         async (route) => {
           const feed = await mockFeedPage(route);
-          const first = feed.conversations[0]!;
+          const first = feed.threads[0]!;
           const row = (name: string, ageMs: number) => ({
             ...first,
-            conversationId: `${first.conversationId}-${name}`,
+            threadId: `${first.threadId}-${name}`,
             displayTitle: `${name} conversation`,
             lastSeenAt: new Date(NOW_MS - ageMs).toISOString(),
             pinnedAt: null,
@@ -662,7 +662,7 @@ test.describe("new UI", () => {
           return route.fulfill({
             json: {
               ...feed,
-              conversations: [
+              threads: [
                 row("Older", moved ? 60_000 : 180_000),
                 row("Newer", 120_000),
               ],
@@ -674,7 +674,7 @@ test.describe("new UI", () => {
       return (next: boolean) => {
         moved = next;
         version += 1;
-        versions.conversations = `feed-${version}`;
+        versions.threads = `feed-${version}`;
       };
     }
 

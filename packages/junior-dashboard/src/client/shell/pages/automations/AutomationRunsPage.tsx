@@ -354,7 +354,7 @@ function AutomationRunRow(props: {
         <MetricCell label="Tokens" value={tokensLabel} />
         <MetricCell label="Cost" value={costLabel} />
         <div className="max-md:hidden">
-          <RunThreadLink conversationId={run.conversationId} />
+          <RunThreadLink threadId={run.threadId} />
         </div>
       </SelectableRow>
     </div>

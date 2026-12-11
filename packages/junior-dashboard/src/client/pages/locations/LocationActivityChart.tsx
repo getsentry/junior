@@ -27,7 +27,7 @@ export function LocationActivityChart(props: {
 }) {
   const bucketUnit = props.bucketUnit ?? "day";
 
-  const values = props.days.map((day) => day.conversations);
+  const values = props.days.map((day) => day.threads);
   const maximum = Math.max(1, ...values);
   const average = activityChartAverage(values);
 
@@ -75,7 +75,7 @@ export function LocationActivityChart(props: {
               content={
                 <ActivityChartTooltipContent
                   rows={(day: DailyThreadActivity) => [
-                    ["conversations", day.conversations],
+                    ["conversations", day.threads],
                     ["active", day.active],
                     ["failed", day.failed],
                   ]}

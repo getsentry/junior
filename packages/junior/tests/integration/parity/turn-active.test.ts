@@ -17,7 +17,7 @@ import {
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-type Summary = { conversationId: string; status: string; turnActive: boolean };
+type Summary = { threadId: string; status: string; turnActive: boolean };
 
 async function getJson(
   fixture: Fixture,
@@ -35,14 +35,12 @@ async function shown(
   conversationId: string,
   viewerEmail?: string,
 ) {
-  const path = `/api/conversations/${encodeURIComponent(conversationId)}`;
+  const path = `/api/threads/${encodeURIComponent(conversationId)}`;
   const detail = (await getJson(fixture, path, viewerEmail)) as Summary;
-  const feed = (await getJson(fixture, "/api/conversations", viewerEmail)) as {
-    conversations: Summary[];
+  const feed = (await getJson(fixture, "/api/threads", viewerEmail)) as {
+    threads: Summary[];
   };
-  const row = feed.conversations.find(
-    (item) => item.conversationId === conversationId,
-  );
+  const row = feed.threads.find((item) => item.threadId === conversationId);
   return {
     detail: { status: detail.status, turnActive: detail.turnActive },
     feed: row && { status: row.status, turnActive: row.turnActive },
@@ -57,7 +55,7 @@ async function runningThread(engine: Engine) {
     toolCalls: [{ name: "systemTime", arguments: {} }],
   });
   fixture.model.reply(step, "FIRST-DONE");
-  const response = await fixture.webRequest("/api/conversations", {
+  const response = await fixture.webRequest("/api/threads", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -66,7 +64,7 @@ async function runningThread(engine: Engine) {
       visibility: "private",
     }),
   });
-  const { conversationId } = acceptedThreadMessageSchema.parse(
+  const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
     await response.json(),
   );
   await step.requested;
@@ -142,7 +140,7 @@ describe.each(ENGINES)("turn activity on %s", (engine) => {
       );
 
       await fixture.webRequest(
-        `/api/conversations/${encodeURIComponent(conversationId)}/stop`,
+        `/api/threads/${encodeURIComponent(conversationId)}/stop`,
         { method: "POST" },
       );
       release();

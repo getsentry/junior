@@ -383,12 +383,10 @@ describe("the ask of a Junior pull request", () => {
       // way.
       expect(
         await (
-          await api.request(
-            "http://localhost/api/inbox-items/waiting-conversations",
-          )
+          await api.request("http://localhost/api/inbox-items/waiting-threads")
         ).json(),
       ).toMatchObject({
-        conversations: [
+        threads: [
           {
             items: [
               {

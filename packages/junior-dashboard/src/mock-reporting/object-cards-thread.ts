@@ -230,7 +230,7 @@ export function mockObjectCardsThread(nowMs: number) {
       createdAt: events[1]!.createdAt,
       updatedAt: events[1]!.createdAt,
     })),
-    conversationId: id,
+    threadId: id,
     cumulativeDurationMs: 18_000,
     displayTitle: "iOS linked work cards",
     events,

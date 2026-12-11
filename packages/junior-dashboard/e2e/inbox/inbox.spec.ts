@@ -222,7 +222,7 @@ test.describe("new UI", () => {
     const teamAsk = {
       ...audit,
       owner: { id: "slack:C789:1770021600.000900", kind: "conversation" },
-      rootConversationId: "slack:C789:1770021600.000900",
+      rootThreadId: "slack:C789:1770021600.000900",
       assignedToEveryone: true,
       assignees: [],
       // Recent, so it shows in Today above the older Conversations.
@@ -505,7 +505,7 @@ test.describe("new UI", () => {
     // does not load.
     await mockInboxItems(page, { open: [prReview] });
     await page.route(
-      `**/api/conversations/${encodeURIComponent(prReview.owner.id)}**`,
+      `**/api/threads/${encodeURIComponent(prReview.owner.id)}**`,
       (route) => route.fulfill({ json: { error: "Not found" }, status: 404 }),
     );
     await page.goto(`${dashboard.baseURL}/inbox?type=prs`);
@@ -531,7 +531,7 @@ test.describe("new UI", () => {
     const item = {
       ...prReview,
       owner: { id: "slack:CQA456:1770021600.000600", kind: "conversation" },
-      rootConversationId: "slack:CQA456:1770021600.000600",
+      rootThreadId: "slack:CQA456:1770021600.000600",
       body: [
         "GitHub asks you to review this pull request.",
         "https://github.com/getsentry/payments/pull/91",
@@ -594,7 +594,7 @@ test.describe("new UI", () => {
       "Roll out when ready.",
     ].join("\n\n");
     let reads = 0;
-    await page.route("**/api/conversations/*/events?*", (route) => {
+    await page.route("**/api/threads/*/events?*", (route) => {
       if (new URL(route.request().url()).searchParams.get("turn") !== turnId) {
         return route.fallback();
       }
@@ -700,7 +700,7 @@ test.describe("new UI", () => {
       .getByRole("link", { name: /^Conversations/ })
       .click();
     const conversationRow = page.locator(
-      `li[data-inbox-row="conversation:${rollout.rootConversationId}"]`,
+      `li[data-inbox-row="conversation:${rollout.rootThreadId}"]`,
     );
     await conversationRow.hover();
     await conversationRow.getByRole("button", { name: /^Pin / }).click();
@@ -744,22 +744,21 @@ test.describe("new UI", () => {
         {
           ...license,
           owner: { id: outsideId, kind: "conversation" },
-          rootConversationId: outsideId,
+          rootThreadId: outsideId,
         },
       ],
     });
     // The feed leaves the Conversation out, so its title loads on its own.
     let feedLoaded = false;
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         const feed = await mockFeedPage(route);
         await route.fulfill({
           json: {
             ...feed,
-            conversations: feed.conversations.filter(
-              (row: { conversationId: string }) =>
-                row.conversationId !== outsideId,
+            threads: feed.threads.filter(
+              (row: { threadId: string }) => row.threadId !== outsideId,
             ),
           },
         });
@@ -770,7 +769,7 @@ test.describe("new UI", () => {
     page.on("request", (request) => {
       const url = new URL(request.url());
       if (
-        url.pathname.startsWith("/api/conversations/") &&
+        url.pathname.startsWith("/api/threads/") &&
         url.searchParams.get("limit") === "1"
       ) {
         titleReads.push(feedLoaded);

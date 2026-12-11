@@ -104,7 +104,7 @@ describe("web attachment input", () => {
       }),
     ];
     const create = () =>
-      app.request("/api/conversations", {
+      app.request("/api/threads", {
         body: JSON.stringify({
           idempotencyKey,
           message: "",
@@ -133,7 +133,7 @@ describe("web attachment input", () => {
     );
     expect(await rewrite.json()).toEqual({ error: "Upload was already sent." });
 
-    const base = `/api/conversations/${encodeURIComponent(accepted.conversationId)}`;
+    const base = `/api/threads/${encodeURIComponent(accepted.threadId)}`;
     const pending = await (
       await app.request(`${base}/queued-messages`, { headers: json(owner) })
     ).json();
@@ -170,7 +170,7 @@ describe("web attachment input", () => {
     // loadAttachment.
     const input = await loadInputAttachments(testApp(), {
       attachments: pending.messages[0].attachments,
-      conversationId: accepted.conversationId,
+      conversationId: accepted.threadId,
       storage,
     });
     expect(input[0]).toMatchObject({ mediaType: "image/png", data: png });
@@ -184,7 +184,7 @@ describe("web attachment input", () => {
   it("rejects uploads that the Message cannot use", async () => {
     const { app, fixture, json, owner, reserve, upload } = await createWebApp();
     const send = (idempotencyKey: string, uploadIds: string[]) =>
-      app.request("/api/conversations", {
+      app.request("/api/threads", {
         body: JSON.stringify({ idempotencyKey, message: "Look", uploadIds }),
         headers: json(owner),
         method: "POST",
@@ -239,7 +239,7 @@ describe("web attachment input", () => {
       idempotencyKey: "never-sent",
     });
     const accepted = await (
-      await app.request("/api/conversations", {
+      await app.request("/api/threads", {
         body: JSON.stringify({
           idempotencyKey,
           message: "",
@@ -258,7 +258,7 @@ describe("web attachment input", () => {
           bytes: large.byteLength,
         },
       ],
-      conversationId: accepted.conversationId,
+      conversationId: accepted.threadId,
       storage,
     });
     expect(input?.data).toBeUndefined();

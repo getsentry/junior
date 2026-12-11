@@ -20,7 +20,7 @@ export function TranscriptThreadCard(props: {
   part: TranscriptViewSubagentPart;
   timestamp?: number | undefined;
 }) {
-  const id = props.part.childConversationId;
+  const id = props.part.childThreadId;
   const thread = useContext(FeedThreads).get(id);
   const prefetch = usePrefetchThread(id);
   const title =

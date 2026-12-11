@@ -88,12 +88,12 @@ test.describe("new UI", () => {
   test("sends a message from a Thread page", async ({ page, dashboard }) => {
     const message = "Check the row order again";
     const sends: Array<{ message: string; url: string }> = [];
-    await page.route("**/api/conversations/*/messages", async (route) => {
+    await page.route("**/api/threads/*/messages", async (route) => {
       const body = route.request().postDataJSON() as { message: string };
       sends.push({ message: body.message, url: route.request().url() });
       await route.fulfill({
         json: {
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           messageId: "thread-message",
           status: "accepted",
         },
@@ -111,7 +111,7 @@ test.describe("new UI", () => {
       .toEqual([
         {
           message,
-          url: `${dashboard.baseURL}/api/conversations/${encodeURIComponent(THREAD_ID)}/messages`,
+          url: `${dashboard.baseURL}/api/threads/${encodeURIComponent(THREAD_ID)}/messages`,
         },
       ]);
     await expect(page.getByText(message)).toBeVisible();
@@ -122,24 +122,24 @@ test.describe("new UI", () => {
     const calls: Array<{
       applyToChildren?: boolean;
       archived: boolean;
-      conversationIds: string[];
+      threadIds: string[];
     }> = [];
     const held: Request[] = [];
     let release: (() => void) | undefined;
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await page.route("**/api/conversations/archive", async (route) => {
+    await page.route("**/api/threads/archive", async (route) => {
       const body = route.request().postDataJSON() as {
         applyToChildren?: boolean;
         archived: boolean;
-        conversations: { conversationId: string }[];
+        threads: { threadId: string }[];
       };
       calls.push({
         applyToChildren: body.applyToChildren,
         archived: body.archived,
-        conversationIds: body.conversations.map(
-          (conversation) => conversation.conversationId,
+        threadIds: body.threads.map(
+          (conversation) => conversation.threadId,
         ),
       });
       held.push(route.request());
@@ -200,7 +200,7 @@ test.describe("new UI", () => {
     await expect
       .poll(() => archiveCalls)
       .toEqual([
-        { applyToChildren: true, archived: true, conversationIds: [THREAD_ID] },
+        { applyToChildren: true, archived: true, threadIds: [THREAD_ID] },
       ]);
     // The rows hide while the archive is still in flight, so the feed update
     // is the optimistic one, not a refetch.
@@ -212,8 +212,8 @@ test.describe("new UI", () => {
     await page.route("**/api/versions*", (route) =>
       route.fulfill({
         json: {
-          conversationDetails: {},
-          conversations: "moved",
+          threadDetails: {},
+          threads: "moved",
           inboxItems: "mock",
           spend: "mock",
         },
@@ -223,7 +223,7 @@ test.describe("new UI", () => {
     const refetch = page.waitForResponse(
       (response) =>
         response.request().method() === "GET" &&
-        new URL(response.url()).pathname === "/api/conversations",
+        new URL(response.url()).pathname === "/api/threads",
     );
     await page.evaluate(() => {
       window.dispatchEvent(new Event("visibilitychange"));
@@ -253,11 +253,11 @@ test.describe("new UI", () => {
     await expect
       .poll(() => archiveCalls)
       .toEqual([
-        { applyToChildren: true, archived: true, conversationIds: [THREAD_ID] },
+        { applyToChildren: true, archived: true, threadIds: [THREAD_ID] },
         {
           applyToChildren: true,
           archived: false,
-          conversationIds: [THREAD_ID],
+          threadIds: [THREAD_ID],
         },
       ]);
     await releaseArchive();
@@ -343,7 +343,7 @@ test.describe("new UI", () => {
         {
           applyToChildren: true,
           archived: true,
-          conversationIds: [THREAD_ID],
+          threadIds: [THREAD_ID],
         },
       ]);
     await expect(threadRow).toHaveCount(0);

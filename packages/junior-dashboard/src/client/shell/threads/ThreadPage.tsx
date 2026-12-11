@@ -141,7 +141,7 @@ export { liveModelId } from "../../threads/ThreadMeta";
 
 /** Render the selected conversation transcript inside the workspace. */
 export function ThreadPage(props: {
-  conversationId: string;
+  threadId: string;
   data?: { conversations: ThreadFeed } | undefined;
   /**
    * This Conversation's data. The shell fetches it, so a direct load does
@@ -176,7 +176,7 @@ export function ThreadPage(props: {
   const [turnContext, setTurnContext] = useState<TurnContextSelection>();
   // An open dev preview covers the other side panels until it closes.
   const [preview, setPreview, artifactComments] = useArtifactPreview(
-    props.conversationId,
+    props.threadId,
     props.detail.data,
   );
   // A memory chosen in details waits here until its transcript row renders.
@@ -191,16 +191,16 @@ export function ThreadPage(props: {
   >();
   // The page stays mounted across Conversations. Reveal state belongs to one.
   const [revealConversationId, setRevealConversationId] = useState(
-    props.conversationId,
+    props.threadId,
   );
-  if (revealConversationId !== props.conversationId) {
-    setRevealConversationId(props.conversationId);
+  if (revealConversationId !== props.threadId) {
+    setRevealConversationId(props.threadId);
     setPreview(undefined);
     setMemoryJumpSeq(undefined);
     setRevealSeq(undefined);
     setAskReveal(undefined);
   }
-  const quickQuestion = useQuickQuestionThread(props.conversationId);
+  const quickQuestion = useQuickQuestionThread(props.threadId);
   // Event details and turn context also show over a Quick question.
   const showQuickQuestion =
     Boolean(quickQuestion.thread) && !eventOpen && !turnContext;
@@ -249,8 +249,8 @@ export function ThreadPage(props: {
   const [continueInSlackOpen, setContinueInSlackOpen] = useState(false);
   const [movingToSpace, setMovingToSpace] = useState(false);
   const [pinRequestVersion, setPinRequestVersion] = useState(0);
-  const conversationId = props.conversationId;
-  const summaries = props.data?.conversations.conversations ?? [];
+  const threadId = props.threadId;
+  const summaries = props.data?.conversations.threads ?? [];
   const conversations = buildThreads(summaries);
   // The page keeps the start preference from when the Conversation opened.
   const [startAtUnread] = useState(
@@ -262,7 +262,7 @@ export function ThreadPage(props: {
     () => readThreadLink(searchParams, location.hash) !== undefined,
   );
   const detail = props.detail;
-  const answerAwaitsTurn = useAnswerAwaitsTurn(conversationId, detail.snapshot);
+  const answerAwaitsTurn = useAnswerAwaitsTurn(threadId, detail.snapshot);
   // Jump to latest, a send, or the mobile keyboard skips the newer pages for
   // the rest of the visit. It can come before the unread page loads.
   const [showLatest, setShowLatest] = useState(false);
@@ -281,15 +281,15 @@ export function ThreadPage(props: {
     setShowLatest(true);
     setLinkStart(undefined);
   }, []);
-  const memoryList = useThreadMemories(conversationId).data;
+  const memoryList = useThreadMemories(threadId).data;
   // The outline needs only the id, so it starts with the page's other
   // reads, not after the transcript's first render, which can be slower.
   useThreadOutline(
-    conversationId,
+    threadId,
     view === "rich" &&
       (detail.data?.eventHistory.status ?? "available") === "available",
   );
-  const archive = useArchiveThread(conversationId);
+  const archive = useArchiveThread(threadId);
   const [confirmChildArchive, setConfirmChildArchive] = useState(false);
   const navigate = useNavigate();
   const setArchived = (archived: boolean) => {
@@ -307,17 +307,17 @@ export function ThreadPage(props: {
       });
     }
   };
-  const pin = usePinThread(conversationId);
-  const joinOrLeave = useJoinOrLeaveThread(conversationId);
+  const pin = usePinThread(threadId);
+  const joinOrLeave = useJoinOrLeaveThread(threadId);
   const [confirmLeave, setConfirmLeave] = useState(false);
   // Leaving removes access, so go back to the list once it is done.
-  const leave = useLeaveThread(conversationId, {
+  const leave = useLeaveThread(threadId, {
     onSuccess: () => void navigate(props.listPath ?? "/", { replace: true }),
   });
-  const delivery = useThreadDelivery(conversationId);
-  const rename = useRenameThread(conversationId);
+  const delivery = useThreadDelivery(threadId);
+  const rename = useRenameThread(threadId);
   const [renaming, setRenaming] = useState(false);
-  const markRead = useMarkThreadRead(conversationId);
+  const markRead = useMarkThreadRead(threadId);
   // Focus or a click in the composer counts as reading, like transcript input.
   const [composerEngaged, setComposerEngaged] = useState(false);
   const engageComposer = useCallback(() => setComposerEngaged(true), []);
@@ -339,7 +339,7 @@ export function ThreadPage(props: {
   }, [setSearchParams]);
   const unreadCursor = opensAtUnread ? readAtOpen.unreadCursor : undefined;
   const aroundHistory = useHistoryAround({
-    conversationId,
+    threadId,
     // Cached earlier pages from a past visit would look like newer events.
     detail: detail.latest,
     onShowLatest: showLatestPage,
@@ -385,15 +385,13 @@ export function ThreadPage(props: {
     : (aroundHistory ?? detail);
   if (history.data) shownRef.current = history.data;
   const catchUp = useThreadCatchUp({
-    conversationId,
+    threadId,
     events: history.data?.events,
     hasNewerPage: Boolean(history.newer),
     hasPreviousPage: history.hasPreviousPage,
     unread: holdShown ? undefined : readAtOpen.unread,
   });
-  const feedConversation = conversations.find(
-    (item) => item.id === conversationId,
-  );
+  const feedConversation = conversations.find((item) => item.id === threadId);
   const conversation = applyPendingArchiveUpdate(
     threadFromDetail(detail.data) ?? feedConversation,
     props.pendingArchiveUpdate,
@@ -441,7 +439,7 @@ export function ThreadPage(props: {
   const transcriptShown = !transcriptPending && Boolean(transcript);
   useEffect(() => {
     if (transcriptShown) recordContentShown("Conversation transcript shown");
-  }, [conversationId, transcriptShown]);
+  }, [threadId, transcriptShown]);
   const outlineEvents =
     transcript?.eventHistory.status === "available"
       ? transcript.events
@@ -538,8 +536,7 @@ export function ThreadPage(props: {
       itemId: item.id,
       // A child Conversation can add an item to this one. Its Turn is not
       // in this transcript.
-      turnId:
-        itemThreadId(item) === conversationId ? item.addedByTurnId : undefined,
+      turnId: itemThreadId(item) === threadId ? item.addedByTurnId : undefined,
     });
     setSearchParams(
       (params) => {
@@ -630,7 +627,7 @@ export function ThreadPage(props: {
       {detailsShown ? (
         <ThreadDetailsPanel
           conversation={conversation}
-          conversationId={conversationId}
+          threadId={threadId}
           detail={conversationDetail}
           highlightReview={reviewOpen}
           links={links}
@@ -670,7 +667,7 @@ export function ThreadPage(props: {
       ) : null}
       {showQuickQuestion && quickQuestion.thread ? (
         <QuickQuestionPanel
-          conversationId={conversationId}
+          threadId={threadId}
           error={quickQuestion.error}
           onClose={quickQuestion.close}
           onSubmit={quickQuestion.submit}
@@ -757,8 +754,7 @@ export function ThreadPage(props: {
                   archive: () => {
                     if (archived) restore();
                     else if (spaceRoot) spaceActions.archive(true);
-                    else if (!conversation!.parentConversationId)
-                      setArchived(true);
+                    else if (!conversation!.parentThreadId) setArchived(true);
                     else setConfirmChildArchive(true);
                   },
                   continueInSlack: () => setContinueInSlackOpen(true),
@@ -772,7 +768,7 @@ export function ThreadPage(props: {
                   join: (joined) => joinOrLeave.mutate(joined),
                 },
                 conversation: menuState.conversation,
-                conversationId,
+                threadId,
                 detail: menuState.detail,
                 eventLogOpen: view === "raw",
                 getMarkdown: conversationDetail
@@ -821,7 +817,7 @@ export function ThreadPage(props: {
             view === "rich" && !transcriptPending && outlineEvents ? (
               <ThreadOutline
                 conversation={conversationDetail}
-                conversationId={conversationId}
+                threadId={threadId}
                 events={outlineEvents}
                 onSelect={selectOutlineItem}
                 scrollRef={scrollRef}
@@ -912,7 +908,7 @@ export function ThreadPage(props: {
             <ArtifactCommentsContext value={artifactComments}>
               <ThreadDock
                 canReply={canReply}
-                conversationId={conversationId}
+                threadId={threadId}
                 joining={joinOrLeave.isPending}
                 onJoin={() => joinOrLeave.mutate(true)}
                 onRestore={archived ? restore : undefined}
@@ -965,14 +961,14 @@ export function ThreadPage(props: {
       {subagent.drawer}
       {continueInSlackOpen ? (
         <ContinueInSlackDialog
-          conversationId={conversationId}
+          threadId={threadId}
           onClose={() => setContinueInSlackOpen(false)}
         />
       ) : null}
       {spaceActions.dialogs}
       {movingToSpace ? (
         <MoveToSpaceDialog
-          conversationId={conversationId}
+          threadId={threadId}
           current={conversation?.space ?? null}
           onClose={() => setMovingToSpace(false)}
         />

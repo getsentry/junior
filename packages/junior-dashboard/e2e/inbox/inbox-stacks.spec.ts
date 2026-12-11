@@ -18,7 +18,7 @@ import {
 const childOf = (thread: string, label: string) => ({
   owner: { id: `slack:CQA123:1770003600.${thread}`, kind: "conversation" },
   addedByLabel: label,
-  rootConversationId: threadId,
+  rootThreadId: threadId,
 });
 const childReview = {
   ...prReview,

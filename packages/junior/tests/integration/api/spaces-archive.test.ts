@@ -60,7 +60,7 @@ describe("Space archive API", () => {
     expect(await spaceFeed(ana, space.id)).toEqual([]);
     expect(
       (await spaceFeed(ana, space.id, "archived"))
-        .map((row) => row.conversationId)
+        .map((row) => row.threadId)
         .sort(),
     ).toEqual([first, second, done].sort());
     expect(await getThreadStoppedAtMs(testApp(), first)).toBeDefined();
@@ -101,7 +101,7 @@ describe("Space archive API", () => {
     });
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: false });
     expect(
-      (await spaceFeed(ana, space.id)).map((row) => row.conversationId).sort(),
+      (await spaceFeed(ana, space.id)).map((row) => row.threadId).sort(),
     ).toEqual([first, second].sort());
 
     // The Space's archive is its Lead's, so archiving the Lead as any root

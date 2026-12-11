@@ -38,7 +38,7 @@ const FLOATING_CLASS =
   "absolute inset-x-0 top-full z-10 mt-1 rounded-md border border-input bg-secondary shadow-lg";
 
 /** The Conversation that the picker adds people to. */
-export type PeoplePickerTarget = { conversationId: string };
+export type PeoplePickerTarget = { threadId: string };
 
 /** Query key of the people picker searches for one target. */
 function userSearchKey(target: PeoplePickerTarget) {

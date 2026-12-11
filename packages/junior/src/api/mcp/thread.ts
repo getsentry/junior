@@ -26,7 +26,9 @@ import { MCP_AVATAR_PATH_PREFIX } from "./oauth/metadata";
 /** MCP view of one Conversation. It omits dashboard-only fields. */
 export const mcpThreadSchema = z
   .object({
-    conversationId: z.string(),
+    threadId: z.string(),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().optional().meta({ deprecated: true }),
     title: z.string(),
     summary: z
       .string()
@@ -78,8 +80,10 @@ export function mcpThread(
   app: Pick<AppContext, "config">,
   summary: ThreadSummaryReport,
 ): McpThread {
+  const { threadId } = summary;
   return {
-    conversationId: summary.conversationId,
+    threadId,
+    conversationId: threadId,
     title: summary.displayTitle,
     summary: summary.summary,
     status: summary.status,
@@ -93,7 +97,7 @@ export function mcpThread(
     lastSeenAt: summary.lastSeenAt,
     archivedAt: summary.archivedAt ?? undefined,
     pinnedAt: summary.pinnedAt ?? undefined,
-    url: getDashboardThreadLink(app, summary.conversationId),
+    url: getDashboardThreadLink(app, summary.threadId),
   };
 }
 
@@ -455,7 +459,9 @@ export const mcpCursorSchema = z
 
 /** Result of a tool that sends a message. */
 export const mcpAcceptedMessageSchema = {
-  conversationId: z.string(),
+  threadId: z.string(),
+  /** Deprecated: use `threadId`. */
+  conversationId: z.string().optional().meta({ deprecated: true }),
   messageId: z
     .string()
     .describe(

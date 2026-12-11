@@ -36,7 +36,7 @@ export function MoveToSpaceDialogContent(props: MoveToSpaceDialogProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const sheet = useSheet(props.onClose, searchRef);
   const memberSpaces = useMemberSpacesData(true);
-  const move = useMoveThreadToSpace(props.conversationId);
+  const move = useMoveThreadToSpace(props.threadId);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(props.current?.id ?? NO_SPACE);
   const { current } = props;

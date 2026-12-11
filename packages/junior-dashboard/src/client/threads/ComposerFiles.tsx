@@ -30,14 +30,14 @@ export function composerFilesFit(files: readonly File[]): boolean {
 
 /** Read stored attachments back into composer files for an edit. */
 export async function readStoredComposerFiles(
-  conversationId: string,
+  threadId: string,
   attachments: readonly MessageAttachment[] | undefined,
 ): Promise<File[]> {
   return await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- A Message has at most MAX_INPUT_ATTACHMENTS files.
     (attachments ?? []).map(async (attachment) => {
       const response = await fetch(
-        threadAttachmentUrl(conversationId, attachment.id),
+        threadAttachmentUrl(threadId, attachment.id),
       );
       if (!response.ok) throw new Error("Could not read the queued file.");
       return new File([await response.blob()], attachment.filename, {

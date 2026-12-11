@@ -13,7 +13,7 @@ test.describe("new UI", () => {
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await page.route("**/api/conversations", async (route) => {
+    await page.route("**/api/threads", async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
       await released;
       await route.fallback();
@@ -276,10 +276,10 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize({ height: 844, width: 390 });
-    await page.route("**/api/conversations/*/messages", async (route) => {
+    await page.route("**/api/threads/*/messages", async (route) => {
       await route.fulfill({
         json: {
-          conversationId: "slack:CQA123:1770003600.000200",
+          threadId: "slack:CQA123:1770003600.000200",
           messageId: "mobile-message",
           status: "accepted",
         },
@@ -788,7 +788,7 @@ test.describe("new UI", () => {
     await page.setViewportSize(mobile);
     const generatedAt = "2026-08-07T11:00:00.000Z";
     const conversation = {
-      conversationId: "long-history",
+      threadId: "long-history",
       cumulativeDurationMs: 1_000,
       displayTitle: "Long history",
       isParticipant: true,
@@ -822,35 +822,32 @@ test.describe("new UI", () => {
     });
 
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
-        if (new URL(route.request().url()).pathname !== "/api/conversations") {
+        if (new URL(route.request().url()).pathname !== "/api/threads") {
           await route.fallback();
           return;
         }
         await route.fulfill({
           json: {
-            conversations: [conversation],
+            threads: [conversation],
             generatedAt,
             source: "conversation_index",
           },
         });
       },
     );
-    await page.route(
-      "**/api/conversations/long-history/events?*",
-      async (route) => {
-        await earlierPageGate;
-        await route.fulfill({
-          json: {
-            eventHistory: { status: "available" },
-            events: events(0, 40),
-            generatedAt,
-          },
-        });
-      },
-    );
-    await page.route("**/api/conversations/long-history*", async (route) => {
+    await page.route("**/api/threads/long-history/events?*", async (route) => {
+      await earlierPageGate;
+      await route.fulfill({
+        json: {
+          eventHistory: { status: "available" },
+          events: events(0, 40),
+          generatedAt,
+        },
+      });
+    });
+    await page.route("**/api/threads/long-history*", async (route) => {
       await route.fulfill({
         json: withRequestedMailbox(route, {
           ...conversation,

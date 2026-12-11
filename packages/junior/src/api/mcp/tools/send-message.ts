@@ -99,22 +99,20 @@ export function registerSendMessageTool(
         accepted.status === "duplicate"
           ? await readThreadMessageEventSeq(
               app.sql,
-              accepted.conversationId,
+              accepted.threadId,
               accepted.messageId,
             )
           : undefined;
+      const { threadId } = accepted;
       return mcpToolResult({
         ...accepted,
-        ...(await readMcpPendingWorkAfterSend(
-          app,
-          user,
-          accepted.conversationId,
-        )),
+        conversationId: threadId,
+        ...(await readMcpPendingWorkAfterSend(app, user, accepted.threadId)),
         cursor: encodeThreadCursor(app, {
-          conversationId: accepted.conversationId,
+          conversationId: threadId,
           seq: messageSeq === undefined ? lastSeq : messageSeq - 1,
         }),
-        url: getDashboardThreadLink(app, accepted.conversationId),
+        url: getDashboardThreadLink(app, accepted.threadId),
       });
     },
   );

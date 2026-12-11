@@ -442,8 +442,8 @@ export async function archiveViewerDoneThreads(
   });
   const archivedAt = now.toISOString();
   return {
-    conversations: archived.map((conversationId) => ({
-      conversationId,
+    threads: archived.map((threadId) => ({
+      threadId,
       archivedAt,
     })),
   };

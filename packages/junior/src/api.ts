@@ -1,4 +1,5 @@
 import { serveOperation, type OperationServices } from "./api/operation";
+import { DEPRECATED_THREADS_API_PATH } from "@/api/deprecated-conversation-keys";
 import type { AppContext } from "./app/context-types";
 import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import { Hono } from "hono";
@@ -9,7 +10,7 @@ import {
 } from "./api/content-version";
 import {
   ATTACHMENT_UPLOADS_API_PATH,
-  CONVERSATIONS_API_PATH,
+  THREADS_API_PATH,
   createAttachmentUploadRoutes,
   createThreadRoutes,
 } from "./threads/routes";
@@ -108,9 +109,14 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     attachmentStorage: options.app.attachmentStorage,
     queue,
   };
+  app.route(THREADS_API_PATH, createThreadRoutes({ ...services, waitUntil }));
   app.route(
-    CONVERSATIONS_API_PATH,
-    createThreadRoutes({ ...services, waitUntil }),
+    DEPRECATED_THREADS_API_PATH,
+    createThreadRoutes({
+      ...services,
+      deprecatedConversationKeys: true,
+      waitUntil,
+    }),
   );
   app.route(
     ATTACHMENT_UPLOADS_API_PATH,
@@ -133,7 +139,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
   app.route(PEOPLE_API_PATH, createPeopleRoutes({ ...services, waitUntil }));
   // Hand-written routes come first, so a static path such as
-  // `/api/conversations/stats` wins over an operation's `/:conversationId`.
+  // `/api/threads/stats` wins over an operation's `/:threadId`.
   for (const operation of operations) {
     serveOperation(app, operation, services);
   }

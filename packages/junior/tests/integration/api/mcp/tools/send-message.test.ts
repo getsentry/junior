@@ -53,6 +53,7 @@ describe("sendMessage MCP tool", () => {
       },
     ];
     expect(sent.structuredContent).toEqual({
+      threadId: conversationId,
       conversationId,
       cursor: expect.any(String),
       messageId: expect.any(String),

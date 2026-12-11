@@ -113,7 +113,7 @@ const NO_NOTICES: readonly InboxItemPayload[] = [];
  */
 function rowOpenTarget(props: InboxRowProps): RowOpenTarget {
   const newest = props.bundle?.newest;
-  const id = props.conversationId;
+  const id = props.threadId;
   if (newest && (props.itemTitle !== undefined || id === undefined))
     return {
       automation: newest.owner.kind === "automation",
@@ -142,7 +142,7 @@ type InboxRowProps = {
    * The row's root Conversation. Undefined for the stack of an owner that
    * is not a Conversation, which always has a `bundle`.
    */
-  conversationId: string | undefined;
+  threadId: string | undefined;
   expanded: boolean;
   /** The notices that fold into each ask, by the ask's id. */
   foldedNotices?: ReadonlyMap<string, readonly InboxItemPayload[]>;
@@ -785,7 +785,7 @@ function InboxRowBody(
             >
               <RowSummary
                 comfortable={comfortable}
-                conversationId={props.conversationId}
+                threadId={props.threadId}
                 expanded={props.expanded}
                 objects={objects}
                 summary={summary}
@@ -827,7 +827,7 @@ function InboxRowBody(
             className="grid min-w-0 cursor-pointer gap-3 pr-4 pb-3 pl-8"
             {...rowClick}
           >
-            {images && props.conversationId ? (
+            {images && props.threadId ? (
               <InboxImageStrip
                 askToggle={{
                   controls,
@@ -835,7 +835,7 @@ function InboxRowBody(
                   onToggle: props.onToggle,
                 }}
                 asks={imageAsks}
-                conversationId={props.conversationId}
+                threadId={props.threadId}
                 main={main}
                 media={media}
                 work={imageWork}
@@ -847,8 +847,8 @@ function InboxRowBody(
             {links.length > 0 ? (
               <InboxLinkCards links={links} main={main} />
             ) : null}
-            {files.length > 0 && props.conversationId ? (
-              <InboxFiles conversationId={props.conversationId} files={files} />
+            {files.length > 0 && props.threadId ? (
+              <InboxFiles threadId={props.threadId} files={files} />
             ) : null}
           </div>
         ) : null}

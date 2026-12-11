@@ -79,7 +79,7 @@ describe("Space roots API", () => {
     );
     expect(report).toMatchObject({
       memberCount: 1,
-      rootConversationId: root,
+      rootThreadId: root,
       viewerIsMember: true,
       visibility: "public",
     });
@@ -125,7 +125,7 @@ describe("Space roots API", () => {
     expect((await detail(ana, root)).space).toBeNull();
     expect((await detail(ana, thread)).space).toBeNull();
     expect(await detail(ana, other)).toMatchObject({
-      parentConversationId: root,
+      parentThreadId: root,
       space: null,
     });
     expect(

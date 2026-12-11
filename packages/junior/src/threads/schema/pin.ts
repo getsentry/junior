@@ -30,19 +30,33 @@ export type PinThreadResponse = z.infer<typeof pinThreadResponseSchema>;
  */
 export const reorderPinnedThreadsBodySchema = z
   .object({
-    conversationIds: z
+    threadIds: z
       .array(z.string().min(1))
       .min(1)
       .max(500)
       .refine((ids) => new Set(ids).size === ids.length, {
         message: "Each Conversation can appear once.",
       }),
+    /** Deprecated: use `threadIds`. */
+    conversationIds: z
+      .array(z.string().min(1))
+      .min(1)
+      .max(500)
+      .refine((ids) => new Set(ids).size === ids.length, {
+        message: "Each Conversation can appear once.",
+      })
+      .optional()
+      .meta({ deprecated: true }),
   })
   .strict();
 
 /** The pinned Conversations that got a new place, in order. */
 export const reorderPinnedThreadsResponseSchema = z
-  .object({ conversationIds: z.array(z.string()) })
+  .object({
+    threadIds: z.array(z.string()),
+    /** Deprecated: use `threadIds`. */
+    conversationIds: z.array(z.string()).optional().meta({ deprecated: true }),
+  })
   .strict();
 
 export type ReorderPinnedThreadsBody = z.infer<

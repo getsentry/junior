@@ -33,13 +33,13 @@ function errorResponse(error: string, status: 400 | 404): Response {
 
 /** Build what `GET /inbox-items` answers for its query. */
 function readMockInboxItemList(query: Record<string, string>) {
-  const { conversationId, for: forViewer, owner, q, snoozed, status } = query;
+  const { threadId, for: forViewer, owner, q, snoozed, status } = query;
   return {
     items: readMockInboxItems(NOW_MS, {
       closed: Boolean(status && status !== "open"),
-      conversationId,
+      threadId,
       // A search and a Conversation's own list still show snoozed rows.
-      forViewer: forViewer === "viewer" && !q && !conversationId,
+      forViewer: forViewer === "viewer" && !q && !threadId,
       q: q || undefined,
       snoozed: snoozed === "true",
     }).filter((item) => !owner || item.owner.kind === owner),
@@ -71,9 +71,9 @@ export function addMockInboxItemRoutes(
   app.get("/inbox-items/count", (c) =>
     jsonResponse(inboxItemCountSchema, readMockInboxItemCount(c.req.query())),
   );
-  app.get("/inbox-items/waiting-conversations", () =>
+  app.get("/inbox-items/waiting-threads", () =>
     jsonResponse(inboxItemWaitingThreadsSchema, {
-      conversations: readMockWaitingThreads(NOW_MS).conversations,
+      threads: readMockWaitingThreads(NOW_MS).conversations,
     }),
   );
   app.get("/inbox-items/:id", (c) => {

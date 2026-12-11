@@ -56,7 +56,9 @@ export const searchMemorySchema = z
 /** A To-do that matches a search, in a Conversation that shows its title. */
 export const searchTodoSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     id: z.number().int(),
     status: z.enum(TODO_STATUSES),
     title: z.string(),

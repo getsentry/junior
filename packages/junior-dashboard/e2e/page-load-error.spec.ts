@@ -81,8 +81,8 @@ test("a page whose code is gone after a deploy reloads once to the new version",
     route.fulfill({
       headers: { [DASHBOARD_VERSION_HEADER]: "999.0.0" },
       json: {
-        conversationDetails: {},
-        conversations: "mock",
+        threadDetails: {},
+        threads: "mock",
         inboxItems: "mock",
         spend: "mock",
       },

@@ -389,7 +389,7 @@ describe("the requested reviewers of a Junior pull request", () => {
       );
       expect(card).toMatchObject({
         canAct: true,
-        conversationIds: [],
+        threadIds: [],
         subject: {
           kind: "github:pull_request",
           url: PULL_URL,

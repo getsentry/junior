@@ -14,12 +14,12 @@ import type { ThreadSnapshot } from "./queries";
  * closes it, and its comments. A preview that a reply posts opens itself.
  */
 export function useArtifactPreview(
-  conversationId: string,
+  threadId: string,
   detail: ThreadSnapshot | undefined,
 ) {
   const [preview, setPreview] = useState<ArtifactPreviewCard>();
   const comments = useArtifactCommentsStore(preview);
-  useAutoOpenArtifactPreview({ conversationId, detail, open: setPreview });
+  useAutoOpenArtifactPreview({ threadId, detail, open: setPreview });
   return [preview, setPreview, comments] as const;
 }
 
@@ -30,19 +30,19 @@ export function useArtifactPreview(
  * a sheet over the transcript, so only a click opens it there.
  */
 function useAutoOpenArtifactPreview(props: {
-  conversationId: string;
+  threadId: string;
   /** The latest events, which grow as the Conversation goes on. */
   detail: ThreadSnapshot | undefined;
   open(card: ArtifactPreviewCard): void;
 }) {
-  const seen = useRef<{ conversationId: string; seq: number }>(undefined);
-  const { conversationId, detail, open } = props;
+  const seen = useRef<{ threadId: string; seq: number }>(undefined);
+  const { threadId, detail, open } = props;
   useEffect(() => {
-    if (detail?.conversationId !== conversationId) return;
+    if (detail?.threadId !== threadId) return;
     const lastSeq = detail.events.at(-1)?.seq ?? -1;
     const before = seen.current;
-    seen.current = { conversationId, seq: lastSeq };
-    if (before?.conversationId !== conversationId) return;
+    seen.current = { threadId, seq: lastSeq };
+    if (before?.threadId !== threadId) return;
     if (!hasPanelSpace()) return;
     const card = detail.events
       .filter((event) => event.seq > before.seq)
@@ -54,5 +54,5 @@ function useAutoOpenArtifactPreview(props: {
       .filter(isArtifactPreviewCard)
       .at(-1);
     if (card) open(card);
-  }, [conversationId, detail, open]);
+  }, [threadId, detail, open]);
 }

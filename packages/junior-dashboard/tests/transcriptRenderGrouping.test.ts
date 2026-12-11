@@ -22,7 +22,7 @@ function event(
 function thread(events: ThreadReportEvent[]): ThreadTranscript {
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 0,
     displayTitle: "Conversation",
     eventHistory: { status: "available" },

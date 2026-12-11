@@ -19,7 +19,7 @@ export function useSubagentDrawer() {
     }) => {
       setTarget({
         ...(part.agentName ? { agentName: part.agentName } : undefined),
-        conversationId: part.childConversationId,
+        threadId: part.childThreadId,
         label: part.title ?? part.agentName,
         status: part.status,
       });

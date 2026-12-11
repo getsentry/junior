@@ -110,7 +110,7 @@ describe("conversation attachment API", () => {
     });
 
     const response = await apiWithViewer(undefined, storage).request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
     );
 
     expect(response.status).toBe(200);
@@ -149,7 +149,7 @@ describe("conversation attachment API", () => {
     const app = apiWithViewer(undefined, storage);
     const read = (range?: string) =>
       app.request(
-        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
+        `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
         range ? { headers: { range } } : undefined,
       );
 
@@ -162,7 +162,7 @@ describe("conversation attachment API", () => {
     // A same-window download link needs `attachment`, or some browsers
     // replace the page with the video.
     const saved = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/attachments/${stored.id}?download=true`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}?download=true`,
     );
     expect(saved.status).toBe(200);
     expect(saved.headers.get("content-disposition")).toMatch(/^attachment;/);
@@ -197,7 +197,7 @@ describe("conversation attachment API", () => {
       storage,
     });
     const emptySuffix = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/attachments/${empty.id}`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${empty.id}`,
       { headers: { range: "bytes=-3" } },
     );
     expect(emptySuffix.status).toBe(416);
@@ -255,7 +255,7 @@ describe("conversation attachment API", () => {
         },
       },
     ]);
-    const detailPath = `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`;
+    const detailPath = `http://localhost/api/threads/${encodeURIComponent(conversationId)}`;
     const visible = await (
       await apiWithViewer("participant@example.com", storage).request(
         detailPath,
@@ -291,7 +291,7 @@ describe("conversation attachment API", () => {
     expect(rejectedWrite.status).toBe(403);
     expect(storage.objects.size).toBe(1);
 
-    const path = `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/attachments/${stored.id}`;
+    const path = `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`;
 
     const anonymous = await apiWithViewer(undefined, storage).request(path);
     expect(anonymous.status).toBe(404);
@@ -359,7 +359,7 @@ describe("conversation attachment API", () => {
     expect(
       (
         await app.request(
-          "/api/conversations",
+          "/api/threads",
           request({ message: "", idempotencyKey: "upload", uploadIds: [] }),
         )
       ).status,
@@ -386,7 +386,7 @@ describe("conversation attachment API", () => {
 
     const detail = await (
       await api.request(
-        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+        `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
       )
     ).json();
     expect(detail.events[0].data.attachments).toEqual([
@@ -418,7 +418,7 @@ describe("conversation attachment API", () => {
     });
     const polled = await (
       await api.request(
-        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}?after=${encodeURIComponent(detail.appendCursor)}`,
+        `http://localhost/api/threads/${encodeURIComponent(conversationId)}?after=${encodeURIComponent(detail.appendCursor)}`,
       )
     ).json();
     expect(polled.appended).toBeUndefined();
@@ -450,7 +450,7 @@ describe("conversation attachment API", () => {
     queueSlackPrivateFileDownload({ body });
     queueSlackPrivateFileDownload({ body });
     const api = apiWithViewer("viewer@example.com", storage);
-    const path = `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/attachments/${stored.id}?download=true`;
+    const path = `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}?download=true`;
 
     // HEAD asks Slack about the file but downloads nothing. The dashboard
     // uses it to learn why a download failed.
@@ -490,7 +490,7 @@ describe("conversation attachment API", () => {
     queueSlackApiError("files.info", { error: "file_not_found" });
     queueSlackApiError("files.info", { error: "file_not_found" });
     const api = apiWithViewer("viewer@example.com", storage);
-    const path = `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/attachments/${stored.id}`;
+    const path = `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`;
 
     const check = await api.request(path, { method: "HEAD" });
     const response = await api.request(path);
@@ -509,7 +509,7 @@ describe("conversation attachment API", () => {
       "FPRIVATEPENDING",
       "private",
     );
-    const path = `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/attachments/${stored.id}`;
+    const path = `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`;
 
     const outsider = await apiWithViewer(
       "outsider@example.com",
@@ -526,7 +526,7 @@ describe("conversation attachment API", () => {
   it("needs a signed-in viewer for a Slack download in a public conversation", async () => {
     const { conversationId, storage, stored } =
       await recordPendingSlackFile("FPUBLICANON");
-    const path = `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/attachments/${stored.id}?download=true`;
+    const path = `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}?download=true`;
     const anonymous = apiWithViewer(undefined, storage);
 
     const check = await anonymous.request(path, { method: "HEAD" });
@@ -545,7 +545,7 @@ describe("conversation attachment API", () => {
     const here = await recordPendingSlackFile("FHERE");
     const elsewhere = await recordPendingSlackFile("FELSEWHERE");
     const api = apiWithViewer("viewer@example.com", here.storage);
-    const base = `http://localhost/api/conversations/${encodeURIComponent(here.conversationId)}/attachments`;
+    const base = `http://localhost/api/threads/${encodeURIComponent(here.conversationId)}/attachments`;
 
     // A row id from another conversation, a raw Slack file id, and an
     // unknown id all miss the conversation-scoped lookup.
@@ -594,7 +594,7 @@ describe("conversation attachment API", () => {
       .where(eq(juniorAttachments.id, stored.id));
 
     const response = await apiWithViewer(undefined, storage).request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
     );
     expect(response.status).toBe(404);
   });

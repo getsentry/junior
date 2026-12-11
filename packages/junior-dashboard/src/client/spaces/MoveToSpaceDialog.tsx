@@ -11,7 +11,7 @@ const MoveToSpaceDialogContent = lazy(() =>
 
 /** What opens the Move to Space dialog. */
 export type MoveToSpaceDialogProps = {
-  conversationId: string;
+  threadId: string;
   current: SpaceRefReport | null;
   onClose(): void;
 };

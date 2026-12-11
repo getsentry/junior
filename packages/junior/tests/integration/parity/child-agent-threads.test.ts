@@ -62,7 +62,7 @@ const childOf = (fixture: Fixture) =>
 
 const stop = async (fixture: Fixture, conversationId: string) =>
   await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/stop`,
+    `/api/threads/${encodeURIComponent(conversationId)}/stop`,
     { method: "POST" },
   );
 
@@ -242,11 +242,11 @@ describe.each(ENGINES)(
           // The child's archive stops its running Turn.
           const { lastSeenAt } = await (
             await fixture.webRequest(
-              `/api/conversations/${encodeURIComponent(childOf(fixture))}`,
+              `/api/threads/${encodeURIComponent(childOf(fixture))}`,
               {},
             )
           ).json();
-          await fixture.webRequest("/api/conversations/archive", {
+          await fixture.webRequest("/api/threads/archive", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({

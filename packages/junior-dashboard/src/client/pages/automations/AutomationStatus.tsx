@@ -126,10 +126,10 @@ export function automationProblemSummary(
   // when another problem leads the row.
   const action = triggerProblem
     ? { label: "Change trigger", to: automationPath(automation.id, "edit") }
-    : automation.lastConversationId
+    : automation.lastThreadId
       ? {
           label: "Open last run",
-          to: threadPath(automation.lastConversationId),
+          to: threadPath(automation.lastThreadId),
         }
       : runs;
   if (problem === "trigger") {
@@ -238,10 +238,10 @@ export function AutomationAttention({
         >
           Change trigger
         </Link>
-      ) : automation.lastConversationId ? (
+      ) : automation.lastThreadId ? (
         <Link
           className={cn(buttonVariants({ variant: "default" }), "mt-3")}
-          to={threadPath(automation.lastConversationId)}
+          to={threadPath(automation.lastThreadId)}
         >
           Open last run
         </Link>

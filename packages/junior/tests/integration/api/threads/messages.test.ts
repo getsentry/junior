@@ -50,7 +50,7 @@ function apiFor(email: string): Hono<JuniorApiEnv> {
 /** Join a public root, as the dashboard does. */
 async function join(email: string, conversationId: string) {
   return await apiFor(email).request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/participants/me`,
     { method: "PUT" },
   );
 }
@@ -61,7 +61,7 @@ describe("conversation messages API", () => {
       await createThreadFixture(testApp());
     const post = async (conversationId: string, idempotencyKey: string) =>
       await apiFor("newcomer@example.com").request(
-        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+        `http://localhost/api/threads/${encodeURIComponent(conversationId)}/messages`,
         {
           body: JSON.stringify({ idempotencyKey, message: "Can I help?" }),
           headers: { "content-type": "application/json" },
@@ -74,17 +74,17 @@ describe("conversation messages API", () => {
       { actor, idempotencyKey: "join-public-root", message: "first" },
       { conversationStore, queue, state },
     );
-    expect((await post(shared.conversationId, "before-join")).status).toBe(403);
-    expect(
-      (await join("newcomer@example.com", shared.conversationId)).status,
-    ).toBe(200);
-    const joined = await post(shared.conversationId, "join-public");
+    expect((await post(shared.threadId, "before-join")).status).toBe(403);
+    expect((await join("newcomer@example.com", shared.threadId)).status).toBe(
+      200,
+    );
+    const joined = await post(shared.threadId, "join-public");
     expect(joined.status).toBe(200);
     const accepted = acceptedThreadMessageSchema.parse(await joined.json());
     const pending = threadPendingMessagesReportSchema.parse(
       await (
         await apiFor("newcomer@example.com").request(
-          `http://localhost/api/conversations/${encodeURIComponent(shared.conversationId)}/queued-messages`,
+          `http://localhost/api/threads/${encodeURIComponent(shared.threadId)}/queued-messages`,
         )
       ).json(),
     );
@@ -107,9 +107,7 @@ describe("conversation messages API", () => {
       },
       { conversationStore, queue, state },
     );
-    expect((await post(secret.conversationId, "join-private")).status).toBe(
-      403,
-    );
+    expect((await post(secret.threadId, "join-private")).status).toBe(403);
   });
 
   it("does not link a Slack root Actor to a person who posts from the dashboard", async () => {
@@ -135,7 +133,7 @@ describe("conversation messages API", () => {
 
     expect((await join("newcomer@example.com", posted)).status).toBe(200);
     const response = await apiFor("newcomer@example.com").request(
-      `http://localhost/api/conversations/${encodeURIComponent(posted)}/messages`,
+      `http://localhost/api/threads/${encodeURIComponent(posted)}/messages`,
       {
         body: JSON.stringify({ idempotencyKey: "join-slack", message: "Hi" }),
         headers: { "content-type": "application/json" },
@@ -181,7 +179,7 @@ describe("conversation messages API", () => {
     const api = apiFor(actor.email);
     const created = acceptedThreadMessageSchema.parse(
       await (
-        await api.request("http://localhost/api/conversations", {
+        await api.request("http://localhost/api/threads", {
           body: JSON.stringify({
             idempotencyKey: "mention-name",
             message: "<@UCLEO1234> can you check this?",
@@ -197,7 +195,7 @@ describe("conversation messages API", () => {
     const pending = threadPendingMessagesReportSchema.parse(
       await (
         await api.request(
-          `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
+          `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/queued-messages`,
         )
       ).json(),
     );
@@ -234,7 +232,7 @@ describe("conversation messages on the core Turn engine", () => {
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(configured);
     const sourceOf = async (visibility: "private" | "public") => {
-      const { conversationId } = await createAndEnqueueThread(
+      const { threadId: conversationId } = await createAndEnqueueThread(
         configured,
         {
           actor,

@@ -22,7 +22,9 @@ export const threadChildAgentSchema = z
     /** When the child was archived for everyone, or null. */
     archivedAt: z.string().datetime().nullable(),
     childAgentTotals: threadChildAgentTotalsSchema.optional(),
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     cumulativeDurationMs: z.number(),
     cumulativeUsage: threadUsageSchema.optional(),
     kind: z.enum(["thread", "task"]),
@@ -59,7 +61,9 @@ export const threadChildAgentSchema = z
 export const threadChildAgentsReportSchema = z
   .object({
     agents: z.array(threadChildAgentSchema),
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
   })
   .strict();
 

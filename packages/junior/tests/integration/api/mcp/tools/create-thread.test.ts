@@ -27,6 +27,7 @@ describe("createConversation MCP tool", () => {
     const listed = await call("searchConversations");
 
     expect(created.structuredContent).toEqual({
+      threadId: conversationId,
       conversationId: expect.any(String),
       cursor: expect.any(String),
       messageId: expect.any(String),

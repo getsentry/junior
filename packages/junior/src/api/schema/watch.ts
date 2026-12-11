@@ -13,7 +13,9 @@ export const threadWatchSchema = z
     /** Absent when the Conversation itself created the Watch. */
     childAgent: z
       .object({
-        conversationId: z.string().min(1),
+        threadId: z.string().min(1),
+        /** Deprecated: use `threadId`. */
+        conversationId: z.string().min(1).optional().meta({ deprecated: true }),
         name: z.string().min(1).optional(),
       })
       .strict()
@@ -52,7 +54,9 @@ export const threadWatchSchema = z
 /** Active Watches that one Conversation owns, oldest first. */
 export const threadWatchesReportSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
+    /** Deprecated: use `threadId`. */
+    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     watches: z.array(threadWatchSchema),
   })
   .strict();

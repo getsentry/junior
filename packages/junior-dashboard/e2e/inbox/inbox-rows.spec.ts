@@ -146,18 +146,18 @@ test.describe("new UI", () => {
         {
           ...license,
           owner: { id: RELEASE_THREAD_ID, kind: "conversation" },
-          rootConversationId: RELEASE_THREAD_ID,
+          rootThreadId: RELEASE_THREAD_ID,
         },
       ],
     });
     // The preview holds only the first 400 chars of the message, so give
     // the row a short one with a mention and a pull request.
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         const feed = await mockFeedPage(route);
-        for (const row of feed.conversations) {
-          if (row.conversationId === RELEASE_THREAD_ID && row.activityPreview) {
+        for (const row of feed.threads) {
+          if (row.threadId === RELEASE_THREAD_ID && row.activityPreview) {
             row.activityPreview.text =
               "<@U123> asks for a review of https://github.com/getsentry/payments/pull/91";
           }
@@ -259,10 +259,10 @@ test.describe("new UI", () => {
   }) => {
     const long = `Package release and self-update${", with every step it took to ship".repeat(8)}`;
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         const feed = await mockFeedPage(route);
-        for (const row of feed.conversations) {
+        for (const row of feed.threads) {
           if (row.displayTitle === "Package release and self-update")
             row.displayTitle = long;
         }
@@ -291,10 +291,10 @@ test.describe("new UI", () => {
     let grown = false;
     let baseline = false;
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         const feed = await mockFeedPage(route);
-        for (const row of feed.conversations) {
+        for (const row of feed.threads) {
           if (grown && row.displayTitle === CHECKOUT) row.displayTitle = long;
         }
         await route.fulfill({ json: feed });
@@ -306,8 +306,8 @@ test.describe("new UI", () => {
       const moved = grown;
       await route.fulfill({
         json: {
-          conversationDetails: {},
-          conversations: moved ? "mock title:grown" : "mock",
+          threadDetails: {},
+          threads: moved ? "mock title:grown" : "mock",
           inboxItems: "mock",
           spend: "mock",
         },
@@ -333,12 +333,11 @@ test.describe("new UI", () => {
   }) => {
     await comfortable(page);
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         const feed = await mockFeedPage(route);
-        for (const row of feed.conversations) {
-          if (row.conversationId === SENTAUR_THREAD_ID)
-            row.treeState = "needs_input";
+        for (const row of feed.threads) {
+          if (row.threadId === SENTAUR_THREAD_ID) row.treeState = "needs_input";
         }
         await route.fulfill({ json: feed });
       },
@@ -552,10 +551,10 @@ test.describe("new UI", () => {
       })),
     ];
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         const feed = await mockFeedPage(route);
-        for (const row of feed.conversations) {
+        for (const row of feed.threads) {
           if (row.displayTitle === "Package release and self-update")
             row.sidebarAnnotations = work;
         }

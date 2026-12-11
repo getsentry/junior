@@ -24,11 +24,11 @@ describe("joinConversation and leaveConversation MCP tools", () => {
     });
     const call = await connectMcpTools();
 
-    const own = await call("leaveConversation", {
-      conversationId: "slack:C123:1700000000.000400",
+    const own = await call("leaveThread", {
+      threadId: "slack:C123:1700000000.000400",
     });
-    const other = await call("leaveConversation", {
-      conversationId: "slack:C123:1700000000.000500",
+    const other = await call("leaveThread", {
+      threadId: "slack:C123:1700000000.000500",
     });
 
     expect(own.structuredContent).toEqual({ archivedAt: expect.any(String) });
@@ -58,8 +58,8 @@ describe("joinConversation and leaveConversation MCP tools", () => {
       });
 
     expect(await send()).toMatchObject({ isError: true });
-    const joined = await call("joinConversation", {
-      conversationId: "slack:C123:1700000000.000600",
+    const joined = await call("joinThread", {
+      threadId: "slack:C123:1700000000.000600",
     });
 
     expect(joined.structuredContent).toEqual({ archivedAt: null });

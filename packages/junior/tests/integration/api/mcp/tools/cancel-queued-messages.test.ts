@@ -25,7 +25,7 @@ describe("cancelQueuedMessages MCP tool", () => {
     expect(result.structuredContent).toEqual({
       cancelledCount: 0,
       cancelledInboundMessageIds: [],
-      conversationId: "slack:C123:1700000000.000300",
+      threadId: "slack:C123:1700000000.000300",
     });
   });
 

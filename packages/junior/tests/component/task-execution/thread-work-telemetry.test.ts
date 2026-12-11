@@ -244,18 +244,16 @@ describe("conversation work telemetry", () => {
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(testApp());
     const accepted = await Sentry.startNewTrace(() =>
-      Sentry.startSpan(
-        { name: "POST /api/conversations", op: "http.server" },
-        () =>
-          createAndEnqueueThread(
-            testApp(),
-            {
-              actor,
-              idempotencyKey: "telemetry-1",
-              message: "Start a dashboard turn.",
-            },
-            { conversationStore, queue, state },
-          ),
+      Sentry.startSpan({ name: "POST /api/threads", op: "http.server" }, () =>
+        createAndEnqueueThread(
+          testApp(),
+          {
+            actor,
+            idempotencyKey: "telemetry-1",
+            message: "Start a dashboard turn.",
+          },
+          { conversationStore, queue, state },
+        ),
       ),
     );
     const worker = createThreadTurnWorker(testApp(), doneAgentRunner);
@@ -277,7 +275,7 @@ describe("conversation work telemetry", () => {
         trace_id: request?.trace_id,
         parent_span_id: request?.span_id,
         attributes: expect.objectContaining({
-          "gen_ai.conversation.id": accepted.conversationId,
+          "gen_ai.conversation.id": accepted.threadId,
           "app.turn.input_count": 1,
           "app.turn.wait_ms": expect.any(Number),
         }),

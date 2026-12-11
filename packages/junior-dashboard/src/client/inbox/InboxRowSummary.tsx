@@ -20,7 +20,7 @@ export function rowSummary(conversation: Thread | undefined) {
  */
 export function RowSummary(props: {
   comfortable: boolean;
-  conversationId: string | undefined;
+  threadId: string | undefined;
   expanded: boolean;
   /** The row's linked work, so the summary's links show their chips. */
   objects: readonly OwnedObjectAnnotation[];
@@ -46,10 +46,7 @@ export function RowSummary(props: {
         {/* As messages show it: links show as chips, so the clamp ends on
             a word or a chip, not inside a URL. One line runs the
             paragraphs together; more lines keep them. */}
-        <InboxItemObjects
-          cards={props.objects}
-          conversationId={props.conversationId}
-        >
+        <InboxItemObjects cards={props.objects} threadId={props.threadId}>
           <DisplayText
             chips
             inline

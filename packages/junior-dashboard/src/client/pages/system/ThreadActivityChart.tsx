@@ -28,8 +28,8 @@ export function ThreadActivityChart(props: {
   days: ThreadMetricDay[];
 }) {
   const bucketUnit = props.bucketUnit ?? "day";
-  const maximum = Math.max(1, ...props.days.map((day) => day.conversations));
-  const values = props.days.map((day) => day.conversations);
+  const maximum = Math.max(1, ...props.days.map((day) => day.threads));
+  const values = props.days.map((day) => day.threads);
   const total = values.reduce((sum, value) => sum + value, 0);
   const average = activityChartAverage(values);
 
@@ -58,7 +58,7 @@ export function ThreadActivityChart(props: {
               content={
                 <ActivityChartTooltipContent
                   rows={(day: ThreadMetricDay) => [
-                    ["conversations", day.conversations],
+                    ["conversations", day.threads],
                   ]}
                 />
               }

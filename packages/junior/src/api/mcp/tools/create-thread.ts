@@ -82,19 +82,17 @@ export function registerCreateThreadTool(
       } catch (error) {
         return apiToolError(error);
       }
+      const { threadId } = accepted;
       return mcpToolResult({
         ...accepted,
-        ...(await readMcpPendingWorkAfterSend(
-          app,
-          user,
-          accepted.conversationId,
-        )),
+        conversationId: threadId,
+        ...(await readMcpPendingWorkAfterSend(app, user, accepted.threadId)),
         // A new Conversation has no events yet.
         cursor: encodeThreadCursor(app, {
-          conversationId: accepted.conversationId,
+          conversationId: threadId,
           seq: -1,
         }),
-        url: getDashboardThreadLink(app, accepted.conversationId),
+        url: getDashboardThreadLink(app, accepted.threadId),
       });
     },
   );
