@@ -622,6 +622,7 @@ export function ThreadPage(props: {
     <ArtifactCommentsContext value={artifactComments}>
       <ArtifactPreviewPanel
         card={preview}
+        conversationId={conversationId}
         onClose={() => setPreview(undefined)}
       />
     </ArtifactCommentsContext>

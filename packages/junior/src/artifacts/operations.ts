@@ -15,6 +15,10 @@ import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
 import { previewSandboxRuns, readVisibleArtifactPreview } from "./preview";
 import {
+  artifactPreviewStartSchema,
+  artifactPreviewStatusSchema,
+} from "./preview-schema";
+import {
   checkoutExists,
   DEV_SERVER_PORT,
   pollPreviewServer,
@@ -23,23 +27,6 @@ import {
 import { artifactToolConfig } from "./tool-support";
 
 const paramsSchema = z.object({ slug: z.string().min(1) }).strict();
-
-/**
- * The state of an artifact's dev preview. `starting`: its dev server runs
- * but does not answer yet. `stopped`: its dev server or sandbox stopped.
- */
-const artifactPreviewStatusSchema = z.object({
-  status: z.enum(["running", "starting", "stopped"]),
-});
-
-/**
- * The result of a start. `starting`: poll the status until it runs.
- * `unavailable`: only the agent can open it again, such as when its
- * sandbox is gone.
- */
-const artifactPreviewStartSchema = z.object({
-  status: z.enum(["running", "starting", "unavailable"]),
-});
 
 async function requirePreview(
   db: JuniorSqlDatabase,
