@@ -18,7 +18,7 @@ const count = z.number().int().nonnegative();
 const agentDaySchema = z
   .object({
     date: z.string(),
-    conversations: count,
+    threads: count,
     cost_usd: usd.describe("Model spend of every Turn on the day."),
     tokens: count,
     person_cost_usd: usd.describe(
@@ -30,7 +30,7 @@ const agentDaySchema = z
       .describe("Median spend of one active person. Null with no person."),
     automation_cost_usd: usd.describe("Spend in Automation runs."),
     event_cost_usd: usd.describe(
-      "Spend in other Turns of Conversations that a verified person started.",
+      "Spend in other Turns of Threads that a verified person started.",
     ),
     other_cost_usd: usd.describe("Spend in every other Turn."),
     guardian_cost_usd: usd.describe("Spend of Guardian action reviews."),
@@ -52,10 +52,7 @@ function agentStats(report: ThreadStatsReport) {
     window_start: report.windowStart,
     window_end: report.windowEnd,
     totals: {
-      conversations: report.metricDays.reduce(
-        (sum, day) => sum + day.conversations,
-        0,
-      ),
+      threads: report.metricDays.reduce((sum, day) => sum + day.threads, 0),
       cost_usd: sumUsd(report.metricDays.map((day) => day.costUsd)),
       guardian_cost_usd: report.guardian.costUsd ?? 0,
       merged_code_changes: report.metricDays.reduce(
@@ -67,7 +64,7 @@ function agentStats(report: ThreadStatsReport) {
       const person = spend.get(day.date);
       return {
         date: day.date,
-        conversations: day.conversations,
+        threads: day.threads,
         cost_usd: day.costUsd ?? 0,
         tokens: day.tokens ?? 0,
         person_cost_usd: person?.personCostUsd ?? 0,
@@ -83,20 +80,20 @@ function agentStats(report: ThreadStatsReport) {
   };
 }
 
-/** Read Conversation activity and model spend, for the System page. */
+/** Read Thread activity and model spend, for the System page. */
 export const getThreadStatsOperation = defineOperation({
-  name: "getConversationStats",
+  name: "getThreadStats",
   description:
-    "Read Conversation activity, model spend, and Guardian activity for the recent UTC days and hours.",
+    "Read Thread activity, model spend, and Guardian activity for the recent UTC days and hours.",
   input: z.object({}),
   output: threadStatsReportSchema,
   annotations: readAnnotations,
   run: async (_viewer, _input, { app, waitUntil }) =>
     await readThreadStats({ app, waitUntil }),
-  api: { method: "GET", path: "/api/conversations/stats" },
+  api: { method: "GET", path: "/api/threads/stats" },
   agent: {
     ...agentSystemRead,
-    description: `Read this deployment's model spend in US dollars: totals for the last 90 UTC days, and for each of the last ${AGENT_DAYS} days the spend split by who started the work, Guardian spend, Conversations, tokens, and merged code changes.`,
+    description: `Read this deployment's model spend in US dollars: totals for the last 90 UTC days, and for each of the last ${AGENT_DAYS} days the spend split by who started the work, Guardian spend, Threads, tokens, and merged code changes.`,
     output: {
       schema: z
         .object({
@@ -104,7 +101,7 @@ export const getThreadStatsOperation = defineOperation({
           window_end: z.string().describe("Last UTC day, today."),
           totals: z
             .object({
-              conversations: count,
+              threads: count,
               cost_usd: usd,
               guardian_cost_usd: usd,
               merged_code_changes: count,

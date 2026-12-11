@@ -350,9 +350,7 @@ const CORE_TOOLS = {
     agentOperationToolDefinition(getCacheWarmingSavingsOperation),
   ),
   getCacheHealth: always(agentOperationToolDefinition(getCacheHealthOperation)),
-  getConversationStats: always(
-    agentOperationToolDefinition(getThreadStatsOperation),
-  ),
+  getThreadStats: always(agentOperationToolDefinition(getThreadStatsOperation)),
 } satisfies Record<string, StaticToolEntry | RunBuiltToolEntry>;
 
 type CoreToolSlotKey = keyof typeof CORE_TOOLS;

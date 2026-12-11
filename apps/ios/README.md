@@ -20,7 +20,7 @@ never the dashboard's `/api/*` routes.
 | `fastlane/`             | The TestFlight betas and the External Testers promotion. `TestFlight.md` tells how they and their notes work. |
 | `scripts/`              | `mock-server.mjs`, `bundle-mock-server.mjs`, `export-demo-data.mjs`, `xcbuild.sh`, `sim.sh`, `device.sh`, `generate-icons.mjs`, and the CI steps in `.github/workflows/ios*.yml`. |
 
-Each screen calls MCP tools (`searchConversations`, `getConversation`,
+Each screen calls MCP tools (`searchThreads`, `getThread`,
 `sendMessage`, …); their result types mirror the tool schemas in
 `packages/junior/src/api/mcp`. What MCP lacks (answering an Inbox item,
 changing an Automation, the event log) opens the dashboard in the default

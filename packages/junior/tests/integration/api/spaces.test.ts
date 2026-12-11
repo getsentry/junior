@@ -50,7 +50,7 @@ async function detail(app: Hono<JuniorApiEnv>, conversationId: string) {
   const response = await request(
     app,
     "GET",
-    `/conversations/${encodeURIComponent(conversationId)}`,
+    `/threads/${encodeURIComponent(conversationId)}`,
   );
   expect(response.status).toBe(200);
   return threadDetailReportSchema.parse(await response.json());
@@ -64,9 +64,9 @@ async function detailVersion(app: Hono<JuniorApiEnv>, conversationId: string) {
   const response = await request(
     app,
     "GET",
-    `/versions?${new URLSearchParams({ conversationIds: conversationId })}`,
+    `/versions?${new URLSearchParams({ threadIds: conversationId })}`,
   );
-  return versionsSchema.parse(await response.json()).conversationDetails[
+  return versionsSchema.parse(await response.json()).threadDetails[
     conversationId
   ];
 }
@@ -79,7 +79,7 @@ async function moveTo(
   return await request(
     app,
     "PATCH",
-    `/conversations/${encodeURIComponent(conversationId)}`,
+    `/threads/${encodeURIComponent(conversationId)}`,
     { spaceId },
   );
 }
@@ -88,14 +88,14 @@ async function moveTo(
 async function leadOf(app: Hono<JuniorApiEnv>, spaceId: string) {
   const response = await send(app, "GET", `/${spaceId}`);
   expect(response.status).toBe(200);
-  return spaceSchema.parse(await response.json()).rootConversationId;
+  return spaceSchema.parse(await response.json()).rootThreadId;
 }
 
 async function leave(app: Hono<JuniorApiEnv>, conversationId: string) {
   return await request(
     app,
     "DELETE",
-    `/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+    `/threads/${encodeURIComponent(conversationId)}/participants/me`,
   );
 }
 
@@ -107,7 +107,7 @@ async function postMessage(
   return await request(
     app,
     "POST",
-    `/conversations/${encodeURIComponent(conversationId)}/messages`,
+    `/threads/${encodeURIComponent(conversationId)}/messages`,
     { idempotencyKey: key, message: "Hi" },
   );
 }
@@ -128,13 +128,13 @@ async function searchedSpaces(app: Hono<JuniorApiEnv>, q: string) {
   const response = await request(
     app,
     "GET",
-    `/conversations?${new URLSearchParams({ q })}`,
+    `/threads?${new URLSearchParams({ q })}`,
   );
   expect(response.status).toBe(200);
   return threadFeedSchema
     .parse(await response.json())
-    .conversations.flatMap((row) => {
-      if (!row.space || row.parentConversationId) return [];
+    .threads.flatMap((row) => {
+      if (!row.space || row.parentThreadId) return [];
       // The palette shows only the Space, so its Threads are not read.
       expect(row.threads).toBeUndefined();
       return [row.space?.name];
@@ -215,7 +215,7 @@ describe("Spaces API", () => {
     const joined = await request(
       bo,
       "PUT",
-      `/conversations/${encodeURIComponent(lead)}/participants/me`,
+      `/threads/${encodeURIComponent(lead)}/participants/me`,
     );
     expect(joined.status).toBe(200);
     expect(await readByBo()).toMatchObject({
@@ -321,7 +321,7 @@ describe("Spaces API", () => {
     // Only members start work in a Space, and the work is public.
     expect(
       (
-        await request(bo, "POST", "/conversations", {
+        await request(bo, "POST", "/threads", {
           idempotencyKey: "bo-in-ledger",
           message: "Hi",
           spaceId: space.id,
@@ -330,7 +330,7 @@ describe("Spaces API", () => {
     ).toBe(403);
     expect(
       (
-        await request(ana, "POST", "/conversations", {
+        await request(ana, "POST", "/threads", {
           idempotencyKey: "ana-private",
           message: "Hi",
           spaceId: space.id,
@@ -351,7 +351,7 @@ describe("Spaces API", () => {
     // Anyone can read the public Space's list. Rows and the detail name the
     // Space.
     const rows = await spaceFeed(bo, space.id);
-    expect(rows.map((row) => row.conversationId)).toEqual([inSpace]);
+    expect(rows.map((row) => row.threadId)).toEqual([inSpace]);
     expect(rows[0]?.space).toEqual({ id: space.id, name: "Ledger" });
     expect(await detailSpace(ana, oneOff)).toBeNull();
     // A child is in the Space of its root, and moves only with it.
@@ -368,12 +368,12 @@ describe("Spaces API", () => {
     // The Space's feed lists its work, with each one's Threads. A member's
     // own feed lists roots, so it leaves the Space's work out.
     const anaRow = (await spaceFeed(ana, space.id)).find(
-      (row) => row.conversationId === inSpace,
+      (row) => row.threadId === inSpace,
     );
-    expect(anaRow?.threads?.map((row) => row.conversationId)).toEqual([thread]);
-    expect(
-      (await spaceFeed(ana, "")).map((row) => row.conversationId),
-    ).not.toContain(inSpace);
+    expect(anaRow?.threads?.map((row) => row.threadId)).toEqual([thread]);
+    expect((await spaceFeed(ana, "")).map((row) => row.threadId)).not.toContain(
+      inSpace,
+    );
 
     // A move writes only the root, and the child's detail token still
     // changes, so an open child detail refreshes its Space.
@@ -389,7 +389,7 @@ describe("Spaces API", () => {
       space: { id: space.id, name: "Ledger" },
     });
     expect(
-      (await spaceFeed(ana, space.id)).map((row) => row.conversationId).sort(),
+      (await spaceFeed(ana, space.id)).map((row) => row.threadId).sort(),
     ).toEqual([inSpace, oneOff].sort());
     expect((await leave(ana, await leadOf(ana, other.id))).status).toBe(200);
     expect((await moveTo(ana, oneOff, other.id)).status).toBe(403);
@@ -398,20 +398,20 @@ describe("Spaces API", () => {
         await (await moveTo(ana, oneOff, null)).json(),
       ),
     ).toEqual({ space: null });
-    expect(
-      (await spaceFeed(ana, space.id)).map((row) => row.conversationId),
-    ).toEqual([inSpace]);
+    expect((await spaceFeed(ana, space.id)).map((row) => row.threadId)).toEqual(
+      [inSpace],
+    );
 
     // Only a root is joined or left. The Space's work follows its Lead, so
     // its detail offers neither, and both refuse.
     const inSpaceDetail = await detail(ana, inSpace);
     expect(inSpaceDetail).not.toHaveProperty("joined");
-    const leadId = inSpaceDetail.parentConversationId!;
+    const leadId = inSpaceDetail.parentThreadId!;
     for (const method of ["PUT", "DELETE"] as const) {
       const refused = await request(
         ana,
         method,
-        `/conversations/${encodeURIComponent(inSpace)}/participants/me`,
+        `/threads/${encodeURIComponent(inSpace)}/participants/me`,
       );
       expect(refused.status).toBe(409);
     }
@@ -421,13 +421,13 @@ describe("Spaces API", () => {
     const left = await request(
       ana,
       "DELETE",
-      `/conversations/${encodeURIComponent(leadId)}/participants/me`,
+      `/threads/${encodeURIComponent(leadId)}/participants/me`,
     );
     expect(left.status).toBe(200);
     expect(await left.json()).toEqual({ archivedAt: null });
-    expect(
-      (await spaceFeed(ana, space.id)).map((row) => row.conversationId),
-    ).toEqual([inSpace]);
+    expect((await spaceFeed(ana, space.id)).map((row) => row.threadId)).toEqual(
+      [inSpace],
+    );
   });
 
   it("finds and moves Conversations into, between, and out of Spaces with the agent tools", async () => {
@@ -571,7 +571,7 @@ describe("Spaces API", () => {
     // Its Conversations take its visibility, and only members read them.
     expect(
       (
-        await request(ana, "POST", "/conversations", {
+        await request(ana, "POST", "/threads", {
           idempotencyKey: "payroll-public",
           message: "Hi",
           spaceId: space.id,
@@ -595,7 +595,7 @@ describe("Spaces API", () => {
       request(
         app,
         "POST",
-        `/conversations/${encodeURIComponent(lead)}/participants`,
+        `/threads/${encodeURIComponent(lead)}/participants`,
         { userId },
       );
     const found = userSearchReportSchema.parse(
@@ -603,7 +603,7 @@ describe("Spaces API", () => {
         await request(
           ana,
           "GET",
-          `/people/user-search?${new URLSearchParams({ conversationId: lead, q: "spaces-private-bo" })}`,
+          `/people/user-search?${new URLSearchParams({ threadId: lead, q: "spaces-private-bo" })}`,
         )
       ).json(),
     ).users;
@@ -625,9 +625,9 @@ describe("Spaces API", () => {
       space: spaceRef,
       visibility: "private",
     });
-    expect(
-      (await spaceFeed(bo, space.id)).map((row) => row.conversationId),
-    ).toEqual([inSpace]);
+    expect((await spaceFeed(bo, space.id)).map((row) => row.threadId)).toEqual([
+      inSpace,
+    ]);
     expect(await searchedSpaces(bo, "payroll")).toEqual(["Payroll audit"]);
 
     // Data stays in the Space: Conversations in it read each other, and a

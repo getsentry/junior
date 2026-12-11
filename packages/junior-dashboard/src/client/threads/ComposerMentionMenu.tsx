@@ -57,12 +57,12 @@ const MEMORY_SOURCES = ["memories"] as const;
 export function ComposerMentionMenu(props: { typeahead: ComposerTypeahead }) {
   const open = props.typeahead.query !== undefined;
   const query = props.typeahead.query?.trim() ?? "";
-  const conversationId = useContext(ComposerThreadContext)?.conversationId;
+  const threadId = useContext(ComposerThreadContext)?.threadId;
   const sources = [
-    usePeopleSource(query, conversationId),
-    useThreadSource(open, query, conversationId),
-    useTaskSource(open, query, conversationId),
-    useFileSource(query, conversationId),
+    usePeopleSource(query, threadId),
+    useThreadSource(open, query, threadId),
+    useTaskSource(open, query, threadId),
+    useFileSource(query, threadId),
     useMemorySource(query),
   ];
   return (
@@ -79,22 +79,22 @@ export function ComposerMentionMenu(props: { typeahead: ComposerTypeahead }) {
 // of this Conversation.
 function usePeopleSource(
   query: string,
-  conversationId: string | undefined,
+  threadId: string | undefined,
 ): ComposerMenuSource {
   const participants =
     useQueryClient().getQueryData<ThreadSnapshot>(
-      threadDetailQueryKey(conversationId),
+      threadDetailQueryKey(threadId),
     )?.participants ?? [];
   const search = useQuery({
     enabled: query.length > 0,
     placeholderData: keepPreviousData,
-    queryKey: ["dashboard", "people", "search", conversationId, query],
+    queryKey: ["dashboard", "people", "search", threadId, query],
     queryFn: ({ signal }) =>
       fetchDashboardJson(
         peopleSearchReportSchema,
         `/api/people/search?${new URLSearchParams({
           q: query,
-          ...(conversationId ? { conversationId } : undefined),
+          ...(threadId ? { threadId } : undefined),
         })}`,
         signal,
       ),
@@ -135,7 +135,7 @@ function usePeopleSource(
 function useThreadSource(
   open: boolean,
   query: string,
-  conversationId: string | undefined,
+  threadId: string | undefined,
 ): ComposerMenuSource {
   const debounced = useDebouncedValue(query, SERVER_SEARCH_DEBOUNCE_MS);
   const search = useQuery({
@@ -146,26 +146,26 @@ function useThreadSource(
       fetchDashboardJson(
         threadFeedSchema,
         // Without `q`, the feed lists the most recent Conversations first.
-        `/api/conversations?${new URLSearchParams(debounced ? { q: debounced } : {})}`,
+        `/api/threads?${new URLSearchParams(debounced ? { q: debounced } : {})}`,
         signal,
       ),
     staleTime: SEARCH_STALE_MS,
   });
   const stale = search.isPlaceholderData || debounced !== query;
-  const rows = (search.data?.conversations ?? [])
+  const rows = (search.data?.threads ?? [])
     // A Conversation does not need a link to itself.
-    .filter((row) => row.conversationId !== conversationId)
+    .filter((row) => row.threadId !== threadId)
     .slice(0, SOURCE_ROW_LIMIT)
     .map((row): ComposerMenuRow => {
-      const title = linkLabel(row.displayTitle) || row.conversationId;
+      const title = linkLabel(row.displayTitle) || row.threadId;
       const reference: ComposerReference = {
         kind: "conversation",
-        url: threadUrl(row.conversationId),
+        url: threadUrl(row.threadId),
         title,
         state: statusIndicatorState(row),
       };
       return {
-        key: `conversation:${row.conversationId}`,
+        key: `conversation:${row.threadId}`,
         group: "Conversations",
         icon: <ReferenceIcon reference={reference} />,
         label: title,
@@ -190,19 +190,19 @@ function useThreadSource(
 function useTaskSource(
   open: boolean,
   query: string,
-  conversationId: string | undefined,
+  threadId: string | undefined,
 ): ComposerMenuSource {
   // Fetch the list on the first `@`, not on every composer mount.
   const wanted = useLatch(open);
   const agents = useThreadChildAgents(
-    conversationId ?? "",
-    Boolean(conversationId) && wanted,
+    threadId ?? "",
+    Boolean(threadId) && wanted,
   );
   const rows = (agents.data?.agents ?? [])
     .flatMap((agent) => {
       if (agent.redacted) return [];
       const title =
-        linkLabel(agent.title ?? agent.name ?? "") || agent.conversationId;
+        linkLabel(agent.title ?? agent.name ?? "") || agent.threadId;
       const match = quickOpenMatch(title, query);
       return match ? [{ agent, match, title }] : [];
     })
@@ -211,11 +211,11 @@ function useTaskSource(
     .map(({ agent, match, title }): ComposerMenuRow => {
       const reference: ComposerReference = {
         kind: "task",
-        url: threadUrl(agent.conversationId),
+        url: threadUrl(agent.threadId),
         title,
       };
       return {
-        key: `task:${agent.conversationId}`,
+        key: `task:${agent.threadId}`,
         group: "Tasks",
         icon: <ReferenceIcon reference={reference} />,
         label: title,
@@ -237,13 +237,13 @@ function useTaskSource(
 // history, so a mention is the file name.
 function useFileSource(
   query: string,
-  conversationId: string | undefined,
+  threadId: string | undefined,
 ): ComposerMenuSource {
   // The Conversation page keeps its detail fresh. The menu only reads it.
   const detail = useQueryClient().getQueryData<ThreadSnapshot>(
-    threadDetailQueryKey(conversationId),
+    threadDetailQueryKey(threadId),
   );
-  if (!conversationId || !detail) return { pending: false, rows: [] };
+  if (!threadId || !detail) return { pending: false, rows: [] };
   const files = new Map<string, MessageAttachment>();
   for (const { data } of detail.events) {
     const attachments =

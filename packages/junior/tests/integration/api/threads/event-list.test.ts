@@ -104,7 +104,7 @@ function turn(index: number, createdAtMs: number, replies = 1) {
 async function readDefaultDetailAndHistory(conversationId: string) {
   const app = createJuniorApi({ app: testApp() });
   const response = await app.request(
-    `http://localhost/api/conversations/${conversationId}`,
+    `http://localhost/api/threads/${conversationId}`,
   );
   expect(response.status).toBe(200);
   const detail = threadDetailReportSchema.parse(await response.json());
@@ -112,7 +112,7 @@ async function readDefaultDetailAndHistory(conversationId: string) {
   let before = detail.previousCursor;
   while (before) {
     const pageResponse = await app.request(
-      `http://localhost/api/conversations/${conversationId}/events?before=${encodeURIComponent(before)}&limit=7`,
+      `http://localhost/api/threads/${conversationId}/events?before=${encodeURIComponent(before)}&limit=7`,
     );
     const page = threadEventPageSchema.parse(await pageResponse.json());
     pages.unshift(page.events);
@@ -155,7 +155,7 @@ describe("conversation event list API", () => {
 
     const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
-      `http://localhost/api/conversations/${conversationId}?limit=1`,
+      `http://localhost/api/threads/${conversationId}?limit=1`,
     );
     expect(detailResponse.status).toBe(200);
     const detail = threadDetailReportSchema.parse(await detailResponse.json());
@@ -165,7 +165,7 @@ describe("conversation event list API", () => {
           type: "subagent",
           startedSeq: 74,
           startedAt: "1970-01-01T00:00:00.005Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "review",
           status: "completed",
@@ -178,7 +178,7 @@ describe("conversation event list API", () => {
     let before = detail.previousCursor;
     while (before) {
       const response = await app.request(
-        `http://localhost/api/conversations/${conversationId}/events?before=${encodeURIComponent(before)}&limit=2`,
+        `http://localhost/api/threads/${conversationId}/events?before=${encodeURIComponent(before)}&limit=2`,
       );
       expect(response.status).toBe(200);
       const page = threadEventPageSchema.parse(await response.json());
@@ -259,7 +259,7 @@ describe("conversation event list API", () => {
       threadEventPageSchema.parse(
         await (
           await app.request(
-            `http://localhost/api/conversations/${conversationId}/events?${query}`,
+            `http://localhost/api/threads/${conversationId}/events?${query}`,
           )
         ).json(),
       );
@@ -296,7 +296,7 @@ describe("conversation event list API", () => {
     const app = createJuniorApi({ app: testApp() });
     const readPage = async (query: string) => {
       const response = await app.request(
-        `http://localhost/api/conversations/${conversationId}/events?${query}&limit=4`,
+        `http://localhost/api/threads/${conversationId}/events?${query}&limit=4`,
       );
       expect(response.status).toBe(200);
       return threadEventPageSchema.parse(await response.json());
@@ -316,14 +316,14 @@ describe("conversation event list API", () => {
     ]);
 
     const missingTurn = await app.request(
-      `http://localhost/api/conversations/${conversationId}/events?turn=turn-missing`,
+      `http://localhost/api/threads/${conversationId}/events?turn=turn-missing`,
     );
     expect(missingTurn.status).toBe(404);
     expect(apiErrorSchema.parse(await missingTurn.json())).toEqual({
       error: "Turn not found.",
     });
     const missingMessage = await app.request(
-      `http://localhost/api/conversations/${conversationId}/events?message=message-missing`,
+      `http://localhost/api/threads/${conversationId}/events?message=message-missing`,
     );
     expect(missingMessage.status).toBe(404);
   });
@@ -380,7 +380,7 @@ describe("conversation event list API", () => {
       threadDetailReportSchema.parse(
         await (
           await app.request(
-            `http://localhost/api/conversations/${conversationId}?limit=${limit}`,
+            `http://localhost/api/threads/${conversationId}?limit=${limit}`,
           )
         ).json(),
       );
@@ -413,7 +413,7 @@ describe("conversation event list API", () => {
     const earlier = threadEventPageSchema.parse(
       await (
         await app.request(
-          `http://localhost/api/conversations/${conversationId}/events?before=${encodeURIComponent(latest.previousCursor)}&limit=1`,
+          `http://localhost/api/threads/${conversationId}/events?before=${encodeURIComponent(latest.previousCursor)}&limit=1`,
         )
       ).json(),
     );
@@ -467,7 +467,7 @@ describe("conversation event list API", () => {
     ]);
 
     const response = await createJuniorApi({ app: testApp() }).request(
-      `http://localhost/api/conversations/${conversationId}`,
+      `http://localhost/api/threads/${conversationId}`,
     );
     expect(response.status).toBe(200);
     const detail = threadDetailReportSchema.parse(await response.json());
@@ -521,14 +521,14 @@ describe("conversation event list API", () => {
 
     const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
-      `http://localhost/api/conversations/${conversationId}?limit=1`,
+      `http://localhost/api/threads/${conversationId}?limit=1`,
     );
     const detail = threadDetailReportSchema.parse(await detailResponse.json());
     expect(detail.events.map((event) => event.seq)).toEqual([2]);
     if (!detail.previousCursor) throw new Error("Expected a previous cursor");
 
     const historyResponse = await app.request(
-      `http://localhost/api/conversations/${conversationId}/events?before=${encodeURIComponent(detail.previousCursor)}&limit=1`,
+      `http://localhost/api/threads/${conversationId}/events?before=${encodeURIComponent(detail.previousCursor)}&limit=1`,
     );
     expect(historyResponse.status).toBe(200);
     const history = threadEventPageSchema.parse(await historyResponse.json());
@@ -538,7 +538,7 @@ describe("conversation event list API", () => {
           type: "subagent",
           startedSeq: 0,
           startedAt: "1970-01-01T00:00:00.002Z",
-          childConversationId: "child-before-page",
+          childThreadId: "child-before-page",
           childKind: "thread",
           subagentKind: "advisor",
           parentToolCallId: "advisor-before-page",
@@ -585,7 +585,7 @@ describe("conversation event list API", () => {
 
     const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
-      `http://localhost/api/conversations/${conversationId}?limit=1`,
+      `http://localhost/api/threads/${conversationId}?limit=1`,
     );
     const detail = threadDetailReportSchema.parse(await detailResponse.json());
     expect(detail.events).toEqual([
@@ -595,7 +595,7 @@ describe("conversation event list API", () => {
           type: "subagent",
           startedSeq: 0,
           startedAt: "1970-01-01T00:00:00.001Z",
-          childConversationId: "child-far",
+          childThreadId: "child-far",
           childKind: "task",
           subagentKind: "advisor",
           status: "completed",
@@ -633,13 +633,13 @@ describe("conversation event list API", () => {
 
     const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
-      `http://localhost/api/conversations/${conversationId}?limit=1`,
+      `http://localhost/api/threads/${conversationId}?limit=1`,
     );
     const detail = threadDetailReportSchema.parse(await detailResponse.json());
     if (!detail.previousCursor) throw new Error("Expected a previous cursor");
 
     const historyResponse = await app.request(
-      `http://localhost/api/conversations/${conversationId}/events?before=${encodeURIComponent(detail.previousCursor)}&limit=1`,
+      `http://localhost/api/threads/${conversationId}/events?before=${encodeURIComponent(detail.previousCursor)}&limit=1`,
     );
     expect(historyResponse.status).toBe(200);
     const history = threadEventPageSchema.parse(await historyResponse.json());
@@ -673,7 +673,7 @@ describe("conversation event list API", () => {
 
     const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
-      `http://localhost/api/conversations/${firstConversationId}?limit=1`,
+      `http://localhost/api/threads/${firstConversationId}?limit=1`,
     );
     const detail = threadDetailReportSchema.parse(await detailResponse.json());
     const previousCursor = detail.previousCursor;
@@ -687,7 +687,7 @@ describe("conversation event list API", () => {
       [secondConversationId, previousCursor],
     ] as const) {
       const response = await app.request(
-        `http://localhost/api/conversations/${conversationId}/events?before=${encodeURIComponent(cursor)}`,
+        `http://localhost/api/threads/${conversationId}/events?before=${encodeURIComponent(cursor)}`,
       );
       expect(response.status).toBe(400);
       expect(apiErrorSchema.parse(await response.json())).toEqual({
@@ -696,7 +696,7 @@ describe("conversation event list API", () => {
     }
 
     const invalidLimit = await app.request(
-      `http://localhost/api/conversations/${firstConversationId}/events?before=${encodeURIComponent(previousCursor)}&limit=1001`,
+      `http://localhost/api/threads/${firstConversationId}/events?before=${encodeURIComponent(previousCursor)}&limit=1001`,
     );
     expect(invalidLimit.status).toBe(400);
     expect(apiErrorSchema.parse(await invalidLimit.json())).toEqual({
@@ -751,7 +751,7 @@ describe("conversation event list API", () => {
 
     const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}?limit=1`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}?limit=1`,
     );
     const detail = threadDetailReportSchema.parse(await detailResponse.json());
     expect(detail.eventHistory.status).toBe("redacted");
@@ -764,7 +764,7 @@ describe("conversation event list API", () => {
     if (!detail.previousCursor) throw new Error("Expected a previous cursor");
 
     const historyResponse = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/events?before=${encodeURIComponent(detail.previousCursor)}`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/events?before=${encodeURIComponent(detail.previousCursor)}`,
     );
     const history = threadEventPageSchema.parse(await historyResponse.json());
     expect(history.eventHistory.status).toBe("redacted");
@@ -779,7 +779,7 @@ describe("conversation event list API", () => {
       message("private-message-3", 3),
     ]);
     const refreshedResponse = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}?limit=1`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}?limit=1`,
     );
     const refreshed = threadDetailReportSchema.parse(
       await refreshedResponse.json(),
@@ -807,7 +807,7 @@ describe("conversation event list API", () => {
     participantApi.route("/", createJuniorApi({ app: testApp() }));
 
     const participantHistoryResponse = await participantApi.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/events?before=${encodeURIComponent(detail.previousCursor)}`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/events?before=${encodeURIComponent(detail.previousCursor)}`,
     );
     const participantHistory = threadEventPageSchema.parse(
       await participantHistoryResponse.json(),
@@ -821,13 +821,13 @@ describe("conversation event list API", () => {
     });
 
     const participantDetailResponse = await participantApi.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}?limit=1`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}?limit=1`,
     );
     const participantDetail = threadDetailReportSchema.parse(
       await participantDetailResponse.json(),
     );
     const savedResponse = await participantApi.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
     );
     const saved = threadDetailReportSchema.parse(await savedResponse.json());
     const savedCards = saved.events.find(
@@ -859,7 +859,7 @@ describe("conversation event list API", () => {
 
     const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
-      `http://localhost/api/conversations/${conversationId}?limit=1`,
+      `http://localhost/api/threads/${conversationId}?limit=1`,
     );
     const detail = threadDetailReportSchema.parse(await detailResponse.json());
     if (!detail.previousCursor) throw new Error("Expected a previous cursor");
@@ -867,7 +867,7 @@ describe("conversation event list API", () => {
     await purgeThread(testApp(), conversationId, { nowMs: 50 });
 
     const historyResponse = await app.request(
-      `http://localhost/api/conversations/${conversationId}/events?before=${encodeURIComponent(detail.previousCursor)}`,
+      `http://localhost/api/threads/${conversationId}/events?before=${encodeURIComponent(detail.previousCursor)}`,
     );
     const history = threadEventPageSchema.parse(await historyResponse.json());
     expect(history).toMatchObject({
@@ -880,7 +880,7 @@ describe("conversation event list API", () => {
     expect(history.previousCursor).toBeUndefined();
 
     const refreshedResponse = await app.request(
-      `http://localhost/api/conversations/${conversationId}`,
+      `http://localhost/api/threads/${conversationId}`,
     );
     const refreshed = threadDetailReportSchema.parse(
       await refreshedResponse.json(),

@@ -42,7 +42,7 @@ type Subject = InboxItemPayload["subject"];
  */
 export function InboxItemSubjectPreview(props: {
   subject: Subject;
-  conversationId: string | undefined;
+  threadId: string | undefined;
   titled?: boolean;
 }) {
   return (
@@ -54,12 +54,12 @@ export function InboxItemSubjectPreview(props: {
 
 function SubjectCard(props: {
   subject: Subject;
-  conversationId: string | undefined;
+  threadId: string | undefined;
   titled?: boolean;
 }) {
   const { subject } = props;
   const href = subject.url ? inboxItemSubjectHref(subject.url) : undefined;
-  const detail = useQuery(threadDetailQueryOptions(props.conversationId));
+  const detail = useQuery(threadDetailQueryOptions(props.threadId));
   const live = useResolvedObject(href);
   const { request } = live;
   useEffect(() => {

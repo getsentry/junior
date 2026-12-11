@@ -102,8 +102,8 @@ export function useAutomationRunSelection(runIds: readonly string[]) {
 }
 
 /** Open a run's Conversation from its row without opening run details. */
-export function RunThreadLink(props: { conversationId?: string | undefined }) {
-  if (!props.conversationId) return <span aria-hidden="true" />;
+export function RunThreadLink(props: { threadId?: string | undefined }) {
+  if (!props.threadId) return <span aria-hidden="true" />;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -114,7 +114,7 @@ export function RunThreadLink(props: { conversationId?: string | undefined }) {
               buttonVariants({ size: "icon", variant: "ghost" }),
               "size-8",
             )}
-            to={threadPath(props.conversationId)}
+            to={threadPath(props.threadId)}
           >
             <MessageSquareText aria-hidden="true" size={15} />
           </Link>
@@ -149,7 +149,7 @@ export function AutomationRunDetails(props: {
       strokeWidth={2}
     />
   );
-  if (run?.conversationId) {
+  if (run?.threadId) {
     return (
       <ThreadDrawer
         details={<RunDetails run={run} showAutomation={props.showAutomation} />}
@@ -158,7 +158,7 @@ export function AutomationRunDetails(props: {
         // Up and Down swap the run inside the open drawer.
         openKey={RUN_DRAWER_KEY}
         target={{
-          conversationId: run.conversationId,
+          threadId: run.threadId,
           label: automationRunTitle(run, run.automationTitle),
           startedAt: runStartedAt(run),
           status: run.status,

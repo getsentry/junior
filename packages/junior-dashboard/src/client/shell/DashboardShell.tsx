@@ -254,14 +254,13 @@ function Shell() {
   const newAutomation = useNewAutomationAction();
   useNewThreadShortcut();
   useDensityRoot();
-  const conversationId = threadIdFromPath(location.pathname);
+  const threadId = threadIdFromPath(location.pathname);
   const conversationsQuery = useThreadsData();
   // A Space's page shows its Lead, which the Space read names. That read
   // starts here, not after the lazy page loads.
   const pageSpaceId = spaceIdFromPath(location.pathname);
   const pageSpace = useSpaceData(pageSpaceId);
-  const openConversationId =
-    conversationId ?? pageSpace.data?.rootConversationId;
+  const openConversationId = threadId ?? pageSpace.data?.rootThreadId;
   // The shell owns the open Conversation's data, and the page reads it. On a
   // direct load, this fetch runs beside the dashboard core reads, before the
   // page mounts. One fetch for each visit also brings the unread page.
@@ -270,14 +269,14 @@ function Shell() {
   });
   useVersionsPoll(openConversationId, Boolean(data));
   const mobileConversation = useMemo(() => {
-    if (!conversationId) return undefined;
-    return buildThreads(conversationsQuery.data?.conversations ?? []).find(
-      (item) => item.id === conversationId,
+    if (!threadId) return undefined;
+    return buildThreads(conversationsQuery.data?.threads ?? []).find(
+      (item) => item.id === threadId,
     );
-  }, [conversationId, conversationsQuery.data?.conversations]);
+  }, [threadId, conversationsQuery.data?.threads]);
   // Create mode is a landing page (normal app chrome), not a thread destination.
   // Only open conversations use the mobile back chevron + title row.
-  const mobileConversationTitle = conversationId
+  const mobileConversationTitle = threadId
     ? (threadDetailTitle(conversationDetail.data) ??
       threadDisplayTitle(mobileConversation))
     : undefined;
@@ -368,7 +367,7 @@ function Shell() {
       >
         <ShellCommandPalette
           pathname={location.pathname}
-          currentConversationId={conversationId}
+          currentConversationId={threadId}
           navItems={[...primaryNavItems, ...profileNavItems]}
           onOpenChange={setCommandPaletteOpen}
           open={commandPaletteOpen}
@@ -677,7 +676,7 @@ function Shell() {
                     />
                   )
                 }
-                path="/conversations/:conversationId"
+                path="/conversations/:threadId"
               />
               <Route
                 element={<Navigate replace to={NAV_PAGES.inbox.to} />}

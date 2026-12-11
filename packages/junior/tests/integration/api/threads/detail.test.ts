@@ -45,7 +45,7 @@ describe("conversation detail API", () => {
 
     const app = createJuniorApi({ app: testApp() });
     const detailResponse = await expectSqlBudget(
-      () => app.request(`http://localhost/api/conversations/${conversationId}`),
+      () => app.request(`http://localhost/api/threads/${conversationId}`),
       { statements: 15, serialRounds: 3 },
     );
     const detail = threadDetailReportSchema.parse(await detailResponse.json());
@@ -125,7 +125,7 @@ describe("conversation detail API", () => {
       },
     });
     const refreshedResponse = await app.request(
-      `http://localhost/api/conversations/${conversationId}`,
+      `http://localhost/api/threads/${conversationId}`,
     );
     const refreshed = threadDetailReportSchema.parse(
       await refreshedResponse.json(),
@@ -187,7 +187,7 @@ describe("conversation detail API", () => {
       threadDetailReportSchema.parse(
         await (
           await app.request(
-            `http://localhost/api/conversations/${conversationId}${query}`,
+            `http://localhost/api/threads/${conversationId}${query}`,
           )
         ).json(),
       );
@@ -248,7 +248,7 @@ describe("conversation detail API", () => {
     });
     const app = createJuniorApi({ app: testApp() });
     const poll = (etag?: string) =>
-      app.request(`http://localhost/api/conversations/${conversationId}`, {
+      app.request(`http://localhost/api/threads/${conversationId}`, {
         headers: etag ? { [THREAD_DETAIL_VERSION_HEADER]: etag } : {},
       });
 
@@ -261,7 +261,7 @@ describe("conversation detail API", () => {
     // The mailbox changes apart from the version token, so a poll that asks
     // for it gets the mailbox without the report.
     const withMailbox = await app.request(
-      `http://localhost/api/conversations/${conversationId}?mailbox=true`,
+      `http://localhost/api/threads/${conversationId}?mailbox=true`,
       { headers: { [THREAD_DETAIL_VERSION_HEADER]: firstEtag } },
     );
     expect(withMailbox.status).toBe(200);
@@ -269,7 +269,10 @@ describe("conversation detail API", () => {
       firstEtag,
     );
     expect(await withMailbox.json()).toEqual({
-      mailbox: expect.objectContaining({ conversationId, messages: [] }),
+      mailbox: expect.objectContaining({
+        threadId: conversationId,
+        messages: [],
+      }),
       unchanged: true,
     });
 
@@ -334,7 +337,7 @@ describe("conversation detail API", () => {
       threadDetailReportSchema.parse(
         await (
           await app.request(
-            `http://localhost/api/conversations/${childConversationId}`,
+            `http://localhost/api/threads/${childConversationId}`,
           )
         ).json(),
       ),

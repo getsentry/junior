@@ -6,18 +6,18 @@ import { pickOption } from "../pick-option";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import { mockFeedPage } from "../mock-reports";
 
-const ARCHIVE_PATH = "/api/conversations/archive";
+const ARCHIVE_PATH = "/api/threads/archive";
 
 /** The archive reply for each Conversation that a mocked request names. */
 function archiveReply(route: Route, archivedAt: string | null) {
-  const { conversations } = route.request().postDataJSON() as {
-    conversations: { conversationId: string }[];
+  const { threads } = route.request().postDataJSON() as {
+    threads: { threadId: string }[];
   };
   return {
     json: {
-      conversations: conversations.map(({ conversationId }) => ({
+      threads: threads.map(({ threadId }) => ({
         archivedAt,
-        conversationId,
+        threadId,
       })),
     },
   };
@@ -117,13 +117,13 @@ test.describe("new UI", () => {
     // this one has none.
     await mockInboxItems(page, { open: [] });
     let archived = false;
-    await page.route(/\/api\/conversations(?:\?.*)?$/, async (route) => {
+    await page.route(/\/api\/threads(?:\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);
       await route.fulfill({
         json: {
           ...feed,
           // This route replaces the `viewAsParticipant` one.
-          conversations: feed.conversations
+          threads: feed.threads
             .filter(
               (conversation: { displayTitle: string }) =>
                 !archived ||
@@ -136,7 +136,7 @@ test.describe("new UI", () => {
         },
       });
     });
-    await page.route("**/api/conversations/archive", async (route) => {
+    await page.route("**/api/threads/archive", async (route) => {
       const request = route.request().postDataJSON();
       await new Promise((resolve) => setTimeout(resolve, 1_000));
       archived = request.archived;
@@ -203,7 +203,7 @@ test.describe("new UI", () => {
     const archiveReleased = new Promise<void>((resolve) => {
       releaseArchive = resolve;
     });
-    await page.route("**/api/conversations/archive", async (route) => {
+    await page.route("**/api/threads/archive", async (route) => {
       await archiveReleased;
       await route.fulfill({ json: { error: "Archive failed" }, status: 500 });
     });
@@ -241,7 +241,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize({ height: 844, width: 390 });
-    await page.route("**/api/conversations/archive", (route) =>
+    await page.route("**/api/threads/archive", (route) =>
       route.fulfill(
         archiveReply(
           route,
@@ -277,7 +277,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize({ height: 900, width: 1600 });
-    await page.route("**/api/conversations/archive", (route) =>
+    await page.route("**/api/threads/archive", (route) =>
       route.fulfill(archiveReply(route, "2026-08-21T16:45:00.000Z")),
     );
     await page.goto(
@@ -309,7 +309,7 @@ test.describe("new UI", () => {
   test("shows why a child restore is refused", async ({ page, dashboard }) => {
     const error =
       "Conversation junior:internal:dashboard-qa:advisor-plan above this one is archived. Restore it first.";
-    await page.route("**/api/conversations/archive", (route) =>
+    await page.route("**/api/threads/archive", (route) =>
       route.fulfill({ json: { error }, status: 409 }),
     );
     await page.goto(
@@ -323,7 +323,7 @@ test.describe("new UI", () => {
   test.describe("expires the archive undo notice", () => {
     test.use({ controlTimers: true });
     test("expires the archive undo notice", async ({ page, dashboard }) => {
-      await page.route("**/api/conversations/archive", async (route) => {
+      await page.route("**/api/threads/archive", async (route) => {
         await route.fulfill(archiveReply(route, "2026-08-21T16:45:00.000Z"));
       });
       await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
@@ -364,7 +364,7 @@ test.describe("new UI", () => {
         releaseRestore = resolve;
       });
       let restoreRequests = 0;
-      await page.route("**/api/conversations/archive", async (route) => {
+      await page.route("**/api/threads/archive", async (route) => {
         const archived = route.request().postDataJSON().archived;
         if (archived) {
           await route.fulfill(archiveReply(route, "2026-08-21T16:45:00.000Z"));
@@ -423,7 +423,7 @@ test.describe("new UI", () => {
       page,
       dashboard,
     }) => {
-      await page.route("**/api/conversations/archive", async (route) => {
+      await page.route("**/api/threads/archive", async (route) => {
         await route.fulfill(archiveReply(route, "2026-08-21T16:45:00.000Z"));
       });
       await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
@@ -470,7 +470,7 @@ test.describe("new UI", () => {
   }) => {
     await page.setViewportSize({ height: 900, width: 1600 });
     let archiveRequests = 0;
-    await page.route("**/api/conversations/archive", async (route) => {
+    await page.route("**/api/threads/archive", async (route) => {
       archiveRequests += 1;
       // The first and third archives fail; the second succeeds.
       if (archiveRequests !== 2) {

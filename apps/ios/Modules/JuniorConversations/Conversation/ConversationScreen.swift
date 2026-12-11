@@ -71,7 +71,7 @@ public struct ConversationScreen: View {
     }
     .onChange(of: app.savedTitleVersion) { model.state = model.state?.applying(app.savedTitle) }
     .renameAlert($renaming) { _, title in
-      Task { await model.write("updateConversation", ["title": .string(title)], as: RenameResult.self, app: app) }
+      Task { await model.write("updateThread", ["title": .string(title)], as: RenameResult.self, app: app) }
     }
   }
 
@@ -111,13 +111,13 @@ public struct ConversationScreen: View {
         let pinned = conversation.pinnedAt != nil
         if conversation.archivedAt == nil {
           Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
-            Task { await model.write("pinConversation", ["pinned": .bool(!pinned)], as: PinResult.self, app: app) }
+            Task { await model.write("pinThread", ["pinned": .bool(!pinned)], as: PinResult.self, app: app) }
           }
         }
         Button("Rename", systemImage: "pencil") { renaming = conversation }
         Button("Leave", systemImage: "rectangle.portrait.and.arrow.right") {
           Task {
-            if await model.write("leaveConversation", [:], as: LeaveResult.self, app: app) {
+            if await model.write("leaveThread", [:], as: LeaveResult.self, app: app) {
               window.path.removeLast()
             }
           }
@@ -127,7 +127,7 @@ public struct ConversationScreen: View {
           Task {
             // `lastSeenAt` is the exact value the viewer saw; newer activity wins.
             await model.write(
-              "archiveConversations",
+              "archiveThreads",
               ArchiveResult.arguments(
                 conversationId: model.conversationId, archived: !archived,
                 lastSeenAt: conversation.lastSeenAt),

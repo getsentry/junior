@@ -43,9 +43,9 @@ describe("conversation Location URL", () => {
         .where(eq(juniorThreads.conversationId, conversationId));
 
       await expect(readThreadFeedFromSql(testApp())).resolves.toMatchObject({
-        conversations: [
+        threads: [
           expect.objectContaining({
-            conversationId,
+            threadId: conversationId,
             locationUrl,
           }),
         ],
@@ -72,9 +72,9 @@ describe("conversation Location URL", () => {
         .where(eq(juniorThreads.conversationId, conversationId));
 
       await expect(readThreadFeedFromSql(testApp())).resolves.toMatchObject({
-        conversations: [
+        threads: [
           expect.objectContaining({
-            conversationId,
+            threadId: conversationId,
             locationUrl,
           }),
         ],
@@ -100,9 +100,9 @@ describe("conversation Location URL", () => {
       });
       const privateSummary = (
         await readThreadFeedFromSql(testApp())
-      ).conversations.find(
+      ).threads.find(
         (conversation) =>
-          conversation.conversationId === "slack:D123:1700000000.000200",
+          conversation.threadId === "slack:D123:1700000000.000200",
       );
       expect(privateSummary).toBeDefined();
       expect(privateSummary).not.toHaveProperty("locationUrl");
@@ -136,9 +136,9 @@ describe("conversation Location URL", () => {
       });
       const sharedSummary = (
         await readThreadFeedFromSql(testApp())
-      ).conversations.find(
+      ).threads.find(
         (conversation) =>
-          conversation.conversationId === "slack:C456:1700000000.000300",
+          conversation.threadId === "slack:C456:1700000000.000300",
       );
       expect(sharedSummary?.locationUrl).toMatch(
         /^https:\/\/shared\.slack\.com\/archives\/C456\//,

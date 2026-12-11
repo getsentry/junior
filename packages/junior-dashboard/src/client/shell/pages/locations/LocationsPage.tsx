@@ -72,15 +72,15 @@ export function LocationsPageContent(props: {
         range,
         emptySixHour: (date) => ({
           date,
-          privateConversations: 0,
-          publicConversations: 0,
+          privateThreads: 0,
+          publicThreads: 0,
         }),
       })
     : [];
   const bucketUnit = timeRangeBucketUnit(range);
-  const publicConversations =
+  const publicThreads =
     props.data?.locations.reduce(
-      (total, location) => total + location.conversations,
+      (total, location) => total + location.threads,
       0,
     ) ?? 0;
   const totalRuntime =
@@ -123,7 +123,7 @@ export function LocationsPageContent(props: {
               detail="Across public destinations"
               icon={MessageSquare}
               label="Conversations"
-              value={formatCompactNumber(publicConversations)}
+              value={formatCompactNumber(publicThreads)}
             />
             <StatCard
               detail="Cumulative public runtime"
@@ -135,9 +135,7 @@ export function LocationsPageContent(props: {
               detail="Combined to preserve privacy"
               icon={LockKeyhole}
               label="Private conversations"
-              value={formatCompactNumber(
-                props.data.privateActivity.conversations,
-              )}
+              value={formatCompactNumber(props.data.privateActivity.threads)}
             />
           </div>
           <LocationDirectoryActivityChart
@@ -150,7 +148,7 @@ export function LocationsPageContent(props: {
             onSortChange={setSort}
             sort={sort}
           />
-          {props.data.privateActivity.conversations > 0 ? (
+          {props.data.privateActivity.threads > 0 ? (
             <PrivateActivityCard item={props.data.privateActivity} />
           ) : null}
         </>
@@ -165,7 +163,7 @@ function sortLocations(
 ): LocationSummaryReport[] {
   return [...locations].sort((left, right) => {
     if (sort === "conversations") {
-      return right.conversations - left.conversations;
+      return right.threads - left.threads;
     }
     if (sort === "runtime") return right.durationMs - left.durationMs;
     if (sort === "tokens") return (right.tokens ?? 0) - (left.tokens ?? 0);

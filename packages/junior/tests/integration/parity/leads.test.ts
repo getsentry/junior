@@ -145,7 +145,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       ].map((match) => match[1]);
       const record = (await (
         await fixture.webRequest(
-          `/api/conversations/${encodeURIComponent(childId!)}`,
+          `/api/threads/${encodeURIComponent(childId!)}`,
           {},
         )
       ).json()) as { space?: { id: string } | null };
@@ -188,7 +188,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       const ran = held.requested.then(async () => {
         working = (await space())?.treeState;
         await fixture.webRequest(
-          `/api/conversations/${encodeURIComponent(leadId)}/stop`,
+          `/api/threads/${encodeURIComponent(leadId)}/stop`,
           { method: "POST" },
         );
         held.release();

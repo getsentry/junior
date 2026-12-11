@@ -87,7 +87,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
     if (request.method() !== "POST") return;
-    if (/^\/api\/conversations(\/[^/]+\/messages)?$/.test(path)) {
+    if (/^\/api\/threads(\/[^/]+\/messages)?$/.test(path)) {
       sends.push(path);
     }
   });
@@ -96,9 +96,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(transcript.getByText("Check the deploy")).toBeVisible();
   expect(sends).toEqual([
-    expect.stringMatching(
-      /^\/api\/conversations\/local%3Aweb%3A[^/]+\/messages$/,
-    ),
+    expect.stringMatching(/^\/api\/threads\/local%3Aweb%3A[^/]+\/messages$/),
   ]);
 
   // A child agent row opens its Conversation.
@@ -135,11 +133,11 @@ test("the Lead's own link shows the Conversation header", async ({
   const space = await page.request.get(
     `${dashboard.baseURL}/api/spaces/${BILLING_ID}`,
   );
-  const { rootConversationId } = (await space.json()) as {
-    rootConversationId: string;
+  const { rootThreadId } = (await space.json()) as {
+    rootThreadId: string;
   };
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(rootConversationId)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(rootThreadId)}`,
   );
   await expect(
     page.getByLabel("Conversation transcript").getByText(LEAD_REPLY),

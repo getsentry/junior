@@ -24,7 +24,7 @@ export function PrivateActivityCard(props: { item: ThreadStatsItem }) {
         </div>
         <div className="text-right max-sm:col-start-2 max-sm:text-left">
           <div className="font-display text-2xl font-light text-dashboard-text">
-            {formatCompactNumber(props.item.conversations)}
+            {formatCompactNumber(props.item.threads)}
           </div>
           <div className="font-sans font-medium text-xs text-dashboard-text-muted">
             conversations

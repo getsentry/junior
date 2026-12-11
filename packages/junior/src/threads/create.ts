@@ -246,7 +246,7 @@ export async function appendThreadMessageForViewer(
       // A failed queue send can follow a saved append. The message still
       // answers then.
       const messageId = await webMessageId({
-        conversationId,
+        threadId: conversationId,
         idempotencyKey: body.idempotencyKey,
       });
       if (await compat__webMessageSaved(app, { conversationId, messageId })) {

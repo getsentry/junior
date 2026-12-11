@@ -56,7 +56,7 @@ type QuickQuestionSend = {
 };
 
 type QuickQuestionThread = QuickQuestionSelection & {
-  conversationId: string;
+  threadId: string;
   /** Hidden fork that the first question starts. */
   forkId?: string;
   id: string;
@@ -296,23 +296,23 @@ function useAskQuickQuestion() {
         (
           await post(
             startQuickQuestionResponseSchema,
-            `/api/conversations/${encodeURIComponent(args.sourceConversationId)}/quick-questions`,
+            `/api/threads/${encodeURIComponent(args.sourceConversationId)}/quick-questions`,
             {
               idempotencyKey: args.threadKey,
               messageId: args.messageId,
               quote: args.quote,
             },
           )
-        ).conversationId;
+        ).threadId;
       return post(
         acceptedThreadMessageSchema,
-        `/api/conversations/${encodeURIComponent(forkId)}/messages`,
+        `/api/threads/${encodeURIComponent(forkId)}/messages`,
         { idempotencyKey: args.idempotencyKey, message: args.text },
       );
     },
     onSuccess: (accepted) =>
       queryClient.invalidateQueries({
-        queryKey: threadDetailQueryKey(accepted.conversationId),
+        queryKey: threadDetailQueryKey(accepted.threadId),
       }),
   });
 }
@@ -322,10 +322,10 @@ function useAskQuickQuestion() {
  * so an answer that arrives while another panel shows is not lost. Closing
  * leaves the hidden fork unlisted, so the question is gone for the reader.
  */
-export function useQuickQuestionThread(conversationId: string) {
+export function useQuickQuestionThread(threadId: string) {
   const [saved, setThread] = useState<QuickQuestionThread>();
   // The page stays mounted across Conversations. A thread belongs to one.
-  const thread = saved?.conversationId === conversationId ? saved : undefined;
+  const thread = saved?.threadId === threadId ? saved : undefined;
   const ask = useAskQuickQuestion();
   const { mutateAsync, reset } = ask;
 
@@ -336,11 +336,11 @@ export function useQuickQuestionThread(conversationId: string) {
       setThread({
         ...selection,
         asked: [],
-        conversationId,
+        threadId,
         id: crypto.randomUUID(),
       });
     },
-    [conversationId, reset],
+    [threadId, reset],
   );
   const close = useCallback(() => {
     reset();
@@ -353,7 +353,7 @@ export function useQuickQuestionThread(conversationId: string) {
       setHighlight(undefined);
       setThread(undefined);
     },
-    [conversationId],
+    [threadId],
   );
 
   // The question shows at once. A failed send stays in the thread for a
@@ -377,7 +377,7 @@ export function useQuickQuestionThread(conversationId: string) {
           idempotencyKey,
           messageId: thread.messageId,
           quote: thread.quote,
-          sourceConversationId: conversationId,
+          sourceConversationId: threadId,
           text,
           threadKey: thread.id,
         });
@@ -394,11 +394,11 @@ export function useQuickQuestionThread(conversationId: string) {
         ...current,
         asked: [...current.asked, text],
         askedAtMs: Date.now(),
-        forkId: accepted.conversationId,
+        forkId: accepted.threadId,
         sending: current.sending === send ? undefined : current.sending,
       }));
     },
-    [conversationId, mutateAsync, thread],
+    [threadId, mutateAsync, thread],
   );
 
   return {
@@ -431,7 +431,7 @@ function forkThreadMessages(
 
 /** Side panel for one Quick question thread. */
 export function QuickQuestionPanel(props: {
-  conversationId: string;
+  threadId: string;
   error: Error | null;
   onClose(): void;
   onSubmit(text: string, idempotencyKey: string): Promise<void>;
@@ -465,8 +465,8 @@ export function QuickQuestionPanel(props: {
     (threadTurnIsActive(fork) && messages.at(-1)?.role === "user");
   const busy = props.pending || thinking;
   const quickQuestionConversation = useMemo(
-    () => ({ conversationId: props.conversationId }),
-    [props.conversationId],
+    () => ({ threadId: props.threadId }),
+    [props.threadId],
   );
 
   useEffect(() => {
@@ -592,7 +592,7 @@ export function QuickQuestionPanel(props: {
             // Mentions find people of this Conversation's workspace.
             conversation={quickQuestionConversation}
             disabled={busy}
-            draftId={`quick-question:${props.conversationId}`}
+            draftId={`quick-question:${props.threadId}`}
             key={thread.id}
             label="Quick question"
             onSubmit={props.onSubmit}

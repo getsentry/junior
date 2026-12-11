@@ -6,17 +6,17 @@ import { threadIdInput } from "./inputs";
 
 /** Move the viewer's read position in one Conversation forward. */
 export const markThreadReadOperation = defineOperation({
-  name: "markConversationRead",
+  name: "markThreadRead",
   description:
     "Mark a conversation that you can read as read for you. The read position only moves forward.",
   input: threadReadPositionSchema.extend(threadIdInput),
   output: threadReadPositionSchema,
   annotations: writeAnnotations,
-  run: (viewer, { conversationId, ...body }, services) =>
+  run: (viewer, { threadId: conversationId, ...body }, services) =>
     reportThreadRead(services.app, viewer, conversationId, body),
   api: {
     method: "PUT",
-    path: "/api/conversations/:conversationId/read-position",
+    path: "/api/threads/:threadId/read-position",
   },
   mcp: {
     title: "Mark conversation read",
@@ -31,13 +31,13 @@ export const markThreadReadOperation = defineOperation({
             .nonnegative()
             .optional()
             .describe(
-              "`seq` of the last message read, from listConversationMessages or getConversation. Omit it to mark every message read.",
+              "`seq` of the last message read, from listThreadMessages or getThread. Omit it to mark every message read.",
             ),
         })
         .strict(),
       // The store cuts a value past the last event to the last event.
-      toInput: ({ conversationId, lastReadSeq }) => ({
-        conversationId,
+      toInput: ({ threadId: conversationId, lastReadSeq }) => ({
+        threadId: conversationId,
         lastReadSeq: lastReadSeq ?? Number.MAX_SAFE_INTEGER,
       }),
     },

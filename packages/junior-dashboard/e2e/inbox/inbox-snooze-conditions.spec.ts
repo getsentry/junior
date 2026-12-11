@@ -89,7 +89,7 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     const created = snoozePost(page);
     await dialog.getByRole("button", { exact: true, name: "Snooze" }).click();
     expect((await created).postDataJSON()).toEqual({
-      conversationId: prReview.rootConversationId,
+      conversationId: prReview.rootThreadId,
       inboxItemId: prReview.id,
       triggers: [
         { eventType: "pull_request.merged", outcome: "resolve" },
@@ -196,7 +196,7 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     const created = snoozePost(page);
     await dialog.getByRole("button", { exact: true, name: "Snooze" }).click();
     expect((await created).postDataJSON()).toEqual({
-      conversationId: ask.rootConversationId,
+      conversationId: ask.rootThreadId,
       inboxItemId: ask.id,
       triggers: [{ eventType: "pull_request.checks.passed", outcome: "wake" }],
     });
@@ -253,7 +253,7 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     const created = snoozePost(page);
     await dialog.getByRole("button", { exact: true, name: "Snooze" }).click();
     expect((await created).postDataJSON()).toEqual({
-      conversationId: rollout.rootConversationId,
+      conversationId: rollout.rootThreadId,
       inboxItemId: rollout.id,
       triggers: [
         {
@@ -432,7 +432,7 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     const created = snoozePost(page);
     await dialog.getByRole("button", { exact: true, name: "Snooze" }).click();
     expect((await created).postDataJSON()).toEqual({
-      conversationId: prReview.rootConversationId,
+      conversationId: prReview.rootThreadId,
       inboxItemId: prReview.id,
       triggers: [
         { eventType: "pull_request.comment.created", outcome: "wake" },

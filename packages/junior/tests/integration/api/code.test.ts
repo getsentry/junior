@@ -415,14 +415,12 @@ describe("code API", () => {
       const conversations = threadFeedSchema.parse(
         await (
           await api.request(
-            `http://localhost/api/conversations?codeRepositoryId=${repository!.id}`,
+            `http://localhost/api/threads?codeRepositoryId=${repository!.id}`,
           )
         ).json(),
       );
       expect(
-        conversations.conversations.map(
-          (conversation) => conversation.conversationId,
-        ),
+        conversations.threads.map((conversation) => conversation.threadId),
       ).toEqual(["slack:C123:linked"]);
 
       const missing = await api.request(

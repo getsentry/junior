@@ -9,7 +9,7 @@ import {
 } from "./api/content-version";
 import {
   ATTACHMENT_UPLOADS_API_PATH,
-  CONVERSATIONS_API_PATH,
+  THREADS_API_PATH,
   createAttachmentUploadRoutes,
   createThreadRoutes,
 } from "./threads/routes";
@@ -110,10 +110,10 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     queue,
     waitUntil,
   };
-  // The hand-written `GET /:conversationId` would read `stats` as a
-  // Conversation id, so this operation comes before it.
+  // The hand-written `GET /:threadId` would read `stats` as a Thread id, so
+  // this operation comes before it.
   serveOperation(app, getThreadStatsOperation, services);
-  app.route(CONVERSATIONS_API_PATH, createThreadRoutes(services));
+  app.route(THREADS_API_PATH, createThreadRoutes(services));
   app.route(
     ATTACHMENT_UPLOADS_API_PATH,
     createAttachmentUploadRoutes(services),

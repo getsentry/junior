@@ -133,7 +133,7 @@ export function transcriptBottomVersion(
   }
 
   return [
-    conversation.conversationId,
+    conversation.threadId,
     conversation.status,
     last?.seq ?? "",
     last?.createdAt ?? "",
@@ -198,7 +198,7 @@ const EVENT_TAIL_VERSIONS = {
   subagent: (data) =>
     [
       data.type,
-      data.childConversationId,
+      data.childThreadId,
       data.status,
       data.subagentKind,
       data.parentToolCallId ?? "",
@@ -362,7 +362,7 @@ export function programmaticSettleScrollAction(input: {
 
 /** Keep live transcript updates visually pinned only while the reader intends to follow them. */
 export function usePinnedTranscriptBottom(input: {
-  conversationId?: string | undefined;
+  threadId?: string | undefined;
   enabled: boolean;
   /**
    * False while newer pages are not loaded. The end of the transcript is
@@ -652,8 +652,8 @@ export function usePinnedTranscriptBottom(input: {
   }, [rememberPlace, setFollowingIntent]);
 
   useBrowserLayoutEffect(() => {
-    if (!contentElement || !input.conversationId) return;
-    const start = `${input.conversationId}:${input.startAtLink ? "link" : "start"}`;
+    if (!contentElement || !input.threadId) return;
+    const start = `${input.threadId}:${input.startAtLink ? "link" : "start"}`;
     if (startedRef.current === start) return;
 
     const root = scrollRootFor(contentElement);
@@ -678,7 +678,7 @@ export function usePinnedTranscriptBottom(input: {
     awaitingUnreadMarkerRef.current = Boolean(input.startAtUnread);
   }, [
     contentElement,
-    input.conversationId,
+    input.threadId,
     input.startAtLink,
     input.startAtUnread,
     openAtUnreadMarker,

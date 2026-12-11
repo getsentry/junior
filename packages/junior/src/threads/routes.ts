@@ -36,7 +36,7 @@ import { requireThreadPendingMessages } from "./pending-messages";
 import type { OperationServices } from "@/api/operation";
 
 /** Where the API mounts these routes. */
-export const CONVERSATIONS_API_PATH = "/api/conversations";
+export const THREADS_API_PATH = "/api/threads";
 
 /** Where the API mounts the upload route. */
 export const ATTACHMENT_UPLOADS_API_PATH = "/api/attachment-uploads";
@@ -95,7 +95,7 @@ export function createThreadRoutes(
   );
 
   app.get(
-    "/:conversationId/events",
+    "/:threadId/events",
     validateRequest("param", threadParamsSchema, "Invalid route parameters."),
     validateRequest(
       "query",
@@ -103,7 +103,7 @@ export function createThreadRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { conversationId } = context.req.valid("param");
+      const { threadId: conversationId } = context.req.valid("param");
       const { limit, ...boundary } = context.req.valid("query");
       const viewer = context.get("viewer");
       const report = await readThreadEvents(
@@ -121,7 +121,7 @@ export function createThreadRoutes(
   );
 
   app.get(
-    "/:conversationId/attachments/:attachmentId",
+    "/:threadId/attachments/:attachmentId",
     validateRequest(
       "param",
       threadAttachmentParamsSchema,
@@ -133,7 +133,8 @@ export function createThreadRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { attachmentId, conversationId } = context.req.valid("param");
+      const { attachmentId, threadId: conversationId } =
+        context.req.valid("param");
       const { download } = context.req.valid("query");
       const viewer = context.get("viewer");
       return await threadAttachmentResponse(options.app, {
@@ -150,7 +151,7 @@ export function createThreadRoutes(
   );
 
   app.get(
-    "/:conversationId",
+    "/:threadId",
     validateRequest("param", threadParamsSchema, "Invalid route parameters."),
     validateRequest(
       "query",
@@ -158,7 +159,7 @@ export function createThreadRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { conversationId } = context.req.valid("param");
+      const { threadId: conversationId } = context.req.valid("param");
       const { mailbox: withMailbox, ...query } = context.req.valid("query");
       const viewer = context.get("viewer");
       const viewerOptions = viewer ? { viewer } : undefined;

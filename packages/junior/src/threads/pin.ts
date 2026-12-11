@@ -160,7 +160,7 @@ export async function reorderPinnedThreads(
   viewer: User,
   body: ReorderPinnedThreadsBody,
 ): Promise<ReorderPinnedThreadsResponse> {
-  const ids = body.conversationIds;
+  const ids = body.threadIds;
   const participants = juniorThreadParticipants;
   const positions = sql.join(
     ids.map((id, index) => sql`when ${id} then ${index}::integer`),
@@ -182,5 +182,5 @@ export async function reorderPinnedThreads(
   // The update reads every pin of the viewer, so its rows are the pin count.
   recordPinUsage("reorder", updated.length);
   const updatedIds = new Set(updated.map((row) => row.rootConversationId));
-  return { conversationIds: ids.filter((id) => updatedIds.has(id)) };
+  return { threadIds: ids.filter((id) => updatedIds.has(id)) };
 }

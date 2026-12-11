@@ -6,7 +6,7 @@ const todoAssigneeSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("agent"),
-      conversationId: z.string().min(1),
+      threadId: z.string().min(1),
       name: z.string().min(1).optional(),
     })
     .strict(),
@@ -50,7 +50,7 @@ export const threadTodoSchema = z
 /** The open To-dos of one Conversation, then every closed one. */
 export const threadTodosReportSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     todos: z.array(threadTodoSchema),
   })
   .strict();

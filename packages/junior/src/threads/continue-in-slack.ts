@@ -88,7 +88,7 @@ export async function continueThreadInSlackForViewer(
   if (result.status === "busy") throwApiError(409, BUSY);
   if (result.status === "refused") throwApiError(409, result.message);
   return {
-    conversationId,
+    threadId: conversationId,
     ...(result.channelName ? { channelName: result.channelName } : undefined),
     ...(result.locationUrl ? { locationUrl: result.locationUrl } : undefined),
   };

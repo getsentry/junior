@@ -376,7 +376,7 @@ describe("dashboard routes", () => {
     });
 
     const create = await app.fetch(
-      new Request("http://localhost/api/conversations", {
+      new Request("http://localhost/api/threads", {
         body: "{}",
         headers: { "content-type": "application/json" },
         method: "POST",
@@ -398,8 +398,8 @@ describe("dashboard routes", () => {
       "/api/plugins",
       "/api/skills",
       "/api/skills/self-update",
-      "/api/conversations",
-      "/api/conversations/stats",
+      "/api/threads",
+      "/api/threads/stats",
       "/api/people",
       "/api/people/person%40sentry.io",
       "/api/objects",
@@ -407,7 +407,7 @@ describe("dashboard routes", () => {
       "/api/locations/destination-1",
       "/api/plugin-reports",
       "/api/openapi.json",
-      "/api/conversations/slack%3AC1%3A123",
+      "/api/threads/slack%3AC1%3A123",
       "/api/config",
       "/api/me",
     ]) {

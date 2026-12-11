@@ -223,7 +223,7 @@ export async function createThreadWebHarness(
         { conversationStore, queue, state: app.state },
       );
       return {
-        conversationId: accepted.conversationId,
+        conversationId: accepted.threadId,
         messageId: accepted.messageId,
       };
     },
@@ -254,7 +254,7 @@ export async function createThreadWebHarness(
     },
     pendingMessages: async (conversationId) => {
       const response = await api().request(
-        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
+        `http://localhost/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
       );
       if (response.status !== 200) {
         throw new Error(
@@ -265,7 +265,7 @@ export async function createThreadWebHarness(
     },
     status: async (conversationId) => {
       const response = await api().request(
-        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+        `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
       );
       if (response.status !== 200) {
         throw new Error(

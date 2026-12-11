@@ -21,13 +21,13 @@ test.describe("new UI", () => {
     {
       ...license,
       owner: { id: "slack:CLICENSE:1770003600.000400", kind: "conversation" },
-      rootConversationId: "slack:CLICENSE:1770003600.000400",
+      rootThreadId: "slack:CLICENSE:1770003600.000400",
       createdAt: "2026-08-07T08:10:00.000Z",
     },
     {
       ...audit,
       owner: { id: "slack:CAUDIT:1770003600.000500", kind: "conversation" },
-      rootConversationId: "slack:CAUDIT:1770003600.000500",
+      rootThreadId: "slack:CAUDIT:1770003600.000500",
       createdAt: "2026-08-07T08:20:00.000Z",
     },
     { ...prReview, createdAt: "2026-08-07T08:30:00.000Z" },
@@ -222,7 +222,7 @@ test.describe("new UI", () => {
     await mockInboxItems(page, { open: [...asks] });
     let fails = true;
     await page.route(
-      `**/api/conversations/${encodeURIComponent(threadId)}/pin`,
+      `**/api/threads/${encodeURIComponent(threadId)}/pin`,
       (route) =>
         fails
           ? route.fulfill({ json: { error: "Failed" }, status: 500 })

@@ -61,7 +61,7 @@ test.describe("new UI", () => {
     const detailRefreshHeld = new Promise<void>((resolve) => {
       releaseDetailRefresh = resolve;
     });
-    await page.route("**/api/conversations", async (route) => {
+    await page.route("**/api/threads", async (route) => {
       if (route.request().method() !== "POST") {
         await route.fallback();
         return;
@@ -78,13 +78,13 @@ test.describe("new UI", () => {
       }
       await route.fulfill({
         json: {
-          conversationId: createdConversationId,
+          threadId: createdConversationId,
           messageId: "created-message",
           status: "accepted",
         },
       });
     });
-    await page.route("**/api/conversations/*/messages", async (route) => {
+    await page.route("**/api/threads/*/messages", async (route) => {
       const body = route.request().postDataJSON() as {
         idempotencyKey: string;
         message: string;
@@ -105,7 +105,7 @@ test.describe("new UI", () => {
       }
       await route.fulfill({
         json: {
-          conversationId: "slack:CQA123:1770000000.000100",
+          threadId: "slack:CQA123:1770000000.000100",
           messageId: `continued-message-${continueRequests.length}`,
           status: "accepted",
         },
@@ -277,7 +277,7 @@ test.describe("new UI", () => {
     });
     // Serve the new Conversation before its history has the first message.
     await page.route(
-      `**/api/conversations/${encodeURIComponent(createdConversationId)}*`,
+      `**/api/threads/${encodeURIComponent(createdConversationId)}*`,
       async (route) => {
         createdDetailReads += 1;
         await createdDetailHeld;
@@ -289,7 +289,7 @@ test.describe("new UI", () => {
         await route.fulfill({
           json: withRequestedMailbox(route, {
             ...detail,
-            conversationId: createdConversationId,
+            threadId: createdConversationId,
             events: [],
             isParticipant: true,
             previousCursor: undefined,
@@ -338,7 +338,7 @@ test.describe("new UI", () => {
 
     const slackConversationId = "slack:CQA123:1770000000.000100";
     await page.route(
-      `**/api/conversations/${encodeURIComponent(slackConversationId)}*`,
+      `**/api/threads/${encodeURIComponent(slackConversationId)}*`,
       async (route) => {
         if (holdDetailRefresh) await detailRefreshHeld;
         await route.fulfill({
@@ -450,8 +450,8 @@ test.describe("new UI", () => {
   }) => {
     // This journey includes real active and idle poll intervals.
     test.setTimeout(60_000);
-    const conversationId = "slack:CQA123:1770000000.000100";
-    const path = `**/api/conversations/${encodeURIComponent(conversationId)}`;
+    const threadId = "slack:CQA123:1770000000.000100";
+    const path = `**/api/threads/${encodeURIComponent(threadId)}`;
     const createdAt = "2026-06-12T00:00:00.000Z";
     const web: ThreadPendingMessage & { text: string } = {
       createdAt,
@@ -496,7 +496,7 @@ test.describe("new UI", () => {
       queued = [];
       await route.fulfill({
         json: {
-          conversationId,
+          threadId,
           cancelledCount: cancelled.length,
           cancelledInboundMessageIds: cancelled,
         },
@@ -511,7 +511,7 @@ test.describe("new UI", () => {
       detailReadsInFlight += 1;
       // Like the server, read the mailbox before history.
       const mailbox = {
-        conversationId,
+        threadId,
         generatedAt: createdAt,
         messages: queued,
       };
@@ -561,13 +561,13 @@ test.describe("new UI", () => {
     await page.route(`${path}/messages`, async (route) => {
       const body = route.request().postDataJSON();
       web.messageId = await webMessageId({
-        conversationId,
+        threadId,
         idempotencyKey: body.idempotencyKey,
       });
       web.inboundMessageId = web.messageId;
       await accept;
       await route.fulfill({
-        json: { conversationId, messageId: web.messageId, status: "accepted" },
+        json: { threadId, messageId: web.messageId, status: "accepted" },
       });
     });
     // Record transient empty states too: the first query result must not leave
@@ -590,7 +590,7 @@ test.describe("new UI", () => {
         characterData: true,
       });
     });
-    await openThreadInApp(page, dashboard.baseURL, conversationId);
+    await openThreadInApp(page, dashboard.baseURL, threadId);
     const composer = page.getByLabel("Continue this conversation");
     const pending = page.getByLabel("Pending messages");
     const transcript = page.getByLabel("Conversation transcript");
@@ -634,13 +634,13 @@ test.describe("new UI", () => {
     const acceptWaiting = async (route: Route) => {
       const body = route.request().postDataJSON();
       waiting.messageId = await webMessageId({
-        conversationId,
+        threadId,
         idempotencyKey: body.idempotencyKey,
       });
       waiting.inboundMessageId = waiting.messageId;
       await route.fulfill({
         json: {
-          conversationId,
+          threadId,
           messageId: waiting.messageId,
           status: "accepted",
         },
@@ -750,7 +750,7 @@ test.describe("new UI", () => {
     await page.route(`${path}/messages`, async (route) => {
       const body = route.request().postDataJSON();
       second.messageId = await webMessageId({
-        conversationId,
+        threadId,
         idempotencyKey: body.idempotencyKey,
       });
       second.inboundMessageId = second.messageId;
@@ -758,7 +758,7 @@ test.describe("new UI", () => {
       await secondAccept;
       await route.fulfill({
         json: {
-          conversationId,
+          threadId,
           messageId: second.messageId,
           status: "accepted",
         },
@@ -826,7 +826,7 @@ test.describe("new UI", () => {
     const createHeld = new Promise<void>((resolve) => {
       releaseCreate = resolve;
     });
-    await page.route("**/api/conversations", async (route) => {
+    await page.route("**/api/threads", async (route) => {
       if (route.request().method() !== "POST") {
         await route.fallback();
         return;
@@ -834,14 +834,14 @@ test.describe("new UI", () => {
       await createHeld;
       await route.fulfill({
         json: {
-          conversationId: createdConversationId,
+          threadId: createdConversationId,
           messageId: "created-message",
           status: "accepted",
         },
       });
     });
     await page.route(
-      `**/api/conversations/${encodeURIComponent(createdConversationId)}*`,
+      `**/api/threads/${encodeURIComponent(createdConversationId)}*`,
       async (route) => {
         // Any mock Conversation with available history.
         const detail = await mockThreadDetail(
@@ -851,7 +851,7 @@ test.describe("new UI", () => {
         await route.fulfill({
           json: withRequestedMailbox(route, {
             ...detail,
-            conversationId: createdConversationId,
+            threadId: createdConversationId,
             events: [],
             isParticipant: true,
             previousCursor: undefined,

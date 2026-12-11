@@ -88,7 +88,7 @@ export function NewThreadPending(props: {
   const { pending } = props;
   const transcript = useMemo(
     (): ThreadTranscript => ({
-      conversationId: pending.idempotencyKey,
+      threadId: pending.idempotencyKey,
       cumulativeDurationMs: 0,
       displayTitle: PENDING_TITLE,
       eventHistory: { status: "available" },
@@ -167,7 +167,7 @@ export function NewThreadPending(props: {
               menu={{
                 actions: PENDING_MENU_ACTIONS,
                 conversation: undefined,
-                conversationId: pending.idempotencyKey,
+                threadId: pending.idempotencyKey,
                 detail: undefined,
                 pending: PENDING_MENU_STATE,
               }}

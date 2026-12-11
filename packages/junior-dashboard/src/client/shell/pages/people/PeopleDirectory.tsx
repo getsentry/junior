@@ -98,7 +98,7 @@ export function sortPeople(
     }
     if (sort === "conversations") {
       return (
-        rightWindow.conversations - leftWindow.conversations ||
+        rightWindow.threads - leftWindow.threads ||
         rightWindow.costUsd - leftWindow.costUsd
       );
     }
@@ -171,7 +171,7 @@ export function PeopleDirectory(props: {
               />
               <DirectoryMetric
                 label="Conversations"
-                value={formatCompactNumber(window.conversations)}
+                value={formatCompactNumber(window.threads)}
               />
               <DirectoryMetric
                 label="Spend"
@@ -191,7 +191,7 @@ export function PeopleDirectory(props: {
                 label="Runtime"
                 value={
                   <span className="whitespace-nowrap">
-                    {runtimeLabel(window.durationMs, window.conversations)}
+                    {runtimeLabel(window.durationMs, window.threads)}
                   </span>
                 }
               />

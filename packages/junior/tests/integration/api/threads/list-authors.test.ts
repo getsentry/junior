@@ -148,7 +148,7 @@ describe("conversation list authors", () => {
         },
         limit: 10,
       });
-      expect(feed.conversations).toEqual([]);
+      expect(feed.threads).toEqual([]);
 
       // Only a Participant restores an archive, so a web Message from a
       // person who is not one adds nobody and leaves it archived.

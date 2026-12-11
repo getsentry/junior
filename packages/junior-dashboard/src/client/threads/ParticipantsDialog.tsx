@@ -38,7 +38,7 @@ function accessText(detail: ThreadDetailReport): string {
  * shows them.
  */
 export function ParticipantsDialog(props: {
-  conversationId: string;
+  threadId: string;
   detail: ThreadDetailReport | undefined;
   invitable: boolean;
   onClose(): void;
@@ -48,11 +48,11 @@ export function ParticipantsDialog(props: {
   const invite = async (user: UserSearchResult) => {
     await post(
       threadInviteResponseSchema,
-      `/api/conversations/${encodeURIComponent(props.conversationId)}/participants`,
+      `/api/threads/${encodeURIComponent(props.threadId)}/participants`,
       { userId: user.userId },
     );
     await queryClient.invalidateQueries({
-      queryKey: threadDetailQueryKey(props.conversationId),
+      queryKey: threadDetailQueryKey(props.threadId),
     });
   };
   return (
@@ -77,7 +77,7 @@ export function ParticipantsDialog(props: {
             label="Invite people"
             memberLabel="Participant"
             onCancel={props.onClose}
-            target={{ conversationId: props.conversationId }}
+            target={{ threadId: props.threadId }}
           />
         ) : null}
         <ul

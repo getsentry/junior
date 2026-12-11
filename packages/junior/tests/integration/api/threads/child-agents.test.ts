@@ -28,7 +28,7 @@ const testApp = useAppContext();
 
 async function requestDetail(conversationId: string, etag?: string) {
   return await createJuniorApi({ app: testApp() }).request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
     { headers: etag ? { [THREAD_DETAIL_VERSION_HEADER]: etag } : {} },
   );
 }
@@ -38,7 +38,7 @@ async function childAgentsRequest(conversationId: string) {
   const api = await signedInJuniorApi(testApp(), "reader@example.com");
   return () =>
     api.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/agents`,
+      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/agents`,
     );
 }
 
@@ -165,7 +165,7 @@ describe("conversation child agents API", () => {
       agents: [
         {
           archivedAt: new Date(3_500).toISOString(),
-          conversationId: stopped,
+          threadId: stopped,
           cumulativeDurationMs: 0,
           kind: "task",
           status: "stopped",
@@ -185,7 +185,7 @@ describe("conversation child agents API", () => {
             },
           },
           archivedAt: null,
-          conversationId: reviewer,
+          threadId: reviewer,
           cumulativeDurationMs: 50_000,
           cumulativeUsage: {
             cost: { total: 0.03 },
@@ -202,7 +202,7 @@ describe("conversation child agents API", () => {
           watching: false,
         },
         {
-          conversationId: thread,
+          threadId: thread,
           cumulativeDurationMs: 0,
           kind: "thread",
           status: "working",
@@ -213,7 +213,7 @@ describe("conversation child agents API", () => {
           watching: false,
         },
       ],
-      conversationId: slackParentThreadId,
+      threadId: slackParentThreadId,
     });
     expect(reviewerDetail).toMatchObject({
       childAgentTotals: { count: 1, cumulativeDurationMs: 8_000 },
@@ -256,18 +256,18 @@ describe("conversation child agents API", () => {
       threadDetailReportSchema.parse(await response.json()).agentTree,
     ).toEqual([
       {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         kind: "thread",
         label: root.displayTitle,
       },
       {
-        conversationId: reviewer,
+        threadId: reviewer,
         kind: "task",
         label: "Plan review",
       },
       {
         agentType: "explore",
-        conversationId: helper,
+        threadId: helper,
         fork: true,
         kind: "task",
         label: "Claim check",
@@ -284,7 +284,7 @@ describe("conversation child agents API", () => {
     expect(
       threadDetailReportSchema.parse(await renamed.json()).agentTree?.[0],
     ).toEqual({
-      conversationId: slackParentThreadId,
+      threadId: slackParentThreadId,
       kind: "thread",
       label: "Renamed plan",
     });
@@ -312,7 +312,7 @@ describe("conversation child agents API", () => {
     expect(
       threadDetailReportSchema.parse(await detail.json()).agentTree?.[1],
     ).toEqual({
-      conversationId: child,
+      threadId: child,
       kind: "task",
       label: "Task",
     });
@@ -321,7 +321,7 @@ describe("conversation child agents API", () => {
       agents: [
         {
           archivedAt: null,
-          conversationId: child,
+          threadId: child,
           cumulativeDurationMs: 0,
           kind: "task",
           redacted: true,
@@ -332,7 +332,7 @@ describe("conversation child agents API", () => {
           watching: false,
         },
       ],
-      conversationId: parentThreadId,
+      threadId: parentThreadId,
     });
   });
 });

@@ -94,17 +94,14 @@ describe("inbox item actions API", () => {
     expect(
       await (
         await expectSqlBudget(
-          () =>
-            inboxItemsApi(testApp(), fixture, ana).get(
-              "/waiting-conversations",
-            ),
+          () => inboxItemsApi(testApp(), fixture, ana).get("/waiting-threads"),
           { statements: 1, serialRounds: 1 },
         )
       ).json(),
     ).toEqual({
-      conversations: [
+      threads: [
         {
-          conversationId: "slack:CPUB:1.000001",
+          threadId: "slack:CPUB:1.000001",
           items: [
             { title: "Review globex entry" },
             { title: "Review acme entry" },
@@ -116,7 +113,7 @@ describe("inbox item actions API", () => {
           ))!.createdAt.toISOString(),
         },
         {
-          conversationId: "slack:CPUB:1.000004",
+          threadId: "slack:CPUB:1.000004",
           items: [{ title: "Review initech entry" }],
           waitingSince: expect.any(String),
         },
@@ -231,19 +228,17 @@ describe("inbox item actions API", () => {
     // The Conversations of the action item wait on Ana, but not on Cal.
     expect(
       await (
-        await inboxItemsApi(testApp(), fixture, ana).get(
-          "/waiting-conversations",
-        )
+        await inboxItemsApi(testApp(), fixture, ana).get("/waiting-threads")
       ).json(),
     ).toEqual({
-      conversations: [
+      threads: [
         {
-          conversationId: "slack:CPUB:1.000001",
+          threadId: "slack:CPUB:1.000001",
           items: [{ title: "Review acme entry" }],
           waitingSince: expect.any(String),
         },
         {
-          conversationId: "slack:CPUB:1.000002",
+          threadId: "slack:CPUB:1.000002",
           items: [{ title: "Review acme entry" }],
           waitingSince: expect.any(String),
         },
@@ -251,11 +246,9 @@ describe("inbox item actions API", () => {
     });
     expect(
       await (
-        await inboxItemsApi(testApp(), fixture, cal).get(
-          "/waiting-conversations",
-        )
+        await inboxItemsApi(testApp(), fixture, cal).get("/waiting-threads")
       ).json(),
-    ).toEqual({ conversations: [] });
+    ).toEqual({ threads: [] });
     const calList = await (
       await inboxItemsApi(testApp(), fixture, cal).get("")
     ).json();
@@ -369,11 +362,9 @@ describe("inbox item actions API", () => {
     });
     expect(
       await (
-        await inboxItemsApi(testApp(), fixture, ben).get(
-          "/waiting-conversations",
-        )
+        await inboxItemsApi(testApp(), fixture, ben).get("/waiting-threads")
       ).json(),
-    ).toEqual({ conversations: [] });
+    ).toEqual({ threads: [] });
     // The list still shows every open item that Ben can see.
     expect(
       (await (await inboxItemsApi(testApp(), fixture, ben).get("")).json())
@@ -540,7 +531,7 @@ describe("inbox item actions API", () => {
     });
     const fixture = await createThreadFixture(app);
     const viewer = (await resolveViewerUser(app, fixture.actor.email))!;
-    const { conversationId } = await createAndEnqueueThread(
+    const { threadId: conversationId } = await createAndEnqueueThread(
       app,
       {
         actor: { ...fixture.actor, userId: viewer.id },
@@ -653,26 +644,26 @@ describe("inbox item actions API", () => {
     );
     const root = (id: string) => ({
       addedByLabel: byId.get(id)?.["addedByLabel"],
-      rootConversationId: byId.get(id)?.["rootConversationId"],
+      rootThreadId: byId.get(id)?.["rootThreadId"],
     });
     // Every item names its root, a root item its own Conversation.
     expect(root(rootItem)).toEqual({
       addedByLabel: undefined,
-      rootConversationId: "slack:CPUB:1.000005",
+      rootThreadId: "slack:CPUB:1.000005",
     });
     expect(root(threadItem)).toEqual({
       addedByLabel: "Check the release notes",
-      rootConversationId: "slack:CPUB:1.000005",
+      rootThreadId: "slack:CPUB:1.000005",
     });
     // A child at any depth rolls up to its root.
     expect(root(taskItem)).toEqual({
       addedByLabel: "Read the canary logs",
-      rootConversationId: "slack:CPUB:1.000005",
+      rootThreadId: "slack:CPUB:1.000005",
     });
     // Ana cannot see that root, so the item's own Conversation stands in.
     expect(root(hiddenItem)).toEqual({
       addedByLabel: undefined,
-      rootConversationId: "agent:thread-of-6",
+      rootThreadId: "agent:thread-of-6",
     });
     // One item's own read names its root too, as does an action's result.
     expect(
@@ -680,7 +671,7 @@ describe("inbox item actions API", () => {
         await (
           await inboxItemsApi(testApp(), fixture, ana).get(`/${taskItem}`)
         ).json()
-      )["rootConversationId"],
+      )["rootThreadId"],
     ).toBe("slack:CPUB:1.000005");
     expect(
       (
@@ -689,7 +680,7 @@ describe("inbox item actions API", () => {
             action: "dismiss",
           })
         ).json()
-      )["rootConversationId"],
+      )["rootThreadId"],
     ).toBe("slack:CPUB:1.000005");
   });
 

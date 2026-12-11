@@ -31,7 +31,7 @@ export type AgentMessage = {
   /** The person whose Turn sent a received message from another tree. */
   actor?: ActorIdentity | undefined;
   /** The other Conversation: the target of a sent message, or the sender. */
-  conversationId?: string | undefined;
+  threadId?: string | undefined;
   delivery?: AgentMessageDelivery | undefined;
   direction: "received" | "sent";
   /** Why a refused message did not go, in the words meant for a person. */
@@ -87,7 +87,7 @@ export function sentAgentMessage(
   const output =
     part.status === "completed" ? messageAgentOutput(part.output) : undefined;
   return {
-    conversationId: output?.conversation_id,
+    threadId: output?.conversation_id,
     delivery:
       part.status === "running"
         ? "sending"
@@ -143,11 +143,11 @@ export function receivedAgentMessage(
     return undefined;
   }
   const actor = message.agentMessagePeers?.find(
-    (peer) => peer.conversationId === message.eventIdentifier,
+    (peer) => peer.threadId === message.eventIdentifier,
   )?.actor;
   return {
     ...(actor ? { actor } : undefined),
-    conversationId: message.eventIdentifier,
+    threadId: message.eventIdentifier,
     direction: "received",
     text: text === undefined ? undefined : agentMessageInputText(text),
   };
@@ -157,12 +157,12 @@ export function receivedAgentMessage(
 // message names, with its current title.
 function agentMessagePeer(
   conversation: Pick<ThreadTranscript, "events">,
-  conversationId: string | undefined,
+  threadId: string | undefined,
 ): AgentMessagePeer | undefined {
-  if (!conversationId) return undefined;
+  if (!threadId) return undefined;
   for (const event of conversation.events) {
     const peer = event.agentMessagePeers?.find(
-      (candidate) => candidate.conversationId === conversationId,
+      (candidate) => candidate.threadId === threadId,
     );
     if (peer) return peer;
   }
@@ -188,11 +188,11 @@ function agentMessageInputText(text: string): string {
  */
 export function agentMessageThreadTitle(
   conversation: Pick<ThreadTranscript, "agentTree" | "events">,
-  message: Pick<AgentMessage, "conversationId" | "delivery" | "to">,
+  message: Pick<AgentMessage, "threadId" | "delivery" | "to">,
 ): string {
-  const ids = [message.conversationId, message.to].filter(Boolean);
+  const ids = [message.threadId, message.to].filter(Boolean);
   const ancestor = conversation.agentTree?.find((node) =>
-    ids.includes(node.conversationId),
+    ids.includes(node.threadId),
   );
   if (ancestor) return ancestor.label;
   // The tree ends with this Conversation, so its parent is the node before.
@@ -202,16 +202,13 @@ export function agentMessageThreadTitle(
       ? conversation.agentTree?.at(-2)
       : undefined;
   if (parent) return parent.label;
-  const peer = agentMessagePeer(
-    conversation,
-    message.conversationId ?? message.to,
-  );
+  const peer = agentMessagePeer(conversation, message.threadId ?? message.to);
   if (peer) return peer.title;
   for (const event of conversation.events) {
     const data = event.data;
     if (data.type !== "subagent") continue;
     const named = message.to !== undefined && data.agentName === message.to;
-    if (!named && !ids.includes(data.childConversationId)) continue;
+    if (!named && !ids.includes(data.childThreadId)) continue;
     const title = data.title ?? data.agentName;
     if (title) return title;
   }

@@ -177,7 +177,7 @@ describe.each(ENGINES)(
           ...SPARE_STEPS,
         );
 
-        const started = await fixture.webRequest("/api/conversations", {
+        const started = await fixture.webRequest("/api/threads", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -187,8 +187,8 @@ describe.each(ENGINES)(
             uploadIds: [],
           }),
         });
-        const { conversationId } = (await started.json()) as {
-          conversationId: string;
+        const { threadId: conversationId } = (await started.json()) as {
+          threadId: string;
         };
         await settle(fixture);
 

@@ -40,7 +40,7 @@ export function transcriptAsks(
  * one read, and a detail change refreshes it.
  */
 export function useThreadQuestions(
-  conversationId: string | undefined,
+  threadId: string | undefined,
   events: readonly ThreadReportEvent[] | undefined,
 ) {
   const asks = useMemo(() => transcriptAsks(events), [events]);
@@ -51,18 +51,18 @@ export function useThreadQuestions(
       ),
     [asks],
   );
-  const select = useClosingQuestions(conversationId);
+  const select = useClosingQuestions(threadId);
   const query = useQuery({
-    enabled: Boolean(conversationId) && ids.length > 0,
+    enabled: Boolean(threadId) && ids.length > 0,
     // A new ask changes the ids. The cards keep the last read until the
     // next one lands, so they do not blank.
     placeholderData: keepPreviousData,
     queryFn: revalidatedJsonQuery(
       threadQuestionsReportSchema,
-      `/api/conversations/${encodeURIComponent(conversationId ?? "")}/questions?${new URLSearchParams({ ids: ids.join(",") })}`,
+      `/api/threads/${encodeURIComponent(threadId ?? "")}/questions?${new URLSearchParams({ ids: ids.join(",") })}`,
     ),
     queryKey: [
-      ...threadSideReadQueryKey(conversationId ?? "", "questions"),
+      ...threadSideReadQueryKey(threadId ?? "", "questions"),
       ids.join(","),
     ],
     retry: false,
@@ -79,16 +79,16 @@ export function useThreadQuestions(
  * question.
  */
 export function useAskedQuestion(
-  conversationId: string,
+  threadId: string,
   itemId: string,
 ): { question?: ThreadQuestion; unavailable: boolean } {
   const transcriptEvents = use(TranscriptEvents);
   const detailEvents = useQuery({
-    ...threadDetailQueryOptions(conversationId),
+    ...threadDetailQueryOptions(threadId),
     enabled: false,
   }).data?.events;
   const { asks, query } = useThreadQuestions(
-    conversationId,
+    threadId,
     transcriptEvents ?? detailEvents,
   );
   const ask = asks.find((entry) => entry.itemId === itemId);
@@ -118,7 +118,7 @@ export function questionWaits(question: ThreadQuestion): boolean {
  */
 export function openQuestionItem(
   question: ThreadQuestion,
-  ask: { conversationId: string; itemId: string },
+  ask: { threadId: string; itemId: string },
 ): InboxItemPayload {
   return {
     assignedToEveryone: question.assignedToEveryone ?? false,
@@ -127,12 +127,12 @@ export function openQuestionItem(
     canAct: question.canAct ?? false,
     canAnswer: question.canAnswer ?? false,
     canTake: false,
-    conversationIds: [ask.conversationId],
+    threadIds: [ask.threadId],
     createdAt: question.createdAt,
     id: ask.itemId,
     kind: "action",
-    owner: { id: ask.conversationId, kind: "conversation" },
-    rootConversationId: ask.conversationId,
+    owner: { id: ask.threadId, kind: "conversation" },
+    rootThreadId: ask.threadId,
     status: "open",
     subject: { id: question.id, kind: "question" },
     title: question.title,

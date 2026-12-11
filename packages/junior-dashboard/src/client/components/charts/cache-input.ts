@@ -45,7 +45,7 @@ export function hasCacheActivity(day: ThreadMetricDay): boolean {
     CACHE_INPUT_SERIES.some(({ key }) => day[key] !== undefined) ||
     (day.tokens ?? 0) > 0 ||
     day.durationMs > 0 ||
-    day.conversations > 0
+    day.threads > 0
   );
 }
 

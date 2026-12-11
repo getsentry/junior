@@ -113,14 +113,14 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);
       const conversation = (
         index: number,
         displayTitle: string,
         fields: {
           space?: { id: string; name: string };
-          parentConversationId?: string;
+          parentThreadId?: string;
           pinnedAt: string | null;
           pinPosition?: number;
           lastMessageAt?: string;
@@ -128,8 +128,8 @@ test.describe("new UI", () => {
           turnActive?: boolean;
         },
       ) => ({
-        ...feed.conversations[0],
-        conversationId: `slack:CFLIGHT:${1770000000 + index}.000100`,
+        ...feed.threads[0],
+        threadId: `slack:CFLIGHT:${1770000000 + index}.000100`,
         displayTitle,
         turnActive: fields.status === "working",
         ...fields,
@@ -137,7 +137,7 @@ test.describe("new UI", () => {
       return route.fulfill({
         json: {
           ...feed,
-          conversations: [
+          threads: [
             ...Array.from({ length: 6 }, (_, index) =>
               conversation(index, `Running conversation ${index + 1}`, {
                 pinnedAt: null,
@@ -161,12 +161,12 @@ test.describe("new UI", () => {
             // Only roots that are not a Space's root show, so a Space's Threads
             // show on its page, and the Space in the Spaces list.
             conversation(8, "Running Space thread", {
-              parentConversationId: "lead:space-billing",
+              parentThreadId: "lead:space-billing",
               pinnedAt: null,
               status: "working",
             }),
             conversation(9, "Pinned Space thread", {
-              parentConversationId: "lead:space-billing",
+              parentThreadId: "lead:space-billing",
               pinnedAt: "2026-08-07T10:00:00.000Z",
               pinPosition: 2,
               status: "working",
@@ -227,12 +227,12 @@ test.describe("new UI", () => {
     const save = page.waitForResponse(
       (response) =>
         response.request().method() === "PUT" &&
-        response.url().includes("/api/conversations/pin-order"),
+        response.url().includes("/api/threads/pin-order"),
     );
     await inFlight.getByRole("link", { name: /Running pin/ }).focus();
     await page.keyboard.press("Alt+ArrowUp");
     expect((await save).request().postDataJSON()).toEqual({
-      conversationIds: [6, 7].map(
+      threadIds: [6, 7].map(
         (index) => `slack:CFLIGHT:${1770000000 + index}.000100`,
       ),
     });

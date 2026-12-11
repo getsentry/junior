@@ -75,7 +75,7 @@ async function turnEnds(fixture: EngineFixture, conversationId: string) {
 /** The dashboard's connect prompt of the Conversation. */
 async function authorization(fixture: EngineFixture, conversationId: string) {
   const response = await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
+    `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
     { method: "GET" },
   );
   return threadPendingMessagesReportSchema.parse(await response.json())

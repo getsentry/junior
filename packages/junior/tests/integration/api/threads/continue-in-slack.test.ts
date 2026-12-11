@@ -70,7 +70,7 @@ function continueInSlack(
   locationId: string,
 ) {
   return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/continue-in-slack`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/continue-in-slack`,
     {
       body: JSON.stringify({ locationId }),
       headers: { "content-type": "application/json" },
@@ -84,7 +84,7 @@ async function readDetail(
   conversationId: string,
 ) {
   const response = await app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
   );
   return threadDetailReportSchema.parse(await response.json());
 }
@@ -132,7 +132,7 @@ function queueSlackMove() {
 describe("continue a dashboard conversation in Slack", () => {
   it("starts a thread that Slack replies and dashboard messages share", async () => {
     const fixture = await createThreadFixture(testApp());
-    const { conversationId } = await createAndEnqueueThread(
+    const { threadId: conversationId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: fixture.actor,
@@ -154,7 +154,7 @@ describe("continue a dashboard conversation in Slack", () => {
       continueThreadInSlackResponseSchema.parse(await response.json()),
     ).toEqual({
       channelName: "proj-junior",
-      conversationId,
+      threadId: conversationId,
       locationUrl: THREAD_URL,
     });
     expect(slackApiOutbox.calls("conversations.join")).toHaveLength(1);
@@ -231,7 +231,7 @@ describe("continue a dashboard conversation in Slack", () => {
 
   it("gives an earlier child the Slack Destination of its root", async () => {
     const fixture = await createThreadFixture(testApp());
-    const { conversationId } = await createAndEnqueueThread(
+    const { threadId: conversationId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: fixture.actor,
@@ -281,7 +281,7 @@ describe("continue a dashboard conversation in Slack", () => {
 
   it("sends a dashboard message that races the move to Slack", async () => {
     const fixture = await createThreadFixture(testApp());
-    const { conversationId } = await createAndEnqueueThread(
+    const { threadId: conversationId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: fixture.actor,
@@ -327,7 +327,7 @@ describe("continue a dashboard conversation in Slack", () => {
 
   it("waits for a running Turn", async () => {
     const fixture = await createThreadFixture(testApp());
-    const { conversationId } = await createAndEnqueueThread(
+    const { threadId: conversationId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: fixture.actor,
@@ -358,7 +358,7 @@ describe("continue a dashboard conversation in Slack", () => {
 
   it("keeps private dashboard conversations out of Slack", async () => {
     const fixture = await createThreadFixture(testApp());
-    const { conversationId } = await createAndEnqueueThread(
+    const { threadId: conversationId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: fixture.actor,

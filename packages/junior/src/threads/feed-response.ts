@@ -35,7 +35,7 @@ export function serializeThreadFeed(
     sidebarAnnotations: 0,
     threads: 0,
   };
-  const rows = feed.conversations.map((row) => {
+  const rows = feed.threads.map((row) => {
     const {
       activityPreview: _activityPreview,
       participants: _participants,
@@ -52,10 +52,10 @@ export function serializeThreadFeed(
     }
     return `${json}}`;
   });
-  const { conversations: _conversations, ...meta } = feed;
+  const { threads: _threads, ...meta } = feed;
   // `meta` always has `source` and `generatedAt`, so it is never `{}`.
-  const body = `{"conversations":[${rows.join(",")}],${JSON.stringify(meta).slice(1)}`;
-  const threads = countThreads(feed.conversations);
+  const body = `{"threads":[${rows.join(",")}],${JSON.stringify(meta).slice(1)}`;
+  const threads = countThreads(feed.threads);
   // Spans are sampled. These metrics show the size of every feed response,
   // so the fields that fill large responses show in aggregate.
   metrics.distribution("conversation_feed.response.chars", body.length);
@@ -69,7 +69,7 @@ export function serializeThreadFeed(
       attributes: { "app.api.response.field": field },
     });
   }
-  metrics.distribution("conversation_feed.rows", feed.conversations.length);
+  metrics.distribution("conversation_feed.rows", feed.threads.length);
   metrics.distribution("conversation_feed.threads", threads);
   metrics.distribution("conversation_feed.waiting_rows", waitingRows);
   return {
@@ -79,7 +79,7 @@ export function serializeThreadFeed(
       "app.api.response.field_chars.sidebar_annotations":
         chars.sidebarAnnotations,
       "app.api.response.field_chars.threads": chars.threads,
-      "app.conversation_feed.rows": feed.conversations.length,
+      "app.conversation_feed.rows": feed.threads.length,
       "app.conversation_feed.threads": threads,
       "app.conversation_feed.waiting_rows": waitingRows,
     },

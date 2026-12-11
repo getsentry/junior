@@ -589,7 +589,7 @@ describe("Quiet Events on a child agent's Watch", () => {
     const harness = await createHarness(testApp());
     try {
       const { actor } = await createThreadFixture(testApp());
-      const { conversationId: rootId } = await createAndEnqueueThread(
+      const { threadId: rootId } = await createAndEnqueueThread(
         testApp(),
         {
           actor,

@@ -258,7 +258,7 @@ describe("Quick questions", () => {
       .set({ title: "Blue option plan" })
       .where(eq(juniorThreads.conversationId, source));
     const app = await authenticatedApi(OWNER_EMAIL);
-    const url = `/api/conversations/${encodeURIComponent(source)}/quick-questions`;
+    const url = `/api/threads/${encodeURIComponent(source)}/quick-questions`;
     const responses = await Promise.all([
       app.request(url, askRequest(reply)),
       app.request(url, askRequest(reply)),
@@ -269,8 +269,8 @@ describe("Quick questions", () => {
         startQuickQuestionResponseSchema.parse(await response.json()),
       ),
     );
-    const forkId = results[0]!.conversationId;
-    expect(results[1]!.conversationId).toBe(forkId);
+    const forkId = results[0]!.threadId;
+    expect(results[1]!.threadId).toBe(forkId);
     // The fork stores a History base and its note, not the source rows.
     expect(
       (await events.loadHistory(forkId)).map((event) => event.data.type),
@@ -332,13 +332,13 @@ describe("Quick questions", () => {
     const readDetail = async (id: string) =>
       threadDetailReportSchema.parse(
         await (
-          await app.request(`/api/conversations/${encodeURIComponent(id)}`)
+          await app.request(`/api/threads/${encodeURIComponent(id)}`)
         ).json(),
       );
     const detail = await readDetail(forkId);
     expect(detail).toMatchObject({
       isParticipant: true,
-      forkedFrom: { conversationId: source, title: "Blue option plan" },
+      forkedFrom: { threadId: source, title: "Blue option plan" },
     });
     expect(detail.modelUsage).toBeUndefined();
     // The transcript and event log show only the fork's own rows.
@@ -354,24 +354,22 @@ describe("Quick questions", () => {
     const nested = startQuickQuestionResponseSchema.parse(
       await (
         await app.request(
-          `/api/conversations/${encodeURIComponent(forkId)}/quick-questions`,
+          `/api/threads/${encodeURIComponent(forkId)}/quick-questions`,
           askRequest(forkReply, "fork-2"),
         )
       ).json(),
     );
-    const nestedHistory = await events.loadHistory(nested.conversationId);
+    const nestedHistory = await events.loadHistory(nested.threadId);
     expect(nestedHistory.at(-1)?.idempotencyKey).toBe("fork:note");
     expect(
       nestedHistory.filter((event) => event.idempotencyKey === "fork:note"),
     ).toHaveLength(1);
-    expect(
-      (await readDetail(nested.conversationId)).modelUsage,
-    ).toBeUndefined();
+    expect((await readDetail(nested.threadId)).modelUsage).toBeUndefined();
     const forkProjection = await openThreadProjection(testApp(), {
       conversationId: forkId,
     });
     const nestedProjection = await openThreadProjection(testApp(), {
-      conversationId: nested.conversationId,
+      conversationId: nested.threadId,
     });
     expect(
       nestedProjection.messages.slice(0, forkProjection.messages.length),
@@ -379,13 +377,13 @@ describe("Quick questions", () => {
     expect(nestedProjection.messages).toHaveLength(
       forkProjection.messages.length + 1,
     );
-    await expect(recalledMemoryIds(nested.conversationId)).resolves.toEqual({
+    await expect(recalledMemoryIds(nested.threadId)).resolves.toEqual({
       startedAtMs: undefined,
       ids: ["memory-blue", "memory-green"],
     });
     // A fork of a fork continues the session of the first source.
     await expect(
-      loadModelSession(testApp().sql, nested.conversationId),
+      loadModelSession(testApp().sql, nested.threadId),
     ).resolves.toBe(source);
 
     // A fork after the compaction reads the compacted history.
@@ -402,7 +400,7 @@ describe("Quick questions", () => {
       conversationId: source,
     });
     const laterProjection = await openThreadProjection(testApp(), {
-      conversationId: later.conversationId,
+      conversationId: later.threadId,
     });
     expect(laterProjection.messages.slice(0, current.messages.length)).toEqual(
       current.messages,
@@ -414,13 +412,13 @@ describe("Quick questions", () => {
     const compaction = await events.loadLatestEventOfTypes(source, [
       "compaction",
     ]);
-    await expect(recalledMemoryIds(later.conversationId)).resolves.toEqual({
+    await expect(recalledMemoryIds(later.threadId)).resolves.toEqual({
       startedAtMs: compaction!.createdAtMs,
       ids: ["memory-red"],
     });
 
     // The fork's own History replacement starts a prompt of its own.
-    await events.replaceHistory(later.conversationId, {
+    await events.replaceHistory(later.threadId, {
       createdAtMs: Date.now(),
       data: {
         type: "compaction",
@@ -428,9 +426,9 @@ describe("Quick questions", () => {
         replacementHistory: [],
       },
     });
-    await expect(
-      loadModelSession(testApp().sql, later.conversationId),
-    ).resolves.toBe(later.conversationId);
+    await expect(loadModelSession(testApp().sql, later.threadId)).resolves.toBe(
+      later.threadId,
+    );
 
     // A purge keeps a source while its Quick questions read it.
     await expect(
@@ -479,7 +477,7 @@ describe("Quick questions", () => {
     ]);
     const owner = await authenticatedApi(OWNER_EMAIL);
     const stranger = await authenticatedApi("stranger@example.com");
-    const url = `/api/conversations/${source}/quick-questions`;
+    const url = `/api/threads/${source}/quick-questions`;
     expect((await stranger.request(url, askRequest("reply"))).status).toBe(403);
     // A question needs the text that it asks about.
     expect(
@@ -510,13 +508,11 @@ describe("Quick questions", () => {
     const result = startQuickQuestionResponseSchema.parse(
       await (await owner.request(url, askRequest("reply"))).json(),
     );
-    expect(
-      await store.get({ conversationId: result.conversationId }),
-    ).toMatchObject({ visibility: "private" });
+    expect(await store.get({ conversationId: result.threadId })).toMatchObject({
+      visibility: "private",
+    });
     const hidden = threadDetailReportSchema.parse(
-      await (
-        await stranger.request(`/api/conversations/${result.conversationId}`)
-      ).json(),
+      await (await stranger.request(`/api/threads/${result.threadId}`)).json(),
     );
     expect(hidden.eventHistory.status).toBe("redacted");
     expect(hidden.forkedFrom).toBeUndefined();
@@ -529,7 +525,7 @@ describe("Quick questions", () => {
     });
     const readDetail = async (id: string) =>
       threadDetailReportSchema.parse(
-        await (await owner.request(`/api/conversations/${id}`)).json(),
+        await (await owner.request(`/api/threads/${id}`)).json(),
       );
     expect((await readDetail(source)).canAskQuickQuestion).toBe(true);
     expect((await readDetail(child)).canAskQuickQuestion).toBe(false);
@@ -574,11 +570,11 @@ describe("Quick questions", () => {
     // The feed change token covers the same rows as the feed.
     const feedToken = async () =>
       versionsSchema.parse(await (await reader.request("/api/versions")).json())
-        .conversations;
+        .threads;
     const emptyFeedToken = await feedToken();
     const quote = "blue <option>";
     const response = await reader.request(
-      `/api/conversations/${encodeURIComponent(source)}/quick-questions`,
+      `/api/threads/${encodeURIComponent(source)}/quick-questions`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -590,7 +586,7 @@ describe("Quick questions", () => {
       },
     );
     expect(response.status).toBe(200);
-    const { conversationId } = startQuickQuestionResponseSchema.parse(
+    const { threadId: conversationId } = startQuickQuestionResponseSchema.parse(
       await response.json(),
     );
     expect(
@@ -611,17 +607,15 @@ describe("Quick questions", () => {
     expect(notes).toContain("read-only");
 
     const listed = async (api: Hono<JuniorApiEnv>) => {
-      const feed = (await (await api.request("/api/conversations")).json()) as {
-        conversations: Array<{ conversationId: string }>;
+      const feed = (await (await api.request("/api/threads")).json()) as {
+        threads: Array<{ threadId: string }>;
       };
-      return feed.conversations.map((item) => item.conversationId);
+      return feed.threads.map((item) => item.threadId);
     };
     const sourceForks = async () =>
       threadDetailReportSchema.parse(
         await (
-          await reader.request(
-            `/api/conversations/${encodeURIComponent(source)}`,
-          )
+          await reader.request(`/api/threads/${encodeURIComponent(source)}`)
         ).json(),
       ).forks;
     expect(await listed(reader)).not.toContain(conversationId);

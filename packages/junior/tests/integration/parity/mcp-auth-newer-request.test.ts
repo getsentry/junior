@@ -67,7 +67,7 @@ async function readAuthorization(fixture: Fixture, id: string) {
   return threadPendingMessagesReportSchema.parse(
     await (
       await fixture.webRequest(
-        `/api/conversations/${encodeURIComponent(id)}/queued-messages`,
+        `/api/threads/${encodeURIComponent(id)}/queued-messages`,
         { method: "GET" },
       )
     ).json(),
@@ -76,7 +76,7 @@ async function readAuthorization(fixture: Fixture, id: string) {
 
 /** A public dashboard Conversation whose Turn waits for a sign-in. */
 async function waitingWebThread(fixture: Fixture) {
-  const accepted = await fixture.webRequest("/api/conversations", {
+  const accepted = await fixture.webRequest("/api/threads", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -85,8 +85,8 @@ async function waitingWebThread(fixture: Fixture) {
       visibility: "public",
     }),
   });
-  const { conversationId } = (await accepted.json()) as {
-    conversationId: string;
+  const { threadId: conversationId } = (await accepted.json()) as {
+    threadId: string;
   };
   await fixture.drain();
   const prompt = await readAuthorization(fixture, conversationId);
@@ -240,7 +240,7 @@ describe.each(ENGINES)(
             threadPendingMessagesReportSchema.parse(
               await (
                 await fixture.webRequest(
-                  `/api/conversations/${encodeURIComponent(id)}/queued-messages`,
+                  `/api/threads/${encodeURIComponent(id)}/queued-messages`,
                   { method: "GET" },
                 )
               ).json(),

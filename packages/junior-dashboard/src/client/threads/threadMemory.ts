@@ -35,13 +35,13 @@ type ThreadMemory = ThreadMemoryList["memories"][number];
 type MemorySource = ThreadMemoryList["events"][number]["source"];
 
 /** Load what one Conversation recalled and captured. */
-export function useThreadMemories(conversationId: string) {
+export function useThreadMemories(threadId: string) {
   return useQuery({
     queryFn: revalidatedJsonQuery(
       threadMemoryListSchema,
-      `/api/memory/conversations/${encodeURIComponent(conversationId)}/memories`,
+      `/api/memory/conversations/${encodeURIComponent(threadId)}/memories`,
     ),
-    queryKey: threadSideReadQueryKey(conversationId, "memories"),
+    queryKey: threadSideReadQueryKey(threadId, "memories"),
     retry: false,
   });
 }

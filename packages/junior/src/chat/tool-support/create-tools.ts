@@ -489,7 +489,7 @@ const STATIC_TOOL_BINDERS = {
     createAgentOperationTool(getCacheWarmingSavingsOperation, run.context),
   getCacheHealth: (run) =>
     createAgentOperationTool(getCacheHealthOperation, run.context),
-  getConversationStats: (run) =>
+  getThreadStats: (run) =>
     createAgentOperationTool(getThreadStatsOperation, run.context),
 } satisfies Record<StaticToolName, ToolBinder>;
 

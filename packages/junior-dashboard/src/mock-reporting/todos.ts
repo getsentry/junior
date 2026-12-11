@@ -42,7 +42,7 @@ const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
       status: "in_progress",
       assignee: {
         kind: "agent",
-        conversationId: "junior:local:checkout-latency:latency-sleuth",
+        threadId: "junior:local:checkout-latency:latency-sleuth",
         name: "latency-sleuth",
       },
       updatedAt: iso(-5 * MINUTE_MS),
@@ -79,7 +79,7 @@ const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
       status: "in_progress",
       assignee: {
         kind: "agent",
-        conversationId: DASHBOARD_QA_PLAN_ID,
+        threadId: DASHBOARD_QA_PLAN_ID,
         name: "planner",
       },
       updatedAt: iso(-20 * MINUTE_MS),
@@ -119,16 +119,15 @@ const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
 
 /** Return the To-dos of one mock Conversation. */
 export function readMockThreadTodos(
-  conversationId: string,
+  threadId: string,
 ): ThreadTodosReport | undefined {
-  if (!readMockThreadDetail(conversationId)) return undefined;
-  const todos = MOCK_TODOS[conversationId]?.() ?? [];
+  if (!readMockThreadDetail(threadId)) return undefined;
+  const todos = MOCK_TODOS[threadId]?.() ?? [];
   return {
-    conversationId,
+    threadId,
     todos: todos.map((todo) => ({
       ...todo,
-      status:
-        mockTodoStatuses.get(`${conversationId}:${todo.id}`) ?? todo.status,
+      status: mockTodoStatuses.get(`${threadId}:${todo.id}`) ?? todo.status,
     })),
   };
 }
@@ -138,19 +137,19 @@ export function readMockThreadTodos(
  * viewer sees, so never a redacted one.
  */
 export function readMockSearchTodos(): SearchTodo[] {
-  return Object.keys(MOCK_TODOS).flatMap((conversationId) =>
-    (readMockThreadTodos(conversationId)?.todos ?? []).flatMap(
+  return Object.keys(MOCK_TODOS).flatMap((threadId) =>
+    (readMockThreadTodos(threadId)?.todos ?? []).flatMap(
       ({ id, status, title }) =>
-        title === undefined ? [] : [{ conversationId, id, status, title }],
+        title === undefined ? [] : [{ threadId, id, status, title }],
     ),
   );
 }
 
 /** Set the status of one mock To-do, as an Inbox action does. */
 export function setMockTodoStatus(
-  conversationId: string,
+  threadId: string,
   todoId: number,
   status: ThreadTodo["status"],
 ): void {
-  mockTodoStatuses.set(`${conversationId}:${todoId}`, status);
+  mockTodoStatuses.set(`${threadId}:${todoId}`, status);
 }

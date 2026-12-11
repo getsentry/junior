@@ -405,7 +405,7 @@ test.describe("new UI", () => {
     const archive = page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url() === `${dashboard.baseURL}/api/conversations/archive`,
+        response.url() === `${dashboard.baseURL}/api/threads/archive`,
     );
     await page.getByRole("menuitem", { name: "Archive" }).click();
     await page
@@ -417,7 +417,7 @@ test.describe("new UI", () => {
     expect(archived.request().postDataJSON()).toMatchObject({
       applyToChildren: true,
       archived: true,
-      conversations: [{ conversationId: childId }],
+      threads: [{ threadId: childId }],
     });
     // An archived child stays listed, with nothing left to change and no
     // status.

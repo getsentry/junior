@@ -95,8 +95,8 @@ export function TranscriptAgentMessage(props: {
           ) : (
             <span className="shrink-0">{sent ? "To" : "From"}</span>
           )}
-          {message.conversationId ? (
-            <ThreadLink id={message.conversationId} title={title} />
+          {message.threadId ? (
+            <ThreadLink id={message.threadId} title={title} />
           ) : (
             <span className="min-w-0 truncate font-medium text-dashboard-text">
               {title}
@@ -171,7 +171,7 @@ function useAgentMessageThreadTitle(
   const feedThreads = useContext(FeedThreads);
   // A refused message has no target id, but its `to` can be one.
   const id =
-    message.conversationId ??
+    message.threadId ??
     (message.delivery === "refused" ? message.to : undefined);
   return (
     (id ? feedThreads.get(id)?.displayTitle : undefined) ??

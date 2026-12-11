@@ -132,28 +132,24 @@ export function ThreadAgents(props: {
   /** Open the full list. Overview links to it with a count. */
   onShowAll?: () => void;
   canEdit: boolean;
-  conversationId: string;
+  threadId: string;
   /** The parent's loaded Events, which hold each child's last update. */
   events: ThreadDetailReport["events"] | undefined;
   onOpenTask(target: ThreadDrawerTarget): void;
 }) {
-  const children =
-    useThreadChildAgents(props.conversationId).data?.agents ?? [];
+  const children = useThreadChildAgents(props.threadId).data?.agents ?? [];
   const reasons = childUpdateReasons(props.events);
   const rows = children.map((child) => {
-    const state = childState(
-      child,
-      props.askingChildIds.has(child.conversationId),
-    );
+    const state = childState(child, props.askingChildIds.has(child.threadId));
     const row = (
       <ChildRow
         canEdit={props.canEdit}
         child={child}
-        key={child.conversationId}
+        key={child.threadId}
         onOpenTask={props.onOpenTask}
         reason={
           state === "blocked" || state === "failed"
-            ? reasons.get(child.conversationId)
+            ? reasons.get(child.threadId)
             : undefined
         }
         state={state}
@@ -209,7 +205,7 @@ function ChildRow(props: {
   state: ChildState;
 }) {
   const { child } = props;
-  const feedThread = useContext(FeedThreads).get(child.conversationId);
+  const feedThread = useContext(FeedThreads).get(child.threadId);
   const title = childTitle(child, feedThread?.displayTitle);
   // Archive checks the child's last activity, which only a feed Thread has.
   const lastSeenAt = feedThread?.lastSeenAt;
@@ -252,12 +248,12 @@ function childOpener(
   onOpenTask: (target: ThreadDrawerTarget) => void,
 ): { onClick(): void } | { to: string } {
   if (child.kind === "thread") {
-    return { to: threadPath(child.conversationId) };
+    return { to: threadPath(child.threadId) };
   }
   return {
     onClick: () =>
       onOpenTask({
-        conversationId: child.conversationId,
+        threadId: child.threadId,
         ...(child.redacted
           ? undefined
           : {
@@ -280,7 +276,7 @@ function ChildMenu(props: {
   title: string;
 }) {
   const { child, lastSeenAt } = props;
-  const archive = useArchiveThread(child.conversationId);
+  const archive = useArchiveThread(child.threadId);
   const [confirmArchive, setConfirmArchive] = useState(false);
   return (
     <>

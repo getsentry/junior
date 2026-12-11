@@ -124,7 +124,7 @@ async function postFollowUp(conversationId: string, idempotencyKey: string) {
   const response = await (
     await viewerMessagesApp()
   ).request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/messages`,
     {
       method: "POST",
       body: JSON.stringify({ idempotencyKey, message: "Why?" }),
@@ -138,7 +138,7 @@ async function postFollowUp(conversationId: string, idempotencyKey: string) {
 async function readThread(conversationId: string, lastReadSeq: number) {
   const app = await viewerApp();
   const response = await app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/read-position`,
+    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/read-position`,
     {
       method: "PUT",
       body: JSON.stringify({ lastReadSeq }),

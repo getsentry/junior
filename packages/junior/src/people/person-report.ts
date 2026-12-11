@@ -141,7 +141,7 @@ export function personRootJoin(roots: PersonRoots) {
 export function rootAggregateColumns(roots: PersonRoots) {
   return {
     active: sql<number>`(count(*) FILTER (WHERE ${threadIsActiveSql(turnRoot)}))::integer`,
-    conversations: sql<number>`count(*)::integer`,
+    threads: sql<number>`count(*)::integer`,
     durationMs: sql<number>`COALESCE(sum(${roots.durationMs}), 0)::double precision`,
     failed: sql<number>`(count(*) FILTER (WHERE ${turnRoot.status} = 'failed'))::integer`,
     tokens: sql<number | null>`sum(${roots.tokens})::double precision`,
@@ -205,7 +205,7 @@ export function emptyTotals(): ActorTotalsReport {
   return {
     active: 0,
     activeDays: 0,
-    conversations: 0,
+    threads: 0,
     durationMs: 0,
     failed: 0,
   };
@@ -215,7 +215,7 @@ export function emptyTotals(): ActorTotalsReport {
 export function emptyActivityDay(date: string): ActorActivityDayReport {
   return {
     active: 0,
-    conversations: 0,
+    threads: 0,
     date,
     durationMs: 0,
     failed: 0,
@@ -274,7 +274,7 @@ export function activitySixHours(
 export function statsItems(map: Map<string, ThreadStatsItem>) {
   return [...map.values()].sort(
     (left, right) =>
-      right.conversations - left.conversations ||
+      right.threads - left.threads ||
       right.durationMs - left.durationMs ||
       left.label.localeCompare(right.label),
   );

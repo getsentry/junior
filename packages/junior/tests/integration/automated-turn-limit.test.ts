@@ -44,7 +44,7 @@ describe("automated-turn limit", () => {
       harness.onRun((run) => finishRun(testApp(), run));
       const viewer = await signedInViewer(testApp(), webTestActor.email);
       const actor = { ...webTestActor, userId: viewer.id };
-      const { conversationId } = await createAndEnqueueThread(
+      const { threadId: conversationId } = await createAndEnqueueThread(
         testApp(),
         {
           actor,

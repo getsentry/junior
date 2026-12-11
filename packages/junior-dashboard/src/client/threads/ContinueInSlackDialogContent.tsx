@@ -68,7 +68,7 @@ export function ContinueInSlackDialogContent(
     mutationFn: (id: string) =>
       post(
         continueThreadInSlackResponseSchema,
-        `/api/conversations/${encodeURIComponent(props.conversationId)}/continue-in-slack`,
+        `/api/threads/${encodeURIComponent(props.threadId)}/continue-in-slack`,
         { locationId: id },
       ),
     // The feed and Location pages list the conversation under its Location.
@@ -78,7 +78,7 @@ export function ContinueInSlackDialogContent(
         // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- The old Location and the new one both change.
         queryClient.invalidateQueries({ queryKey: ["dashboard", "locations"] }),
         queryClient.invalidateQueries({
-          queryKey: threadDetailQueryKey(props.conversationId),
+          queryKey: threadDetailQueryKey(props.threadId),
         }),
       ]),
   });

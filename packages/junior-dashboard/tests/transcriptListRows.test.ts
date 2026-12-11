@@ -70,7 +70,7 @@ function subagentEntry(
     key: `subagent:child-${seq}`,
     kind: "subagent",
     part: {
-      childConversationId: `child-${seq}`,
+      childThreadId: `child-${seq}`,
       id: `child-${seq}:${seq}`,
       status: "completed",
       childKind,
