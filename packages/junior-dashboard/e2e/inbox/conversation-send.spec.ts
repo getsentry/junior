@@ -6,7 +6,7 @@ import type {
   ThreadPendingMessage,
   CreateAttachmentUploadBody,
 } from "@sentry/junior/api/schema";
-import type { Route } from "@playwright/test";
+import type { Locator, Route } from "@playwright/test";
 import { chooseTranscriptView } from "./conversationMenu";
 import { expect, test } from "../test";
 import {
@@ -139,7 +139,7 @@ test.describe("new UI", () => {
     );
     await expect(
       page.getByText(
-        "Attach up to 10 files, 250 MB each. Files cannot be empty.",
+        "huge.log did not fit. Attach up to 10 files, 250 MB each. Files cannot be empty.",
       ),
     ).toBeVisible();
     await page.getByLabel("Choose files").setInputFiles({
@@ -369,24 +369,56 @@ test.describe("new UI", () => {
     await expect(composer).toHaveText("Continue in Junior", {
       useInnerText: true,
     });
-    await composer.evaluate((element, data) => {
-      const dataTransfer = new DataTransfer();
-      dataTransfer.items.add(
-        new File(
-          [Uint8Array.from(atob(data), (c) => c.charCodeAt(0))],
-          "dropped.png",
-          { type: "image/png" },
-        ),
+    // Files dragged anywhere over the Conversation go to its composer. Each
+    // event gets a new DataTransfer, as each event of a real drag does.
+    const dragFiles = (
+      target: Locator,
+      type: "dragenter" | "dragleave" | "dragover" | "drop",
+    ) =>
+      target.evaluate(
+        (element, { data, type }) => {
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(
+            new File(
+              [Uint8Array.from(atob(data), (c) => c.charCodeAt(0))],
+              "dropped.png",
+              { type: "image/png" },
+            ),
+          );
+          dataTransfer.items.add(new File([], "empty.txt"));
+          const event = new DragEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer,
+          });
+          element.dispatchEvent(event);
+          return event.defaultPrevented;
+        },
+        { data: imageBase64, type },
       );
-      element.dispatchEvent(
-        new DragEvent("drop", {
-          bubbles: true,
-          cancelable: true,
-          dataTransfer,
-        }),
-      );
-    }, imageBase64);
-    await expect(page.getByRole("img", { name: "dropped.png" })).toBeVisible();
+    const transcript = page.getByLabel("Conversation transcript");
+    const dropHint = page.getByText("Drop files to attach");
+    await dragFiles(transcript, "dragenter");
+    await dragFiles(transcript, "dragover");
+    await expect(dropHint).toBeVisible();
+    // Entering the composer leaves the transcript. Safari names no related
+    // target then, and the hint must stay.
+    await dragFiles(composer, "dragenter");
+    await dragFiles(transcript, "dragleave");
+    await expect(dropHint).toBeVisible();
+    await screenshot(page, "conversation-file-drag");
+    // Outside the Conversation, such as on its details, a drop is refused,
+    // so the browser does not open the file in place of the dashboard.
+    expect(await dragFiles(details, "drop")).toBe(true);
+    await dragFiles(transcript, "drop");
+    await expect(dropHint).toBeHidden();
+    // A file that fits attaches. One that does not is named.
+    await expect(page.getByRole("img", { name: "dropped.png" })).toHaveCount(1);
+    await expect(
+      page.getByText(
+        "empty.txt did not fit. Attach up to 10 files, 250 MB each. Files cannot be empty.",
+      ),
+    ).toBeVisible();
     await screenshot(page, "conversation-file-reply");
     await page.getByRole("button", { name: "Send" }).click();
     const pending = page.getByLabel("Pending messages");

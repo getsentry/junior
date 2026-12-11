@@ -55,6 +55,7 @@ import type ComposerEditor from "./composer-editor/ComposerEditor";
 import type { ComposerEditorHandle } from "./composer-editor/ComposerEditor";
 import editorChunkUrl from "./composer-editor/editorChunkUrl";
 import { useSwipeDownToBlur } from "./useSwipeDownToBlur";
+import { useComposerFileDrop } from "./useComposerFileDrop";
 import { getDashboardAgentName } from "../agentName";
 
 const DRAFT_MAX_LENGTH = 32_000;
@@ -223,7 +224,7 @@ export const ThreadComposer = memo(function ConversationComposer(
   const artifactCommentsRef = useRef(artifactComments);
   artifactCommentsRef.current = artifactComments;
   const [fileError, setFileError] = useState<string>();
-  const [dragging, setDragging] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const replyLayout = !props.footerStart && !props.compact;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const online = useDashboardOnline();
@@ -323,17 +324,29 @@ export const ThreadComposer = memo(function ConversationComposer(
     filesRef.current = next;
     setFiles(next);
   };
+  // Attach the files that fit, and name the ones that do not.
   const addFiles = (added: File[]) => {
     if (!added.length || sendLocked) return;
-    const next = [...filesRef.current, ...added];
-    if (composerFilesFit(next)) {
-      replaceFiles(next);
-      setFileError(undefined);
-    } else {
-      setFileError(`Attach ${COMPOSER_FILE_LIMIT}. Files cannot be empty.`);
-    }
+    const next = [...filesRef.current];
+    const rejected = added.filter((file) => {
+      if (!composerFilesFit([...next, file])) return true;
+      next.push(file);
+      return false;
+    });
+    if (next.length > filesRef.current.length) replaceFiles(next);
+    const [first, ...more] = rejected;
+    setFileError(
+      first
+        ? `${more.length ? `${rejected.length} files` : first.name} did not fit. Attach ${COMPOSER_FILE_LIMIT}. Files cannot be empty.`
+        : undefined,
+    );
     focusField();
   };
+  const dragging = useComposerFileDrop(formRef, {
+    disabled: Boolean(props.compact),
+    locked: sendLocked,
+    onDrop: addFiles,
+  });
 
   const { closeUnfold, takePaste, unfoldPaste } = useComposerPaste({
     addFiles,
@@ -656,31 +669,11 @@ export const ThreadComposer = memo(function ConversationComposer(
           // A compact form has only the send button: keep it beside the text.
           replyLayout && "md:block",
           dashboardComposerSurfaceClass,
+          "relative",
           dragging && "ring-2 ring-dashboard-focus",
         )}
-        onDragOver={(event) => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          // Always cancel a file drop, or the browser opens the file.
-          event.preventDefault();
-          if (props.compact) {
-            event.dataTransfer.dropEffect = "none";
-            return;
-          }
-          event.dataTransfer.dropEffect = "copy";
-          setDragging(true);
-        }}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-            setDragging(false);
-        }}
-        onDrop={(event) => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          event.preventDefault();
-          if (props.compact) return;
-          setDragging(false);
-          addFiles(Array.from(event.dataTransfer.files));
-        }}
         onSubmit={submit}
+        ref={formRef}
       >
         {artifactComments?.comments.length ? (
           <ComposerArtifactComments store={artifactComments} />
@@ -697,11 +690,12 @@ export const ThreadComposer = memo(function ConversationComposer(
           />
         ) : null}
         {dragging ? (
+          // Covers the box without moving it, so the drop lands where aimed.
           <div
             role="status"
-            className="col-span-full px-3 pt-2 text-sm text-dashboard-text-muted"
+            className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-dashboard-surface-raised font-sans text-sm text-dashboard-text-muted"
           >
-            Drop files here
+            Drop files to attach
           </div>
         ) : null}
         <input
