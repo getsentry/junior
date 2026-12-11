@@ -1,10 +1,8 @@
 /**
- * Drive files that are not Google Docs, Sheets, or Slides, such as Office
- * files, PDFs, images, and videos. Their APIs cannot read them, so the tool
- * saves the file itself in the sandbox, where the agent can read it.
- *
- * The download streams to the sandbox in parts of at most `PART_BYTES`, so
- * the host never holds a whole file in memory.
+ * Save Drive files that are not Docs, Sheets, or Slides in the sandbox. The
+ * download streams in parts of at most `PART_BYTES`, and each part is
+ * appended to the file as it lands. So the host holds one part at a time,
+ * and the sandbox never holds the file twice.
  */
 import { posix } from "node:path";
 import { PluginToolInputError } from "@sentry/junior-plugin-api";
@@ -17,8 +15,7 @@ const PART_BYTES = 8 * 1024 * 1024;
 const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024;
 
 // `cat` needs a shell only to redirect its output. Paths stay arguments.
-const JOIN_PARTS_SCRIPT =
-  'set -eu; out=$1; parts=$2; shift 2; cat -- "$@" > "$out"; rm -rf -- "$parts"';
+const APPEND_PART_SCRIPT = 'set -eu; cat -- "$1" >> "$2"; rm -- "$1"';
 
 /**
  * Return whether Drive serves the file's bytes. Google's own types, such as
@@ -62,28 +59,36 @@ export async function saveDriveFile(
   }
 
   const directory = `${ctx.sandbox.root}/google-files/${ref.fileId}`;
-  const partsDir = `${directory}/.parts`;
   const name =
     posix
       .basename(file.name)
       .replace(/[^\w.-]+/g, "_")
       .replace(/^\.+/, "") || "file";
   const path = `${directory}/${name}`;
-  await ctx.sandbox.run({ args: ["-p", "--", partsDir], cmd: "mkdir" });
+  const partPath = `${directory}/.part`;
+  await ctx.sandbox.run({ args: ["-p", "--", directory], cmd: "mkdir" });
+  // A file from an earlier read would otherwise get this one appended.
+  await ctx.sandbox.run({ args: ["-f", "--", path], cmd: "rm" });
 
-  const parts: string[] = [];
   let pending: Uint8Array[] = [];
   let pendingBytes = 0;
   let total = 0;
   const flush = async () => {
-    const partPath = `${partsDir}/${String(parts.length).padStart(5, "0")}`;
     await ctx.sandbox.writeFile({
       content: Buffer.concat(pending),
       path: partPath,
     });
-    parts.push(partPath);
     pending = [];
     pendingBytes = 0;
+    const appended = await ctx.sandbox.run({
+      args: ["-c", APPEND_PART_SCRIPT, "sh", partPath, path],
+      cmd: "sh",
+    });
+    if (appended.exitCode !== 0) {
+      throw new Error(
+        `Could not save "${file.name}": ${appended.stderr.trim()}`,
+      );
+    }
   };
   const reader = response.body.getReader();
   try {
@@ -98,7 +103,7 @@ export async function saveDriveFile(
         const take = PART_BYTES - pendingBytes;
         pending.push(chunk.subarray(0, take));
         pendingBytes += take;
-        // oxlint-disable-next-line no-await-in-loop -- Write the parts in order, one in memory at a time.
+        // oxlint-disable-next-line no-await-in-loop -- Append the parts in order, one in memory at a time.
         await flush();
         chunk = chunk.subarray(take);
       }
@@ -107,22 +112,14 @@ export async function saveDriveFile(
         pendingBytes += chunk.byteLength;
       }
     }
-    if (pendingBytes > 0 || parts.length === 0) await flush();
+    if (pendingBytes > 0 || total === 0) await flush();
   } catch (error) {
-    await ctx.sandbox.run({ args: ["-rf", "--", partsDir], cmd: "rm" });
+    await ctx.sandbox.run({ args: ["-f", "--", path, partPath], cmd: "rm" });
     throw error;
   } finally {
     // Close the download when this stops early. After a full read this
     // does nothing.
     await reader.cancel().catch(() => undefined);
-  }
-
-  const joined = await ctx.sandbox.run({
-    args: ["-c", JOIN_PARTS_SCRIPT, "sh", path, partsDir, ...parts],
-    cmd: "sh",
-  });
-  if (joined.exitCode !== 0) {
-    throw new Error(`Could not save "${file.name}": ${joined.stderr.trim()}`);
   }
   return path;
 }

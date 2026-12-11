@@ -456,12 +456,13 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     expect(download.request.headers.get("X-Goog-Drive-Resource-Keys")).toBe(
       `${SLIDES_ID}/0-key`,
     );
-    const part = `${directory}/.parts/00000`;
+    const part = `${directory}/.part`;
     const [written] = sandbox.writeFile.mock.calls.map(([input]) => input);
     expect(written.path).toBe(part);
     expect(Buffer.from(written.content)).toEqual(Buffer.from(pptx));
+    // Each part is appended to the file, so no join holds a second copy.
     expect(sandbox.run).toHaveBeenLastCalledWith({
-      args: ["-c", expect.any(String), "sh", path, `${directory}/.parts`, part],
+      args: ["-c", expect.any(String), "sh", part, path],
       cmd: "sh",
     });
 
