@@ -6,11 +6,11 @@ import {
   wakePausedTurn,
 } from "@/chat/task-execution/turn-wake";
 import {
-  getConversationWorkState,
-  startConversationWork,
-  releaseConversationWork,
+  getThreadWorkState,
+  startThreadWork,
+  releaseThreadWork,
 } from "@/chat/task-execution/store";
-import { processConversationWork } from "@/chat/task-execution/worker";
+import { processThreadWork } from "@/chat/task-execution/worker";
 import {
   getTurnRecord,
   upsertTurnRecord,
@@ -19,8 +19,8 @@ import { persistThreadStateById } from "@/chat/runtime/thread-state";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import {
   SLACK_DESTINATION,
-  createConversationWorkQueueTestAdapter,
-} from "../../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+} from "../../fixtures/thread-work";
 import { neverRunAgentRunner } from "../../fixtures/agent-runner";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
@@ -68,7 +68,7 @@ describe("paused turn scheduling", () => {
   });
 
   it("marks paused turns runnable and wakes the durable queue", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const conversationId = "slack:C123:1712345.0001";
 
     await wakePausedTurn(
@@ -89,7 +89,7 @@ describe("paused turn scheduling", () => {
       },
     ]);
     await expect(
-      getConversationWorkState({
+      getThreadWorkState({
         state: testApp().state,
         conversationId,
       }),
@@ -102,7 +102,7 @@ describe("paused turn scheduling", () => {
   });
 
   it("coalesces continuation wakes while an accepted nudge is recent", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const conversationId = "slack:C123:1712345.0001";
 
     await wakePausedTurn(
@@ -130,7 +130,7 @@ describe("paused turn scheduling", () => {
 
     expect(queue.sentRecords()).toEqual([]);
     await expect(
-      getConversationWorkState({
+      getThreadWorkState({
         state: testApp().state,
         conversationId,
       }),
@@ -183,7 +183,7 @@ describe("paused turn scheduling", () => {
       },
     });
 
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     await wakePausedTurn(
       testApp(),
       {
@@ -194,7 +194,7 @@ describe("paused turn scheduling", () => {
       },
       { queue, state },
     );
-    const owner = await startConversationWork(testApp(), {
+    const owner = await startThreadWork(testApp(), {
       conversationId,
       state,
     });
@@ -213,7 +213,7 @@ describe("paused turn scheduling", () => {
       },
     };
     await expect(
-      processConversationWork(testApp(), queue.takeMessage(), worker),
+      processThreadWork(testApp(), queue.takeMessage(), worker),
     ).resolves.toEqual({ status: "active" });
     await expect(
       getTurnRecord(testApp(), conversationId, turnId),
@@ -221,12 +221,12 @@ describe("paused turn scheduling", () => {
       state: "running",
     });
 
-    await releaseConversationWork(testApp(), {
+    await releaseThreadWork(testApp(), {
       conversationId,
       leaseToken: owner.leaseToken,
       state,
     });
-    await processConversationWork(testApp(), queue.takeMessage(), worker);
+    await processThreadWork(testApp(), queue.takeMessage(), worker);
     await expect(
       getTurnRecord(testApp(), conversationId, turnId),
     ).resolves.toMatchObject({

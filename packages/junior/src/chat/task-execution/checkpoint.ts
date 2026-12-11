@@ -12,7 +12,7 @@
  */
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { AppContext } from "@/app/context-types";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import type { Destination, Actor, Source } from "@sentry/junior-plugin-api";
 import {
   getActiveTraceContext,
@@ -23,7 +23,7 @@ import {
 } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { CredentialSubject } from "@/chat/credentials/context";
-import type { ConversationMessageProvenance } from "@/conversations/provenance";
+import type { ThreadMessageProvenance } from "@/threads/provenance";
 import {
   isContinuablePiBoundary,
   trimTrailingAssistantMessages,
@@ -32,7 +32,7 @@ import { addAgentTurnUsage, type AgentTurnUsage } from "@/usage";
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { TurnSliceLimitExceededError } from "@/chat/services/turn-limit";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import { AgentHistoryBranchError } from "@/conversations/projection";
+import { AgentHistoryBranchError } from "@/threads/projection";
 import {
   abandonTurnRecord,
   failTurnRecord,
@@ -97,7 +97,7 @@ interface TurnCheckpointWrite {
   credentialSubject?: CredentialSubject | undefined;
   watch?: TurnWatch | undefined;
   destination?: Destination | undefined;
-  destinationVisibility?: ConversationPrivacy | undefined;
+  destinationVisibility?: ThreadPrivacy | undefined;
   dispatchId?: string | undefined;
   dispatchOutcome?: AgentDispatchOutcome | undefined;
   source: Source;
@@ -110,7 +110,7 @@ interface TurnCheckpointWrite {
   promptSaved?: boolean | undefined;
   /** Times recovery resumed this turn after a lost worker; survives later writes. */
   lostWorkerResumeCount?: number | undefined;
-  trailingMessageProvenance?: ConversationMessageProvenance[] | undefined;
+  trailingMessageProvenance?: ThreadMessageProvenance[] | undefined;
   turnContexts?: PluginTurnContext[] | undefined;
   durationMs?: number | undefined;
   usage?: AgentTurnUsage | undefined;

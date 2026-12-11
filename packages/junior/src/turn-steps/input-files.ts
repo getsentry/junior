@@ -15,18 +15,18 @@ import {
 } from "@/chat/attachments/model-input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
-import { hydrateConversationMessages } from "@/conversations/messages";
+import { hydrateThreadMessages } from "@/threads/messages";
 import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
 import { listSlackThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
-import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
+import { loadThreadVisionCache } from "@/chat/slack/vision-cache";
 import {
   canReadImages,
   countPotentialImageAttachments,
   createVisionContextService,
   hasPotentialImageAttachment,
 } from "@/chat/slack/vision-context";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import { loader, type Loader } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
@@ -34,7 +34,6 @@ import { turnInputPayloadSchema, type SlackFile } from "./input-payload";
 import { inputSource } from "./input-source";
 import { loadInvokedSkills } from "./skills";
 import { readsSteeredInputs } from "./steered-inputs";
-import { findStepToolPlan } from "./tool-plan";
 
 // Long enough for main's per-file download and image summary limits.
 const INPUT_FILES_TIMEOUT_MS = 120_000;
@@ -117,10 +116,7 @@ export function stepInputsLoader(
       }
       /* oxlint-enable no-await-in-loop */
       const [invokedSkills, steered] = await Promise.all([
-        // As main, a Turn with an `only` tool list gets no skills.
-        findStepToolPlan(app, turn)?.listsSkills === false
-          ? new Map<string, string[]>()
-          : loadInvokedSkills(app, turn, inputs),
+        loadInvokedSkills(app, turn, inputs),
         readsSteeredInputs(deps, ctx),
       ]);
       return { files, invokedSkills, steered };
@@ -147,12 +143,12 @@ export function stepInputsLoader(
     rehydrateAttachmentFetchers(app, { attachments });
     const source = inputSource(input.source);
     const slack = source.kind === "slack" ? source : undefined;
-    const conversation = coerceThreadConversationState(undefined);
-    conversation.vision = await loadConversationVisionCache(
+    const conversation = coerceThreadState(undefined);
+    conversation.vision = await loadThreadVisionCache(
       app,
       context.conversationId,
     );
-    await hydrateConversationMessages(app, {
+    await hydrateThreadMessages(app, {
       conversation,
       conversationId: context.conversationId,
     });

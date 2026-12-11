@@ -13,24 +13,21 @@ import {
 } from "@tanstack/react-query";
 import {
   inboxItemQuestion,
-  conversationDetailReportSchema,
+  threadDetailReportSchema,
   inboxItemActionSchema,
   inboxItemCountSchema,
   inboxItemListSchema,
   inboxItemSchema,
-  inboxItemWaitingConversationsSchema,
+  inboxItemWaitingThreadsSchema,
   type InboxItemActionBody,
   type InboxItemPayload,
 } from "@sentry/junior/api/schema";
 import * as z from "zod";
 
-import {
-  conversationDetailQueryKey,
-  type ConversationSnapshot,
-} from "../conversations/queries";
+import { threadDetailQueryKey, type ThreadSnapshot } from "../threads/queries";
 import { clearAnswerDraft } from "../components/answerDrafts";
-import { conversationSideReadQueryKey } from "../conversations/conversationSideReads";
-import { conversationDetailTitle } from "../format";
+import { threadSideReadQueryKey } from "../threads/threadSideReads";
+import { threadDetailTitle } from "../format";
 import { DashboardApiError, fetchDashboardJson, post } from "../http";
 import {
   revalidatedJsonQuery,
@@ -38,7 +35,7 @@ import {
   withoutVersion,
   type ContentVersioned,
 } from "../revalidation";
-import { itemConversationId, itemNeedsViewer } from "./inboxItemFormat";
+import { itemThreadId, itemNeedsViewer } from "./inboxItemFormat";
 import { isCodeChangeItem } from "./inboxModel";
 
 type InboxItemCount = z.output<typeof inboxItemCountSchema>;
@@ -116,7 +113,7 @@ export function inboxItemListQueryKey(filters: InboxItemListFilters) {
  * change there, such as a merged pull request, can come with a change to
  * the item. Only mounted lists refetch.
  */
-export function invalidateInboxItemListsOfConversation(
+export function invalidateInboxItemListsOfThread(
   queryClient: QueryClient,
   conversationId: string,
 ) {
@@ -127,9 +124,7 @@ export function invalidateInboxItemListsOfConversation(
       .getQueriesData<InboxItemListCache>({ queryKey: lists })
       .filter(([, list]) =>
         list?.pages?.some((page) =>
-          page.items.some(
-            (item) => itemConversationId(item) === conversationId,
-          ),
+          page.items.some((item) => itemThreadId(item) === conversationId),
         ),
       )
       .map(([queryKey]) => queryKey.at(-1)),
@@ -234,7 +229,7 @@ export function useInboxItemStates(ids: readonly string[]): InboxItemState[] {
  * Read the titles of the Conversations linked to an item. Each read asks for
  * one event only. A Conversation that the viewer cannot read has no title.
  */
-export function useLinkedConversationTitles(
+export function useLinkedThreadTitles(
   conversationIds: readonly string[],
 ): (string | undefined)[] {
   const queryClient = useQueryClient();
@@ -244,23 +239,22 @@ export function useLinkedConversationTitles(
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         // An open Conversation reads its full detail. Take the title from
         // that read, cached or in flight, and do not read it a second time.
-        const detailKey = conversationDetailQueryKey(conversationId);
-        const cached =
-          queryClient.getQueryData<ConversationSnapshot>(detailKey);
-        if (cached) return conversationDetailTitle(cached) ?? null;
+        const detailKey = threadDetailQueryKey(conversationId);
+        const cached = queryClient.getQueryData<ThreadSnapshot>(detailKey);
+        if (cached) return threadDetailTitle(cached) ?? null;
         if (queryClient.getQueryState(detailKey)?.fetchStatus === "fetching") {
           return (
-            conversationDetailTitle(
-              await queryClient.fetchQuery<ConversationSnapshot>({
+            threadDetailTitle(
+              await queryClient.fetchQuery<ThreadSnapshot>({
                 queryKey: detailKey,
               }),
             ) ?? null
           );
         }
         return (
-          conversationDetailTitle(
+          threadDetailTitle(
             await fetchDashboardJson(
-              conversationDetailReportSchema,
+              threadDetailReportSchema,
               `/api/conversations/${encodeURIComponent(conversationId)}?limit=1`,
               signal,
             ),
@@ -306,7 +300,7 @@ export function inboxItemActionArgs(
   >,
   body: InboxItemActionBody,
 ): InboxItemAction {
-  const conversationId = itemConversationId(item);
+  const conversationId = itemThreadId(item);
   return {
     body,
     id: item.id,
@@ -590,21 +584,21 @@ export function useInboxItemAction() {
       for (const conversationId of item.conversationIds) {
         void queryClient.invalidateQueries({
           exact: true,
-          queryKey: conversationDetailQueryKey(conversationId),
+          queryKey: threadDetailQueryKey(conversationId),
         });
       }
-      const conversationId = itemConversationId(item);
+      const conversationId = itemThreadId(item);
       if (!conversationId) return;
       // A To-do item's action can change the To-do, which Details lists.
       if (item.todoId !== undefined) {
         void queryClient.invalidateQueries({
-          queryKey: conversationSideReadQueryKey(conversationId, "todos"),
+          queryKey: threadSideReadQueryKey(conversationId, "todos"),
         });
       }
       // A question's transcript card reads the question, which this can close.
       if (item.subject.kind === "question") {
         void queryClient.invalidateQueries({
-          queryKey: conversationSideReadQueryKey(conversationId, "questions"),
+          queryKey: threadSideReadQueryKey(conversationId, "questions"),
         });
       }
     },
@@ -622,17 +616,17 @@ export function useInboxItemAction() {
  * Open Inbox items, newest first, that one Conversation waits on the viewer
  * for, and when the wait began (the oldest item).
  */
-export type WaitingConversation = {
+export type WaitingThread = {
   items: Array<{ plugin?: string; title: string }>;
   waitingSince: string;
 };
 
-const NO_WAITING: ReadonlyMap<string, WaitingConversation> = new Map();
+const NO_WAITING: ReadonlyMap<string, WaitingThread> = new Map();
 
-const waitingConversationsQuery = {
+const waitingThreadsQuery = {
   queryKey: [...INBOX_ITEMS_QUERY_KEY, "waiting-conversations"],
   queryFn: revalidatedJsonQuery(
-    inboxItemWaitingConversationsSchema,
+    inboxItemWaitingThreadsSchema,
     "/api/inbox-items/waiting-conversations",
   ),
   retry: false,
@@ -643,11 +637,8 @@ const waitingConversationsQuery = {
  * has a linked open action item assigned to the viewer. An agent's action
  * asks a question; a plugin's action asks for a step such as a merge.
  */
-export function useWaitingConversations(): ReadonlyMap<
-  string,
-  WaitingConversation
-> {
-  const query = useQuery(waitingConversationsQuery);
+export function useWaitingThreads(): ReadonlyMap<string, WaitingThread> {
+  const query = useQuery(waitingThreadsQuery);
   const conversations = query.data?.conversations;
   return useMemo(
     () =>

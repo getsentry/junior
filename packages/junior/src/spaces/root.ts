@@ -5,9 +5,9 @@
  * and a unique index keeps one root for each Space.
  */
 import { eq } from "drizzle-orm";
-import type { Conversation } from "@/conversations/store";
+import type { Thread } from "@/threads/store";
 import type { AppContext } from "@/app/context-types";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 
 /**
  * Return the root of a Space that the caller read. A Space is readable only
@@ -16,12 +16,12 @@ import { juniorConversations } from "@/db/schema";
 export async function getSpaceRoot(
   app: Pick<AppContext, "sql" | "stores">,
   spaceId: string,
-): Promise<Conversation> {
+): Promise<Thread> {
   const [row] = await app.sql
     .db()
-    .select({ id: juniorConversations.conversationId })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.spaceId, spaceId))
+    .select({ id: juniorThreads.conversationId })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.spaceId, spaceId))
     .limit(1);
   const root = row
     ? await app.stores.conversations.get({ conversationId: row.id })

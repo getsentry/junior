@@ -1,3 +1,4 @@
+import type { Source } from "@sentry/junior-plugin-api";
 import {
   withSpan,
   type LogContext,
@@ -22,6 +23,16 @@ export function turnTriggerLogContext(
     turnSourceKind: sourceKind,
     ...(eventType ? { eventType } : undefined),
   };
+}
+
+/** The trigger log context of a Turn that one Source started. */
+export function sourceTriggerLogContext(
+  source: Source | undefined,
+): LogContext {
+  return turnTriggerLogContext(
+    source?.kind,
+    source?.kind === "event" ? [source.eventType] : [],
+  );
 }
 
 /** Mailbox timing facts for the input messages that start a Turn. */

@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import type { BlockedReport } from "@/chat/child-agents/blocked-report";
-import { getDispatchIdForConversation } from "@/chat/agent-dispatch/store";
+import { getDispatchIdForThread } from "@/chat/agent-dispatch/store";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
-import { readConversationAutomationRun } from "@/automations/conversation-run";
+import { readThreadAutomationRun } from "@/automations/thread-run";
 import { blockEventAutomation } from "@/automations/events/store";
 import { logWarn } from "@/chat/logging";
 import { blockScheduledAutomation } from "@/automations/schedules/tasks";
@@ -17,8 +17,8 @@ export async function blockRunAutomation(
   conversationId: string,
   blocked: BlockedReport,
 ): Promise<void> {
-  const dispatchId = getDispatchIdForConversation(conversationId);
-  const automation = await readConversationAutomationRun(app, conversationId);
+  const dispatchId = getDispatchIdForThread(conversationId);
+  const automation = await readThreadAutomationRun(app, conversationId);
   if (!automation) {
     logWarn("automation.block.unresolved", {
       "gen_ai.conversation.id": conversationId,

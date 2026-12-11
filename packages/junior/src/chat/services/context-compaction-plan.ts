@@ -5,7 +5,7 @@
  */
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
-import type { PiConversationEventProjection } from "@/chat/pi/conversation-events";
+import type { PiThreadEventProjection } from "@/chat/pi/thread-events";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { CompactionEventData } from "./compaction-event";
 
@@ -29,10 +29,7 @@ export interface CompactContextResult {
 }
 
 /** Each committed message of the current History version, with its source. */
-export type CommittedHistory = Omit<
-  PiConversationEventProjection,
-  "replacementSeq"
->;
+export type CommittedHistory = Omit<PiThreadEventProjection, "replacementSeq">;
 
 /**
  * Why main compacted a history, and the sizes it measured. Core stores it as

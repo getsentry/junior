@@ -3,24 +3,21 @@ import type { User } from "@sentry/junior-plugin-api";
 import {
   inboxItemIsPrivate,
   inboxItemIsPublic,
-  inboxItemOwnedByConversation,
+  inboxItemOwnedByThread,
   inboxItemOwner,
   inboxItemPublicIn,
 } from "@/inbox/owner";
 import { and, eq, exists, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import {
-  readConversationAccessFromSql,
-  type ProviderTenant,
-} from "@/conversations/access";
-import { conversationVisibleTo } from "@/conversations/membership";
+import { readThreadAccessFromSql, type ProviderTenant } from "@/threads/access";
+import { threadVisibleTo } from "@/threads/membership";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
   juniorAutomationRuns,
-  juniorConversations,
+  juniorThreads,
   juniorInboxItemAssignees,
-  juniorInboxItemConversations,
+  juniorInboxItemThreads,
   juniorInboxItems,
 } from "@/db/schema";
 import type { InboxItem, InboxItemStatus, InboxItemVisibility } from "./store";
@@ -98,7 +95,7 @@ export function inboxItemReaderForUser(user: User): InboxItemReader {
 // `juniorInboxItems` and `inboxItemOwner` too, so these get their own names.
 const assignedItem = alias(juniorInboxItems, "assigned_item");
 const assignedRow = alias(juniorInboxItems, "assigned_row");
-const assignedOwner = alias(juniorConversations, "assigned_owner");
+const assignedOwner = alias(juniorThreads, "assigned_owner");
 
 /**
  * SQL: the Inbox item has this assigned User and one of `statuses`, the
@@ -147,7 +144,7 @@ export function inboxItemAssignedTo(
         inArray(assignedRow.id, candidates),
         or(
           ne(assignedRow.subjectKind, INBOX_SUBJECT_KINDS.todo),
-          conversationVisibleTo(assignedOwner, userId),
+          threadVisibleTo(assignedOwner, userId),
         ),
       ),
     );
@@ -215,13 +212,13 @@ function inboxItemForEveryoneOfOwner(userId: string): SQL {
       sql`not exists (select 1 from ${juniorInboxItemAssignees} where ${juniorInboxItemAssignees.itemId} = ${juniorInboxItems.id})`,
     ),
     eq(juniorInboxItems.ownerKind, "conversation"),
-    conversationVisibleTo(inboxItemOwner, userId),
+    threadVisibleTo(inboxItemOwner, userId),
   )!;
 }
 
 /** SQL: the Inbox item links this Conversation. */
 export function inboxItemLinkedTo(conversationId: string): SQL {
-  return sql`exists (select 1 from ${juniorInboxItemConversations} where ${juniorInboxItemConversations.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemConversations.conversationId} = ${conversationId})`;
+  return sql`exists (select 1 from ${juniorInboxItemThreads} where ${juniorInboxItemThreads.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemThreads.conversationId} = ${conversationId})`;
 }
 
 /**
@@ -230,12 +227,12 @@ export function inboxItemLinkedTo(conversationId: string): SQL {
  * such as when its Automation row goes, no longer counts.
  */
 export function inboxItemAddedByAutomation(automationId: string): SQL {
-  return sql`exists (select 1 from ${juniorAutomationRuns} where ${inboxItemOwnedByConversation(juniorAutomationRuns.conversationId)} and ${juniorAutomationRuns.automationId} = ${automationId})`;
+  return sql`exists (select 1 from ${juniorAutomationRuns} where ${inboxItemOwnedByThread(juniorAutomationRuns.conversationId)} and ${juniorAutomationRuns.automationId} = ${automationId})`;
 }
 
 /** SQL: a run of any Automation added the Inbox item. */
 export function inboxItemAddedByAnyAutomation(): SQL {
-  return sql`exists (select 1 from ${juniorAutomationRuns} where ${inboxItemOwnedByConversation(juniorAutomationRuns.conversationId)})`;
+  return sql`exists (select 1 from ${juniorAutomationRuns} where ${inboxItemOwnedByThread(juniorAutomationRuns.conversationId)})`;
 }
 
 /**
@@ -325,7 +322,7 @@ export async function canUserReadInboxItem(
     if (!item.assignees.some((assignee) => assignee.userId === user.id)) {
       return false;
     }
-    const access = await readConversationAccessFromSql(
+    const access = await readThreadAccessFromSql(
       app.sql.db(),
       [todo.conversationId],
       user,
@@ -339,7 +336,7 @@ export async function canUserReadInboxItem(
     isInboxItemForEveryone(item)
       ? item.owner.id
       : undefined;
-  const access = await readConversationAccessFromSql(
+  const access = await readThreadAccessFromSql(
     app.sql.db(),
     [...item.conversationIds, ...(ownerId ? [ownerId] : [])],
     user,
@@ -360,13 +357,13 @@ export async function canUserReadInboxItem(
  * it, or only its public questions when it is public. It is the list form of
  * `canUserReadInboxItem`.
  */
-export async function inboxItemReaderForUserInConversation(
+export async function inboxItemReaderForUserInThread(
   app: Pick<AppContext, "sql">,
   user: User,
   conversationId: string,
 ): Promise<InboxItemReader> {
   const reader = inboxItemReaderForUser(user);
-  const access = await readConversationAccessFromSql(
+  const access = await readThreadAccessFromSql(
     app.sql.db(),
     [conversationId],
     user,
@@ -419,11 +416,7 @@ export async function readInboxItemAgentScope(
       ? context.source.automationId
       : undefined;
   const current = (
-    await readConversationAccessFromSql(
-      app.sql.db(),
-      [context.conversationId],
-      user,
-    )
+    await readThreadAccessFromSql(app.sql.db(), [context.conversationId], user)
   ).get(context.conversationId);
   const tenant = current?.tenant;
   return {
@@ -502,7 +495,7 @@ export async function requireInboxItemLinks(
     visibility: InboxItemVisibility;
   },
 ): Promise<void> {
-  const access = await readConversationAccessFromSql(
+  const access = await readThreadAccessFromSql(
     app.sql.db(),
     args.conversationIds,
     args.scope.user,

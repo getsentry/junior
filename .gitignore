@@ -4,7 +4,6 @@ agents.lock
 node_modules
 .env
 .env.local
-coverage
 .playwright
 *.tsbuildinfo
 .vercel

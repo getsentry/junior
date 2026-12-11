@@ -2,11 +2,11 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "./test";
 import { desktop, mobile, screenshot } from "./screenshot";
 
-const DASHBOARD_QA_CONVERSATION_ID = "internal:dashboard-qa";
+const DASHBOARD_QA_ROOT_THREAD_ID = "internal:dashboard-qa";
 
 test("previews text attachments in a drawer", async ({ page, dashboard }) => {
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`,
   );
   // The server sends text files as downloads. The dashboard reads and
   // renders them itself.
@@ -48,7 +48,7 @@ test("previews text attachments in a drawer", async ({ page, dashboard }) => {
 
 test("downloads a large Slack file on request", async ({ page, dashboard }) => {
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`,
   );
   // Junior has not stored this large Slack file yet, so it shows as a file
   // row with no preview, not a video.
@@ -96,7 +96,7 @@ test("previews conversation images and pages through them", async ({
   // The previews open on a phone, then each view takes its own shot.
   await page.setViewportSize(mobile);
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`,
   );
   await expect(
     page.getByRole("heading", {

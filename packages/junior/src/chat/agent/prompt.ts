@@ -25,7 +25,7 @@ import {
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
-import { loadTurnConversationNotes } from "@/conversations/notes";
+import { loadTurnThreadNotes } from "@/threads/notes";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { readUserCustomization } from "@/chat/identities/customization";
 import type { PiMessage } from "@/core/model/pi-messages";
@@ -42,8 +42,8 @@ import {
 import { serializeGenAiAttribute, type LogContext } from "@/chat/logging";
 import {
   toCanonicalInputMessage,
-  type ConversationPrivacy,
-} from "@/chat/conversation-privacy";
+  type ThreadPrivacy,
+} from "@/chat/thread-privacy";
 import type { SkillMetadata } from "@/chat/skills";
 import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
@@ -56,11 +56,11 @@ import {
   startsWithTag,
 } from "@sentry/junior-plugin-api";
 import { renderThreadContext, THREAD_CONTEXT_TAGS } from "@/chat/input-tags";
-import type { ConversationSpace } from "@/spaces/configuration";
+import type { ThreadSpace } from "@/spaces/configuration";
 import { listWorkspaces } from "@/workspaces/store";
 import type { Workspace } from "@/workspaces/types";
 import { isVisionImageMediaType } from "@/chat/attachments/media";
-import { dispatchInstructionsInvokeSkills } from "@/conversations/kind-behavior";
+import { dispatchInstructionsInvokeSkills } from "@/threads/kind-behavior";
 import { readTaskInstructions } from "@/chat/task-input";
 import type {
   AgentAttachment,
@@ -111,7 +111,7 @@ export type PromptHookContext = Parameters<
 
 /** Per-Turn prompt context that `assemblePrompt` adds to a new prompt. */
 export interface PromptTurnContext {
-  conversationNotes?: Awaited<ReturnType<typeof loadTurnConversationNotes>>;
+  conversationNotes?: Awaited<ReturnType<typeof loadTurnThreadNotes>>;
   pluginUserPromptContributions: Awaited<
     ReturnType<typeof getPluginUserPromptContributions>
   >;
@@ -620,7 +620,7 @@ export async function loadPromptTurnContext(
         pluginPromptHistoryMessages(history, pluginName),
       turnId: args.turnId,
     }),
-    loadTurnConversationNotes(app, {
+    loadTurnThreadNotes(app, {
       conversationId: args.context.conversationId,
       turnId: args.turnId,
     }),
@@ -685,9 +685,9 @@ export async function assemblePrompt(
     availableSkills: SkillMetadata[];
     configurationValues: Record<string, unknown>;
     contextContentParts: UserContentPart[];
-    conversationPrivacy?: ConversationPrivacy | undefined;
+    conversationPrivacy?: ThreadPrivacy | undefined;
     /** The Space that the Conversation is in. */
-    space?: ConversationSpace | undefined;
+    space?: ThreadSpace | undefined;
     existingSessionPiMessages?: PiMessage[] | undefined;
     existingTurnMessages: PiMessage[];
     priorPiMessages?: PiMessage[] | undefined;

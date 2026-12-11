@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
-import type { TranscriptEntry } from "@/conversations/transcript-entries";
-import type { completeText, ConversationModelCost } from "@/chat/core-model";
+import type { TranscriptEntry } from "@/threads/transcript-entries";
+import type { completeText, ThreadModelCost } from "@/chat/core-model";
 
 /** Bound the request so a long unread range keeps a fixed cost. */
 const MAX_INPUT_CHARS = 40_000;
@@ -90,7 +90,7 @@ export async function generateCatchUp(
   args: {
     completeText: typeof completeText;
     conversationId: string;
-    cost: ConversationModelCost;
+    cost: ThreadModelCost;
     entries: TranscriptEntry[];
     modelId: string;
     omittedEarlierRows: boolean;

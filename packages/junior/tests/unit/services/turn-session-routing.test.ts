@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Destination, Location } from "@sentry/junior-plugin-api";
-import type { Conversation, ConversationStore } from "@/conversations/store";
+import type { Thread, ThreadStore } from "@/threads/store";
 import { createOrGetDispatch } from "@/chat/agent-dispatch/store";
 import {
-  resolveConversationRouting,
+  resolveThreadRouting,
   resolveTurnResumeRouting,
   resolveTurnSessionRouting,
 } from "@/chat/services/turn-session-routing";
@@ -30,13 +30,13 @@ const SOURCE = {
   visibility: "private",
 } as const satisfies SessionSource;
 
-function conversation(args: {
+function thread(args: {
   conversationId?: string;
   destination?: Destination;
   parentConversationId?: string;
   location?: Location;
   sessionSource?: SessionSource;
-}): Conversation {
+}): Thread {
   return {
     conversationId: args.conversationId ?? "slack:C123:1712345.0001",
     createdAtMs: 1,
@@ -54,9 +54,7 @@ function conversation(args: {
   };
 }
 
-function conversationStore(
-  overrides: Partial<ConversationStore> = {},
-): ConversationStore {
+function threadStore(overrides: Partial<ThreadStore> = {}): ThreadStore {
   return {
     createChild: vi.fn(),
     get: vi.fn(async () => undefined),
@@ -77,9 +75,9 @@ function conversationStore(
 
 describe("resolveTurnSessionRouting", () => {
   it("loads destination and session source from sql", async () => {
-    const store = conversationStore({
+    const store = threadStore({
       get: vi.fn(async () =>
-        conversation({
+        thread({
           destination: DESTINATION,
           sessionSource: SOURCE,
         }),
@@ -98,8 +96,8 @@ describe("resolveTurnSessionRouting", () => {
   });
 
   it("rejects a conversation without durable routing metadata", async () => {
-    const store = conversationStore({
-      get: vi.fn(async () => conversation({})),
+    const store = threadStore({
+      get: vi.fn(async () => thread({})),
     });
 
     await expect(
@@ -130,7 +128,7 @@ describe("resolveTurnResumeRouting", () => {
     await expect(
       resolveTurnResumeRouting(testApp(), {
         conversationId: "agent-dispatch:other",
-        conversationStore: conversationStore(),
+        conversationStore: threadStore(),
         dispatchId: dispatch.id,
       }),
     ).rejects.toThrow(
@@ -141,16 +139,16 @@ describe("resolveTurnResumeRouting", () => {
 
 describe("resolveConversationRouting", () => {
   it("uses parent destination and session for children without destination", async () => {
-    const store = conversationStore({
+    const store = threadStore({
       get: vi.fn(async ({ conversationId }) => {
         if (conversationId === "agent:child") {
-          return conversation({
+          return thread({
             conversationId: "agent:child",
             parentConversationId: "slack:C123:1712345.0001",
           });
         }
         if (conversationId === "slack:C123:1712345.0001") {
-          return conversation({
+          return thread({
             destination: DESTINATION,
             location: {
               id: "location-123",
@@ -167,7 +165,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting(testApp(), {
+      resolveThreadRouting(testApp(), {
         conversationId: "agent:child",
         conversationStore: store,
       }),
@@ -185,16 +183,16 @@ describe("resolveConversationRouting", () => {
   });
 
   it("keeps a slack destination without inventing threadTs from the conversation id", async () => {
-    const store = conversationStore({
+    const store = threadStore({
       get: vi.fn(async () =>
-        conversation({
+        thread({
           destination: DESTINATION,
         }),
       ),
     });
 
     await expect(
-      resolveConversationRouting(testApp(), {
+      resolveThreadRouting(testApp(), {
         conversationId: "slack:C123:1712345.0001",
         conversationStore: store,
       }),
@@ -204,9 +202,9 @@ describe("resolveConversationRouting", () => {
   });
 
   it("keeps a stored slack session without inventing missing threadTs", async () => {
-    const store = conversationStore({
+    const store = threadStore({
       get: vi.fn(async () =>
-        conversation({
+        thread({
           conversationId: "opaque-root",
           destination: DESTINATION,
           sessionSource: {
@@ -220,7 +218,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting(testApp(), {
+      resolveThreadRouting(testApp(), {
         conversationId: "opaque-root",
         conversationStore: store,
       }),
@@ -236,9 +234,9 @@ describe("resolveConversationRouting", () => {
   });
 
   it("returns local destination and stored session source as-is", async () => {
-    const store = conversationStore({
+    const store = threadStore({
       get: vi.fn(async () =>
-        conversation({
+        thread({
           conversationId: "local:web:abc",
           destination: {
             platform: "local",
@@ -254,7 +252,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting(testApp(), {
+      resolveThreadRouting(testApp(), {
         conversationId: "local:web:abc",
         conversationStore: store,
       }),
@@ -272,9 +270,9 @@ describe("resolveConversationRouting", () => {
   });
 
   it("keeps a web session source on a local destination", async () => {
-    const store = conversationStore({
+    const store = threadStore({
       get: vi.fn(async () =>
-        conversation({
+        thread({
           conversationId: "local:web:dashboard",
           destination: {
             platform: "local",
@@ -290,7 +288,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting(testApp(), {
+      resolveThreadRouting(testApp(), {
         conversationId: "local:web:dashboard",
         conversationStore: store,
       }),
@@ -308,23 +306,23 @@ describe("resolveConversationRouting", () => {
   });
 
   it("returns undefined when no destination can be resolved", async () => {
-    const store = conversationStore({
+    const store = threadStore({
       get: vi.fn(async ({ conversationId }) => {
         if (conversationId === "agent:child") {
-          return conversation({
+          return thread({
             conversationId: "agent:child",
             parentConversationId: "agent-dispatch:task",
           });
         }
         if (conversationId === "agent-dispatch:task") {
-          return conversation({ conversationId: "agent-dispatch:task" });
+          return thread({ conversationId: "agent-dispatch:task" });
         }
         return undefined;
       }),
     });
 
     await expect(
-      resolveConversationRouting(testApp(), {
+      resolveThreadRouting(testApp(), {
         conversationId: "agent:child",
         conversationStore: store,
       }),

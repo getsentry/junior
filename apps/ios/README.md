@@ -23,7 +23,7 @@ never the dashboard's `/api/*` routes.
 Each screen calls MCP tools (`searchConversations`, `getConversation`,
 `sendMessage`, …); their result types mirror the tool schemas in
 `packages/junior/src/api/mcp`. What MCP lacks (answering an Inbox item,
-changing an Automation, the event log) opens the dashboard in the in-app
+changing an Automation, the event log) opens the dashboard in the default
 browser.
 
 ## Run it
@@ -71,6 +71,8 @@ removes it at the end, and does not shut that simulator down.
 ## Logs
 
 Logs use the subsystem `io.sentry.junior`. Message text shows only in a debugger.
+The Junior scheme runs without one: turn on Debug executable in the scheme
+editor to attach it.
 Stream with `log stream --level debug --predicate 'subsystem == "io.sentry.junior"'`,
 use Console.app with the iPhone connected, or use Settings › Copy logs.
 

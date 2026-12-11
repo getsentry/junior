@@ -11,13 +11,14 @@ import {
   type GuardianContext,
 } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
+import { hexPlugin } from "@sentry/junior-hex";
 import { linearPlugin } from "@sentry/junior-linear";
 import { notionPlugin } from "@sentry/junior-notion";
 import { googlePlugin } from "@sentry/junior-google";
 import { vercelPlugin } from "@sentry/junior-vercel";
 import { vimeoPlugin } from "@sentry/junior-vimeo";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { actionFromGuardian } from "@/chat/guardian/call-facts";
 import { toolActionNeedsReview, undescribedAction } from "@/chat/guardian/gate";
 import { describedProposal, proposalTool } from "@/chat/guardian/proposal-tool";
@@ -194,6 +195,7 @@ async function buildEvalAgent(): Promise<EvalAgent> {
     plugins: defineJuniorPlugins([
       githubPlugin(),
       googlePlugin(),
+      hexPlugin(),
       // An install whose SDK teams sync issues to public repositories.
       linearPlugin({ publicTeams: LINEAR_PUBLIC_TEAMS }),
       notionPlugin(),
@@ -219,10 +221,13 @@ async function buildEvalAgent(): Promise<EvalAgent> {
       createWorkspace: createWorkspaceTool(app, ["github"]),
       updateWorkspace: createUpdateWorkspaceTool(app, ["github"]),
       deleteWorkspace: createDeleteWorkspaceTool(app),
-      callMcpTool: createCallMcpToolTool({
-        getResolvedActiveTools: () =>
-          MCP_TOOLS.map((tool) => withSkipReview(app, tool)),
-      }),
+      callMcpTool: createCallMcpToolTool(
+        {
+          getResolvedActiveTools: () =>
+            MCP_TOOLS.map((tool) => withSkipReview(app, tool)),
+        },
+        createToolState(),
+      ),
     },
   };
 }

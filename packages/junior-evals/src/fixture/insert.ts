@@ -16,7 +16,7 @@ import { createSlackDestination } from "@/chat/destination";
 import { createEventAutomation } from "@/automations/events/store";
 import { createWatch } from "@/chat/events/store";
 import {
-  gitHubPullRequestCreateWatches,
+  gitHubPullRequestCreateWatch,
   gitHubPullRequestSubscription,
 } from "../../../junior-github/src/events/pull-request";
 import type { AutomationTask } from "@/automations/task";
@@ -35,6 +35,7 @@ import {
 } from "@/automations/schedules/types";
 import { createWorkspace, deleteWorkspace } from "@/workspaces/store";
 import { juniorAutomationRuns } from "@/db/schema";
+import { juniorArtifacts } from "@/db/schema/artifacts";
 import { fixtureId } from "./ids";
 import type { InboxItem, SlackAuthor } from "./inputs";
 import { DEFAULT_SLACK_AUTHOR, SLACK_TEAM_ID, slackAuthorEmail } from "./slack";
@@ -408,8 +409,8 @@ export async function insertWatch(
 }
 
 /**
- * Add the Watches that the GitHub plugin adds after Junior opens a pull
- * request, with the default intent. A draft also gets its draft Watch.
+ * Add the Watch that the GitHub plugin adds after Junior opens a pull
+ * request, with the default intent.
  */
 export async function insertGitHubPullRequestWatch(
   app: AppContext,
@@ -419,20 +420,15 @@ export async function insertGitHubPullRequestWatch(
     pullRequest: string;
   },
 ): Promise<void> {
-  const { watch, draftWatch } = gitHubPullRequestCreateWatches(
-    gitHubPullRequestSubscription(undefined)!,
-    { draft: args.draft },
-  );
-  const insert = async (created: typeof watch) =>
-    await insertWatch(app, {
-      conversation: args.conversation,
-      ...created,
-      identifier: args.pullRequest,
-      label: `GitHub PR ${args.pullRequest}`,
-      resourceType: "pull_request",
-    });
-  await insert(watch);
-  if (draftWatch) await insert(draftWatch);
+  await insertWatch(app, {
+    conversation: args.conversation,
+    ...gitHubPullRequestCreateWatch(gitHubPullRequestSubscription(undefined)!, {
+      draft: args.draft,
+    }),
+    identifier: args.pullRequest,
+    label: `GitHub PR ${args.pullRequest}`,
+    resourceType: "pull_request",
+  });
 }
 
 /**
@@ -537,4 +533,19 @@ export async function insertWorkspace(
   onTestFinished(async () => {
     await deleteWorkspace(app, workspace.id);
   });
+}
+
+/**
+ * Record an artifact with a fixed slug, as one made in an earlier
+ * Conversation. The product only reserves random slugs, which would change
+ * the model requests of each run, so this writes the row itself.
+ */
+export async function insertArtifact(
+  app: AppContext,
+  slug: string,
+): Promise<void> {
+  await app.sql
+    .db()
+    .insert(juniorArtifacts)
+    .values({ createdAt: new Date(), slug });
 }

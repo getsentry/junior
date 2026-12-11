@@ -68,6 +68,7 @@ import {
   readReviewAgainReadiness,
 } from "../pull-request-review-again.js";
 import { linkedGitHubLogin } from "../tool-support/attribution.js";
+import { gitHubTaskWindow } from "../task-windows.js";
 import { checkSuitePullRequests } from "./check-suite.js";
 import {
   dropGitHubReviewRequested,
@@ -88,6 +89,7 @@ import {
   type GitHubPullRequestMergeState,
 } from "./pull-request-merge-state.js";
 import { botUserIdFromEmail } from "./ownership.js";
+import { finishJuniorDraft } from "./pull-request-draft.js";
 import type { GitHubPullRequestTarget } from "./pull-request-people.js";
 
 // Pull requests that one delivery syncs at once, under GitHub rate limits.
@@ -486,6 +488,9 @@ async function syncOne(
   // Ask the requester once per sync, so a request that GitHub takes but
   // does not show yet cannot ask again.
   let askedRequester = false;
+  // Move a draft once per sync, so a step that GitHub does not show yet
+  // cannot repeat.
+  let draftChecked = false;
   // One check: read GitHub, change the item, and return the saved action.
   const check = async (
     previous: GitHubPullRequestAction | undefined,
@@ -505,6 +510,15 @@ async function syncOne(
       requesterLogin,
     });
     const reason = ask?.reason;
+    if (!draftChecked && state.draft) {
+      draftChecked = true;
+      // The next read sees the draft marked ready or the requester asked.
+      const moved = await finishJuniorDraft(args, target, state, {
+        login: requesterLogin,
+        questionOpen: reason === "question",
+      });
+      if (moved) return await check(previous);
+    }
     const requester = {
       actedLast: timeOf(activity.requesterAt) > timeOf(activity.askedAt),
       askedAgain: asked !== undefined && reason !== undefined,
@@ -662,16 +676,11 @@ async function syncOne(
  */
 export const GITHUB_PULL_REQUEST_ACTION_SYNC_TASK = "syncPullRequestAction";
 
-// Time from a check suite to its sync, and the window of suites that share
-// it. GitHub sends one webhook per suite, and the suites of one push often
-// finish within seconds, so each would read the same state.
-const CHECK_SUITE_SYNC_DELAY_SECONDS = 5;
-
 /**
- * Start the sync of each Junior pull request of a completed check suite, 5 s
- * later. Suites of one pull request in the same 5 s window share the task, so
- * a burst reads GitHub once. A later suite starts a new task, because the
- * task of its window ran before it finished.
+ * Start the sync of each Junior pull request of a completed check suite.
+ * Suites of one pull request in one window (`task-windows.ts`) share the
+ * task, so a burst reads GitHub once. A later suite starts a new task,
+ * because the task of its window ran before it finished.
  */
 export async function startCheckSuitePullRequestActionSyncs(args: {
   body: unknown;
@@ -688,15 +697,14 @@ export async function startCheckSuitePullRequestActionSyncs(args: {
     numbers: targets.map((target) => target.number),
     repositoryFullName: first.repositoryFullName,
   });
-  const window = Math.floor(
-    args.nowMs / (CHECK_SUITE_SYNC_DELAY_SECONDS * 1000),
-  );
   await pLimit(PULL_REQUEST_SYNC_CONCURRENCY).map(
     targets.filter((target) => openers.get(target.number)?.conversationId),
     async (target) => {
       await args.tasks.start({
-        delaySeconds: CHECK_SUITE_SYNC_DELAY_SECONDS,
-        key: `pull-request-action-sync:${`${target.repositoryFullName}#${target.number}`.toLowerCase()}:checks:${window}`,
+        ...gitHubTaskWindow(
+          `pull-request-action-sync:${`${target.repositoryFullName}#${target.number}`.toLowerCase()}:checks`,
+          args.nowMs,
+        ),
         name: GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,
         payload: {
           number: target.number,

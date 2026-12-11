@@ -9,14 +9,14 @@ import {
   canUserReadInboxItem,
   inboxItemForUser,
   inboxItemReaderForUser,
-  inboxItemReaderForUserInConversation,
+  inboxItemReaderForUserInThread,
   inboxItemVisibleTo,
 } from "@/inbox/access";
 import { joinInboxItemOwner } from "@/inbox/owner";
-import { getInboxItem, ownerConversationId } from "@/inbox/store";
+import { getInboxItem, ownerThreadId } from "@/inbox/store";
 import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
 import { questionLinks } from "@/inbox/subjects";
-import { juniorConversations } from "@/db/schema/conversations";
+import { juniorThreads } from "@/db/schema/threads";
 import { inboxItemRequest, itemQuestion } from "@/inbox/question-content";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { juniorQuestions } from "@/db/schema/questions";
@@ -52,24 +52,24 @@ export class InboxSnoozeInputError extends Error {}
 /** The viewer cannot see the Inbox row, or it does not exist. */
 export class InboxRowNotFoundError extends Error {}
 
-async function rootConversationId(
+async function rootThreadId(
   app: ObjectLinkApp,
   conversationId: string,
 ): Promise<string | undefined> {
   const [row] = await app.sql
     .db()
     .select({
-      conversationId: juniorConversations.conversationId,
-      rootConversationId: juniorConversations.rootConversationId,
+      conversationId: juniorThreads.conversationId,
+      rootConversationId: juniorThreads.rootConversationId,
     })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId))
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, conversationId))
     .limit(1);
   return row ? (row.rootConversationId ?? row.conversationId) : undefined;
 }
 
 /** The root Conversations of these Conversations, in one read. */
-async function rootConversationIds(
+async function rootThreadIds(
   app: ObjectLinkApp,
   conversationIds: string[],
 ): Promise<string[]> {
@@ -77,11 +77,11 @@ async function rootConversationIds(
   const rows = await app.sql
     .db()
     .select({
-      conversationId: juniorConversations.conversationId,
-      rootConversationId: juniorConversations.rootConversationId,
+      conversationId: juniorThreads.conversationId,
+      rootConversationId: juniorThreads.rootConversationId,
     })
-    .from(juniorConversations)
-    .where(inArray(juniorConversations.conversationId, conversationIds));
+    .from(juniorThreads)
+    .where(inArray(juniorThreads.conversationId, conversationIds));
   return rows.map((row) => row.rootConversationId ?? row.conversationId);
 }
 
@@ -111,11 +111,11 @@ async function visibleRowItems(
 ): Promise<RowItem[]> {
   if (inboxItemId) {
     const item = await getInboxItem(app.sql.db(), inboxItemId);
-    const owner = item && ownerConversationId(item);
+    const owner = item && ownerThreadId(item);
     const inRow =
       root === undefined ||
       (item
-        ? await rootConversationIds(app, [
+        ? await rootThreadIds(app, [
             ...item.conversationIds,
             ...(owner ? [owner] : []),
           ])
@@ -138,7 +138,7 @@ async function visibleRowItems(
     return [];
   }
   if (!root) return [];
-  const reader = await inboxItemReaderForUserInConversation(app, user, root);
+  const reader = await inboxItemReaderForUserInThread(app, user, root);
   const rows = await joinInboxItemOwner(
     app.sql
       .db()
@@ -318,7 +318,7 @@ export async function createViewerSnooze(
   const root =
     conversationId === undefined
       ? undefined
-      : await rootConversationId(app, conversationId);
+      : await rootThreadId(app, conversationId);
   const items =
     conversationId === undefined || root
       ? await visibleRowItems(app, user, root, inboxItemId)
@@ -379,8 +379,7 @@ export async function unsnoozeViewerRow(
     await unsnoozeInboxRow(app.sql.db(), { inboxItemId, userId: user.id });
     return;
   }
-  const root =
-    conversationId && (await rootConversationId(app, conversationId));
+  const root = conversationId && (await rootThreadId(app, conversationId));
   if (!root) return;
   await unsnoozeInboxRow(app.sql.db(), {
     rootConversationId: root,

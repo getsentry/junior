@@ -2,8 +2,8 @@ import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "../components/ui/button";
-import { ConversationSectionHeading } from "../conversations/ConversationSectionHeading";
-import { useConversationDensity } from "../conversations/conversationDensity";
+import { ThreadSectionHeading } from "../threads/ThreadSectionHeading";
+import { useThreadDensity } from "../threads/threadDensity";
 import { cn } from "../styles";
 
 /**
@@ -23,14 +23,14 @@ export function InboxSection(props: {
   label: string;
   onToggle(): void;
 }) {
-  const [density] = useConversationDensity();
+  const [density] = useThreadDensity();
   if (props.count === 0) return null;
   return (
     <section aria-label={props.label} className="grid gap-2 pt-5 first:pt-1">
       {/* A heading a step larger than the card titles splits the stream
           of cards, with no rule. */}
       <div className="flex min-h-9 items-end gap-2 pr-1 pb-1">
-        <ConversationSectionHeading
+        <ThreadSectionHeading
           className="px-1"
           collapsed={props.collapsed}
           count={props.count}

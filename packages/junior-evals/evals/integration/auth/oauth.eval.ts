@@ -12,12 +12,12 @@ import {
   completedToolCalls,
   toolOutput,
 } from "@junior-evals/fixture/results";
-import { test, type Conversation } from "@junior-evals/fixture/test";
+import { test, type Thread } from "@junior-evals/fixture/test";
 
 const BUDGET_ECHO = "mcp__eval-auth__budget-echo";
 
 /** Commands that the provider answered with the connected account. */
-function identityChecks(...conversations: Conversation[]) {
+function identityChecks(...conversations: Thread[]) {
   return completedToolCalls("bash", ...conversations).filter((call) => {
     // A redacted tool call has no output.
     const output = toolOutput(call);
@@ -26,7 +26,7 @@ function identityChecks(...conversations: Conversation[]) {
   });
 }
 
-function skillLoads(skillName: string, ...conversations: Conversation[]) {
+function skillLoads(skillName: string, ...conversations: Thread[]) {
   return completedToolCalls("loadSkill", ...conversations).filter(
     (call) =>
       (call.input as { skill_name?: unknown } | undefined)?.skill_name ===
@@ -34,7 +34,7 @@ function skillLoads(skillName: string, ...conversations: Conversation[]) {
   );
 }
 
-function turnStates(conversation: Conversation) {
+function turnStates(conversation: Thread) {
   return conversation.turns.map((turn) => turn.status);
 }
 

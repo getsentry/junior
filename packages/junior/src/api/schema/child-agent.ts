@@ -1,11 +1,11 @@
 import * as z from "zod";
 import { CHILD_AGENT_RESULTS } from "@/chat/child-agents/results";
-import { conversationChildAgentTotalsSchema } from "./child-agent-totals";
-import { conversationReportStatusSchema } from "@/conversations/schema/status";
+import { threadChildAgentTotalsSchema } from "./child-agent-totals";
+import { threadReportStatusSchema } from "@/threads/schema/status";
 import {
-  conversationAuxiliaryCostsSchema,
-  conversationUsageSchema,
-} from "@/conversations/schema/conversation";
+  threadAuxiliaryCostsSchema,
+  threadUsageSchema,
+} from "@/threads/schema/thread";
 
 /**
  * One direct child agent of a Conversation, from its stored agent config.
@@ -16,25 +16,25 @@ import {
  * agents, like the detail of that child Conversation. Archived children stay
  * in the report.
  */
-export const conversationChildAgentSchema = z
+export const threadChildAgentSchema = z
   .object({
-    auxiliaryCosts: conversationAuxiliaryCostsSchema.optional(),
+    auxiliaryCosts: threadAuxiliaryCostsSchema.optional(),
     /** When the child was archived for everyone, or null. */
     archivedAt: z.string().datetime().nullable(),
-    childAgentTotals: conversationChildAgentTotalsSchema.optional(),
+    childAgentTotals: threadChildAgentTotalsSchema.optional(),
     conversationId: z.string().min(1),
     cumulativeDurationMs: z.number(),
-    cumulativeUsage: conversationUsageSchema.optional(),
+    cumulativeUsage: threadUsageSchema.optional(),
     kind: z.enum(["thread", "task"]),
     /** How its newest finished Turn that was not stopped ended. */
     lastResult: z.enum(CHILD_AGENT_RESULTS).optional(),
     name: z.string().min(1).optional(),
     redacted: z.literal(true).optional(),
     /** The child's own status. */
-    status: conversationReportStatusSchema,
+    status: threadReportStatusSchema,
     title: z.string().min(1).nullable().optional(),
     /** The roll-up of the child's tree. */
-    treeState: conversationReportStatusSchema,
+    treeState: threadReportStatusSchema,
     updatedAt: z.string().datetime(),
     /** The child or one of its own children watches for an Event or Timer. */
     watching: z.boolean(),
@@ -56,16 +56,14 @@ export const conversationChildAgentSchema = z
   });
 
 /** Direct child agents of one Conversation, newest activity first. */
-export const conversationChildAgentsReportSchema = z
+export const threadChildAgentsReportSchema = z
   .object({
-    agents: z.array(conversationChildAgentSchema),
+    agents: z.array(threadChildAgentSchema),
     conversationId: z.string().min(1),
   })
   .strict();
 
-export type ConversationChildAgent = z.infer<
-  typeof conversationChildAgentSchema
->;
-export type ConversationChildAgentsReport = z.infer<
-  typeof conversationChildAgentsReportSchema
+export type ThreadChildAgent = z.infer<typeof threadChildAgentSchema>;
+export type ThreadChildAgentsReport = z.infer<
+  typeof threadChildAgentsReportSchema
 >;

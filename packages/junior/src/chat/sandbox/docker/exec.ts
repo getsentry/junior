@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
+import { timeoutArgs } from "@/chat/sandbox/command-timeout";
 import { dockerJson, dockerOkStream } from "@/chat/sandbox/docker/api";
 import { sleep } from "@/chat/sleep";
 import type {
@@ -24,11 +25,6 @@ const EXIT_POLL_MS = 250;
 interface ExecInspect {
   ExitCode: number | null;
   Running: boolean;
-}
-
-function timeoutArgs(timeoutMs: number | undefined): string[] {
-  if (!timeoutMs || timeoutMs <= 0) return [];
-  return ["timeout", "-k", "5", `${Math.ceil(timeoutMs / 1000)}s`];
 }
 
 function envList(env: Record<string, string> | undefined): string[] {

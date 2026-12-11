@@ -13,9 +13,9 @@ import {
   isHistoryReplacementType,
 } from "./items";
 import * as z from "zod";
-import type { juniorConversationEvents } from "@/db/schema/conversation-events";
+import type { juniorThreadEvents } from "@/db/schema/thread-events";
 
-type EventRow = typeof juniorConversationEvents.$inferSelect;
+type EventRow = typeof juniorThreadEvents.$inferSelect;
 
 /** The event type of core's data: an agent history item or a replacement. */
 export type AgentHistoryType = (

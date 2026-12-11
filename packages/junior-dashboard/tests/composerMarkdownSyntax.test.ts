@@ -7,7 +7,7 @@ import {
 } from "lexical";
 import { expect, it } from "vitest";
 
-import { parseMarkdownLines } from "../src/client/conversations/composer-editor/composerMarkdownSyntax";
+import { parseMarkdownLines } from "../src/client/threads/composer-editor/composerMarkdownSyntax";
 
 // Each run as `text` for text, `[text]` for a marker, with its format.
 function runs(line: string) {

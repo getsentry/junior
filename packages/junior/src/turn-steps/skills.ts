@@ -7,7 +7,7 @@ import {
   loadableSkills,
   recordLoadedSkill,
 } from "@/chat/agent/skills";
-import { loadConversationSkillNames } from "@/conversations/projection";
+import { loadThreadSkillNames } from "@/threads/projection";
 import { missingAutomationSkillReason } from "@/automations/skill";
 import { loadSkillResult, renderInvokedSkill } from "@/chat/skill-load";
 import {
@@ -69,7 +69,7 @@ export async function findTurnSkills(
 ): Promise<TurnSkills> {
   const [available, conversationSkillNames] = await Promise.all([
     discoverRunSkills(app, {}),
-    loadConversationSkillNames(app, turn.conversationId),
+    loadThreadSkillNames(app, turn.conversationId),
   ]);
   const missing = inputs
     .flatMap(({ payload }) =>

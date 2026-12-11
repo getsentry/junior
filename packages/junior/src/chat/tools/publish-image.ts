@@ -49,7 +49,6 @@ export function createPublishImageTool(
     approvalMode: "review",
     description:
       "Publish one sandbox image to a public HTTPS URL. Anyone on the internet with the URL can view the image until it expires or is unpublished. Use only when an external destination needs a public image URL. Do not use for private file sharing or private conversation storage. Supports PNG, JPEG, GIF, and WebP up to 10 MB.",
-    executionMode: "sequential",
     inputSchema: z
       .object({
         path: z

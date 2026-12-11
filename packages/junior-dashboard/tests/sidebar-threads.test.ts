@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { sidebarThreads } from "../src/client/conversations/sidebarThreads";
-import type { Conversation } from "../src/client/types";
+import { sidebarThreads } from "../src/client/threads/sidebarThreads";
+import type { Thread } from "../src/client/types";
 
 /** Build a Thread whose last activity is `hour` hours into the day. */
-function thread(
-  id: string,
-  hour: number,
-  threads?: Conversation[],
-): Conversation {
+function thread(id: string, hour: number, threads?: Thread[]): Thread {
   const at = new Date(Date.UTC(2026, 0, 1, hour)).toISOString();
   return {
     cumulativeDurationMs: 0,

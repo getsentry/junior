@@ -6,7 +6,7 @@ import * as z from "zod";
 import type { AutomationSummary } from "@/automations/schema";
 import { readViewerAutomationSummary } from "@/automations/read";
 import {
-  getDashboardConversationLink,
+  getDashboardThreadLink,
   getDashboardTaskLink,
 } from "@/chat/dashboard-link";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -128,10 +128,7 @@ function renderAutomationDetails(
     "Never run",
   );
   if (automation.lastRunAt && automation.lastConversationId) {
-    lastRun.link = getDashboardConversationLink(
-      app,
-      automation.lastConversationId,
-    );
+    lastRun.link = getDashboardThreadLink(app, automation.lastConversationId);
   }
   fields.push(
     textField(

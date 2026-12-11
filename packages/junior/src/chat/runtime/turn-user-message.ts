@@ -1,8 +1,5 @@
 import { buildDeterministicTurnId } from "@/chat/runtime/turn";
-import type {
-  ConversationMessage,
-  ThreadConversationState,
-} from "@/chat/state/conversation";
+import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import {
   parseSlackMessageTs,
   type SlackMessageTs,
@@ -10,9 +7,9 @@ import {
 
 /** Return the user message for a persisted turn/session, if one exists. */
 export function getTurnUserMessage(
-  conversation: ThreadConversationState,
+  conversation: ThreadState,
   sessionId: string,
-): ConversationMessage | undefined {
+): ThreadMessage | undefined {
   for (let index = conversation.messages.length - 1; index >= 0; index -= 1) {
     const message = conversation.messages[index];
     if (message?.role !== "user") {
@@ -28,7 +25,7 @@ export function getTurnUserMessage(
 
 /** Return the persisted user-message id for a turn/session, if one exists. */
 export function getTurnUserMessageId(
-  conversation: ThreadConversationState,
+  conversation: ThreadState,
   sessionId: string,
 ): string | undefined {
   return getTurnUserMessage(conversation, sessionId)?.id;
@@ -36,14 +33,14 @@ export function getTurnUserMessageId(
 
 /** Return the Slack timestamp for the user message that a resumed turn acts on. */
 export function getTurnUserSlackMessageTs(
-  message: ConversationMessage | undefined,
+  message: ThreadMessage | undefined,
 ): SlackMessageTs | undefined {
   return parseSlackMessageTs(message?.meta?.slackTs);
 }
 
 /** Rebuild attachment context for a resumed turn from the persisted user message. */
 export function getTurnUserReplyAttachmentContext(
-  message: ConversationMessage | undefined,
+  message: ThreadMessage | undefined,
 ): {
   inboundAttachmentCount?: number;
   omittedImageAttachmentCount?: number;

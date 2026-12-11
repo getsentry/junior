@@ -3,7 +3,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import webPush from "web-push";
-import { createAndEnqueueConversation } from "@/conversations/web-input";
+import { createAndEnqueueThread } from "@/threads/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { useConfig } from "../../../fixtures/config";
 import { describe, expect, it } from "vitest";
@@ -20,7 +20,7 @@ import {
 } from "../../../fixtures/app-context";
 import { createTestApp } from "../../../fixtures/test-app";
 import { avatarPath } from "../../../fixtures/avatar";
-import { createConversationFixture } from "../../../fixtures/conversation";
+import { createThreadFixture } from "../../../fixtures/thread";
 import {
   REQUEST,
   addItem,
@@ -39,7 +39,7 @@ async function pendingTexts(conversationId: string): Promise<string[]> {
 
 describe("inbox item actions API", () => {
   it("lists each waiting conversation once, with its items newest first", async () => {
-    const fixture = await createConversationFixture(testApp());
+    const fixture = await createThreadFixture(testApp());
     await slackConversation(testApp(), "slack:CPUB:1.000001");
     const ana = await user(testApp(), "ana@example.com");
     const acmeId = await addItem(testApp(), {
@@ -125,7 +125,7 @@ describe("inbox item actions API", () => {
   });
 
   it("names the people that an item mentions, with their photos", async () => {
-    const fixture = await createConversationFixture(testApp());
+    const fixture = await createThreadFixture(testApp());
     const ana = await user(testApp(), "ana@example.com");
     await testApp().stores.conversations.recordActivity({
       actor: {
@@ -187,7 +187,7 @@ describe("inbox item actions API", () => {
   });
 
   it("closes an action item for every assignee on the first submit", async () => {
-    const fixture = await createConversationFixture(testApp());
+    const fixture = await createThreadFixture(testApp());
     await slackConversation(testApp(), "slack:CPUB:1.000001");
     await slackConversation(testApp(), "slack:CPUB:1.000002");
     await slackConversation(testApp(), "slack:CPUB:1.000003");
@@ -482,7 +482,7 @@ describe("inbox item actions API", () => {
   });
 
   it("keeps only the first close when two assignees act at once", async () => {
-    const fixture = await createConversationFixture(testApp());
+    const fixture = await createThreadFixture(testApp());
     await slackConversation(testApp(), "slack:CPUB:1.000001");
     const ana = await user(testApp(), "ana@example.com");
     const ben = await user(testApp(), "ben@example.com");
@@ -538,9 +538,9 @@ describe("inbox item actions API", () => {
         subject: "mailto:junior@example.com",
       },
     });
-    const fixture = await createConversationFixture(app);
+    const fixture = await createThreadFixture(app);
     const viewer = (await resolveViewerUser(app, fixture.actor.email))!;
-    const { conversationId } = await createAndEnqueueConversation(
+    const { conversationId } = await createAndEnqueueThread(
       app,
       {
         actor: { ...fixture.actor, userId: viewer.id },
@@ -584,7 +584,7 @@ describe("inbox item actions API", () => {
   });
 
   it("names the root and the child that added an item the viewer can see", async () => {
-    const fixture = await createConversationFixture(testApp());
+    const fixture = await createThreadFixture(testApp());
     const ana = await user(testApp(), "ana@example.com");
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
     // A public root with a Thread, and a Task under the Thread.
@@ -694,7 +694,7 @@ describe("inbox item actions API", () => {
   });
 
   it("pages what waits on the viewer first with the waiting sort", async () => {
-    const fixture = await createConversationFixture(testApp());
+    const fixture = await createThreadFixture(testApp());
     await slackConversation(testApp(), "slack:CPUB:1.000001");
     const ana = await user(testApp(), "ana@example.com");
     const base = Date.parse("2026-10-01T12:00:00.000Z");
@@ -785,7 +785,7 @@ describe("inbox item actions API", () => {
     const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
-    const fixture = await createConversationFixture(appContext);
+    const fixture = await createThreadFixture(appContext);
     await slackConversation(appContext, "slack:CPUB:1.000001");
     const ana = await user(appContext, "ana@example.com");
     const ben = await user(appContext, "ben@example.com");

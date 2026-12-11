@@ -7,18 +7,20 @@ import { createPluginHarness } from "./plugin-harness";
 import {
   SUBJECT,
   PULL_URL,
-  checkSuiteCompleted,
   mockGitHub,
-  pullRequestAction,
   requesterUsers,
-  reviewRequested,
-  reviewSubmitted,
   route,
   seedJuniorPullRequest,
   stubGitHubAppEnv,
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+import {
+  checkSuiteCompleted,
+  pullRequestAction,
+  reviewRequested,
+  reviewSubmitted,
+} from "./pull-request-webhooks";
 
 describe("next action item", () => {
   beforeEach(() => {
@@ -555,6 +557,8 @@ describe("next action item", () => {
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
     const github: GitHubState = {
+      // The repo leaves drafts for a person to mark ready.
+      agentsMd: "A person marks drafts ready.",
       draft: true,
       mergeableStates: ["draft"],
       merged: false,
@@ -584,9 +588,8 @@ describe("next action item", () => {
         upsert("#946 is a draft. Review it, then mark it ready for review."),
       ]);
 
-      // The requester approves it, but it stays a draft, such as when the
-      // repo's AGENTS.md leaves it for a person to mark ready. The same item
-      // now gives the one step left.
+      // The requester approves it, but AGENTS.md keeps it a draft. The same
+      // item now gives the one step left.
       github.requestedReviewers = [];
       github.reviews = [{ state: "APPROVED", user: { login: "requester" } }];
       await webhook.handler(
@@ -736,6 +739,8 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const h = createPluginHarness(fixture, requesterUsers);
+      // No Watch wants conflicts, so only the sync starts a task.
+      h.watches.conflicts = false;
 
       await h.deliver(
         reviewRequested(github, "Requester", "2026-07-02T12:00:00.000Z"),
@@ -774,7 +779,7 @@ describe("next action item", () => {
     }
   });
 
-  it("syncs a burst of check suites on one pull request once, 5 s after the first", async () => {
+  it("syncs a burst of check suites on one pull request once, 5 s after its window", async () => {
     const fixture = await createGitHubFixture();
     const requests: string[] = [];
     const github: GitHubState = {
@@ -800,9 +805,10 @@ describe("next action item", () => {
       const syncs = h.startedTasks.filter(
         (task) => task.name === GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,
       );
+      // Each suite of the window waits at least 5 s for the sync.
       expect(syncs).toEqual([
         {
-          delaySeconds: 5,
+          delaySeconds: 10,
           key: expect.stringMatching(
             /^pull-request-action-sync:getsentry\/junior#946:checks:\d+$/,
           ),
@@ -813,7 +819,7 @@ describe("next action item", () => {
             restarts: 0,
           },
         },
-        expect.objectContaining({ key: syncs[0]?.key }),
+        expect.objectContaining({ delaySeconds: 6, key: syncs[0]?.key }),
       ]);
 
       // The queue keeps one task per key.
@@ -881,6 +887,8 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const h = createPluginHarness(fixture, requesterUsers);
+      // No Watch wants conflicts, so only the sync starts a task.
+      h.watches.conflicts = false;
 
       await h.deliver(
         reviewRequested(github, "Requester", "2026-07-02T12:00:00.000Z"),
