@@ -88,7 +88,7 @@ Only these sit on top of the tree:
   created and never changes.
   Only public work moves, and only into a public Space. Private work becomes
   public only when a person publishes it
-  ([Conversation visibility](./conversation-visibility.md)).
+  ([Thread visibility](./thread-visibility.md)).
 
 ## Gaps
 
