@@ -42,6 +42,9 @@ public actor MCPClient {
   /// `0.314.0`. Every MCP response carries it, so a deploy shows on the next
   /// call.
   public private(set) var serverVersion: String?
+  /// The server names its tools Conversation, as before 0.341.0. Set by the
+  /// last call that found no tool by the other name.
+  private var usesConversationNames = false
 
   public init(
     server: JuniorServer, store: CredentialStore, session: URLSession = .shared, transport: HTTPTransport? = nil,
@@ -74,18 +77,34 @@ public actor MCPClient {
     _ tool: String, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
     try await logged(tool) { traceHeaders in
-      let data = try await rpc(
-        "tools/call", ["name": .string(tool), "arguments": .object(arguments)], traceHeaders: traceHeaders)
-      let result = try decode(RPCEnvelope<ToolResult<Result>>.self, data, tool: tool)
-      if result.isError == true {
-        let text = result.content?.compactMap(\.text).joined(separator: "\n")
-        throw JuniorAPIError.tool(text?.isEmpty == false ? text! : "\(tool) failed.")
+      let arguments = withConversationKeys(arguments)
+      guard let renamed = conversationToolName(tool) else {
+        return try await callTool(tool, arguments, as: type, traceHeaders: traceHeaders)
       }
-      guard let value = result.structuredContent else {
-        throw JuniorAPIError.decoding("\(tool) returned no structured result.")
+      let (first, second) = usesConversationNames ? (renamed, tool) : (tool, renamed)
+      do {
+        return try await callTool(first, arguments, as: type, traceHeaders: traceHeaders)
+      } catch JuniorAPIError.tool(let message) where isUnknownTool(message, first) {
+        usesConversationNames = second == renamed
+        return try await callTool(second, arguments, as: type, traceHeaders: traceHeaders)
       }
-      return value
     }
+  }
+
+  private func callTool<Result: Decodable & Sendable>(
+    _ tool: String, _ arguments: [String: JSONValue], as type: Result.Type, traceHeaders: [String: String]
+  ) async throws -> Result {
+    let data = try await rpc(
+      "tools/call", ["name": .string(tool), "arguments": .object(arguments)], traceHeaders: traceHeaders)
+    let result = try decode(RPCEnvelope<ToolResult<Result>>.self, data, tool: tool)
+    if result.isError == true {
+      let text = result.content?.compactMap(\.text).joined(separator: "\n")
+      throw JuniorAPIError.tool(text?.isEmpty == false ? text! : "\(tool) failed.")
+    }
+    guard let value = result.structuredContent else {
+      throw JuniorAPIError.decoding("\(tool) returned no structured result.")
+    }
+    return value
   }
 
   /// The bytes of a profile photo that a tool result names by path. Only a
