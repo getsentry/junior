@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.340.0
+
+### New Features ✨
+
+- (artifacts) Add a Routing Middleware entry for artifact files by @thomasjiangcy with @sentry-junior in [#5619](https://github.com/getsentry/junior/pull/5619)
+- (github) Publish sandbox images in GitHub text by @BYK with @sentry-junior in [#5530](https://github.com/getsentry/junior/pull/5530)
+- (mcp) Connect a tool's provider from callMcpTool by @BYK with @sentry-junior in [#5535](https://github.com/getsentry/junior/pull/5535)
+- (sandbox) Record CPU and memory use on bash spans by @thomasjiangcy with @sentry-junior in [#5613](https://github.com/getsentry/junior/pull/5613)
+- (skills) Load invoked skills before the first step by @BYK with @sentry-junior in [#5543](https://github.com/getsentry/junior/pull/5543)
+- (workspaces) Switch in code when a pending Workspace snapshot is ready by @BYK with @sentry-junior in [#5537](https://github.com/getsentry/junior/pull/5537)
+
+### Bug Fixes 🐛
+
+#### Sandbox
+
+- Keep the keepalive deadline one interval from now by @BYK with @sentry-junior in [#5620](https://github.com/getsentry/junior/pull/5620)
+- Stop every sandbox acquisition step when its caller aborts by @thomasjiangcy with @sentry-junior in [#5618](https://github.com/getsentry/junior/pull/5618)
+
+#### Other
+
+- (core) Keep one hold wake per Conversation while main's Run lasts by @thomasjiangcy with @sentry-junior in [#5616](https://github.com/getsentry/junior/pull/5616)
+- (dashboard) Keep the subject of a card on a page load, so a dev preview opens by @thomasjiangcy with @sentry-junior in [#5617](https://github.com/getsentry/junior/pull/5617)
+- (github) Read GitHub once per burst for next actions and commit check values by @BYK with @sentry-junior in [#5570](https://github.com/getsentry/junior/pull/5570)
+- (slack) Read blocks that a message's text leaves out by @thomasjiangcy with @sentry-junior in [#5621](https://github.com/getsentry/junior/pull/5621)
+
+### Internal Changes 🔧
+
+- (deps) Bump Sentry JavaScript SDK to 11.27.0 by @sentry-junior in [#5624](https://github.com/getsentry/junior/pull/5624)
+- (logging) Add trace ids and deployment identity only to console lines by @mydea with @sentry-junior in [#5585](https://github.com/getsentry/junior/pull/5585)
+- (skills) Drop steering text that code already handles by @BYK with @sentry-junior in [#5533](https://github.com/getsentry/junior/pull/5533)
+- (telemetry) Stop binding the incoming request to the log context by @mydea with @sentry-junior in [#5582](https://github.com/getsentry/junior/pull/5582)
+
 ## 0.339.0
 
 ### New Features ✨
