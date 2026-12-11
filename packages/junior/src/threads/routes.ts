@@ -3,7 +3,6 @@ import { Hono } from "hono";
 import { contentVersion, contentVersionHeaders } from "@/api/content-version";
 import { jsonResponse, throwApiError } from "@/api/http";
 import { CONTENT_VERSION_HEADER } from "@/api/schema/response";
-import type { WaitUntilFn } from "@/handlers/types";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   threadAttachmentParamsSchema,
@@ -23,7 +22,6 @@ import {
   threadDetailWithMailboxReportSchema,
   threadUnchangedDetailWithMailboxSchema,
 } from "./schema/pending-messages";
-import { threadStatsReportSchema } from "./schema/stats";
 import { validateRequest } from "@/api/validation";
 import { requireViewer } from "@/api/viewer";
 import { createThreadAccessReader } from "./access";
@@ -35,7 +33,6 @@ import { readThreadEvents } from "./event-list";
 import { serializeThreadFeed } from "./feed-response";
 import { readThreadFeed } from "./list";
 import { requireThreadPendingMessages } from "./pending-messages";
-import { readThreadStats } from "./stats";
 import type { OperationServices } from "@/api/operation";
 
 /** Where the API mounts these routes. */
@@ -46,7 +43,7 @@ export const ATTACHMENT_UPLOADS_API_PATH = "/api/attachment-uploads";
 
 /** Create the HTTP routes owned by the conversations API. */
 export function createThreadRoutes(
-  options: OperationServices & { waitUntil: WaitUntilFn },
+  options: OperationServices,
 ): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
@@ -95,16 +92,6 @@ export function createThreadRoutes(
         serializeThreadFeed(parsed, waitingRows),
       );
     },
-  );
-
-  app.get("/stats", async () =>
-    jsonResponse(
-      threadStatsReportSchema,
-      await readThreadStats({
-        app: options.app,
-        waitUntil: options.waitUntil,
-      }),
-    ),
   );
 
   app.get(

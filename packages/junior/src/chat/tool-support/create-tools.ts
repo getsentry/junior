@@ -10,6 +10,7 @@ import {
   getCacheWarmingSavingsOperation,
 } from "@/api/cache-warming/operations";
 import { getStatsOperation } from "@/api/system/operations";
+import { getThreadStatsOperation } from "@/threads/operations/get-thread-stats";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/threads/event-embedding-config";
@@ -488,6 +489,8 @@ const STATIC_TOOL_BINDERS = {
     createAgentOperationTool(getCacheWarmingSavingsOperation, run.context),
   getCacheHealth: (run) =>
     createAgentOperationTool(getCacheHealthOperation, run.context),
+  getConversationStats: (run) =>
+    createAgentOperationTool(getThreadStatsOperation, run.context),
 } satisfies Record<StaticToolName, ToolBinder>;
 
 type TurnTools = TurnBehavior["tools"];

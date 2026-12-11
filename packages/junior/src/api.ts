@@ -18,6 +18,7 @@ import { jsonResponse } from "./api/http";
 import { buildOpenApiDocument } from "./api/openapi";
 import { operations } from "./api/operations";
 import { JUNIOR_VERSION } from "./version";
+import { getThreadStatsOperation } from "./threads/operations/get-thread-stats";
 import { createImageRoutes } from "./api/images/routes";
 import { createPeopleRoutes, PEOPLE_API_PATH } from "./people/routes";
 import {
@@ -107,11 +108,12 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     app: options.app,
     attachmentStorage: options.app.attachmentStorage,
     queue,
+    waitUntil,
   };
-  app.route(
-    CONVERSATIONS_API_PATH,
-    createThreadRoutes({ ...services, waitUntil }),
-  );
+  // The hand-written `GET /:conversationId` would read `stats` as a
+  // Conversation id, so this operation comes before it.
+  serveOperation(app, getThreadStatsOperation, services);
+  app.route(CONVERSATIONS_API_PATH, createThreadRoutes(services));
   app.route(
     ATTACHMENT_UPLOADS_API_PATH,
     createAttachmentUploadRoutes(services),
@@ -131,10 +133,11 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route(SERVICE_ACCOUNTS_API_PATH, createServiceAccountRoutes(services));
   app.route("/api/images", createImageRoutes({ app: options.app }));
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
-  app.route(PEOPLE_API_PATH, createPeopleRoutes({ ...services, waitUntil }));
-  // Hand-written routes come first, so a static path such as
-  // `/api/conversations/stats` wins over an operation's `/:conversationId`.
+  app.route(PEOPLE_API_PATH, createPeopleRoutes(services));
+  // Hand-written routes come first, so a static hand-written path wins over
+  // an operation's `:param` path.
   for (const operation of operations) {
+    if (operation === getThreadStatsOperation) continue;
     serveOperation(app, operation, services);
   }
   app.notFound(() =>
