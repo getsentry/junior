@@ -246,7 +246,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
 
     // The Turn stopped the server. A viewer starts it again with no Turn.
     await fixture.webJoin(fixture.conversationId(THREAD_TS));
-    // A page load keeps the card's subject, which the dashboard opens by.
     const detail = await readThreadDetail(
       testApp(),
       fixture.conversationId(THREAD_TS),

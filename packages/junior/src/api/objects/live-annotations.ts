@@ -87,7 +87,6 @@ function liveAnnotation(
       label,
       objectType: annotation.objectType,
       plugin,
-      // The dashboard finds core objects, such as a dev preview, by subject.
       ...(annotation.subject ? { subject: annotation.subject } : undefined),
       title: annotation.title,
       url,
