@@ -51,7 +51,12 @@ export async function compat__holdWhileMainRuns(
   }
   const main = await getThread({ conversationId, state: app.state });
   if (!main || !isHeldByRun(main)) return decisions;
-  const until = nowMs + THREAD_WORK_DEFER_DELAY_MS;
+  // The next point on a fixed grid, so every placement in the same window
+  // gives the same `until`, and core's keyed wake keeps one wake per
+  // Conversation, however many wakes arrive while main's Run lasts.
+  const until =
+    (Math.floor(nowMs / THREAD_WORK_DEFER_DELAY_MS) + 1) *
+    THREAD_WORK_DEFER_DELAY_MS;
   // Core waits on the other engine.
   logWarn("turn.placement.held_for_main", {
     "gen_ai.conversation.id": conversationId,

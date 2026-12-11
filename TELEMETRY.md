@@ -11,6 +11,7 @@ table documents its attributes and how to read them. Paths are under
 | ----------------------------------- | ---------------------------- | --------------------------- |
 | `event_id`                          | captured Sentry error        | failure notice in Slack     |
 | `trace_id` / `span_id`              | one trace / one span         | errors, logs, spans         |
+| `sentry.trace.parent_span_id`       | span that wrote a log        | logs                        |
 | `gen_ai.conversation.id`            | Conversation                 | Slack footer, logs, spans   |
 | `app.conversation.root_id`          | root Conversation            | Turn logs and spans         |
 | `messaging.message.conversation_id` | Slack thread                 | logs, spans                 |
@@ -80,7 +81,7 @@ attributes. Nested logs and spans inherit them.
 | Core step stopped at the invocation deadline | `turn.step.deadline_reached` (warning; `app.turn.id`) | `core/turn/advance.ts` |
 | Core wake, Turn-ended, Turn-settled or delivery retry message refused | `turn.wake.queue_message.rejected`, `turn.ended.queue_message.rejected`, `turn.settled.queue_message.rejected`, `delivery.retry.queue_message.rejected` (warnings; bad or expired signature) | `core/turn/wake.ts`, `core/turn/ended.ts`, `turn-steps/turn-settled.ts`, `delivery/retry.ts` |
 | Core Turn, input or reply stuck after a lost queue message | `turn.sweep.requeued` (warning; `app.turn.sweep.reason` `queued_lost`, `lease_expired`, `input_unplaced`, `end_unpublished` or `end_unhandled`, `app.turn.sweep.stalled_ms`), metric `turn.sweep.requeued`, spans `turn.sweep` and `delivery.sweep`, `turn.sweep.failed`, `turn.stop.reconcile.failed`, `turn.stop.wake.failed`; main's `conversation.work.pending.requeued` (`queued_lost`, `input_unplaced`) and `conversation.work.lease_expired.requeued` (`lease_expired`), warnings on both engines | `core/turn/sweep.ts`, `delivery/sweep.ts`, `turn-steps/compat__engine-telemetry.ts` |
-| One engine waits for the other's work | `turn.placement.held_for_main` (warning; core holds an input for a main run), `conversation.work.nudge.deferred` (warning when core holds the Conversation) | `turn-steps/compat__main-exclusion.ts`, `chat/task-execution/worker.ts` |
+| One engine waits for the other's work | `turn.placement.held_for_main` (warning; core holds an input for a main run, and wakes the Conversation once each 15 s while the run lasts), `conversation.work.nudge.deferred` (warning when core holds the Conversation). To find a Conversation that wakes too often, count `queue.publish` spans on the wake topic by `gen_ai.conversation.id` | `turn-steps/compat__main-exclusion.ts`, `chat/task-execution/worker.ts` |
 | A Space or channel sets `turn.engine` to a value that is no engine | `turn.engine.config_invalid` (warning; `app.turn.engine_source`), and the next layer sets the engine | `chat/configuration/compat__turn-engine.ts` |
 | Core Turn failed on each try | `conversation.work.dead_lettered` (warning; one per input; `app.inbound.attempt_count` is the claims of the last step) | `turn-steps/turn-logs.ts` |
 | Core Turn started or ended, in development only as on main | `agent.turn.started`, `agent.turn.completed`, `agent.turn.failed` | `turn-steps/turn-logs.ts` |
@@ -267,7 +268,7 @@ Conversation or trace log history. Use `trace_id:"<trace_id>"` for a trace.
 
 ```text
 dataset=logs query='gen_ai.conversation.id:"<conversation_id>"'
-fields=timestamp,level,event.name,trace_id,span_id,error.type,exception.message
+fields=timestamp,level,event.name,trace_id,sentry.trace.parent_span_id,error.type,exception.message
 sort=timestamp
 ```
 

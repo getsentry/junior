@@ -165,6 +165,20 @@ Set a domain to serve artifacts at `<slug>.<domain>` behind dashboard sign-in. P
 | `JUNIOR_ARTIFACTS_DOMAIN` | No       | Domain whose subdomains serve artifacts, such as `junior-artifacts.dev`. Unset turns artifact hosting off. |
 | `JUNIOR_ARTIFACTS_REPOSITORY` | No | https git URL of the repository that holds artifact source, one branch per artifact. Unset turns the artifact tools off. |
 
+On Vercel, add Routing Middleware that checks the artifact session at the edge, before the CDN cache answers a request for an artifact's files. Put this in `proxy.ts`:
+
+```ts
+export { default } from "@sentry/junior/artifacts-proxy";
+```
+
+and this in `vercel.json`:
+
+```json
+{
+  "proxy": { "entrypoint": "proxy.ts", "matcher": ["/_a/:path*"] }
+}
+```
+
 ## Build-time snapshot warmup
 
 The scaffolded build runs `junior snapshot create` on every deploy, so:

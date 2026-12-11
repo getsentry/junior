@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.339.0
+
+### New Features ✨
+
+#### Dashboard
+
+- Keep unsent preview comments across reloads by @thomasjiangcy with @sentry-junior in [#5614](https://github.com/getsentry/junior/pull/5614)
+- Keep the open dev preview in the URL by @sentry-junior in [#5612](https://github.com/getsentry/junior/pull/5612)
+- Start a stopped dev preview when its panel opens by @thomasjiangcy with @sentry-junior in [#5610](https://github.com/getsentry/junior/pull/5610)
+- List a Conversation's artifacts in Details by @thomasjiangcy with @sentry-junior in [#5605](https://github.com/getsentry/junior/pull/5605)
+- Comment on selections in the dev preview by @sentry-junior in [#5589](https://github.com/getsentry/junior/pull/5589)
+
+#### Other
+
+- (artifacts) Let a viewer start a stopped dev preview again by @sentry-junior in [#5608](https://github.com/getsentry/junior/pull/5608)
+- (lead) Give the Lead a root's tools and rewrite its prompt by @dcramer with @sentry-junior in [#5596](https://github.com/getsentry/junior/pull/5596)
+- (limits) Rate-limit automated Turns per hour, not in a row by @dcramer with @sentry-junior in [#5600](https://github.com/getsentry/junior/pull/5600)
+- (spaces) Let a person pick a Lead root when they create a Space by @dcramer with @sentry-junior in [#5599](https://github.com/getsentry/junior/pull/5599)
+- (tools) Run the tool calls of a model message at the same time by @thomasjiangcy with @sentry-junior in [#5604](https://github.com/getsentry/junior/pull/5604)
+
+### Bug Fixes 🐛
+
+- (hex) Give hex_runQuery an internal Guardian target by @dcramer with @sentry-junior in [#5594](https://github.com/getsentry/junior/pull/5594)
+- (retention) Keep a source while a Quick question reads its history by @dcramer with @sentry-junior in [#5595](https://github.com/getsentry/junior/pull/5595)
+
+### Documentation 📚
+
+- Say Thread instead of Conversation in TERMINOLOGY and design by @sentry-junior in [#5606](https://github.com/getsentry/junior/pull/5606)
+
+### Internal Changes 🔧
+
+- (conversations) Make forks core, and Quick questions one use of them by @dcramer with @sentry-junior in [#5598](https://github.com/getsentry/junior/pull/5598)
+- Rename Conversation code names and paths to Thread by @dcramer with @sentry-junior in [#5602](https://github.com/getsentry/junior/pull/5602)
+
 ## 0.338.0
 
 ### Breaking Changes 🛠

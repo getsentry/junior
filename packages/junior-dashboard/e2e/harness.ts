@@ -518,6 +518,10 @@ export async function mockDashboardApis(
   } else {
     await page.clock.setFixedTime(NOW_MS);
   }
+  // Mock dev previews run. A spec that opens a stopped one routes its own.
+  await page.route("**/api/artifacts/*/preview", async (route) => {
+    await route.fulfill({ json: { status: "running" } });
+  });
   await page.route("**/api/user-pages", async (route) => {
     await route.fulfill({
       json: {

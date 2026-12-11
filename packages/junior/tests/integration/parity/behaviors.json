@@ -4932,7 +4932,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/annotation-cards.test.ts",
-        "line": 589,
+        "line": 590,
         "name": "reads each delivered card once with the access of the person who started the Conversation, and posts only the title, label, and link when it cannot read it",
         "path": "main-only"
       }
@@ -4953,7 +4953,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 517,
+        "line": 582,
         "name": "leaves replies that wait behind a reply still retried, and sends one message per stream",
         "path": "core-only"
       }
@@ -10821,7 +10821,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/annotation-cards.test.ts",
-        "line": 589,
+        "line": 590,
         "name": "reads each delivered card once with the access of the person who started the Conversation, and posts only the title, label, and link when it cannot read it",
         "path": "main-only"
       },
@@ -14328,7 +14328,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1836,
+        "line": 1939,
         "name": "aborts bash commands when the agent turn is cancelled",
         "path": "main-only"
       },
@@ -14363,21 +14363,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1732,
+        "line": 1835,
         "name": "runs bash commands through a noninteractive shell",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1763,
+        "line": 1866,
         "name": "runs bash in an explicit workspace cwd",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 2202,
+        "line": 2305,
         "name": "runs bash calls at the same time, and gives a signal to each call that ran when egress recorded it",
         "path": "main-only"
       }
@@ -14398,7 +14398,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 1789,
+        "line": 1892,
         "name": "applies a host timeout to bash commands when the model omits one",
         "path": "main-only"
       }
@@ -14930,7 +14930,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 596,
+        "line": 598,
         "name": "creates a preview URL and keeps the ports that are already exposed",
         "path": "main-only"
       },
@@ -15282,7 +15282,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 2002,
+        "line": 2105,
         "name": "configures lazy user actor auth for sandbox egress",
         "path": "main-only",
         "note": "asserts export SENTRY_AUTH_TOKEN='host_managed_credential' at line 2160"
@@ -15698,14 +15698,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3168,
+        "line": 3271,
         "name": "replaces a session near the provider's session cap when a Turn starts (stop fails: $stopFails)",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3206,
+        "line": 3309,
         "name": "keeps an old session when a later Run resumes the Turn",
         "path": "main-only"
       }
@@ -19044,7 +19044,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 303,
+        "line": 368,
         "name": "takes over a running Turn whose worker died and whose redelivery was lost",
         "path": "core-only"
       }
@@ -19214,9 +19214,16 @@
         "line": 92,
         "name": "runs a mention whose wake send failed once the heartbeat finds it",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-sweep.test.ts",
+        "line": 241,
+        "name": "sends one wake per stale window for an input that stays unplaced",
+        "path": "core-only"
       }
     ],
-    "note": "parity/turn-recovery.test.ts:91 fails a mention's wake send, advances past both windows, and shows that the heartbeat gives the input one Turn on both engines. Main: src/chat/task-execution/heartbeat.ts:134-150 recoverThreadWork wakes pending work with no lease. Core: src/core/turn/sweep.ts:37 sweepTurns republishes a queued Turn stalled for 5 min (core-only test tests/integration/turn-sweep.test.ts, \"runs an input whose intake wake failed, once it stayed unplaced\"). The stall window differs (60 s vs 5 min), so the case does not assert when the Turn runs."
+    "note": "parity/turn-recovery.test.ts:91 fails a mention's wake send, advances past both windows, and shows that the heartbeat gives the input one Turn on both engines. Main: src/chat/task-execution/heartbeat.ts:134-150 recoverThreadWork wakes pending work with no lease. Core: src/core/turn/sweep.ts:37 sweepTurns republishes a queued Turn stalled for 5 min, once each time the stall grows by 5 min (core-only test tests/integration/turn-sweep.test.ts, \"runs an input whose intake wake failed, once it stayed unplaced\"). The stall window differs (60 s vs 5 min), so the case does not assert when the Turn runs."
   },
   {
     "id": "turn-lifecycle:tree-stop-across-engines",
@@ -19260,7 +19267,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 235,
+        "line": 300,
         "name": "runs an input whose intake wake failed, once it stayed unplaced",
         "path": "core-only"
       }
@@ -19727,9 +19734,16 @@
         "line": 88,
         "name": "starts the new engine's Turn only after the old engine's Turn ends",
         "path": "switchable"
+      },
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/turn-sweep.test.ts",
+        "line": 251,
+        "name": "keeps one wake for an input that main's Run holds, however often the sweep finds it",
+        "path": "core-only"
       }
     ],
-    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake 15 s later. A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one."
+    "note": "Main writes its lease under the Conversation lock that core places Turns under, and only when the Conversation has no open core Turn; else it nudges itself after 15 s, as for its own lease. Core holds each input it would place while a main Run holds the Conversation, with a wake at the next point of a 15 s grid, so every wake in the same window asks for the same keyed wake and a long Run keeps one wake (core-only test turn-sweep.test.ts). A main Run's end wakes core when core inputs wait, and a core Turn's end work wakes main when no core Turn stays open. The parity case runs with each engine as the old one."
   },
   {
     "id": "turn-lifecycle:sign-in-wait-across-flip",
@@ -20547,7 +20561,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-sweep.test.ts",
-        "line": 303,
+        "line": 368,
         "name": "takes over a running Turn whose worker died and whose redelivery was lost",
         "path": "core-only"
       }
