@@ -74,7 +74,7 @@ function treeRows<T extends Record<string, SQL>>(
 
 /**
  * Read the roll-up of each Conversation's tree
- * (`design/conversation-status.md`).
+ * (`design/thread-status.md`).
  */
 export async function readThreadRollUps(
   db: JuniorDatabase,

@@ -1,4 +1,4 @@
-// The stored Conversation status (`design/conversation-status.md`). Each
+// The stored Conversation status (`design/thread-status.md`). Each
 // event that changes it writes it here, with the status that the event
 // means. Nothing recomputes it, so a missed event leaves it stale until the
 // next one.

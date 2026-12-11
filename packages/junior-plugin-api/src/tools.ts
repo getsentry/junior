@@ -833,7 +833,7 @@ export interface PluginConversationMatch {
   conversationId: string;
   /** Root of a child agent. Missing for a root Conversation. */
   rootConversationId?: string;
-  /** Its Conversation status. See `design/conversation-status.md`. */
+  /** Its Conversation status. See `design/thread-status.md`. */
   status: "working" | "needs_input" | "failed" | "stopped" | "idle" | "done";
   /** Conversation summary, when it has one. */
   summary?: string;
