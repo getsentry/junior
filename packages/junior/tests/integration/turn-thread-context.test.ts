@@ -10,7 +10,7 @@ import {
 } from "../fixtures/ai-emulator";
 import { installGateway } from "../fixtures/ai-gateway";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { conversationsRepliesPage } from "../fixtures/slack/factories/api";
+import { threadsRepliesPage } from "../fixtures/slack/factories/api";
 import { createTestMessage } from "../fixtures/slack-harness";
 import {
   createTurnHarness,
@@ -59,7 +59,7 @@ async function threadReply(
     message: createTestMessage({
       id: ts,
       text,
-      threadId: `slack:${channelId}:${threadTs}`,
+      slackThreadId: `slack:${channelId}:${threadTs}`,
       author: { userId: "UOTHER", userName: "other", fullName: "Other Person" },
       raw: { channel: channelId, ts, thread_ts: threadTs },
       attachments,
@@ -148,7 +148,13 @@ describe("the thread context of a core Turn", () => {
           joined = true;
           await harness.send({ text: "Also check staging." });
         }
-        return { definitions: [], close: () => {} };
+        return {
+          definitions: [],
+          onSilentEnd: () => Promise.resolve([]),
+          waitBeforeRequest: () => Promise.resolve(undefined),
+          afterReply: () => Promise.resolve([]),
+          close: () => {},
+        };
       },
     });
     await setModelReplies([reply("Looking."), reply("Staging too.")]);
@@ -180,7 +186,7 @@ describe("the thread context of a core Turn", () => {
       { type: "image", mimeType: "image/png", name: "deploy.png" },
     ]);
     queueSlackApiResponse("conversations.replies", {
-      body: conversationsRepliesPage({
+      body: threadsRepliesPage({
         threadTs,
         messages: [
           {

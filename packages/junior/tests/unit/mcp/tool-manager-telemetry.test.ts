@@ -1,61 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { useAppContext } from "../../fixtures/app-context";
+import { useLogRecords } from "../../fixtures/logging";
+import { serveMcpServer } from "../../fixtures/mcp-http-server";
+import { useSentryCapture } from "../../fixtures/sentry";
 
-const { endAttributes, logWarnMock, resultMock, startAttributes } = vi.hoisted(
-  () => ({
-    endAttributes: { value: {} as Record<string, unknown> },
-    logWarnMock: vi.fn(),
-    resultMock: vi.fn(),
-    startAttributes: { value: {} as Record<string, unknown> },
-  }),
-);
-
-vi.mock("@/chat/logging", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/chat/logging")>();
-  return {
-    ...actual,
-    logWarn: logWarnMock,
-    setSpanAttributes: vi.fn((attributes: Record<string, unknown>) => {
-      Object.assign(endAttributes.value, attributes);
-    }),
-    withSpan: vi.fn(
-      async (
-        _name: string,
-        _op: string,
-        _context: unknown,
-        callback: () => Promise<unknown>,
-        attributes: Record<string, unknown>,
-      ) => {
-        startAttributes.value = { ...attributes };
-        return await callback();
-      },
-    ),
-  };
-});
-
-vi.mock("@/chat/mcp/client", () => ({
-  McpAuthorizationRequiredError: class McpAuthorizationRequiredError extends Error {},
-  PluginMcpClient: class PluginMcpClient {
-    async listTools() {
-      return [
-        {
-          name: "inspect",
-          description: "Inspect a private value.",
-          inputSchema: { type: "object", properties: {} },
-        },
-      ];
-    }
-
-    async callTool() {
-      return await resultMock();
-    }
-
-    async close() {}
-  },
-}));
-
-import { McpToolManager } from "@/chat/mcp/tool-manager";
+const MCP_URL = "https://mcp.example.com/mcp";
 
 function buildPlugin(): PluginDefinition {
   return {
@@ -68,24 +20,36 @@ function buildPlugin(): PluginDefinition {
       configKeys: [],
       mcp: {
         transport: "http",
-        url: "https://mcp.example.com",
+        url: MCP_URL,
       },
     },
   };
 }
 
 const testApp = useAppContext();
+const records = useLogRecords();
+const sentry = useSentryCapture();
+
+function spanWith(attribute: string) {
+  return sentry.spans.find((span) => span.attributes?.[attribute] !== undefined)
+    ?.attributes;
+}
 
 describe("McpToolManager telemetry", () => {
+  const inspect = vi.fn<() => CallToolResult>();
+
   beforeEach(() => {
-    startAttributes.value = {};
-    endAttributes.value = {};
-    resultMock.mockReset();
-    logWarnMock.mockReset();
-    resultMock.mockResolvedValue({
+    inspect.mockReset();
+    inspect.mockReturnValue({
       content: [{ type: "text", text: "private result" }],
-      isError: false,
     });
+    serveMcpServer(MCP_URL, [
+      {
+        name: "inspect",
+        description: "Inspect a private value.",
+        call: inspect,
+      },
+    ]);
   });
 
   it("warns when an MCP tool omits behavioral annotations", async () => {
@@ -93,12 +57,18 @@ describe("McpToolManager telemetry", () => {
 
     await manager.activateProvider("demo");
 
-    expect(logWarnMock).toHaveBeenCalledWith("mcp.tool_annotations.missing", {
-      "app.plugin.name": "demo",
-      "gen_ai.tool.name": "inspect",
-      "app.tool.missing_annotations":
-        "destructiveHint,idempotentHint,openWorldHint,readOnlyHint",
-    });
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        eventName: "mcp.tool_annotations.missing",
+        level: "warn",
+        attributes: expect.objectContaining({
+          "app.plugin.name": "demo",
+          "gen_ai.tool.name": "inspect",
+          "app.tool.missing_annotations":
+            "destructiveHint,idempotentHint,openWorldHint,readOnlyHint",
+        }),
+      }),
+    );
   });
 
   it("reports metadata for private MCP results without exposing content", async () => {
@@ -108,19 +78,18 @@ describe("McpToolManager telemetry", () => {
 
     await tool!.execute({}, { conversationPrivacy: "private" });
 
-    expect(endAttributes.value["gen_ai.tool.call.result"]).toContain(
-      '"type":"object"',
-    );
-    expect(endAttributes.value["gen_ai.tool.call.result"]).not.toContain(
-      "private result",
-    );
+    const result = spanWith("gen_ai.tool.call.result")?.[
+      "gen_ai.tool.call.result"
+    ];
+    expect(result).toContain('"type":"object"');
+    expect(result).not.toContain("private result");
   });
 
   it.each(["private", "public"] as const)(
     "keeps provider tool error text out of %s telemetry",
     async (conversationPrivacy) => {
       const providerText = "SENSITIVE_CANARY";
-      resultMock.mockResolvedValue({
+      inspect.mockReturnValue({
         content: [{ type: "text", text: providerText }],
         isError: true,
       });
@@ -132,10 +101,10 @@ describe("McpToolManager telemetry", () => {
         providerText,
       );
 
-      expect(endAttributes.value["exception.message"]).toBe(
+      expect(spanWith("exception.message")?.["exception.message"]).toBe(
         "MCP tool call failed",
       );
-      expect(JSON.stringify(endAttributes.value)).not.toContain(providerText);
+      expect(JSON.stringify(sentry.spans)).not.toContain(providerText);
     },
   );
 });

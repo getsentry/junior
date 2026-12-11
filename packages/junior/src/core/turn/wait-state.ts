@@ -3,6 +3,7 @@
 // reasons only for equality.
 import { and, eq, inArray, lte, ne, sql, type SQL } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
+import { dropUnreadInputs } from "@/core/turn/inbox";
 import {
   endTurns,
   SUPERSEDED_END,
@@ -10,7 +11,7 @@ import {
   type TurnLease,
 } from "@/core/turn/state";
 import type { TurnWait } from "@/core/turn/step";
-import { juniorTurns } from "@/db/schema";
+import { juniorTurns } from "@/db/schema/turns";
 
 /**
  * The wait's reasons that the host cleared while the step ran, so the Turn
@@ -44,27 +45,46 @@ function waitsOnAny(reasons: string[]): SQL {
 
 /**
  * The newest Turn to wait on a reason wins: ends each older Turn of the
- * Conversation that waits on one of its reasons, and returns their ids.
+ * Conversation that waits on one of its reasons, drops their unread inputs,
+ * and returns their ids.
  */
 export async function cancelOlderWaits(
   { executor }: Pick<EngineContext, "executor">,
   turn: TurnLease & { conversationId: string },
   wait: TurnWait,
 ): Promise<string[]> {
-  return endTurns(
+  return await cancelWaits(
     { executor },
     and(
       eq(juniorTurns.conversationId, turn.conversationId),
       ne(juniorTurns.id, turn.turnId),
       waitsOnAny(wait.reasons),
     ),
+  );
+}
+
+/**
+ * Ends the waiting Turns that `where` matches as superseded, drops their
+ * unread inputs, and returns their ids. Call it under the Conversation lock.
+ */
+export async function cancelWaits(
+  { executor }: Pick<EngineContext, "executor">,
+  where: SQL | undefined,
+): Promise<string[]> {
+  const ended = await endTurns(
+    { executor },
+    and(where, eq(juniorTurns.state, "waiting")),
     SUPERSEDED_END,
     {
       waitReasons: null,
       waitUntil: null,
+      waitKind: null,
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
     },
+    [],
   );
+  await dropUnreadInputs({ executor }, ended);
+  return ended;
 }
 
 /**
@@ -99,8 +119,9 @@ export async function clearWaitReason(
 
 /**
  * Queues the waiting Turns that `where` matches again, behind the Turns that
- * came while they waited, with the wait reasons that `cleared`. Call it under
- * the Conversation lock. Returns how many it queued.
+ * came while they waited, with the wait reasons that `cleared`. An input
+ * that joins a Turn clears none, and the empty list still marks the Turn as
+ * resumed. Call it under the Conversation lock. Returns how many it queued.
  */
 export async function resumeTurns(
   { executor }: Pick<EngineContext, "executor">,
@@ -115,7 +136,8 @@ export async function resumeTurns(
       priority: TURN_PRIORITY.resumed,
       waitReasons: null,
       waitUntil: null,
-      resumedWaitReasons: cleared ?? null,
+      waitKind: null,
+      resumedWaitReasons: cleared ?? [],
       updatedAt: sql`now()`,
     })
     .where(and(where, eq(juniorTurns.state, "waiting")))
@@ -134,20 +156,25 @@ export function waitExpired(conversationId?: string): SQL {
 
 /**
  * Ends the expired waits of a Conversation as `cancelled` with
- * `wait_expired`, and returns their ids. Call it under the Conversation lock.
+ * `wait_expired`, drops their unread inputs, and returns their ids. Call it
+ * under the Conversation lock.
  */
 export async function endExpiredWaits(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
 ): Promise<string[]> {
-  return endTurns(
+  const ended = await endTurns(
     { executor },
     waitExpired(conversationId),
     { state: "cancelled", endReason: "wait_expired" },
     {
       waitReasons: null,
       waitUntil: null,
+      waitKind: null,
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
     },
+    [],
   );
+  await dropUnreadInputs({ executor }, ended);
+  return ended;
 }

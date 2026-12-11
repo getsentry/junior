@@ -1,4 +1,4 @@
-import { mapBounded } from "@/chat/fan-out";
+import { mapBounded } from "@/fan-out";
 import type { FileUpload } from "chat";
 import {
   sandboxGeneratedFilePath,

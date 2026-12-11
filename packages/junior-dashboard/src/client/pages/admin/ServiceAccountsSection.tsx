@@ -14,6 +14,7 @@ import {
 } from "@sentry/junior/api/schema";
 import { getDashboardAgentName } from "../../agentName";
 import { Button } from "../../components/ui/button";
+import { StableLabel } from "../../components/ui/stable-label";
 import { InlineError } from "../../components/InlineError";
 import { StatusChip } from "../../components/StatusChip";
 import { Card } from "../../components/layout/Card";
@@ -222,12 +223,14 @@ export function ServiceAccountsSection(props: {
                   });
                 }}
               >
-                {connectMutation.isPending &&
-                pendingProvider === account.provider
-                  ? "Connecting…"
-                  : account.connected
-                    ? "Reconnect"
-                    : "Connect"}
+                <StableLabel labels={["Connecting…", "Reconnect", "Connect"]}>
+                  {connectMutation.isPending &&
+                  pendingProvider === account.provider
+                    ? "Connecting…"
+                    : account.connected
+                      ? "Reconnect"
+                      : "Connect"}
+                </StableLabel>
               </Button>
             </div>
           ))}

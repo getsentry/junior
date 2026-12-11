@@ -32,29 +32,25 @@ export const fileLengthExceptions = {
     "Existing mailbox and lease store; split without separating shared locks.",
   "packages/junior/src/cli/check.ts":
     "Existing CLI check command; split checks by subject.",
-  "packages/junior/tests/component/conversation-sql-store.test.ts":
+  "packages/junior/tests/component/thread-sql-store.test.ts":
     "Existing broad conversation SQL suite; split by behavior.",
-  "packages/junior/tests/component/conversation-storage-sql.test.ts":
+  "packages/junior/tests/component/thread-storage-sql.test.ts":
     "Existing broad conversation storage suite; split by behavior.",
   "packages/junior/tests/component/misc/sandbox-executor.test.ts":
     "Existing broad sandbox executor suite; split by behavior.",
   "packages/junior/tests/component/plugins/plugin-registry-packages.test.ts":
     "Existing broad plugin registry suite; split by package behavior.",
-  "packages/junior/tests/component/runtime/agent-run-mcp-progressive-loading.test.ts":
-    "Existing broad MCP loading suite; split by behavior.",
   "packages/junior/tests/component/task-execution/checkpoint.test.ts":
     "Existing broad turn checkpoint suite; split by behavior.",
-  "packages/junior/tests/component/task-execution/conversation-work.test.ts":
+  "packages/junior/tests/component/task-execution/thread-work.test.ts":
     "Existing broad conversation work suite; split by behavior.",
-  "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts":
+  "packages/junior/tests/component/task-execution/slack-thread-work.test.ts":
     "Existing broad Slack conversation work suite; split by behavior.",
-  "packages/junior/tests/component/runtime/agent-run-provider-retry.test.ts":
-    "Existing broad provider retry suite; split by behavior.",
   "packages/junior/tests/integration/sandbox-egress-proxy.test.ts":
     "Existing broad sandbox egress suite; split by behavior.",
   "packages/junior/tests/integration/scheduled-automation-tools.test.ts":
     "Existing broad scheduled automation tool suite; split by tool.",
-  "packages/junior/tests/unit/api/conversation-events.test.ts":
+  "packages/junior/tests/unit/api/thread-events.test.ts":
     "Existing broad conversation events suite; split by behavior.",
   "packages/junior/tests/unit/plugins/agent-hooks.test.ts":
     "Existing broad agent hooks suite; split by hook.",

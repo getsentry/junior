@@ -1,27 +1,24 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-const { abandonTurnRecord } = vi.hoisted(() => ({
-  abandonTurnRecord: vi.fn(),
-}));
-
-vi.mock("@/chat/task-execution/turn-cursor", () => ({
-  abandonTurnRecord,
-}));
-
+import { describe, expect, it } from "vitest";
+import { createLocalSource } from "@sentry/junior-plugin-api";
 import {
   abandonReplacedPendingAuth,
   canReusePendingAuthLink,
 } from "@/chat/services/pending-auth";
-import type { ConversationPendingAuthState } from "@/chat/state/conversation";
+import type { ThreadPendingAuthState } from "@/chat/state/thread";
+import {
+  getTurnRecord,
+  upsertTurnRecord,
+} from "@/chat/task-execution/turn-cursor";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 const testApp = useAppContext();
+const CONVERSATION_ID = "local:cli:conversation-1";
 
 const NOW = 1_700_000_000_000;
 const REUSE_WINDOW_MS = 10 * 60 * 1000;
-
-beforeEach(() => {
-  abandonTurnRecord.mockReset();
-});
 
 function pendingAuth(
   overrides: Partial<{
@@ -31,7 +28,7 @@ function pendingAuth(
     sessionId: string;
     linkSentAtMs: number;
   }> = {},
-): ConversationPendingAuthState {
+): ThreadPendingAuthState {
   const { kind = "mcp", ...rest } = overrides;
   const value = {
     provider: "eval-auth",
@@ -45,7 +42,7 @@ function pendingAuth(
     : { ...value, kind };
 }
 
-function pendingAuthState(sessionId: string): ConversationPendingAuthState {
+function pendingAuthState(sessionId: string): ThreadPendingAuthState {
   return {
     kind: "plugin",
     provider: "eval-auth",
@@ -162,18 +159,26 @@ describe("canReusePendingAuthLink", () => {
 
 describe("abandonReplacedPendingAuth", () => {
   it("abandons a prior blocked session after replacement succeeds", async () => {
-    const previousPendingAuth = pendingAuthState("run_old");
-    const nextPendingAuth = pendingAuthState("run_new");
-
-    await abandonReplacedPendingAuth(testApp(), {
-      conversationId: "conversation-1",
-      previousPendingAuth,
-      nextPendingAuth,
+    await upsertTurnRecord(testApp(), {
+      conversationId: CONVERSATION_ID,
+      turnId: "run_old",
+      sliceId: 1,
+      source: createLocalSource(CONVERSATION_ID),
+      state: "paused",
+      resumeReason: "auth",
+      piMessages: [],
     });
 
-    expect(abandonTurnRecord).toHaveBeenCalledWith(testApp(), {
-      conversationId: "conversation-1",
-      turnId: "run_old",
+    await abandonReplacedPendingAuth(testApp(), {
+      conversationId: CONVERSATION_ID,
+      previousPendingAuth: pendingAuthState("run_old"),
+      nextPendingAuth: pendingAuthState("run_new"),
+    });
+
+    expect(
+      await getTurnRecord(testApp(), CONVERSATION_ID, "run_old"),
+    ).toMatchObject({
+      state: "abandoned",
       errorMessage:
         "Abandoned by a newer auth-blocked request in the same conversation.",
     });

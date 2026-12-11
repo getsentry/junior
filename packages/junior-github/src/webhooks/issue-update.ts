@@ -25,6 +25,7 @@ const issueUpdateWebhookSchema = z.object({
   changes: z.record(z.string(), z.unknown()).optional(),
   issue: z.object({
     body: z.string().optional().nullable(),
+    html_url: z.string().optional(),
     number: z.number(),
     title: z.string().optional(),
     updated_at: z.string().optional(),
@@ -124,6 +125,7 @@ export function normalizeIssueUpdateEvents(
     data: definedValues({
       repo: gitHubRepoDataSchema.parse(input.repo),
       issue: input.number,
+      url: nonBlank(parsed.data.issue.html_url),
       change: action,
       label: label?.name.toLowerCase(),
       ...changedBy.data,

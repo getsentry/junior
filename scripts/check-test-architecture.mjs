@@ -10,11 +10,11 @@ const DATABASE_TEST_ROOTS = [
   "packages/junior/tests/integration",
 ];
 const EMPTY_DATABASE_TESTS = new Set([
-  "packages/junior/tests/component/conversation-storage-sql.test.ts",
+  "packages/junior/tests/component/thread-storage-sql.test.ts",
   "packages/junior/tests/component/memory-plugin-storage.test.ts",
   "packages/junior/tests/component/scheduled-automations-sql.test.ts",
   "packages/junior/tests/integration/concurrent-index-migrations.test.ts",
-  "packages/junior/tests/integration/conversation-sql.test.ts",
+  "packages/junior/tests/integration/thread-sql.test.ts",
   "packages/junior/tests/integration/migration-info-messages.test.ts",
   "packages/junior/tests/integration/workspace-snapshot-migration.test.ts",
 ]);
@@ -25,16 +25,23 @@ const AGENT_FIXTURE_ALIAS = "@junior-evals/fixture/";
 const JUNIOR_TESTS_ROOT = "packages/junior/tests/";
 const AGENT_EVALS_ROOT = "packages/junior-evals/evals/";
 const SHARED_WORKER_TEST_ROOTS = [
+  `${JUNIOR_TESTS_ROOT}unit/`,
+  `${JUNIOR_TESTS_ROOT}component/`,
   `${JUNIOR_TESTS_ROOT}integration/`,
   `${JUNIOR_TESTS_ROOT}fixtures/`,
 ];
-// Integration tests may not mock any module. These layers may mock only an
+const DASHBOARD_TESTS_DIR = "packages/junior-dashboard/tests";
+// Integration tests may not mock any module. These roots may mock only an
 // external package.
 const MODULE_MOCK_TEST_ROOTS = [
   `${JUNIOR_TESTS_ROOT}unit/`,
   `${JUNIOR_TESTS_ROOT}component/`,
+  `${JUNIOR_TESTS_ROOT}fixtures/`,
+  "packages/junior-evals/",
+  `${DASHBOARD_TESTS_DIR}/`,
 ];
-const JUNIOR_SOURCE_ROOT = "packages/junior/src/";
+// A relative mock path that resolves into a package's own source.
+const PACKAGE_SOURCE_PATH = /^packages\/[^/]+\/src\//;
 // Guardian and classifier evals call one model boundary and do not run the
 // agent.
 const ISOLATED_EVAL_ROOTS = [
@@ -67,13 +74,13 @@ const RULES = [
     message:
       "integration tests must compose agent dispatch through production conversation work",
     pattern:
-      /\b(?:createAgentDispatchConversationWorker|createAgentDispatchWorkRouter)\s*\(/g,
+      /\b(?:createAgentDispatchThreadWorker|createAgentDispatchWorkRouter)\s*\(/g,
   },
   {
     message:
       "integration tests must use typed Slack fixtures instead of double casts",
     pattern:
-      /\bas\s+unknown\s+as\s+(?:SlackAdapter|Thread|Message)(?:\b|\s*<)/g,
+      /\bas\s+unknown\s+as\s+(?:SlackAdapter|SlackThread|Thread|Message)(?:\b|\s*<)/g,
   },
   {
     message:
@@ -96,6 +103,16 @@ const RULES = [
   },
 ];
 
+const JUNIOR_MODULE_MOCK_RULE = {
+  id: "junior-module-mocks",
+  message:
+    "tests, test fixtures, and evals must not mock Junior modules; build a real app context and pass it in. Mock only an external package",
+  count: (file) =>
+    MODULE_MOCK_TEST_ROOTS.some((root) => file.path.startsWith(root))
+      ? countJuniorModuleMocks(file)
+      : 0,
+};
+
 /**
  * Rules from the agent test fixture contract. Each rule has a baseline list of
  * the files that break it today. A list can only get shorter.
@@ -107,7 +124,7 @@ const AGENT_TEST_RULES = [
       "tests in packages/junior/tests must not run the agent; move the test to an eval that uses the agent test fixture",
     pathPrefix: JUNIOR_TESTS_ROOT,
     pattern:
-      /\b(?:executeAgentRun|createAgentRunner|createModelAgentRunner(?:ForRun)?|realAgentRunner|createConversationWebHarness|createConversationWorkSlackHarness|createTestChatRuntime|createModelStream|streamReplies|streamScript|mockAnthropicStream)\b/g,
+      /\b(?:executeAgentRun|createAgentRunner|createModelAgentRunner(?:ForRun)?|realAgentRunner|createThreadWebHarness|createThreadWorkSlackHarness|createTestChatRuntime|createModelStream|streamReplies|streamScript|mockAnthropicStream)\b/g,
   },
   {
     id: "agent-test-imports",
@@ -130,34 +147,25 @@ const AGENT_TEST_RULES = [
       /\bsetPlugins\(|\bObject\.assign\(\s*botConfig\b|\bvi\.resetModules\(/g,
   },
   {
-    // Integration files share a worker. Vitest restores env through the
+    // Test files share a worker. Vitest restores env through the
     // `process.env` object, so a test that assigns a new one leaks env into
     // later files.
     id: "process-env-assignment",
     message:
-      "integration tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env",
+      "tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env",
     pathPrefix: JUNIOR_TESTS_ROOT,
     count: (file) =>
       SHARED_WORKER_TEST_ROOTS.some((root) => file.path.startsWith(root))
         ? countMatches(file.contents, /\bprocess\.env\s*=(?!=)/g)
         : 0,
   },
-  {
-    id: "junior-module-mocks",
-    message:
-      "unit and component tests must not mock Junior modules; build a real app context and pass it in. Mock only an external package",
-    pathPrefix: JUNIOR_TESTS_ROOT,
-    count: (file) =>
-      MODULE_MOCK_TEST_ROOTS.some((root) => file.path.startsWith(root))
-        ? countJuniorModuleMocks(file)
-        : 0,
-  },
+  JUNIOR_MODULE_MOCK_RULE,
   {
     id: "runtime-composition",
     message:
       "only the agent test fixture may compose the conversation worker or Slack runtime",
     pattern:
-      /\b(?:processConversationQueueMessage|createSlackRuntime|createConversationWork)\(/g,
+      /\b(?:processThreadQueueMessage|createSlackRuntime|createThreadWork)\(/g,
   },
 ];
 
@@ -305,9 +313,9 @@ export const SOURCE_RULES = [
   {
     id: "kind-behavior",
     message:
-      "branch on Conversation kind, the parent edge, declaresResult, or a person Source only in chat/conversations/kind-behavior.ts; read turnBehavior instead",
+      "branch on Conversation kind, the parent edge, declaresResult, or a person Source only in threads/kind-behavior.ts; read turnBehavior instead",
     pathPrefix: "packages/junior/src/",
-    exclude: ["packages/junior/src/chat/conversations/kind-behavior.ts"],
+    exclude: ["packages/junior/src/threads/kind-behavior.ts"],
     count: countKindBranches,
   },
 ];
@@ -365,7 +373,7 @@ function isJuniorModule(filePath, source) {
   const resolved = path.posix.normalize(
     path.posix.join(path.posix.dirname(filePath), source),
   );
-  return resolved.startsWith(JUNIOR_SOURCE_ROOT);
+  return PACKAGE_SOURCE_PATH.test(resolved);
 }
 
 function agentRuleApplies(rule, filePath) {
@@ -385,25 +393,89 @@ function agentRuleApplies(rule, filePath) {
 const MODEL_FAKE_PATTERN =
   /\bvi\.(?:doMock|mock)\(\s*["'](?:@earendil-works\/pi-agent-core|@\/chat\/pi\/client)["']|\bclass\s+MockAgent\b|\b(?:createFauxCore|fauxAssistantMessage)\b|\b(?:completeDecision|completeObject|completeText)\s*:|\bhttp\.\w+\(\s*["'`]https:\/\/ai-gateway\.vercel\.sh|\bapp\.\w+\(\s*["'`]\/v[14]\//g;
 
-// The gateway fixture forwards to the AI emulator, and answers only the
-// embeddings that `emulate` 0.15.0 lacks. Remove the embeddings routes when
-// upstream serves them.
+// A gateway URL kept in a constant, which an MSW handler then fakes.
+const GATEWAY_URL_CONSTANT =
+  /\bconst\s+(\w+)\s*=\s*["'`]https:\/\/ai-gateway\.vercel\.sh[^"'`]*["'`]/g;
+
+// Handlers that may answer the model. Each text starts at its match, with
+// whitespace ignored. Every entry but the gateway fixture's is meant to
+// shrink.
 const MODEL_FAKE_EXEMPTIONS = new Map([
+  // The gateway fixture forwards to the AI emulator, and answers only the
+  // embeddings that `emulate` 0.15.0 lacks. Remove the embeddings routes
+  // when upstream serves them.
   [
     "packages/junior/tests/fixtures/ai-gateway.ts",
     [
       'http.all("https://ai-gateway.vercel.sh/*"',
+      'http.post("https://ai-gateway.vercel.sh/v4/ai/embedding-model"',
       'app.post("/v4/ai/embedding-model"',
       'app.post("/v1/embeddings"',
     ],
   ],
+  // search.test.ts needs a vector and a token count per text, reranking
+  // needs scores per document, and `rejectNextEmbedding` needs a 400, which
+  // the emulator cannot script.
+  [
+    "packages/junior/tests/fixtures/retrieval-models.ts",
+    [
+      "http.post(`${GATEWAY_URL}/embedding-model`",
+      "http.post(`${GATEWAY_URL}/reranking-model`",
+    ],
+  ],
+  // The emulator answers transcription with one fixed transcript, with no
+  // speakers, sounds, or word timings.
+  [
+    "packages/junior/tests/integration/tools/transcribe-audio.test.ts",
+    ["http.post(TRANSCRIPTION_MODEL_URL"],
+  ],
+  // The AI SDK client tests read the request body, such as
+  // `maxOutputTokens`, and need set cache and reasoning token counts, a 5xx,
+  // and gateway cost metadata. The emulator records none of the body and
+  // counts tokens from text.
+  [
+    "packages/junior/tests/unit/pi/client.test.ts",
+    ["http.post(`${GATEWAY_URL}/${route}`"],
+  ],
+  // Web search needs a parallel search result that AI Gateway ran, and the
+  // emulator cannot answer with provider tool results.
+  [
+    "packages/junior/tests/unit/web/web-search.test.ts",
+    ["http.post(LANGUAGE_MODEL_URL"],
+  ],
 ]);
+
+// Matches of MSW handlers whose URL is a gateway URL constant.
+function gatewayConstantHandlers(contents) {
+  return [...contents.matchAll(GATEWAY_URL_CONSTANT)].flatMap(([, name]) => [
+    ...contents.matchAll(
+      new RegExp(`\\bhttp\\.\\w+\\(\\s*(?:${name}\\b|\`\\$\\{${name}\\})`, "g"),
+    ),
+  ]);
+}
+
+// Whether `contents` from `index` starts with `text`, ignoring whitespace.
+function startsWithIgnoringSpace(contents, index, text) {
+  const want = text.replace(/\s+/g, "");
+  let found = 0;
+  for (let at = index; at < contents.length && found < want.length; at++) {
+    if (/\s/.test(contents[at])) continue;
+    if (contents[at] !== want[found]) return false;
+    found++;
+  }
+  return found === want.length;
+}
 
 function countModelFakes(file) {
   const exempt = MODEL_FAKE_EXEMPTIONS.get(file.path) ?? [];
-  return [...file.contents.matchAll(MODEL_FAKE_PATTERN)].filter(
+  return [
+    ...file.contents.matchAll(MODEL_FAKE_PATTERN),
+    ...gatewayConstantHandlers(file.contents),
+  ].filter(
     (match) =>
-      !exempt.some((text) => file.contents.startsWith(text, match.index)),
+      !exempt.some((text) =>
+        startsWithIgnoringSpace(file.contents, match.index, text),
+      ),
   ).length;
 }
 
@@ -538,6 +610,11 @@ export async function run({ root, files }) {
     ...checkIntegrationTestArchitecture(await tests(TEST_ROOTS)),
     ...checkDatabaseTestFixtures(await tests(DATABASE_TEST_ROOTS)),
     ...checkAgentTestArchitecture(await sources(AGENT_TEST_ROOTS), baseline),
+    ...checkAgentTestArchitecture(
+      await collect([DASHBOARD_TESTS_DIR], /\.tsx?$/),
+      baseline,
+      [JUNIOR_MODULE_MOCK_RULE],
+    ),
     ...checkAgentTestArchitecture(
       await sources(SOURCE_ROOTS),
       baseline,

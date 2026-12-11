@@ -3,16 +3,19 @@ import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
 import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-add-reaction";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import type {
+  SlackPostTarget,
+  SlackToolContext,
+} from "@/chat/slack/tool-support/context";
 import { readSandboxFileUpload } from "@/chat/sandbox/file-uploads";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { ToolState } from "@/chat/tool-support/types";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import {
-  conversationsHistoryPage,
-  conversationsInfoOk,
-  conversationsJoinOk,
+  threadsHistoryPage,
+  threadsInfoOk,
+  threadsJoinOk,
   reactionsAddOk,
 } from "../fixtures/slack/factories/api";
 import {
@@ -30,7 +33,7 @@ function createToolState(): ToolState {
   return {
     getOperationResult: <T>(operationKey: string): T | undefined =>
       operationResultCache.get(operationKey) as T | undefined,
-    setOperationResult: (operationKey, result) => {
+    setOperationResult: async (operationKey, result) => {
       operationResultCache.set(operationKey, result);
     },
   };
@@ -80,7 +83,7 @@ function requireSlackMessageTs(value: string) {
 function createContext(
   _userText: string,
   overrides: ContextOverrides = {},
-): SlackToolContext {
+): SlackToolContext & SlackPostTarget {
   const locationChannelId = requireSlackChannelId(
     overrides.locationChannelId ?? "C123",
   );
@@ -153,7 +156,7 @@ describe("slack channel tools", () => {
       destinationChannelId: "C0SHARED",
     });
     queueSlackApiResponse("conversations.history", {
-      body: conversationsHistoryPage({
+      body: threadsHistoryPage({
         messages: [{ ts: "1700000000.113", text: "shared", user: "U1" }],
       }),
     });
@@ -189,7 +192,7 @@ describe("slack channel tools", () => {
 
   it("lists channel messages across history parameters and forwards filters", async () => {
     queueSlackApiResponse("conversations.history", {
-      body: conversationsHistoryPage({
+      body: threadsHistoryPage({
         messages: [{ ts: "1700000000.300", text: "hello", user: "U1" }],
       }),
     });
@@ -214,7 +217,7 @@ describe("slack channel tools", () => {
     });
     expect(result).not.toHaveProperty("next_cursor");
     expect(result.messages).toMatchObject([
-      { ts: "1700000000.300", text: "hello", user: "U1" },
+      { slack_ts: "1700000000.300", text: "hello", user: "U1" },
     ]);
 
     const historyCalls = getCapturedSlackApiCalls("conversations.history");
@@ -227,9 +230,66 @@ describe("slack channel tools", () => {
     expect(String(historyCalls[0]?.params["limit"])).toBe("150");
   });
 
+  it("reads 25 messages by default and returns only the message fields that the model reads", async () => {
+    queueSlackApiResponse("conversations.history", {
+      body: threadsHistoryPage({
+        messages: [
+          {
+            type: "message",
+            ts: "1700000000.300",
+            user: "U1",
+            text: "deploy is done",
+            team: "T123",
+            client_msg_id: "c0ffee",
+            blocks: [{ type: "rich_text", elements: [] }],
+            user_profile: { real_name: "Pat", image_72: "https://example.com" },
+            thread_ts: "1700000000.300",
+            reply_count: 3,
+            reply_users: ["U2"],
+            latest_reply: "1700000000.400",
+            files: [
+              {
+                id: "F1",
+                name: "log.txt",
+                mimetype: "text/plain",
+                size: 12,
+                url_private: "https://files.slack.com/F1",
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    const tool = createSlackChannelListMessagesTool(
+      testApp(),
+      createContext("list channel messages"),
+    );
+
+    const result = await executeTool(tool, {});
+
+    expect(result.messages).toEqual([
+      {
+        slack_ts: "1700000000.300",
+        user: "U1",
+        text: "deploy is done",
+        thread_ts: "1700000000.300",
+        type: "message",
+        reply_count: 3,
+        files: [
+          { id: "F1", name: "log.txt", mimetype: "text/plain", size: 12 },
+        ],
+      },
+    ]);
+    expect(
+      String(
+        getCapturedSlackApiCalls("conversations.history")[0]?.params["limit"],
+      ),
+    ).toBe("25");
+  });
+
   it("normalizes Slack thread references before listing channel messages", async () => {
     queueSlackApiResponse("conversations.history", {
-      body: conversationsHistoryPage({
+      body: threadsHistoryPage({
         messages: [{ ts: "1700000000.300000", text: "hello", user: "U1" }],
       }),
     });
@@ -258,7 +318,7 @@ describe("slack channel tools", () => {
 
   it("normalizes numeric channel history timestamps before calling Slack", async () => {
     queueSlackApiResponse("conversations.history", {
-      body: conversationsHistoryPage({
+      body: threadsHistoryPage({
         messages: [{ ts: "1700000000.300000", text: "hello", user: "U1" }],
       }),
     });
@@ -325,13 +385,13 @@ describe("slack channel tools", () => {
 
   it("traverses conversation history pagination up to the requested limit", async () => {
     queueSlackApiResponse("conversations.history", {
-      body: conversationsHistoryPage({
+      body: threadsHistoryPage({
         messages: [{ ts: "1700000000.500", text: "page-1", user: "U1" }],
         nextCursor: "cursor-next",
       }),
     });
     queueSlackApiResponse("conversations.history", {
-      body: conversationsHistoryPage({
+      body: threadsHistoryPage({
         messages: [{ ts: "1700000000.501", text: "page-2", user: "U2" }],
       }),
     });
@@ -351,8 +411,8 @@ describe("slack channel tools", () => {
     });
     expect(result).not.toHaveProperty("next_cursor");
     expect(result.messages).toMatchObject([
-      { ts: "1700000000.500", text: "page-1", user: "U1" },
-      { ts: "1700000000.501", text: "page-2", user: "U2" },
+      { slack_ts: "1700000000.500", text: "page-1", user: "U1" },
+      { slack_ts: "1700000000.501", text: "page-2", user: "U2" },
     ]);
 
     const historyCalls = getCapturedSlackApiCalls("conversations.history");
@@ -388,13 +448,13 @@ describe("slack channel tools", () => {
 
   it("lists history for another public channel when channel_id is provided", async () => {
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({
+      body: threadsInfoOk({
         channelId: "C0OTHER",
         isPrivate: false,
       }),
     });
     queueSlackApiResponse("conversations.history", {
-      body: conversationsHistoryPage({
+      body: threadsHistoryPage({
         messages: [{ ts: "1700000000.700", text: "other-channel", user: "U3" }],
       }),
     });
@@ -424,7 +484,7 @@ describe("slack channel tools", () => {
 
   it("blocks history for a private channel_id outside the current conversation", async () => {
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({
+      body: threadsInfoOk({
         channelId: "C0PRIVATE",
         isPrivate: true,
       }),
@@ -543,7 +603,7 @@ describe("slack channel tools", () => {
 
   it("lists history when channel_id is a Slack mention", async () => {
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({
+      body: threadsInfoOk({
         channelId: "C0PROJ",
         name: "proj-foo",
         isPrivate: false,
@@ -551,7 +611,7 @@ describe("slack channel tools", () => {
       }),
     });
     queueSlackApiResponse("conversations.history", {
-      body: conversationsHistoryPage({
+      body: threadsHistoryPage({
         messages: [{ ts: "1700000000.710", text: "named-id", user: "U3" }],
       }),
     });
@@ -585,7 +645,7 @@ describe("slack channel tools", () => {
       visibility: "public",
     });
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({
+      body: threadsInfoOk({
         channelId: "C0KNOWN",
         name: "proj-foo",
         isPrivate: false,
@@ -593,7 +653,7 @@ describe("slack channel tools", () => {
       }),
     });
     queueSlackApiResponse("conversations.history", {
-      body: conversationsHistoryPage({
+      body: threadsHistoryPage({
         messages: [{ ts: "1700000000.720", text: "known-name", user: "U3" }],
       }),
     });
@@ -632,7 +692,7 @@ describe("slack channel tools", () => {
 
   it("joins a public channel on demand", async () => {
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({
+      body: threadsInfoOk({
         channelId: "C0JOIN",
         name: "announce",
         isPrivate: false,
@@ -640,7 +700,7 @@ describe("slack channel tools", () => {
       }),
     });
     queueSlackApiResponse("conversations.join", {
-      body: conversationsJoinOk({ channelId: "C0JOIN", name: "announce" }),
+      body: threadsJoinOk({ channelId: "C0JOIN", name: "announce" }),
     });
     const tool = createSlackChannelJoinTool(
       testApp(),
@@ -658,7 +718,7 @@ describe("slack channel tools", () => {
 
   it("joins a public channel when channel_id is a Slack mention", async () => {
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({
+      body: threadsInfoOk({
         channelId: "C0JOINNAME",
         name: "join-me",
         isPrivate: false,
@@ -666,7 +726,7 @@ describe("slack channel tools", () => {
       }),
     });
     queueSlackApiResponse("conversations.join", {
-      body: conversationsJoinOk({ channelId: "C0JOINNAME", name: "join-me" }),
+      body: threadsJoinOk({ channelId: "C0JOINNAME", name: "join-me" }),
     });
     const tool = createSlackChannelJoinTool(
       testApp(),
@@ -685,7 +745,7 @@ describe("slack channel tools", () => {
 
   it("joins then retries channel history when not in channel", async () => {
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({
+      body: threadsInfoOk({
         channelId: "C0JOINME",
         name: "joinme",
         isPrivate: false,
@@ -694,10 +754,10 @@ describe("slack channel tools", () => {
     });
     queueSlackApiError("conversations.history", { error: "not_in_channel" });
     queueSlackApiResponse("conversations.join", {
-      body: conversationsJoinOk({ channelId: "C0JOINME", name: "joinme" }),
+      body: threadsJoinOk({ channelId: "C0JOINME", name: "joinme" }),
     });
     queueSlackApiResponse("conversations.history", {
-      body: conversationsHistoryPage({
+      body: threadsHistoryPage({
         messages: [{ ts: "1700000000.900", text: "after-join", user: "U4" }],
       }),
     });

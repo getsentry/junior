@@ -1,52 +1,86 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { resolveMock } = vi.hoisted(() => ({
-  resolveMock: vi.fn(),
-}));
-
-vi.mock("@/chat/sandbox/snapshot/resolve", () => ({
-  resolve: resolveMock,
-}));
-
-vi.mock("@/chat/sandbox/runtime-dependencies", () => ({
-  GLOBAL_RUNTIME_DEPENDENCIES: [],
-  GLOBAL_RUNTIME_POSTINSTALL: [],
-}));
-
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { runSnapshotCreate } from "@/cli/snapshot-create";
-import { defineJuniorPlugins } from "@/plugins";
+import {
+  GLOBAL_RUNTIME_DEPENDENCIES,
+  GLOBAL_RUNTIME_POSTINSTALL,
+} from "@/chat/sandbox/runtime-dependencies";
+import * as profile from "@/chat/sandbox/snapshot/profile";
+import { setCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
+import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
+import { createSnapshot } from "@/cli/snapshot-create";
+import {
+  defineJuniorPlugins,
+  pluginCatalogConfigFromPluginSet,
+} from "@/plugins";
+import {
+  createTestAppContext,
+  type TestAppContextInput,
+} from "../../fixtures/app-context";
+import { fakeVercelSandboxProvider } from "../../fixtures/vercel-sandbox";
+
+const sandboxCreateMock = vi.fn();
+
+// The Vercel Sandbox SDK is the edge. Snapshot resolution runs for real.
+function sandboxApp(input: TestAppContextInput) {
+  return createTestAppContext({
+    ...input,
+    sandboxProvider: fakeVercelSandboxProvider({
+      create: sandboxCreateMock,
+      get: vi.fn(),
+    }),
+  });
+}
+
+function buildSandbox(snapshotId: string) {
+  const session = {
+    sessionId: `sbx_${snapshotId}_session`,
+    createdAt: new Date(),
+    runCommand: vi.fn(async () => ({
+      exitCode: 0,
+      stdout: async () => "",
+      stderr: async () => "",
+    })),
+    snapshot: vi.fn(async () => ({ snapshotId })),
+    stop: vi.fn(async () => {}),
+  };
+  return {
+    name: `sbx_${snapshotId}`,
+    currentSession: () => session,
+    ...session,
+  };
+}
+
+const globalSystemPackages = GLOBAL_RUNTIME_DEPENDENCIES.flatMap((dependency) =>
+  "package" in dependency ? [dependency.package] : [],
+);
 
 describe("snapshot create cli", () => {
   beforeEach(() => {
-    resolveMock.mockReset();
+    sandboxCreateMock.mockReset();
   });
 
-  it("uses default runtime and timeout", async () => {
-    resolveMock.mockResolvedValue({
-      dependencyCount: 0,
-      cacheHit: false,
-      resolveOutcome: "no_profile",
-    });
+  it("builds the default runtime snapshot with the default timeout", async () => {
+    sandboxCreateMock.mockResolvedValueOnce(buildSandbox("snap_built"));
     const logs: string[] = [];
 
-    await runSnapshotCreate((line) => logs.push(line));
+    await createSnapshot(sandboxApp({}), (line) => logs.push(line));
 
-    expect(resolveMock).toHaveBeenCalledTimes(1);
-    expect(resolveMock).toHaveBeenCalledWith(expect.anything(), {
-      runtime: "node24",
-      timeoutMs: 10 * 60 * 1000,
-      onProgress: expect.any(Function),
-    });
+    expect(sandboxCreateMock).toHaveBeenCalledTimes(1);
+    expect(sandboxCreateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        runtime: SANDBOX_RUNTIME,
+        timeout: 10 * 60 * 1000,
+      }),
+    );
     expect(logs).toContain("Loaded plugins (0): none");
     expect(logs).toContain(
-      "Sandbox snapshot inputs: plugins=0 system_dependencies=0 npm_dependencies=0 postinstall_commands=0",
+      `Sandbox snapshot inputs: plugins=0 system_dependencies=${globalSystemPackages.length} npm_dependencies=0 postinstall_commands=${GLOBAL_RUNTIME_POSTINSTALL.length}`,
     );
-    await resolveMock.mock.calls[0]![1].onProgress("resolve_start");
     expect(logs).toContain("Resolving sandbox snapshot profile...");
-    expect(
-      logs.some((line) => line.includes("resolve_outcome=no_profile")),
-    ).toBe(true);
+    expect(logs).toContain("Building sandbox snapshot...");
+    expect(logs.at(-1)).toContain("resolve_outcome=rebuilt");
+    expect(logs.at(-1)).toContain("snapshot_id=snap_built");
   });
 
   it("logs plugin and dependency inputs before snapshot resolution", async () => {
@@ -71,52 +105,61 @@ describe("snapshot create cli", () => {
         },
       }),
     ]);
-    resolveMock.mockResolvedValue({
-      snapshotId: "snap_123",
-      profileHash: "abc",
-      dependencyCount: 2,
-      cacheHit: false,
-      resolveOutcome: "rebuilt",
-      rebuildReason: "cache_miss",
-    });
+    sandboxCreateMock.mockResolvedValueOnce(buildSandbox("snap_plugins"));
     const logs: string[] = [];
 
-    await runSnapshotCreate((line) => logs.push(line), { pluginSet });
+    await createSnapshot(
+      sandboxApp({
+        pluginConfig: pluginCatalogConfigFromPluginSet(pluginSet),
+      }),
+      (line) => logs.push(line),
+    );
 
+    const systemPackages = [...globalSystemPackages, "gtk3"];
     expect(logs).toContain("Loaded plugins (2): agent-browser, notion");
     expect(logs).toContain(
-      "Sandbox snapshot inputs: plugins=1 system_dependencies=1 npm_dependencies=1 postinstall_commands=1",
+      `Sandbox snapshot inputs: plugins=1 system_dependencies=${systemPackages.length} npm_dependencies=1 postinstall_commands=${GLOBAL_RUNTIME_POSTINSTALL.length + 1}`,
     );
     expect(logs).toContain("Snapshot plugins (1): agent-browser");
-    expect(logs).toContain("System dependencies (1): gtk3");
+    expect(logs).toContain(
+      `System dependencies (${systemPackages.length}): ${systemPackages.join(", ")}`,
+    );
     expect(logs).toContain("NPM dependencies (1): agent-browser@latest");
-    expect(logs).toContain("Runtime postinstall (1): agent-browser install");
+    expect(logs.find((line) => line.startsWith("Runtime postinstall"))).toMatch(
+      /, agent-browser install$/,
+    );
   });
 
   it("logs cache hit metadata", async () => {
-    resolveMock.mockResolvedValue({
+    const app = sandboxApp({});
+    const current = profile.create(app, SANDBOX_RUNTIME)!;
+    await setCachedSnapshot(app, {
+      profileHash: current.hash,
       snapshotId: "snap_123",
-      profileHash: "abc",
-      dependencyCount: 3,
-      cacheHit: true,
-      resolveOutcome: "cache_hit",
+      runtime: SANDBOX_RUNTIME,
+      createdAtMs: Date.now(),
+      dependencyCount: current.dependencyCount,
+      buildDurationMs: 1,
     });
     const logs: string[] = [];
 
-    await runSnapshotCreate((line) => logs.push(line));
+    await createSnapshot(app, (line) => logs.push(line));
 
-    const summary = logs[logs.length - 1];
+    const summary = logs.at(-1);
     expect(summary).toContain("resolve_outcome=cache_hit");
     expect(summary).toContain("cache_hit=true");
-    expect(summary).toContain("dependency_count=3");
+    expect(summary).toContain(`dependency_count=${current.dependencyCount}`);
     expect(summary).toContain("state=memory");
-    expect(summary).toContain("profile_hash=abc");
+    expect(summary).toContain(`profile_hash=${current.hash}`);
     expect(summary).toContain("snapshot_id=snap_123");
+    expect(sandboxCreateMock).not.toHaveBeenCalled();
   });
 
-  it("rethrows resolver errors", async () => {
-    resolveMock.mockRejectedValue(new Error("OIDC missing"));
+  it("rethrows sandbox errors", async () => {
+    sandboxCreateMock.mockRejectedValueOnce(new Error("OIDC missing"));
 
-    await expect(runSnapshotCreate()).rejects.toThrow("OIDC missing");
+    await expect(createSnapshot(sandboxApp({}), () => {})).rejects.toThrow(
+      "OIDC missing",
+    );
   });
 });

@@ -2,21 +2,26 @@
 // as main binds them for an agent run: the Conversation and its privacy, the
 // platform, the people, the bot and the Turn. Each step runs in main's agent
 // span, so core's spans and the step's logs and captures nest under it.
+import type { Source } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { actorLogContext } from "@/chat/credentials/context";
+import { eq } from "drizzle-orm";
 import {
-  getCurrentConversationPrivacy,
-  runWithConversationPrivacy,
+  getCurrentThreadPrivacy,
+  resolveThreadPrivacy,
+  runWithThreadPrivacy,
   toGenAiPayloadMetadata,
   toGenAiPayloadTraceAttributes,
-} from "@/chat/conversation-privacy";
+} from "@/chat/thread-privacy";
 import {
   logException,
   logWarn,
   serializeGenAiAttribute,
   setSpanAttributes,
+  withLogContext,
   withSpan,
+  type LogContext,
 } from "@/chat/logging";
 import { GEN_AI_PROVIDER_NAME } from "@/chat/pi/client";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
@@ -25,8 +30,8 @@ import {
   isExpectedToolFailure,
   toolErrorSpanAttributes,
 } from "@/chat/tool-support/tool-error-handler";
+import { toolResultModelChars } from "@/chat/tool-support/result-cap";
 import type { EngineContext } from "@/core/engine-context";
-import { modelFailureAttributes } from "@/core/model/failure";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { ToolExecutionHooks } from "@/core/tool";
 import type {
@@ -34,10 +39,20 @@ import type {
   StepSection,
   WakeOutcome,
 } from "@/core/turn/advance";
+import { isStopCancelled } from "@/core/turn/cancel";
 import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
-import { conversationPrivacy } from "./prompt";
-import { findTurnRequester } from "./requester";
+import { resolveRootVisibility } from "@/threads/sql/privacy";
+import { isTopLevel } from "@/threads/kind-behavior";
+import { juniorThreads, juniorTurnInbox } from "@/db/schema";
+import { turnTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
+import { compat__turnFailureLabels } from "./compat__turn-failure";
+import { inputSource } from "./input-source";
+import { modelFailureAttributes } from "./model-spans";
+import { findTurnRequester, type TurnRequester } from "./requester";
+import { runMessageAttributes } from "./run-diagnostics";
+import { withStepModelCalls } from "./step-agent-span";
+import { logTurnStarted } from "./turn-logs";
 
 /** Main's span for each part of a step that core names. */
 const SECTION_SPANS: Record<StepSection, string> = {
@@ -54,9 +69,116 @@ const WORKER_OUTCOMES: Record<WakeOutcome, string> = {
   lease_lost: "lost_lease",
 };
 
-/** Sets main's `app.worker.outcome` for a wake on its `queue.process`. */
-export function recordWakeOutcome(outcome: WakeOutcome): void {
-  setSpanAttributes({ "app.worker.outcome": WORKER_OUTCOMES[outcome] });
+/**
+ * Sets main's `app.worker.outcome` for a wake on its `queue.process`.
+ * `turnId` is the wake's last claimed Turn. A stop ends the lease of a
+ * running step, so a lost lease of a stopped Turn is `stopped`, and
+ * `lost_lease` counts the other losses, such as a takeover.
+ */
+export async function recordWakeOutcome(
+  deps: Pick<EngineContext, "executor">,
+  outcome: WakeOutcome,
+  turnId: string | undefined,
+): Promise<void> {
+  // Telemetry must not fail the wake, so a failed lookup keeps `lost_lease`.
+  const stopped =
+    outcome === "lease_lost" &&
+    turnId !== undefined &&
+    (await isStopCancelled(deps, turnId).catch(() => false));
+  setSpanAttributes({
+    "app.worker.outcome": stopped ? "stopped" : WORKER_OUTCOMES[outcome],
+  });
+}
+
+/**
+ * Wraps a queue handler so that core's logs outside a step carry the
+ * Conversation and the engine, as main's do.
+ */
+export function inThreadLogContext<
+  M extends { conversationId: string },
+  A extends unknown[],
+>(
+  handler: (message: M, ...args: A) => Promise<void>,
+): (message: M, ...args: A) => Promise<void> {
+  return (message, ...args) =>
+    withLogContext(
+      { conversationId: message.conversationId, turnEngine: "core" },
+      () => handler(message, ...args),
+    );
+}
+
+/**
+ * Main's run context of a Turn's requester: the platform, the Slack thread
+ * and channel, and the people.
+ */
+export function requesterLogContext(
+  found: TurnRequester | undefined,
+): LogContext {
+  const source = found?.requester.source;
+  const kind = source?.kind;
+  return {
+    platform:
+      kind === "slack" || kind === "web" || kind === "local" ? kind : undefined,
+    ...slackThreadLogContext(source),
+    ...(found
+      ? actorLogContext(found.requester.payload.actor, found.credentialContext)
+      : undefined),
+  };
+}
+
+// Main's `messaging.message.conversation_id` is the Slack thread's id.
+function slackThreadLogContext(source: Source | undefined): LogContext {
+  if (source?.kind !== "slack") {
+    return {};
+  }
+  const threadTs = source.threadTs ?? source.messageTs;
+  return {
+    destinationName: source.channelId,
+    ...(threadTs
+      ? { messageConversationId: `slack:${source.channelId}:${threadTs}` }
+      : undefined),
+  };
+}
+
+/**
+ * Main's `app.conversation.root_id`: the Conversation's tree root, itself
+ * for a top-level Conversation with no row (chat/app/thread-work.ts).
+ */
+export async function findRootThreadId(
+  executor: EngineContext["executor"],
+  conversationId: string,
+): Promise<string | undefined> {
+  const [row] = await executor
+    .db()
+    .select({
+      rootConversationId: juniorThreads.rootConversationId,
+      parentConversationId: juniorThreads.parentConversationId,
+    })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, conversationId));
+  return (
+    row?.rootConversationId ??
+    (!row ||
+    isTopLevel({ parentConversationId: row.parentConversationId ?? undefined })
+      ? conversationId
+      : undefined)
+  );
+}
+
+/** The types of a core Turn's Event inputs, for its trigger telemetry. */
+export async function findTurnEventTypes(
+  executor: EngineContext["executor"],
+  turnId: string,
+): Promise<string[]> {
+  const rows = await executor
+    .db()
+    .select({ source: juniorTurnInbox.source })
+    .from(juniorTurnInbox)
+    .where(eq(juniorTurnInbox.turnId, turnId));
+  return rows.flatMap((row) => {
+    const source = inputSource(row.source);
+    return source.kind === "event" ? [source.eventType] : [];
+  });
 }
 
 /** The hooks that give core's step telemetry main's names and context. */
@@ -64,7 +186,7 @@ export function stepTelemetry(
   deps: Pick<EngineContext, "executor"> & {
     app: Pick<AppContext, "config" | "sql">;
   },
-  bot: Pick<BotConfig, "userName" | "modelId" | "reasoningLevel">,
+  bot: Pick<BotConfig, "name" | "modelId" | "reasoningLevel">,
 ): Required<
   Pick<
     AdvanceTurnOptions,
@@ -75,33 +197,43 @@ export function stepTelemetry(
     withStepContext: async (turn, run) => {
       // Telemetry must not change the step's outcome. A failed lookup fails
       // the step's own lookup too, which core retries and then fails.
-      const [found, privacy] = await Promise.all([
+      const [found, root, visibility, eventTypes] = await Promise.all([
         findTurnRequester(deps, turn).catch(() => undefined),
-        conversationPrivacy(deps.executor, turn.conversationId).catch(
+        findRootThreadId(deps.executor, turn.conversationId).catch(
+          () => undefined,
+        ),
+        resolveRootVisibility(deps.executor, turn.conversationId).then(
+          (resolved) => resolved.visibility,
           () => "private" as const,
         ),
+        findTurnEventTypes(deps.executor, turn.turnId).catch(() => []),
       ]);
-      const kind = found?.requester.source.kind;
-      return runWithConversationPrivacy(privacy, () =>
+      // The step saves a Slack Conversation's visibility once it reads its
+      // inputs, so its first step reads the channel's from the requester,
+      // as main has it before its run.
+      const privacy = resolveThreadPrivacy({
+        visibility:
+          visibility ?? found?.requester.payload.slackChannel?.visibility,
+      });
+      return runWithThreadPrivacy(privacy, () =>
         withSpan(
-          `invoke_agent ${bot.userName}`,
+          `invoke_agent ${bot.name}`,
           "gen_ai.invoke_agent",
           {
             conversationId: turn.conversationId,
+            rootConversationId: root,
             turnId: turn.turnId,
-            platform:
-              kind === "slack" || kind === "web" || kind === "local"
-                ? kind
-                : undefined,
-            ...(found
-              ? actorLogContext(
-                  found.requester.payload.actor,
-                  found.credentialContext,
-                )
-              : undefined),
-            assistantUserName: bot.userName,
+            turnEngine: "core",
+            ...requesterLogContext(found),
+            ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
+            assistantUserName: bot.name,
+            modelId: bot.modelId,
           },
-          () => run(),
+          (set) =>
+            withStepModelCalls(set, () => {
+              logTurnStarted(deps.app, turn, found?.requester);
+              return run();
+            }),
           {
             "gen_ai.operation.name": "invoke_agent",
             "gen_ai.agent.model": bot.modelId,
@@ -116,15 +248,16 @@ export function stepTelemetry(
     },
     traceSection: (section, run) =>
       withSpan(SECTION_SPANS[section], SECTION_SPANS[section], {}, () => run()),
-    captureFailure: reportStepFailure,
+    captureFailure: (report) => reportStepFailure(report, bot),
     reportStep: (facts) => reportStepFacts(facts, bot),
   };
 }
 
 /**
  * Gives a step's facts main's names: a tool batch's counts on the step's
- * `gen_ai.invoke_agent`, and the `agent.turn.timed_out` warning. Main
- * totals the counts over a run, and a core step has at most one batch.
+ * `gen_ai.invoke_agent`, and the `agent.turn.timed_out` and
+ * `agent.turn.provider.retrying` warnings. Main totals the counts over a
+ * run, and a core step has at most one batch.
  */
 export function reportStepFacts(
   facts: StepFacts,
@@ -155,6 +288,13 @@ export function reportStepFacts(
         "app.ai.turn_deadline_remaining_ms": facts.remainingMs,
       });
       return;
+    case "model_retrying":
+      logWarn("agent.turn.provider.retrying", {
+        ...modelFailureAttributes(facts.failure),
+        "app.ai.provider_error.retry_attempt": facts.attempt,
+        "app.turn.id": facts.turnId,
+      });
+      return;
     default: {
       const unhandled: never = facts;
       throw new Error(`Unhandled step facts: ${JSON.stringify(unhandled)}`);
@@ -167,7 +307,10 @@ export function reportStepFacts(
  * attributes, and gives the Sentry event id of the report that the Turn
  * stores. Without one, the Turn stores no reference.
  */
-export function reportStepFailure(report: FailureReport): string | undefined {
+export function reportStepFailure(
+  report: FailureReport,
+  bot: Pick<BotConfig, "reasoningLevel">,
+): string | undefined {
   switch (report.kind) {
     case "step_error":
       // Model requests do not throw, so no provider retry reaches here, and
@@ -194,7 +337,7 @@ export function reportStepFailure(report: FailureReport): string | undefined {
       );
     }
     case "host_failed": {
-      const { failure } = report.error;
+      const failure = compat__turnFailureLabels(report.error.failure);
       return logException(report.error, "agent.turn.execution.failed", {
         "app.ai.execution_failure_reason": failure.failureCode,
         ...(failure.failureReason
@@ -222,9 +365,14 @@ export function reportStepFailure(report: FailureReport): string | undefined {
       });
     }
     case "model_failed":
+      // Main reports its run's diagnostics with a provider error
+      // (chat/services/turn-failure-response.ts).
       return logException(report.error, "agent.turn.provider_error", {
         ...modelFailureAttributes(report.failure),
         "app.ai.failure_reason": report.failure.kind,
+        "app.ai.outcome": "provider_error",
+        ...runMessageAttributes(report.messages),
+        "gen_ai.request.reasoning.level": bot.reasoningLevel,
       });
     default: {
       const unhandled: never = report;
@@ -235,27 +383,32 @@ export function reportStepFailure(report: FailureReport): string | undefined {
 
 /**
  * Adds main's payload attributes to each tool call's `gen_ai.execute_tool`
- * span: the arguments, and the result of a tool that returned.
+ * span: the arguments, and the result of a tool that returned, with the
+ * size of the text that the model reads.
  */
 export function withToolPayloadAttributes(
   hooks: ToolExecutionHooks | undefined,
 ): ToolExecutionHooks {
   return {
     ...hooks,
-    afterCall: async (call, result, signal, returned) => {
-      const end = hooks?.afterCall
-        ? await hooks.afterCall(call, result, signal, returned)
-        : { result };
+    afterCall: async (input) => {
+      const { call, result, returned } = input;
+      const end = hooks?.afterCall ? await hooks.afterCall(input) : { result };
       return {
         result: end.result,
         spanAttributes: {
           ...payloadAttributes("gen_ai.tool.call.arguments", call.arguments),
           // As main: an executed tool's details, or its content without them.
           ...(returned
-            ? payloadAttributes(
-                "gen_ai.tool.call.result",
-                result.details ?? { content: result.content },
-              )
+            ? {
+                ...payloadAttributes(
+                  "gen_ai.tool.call.result",
+                  result.details ?? { content: result.content },
+                ),
+                "app.tool_call.result.model_chars": toolResultModelChars(
+                  end.result.content,
+                ),
+              }
             : undefined),
         },
       };
@@ -272,7 +425,7 @@ function payloadAttributes(
   prefix: "gen_ai.tool.call.arguments" | "gen_ai.tool.call.result",
   payload: unknown,
 ): SpanAttributes {
-  const privacy = getCurrentConversationPrivacy() ?? "private";
+  const privacy = getCurrentThreadPrivacy() ?? "private";
   return {
     [prefix]: serializeGenAiAttribute(
       privacy === "public" ? payload : toGenAiPayloadMetadata(payload),

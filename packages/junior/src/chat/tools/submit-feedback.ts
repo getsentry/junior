@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import * as Sentry from "@/chat/sentry";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -29,8 +29,8 @@ export const submitFeedbackToolDefinition = zodToolDefinition({
     openWorldHint: true,
     readOnlyHint: false,
   },
-  // Feedback goes to this deployment's own Sentry project. The allow clears
-  // only `unrequested`, so data rules still apply.
+  // Feedback goes to this deployment's own Sentry project. The allow marks
+  // the agent's own work, so data rules still apply.
   guardian: () => ({
     target: { ref: "this deployment's maintainers", audience: "internal" },
     toolDecision: {
@@ -59,7 +59,7 @@ export function createSubmitFeedbackTool(
     execute: async (input) => {
       const feedbackId = Sentry.captureFeedback({
         message: input.message,
-        name: `${context.app.config.bot.userName} agent`,
+        name: `${context.app.config.bot.name} agent`,
         source: "junior_agent",
         tags: {
           "gen_ai.conversation.id": context.conversationId,
@@ -67,7 +67,7 @@ export function createSubmitFeedbackTool(
             ? { "app.conversation.privacy": context.conversationPrivacy }
             : undefined),
         },
-        url: getDashboardConversationLink(context.app, context.conversationId),
+        url: getDashboardThreadLink(context.app, context.conversationId),
       });
       return { feedback_id: feedbackId };
     },

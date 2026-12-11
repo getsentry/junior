@@ -2,7 +2,25 @@
 
 Use this when you want PR evals to run in GitHub Actions.
 
-The workflow installs a pinned, checksum-verified `cloudflared` binary and starts a unique Quick Tunnel for each eval job. No Cloudflare account secret or fixed public hostname is required.
+The workflow installs a pinned, checksum-verified `cloudflared` binary. Vercel Sandbox reaches the eval egress proxy of each behavioral and integration job through a Cloudflare Tunnel.
+
+## Eval Tunnels
+
+`scripts/eval-tunnel.mjs` gives each job one of 96 fixed hostnames, `<CLOUDFLARE_TUNNEL_SLOT_PREFIX><n>.<CLOUDFLARE_TUNNEL_BASE_DOMAIN>`, such as `junior-eval-slot-3.sentry.cool`. Each hostname has a proxied CNAME record that stays in the zone. A job leases a slot when it creates the tunnel `<prefix><n>--pr-<number>`. One pull request holds at most 8 slots, one for each of its eval jobs, so the old and new runs of one pull request do not take the slots of other pull requests. It then points the record at that tunnel and starts `cloudflared` with only the tunnel token. The release step deletes the tunnel. A slot tunnel older than 90 minutes lost its release, and the next job deletes it.
+
+A new record can take minutes before Cloudflare serves it. So the first job that finds no slot records creates all of them and uses a Quick Tunnel. Jobs also use a Quick Tunnel while their slot record is less than 10 minutes old. The job also uses a Quick Tunnel when it has no Cloudflare credentials (such as on fork pull requests), when no slot is free, or when the slot does not answer within 90 seconds. The evals check the leased route without the Roach proxy, because `roach.json` lists only Quick Tunnel hosts in `noProxy`. They use a Quick Tunnel when the leased route does not reach the egress proxy. The release step writes the end of the `cloudflared` log to the job log.
+
+The lease and release steps each write the time of every phase to the job summary and to a notice. The lease phases are `lease`, `configure`, `record`, `token`, and `route`. The release phases are `stop` and `delete`. Search the notices for `Eval tunnel lease` or `Eval tunnel release` to compare runs.
+
+The jobs read:
+
+- the secret `CLOUDFLARE_API_TOKEN`, with Cloudflare Tunnel Edit on the account and DNS Edit on the zone
+- the variables `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID`, and `CLOUDFLARE_TUNNEL_BASE_DOMAIN`
+- the variable `CLOUDFLARE_TUNNEL_SLOT_PREFIX`, such as `junior-eval-slot-`
+
+Set the base domain to the zone apex. Universal SSL does not cover a hostname two levels under the apex.
+
+Run the offline tests with `node --test packages/junior-evals/scripts/eval-tunnel.test.mjs`.
 
 ## Required Secrets
 
@@ -25,15 +43,28 @@ Add an `evk_...` key from <https://evals.sentry.dev/settings/api-keys> as the
 GitHub Actions repository secret `SENTRY_EVALS_API_KEY`. No GitHub Environment
 is required. A missing key skips uploads, including on fork pull requests.
 
-Each suite uploads one run after execution. Behavioral and integration combine
-all shards. Dataset names are `junior-behavioral`, `junior-integration`,
-`junior-guardian`, and `junior-classifiers`. The job summary links to the run.
+Each eval suite uploads one run after execution. Behavioral combines all
+shards. Dataset names are `junior-behavioral`, `junior-guardian`, and
+`junior-classifiers`. Integration tests are pass/fail, so they do not upload. The job summary links to the run.
 Existing score gates and artifacts stay in place, including when tests fail.
 
 `scripts/report.mjs` maps Vitest results to scores, errors, transcripts, duration,
-available usage metrics, and PR head metadata. It excludes runtime session logs
-and intentional skips. File failures and unfinished tests become errors. A crash
-before Vitest writes results has no remote report.
+usage metrics, and PR head metadata. It excludes runtime session logs and
+intentional skips. `src/model-spans.ts` gives each case the usage of its
+model calls, from the `gen_ai.chat` and `gen_ai.decide` spans that Junior
+records: models, tokens, cache tokens, cost, call count, and call time. Judge
+calls do not count.
+
+When `SENTRY_DSN` is set, the spans also go to that project in the `evals`
+environment, and each case links to its conversation there. The eval
+workflows set it from the `SENTRY_DSN` secret. Spans go through the Roach
+proxy of each test, so `roach.json` allows the `o1` ingest origins.
+
+A harness error, a file failure, or an unfinished test becomes an error. A
+harness that checks an exact result returns a wrong result to
+`ExpectedResultJudge` instead of throwing it, so the case is a failure with
+its output and usage. A crash before Vitest writes results has no remote
+report.
 
 Upload errors fail the step. Requests are not retried; rerunning the upload
 creates a new run. The script prints the URL before uploading scenarios so a
@@ -91,16 +122,20 @@ Local link metadata lives in `.vercel/project.json`.
 
 Only needed for the token-based fallback above. Create an AI Gateway key in the Vercel dashboard and add it as `AI_GATEWAY_API_KEY`.
 
-## Triggering Evals On A PR
+## Triggering Evals
 
-Four independent workflows run on pull requests. All use the display name `Evals`, with separate concurrency groups:
+Four independent workflows run evals. All use the display name `Evals`, with separate concurrency groups:
 
-- `evals-behavioral.yml` runs Slack/agent evals when behavioral eval files/harness changed or the PR has `trigger-evals-behavioral` / `trigger-evals`
-- `evals-integration.yml` runs system evals when integration eval files/harness changed or the PR has `trigger-evals-integration` / `trigger-evals`
-- `evals-guardian.yml` runs isolated Guardian snapshots when Guardian eval files/harness changed or the PR has `trigger-evals-guardian` / `trigger-evals`
-- `evals-classifiers.yml` runs isolated classifier snapshots when classifier eval files/harnesses or classifier source changed or the PR has `trigger-evals-classifiers` / `trigger-evals`
+- `evals-behavioral.yml` runs Slack/agent evals
+- `evals-integration.yml` runs system evals
+- `evals-guardian.yml` runs isolated Guardian snapshots
+- `evals-classifiers.yml` runs isolated classifier snapshots
 
-Suite labels follow `trigger-evals-[domain]`. Adding a trigger label fires immediately. If the label is already on the PR, future `synchronize` events still run the matching suite(s). Product source under `packages/junior/src/**` does not auto-run evals, except Guardian policy and classifier changes.
+On a pull request, a suite runs when its own eval files or harness changed, or when the PR has `trigger-evals-[domain]` or `trigger-evals`. Product source outside `packages/junior-evals/**` does not run evals. Add the label when a change can move eval results, such as a prompt, tool, Guardian, or classifier change.
+
+Adding a trigger label fires immediately. If the label is already on the PR, future `synchronize` events still run the matching suite(s).
+
+Every suite also runs on `main` once a day, and on demand with `workflow_dispatch`. These runs catch the regressions of pull requests that ran no evals. Behavioral, Guardian, and classifier runs report to Sentry Evals. Integration runs report only through their job results.
 
 Guardian evals only need gateway credentials. Behavioral and integration evals still need gateway plus sandbox access.
 

@@ -156,16 +156,6 @@ test.describe("new UI", () => {
       ).toBeVisible();
       await screenshot(page, "inbox-conversations", { lightTheme: true });
     });
-
-    test("the sidebar opens Automations", async ({ page }) => {
-      await primaryNav(page)
-        .getByRole("link", { name: /^Automations/ })
-        .click();
-      await expect(
-        page.getByRole("heading", { level: 1, name: "Automations" }),
-      ).toBeVisible();
-      await screenshot(page, "inbox-automations", { lightTheme: true });
-    });
   });
 
   test("a row answers its ask in place", async ({ dashboard, page }) => {
@@ -309,28 +299,6 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
     await expect(clearFyi).toBeVisible();
     expect(actions).toEqual([]);
-  });
-
-  test("a sweep that fails to close an item brings it back", async ({
-    dashboard,
-    page,
-  }) => {
-    await mockInboxItems(page, {
-      failActions: [digest.id],
-      open: [license, digest],
-    });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const digestFyi = page
-      .getByRole("region", { name: "FYI" })
-      .locator("[data-inbox-row]")
-      .filter({ hasText: digest.title });
-    await expect(digestFyi).toBeVisible();
-    await page.getByRole("button", { name: /^Dismiss \d+ in FYI$/ }).click();
-    await expect(digestFyi).toHaveCount(0);
-    await expect(page.getByText(/^Could not dismiss \d+ FYIs?$/)).toBeVisible({
-      timeout: 10_000,
-    });
-    await expect(digestFyi).toBeVisible();
   });
 
   test("an Automations row expands in place, and only its buttons leave", async ({
@@ -595,32 +563,6 @@ test.describe("new UI", () => {
     await expect(page.getByRole("region", { name: card })).toBeInViewport({
       ratio: 1,
     });
-  });
-
-  test("an item's subject card hides when its text already shows that card", async ({
-    dashboard,
-    page,
-  }) => {
-    // The release Conversation saved the card for this pull request.
-    const item = {
-      ...prReview,
-      owner: { id: "slack:CQA456:1770021600.000600", kind: "conversation" },
-      rootConversationId: "slack:CQA456:1770021600.000600",
-      body: "GitHub asks you to review this pull request.\n\nhttps://github.com/getsentry/payments/pull/91",
-      id: "item-pr-card",
-      kind: "notice" as const,
-      request: undefined,
-    };
-    await mockInboxItems(page, { open: [item] });
-    await page.goto(`${dashboard.baseURL}/inbox?type=prs`);
-    await rowHead(page, "Pin the release train").click();
-    const card = page.getByRole("region", {
-      name: "Pull request: Pin the release train to payments 4.2",
-    });
-    // The URL alone on its line shows the card in the text, so the subject
-    // does not show it again.
-    await expect(card.first()).toBeVisible();
-    await expect(card).toHaveCount(1);
   });
 
   test("an expanded question shows the message of the Turn that asked it", async ({

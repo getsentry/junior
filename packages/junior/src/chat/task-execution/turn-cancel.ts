@@ -3,12 +3,12 @@
  * waits for sign-in with no worker.
  */
 import type { AppContext } from "@/app/context-types";
-import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
+import { deleteWebAuthorization } from "@/threads/web-authorization";
 import {
-  hydrateConversationMessages,
-  persistConversationMessages,
-} from "@/chat/conversations/messages";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+  hydrateThreadMessages,
+  persistThreadMessages,
+} from "@/threads/messages";
+import { createTurnLifecycle } from "@/threads/turn-lifecycle";
 
 import {
   getPersistedThreadState,
@@ -16,19 +16,16 @@ import {
 } from "@/chat/runtime/thread-state";
 import { markTurnClosed } from "@/chat/runtime/turn";
 import { getTurnUserMessage } from "@/chat/runtime/turn-user-message";
-import { markConversationMessage } from "@/chat/services/conversation-memory";
+import { markThreadMessage } from "@/chat/services/thread-memory";
 import { clearPendingAuth } from "@/chat/services/pending-auth";
-import {
-  coerceThreadConversationState,
-  type ThreadConversationState,
-} from "@/chat/state/conversation";
+import { coerceThreadState, type ThreadState } from "@/chat/state/thread";
 import { abandonTurnRecord } from "@/chat/task-execution/checkpoint";
-import { getAuthPausedConversationTurnId } from "@/chat/task-execution/mailbox-turn";
+import { getAuthPausedThreadTurnId } from "@/chat/task-execution/mailbox-turn";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import type { StateAdapter } from "chat";
 
 /** Close a cancelled Turn, save it, and acknowledge its input. */
-export async function completeCancelledConversationTurn(
+export async function completeCancelledThreadTurn(
   app: Pick<
     AppContext,
     | "catalog"
@@ -44,7 +41,7 @@ export async function completeCancelledConversationTurn(
   >,
   args: {
     acknowledge(): Promise<void>;
-    conversation: ThreadConversationState;
+    conversation: ThreadState;
     conversationId: string;
     sandboxRef?: SandboxRef | undefined;
     /** The state that holds the web sign-in request, if not the app's. */
@@ -65,7 +62,7 @@ export async function completeCancelledConversationTurn(
     errorMessage: "Turn cancelled",
   });
   clearPendingAuth(args.conversation, args.turnId);
-  markConversationMessage(args.conversation, args.userMessageId, {
+  markThreadMessage(args.conversation, args.userMessageId, {
     replied: false,
     skippedReason: "turn cancelled",
   });
@@ -82,7 +79,7 @@ export async function completeCancelledConversationTurn(
   }
   // The transcript and its title use the app. The thread state goes to the
   // stop's state.
-  await persistConversationMessages(app, {
+  await persistThreadMessages(app, {
     conversation: args.conversation,
     conversationId: args.conversationId,
   });
@@ -124,8 +121,8 @@ export async function cancelSignInWait(
   state?: StateAdapter,
 ): Promise<void> {
   const turnId =
-    (await getAuthPausedConversationTurnId(app, conversationId)) ??
-    coerceThreadConversationState(
+    (await getAuthPausedThreadTurnId(app, conversationId)) ??
+    coerceThreadState(
       await getPersistedThreadState(
         { state: state ?? app.state },
         conversationId,
@@ -168,17 +165,17 @@ export async function cancelSignInPausedTurn(
     turnId: args.turnId,
   });
   if (!claimed) return;
-  const conversation = coerceThreadConversationState(
+  const conversation = coerceThreadState(
     await getPersistedThreadState(
       { state: args.state ?? app.state },
       args.conversationId,
     ),
   );
-  await hydrateConversationMessages(app, {
+  await hydrateThreadMessages(app, {
     conversation,
     conversationId: args.conversationId,
   });
-  await completeCancelledConversationTurn(app, {
+  await completeCancelledThreadTurn(app, {
     // No worker holds this Turn's input.
     acknowledge: async () => {},
     conversation,

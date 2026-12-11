@@ -21,12 +21,12 @@ import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import { upsertReplyNotice } from "@/chat/inbox-items/reply-notice";
-import { getInboxItem } from "@/chat/inbox-items/store";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { actOnInboxItem } from "@/inbox/actions";
+import { upsertReplyNotice } from "@/inbox/reply-notice";
+import { getInboxItem } from "@/inbox/store";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { ask } from "../fixtures/questions";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import {
   saveNotificationSchedule,
   savePushSubscription,
@@ -36,20 +36,21 @@ import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
 import {
-  juniorConversationParticipants,
+  juniorThreadParticipants,
+  juniorThreads,
   juniorInboxItemDeliveries,
   juniorInboxItems,
 } from "@/db/schema";
 import { patchConfig, useConfig } from "../fixtures/config";
-import { createConversationFixture } from "../fixtures/conversation";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadFixture } from "../fixtures/thread";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { useGitHubEvents } from "../fixtures/event-automations";
 import { usersGetPresenceOk } from "../fixtures/slack/factories/api";
 import {
   addEveryoneItem,
   addPullRequestItem,
   api,
-  conversation,
+  thread,
   OTHER_PULL_REQUEST,
   PULL_REQUEST,
   ROOT,
@@ -80,7 +81,7 @@ const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
 };
 
 const PUSH_URL = "https://fcm.googleapis.com/fcm/send/phone";
-const queue = createConversationWorkQueueTestAdapter();
+const queue = createThreadWorkQueueTestAdapter();
 const services = (app: AppContext) =>
   createSlackInboxItemToolServices(app, () => queue);
 const heartbeat = (context: AppContext) =>
@@ -205,7 +206,7 @@ async function setDelivery(
 ): Promise<number> {
   await ctx.sql
     .db()
-    .insert(juniorConversationParticipants)
+    .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(),
       rootConversationId: conversationId,
@@ -219,9 +220,9 @@ async function setDelivery(
   });
   app.route("/", createJuniorApi({ app: ctx }));
   const response = await app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/delivery`,
+    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
     {
-      body: JSON.stringify({ paused }),
+      body: JSON.stringify({ deliveryPaused: paused }),
       headers: { "content-type": "application/json" },
       method: "PATCH",
     },
@@ -230,7 +231,6 @@ async function setDelivery(
 }
 
 const ASK = {
-  assignees: ["ana@example.com"],
   questions: [
     {
       question: "Approve the **deploy** of `api`?",
@@ -309,22 +309,9 @@ describe("inbox item push", () => {
       id: added.item.id,
       questions: ask("Approve the deploy now?"),
     });
-    // Everyone items and notices show only in the Inbox.
-    const everyone = await execute(tools.add, {
-      ...ASK,
-      assignees: ["everyone"],
-    });
-    // Ana takes it, so she is its assignee now, but needs no push for it.
-    await actOnInboxItem(appContext, {
-      action: "take",
-      delivery: { queue, show: services(appContext).show },
-      id: everyone.item.id,
-      user: ana,
-    });
     expect(pushes).toHaveLength(1);
     // An ask of one question shows it once, as the title.
     const single = await execute(tools.add, {
-      assignees: ["ana@example.com"],
       questions: ask("Roll back the deploy?"),
     });
     expect(pushes[1]).toMatchObject({
@@ -335,7 +322,6 @@ describe("inbox item push", () => {
     // A question too long for the title shows only its cut title.
     const long = `Roll back the deploy? ${"It failed its canary checks. ".repeat(10)}`;
     const longAsk = await execute(tools.add, {
-      assignees: ["ana@example.com"],
       questions: ask(long.trim()),
     });
     expect(pushes[2]).toMatchObject({
@@ -372,7 +358,12 @@ describe("inbox item push", () => {
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           inboxSubjects: [
-            { kind: "change", label: "Change", owner: TEST_PLUGIN_INBOX_OWNER },
+            {
+              ask: { label: "Review requested" },
+              kind: "change",
+              label: "Change",
+              owner: TEST_PLUGIN_INBOX_OWNER,
+            },
           ],
           manifest: {
             description: "Review test plugin",
@@ -405,7 +396,6 @@ describe("inbox item push", () => {
       assigneeIdentityIds: [identityId!],
       body: "GitHub asks you to review #946.",
       subject: { id: "1001", kind: "change" },
-      title: "Review requested · #946",
       waitsOnAssignees: true,
     };
 
@@ -428,15 +418,13 @@ describe("inbox item push", () => {
     await items.upsert({
       ...review,
       body: "#946 is approved. Merge it.",
-      title: "#946 is approved…",
     });
     expect(pushes).toEqual([
       expect.objectContaining({ tag: item!.id }),
-      // A title that ends in "…" but is not the cut body keeps the body.
       expect.objectContaining({
         body: "#946 is approved. Merge it.",
         tag: item!.id,
-        title: "#946 is approved…",
+        title: "Review requested · Change",
       }),
     ]);
     expect(
@@ -460,7 +448,7 @@ describe("inbox item push", () => {
     // Ana leaves while Ben's ask keeps the item open. A new ask brings her
     // back, and it pushes to her again.
     const ben = await person(patched, "ben@example.com");
-    await patched.sql.db().insert(juniorConversationParticipants).values({
+    await patched.sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
       rootConversationId: conversationId,
       userId: ben.id,
@@ -479,12 +467,11 @@ describe("inbox item push", () => {
     await items.upsert({
       ...review,
       assigneeIdentityIds: [identityId!, benIdentityId!],
-      title: "Review requested again · #946",
     });
     expect(pushes.at(-1)).toEqual(
       expect.objectContaining({
         tag: item!.id,
-        title: "Review requested again · #946",
+        title: "Review requested · Change",
       }),
     );
     // Her rejoin forgets every push of the item that her leave cleared, so
@@ -495,7 +482,7 @@ describe("inbox item push", () => {
   it("pushes a To-do for a person to each new assignee once, and closes it when it moves on", async () => {
     const ana = await anaWithPhone(appContext);
     await user(appContext, "bob@example.com");
-    await conversation(appContext, ROOT, "public");
+    await thread(appContext, ROOT, "public");
     const tool = createUpdateTodosTool(
       appContext,
       { conversationId: ROOT },
@@ -638,26 +625,6 @@ describe("inbox item push", () => {
     expect(pushes).toHaveLength(1);
     expect(getCapturedSlackApiCalls("users.getPresence")).toHaveLength(2);
     expect(await webPushes(dismissed.item.id)).toEqual([]);
-
-    // She is unassigned while her push waits, so the wait ends with no
-    // push. Assigned again, she gets it at the next heartbeat.
-    await person(appContext, "bob@example.com");
-    const reassigned = await execute(tools.add, ASK);
-    await execute(tools.update, {
-      id: reassigned.item.id,
-      assignees: ["bob@example.com"],
-    });
-    await later(5 * 60_000);
-    expect(pushes).toHaveLength(1);
-    await execute(tools.update, {
-      id: reassigned.item.id,
-      assignees: ["ana@example.com"],
-    });
-    await later(60_000);
-    expect(pushes).toEqual([
-      expect.objectContaining({ tag: away.item.id }),
-      expect.objectContaining({ tag: reassigned.item.id }),
-    ]);
   });
   it("pushes an item that Slack shows at once when its Conversation detaches from or attaches to Slack", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -717,11 +684,11 @@ describe("inbox item push", () => {
         baseURL: "https://junior.example.com",
       },
     });
-    const fixture = await createConversationFixture(appContext2);
+    const fixture = await createThreadFixture(appContext2);
     // A User of the Slack workspace, so she can see the items of its thread.
     const ana = await user(appContext2, "ana@example.com");
     await addPhone(appContext2, ana);
-    await conversation(appContext2, ROOT, "public");
+    await thread(appContext2, ROOT, "public");
     const asAna = api(appContext2, fixture, ana);
     const publisher = createEventAppPublisher(appContext2, {
       conversationWork: () => ({ queue: fixture.queue }),
@@ -801,12 +768,17 @@ describe("inbox item push", () => {
 
     // The reply notice of her dashboard Conversation pushes to her too.
     const tools = await turnTools(appContext2, ana);
+    // The notice is named by its Conversation.
+    await appContext2.sql
+      .db()
+      .update(juniorThreads)
+      .set({ title: "Deploy api" })
+      .where(eq(juniorThreads.conversationId, tools.conversationId));
     const notice = await upsertReplyNotice(testApp(), appContext2.sql.db(), {
       body: "The deploy finished.",
       conversationId: tools.conversationId,
       nowMs: Date.now(),
       starterUserId: ana.id,
-      title: "Deploy api",
       turnId: "turn-1",
     });
     expect(

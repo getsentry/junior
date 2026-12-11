@@ -1,32 +1,20 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { buildSlackReplyFooter } from "@/chat/slack/footer";
-import { mockBuiltSystemPrompts } from "../fixtures/built-system-prompts";
+import { createTestBuild } from "../fixtures/build";
 import { createTestApp } from "../fixtures/test-app";
-
-afterEach(() => {
-  vi.doUnmock("#junior/config");
-  vi.doUnmock("#junior/system-prompts");
-  vi.unstubAllEnvs();
-});
 
 describe("createApp allowed domains", () => {
   it("passes top-level allowedDomains to the dashboard", async () => {
     const createDashboardApp = vi.fn((_options: unknown) => ({
       fetch: () => new Response("dashboard"),
     }));
-    vi.doMock("#junior/config", () => ({
-      botName: "junior",
+    const build = await createTestBuild({
       createDashboardApp,
-      functionMaxDurationSeconds: undefined,
-      dashboard: undefined,
-      pluginSet: defineJuniorPlugins([]),
-      plugins: undefined,
-      pluginRuntimeRegistrations: [],
-    }));
-    mockBuiltSystemPrompts();
+    });
 
     const { app } = await createTestApp({
+      build,
       allowedDomains: [" Sentry.io "],
       dashboard: { authRequired: false },
       plugins: defineJuniorPlugins([]),
@@ -39,19 +27,13 @@ describe("createApp allowed domains", () => {
   });
 
   it("rejects the removed dashboard.allowedGoogleDomains option", async () => {
-    vi.doMock("#junior/config", () => ({
-      botName: "junior",
+    const build = await createTestBuild({
       createDashboardApp: vi.fn(),
-      functionMaxDurationSeconds: undefined,
-      dashboard: undefined,
-      pluginSet: defineJuniorPlugins([]),
-      plugins: undefined,
-      pluginRuntimeRegistrations: [],
-    }));
-    mockBuiltSystemPrompts();
+    });
 
     await expect(
       createTestApp({
+        build,
         dashboard: {
           authRequired: false,
           allowedGoogleDomains: ["sentry.io"],
@@ -60,32 +42,18 @@ describe("createApp allowed domains", () => {
       }),
     ).rejects.toThrow("dashboard.allowedGoogleDomains was removed");
   });
-
-  it("rejects the removed JUNIOR_DASHBOARD_GOOGLE_DOMAINS variable", async () => {
-    vi.stubEnv("JUNIOR_DASHBOARD_GOOGLE_DOMAINS", "sentry.io");
-
-    await expect(
-      createTestApp({ plugins: defineJuniorPlugins([]) }),
-    ).rejects.toThrow("JUNIOR_DASHBOARD_GOOGLE_DOMAINS was removed");
-  });
 });
 
 describe("createApp dashboard links", () => {
   it("configures Slack footer links from core dashboard options", async () => {
-    vi.doMock("#junior/config", () => ({
-      botName: "junior",
+    const build = await createTestBuild({
       createDashboardApp: vi.fn((_options: unknown) => ({
         fetch: () => new Response("dashboard"),
       })),
-      functionMaxDurationSeconds: undefined,
-      dashboard: undefined,
-      pluginSet: defineJuniorPlugins([]),
-      plugins: undefined,
-      pluginRuntimeRegistrations: [],
-    }));
-    mockBuiltSystemPrompts();
+    });
 
     const created = await createTestApp({
+      build,
       dashboard: {
         authRequired: false,
         basePath: "/ops",

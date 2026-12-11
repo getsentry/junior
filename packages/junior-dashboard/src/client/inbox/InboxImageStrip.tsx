@@ -16,7 +16,7 @@ import {
   type PreviewImage,
 } from "../components/ImageAttachment";
 import { ChangeSize } from "../components/ChangeSize";
-import { conversationAttachmentUrl } from "../conversations/TranscriptAttachment";
+import { threadAttachmentUrl } from "../threads/TranscriptAttachment";
 import { cn } from "../styles";
 import { AskKindIcon } from "./askKind";
 import type { AskPill } from "./inboxAsks";
@@ -24,9 +24,9 @@ import { WorkLine, type WorkLineObject } from "./InboxLinkedWork";
 import {
   FEED_MEDIA_LIMIT,
   isImageMedia,
-  useConversationImages,
-  type ConversationMedia,
-} from "./useConversationImages";
+  useThreadImages,
+  type ThreadMedia,
+} from "./useThreadImages";
 
 /** Linked work with a preview image, such as a PR's first description image. */
 export type ImageWork = WorkLineObject & {
@@ -115,11 +115,11 @@ function workPreview(work: ImageWork): PreviewImage {
 
 function mediaPreview(
   conversationId: string,
-  media: ConversationMedia,
+  media: ThreadMedia,
 ): PreviewImage {
   return {
     filename: media.filename,
-    src: conversationAttachmentUrl(conversationId, media.id),
+    src: threadAttachmentUrl(conversationId, media.id),
   };
 }
 
@@ -285,7 +285,7 @@ export function InboxImageStrip(props: {
   askToggle: AskToggle;
   conversationId: string;
   main: string | undefined;
-  media: ConversationMedia[];
+  media: ThreadMedia[];
   work: ImageWork[];
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -294,10 +294,7 @@ export function InboxImageStrip(props: {
   const mayHaveMore = props.media.length >= FEED_MEDIA_LIMIT;
   const [wantOlder, setWantOlder] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const older = useConversationImages(
-    props.conversationId,
-    mayHaveMore && wantOlder,
-  );
+  const older = useThreadImages(props.conversationId, mayHaveMore && wantOlder);
   const seen = new Set<string>();
   const images = [...props.media.filter(isImageMedia), ...older.images].filter(
     (media) => {

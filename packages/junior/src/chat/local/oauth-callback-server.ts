@@ -54,10 +54,18 @@ function decodeProvider(value: string | undefined): string | undefined {
 export async function startLocalOAuthCallbackServer(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "skillDiscovery"
+    | "sql"
+    | "state"
+    | "stores"
   >,
 ): Promise<LocalOAuthCallbackServer> {
-  const botName = app.config.bot.userName;
+  const botName = app.config.bot.name;
   let pendingAuthorization: PendingAuthorization | undefined;
 
   const completeAuthorization = (

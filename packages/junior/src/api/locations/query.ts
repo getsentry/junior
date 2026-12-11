@@ -1,12 +1,13 @@
 import type { AppContext } from "@/app/context-types";
+import { threadExecutionStatusSql } from "@/threads/sql/status";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, ne, sql } from "drizzle-orm";
-import { topLevelConversation } from "@/chat/conversations/sql/listed";
+import { topLevelThread } from "@/threads/sql/listed";
 import { alias } from "drizzle-orm/pg-core";
-import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
+import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
 import type { JuniorDatabase } from "@/db/db";
 import {
-  juniorConversations,
+  juniorThreads,
   juniorDestinations,
   juniorIdentities,
   juniorUsers,
@@ -15,7 +16,7 @@ import {
   activityDays,
   activityHours,
   activitySixHours,
-  type DailyConversationActivity,
+  type DailyThreadActivity,
 } from "../activity";
 import {
   WINDOW_SEVEN_DAY_HOURS,
@@ -26,15 +27,15 @@ import {
   trailingUtcHourWindow,
 } from "../reporting-window";
 import {
-  conversationAggregateColumns,
-  conversationRangeColumns,
-} from "../conversations/aggregate";
-import type { ActorIdentity } from "../schema/conversation";
-import { readConversationAccessFromSql } from "../conversations/access";
-import { readFirstHumanMessageTexts } from "../conversations/first-message";
-import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
-import { summaryFromRow } from "../conversations/reporting";
-import { readConversationTreeMetricsFromSql } from "../conversations/usage";
+  threadAggregateColumns,
+  threadRangeColumns,
+} from "@/threads/aggregate";
+import type { ActorIdentity } from "@/threads/schema/thread";
+import { readThreadAccessFromSql } from "@/threads/access";
+import { readFirstHumanMessageTexts } from "@/threads/first-message";
+import { threadStatusColumn } from "@/threads/sql/stored-status";
+import { summaryFromRow } from "@/threads/reporting";
+import { readThreadTreeMetricsFromSql } from "@/threads/usage";
 import type {
   LocationActorSummaryReport,
   LocationActivityDayReport,
@@ -42,7 +43,7 @@ import type {
   LocationDirectoryReport,
   LocationSummaryReport,
 } from "../schema/location";
-import { isPublicConversation } from "@/chat/conversations/sql/privacy";
+import { isPublicThread } from "@/threads/sql/privacy";
 
 const RECENT_LIMIT = 25;
 const ACTIVITY_DAYS = 90;
@@ -52,13 +53,10 @@ const ACTIVITY_DAYS = 90;
  * Dashboard location instead of one row per Conversation.
  */
 const DASHBOARD_LOCATION_ID = "dashboard";
-const treeConversation = alias(
-  juniorConversations,
-  "location_tree_conversation",
-);
-const treeAggregateColumns = conversationAggregateColumns({
-  metrics: treeConversation,
-  roots: juniorConversations,
+const treeThread = alias(juniorThreads, "location_tree_conversation");
+const treeAggregateColumns = threadAggregateColumns({
+  metrics: treeThread,
+  roots: juniorThreads,
 });
 
 type AggregateMetrics = Pick<
@@ -125,7 +123,7 @@ function emptyActor(actor: ActorIdentity): LocationActorSummaryReport {
 }
 
 function topLevelWhere() {
-  return topLevelConversation();
+  return topLevelThread();
 }
 
 function publicLocationWhere(locationId: string) {
@@ -137,7 +135,7 @@ function publicLocationWhere(locationId: string) {
           eq(juniorDestinations.id, locationId),
           ne(juniorDestinations.provider, "local"),
         ),
-    isPublicConversation(juniorConversations),
+    isPublicThread(juniorThreads),
   );
 }
 
@@ -151,7 +149,7 @@ function locationColumns() {
     destinationVisibility: juniorDestinations.visibility,
     // A root keeps the visibility it was created with, even after its
     // Destination changes, so a public Location can hold private roots.
-    rootVisibility: juniorConversations.visibility,
+    rootVisibility: juniorThreads.visibility,
   };
 }
 
@@ -163,7 +161,7 @@ function locationGroupBy() {
     juniorDestinations.provider,
     juniorDestinations.providerDestinationId,
     juniorDestinations.visibility,
-    juniorConversations.visibility,
+    juniorThreads.visibility,
   ] as const;
 }
 
@@ -177,7 +175,7 @@ type LocationAggregateRow = AggregateRow & {
     | (typeof juniorDestinations.$inferSelect)["visibility"]
     | null;
   firstSeenAt: Date;
-  rootVisibility: (typeof juniorConversations.$inferSelect)["visibility"];
+  rootVisibility: (typeof juniorThreads.$inferSelect)["visibility"];
   lastSeenAt: Date;
 };
 
@@ -249,19 +247,16 @@ async function directoryRows(db: JuniorDatabase) {
     .select({
       ...locationColumns(),
       ...treeAggregateColumns,
-      ...conversationRangeColumns(),
+      ...threadRangeColumns(),
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .innerJoin(
-      treeConversation,
-      eq(
-        treeConversation.rootConversationId,
-        juniorConversations.conversationId,
-      ),
+      treeThread,
+      eq(treeThread.rootConversationId, juniorThreads.conversationId),
     )
     .leftJoin(
       juniorDestinations,
-      eq(juniorDestinations.id, juniorConversations.destinationId),
+      eq(juniorDestinations.id, juniorThreads.destinationId),
     )
     .where(topLevelWhere())
     .groupBy(...locationGroupBy());
@@ -273,35 +268,28 @@ async function directoryActivityRows(
   hourStart: Date,
 ) {
   const day = sql<string>`TO_CHAR(
-    ${juniorConversations.lastActivityAt} AT TIME ZONE 'UTC',
+    ${juniorThreads.lastActivityAt} AT TIME ZONE 'UTC',
     'YYYY-MM-DD'
   )`;
   const hour = sql<string>`TO_CHAR(
-    ${juniorConversations.lastActivityAt} AT TIME ZONE 'UTC',
+    ${juniorThreads.lastActivityAt} AT TIME ZONE 'UTC',
     'YYYY-MM-DD"T"HH24'
   )`;
   const select = {
     conversations: sql<number>`COUNT(*)::integer`,
-    visibility: juniorConversations.visibility,
+    visibility: juniorThreads.visibility,
   };
   const [dayRows, hourRows] = await Promise.all([
     db
       .select({ ...select, date: day })
-      .from(juniorConversations)
-      .where(
-        and(topLevelWhere(), gte(juniorConversations.lastActivityAt, start)),
-      )
-      .groupBy(day, juniorConversations.visibility),
+      .from(juniorThreads)
+      .where(and(topLevelWhere(), gte(juniorThreads.lastActivityAt, start)))
+      .groupBy(day, juniorThreads.visibility),
     db
       .select({ ...select, date: hour })
-      .from(juniorConversations)
-      .where(
-        and(
-          topLevelWhere(),
-          gte(juniorConversations.lastActivityAt, hourStart),
-        ),
-      )
-      .groupBy(hour, juniorConversations.visibility),
+      .from(juniorThreads)
+      .where(and(topLevelWhere(), gte(juniorThreads.lastActivityAt, hourStart)))
+      .groupBy(hour, juniorThreads.visibility),
   ]);
   return { dayRows, hourRows };
 }
@@ -432,48 +420,48 @@ export async function readLocationDirectoryFromSql(
 async function recentLocationRows(db: JuniorDatabase, locationId: string) {
   return db
     .select({
-      channelName: juniorConversations.channelName,
-      conversationId: juniorConversations.conversationId,
-      createdAt: juniorConversations.createdAt,
+      channelName: juniorThreads.channelName,
+      conversationId: juniorThreads.conversationId,
+      createdAt: juniorThreads.createdAt,
       destinationId: juniorDestinations.id,
-      durationMs: juniorConversations.durationMs,
+      durationMs: juniorThreads.durationMs,
       email: sql<string | null>`COALESCE(
         ${juniorUsers.primaryEmailNormalized},
         ${juniorIdentities.email}
       )`,
-      executionStatus: juniorConversations.executionStatus,
-      executionUpdatedAt: juniorConversations.executionUpdatedAt,
+      executionStatus: threadExecutionStatusSql(juniorThreads),
+      executionUpdatedAt: juniorThreads.executionUpdatedAt,
       fullName: juniorUsers.displayName,
-      kind: juniorConversations.kind,
-      parentConversationId: juniorConversations.parentConversationId,
-      archivedAt: juniorConversations.archivedAt,
+      kind: juniorThreads.kind,
+      parentConversationId: juniorThreads.parentConversationId,
+      archivedAt: juniorThreads.archivedAt,
       handle: juniorIdentities.handle,
-      lastActivityAt: juniorConversations.lastActivityAt,
+      lastActivityAt: juniorThreads.lastActivityAt,
       providerSubjectId: sql<string | null>`CASE
         WHEN ${juniorIdentities.provider} = 'slack'
           THEN ${juniorIdentities.providerSubjectId}
         ELSE NULL
       END`,
-      source: juniorConversations.source,
-      status: conversationStatusColumn(juniorConversations),
-      title: juniorConversations.title,
-      updatedAt: juniorConversations.updatedAt,
-      usage: juniorConversations.usage,
+      source: juniorThreads.source,
+      status: threadStatusColumn(juniorThreads),
+      title: juniorThreads.title,
+      updatedAt: juniorThreads.updatedAt,
+      usage: juniorThreads.usage,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .innerJoin(
       juniorDestinations,
-      eq(juniorDestinations.id, juniorConversations.destinationId),
+      eq(juniorDestinations.id, juniorThreads.destinationId),
     )
     .leftJoin(
       juniorIdentities,
-      eq(juniorIdentities.id, juniorConversations.actorIdentityId),
+      eq(juniorIdentities.id, juniorThreads.actorIdentityId),
     )
     .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(publicLocationWhere(locationId))
     .orderBy(
-      desc(juniorConversations.lastActivityAt),
-      asc(juniorConversations.conversationId),
+      desc(juniorThreads.lastActivityAt),
+      asc(juniorThreads.conversationId),
     )
     .limit(RECENT_LIMIT);
 }
@@ -490,11 +478,11 @@ export async function readLocationDetailFromSql(
   const hourWindow = trailingUtcHourWindow(nowMs, WINDOW_SEVEN_DAY_HOURS);
   const where = publicLocationWhere(locationId);
   const activityDate = sql<string>`TO_CHAR(
-    ${juniorConversations.lastActivityAt} AT TIME ZONE 'UTC',
+    ${juniorThreads.lastActivityAt} AT TIME ZONE 'UTC',
     'YYYY-MM-DD'
   )`;
   const activityHour = sql<string>`TO_CHAR(
-    ${juniorConversations.lastActivityAt} AT TIME ZONE 'UTC',
+    ${juniorThreads.lastActivityAt} AT TIME ZONE 'UTC',
     'YYYY-MM-DD"T"HH24'
   )`;
 
@@ -504,19 +492,16 @@ export async function readLocationDetailFromSql(
         .select({
           ...locationColumns(),
           ...treeAggregateColumns,
-          ...conversationRangeColumns(),
+          ...threadRangeColumns(),
         })
-        .from(juniorConversations)
+        .from(juniorThreads)
         .innerJoin(
-          treeConversation,
-          eq(
-            treeConversation.rootConversationId,
-            juniorConversations.conversationId,
-          ),
+          treeThread,
+          eq(treeThread.rootConversationId, juniorThreads.conversationId),
         )
         .innerJoin(
           juniorDestinations,
-          eq(juniorDestinations.id, juniorConversations.destinationId),
+          eq(juniorDestinations.id, juniorThreads.destinationId),
         )
         .where(where)
         .groupBy(...locationGroupBy()),
@@ -525,44 +510,36 @@ export async function readLocationDetailFromSql(
           date: activityDate,
           ...treeAggregateColumns,
         })
-        .from(juniorConversations)
+        .from(juniorThreads)
         .innerJoin(
-          treeConversation,
-          eq(
-            treeConversation.rootConversationId,
-            juniorConversations.conversationId,
-          ),
+          treeThread,
+          eq(treeThread.rootConversationId, juniorThreads.conversationId),
         )
         .innerJoin(
           juniorDestinations,
-          eq(juniorDestinations.id, juniorConversations.destinationId),
+          eq(juniorDestinations.id, juniorThreads.destinationId),
         )
-        .where(and(where, gte(juniorConversations.lastActivityAt, start)))
+        .where(and(where, gte(juniorThreads.lastActivityAt, start)))
         .groupBy(activityDate),
       db
         .select({
           date: activityHour,
           ...treeAggregateColumns,
         })
-        .from(juniorConversations)
+        .from(juniorThreads)
         .innerJoin(
-          treeConversation,
-          eq(
-            treeConversation.rootConversationId,
-            juniorConversations.conversationId,
-          ),
+          treeThread,
+          eq(treeThread.rootConversationId, juniorThreads.conversationId),
         )
         .innerJoin(
           juniorDestinations,
-          eq(juniorDestinations.id, juniorConversations.destinationId),
+          eq(juniorDestinations.id, juniorThreads.destinationId),
         )
-        .where(
-          and(where, gte(juniorConversations.lastActivityAt, hourWindow.start)),
-        )
+        .where(and(where, gte(juniorThreads.lastActivityAt, hourWindow.start)))
         .groupBy(activityHour),
       db
         .select({
-          actorIdentityId: juniorConversations.actorIdentityId,
+          actorIdentityId: juniorThreads.actorIdentityId,
           email: juniorUsers.primaryEmailNormalized,
           fullName: juniorUsers.displayName,
           handle: juniorIdentities.handle,
@@ -571,26 +548,23 @@ export async function readLocationDetailFromSql(
           providerSubjectId: juniorIdentities.providerSubjectId,
           ...treeAggregateColumns,
         })
-        .from(juniorConversations)
+        .from(juniorThreads)
         .innerJoin(
-          treeConversation,
-          eq(
-            treeConversation.rootConversationId,
-            juniorConversations.conversationId,
-          ),
+          treeThread,
+          eq(treeThread.rootConversationId, juniorThreads.conversationId),
         )
         .innerJoin(
           juniorDestinations,
-          eq(juniorDestinations.id, juniorConversations.destinationId),
+          eq(juniorDestinations.id, juniorThreads.destinationId),
         )
         .leftJoin(
           juniorIdentities,
-          eq(juniorIdentities.id, juniorConversations.actorIdentityId),
+          eq(juniorIdentities.id, juniorThreads.actorIdentityId),
         )
         .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
         .where(where)
         .groupBy(
-          juniorConversations.actorIdentityId,
+          juniorThreads.actorIdentityId,
           juniorUsers.primaryEmailNormalized,
           juniorUsers.displayName,
           juniorIdentities.handle,
@@ -609,7 +583,7 @@ export async function readLocationDetailFromSql(
   const location = locations.get(locationId);
   if (!location) return undefined;
 
-  const days = new Map<string, DailyConversationActivity>();
+  const days = new Map<string, DailyThreadActivity>();
   for (const row of dayRows) {
     days.set(row.date, {
       active: row.active,
@@ -620,7 +594,7 @@ export async function readLocationDetailFromSql(
       ...(row.tokens !== null ? { tokens: row.tokens } : undefined),
     });
   }
-  const hours = new Map<string, DailyConversationActivity>();
+  const hours = new Map<string, DailyThreadActivity>();
   for (const row of hourRows) {
     hours.set(row.date, {
       active: row.active,
@@ -659,9 +633,9 @@ export async function readLocationDetailFromSql(
     automationTitleByConversation,
     firstHumanMessageTextByConversation,
   ] = await Promise.all([
-    readConversationAccessFromSql(db, recentConversationIds, options.viewer),
-    readConversationTreeMetricsFromSql(db, recentConversationIds),
-    readAutomationTitlesByConversationId(app, recentRows),
+    readThreadAccessFromSql(db, recentConversationIds, options.viewer),
+    readThreadTreeMetricsFromSql(db, recentConversationIds),
+    readAutomationTitlesByThreadId(app, recentRows),
     readFirstHumanMessageTexts(db, recentRows),
   ]);
   return {

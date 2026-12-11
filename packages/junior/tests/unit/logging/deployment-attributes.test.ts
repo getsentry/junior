@@ -1,65 +1,31 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { log } from "@/chat/logging";
+import * as Sentry from "@/chat/sentry";
 import { JUNIOR_VERSION } from "@/version";
-import type { EmittedLogRecord } from "@/chat/logging";
+import { configureTestLogging, useLogRecords } from "../../fixtures/logging";
+import { useSentryCapture } from "../../fixtures/sentry";
 
-const ORIGINAL_SENTRY_RELEASE = process.env["SENTRY_RELEASE"];
-const ORIGINAL_VERCEL_DEPLOYMENT_ID = process.env["VERCEL_DEPLOYMENT_ID"];
-const ORIGINAL_VERCEL_GIT_COMMIT_SHA = process.env["VERCEL_GIT_COMMIT_SHA"];
-
-async function loadLoggingModule() {
-  vi.resetModules();
-  vi.doMock("@/chat/sentry", () => ({
-    captureException: () => undefined,
-    captureMessage: () => undefined,
-    getActiveSpan: () => undefined,
-    logger: {},
-    setTag: () => undefined,
-    setUser: () => undefined,
-    spanToJSON: () => ({}),
-    withScope: (callback: (scope: { setExtra: () => void }) => void) =>
-      callback({ setExtra() {} }),
-  }));
-  return await import("@/chat/logging");
-}
-
-function resetEnv(): void {
-  if (ORIGINAL_SENTRY_RELEASE === undefined) {
-    delete process.env["SENTRY_RELEASE"];
-  } else {
-    process.env["SENTRY_RELEASE"] = ORIGINAL_SENTRY_RELEASE;
-  }
-  if (ORIGINAL_VERCEL_DEPLOYMENT_ID === undefined) {
-    delete process.env["VERCEL_DEPLOYMENT_ID"];
-  } else {
-    process.env["VERCEL_DEPLOYMENT_ID"] = ORIGINAL_VERCEL_DEPLOYMENT_ID;
-  }
-  if (ORIGINAL_VERCEL_GIT_COMMIT_SHA === undefined) {
-    delete process.env["VERCEL_GIT_COMMIT_SHA"];
-  } else {
-    process.env["VERCEL_GIT_COMMIT_SHA"] = ORIGINAL_VERCEL_GIT_COMMIT_SHA;
-  }
-}
+const sentry = useSentryCapture();
+const records = useLogRecords();
+const ORIGINAL_NODE_ENV = process.env["NODE_ENV"];
 
 afterEach(() => {
+  process.env["NODE_ENV"] = ORIGINAL_NODE_ENV;
   vi.restoreAllMocks();
-  vi.resetModules();
-  vi.doUnmock("@/chat/sentry");
-  resetEnv();
 });
 
 describe("deployment log attributes", () => {
-  it("adds deployment metadata to emitted log records", async () => {
-    process.env["SENTRY_RELEASE"] = " ";
-    process.env["VERCEL_DEPLOYMENT_ID"] = "dpl_123";
-    process.env["VERCEL_GIT_COMMIT_SHA"] = "git-sha";
-
-    const { log, registerLogRecordSink } = await loadLoggingModule();
-    const records: EmittedLogRecord[] = [];
-    const unregister = registerLogRecordSink((record) => {
-      records.push(record);
+  it("adds deployment metadata and the trace id only to console lines", () => {
+    onTestFinished(() => configureTestLogging());
+    configureTestLogging({
+      SENTRY_RELEASE: " ",
+      VERCEL_DEPLOYMENT_ID: "dpl_123",
+      VERCEL_GIT_COMMIT_SHA: "git-sha",
     });
+    process.env["NODE_ENV"] = "production";
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    try {
+    const traceId = Sentry.startSpan({ name: "test", op: "test" }, (span) => {
       log.warn(
         "deployment.context.test",
         {
@@ -68,15 +34,21 @@ describe("deployment log attributes", () => {
         },
         "Deployment context test",
       );
-    } finally {
-      unregister();
-    }
-
-    expect(records).toHaveLength(1);
-    expect(records[0]?.attributes).toMatchObject({
-      "app.junior.version": JUNIOR_VERSION,
-      "deployment.id": "dpl_123",
-      "service.version": `${JUNIOR_VERSION}+git-sha`,
+      return Sentry.spanToJSON(span).trace_id;
     });
+
+    const line = String(warnSpy.mock.calls[0]?.[0] ?? "");
+    expect(line).toContain(`trace_id=${traceId}`);
+    expect(line).toContain("deployment.id=dpl_123");
+    expect(line).toContain(`service.version=${JUNIOR_VERSION}+git-sha`);
+    expect(line).toContain(`app.junior.version=${JUNIOR_VERSION}`);
+    // `initSentry` puts deployment identity on the global scope for Sentry.
+    for (const attributes of [
+      records[0]?.attributes,
+      sentry.logs[0]?.attributes,
+    ]) {
+      expect(attributes).not.toHaveProperty("app.junior.version");
+      expect(attributes).not.toHaveProperty("trace_id");
+    }
   });
 });

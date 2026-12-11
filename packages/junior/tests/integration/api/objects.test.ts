@@ -9,7 +9,7 @@ import {
 } from "@/chat/identities/sql";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { juniorIdentities } from "@/db/schema";
-import { storeConversationMetadataFixture } from "../../fixtures/conversation-metadata";
+import { storeThreadMetadataFixture } from "../../fixtures/thread-metadata";
 import {
   createGitHubApp,
   GITHUB_API,
@@ -20,9 +20,9 @@ import {
   viewerApi,
 } from "../../fixtures/github-objects";
 import {
-  conversationsInfoOk,
-  conversationsMembersPage,
-  conversationsRepliesPage,
+  threadsInfoOk,
+  threadsMembersPage,
+  threadsRepliesPage,
   slackError,
   usersInfoOk,
 } from "../../fixtures/slack/factories/api";
@@ -40,11 +40,11 @@ const testApp = useAppContext(() => ({
 
 const DASHBOARD = "https://junior.example.com";
 const ON_DASHBOARD = { dashboard: { baseURL: DASHBOARD } };
-const CONVERSATION_ID = "slack:CPRIVATE:1712345.0001";
-const CONVERSATION_URL = `${DASHBOARD}/conversations/${encodeURIComponent(CONVERSATION_ID)}`;
+const THREAD_ID = "slack:CPRIVATE:1712345.0001";
+const CONVERSATION_URL = `${DASHBOARD}/conversations/${encodeURIComponent(THREAD_ID)}`;
 const PRIVATE_SUMMARY = "The private launch waits on legal review.";
 
-async function recordPrivateConversation() {
+async function recordPrivateThread() {
   await testApp().stores.conversations.recordActivity({
     actor: {
       email: "alice@example.com",
@@ -53,15 +53,15 @@ async function recordPrivateConversation() {
       slackUserId: "UALICE",
       teamId: "T123",
     },
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     destination: { channelId: "CPRIVATE", platform: "slack", teamId: "T123" },
     nowMs: Date.parse("2026-01-02T03:04:05.000Z"),
     source: "slack",
     title: "Plan the private launch",
     visibility: "private",
   });
-  await storeConversationMetadataFixture(testApp().sql.db(), {
-    conversationId: CONVERSATION_ID,
+  await storeThreadMetadataFixture(testApp().sql.db(), {
+    conversationId: THREAD_ID,
     summary: PRIVATE_SUMMARY,
   });
 }
@@ -73,7 +73,7 @@ describe("object links API", () => {
 
   it("resolves a private Conversation only for its participants", async () => {
     const app = testApp();
-    await recordPrivateConversation();
+    await recordPrivateThread();
 
     const participant = await (
       await viewerApi(app, "alice@example.com")
@@ -211,7 +211,7 @@ describe("object links API", () => {
     expect(objects.get("https://github.com/octocat")).toMatchObject({
       displayType: "GitHub account",
       facts: { githubHandle: "octocat", type: "person" },
-      label: "@octocat",
+      label: "octocat",
       objectType: "person",
       url: "https://github.com/octocat",
     });
@@ -881,7 +881,7 @@ describe("object links API", () => {
 
     // Public channel that the bot has not joined: the card has no text.
     const publicInfo = {
-      body: conversationsInfoOk({ channelId: "C0PUBLIC", name: "proj-launch" }),
+      body: threadsInfoOk({ channelId: "C0PUBLIC", name: "proj-launch" }),
     };
     queueSlackApiResponse("conversations.info", publicInfo);
     queueSlackApiResponse("users.info", {
@@ -911,7 +911,7 @@ describe("object links API", () => {
       body: usersInfoOk({ isRestricted: true, userId: "UBOB" }),
     });
     queueSlackApiResponse("conversations.members", {
-      body: conversationsMembersPage({ members: ["UALICE"] }),
+      body: threadsMembersPage({ members: ["UALICE"] }),
     });
     const guest = await bob(publicUrl);
     expect(guest.objects.size).toBe(0);
@@ -919,17 +919,17 @@ describe("object links API", () => {
 
     // A private channel resolves for a member, with a short snippet.
     const privateInfo = {
-      body: conversationsInfoOk({
+      body: threadsInfoOk({
         channelId: "C0PRIVATE",
         isPrivate: true,
         name: "launch-legal",
       }),
     };
-    const members = { body: conversationsMembersPage({ members: ["UALICE"] }) };
+    const members = { body: threadsMembersPage({ members: ["UALICE"] }) };
     queueSlackApiResponse("conversations.info", privateInfo);
     queueSlackApiResponse("conversations.members", members);
     queueSlackApiResponse("conversations.replies", {
-      body: conversationsRepliesPage({
+      body: threadsRepliesPage({
         messages: [
           { text: "Thread root", ts: "1712345000.000100", user: "UAUTHOR" },
           {
@@ -975,7 +975,7 @@ describe("object links API", () => {
     queueSlackApiResponse("conversations.info", privateInfo);
     queueSlackApiResponse("conversations.members", members);
     queueSlackApiResponse("conversations.replies", {
-      body: conversationsRepliesPage({
+      body: threadsRepliesPage({
         messages: [
           { text: "Thread root", ts: "1712345000.000100", user: "UAUTHOR" },
         ],

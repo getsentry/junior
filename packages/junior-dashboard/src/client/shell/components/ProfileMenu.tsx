@@ -6,12 +6,12 @@ import {
   ShieldCheck,
   UserRound,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { PersonalSpendReport } from "@sentry/junior/api/schema";
 
 import { formatCostSummary } from "../../format";
-import { myProfilePage, NAV_PAGES } from "../../navPages";
+import { myProfilePage, NAV_PAGES, profileUsagePath } from "../../navPages";
 import { canSendFeedback } from "../../sentry";
 import { cn, dashboardInteractiveTextClass } from "../../styles";
 import { SIDEBAR_ROW_GRID_CLASS } from "../../components/layout/sidebarGrid";
@@ -19,7 +19,7 @@ import type { Identity } from "../../types";
 import type { DashboardHeaderNavItem } from "./layout/DashboardHeader";
 import { navItemIcon } from "../../components/layout/navIcons";
 import { ThemeSwitcher } from "../../components/ThemeSwitcher";
-import { DensitySwitcher } from "../../conversations/conversationDensity";
+import { DensitySwitcher } from "../../threads/threadDensity";
 import {
   Avatar,
   AvatarFallback,
@@ -91,6 +91,11 @@ function ProfileAvatar({
 }
 
 const SPEND_COUNT_UP_MS = 700;
+
+const SPEND_WINDOWS = [
+  { days: 7, key: "sevenDaysUsd", label: "Last 7 days" },
+  { days: 30, key: "thirtyDaysUsd", label: "Last 30 days" },
+] as const;
 
 /**
  * Show one spend total. When the total changes, count up from the last shown
@@ -167,57 +172,45 @@ function formatSpend(total: number, compact?: boolean): string {
 }
 
 /**
- * The spend meter under the name in the pane footer. Windows with the height
- * show 7d and 30d on two rows with the full amounts; shorter ones fit one
- * compact row. The tooltip keeps the exact amounts in both.
+ * The spend meter under the name in the pane footer: one line, with each
+ * amount before its window, such as "$119.72 7d/$1.1K 30d". Amounts of
+ * $1,000 and up are shortened; the tooltip keeps the exact amounts.
  */
 function PaneSpendMeter({ spend }: { spend?: PersonalSpendReport }) {
-  const labelClass = "font-medium tracking-[0.08em] text-dashboard-text-muted";
   const amountClass = "font-semibold text-dashboard-text";
   return (
     <span
-      className="min-w-0 font-sans text-xs tabular-nums"
+      className={cn(
+        fadeOverflowClass,
+        "font-sans text-xs tabular-nums text-dashboard-text-muted",
+      )}
       data-spend-meter
+      ref={fadeWhenOverflowing}
       title={personalSpendLabel(spend)}
     >
-      <span
-        className="hidden grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 pane-tall:grid"
-        data-spend-meter-mode="rows"
-      >
-        <span className={labelClass}>7d</span>
-        <span className={amountClass}>
-          <SpendAmount value={spend?.sevenDaysUsd} />
-        </span>
-        <span className={labelClass}>30d</span>
-        <span className={amountClass}>
-          <SpendAmount value={spend?.thirtyDaysUsd} />
-        </span>
+      <span className={amountClass}>
+        <SpendAmount compact value={spend?.sevenDaysUsd} />
+      </span>{" "}
+      7d
+      <span aria-hidden="true" className="px-1.5 text-dashboard-text-faint">
+        /
       </span>
-      <span
-        className="flex min-w-0 items-baseline gap-1 overflow-hidden whitespace-nowrap pane-tall:hidden"
-        data-spend-meter-mode="compact"
-      >
-        <span className={labelClass}>7d</span>
-        <span className={amountClass}>
-          <SpendAmount compact value={spend?.sevenDaysUsd} />
-        </span>
-        <span aria-hidden="true" className="text-dashboard-text-faint">
-          ·
-        </span>
-        <span className={labelClass}>30d</span>
-        <span className={amountClass}>
-          <SpendAmount compact value={spend?.thirtyDaysUsd} />
-        </span>
-      </span>
+      <span className={amountClass}>
+        <SpendAmount compact value={spend?.thirtyDaysUsd} />
+      </span>{" "}
+      30d
     </span>
   );
 }
 
+/** Format one spend total in full, or a dash while it loads. */
+function exactSpend(value?: number): string {
+  return value === undefined ? "—" : formatCostSummary({ total: value });
+}
+
 /** Name the 7-day and 30-day spend totals for assistive tech. */
 function personalSpendLabel(spend?: PersonalSpendReport): string {
-  const total = (value?: number) =>
-    value === undefined ? "—" : formatCostSummary({ total: value });
-  return `Personal model spend: 7 days ${total(spend?.sevenDaysUsd)}, 30 days ${total(spend?.thirtyDaysUsd)}`;
+  return `Personal model spend: 7 days ${exactSpend(spend?.sevenDaysUsd)}, 30 days ${exactSpend(spend?.thirtyDaysUsd)}`;
 }
 
 /**
@@ -308,24 +301,35 @@ export function ProfileMenu({
           ) : null}
         </div>
       </div>
-      <div
-        aria-label="Personal model spend"
-        className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs tabular-nums text-dashboard-text-muted"
-        role="group"
-      >
-        <span>
-          7d{" "}
-          <span className="font-semibold text-dashboard-text">
-            <SpendAmount value={spend?.sevenDaysUsd} />
-          </span>
-        </span>
-        <span>
-          30d{" "}
-          <span className="font-semibold text-dashboard-text">
-            <SpendAmount value={spend?.thirtyDaysUsd} />
-          </span>
-        </span>
-      </div>
+    </div>
+  );
+
+  // Each total opens the viewer's usage on their profile, for its window. The
+  // card has the shape of the theme and density controls under it.
+  const spendCard = (
+    <div className="mx-2 mb-1.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch rounded-lg border border-dashboard-border p-0.5">
+      {SPEND_WINDOWS.map((spendWindow, index) => (
+        <Fragment key={spendWindow.key}>
+          {index > 0 ? (
+            <span
+              aria-hidden="true"
+              className="my-1.5 w-px bg-dashboard-border"
+            />
+          ) : null}
+          <DropdownMenuLinkItem
+            aria-label={`Model spend, ${spendWindow.label.toLowerCase()}: ${exactSpend(spend?.[spendWindow.key])}`}
+            className="grid items-start gap-0.5 border border-transparent px-2 py-1.5 font-sans tabular-nums focus:border-dashboard-border-interactive focus:bg-dashboard-surface-active"
+            render={<Link to={profileUsagePath(email, spendWindow.days)} />}
+          >
+            <span className="text-xs text-dashboard-text-muted">
+              {spendWindow.label}
+            </span>
+            <span className="text-sm font-semibold text-dashboard-text">
+              <SpendAmount value={spend?.[spendWindow.key]} />
+            </span>
+          </DropdownMenuLinkItem>
+        </Fragment>
+      ))}
     </div>
   );
 
@@ -535,6 +539,7 @@ export function ProfileMenu({
         id="profile-popover"
       >
         {identityBlock}
+        {spendCard}
         <DropdownMenuSeparator />
         <div className="grid gap-1 px-2 py-1.5">
           <ThemeSwitcher menu />

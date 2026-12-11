@@ -1,8 +1,8 @@
-import type { AppContext } from "@/app/context-types";
 /** Receive background compaction jobs from the queue. */
+import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
-import type { QueueMessageMetadata } from "@/chat/queue/provider";
+import type { QueueMessageMetadata } from "@/queue/contract";
 import { processBackgroundCompaction } from "./background-compaction";
 import {
   type BackgroundCompactionMessage,

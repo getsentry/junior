@@ -3,20 +3,15 @@
 // attempts, so a wake sent twice or late runs no step twice. Each wake runs
 // in its own trace, which links to the span that published it.
 import * as z from "zod";
-import { logWarn } from "@/chat/logging";
-import type {
-  QueueConsumer,
-  QueueMessageMetadata,
-} from "@/chat/queue/provider";
+import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
-import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 
 const wakeMessageSchema = z
   .object({
     conversationId: z.string().min(1),
     traceContext: z
-      .object({ sentryTrace: z.string().min(1) })
+      .object({ trace: z.string().min(1) })
       .strict()
       .optional(),
   })
@@ -25,18 +20,18 @@ const wakeMessageSchema = z
 type WakeMessage = { conversationId: string };
 
 const wakeTopic = signedTopic<WakeMessage>({
-  topic: TURN_WAKE_TOPIC,
+  topic: (queue) => queue.wakeTopic,
   sign: {
     context: "junior.turn_wake.v1",
     schema: wakeMessageSchema,
     signatureVersion: "v1",
     parts: (message) => [
       message.conversationId,
-      message.traceContext?.sentryTrace ?? "",
+      message.traceContext?.trace ?? "",
     ],
   },
-  onRejected: (attributes) =>
-    logWarn("turn.wake.queue_message.rejected", attributes),
+  onRejected: (attributes, log) =>
+    log.warn("turn.wake.queue_message.rejected", attributes),
   attributes: (message) => ({
     "gen_ai.conversation.id": message.conversationId,
   }),
@@ -47,7 +42,7 @@ const wakeTopic = signedTopic<WakeMessage>({
  * drops a second send with the same key.
  */
 export async function publishWake(
-  ctx: Pick<EngineContext, "queue" | "queueSecret">,
+  ctx: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
   conversationId: string,
   options: { delayMs?: number; idempotencyKey?: string } = {},
 ): Promise<void> {
@@ -62,14 +57,22 @@ export type RunWake = (
 
 /**
  * Builds the queue consumer of wakes. It acknowledges a message with a bad or
- * expired signature and retries one that cannot be checked yet. The host
- * mounts the consumer on its queue provider.
+ * expired signature and retries one that cannot be checked yet. `skip`
+ * acknowledges a wake before that check. The host mounts the consumer on its
+ * queue provider.
  */
 export function createWakeConsumer(
-  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret">,
+  ctx: Pick<
+    EngineContext,
+    "queue" | "leaseMs" | "queueSecret" | "log" | "tracer"
+  >,
   run: RunWake,
+  options: { skip?: (metadata: QueueMessageMetadata) => boolean } = {},
 ): QueueConsumer {
-  return wakeTopic.consumer(ctx, (message, metadata) =>
-    run({ conversationId: message.conversationId }, metadata),
+  return wakeTopic.consumer(
+    ctx,
+    (message, metadata) =>
+      run({ conversationId: message.conversationId }, metadata),
+    options,
   );
 }

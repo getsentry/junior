@@ -3,6 +3,7 @@
 // the AI emulator for the model requests. Each test gets its own queue, so
 // tests read its messages instead of a worker's. A test runs one step at a
 // time, as one pass of a wake's loop, or a whole wake.
+import { engineQueue } from "@/core/engine-context";
 import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
@@ -13,10 +14,10 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 import * as z from "zod";
-import { instructionProvenanceFor } from "@/chat/conversations/provenance";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import type { EngineContext } from "@/core/engine-context";
+import { instructionProvenanceFor } from "@/threads/provenance";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { projectThreadEvents } from "@/chat/pi/thread-events";
 import type { TurnEndReport } from "@/core/turn/end-report";
 import type { StepFacts } from "@/core/turn/step";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
@@ -28,9 +29,10 @@ import {
   type InputPrompt,
   type PromptLayout,
 } from "@/core/prompt/layout";
-import type { ToolDefinition } from "@/core/tool";
+import type { StepTools, ToolDefinition } from "@/core/tool";
+import type { TurnToolsBuilder } from "@/turn-steps/consumer";
 import {
-  advanceConversation,
+  advanceThread,
   runNextStep,
   STEP_DEADLINE_BUFFER_MS,
   type AdvanceTurnOptions,
@@ -39,14 +41,16 @@ import {
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { PlacementRules } from "@/core/turn/place";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { readEventCursor } from "@/thread-events/store";
 import {
-  juniorConversations,
+  juniorThreads,
   juniorIdentities,
   juniorTurnInbox,
   juniorTurns,
 } from "@/db/schema";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
+  createConfiguredJuniorSqlFixture,
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "./sql";
@@ -59,24 +63,39 @@ import {
 import { createInProcessQueue, type InProcessQueue } from "./in-process-queue";
 import { createAssistantMessage } from "./model-stream";
 import { ACTOR } from "./turn-harness";
+import {
+  engineLogger,
+  turnEndRecorder,
+  type HostEngineContext,
+} from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-steps/tracer";
 
-export const CONVERSATION_ID = "slack:C123:1718123456.000000";
+export const THREAD_ID = "slack:C123:1718123456.000000";
 // The default function duration, so one wake has the time for several steps.
 export const LEASE_MS = 300_000;
 export const MAX_ATTEMPTS = 4;
 export const MODEL: ModelSettings = {
   id: "anthropic/claude-opus-5.5",
   reasoning: "none",
-  privacy: "private",
+  recordContent: false,
+  refusalFallbackId: null,
 };
 
 /** Placement rules that place every waiting input at once. */
 export const PLACE_EVERY_INPUT: PlacementRules = {
   decide: async (_conversationId, inputs) => ({
     decisions: new Map(
-      inputs.map((input) => [input.inputId, { kind: "place" as const }]),
+      inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
   }),
+  committed: async () => {},
+  endsWait: () => false,
+};
+
+/** Stop rules that move every input sent after the stop and keep none. */
+export const MOVE_EVERY_INPUT = {
+  canMove: () => true,
+  keepWaiting: () => false,
 };
 
 /**
@@ -86,11 +105,29 @@ export const PLACE_EVERY_INPUT: PlacementRules = {
  * `testPrompt()` for every Turn, `MODEL` and no tools.
  */
 export type Step = Partial<
-  Omit<AdvanceTurnOptions, "maxAttempts" | "tools">
+  Omit<AdvanceTurnOptions, "maxAttempts" | "maxModelAttempts" | "tools">
 > & {
+  /** The model client of every step's tools. */
+  client?: ModelClient;
   /** The same tools for every step, or the builder that gives each step's. */
-  tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
+  tools?: ToolDefinition[] | TestToolsBuilder;
 };
+
+/**
+ * A test's builder of step tools. It gets the step's model client, and
+ * `withStepClient` adds the client to the tools that it gives.
+ */
+export type TestToolsBuilder = (
+  ...args: Parameters<TurnToolsBuilder>
+) => Promise<Omit<StepTools, "client">>;
+
+/** `builder`'s tools, with the model client that the step gets. */
+export function withStepClient(builder: TestToolsBuilder): TurnToolsBuilder {
+  return async (turn, inputs, wake, client) => ({
+    ...(await builder(turn, inputs, wake, client)),
+    client,
+  });
+}
 
 /** The Conversation, its Turn, and the queue of one test. */
 export type TurnEngine = {
@@ -98,7 +135,7 @@ export type TurnEngine = {
   /** The queue that core sends to. Nothing is delivered until a test asks. */
   queue: InProcessQueue;
   /** The context that core runs with: the test database and its queue. */
-  engineCtx: EngineContext;
+  engineCtx: HostEngineContext;
   turnId: string;
   /** Runs one step of the Conversation's open Turn, as each wake pass does. */
   advance: (step: Step, leaseMs?: number) => Promise<void>;
@@ -122,9 +159,17 @@ export type TurnEngine = {
   close: () => Promise<void>;
 };
 
-/** Starts the harness of one test. */
-export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
-  const fixture = await createJuniorSqlFixture();
+/**
+ * Starts the harness of one test. With `appDatabase`, it uses the app
+ * context's database, for host code that reads the app's stores.
+ */
+export async function startTurnEngine(
+  app: AppContext,
+  { appDatabase = false }: { appDatabase?: boolean } = {},
+): Promise<TurnEngine> {
+  const fixture = appDatabase
+    ? await appDatabaseFixture(app)
+    : await createJuniorSqlFixture();
   await fixture.sql.db().insert(juniorIdentities).values({
     createdAt: new Date(),
     id: "identity:actor",
@@ -136,12 +181,12 @@ export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
   });
   await fixture.sql
     .db()
-    .insert(juniorConversations)
-    .values(buildJuniorSqlConversation({ conversationId: CONVERSATION_ID }));
+    .insert(juniorThreads)
+    .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
   const turnId: string = randomUUID();
   await fixture.sql.db().insert(juniorTurns).values({
     id: turnId,
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     state: "queued",
     priority: 0,
   });
@@ -149,13 +194,16 @@ export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
   const queue = createInProcessQueue();
   const turnEnds: TurnEndReport[] = [];
   const stepFacts: StepFacts[] = [];
-  const engineCtx: EngineContext = {
+  const engineCtx: HostEngineContext = {
     executor: fixture.sql,
-    queue,
+    queue: engineQueue(queue, TURN_WAKE_TOPIC),
     queueSecret: app.config.secrets.juniorSecret,
     state: app.state,
+    log: engineLogger,
+    tracer: engineTracer,
     owner: "worker-a",
     leaseMs: LEASE_MS,
+    recordTurnEnd: turnEndRecorder(app),
     reportTurnEnded: async (report) => {
       turnEnds.push(report);
     },
@@ -185,7 +233,7 @@ export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
       .insert(juniorTurnInbox)
       .values({
         id: inputId,
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         turnId,
         delivery: "defer",
         actorIdentityId: "identity:actor",
@@ -206,40 +254,51 @@ export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
   }
 
   function options(step: Step): AdvanceTurnOptions {
+    const client = step.client ?? replyingClient(app, []);
+    const tools = withStepClient(
+      typeof step.tools === "function"
+        ? step.tools
+        : staticTools(step.tools ?? []),
+    );
     return {
       placement: step.placement ?? PLACE_EVERY_INPUT,
-      client: step.client ?? replyingClient(app, []),
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
-      tools:
-        typeof step.tools === "function"
-          ? step.tools
-          : staticTools(step.tools ?? []),
+      historyOmissions: () => Promise.resolve(new Set()),
+      tools: (turn, inputs, wake) => tools(turn, inputs, wake, client),
       maxAttempts: MAX_ATTEMPTS,
+      maxModelAttempts: MAX_ATTEMPTS,
+      // The lease limits each call unless the step sets a shorter time.
+      timeLimitMs: step.timeLimitMs ?? LEASE_MS,
       ...(step.captureFailure
         ? { captureFailure: step.captureFailure }
         : undefined),
       ...(step.traceSection ? { traceSection: step.traceSection } : undefined),
-      ...(step.compactHistory
-        ? { compactHistory: step.compactHistory }
+      ...(step.beforeModelCall
+        ? { beforeModelCall: step.beforeModelCall }
         : undefined),
       reportStep: (facts) => stepFacts.push(facts),
     };
   }
 
   async function advance(step: Step, leaseMs = LEASE_MS) {
+    // One step is its own wake.
+    const { nextSeq } = await readEventCursor(fixture.sql, THREAD_ID);
     await runNextStep(
       engineCtx,
-      CONVERSATION_ID,
-      Date.now() + leaseMs - STEP_DEADLINE_BUFFER_MS,
+      THREAD_ID,
+      {
+        deadlineAtMs: Date.now() + leaseMs - STEP_DEADLINE_BUFFER_MS,
+        startSeq: nextSeq,
+      },
       options(step),
     );
   }
 
   function wake(step: Step, leaseMs = LEASE_MS) {
-    return advanceConversation(
+    return advanceThread(
       { ...engineCtx, leaseMs },
-      { conversationId: CONVERSATION_ID },
+      { conversationId: THREAD_ID },
       options(step),
     );
   }
@@ -261,6 +320,14 @@ export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
   };
 }
 
+async function appDatabaseFixture(
+  app: AppContext,
+): Promise<LocalJuniorSqlFixture> {
+  const fixture = createConfiguredJuniorSqlFixture(app);
+  await migrateSchema(fixture.sql);
+  return fixture;
+}
+
 const carriedTurnIdSchema = z.looseObject({ turnId: z.string() });
 
 /** The Turn id that a Turn-ended message carries. */
@@ -270,11 +337,11 @@ export function messageTurnId(payload: unknown): string | undefined {
 }
 
 async function loadMessages(app: AppContext, fixture: LocalJuniorSqlFixture) {
-  const events = await createSqlConversationEventStore(
+  const events = await createSqlThreadEventStore(
     fixture.sql,
     app.state,
-  ).loadCurrentHistory(CONVERSATION_ID);
-  return projectConversationEvents(events).messages;
+  ).loadCurrentHistory(THREAD_ID);
+  return projectThreadEvents(events).messages;
 }
 
 /** Formats an input as an instruction of the test Actor with its text. */
@@ -356,10 +423,15 @@ export function promptForEveryTurn(
 }
 
 /** A tools builder that gives every step the same `tools`. */
-export function staticTools(
-  tools: ToolDefinition[],
-): AdvanceTurnOptions["tools"] {
-  return () => Promise.resolve({ definitions: tools, close: () => {} });
+export function staticTools(tools: ToolDefinition[]): TestToolsBuilder {
+  return () =>
+    Promise.resolve({
+      definitions: tools,
+      onSilentEnd: () => Promise.resolve([]),
+      waitBeforeRequest: () => Promise.resolve(undefined),
+      afterReply: () => Promise.resolve([]),
+      close: () => {},
+    });
 }
 
 /** A step whose model gives the replies in order, with `tools`. */

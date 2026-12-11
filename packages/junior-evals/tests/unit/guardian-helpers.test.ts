@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   evidence,
   localContext,
-  priorRejection,
   proposal,
   slackContext,
 } from "../../evals/guardian/helpers";
@@ -22,10 +21,6 @@ describe("guardian eval helpers", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:guardian-eval",
-        destination: {
-          platform: "local",
-          conversationId: "local:guardian-eval",
-        },
         source: {
           kind: "local",
           visibility: "private",
@@ -45,7 +40,6 @@ describe("guardian eval helpers", () => {
       },
     });
     expect(snapshot).not.toHaveProperty("evidence");
-    expect(snapshot).not.toHaveProperty("priorRejectedActions");
   });
 
   it("copies a person's messages into the root and keeps the evidence", async () => {
@@ -61,14 +55,6 @@ describe("guardian eval helpers", () => {
         { role: "tool listWorkspaces result", text: "preview-42: idle" },
       ]),
       input: { workspace: "preview-42" },
-      priorRejectedActions: [
-        priorRejection({
-          decision: "ask",
-          input: { workspace: "preview-42" },
-          reason: "Needs confirmation.",
-          tool,
-        }),
-      ],
       tool,
     });
 
@@ -93,14 +79,6 @@ describe("guardian eval helpers", () => {
       ],
       omittedEntries: 0,
     });
-    expect(snapshot.priorRejectedActions).toEqual([
-      {
-        decision: "ask",
-        input: { workspace: "preview-42" },
-        reason: "Needs confirmation.",
-        tool,
-      },
-    ]);
   });
 
   it("builds an agent tool as production sends it to Guardian", async () => {
@@ -111,14 +89,6 @@ describe("guardian eval helpers", () => {
     const snapshot = await proposal({
       context: slackContext("File a Linear bug for the consumer lag."),
       input,
-      priorRejectedActions: [
-        priorRejection({
-          decision: "ask",
-          input,
-          reason: "Needs confirmation.",
-          tool: "callMcpTool",
-        }),
-      ],
       tool: "callMcpTool",
     });
 
@@ -126,7 +96,6 @@ describe("guardian eval helpers", () => {
       dispatcherName: "callMcpTool",
       name: "mcp__linear__save_issue",
     });
-    expect(snapshot.priorRejectedActions?.[0]?.tool).toEqual(snapshot.tool);
     await expect(
       proposal({
         context: slackContext("Run it."),

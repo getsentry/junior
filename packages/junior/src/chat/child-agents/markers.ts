@@ -7,11 +7,12 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { and, eq, inArray } from "drizzle-orm";
-import { readAgentConfig } from "@/chat/conversations/agent-config";
-import { getConversationWorkState } from "@/chat/task-execution/store";
-import { juniorConversationEvents } from "@/db/schema";
+import { readAgentConfig } from "@/threads/agent-config";
+import { getThreadWorkState } from "@/chat/task-execution/store";
+import { findOpenInputKeys, findTurnInputs } from "@/core/turn/inbox";
+import { juniorThreadEvents } from "@/db/schema";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import { readChildConversationSender } from "./child-input";
+import { readChildThreadSender } from "./child-input";
 
 // The dashboard labels each child row with this kind.
 const SUBAGENT_KIND = "agent";
@@ -91,7 +92,7 @@ export async function recordChildAgentEnded(
   if (!(await readAgentConfig(app, childConversationId))) {
     return;
   }
-  const work = await getConversationWorkState({
+  const work = await getThreadWorkState({
     conversationId: childConversationId,
     state: options.state ?? app.state,
   });
@@ -108,25 +109,85 @@ export async function recordChildAgentEnded(
   const taken = (work?.execution.inboundMessageIds ?? []).filter(
     (id) => !waiting.has(id),
   );
+  await endTakenMarkers(
+    app,
+    childConversationId,
+    taken,
+    outcome,
+    options.nowMs ?? Date.now(),
+  );
+}
+
+/**
+ * Record in the parent Conversation how one core Turn of a child agent
+ * ended. The parent messages that the Turn read end with `outcome`. One that
+ * waits for a later Turn is not an input of this Turn, so it stays open.
+ */
+export async function recordCoreChildAgentEnded(
+  app: Pick<AppContext, "sql" | "stores">,
+  childConversationId: string,
+  turnId: string,
+  outcome: SubagentOutcome,
+): Promise<void> {
+  const inputs = await findTurnInputs({ executor: app.sql }, turnId);
+  await endTakenMarkers(
+    app,
+    childConversationId,
+    inputs.map((input) => input.idempotencyKey),
+    outcome,
+    Date.now(),
+  );
+}
+
+/**
+ * Record in the parent Conversation that a child agent stops: the parent
+ * messages that it runs or that wait for it end as `aborted`. Call it before
+ * the stop cancels them. It reads both engines' state of the child's work:
+ * after a flip of the configured engine, either can hold it.
+ */
+export async function recordStoppedChildAgentEnded(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  childConversationId: string,
+  options: { nowMs?: number | undefined; state?: StateAdapter | undefined },
+): Promise<void> {
+  await recordChildAgentEnded(app, childConversationId, "aborted", {
+    includeWaiting: true,
+    nowMs: options.nowMs,
+    state: options.state,
+  });
+  await endTakenMarkers(
+    app,
+    childConversationId,
+    await findOpenInputKeys({ executor: app.sql }, childConversationId),
+    "aborted",
+    options.nowMs ?? Date.now(),
+  );
+}
+
+// Ends the open markers of the parent messages that the child took.
+async function endTakenMarkers(
+  app: Pick<AppContext, "sql" | "stores">,
+  childConversationId: string,
+  taken: readonly string[],
+  outcome: SubagentOutcome,
+  nowMs: number,
+): Promise<void> {
   if (taken.length === 0) {
     return;
   }
-  const sender = await readChildConversationSender(app, childConversationId);
+  const sender = await readChildThreadSender(app, childConversationId);
   if (!sender) {
     return;
   }
   const keys = await app.sql
     .db()
-    .select({ idempotencyKey: juniorConversationEvents.idempotencyKey })
-    .from(juniorConversationEvents)
+    .select({ idempotencyKey: juniorThreadEvents.idempotencyKey })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(
-          juniorConversationEvents.conversationId,
-          sender.parentConversationId,
-        ),
+        eq(juniorThreadEvents.conversationId, sender.parentConversationId),
         inArray(
-          juniorConversationEvents.idempotencyKey,
+          juniorThreadEvents.idempotencyKey,
           taken.flatMap((id) => [
             `${SUBAGENT_STARTED_KEY_PREFIX}${id}`,
             `${SUBAGENT_ENDED_KEY_PREFIX}${id}`,
@@ -146,7 +207,7 @@ export async function recordChildAgentEnded(
       sender.parentConversationId,
       open,
       outcome,
-      options.nowMs ?? Date.now(),
+      nowMs,
     );
   }
 }

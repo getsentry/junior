@@ -4,7 +4,8 @@
 // only append, and only for a step that sends a model request. The system
 // prompt holds no Conversation data, so the provider can cache it.
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
-import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
+import type { MessageProvenance } from "@/core/history/items";
+import type { HostEvent } from "@/core/history/write";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 
@@ -191,37 +192,107 @@ type WithoutTimestamp<M> = M extends unknown ? Omit<M, "timestamp"> : never;
  */
 export type FragmentMessage = WithoutTimestamp<Message>;
 
+/** A fragment message, and the host events that core stores with it. */
+export type FragmentWithEvents = {
+  message: FragmentMessage;
+  events: HostEvent[];
+};
+
 /**
  * One unread input as a user message, and the authority it has. Core sets
  * the message's timestamp to the input's send time.
  */
 export type InputPrompt = {
   message: Omit<UserMessage, "timestamp">;
-  provenance: ConversationMessageProvenance;
+  provenance: MessageProvenance;
 };
 
-type FormatInput = (input: UnreadInput) => InputPrompt;
+/**
+ * The inputs that share one user message, and that message. Each input of a
+ * group is read when the message is.
+ */
+type InputGroupPrompt = {
+  inputs: readonly UnreadInput[];
+  prompt: InputPrompt;
+};
+
+type FormatInputs = (
+  inputs: readonly UnreadInput[],
+  values: LoadedValues,
+) => InputGroupPrompt[];
 
 // The `format` of each `inputs()` fragment. Core finds the inputs fragment of
 // a layout by identity, so no field of a fragment can fake one.
-const inputFormats = new WeakMap<Fragment, FormatInput>();
+const inputFormats = new WeakMap<Fragment, FormatInputs>();
 
 /**
- * Declares where the Turn's unread inputs go in the messages. `format` turns
- * each input into a user message and its provenance. A layout has exactly
- * one, named `inputs`. It has no loader: it reads `ctx.inputs`. Core keeps
- * each input's id with its message, so the commit marks the input read.
+ * How several unread inputs share one user message: `group` splits the
+ * inputs into ordered groups, and `format` writes a group of more than one.
  */
-export function inputs({
+export type InputBatch<T> = {
+  group: (
+    inputs: readonly UnreadInput[],
+    value: T,
+  ) => readonly (readonly UnreadInput[])[];
+  format: (inputs: readonly UnreadInput[], value: T) => InputPrompt;
+};
+
+/**
+ * Declares where the Turn's unread inputs go in the messages, as one user
+ * message each or per `batch` group. A layout has exactly one, named
+ * `inputs`. Its optional `loader` runs once per step for all of
+ * `ctx.inputs`. Core keeps the input ids with each message, so the commit
+ * marks them read.
+ */
+export function inputs<T>(definition: {
+  loader: Loader<T>;
+  format: (input: UnreadInput, value: T) => InputPrompt;
+  batch?: InputBatch<T>;
+}): Fragment<Omit<UserMessage, "timestamp">[]>;
+export function inputs(definition: {
+  format: (input: UnreadInput) => InputPrompt;
+  batch?: InputBatch<undefined>;
+}): Fragment<Omit<UserMessage, "timestamp">[]>;
+export function inputs<T>({
+  loader,
   format,
+  batch,
 }: {
-  format: FormatInput;
+  loader?: Loader<T>;
+  format: (input: UnreadInput, value: T | undefined) => InputPrompt;
+  batch?: InputBatch<T | undefined>;
 }): Fragment<Omit<UserMessage, "timestamp">[]> {
+  const formatInputs: FormatInputs = (all, values) => {
+    const value = loader?.valueIn(values);
+    const groups = batch ? batch.group(all, value) : all.map((one) => [one]);
+    // An input left out of every group would stay unread for good.
+    const grouped = new Set(groups.flat());
+    if (grouped.size !== all.length || all.some((one) => !grouped.has(one))) {
+      throw new Error("Input batch groups must hold each input once");
+    }
+    return groups.flatMap((group) => {
+      const [first] = group;
+      if (!first) return [];
+      return [
+        {
+          inputs: group,
+          prompt:
+            group.length === 1 || !batch
+              ? format(first, value)
+              : batch.format(group, value),
+        },
+      ];
+    });
+  };
   const item: Fragment<Omit<UserMessage, "timestamp">[]> = {
     name: "inputs",
-    render: (values) => values.ctx.inputs.map((input) => format(input).message),
+    ...(loader ? { loader } : undefined),
+    render: (values) =>
+      formatInputs(values.ctx.inputs, values).map(
+        ({ prompt }) => prompt.message,
+      ),
   };
-  inputFormats.set(item, format);
+  inputFormats.set(item, formatInputs);
   return item;
 }
 
@@ -229,7 +300,7 @@ export function inputs({
  * The `format` of an `inputs()` fragment, or undefined for any other
  * fragment. Core calls it.
  */
-export function inputFormatOf(item: Fragment): FormatInput | undefined {
+export function inputFormatOf(item: Fragment): FormatInputs | undefined {
   return inputFormats.get(item);
 }
 
@@ -244,7 +315,9 @@ export type PromptLayout = {
   /** Their texts are joined, in order, into the system prompt. */
   readonly systemPrompt: readonly SystemPromptSection[];
   /** Their messages go after the history, in order. */
-  readonly messages: readonly Fragment<FragmentMessage | FragmentMessage[]>[];
+  readonly messages: readonly Fragment<
+    FragmentMessage | FragmentMessage[] | FragmentWithEvents
+  >[];
 };
 
 /**

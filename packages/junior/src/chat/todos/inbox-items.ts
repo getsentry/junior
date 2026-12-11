@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * A To-do for a person shows in that person's Inbox as an action item that
  * core owns, the way an Automation alert does. The To-do is the record; the
@@ -11,24 +10,22 @@ import type { AppContext } from "@/app/context-types";
  * the status. An assignee who cannot see the Conversation's content gets no
  * item.
  */
-import { inboxItemOwnedByConversation } from "@/chat/inbox-items/owner";
+import type { AppContext } from "@/app/context-types";
+import { inboxItemOwnedByThread } from "@/inbox/owner";
 import { and, eq, inArray } from "drizzle-orm";
-import {
-  conversationAccessFromRows,
-  readConversationAccessRows,
-} from "@/api/conversations/access";
-import { conversationIdsWithParticipantUser } from "@/api/conversations/membership";
+import { threadAccessFromRows, readThreadAccessRows } from "@/threads/access";
+import { threadIdsWithParticipantUser } from "@/threads/membership";
 import {
   clearInboxItemDeliveries,
   deleteInboxItemDeliveries,
-} from "@/chat/inbox-items/deliveries";
+} from "@/inbox/deliveries";
 import {
-  closeInboxItem,
   insertInboxItem,
   updateInboxItemContent,
   type InboxItemContent,
-} from "@/chat/inbox-items/store";
-import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
+} from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
+import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorInboxItemAssignees,
@@ -47,7 +44,7 @@ function todoSubjectId(conversationId: string, todoId: number): string {
 
 type TodoRow = Pick<
   typeof juniorTodos.$inferSelect,
-  "assigneeUserId" | "changedByUserId" | "id" | "notes" | "status" | "title"
+  "assigneeUserId" | "changedByUserId" | "id" | "notes" | "status"
 >;
 
 /** Why the item of a To-do that is still open, or that is gone, closed. */
@@ -79,7 +76,6 @@ export async function syncTodoInboxItems(
       id: juniorTodos.id,
       notes: juniorTodos.notes,
       status: juniorTodos.status,
-      title: juniorTodos.title,
     })
     .from(juniorTodos)
     .where(eq(juniorTodos.conversationId, conversationId));
@@ -88,12 +84,11 @@ export async function syncTodoInboxItems(
       body: juniorInboxItems.body,
       id: juniorInboxItems.id,
       subjectId: juniorInboxItems.subjectId,
-      title: juniorInboxItems.title,
     })
     .from(juniorInboxItems)
     .where(
       and(
-        inboxItemOwnedByConversation(conversationId),
+        inboxItemOwnedByThread(conversationId),
         eq(juniorInboxItems.status, "open"),
         eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
       ),
@@ -133,13 +128,11 @@ export async function syncTodoInboxItems(
   ];
   const canSee = new Map<string, boolean>();
   const accessRows =
-    people.length > 0
-      ? await readConversationAccessRows(db, [conversationId])
-      : [];
+    people.length > 0 ? await readThreadAccessRows(db, [conversationId]) : [];
   const shown: string[] = [];
   /* oxlint-disable no-await-in-loop -- Reads share one transaction; a list has few people. */
   for (const userId of people) {
-    const participantRoots = await conversationIdsWithParticipantUser(
+    const participantRoots = await threadIdsWithParticipantUser(
       db,
       accessRows.flatMap((row) => [
         row.conversationId,
@@ -147,7 +140,7 @@ export async function syncTodoInboxItems(
       ]),
       userId,
     );
-    const access = conversationAccessFromRows(accessRows, participantRoots).get(
+    const access = threadAccessFromRows(accessRows, participantRoots).get(
       conversationId,
     );
     canSee.set(userId, access?.canViewPrivateContent ?? false);
@@ -180,7 +173,6 @@ export async function syncTodoInboxItems(
       conversationIds: [],
       kind: "action",
       subject: { id: key, kind: INBOX_SUBJECT_KINDS.todo },
-      title: todo.title,
     };
     if (!item) {
       const inserted = await insertInboxItem(app, db, {
@@ -190,7 +182,6 @@ export async function syncTodoInboxItems(
       });
       if (inserted) shown.push(inserted.id);
     } else if (
-      item.title !== content.title ||
       item.body !== content.body ||
       assigneeOf.get(item.id) !== userId
     ) {

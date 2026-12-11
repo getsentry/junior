@@ -57,9 +57,13 @@ export const destinationVisibilitySchema = z.enum(["public", "private"]);
 const slackAddressSchema = z
   .object({
     platform: z.literal("slack"),
-    teamId: slackTeamIdSchema,
-    channelId: slackConversationIdSchema,
-    threadTs: exactNonBlankStringSchema.optional(),
+    teamId: slackTeamIdSchema.describe("Slack workspace ID, such as T123."),
+    channelId: slackConversationIdSchema.describe(
+      "Slack channel or DM ID, such as C123 or D123.",
+    ),
+    threadTs: exactNonBlankStringSchema
+      .optional()
+      .describe("Timestamp of the Slack thread. Absent for the channel."),
   })
   .strict();
 
@@ -173,7 +177,11 @@ export const pluginDispatchSourceSchema = z
 
 /** Runtime-owned Source of a parent agent's task or message to a child agent. */
 export const parentMessageSourceSchema = z
-  .object({ kind: z.literal("parent_message") })
+  .object({
+    kind: z.literal("parent_message"),
+    // The parent Conversation that sent it. Sources that main stored omit it.
+    parentConversationId: exactNonBlankStringSchema.optional(),
+  })
   .strict();
 
 const currentSourceSchema = z.discriminatedUnion("kind", [

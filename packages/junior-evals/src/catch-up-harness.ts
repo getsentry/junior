@@ -6,14 +6,14 @@
  * not run the agent, the API, Postgres, or Redis.
  */
 import type { AppContext } from "@/app/context";
-import {
-  createHarness,
-  type DescribeEvalOptions,
-  type JsonValue,
-} from "vitest-evals";
+import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import { generateCatchUp } from "@/chat/catch-up/generate";
-import type { TranscriptEntry } from "@/chat/conversations/transcript-entries";
+import type { TranscriptEntry } from "@/threads/transcript-entries";
 import { completeText } from "@/chat/core-model";
+import {
+  type CheckedOutput,
+  expectedResultJudge,
+} from "./expected-result-judge";
 
 interface CatchUpEvalInput {
   /** True when a row waits on the reader. Leave out when either is fine. */
@@ -24,7 +24,7 @@ interface CatchUpEvalInput {
   rows: Array<Pick<TranscriptEntry, "author" | "role" | "text">>;
 }
 
-interface CatchUpEvalOutput extends Record<string, JsonValue> {
+interface CatchUpEvalOutput extends CheckedOutput {
   needsYou: string | null;
   summary: string;
 }
@@ -71,12 +71,10 @@ function catchUpHarness(testApp: () => AppContext) {
           problems.push(`said "${word}"`);
         }
       }
-      if (problems.length > 0) {
-        throw new Error(`Catch-up ${problems.join("; ")}: ${text}`);
-      }
       return {
         output: {
           needsYou: catchUp.needsYou ?? null,
+          problems,
           summary: catchUp.summary,
         },
         events: [
@@ -103,8 +101,8 @@ export function createCatchUpEvals(testApp: () => AppContext) {
   return {
     harness: catchUpHarness(testApp),
     // The harness checks the fixed rules; no rubric judge.
-    judges: [],
-    judgeThreshold: null,
+    judges: [expectedResultJudge<CatchUpEvalInput, CatchUpEvalOutput>()],
+    judgeThreshold: 1,
   } satisfies DescribeEvalOptions<
     CatchUpEvalInput,
     CatchUpEvalOutput,

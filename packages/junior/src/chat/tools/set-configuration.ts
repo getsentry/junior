@@ -5,14 +5,15 @@ import {
   validateConfigKey,
   validateConfigValue,
 } from "@/chat/configuration/validation";
+import { compat__TURN_ENGINE_KEY } from "@/chat/configuration/compat__turn-engine";
 import {
   listSpaceConfiguration,
-  readConversationSpace,
+  readThreadSpace,
   setSpaceConfiguration,
   unsetSpaceConfiguration,
-} from "@/chat/spaces/configuration";
+} from "@/spaces/configuration";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
-import { readSpace } from "@/chat/spaces/store";
+import { readSpace } from "@/spaces/store";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -32,7 +33,6 @@ const entriesSchema = z
 export const setConfigurationToolDefinition = zodToolDefinition({
   exposure: "deferred",
   source: CONFIGURATION_TOOL_SOURCE,
-  executionMode: "sequential",
   annotations: {
     destructiveHint: false,
     idempotentHint: true,
@@ -82,7 +82,7 @@ export const setConfigurationToolDefinition = zodToolDefinition({
  * read when the tool runs. It changes every one that applies, and checks
  * them all before it writes any. The actor comes from the runtime, and only
  * a member of the Space changes the Space. Contracts:
- * `chat/configuration/service.ts` and `chat/spaces/configuration.ts`.
+ * `chat/configuration/service.ts` and `spaces/configuration.ts`.
  */
 export function createSetConfigurationTool(
   context: Pick<
@@ -102,7 +102,7 @@ export function createSetConfigurationTool(
       const location = context.locationConfiguration;
       // A move earlier in the Turn can change the Space, so read it now.
       const spaceId = (
-        await readConversationSpace(context.app, context.conversationId)
+        await readThreadSpace(context.app, context.conversationId)
       )?.id;
       if (!location && !spaceId) {
         throw new ToolInputError(
@@ -111,7 +111,7 @@ export function createSetConfigurationTool(
       }
       const error =
         validateConfigKey(key) ??
-        (value === null ? undefined : validateConfigValue(value));
+        (value === null ? undefined : validateConfigValue(key, value));
       if (error) throw new ToolInputError(error);
       const space = spaceId
         ? await readMemberSpace(context, spaceId)
@@ -185,9 +185,13 @@ function unknownKeyWarning(
   app: Pick<AppContext, "catalog">,
   key: string,
 ): string | undefined {
-  const knownKeys = app.catalog
-    .getProviders()
-    .flatMap((plugin) => [...plugin.manifest.configKeys]);
+  // The runtime reads `turn.engine` itself.
+  const knownKeys = [
+    compat__TURN_ENGINE_KEY,
+    ...app.catalog
+      .getProviders()
+      .flatMap((plugin) => [...plugin.manifest.configKeys]),
+  ];
   if (knownKeys.includes(key)) return undefined;
   const prefix = key.includes(".") ? key.slice(0, key.indexOf(".") + 1) : "";
   const suggestions = prefix

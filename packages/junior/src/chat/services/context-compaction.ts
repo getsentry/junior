@@ -17,7 +17,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { unwrapCurrentInstruction } from "@/chat/current-instruction";
 import { renderThreadContext } from "@/chat/input-tags";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { foldSystemMessages } from "@/chat/pi/agent-history";
 import type { ContextSummary } from "@/chat/agent/context-summary";
 import {
@@ -33,16 +33,15 @@ import {
 } from "@/chat/services/token-estimate";
 import {
   contextProvenance,
-  type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
+  type ThreadMessageProvenance,
+} from "@/threads/provenance";
 import {
-  loadCommittedHistory,
-  type CommittedHistory,
   type CompactContextResult,
   type CompactionPlan,
   type CompactionWrite,
 } from "@/chat/services/context-compaction-plan";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
+import { loadThreadProjection } from "@/threads/projection";
 import {
   isStandaloneRuntimeContextMessage,
   retainRuntimeTurnContext,
@@ -68,6 +67,7 @@ import {
   renderAgentsInstructions,
 } from "@/chat/repository-instructions";
 import { appendPluginCompactionContext } from "@/chat/plugins/compaction-context";
+import { historyItemProvenance } from "@/chat/pi/thread-events";
 import {
   estimateHistoryTokens,
   estimateReplacementTokens,
@@ -91,8 +91,6 @@ export interface ActiveContextCompactionArgs {
    * the estimates and the target, and the replacement leaves them out.
    */
   appendedLater?: PiMessage[] | undefined;
-  /** Loaded from the Conversation's events when unset. */
-  committedHistory?: CommittedHistory | undefined;
   conversationId: string;
   modelId: string;
   contextWindowTokens: number;
@@ -106,7 +104,7 @@ export interface ActiveContextCompactionArgs {
   pendingMessages?:
     | Array<{
         message: PiMessage;
-        provenance: ConversationMessageProvenance;
+        provenance: ThreadMessageProvenance;
       }>
     | undefined;
   piMessages: PiMessage[];
@@ -509,7 +507,9 @@ async function loadRetainedUserMessages(
   args: ActiveContextCompactionArgs,
   pendingMessages: PiMessage[],
 ) {
-  const projection = await loadCommittedHistory(args);
+  const projection = await loadThreadProjection(args.app, {
+    conversationId: args.conversationId,
+  });
   // The Turn can commit its context and new instruction before compaction.
   // They follow the summary, so leave them and everything after them out of
   // the selection.
@@ -566,10 +566,11 @@ async function loadLastInstruction(
   const event = await app.stores.events.loadLatestInstruction(conversationId);
   if (!event) return undefined;
   if (event.data.type === "user_message") {
-    if (event.data.provenance.authority !== "instruction") return undefined;
+    const provenance = historyItemProvenance(event.data);
+    if (provenance.authority !== "instruction") return undefined;
     return {
       message: piMessageFromHistoryItem(event.data),
-      provenance: event.data.provenance,
+      provenance,
       sourceEventSeq: event.seq,
     };
   }
@@ -593,16 +594,29 @@ function loadCompactionSource(
     ...(args.pendingMessages ?? []).map((entry) => entry.message),
   ];
   if (messages.length > 0) {
-    return {
-      estimatedTokens: estimateHistoryTokens(
-        [...messages, ...(args.appendedLater ?? [])],
-        args.modelId,
-        args.requestOverheadTokens,
-      ),
-      messages,
-    };
+    return { estimatedTokens: estimateSourceTokens(args), messages };
   }
   return { reason: "missing_context" };
+}
+
+/** Estimates history, pending and appended messages, and request overhead. */
+export function estimateSourceTokens(
+  args: Pick<
+    ActiveContextCompactionArgs,
+    | "appendedLater"
+    | "modelId"
+    | "pendingMessages"
+    | "piMessages"
+    | "requestOverheadTokens"
+  >,
+) {
+  const pending = (args.pendingMessages ?? []).map((entry) => entry.message);
+  const later = [...pending, ...(args.appendedLater ?? [])];
+  return estimateHistoryTokens(
+    [...args.piMessages, ...later],
+    args.modelId,
+    args.requestOverheadTokens,
+  );
 }
 
 /**
@@ -793,7 +807,7 @@ async function planActiveCompaction(
   // prompt.
   const replacement: Array<{
     message: PiMessage;
-    provenance: ConversationMessageProvenance;
+    provenance: ThreadMessageProvenance;
     sourceEventSeq?: number;
   }> = retainUserMessages
     ? [

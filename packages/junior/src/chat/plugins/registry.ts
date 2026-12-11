@@ -1,8 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { AppContext, AppPaths } from "@/app/context-types";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import type { CredentialBroker } from "@/chat/credentials/broker";
-import { pluginRoots } from "@/chat/discovery";
 import { logInfo, logWarn, setSpanAttributes } from "@/chat/logging";
 import { parseInlinePluginManifest, parsePluginManifest } from "./manifest";
 import { createOAuthBearerBroker } from "./auth/oauth-bearer-broker";
@@ -45,7 +44,10 @@ interface PluginCatalogSource {
 }
 
 interface PluginCatalogRuntimeState {
+  paths: Pick<AppPaths, "cwd" | "pluginRoots">;
   loadedPluginState?: LoadedPluginState;
+  /** Plugins already logged, so a reload logs only new ones. */
+  loggedPluginNames: Set<string>;
   pluginConfig?: PluginCatalogConfig | undefined;
 }
 
@@ -76,14 +78,6 @@ export interface PluginCatalogRuntime {
   setConfig(
     config: PluginCatalogConfig | undefined,
   ): PluginCatalogConfig | undefined;
-}
-
-function getLoggedPluginNames(): Set<string> {
-  const globalState = globalThis as typeof globalThis & {
-    __juniorLoggedPluginNames?: Set<string>;
-  };
-  globalState.__juniorLoggedPluginNames ??= new Set<string>();
-  return globalState.__juniorLoggedPluginNames;
 }
 
 function createLoadedPluginState(signature: string): LoadedPluginState {
@@ -237,10 +231,8 @@ function normalizePluginRoots(roots: string[]): string[] {
 function getPluginCatalogSource(
   runtime: PluginCatalogRuntimeState,
 ): PluginCatalogSource {
-  const packagedContent = discoverConfiguredPluginPackageContent(
-    runtime.pluginConfig,
-  );
-  const localRoots = normalizePluginRoots(pluginRoots());
+  const packagedContent = discoverConfiguredPluginPackageContent(runtime);
+  const localRoots = normalizePluginRoots(runtime.paths.pluginRoots);
   const manifestRoots = normalizePluginRoots([
     ...localRoots,
     ...packagedContent.manifestRoots,
@@ -324,13 +316,14 @@ function registerInlineManifests(
   state: LoadedPluginState,
   source: PluginCatalogSource,
   config: PluginCatalogConfig | undefined,
+  cwd: string,
 ): void {
   const migrationOwners = new Map<string, string>();
   for (const definition of source.inlineManifests) {
     const pkg = definition.packageName
       ? packageContentByName(source.packagedContent, definition.packageName)
       : undefined;
-    const dir = pkg?.dir ?? definition.dir ?? process.cwd();
+    const dir = pkg?.dir ?? definition.dir ?? cwd;
     const skillsDir =
       pkg?.hasSkillsDir ||
       (definition.dir &&
@@ -365,16 +358,17 @@ function registerInlineManifests(
 }
 
 function discoverConfiguredPluginPackageContent(
-  config: PluginCatalogConfig | undefined,
+  runtime: PluginCatalogRuntimeState,
 ): InstalledPluginPackageContent {
-  return discoverInstalledPluginPackageContent(process.cwd(), {
-    packageNames: config?.packages,
+  return discoverInstalledPluginPackageContent(runtime.paths.cwd, {
+    packageNames: runtime.pluginConfig?.packages,
   });
 }
 
 function buildLoadedPluginState(
   source: PluginCatalogSource,
   config: PluginCatalogConfig | undefined,
+  cwd: string,
 ): LoadedPluginState {
   const state = createLoadedPluginState(source.signature);
 
@@ -382,7 +376,7 @@ function buildLoadedPluginState(
     state.packageSkillRoots.add(skillRoot);
   }
 
-  registerInlineManifests(state, source, config);
+  registerInlineManifests(state, source, config, cwd);
 
   const roots = source.manifestRoots;
   for (const pluginsRoot of roots) {
@@ -455,8 +449,10 @@ function buildLoadedPluginState(
   return state;
 }
 
-function logLoadedPlugins(state: LoadedPluginState): void {
-  const loggedPluginNames = getLoggedPluginNames();
+function logLoadedPlugins(
+  state: LoadedPluginState,
+  loggedPluginNames: Set<string>,
+): void {
   for (const plugin of [...state.pluginDefinitions].sort((left, right) =>
     left.manifest.name.localeCompare(right.manifest.name),
   )) {
@@ -484,15 +480,27 @@ function ensurePluginsLoaded(
     return runtime.loadedPluginState;
   }
 
-  const state = buildLoadedPluginState(source, runtime.pluginConfig);
+  const state = buildLoadedPluginState(
+    source,
+    runtime.pluginConfig,
+    runtime.paths.cwd,
+  );
   runtime.loadedPluginState = state;
-  logLoadedPlugins(state);
+  logLoadedPlugins(state, runtime.loggedPluginNames);
   return state;
 }
 
-/** Create an isolated plugin catalog runtime for explicit app wiring. */
-export function createPluginCatalogRuntime(): PluginCatalogRuntime {
-  const runtime: PluginCatalogRuntimeState = {};
+/**
+ * Create a plugin catalog that reads local plugins from `paths.pluginRoots`
+ * and resolves plugin packages from `paths.cwd`.
+ */
+export function createPluginCatalogRuntime(
+  paths: Pick<AppPaths, "cwd" | "pluginRoots">,
+): PluginCatalogRuntime {
+  const runtime: PluginCatalogRuntimeState = {
+    paths,
+    loggedPluginNames: new Set(),
+  };
   return {
     setConfig(config) {
       const previousConfig = clonePluginCatalogConfig(runtime.pluginConfig);
@@ -503,7 +511,7 @@ export function createPluginCatalogRuntime(): PluginCatalogRuntime {
       return parseInlinePluginManifest(manifest, dir, runtime.pluginConfig);
     },
     getPackageContent() {
-      return discoverConfiguredPluginPackageContent(runtime.pluginConfig);
+      return discoverConfiguredPluginPackageContent(runtime);
     },
     getSignature() {
       return ensurePluginsLoaded(runtime).signature;
@@ -659,9 +667,13 @@ export function createPluginCatalogRuntime(): PluginCatalogRuntime {
       let broker: CredentialBroker;
 
       if (!credentials) {
-        broker = createApiHeadersBroker(plugin.manifest);
+        broker = createApiHeadersBroker(app, plugin.manifest);
       } else if (credentials.type === "workload-identity") {
-        broker = createWorkloadIdentityBroker(plugin.manifest, credentials);
+        broker = createWorkloadIdentityBroker(
+          app,
+          plugin.manifest,
+          credentials,
+        );
       } else {
         broker = createOAuthBearerBroker(
           app,

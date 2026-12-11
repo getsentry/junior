@@ -5,15 +5,15 @@ import { createFreshAppContext, useAppContext } from "../fixtures/app-context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import {
   SLACK_DESTINATION,
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../fixtures/thread-work";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { hydrateThreadMessages } from "@/threads/messages";
+import { coerceThreadState } from "@/chat/state/thread";
 import type { AgentRun } from "@/chat/agent/types";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
@@ -60,7 +60,7 @@ let requestDeadlineModule: RequestDeadlineModule;
 let turnSessionStoreModule: TurnSessionStoreModule;
 let turnWakeModule: TurnWakeModule;
 let taskExecutionStoreModule: TaskExecutionStoreModule;
-let queue: ConversationWorkQueueTestAdapter;
+let queue: ThreadWorkQueueTestAdapter;
 let agentRunner: AgentRunner;
 let agentRuns: AgentRun[];
 
@@ -97,7 +97,7 @@ const EVENT_TASK = ["<task>", "subscribed PR checks failed", "</task>"].join(
 
 describe("paused turn Slack integration", () => {
   beforeEach(async () => {
-    queue = createConversationWorkQueueTestAdapter();
+    queue = createThreadWorkQueueTestAdapter();
     agentRuns = [];
     agentRunner = createModelAgentRunnerForRun(testApp(), (run) => {
       agentRuns.push(run);
@@ -113,7 +113,6 @@ describe("paused turn Slack integration", () => {
       SLACK_BOT_TOKEN: process.env["SLACK_BOT_TOKEN"] ?? "xoxb-test-token",
     });
 
-    vi.resetModules();
     app = await createFreshAppContext();
     threadStateModule = await import("@/chat/runtime/thread-state");
     pausedTurnModule = await import("@/chat/task-execution/paused-turn");
@@ -297,8 +296,8 @@ describe("paused turn Slack integration", () => {
       }
     ).processing;
     expect(processing?.activeTurnId).toBeUndefined();
-    const conversation = coerceThreadConversationState({});
-    await hydrateConversationMessages(app, {
+    const conversation = coerceThreadState({});
+    await hydrateThreadMessages(app, {
       conversation,
       conversationId,
     });
@@ -528,9 +527,38 @@ describe("paused turn Slack integration", () => {
         isError: false,
         timestamp: 10,
       },
+      // Main's resume reads only direct calls, so this one does not count.
+      {
+        role: "assistant",
+        api: "test",
+        provider: "test",
+        model: "test/model",
+        usage: TEST_USAGE,
+        stopReason: "toolUse",
+        content: [
+          {
+            type: "toolCall",
+            id: "catalog-progress-call",
+            name: "executeTool",
+            arguments: {
+              tool_name: "reportProgress",
+              arguments: { message: "Ranking results" },
+            },
+          },
+        ],
+        timestamp: 11,
+      },
+      {
+        role: "toolResult",
+        toolCallId: "catalog-progress-call",
+        toolName: "executeTool",
+        content: [{ type: "text", text: "ok" }],
+        isError: false,
+        timestamp: 12,
+      },
     ];
     // The first three messages are an earlier Turn.
-    const { commitMessages } = await import("@/chat/conversations/projection");
+    const { commitMessages } = await import("@/threads/projection");
     await commitMessages(app, {
       conversationId,
       messages: piMessages.slice(0, 3),
@@ -877,7 +905,7 @@ describe("paused turn Slack integration", () => {
       resumedFromSliceId: 1,
       errorMessage: "Agent turn timed out",
     });
-    await taskExecutionStoreModule.recordConversationActivity(app, {
+    await taskExecutionStoreModule.recordThreadActivity(app, {
       state: app.state,
       conversationId,
       destination: SLACK_DESTINATION,

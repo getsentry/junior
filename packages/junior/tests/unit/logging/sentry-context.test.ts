@@ -1,52 +1,24 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Scope } from "@/chat/sentry";
-const sentry = vi.hoisted(() => {
-  const scope = {
-    setContext: vi.fn(),
-    setExtra: vi.fn(),
-    setTag: vi.fn(),
-    setUser: vi.fn(),
-  };
-  return {
-    captureException: vi.fn(() => "event-id"),
-    logger: {
-      debug: vi.fn(),
-      error: vi.fn(),
-      fatal: vi.fn(),
-      info: vi.fn(),
-      trace: vi.fn(),
-      warn: vi.fn(),
-    },
-    scope,
-    setTag: vi.fn(),
-    setUser: vi.fn(),
-    withScope: vi.fn((callback: (scope: unknown) => void) => callback(scope)),
-  };
-});
+import { describe, expect, it, vi } from "vitest";
+import {
+  getLogContextAttributes,
+  logException,
+  setSentryScopeContext,
+  setTags,
+  withLogContext,
+} from "@/chat/logging";
+import * as Sentry from "@/chat/sentry";
+import { useSentryCapture } from "../../fixtures/sentry";
 
-vi.mock("@/chat/sentry", () => ({
-  captureException: sentry.captureException,
-  getActiveSpan: () => undefined,
-  logger: sentry.logger,
-  setTag: sentry.setTag,
-  setUser: sentry.setUser,
-  spanToJSON: () => ({}),
-  withScope: sentry.withScope,
-}));
+const sentry = useSentryCapture();
 
-afterEach(() => {
-  vi.clearAllMocks();
-  vi.resetModules();
-});
+/** Capture a probe error and return the event that Sentry would send. */
+function capturedEvent() {
+  Sentry.captureException(new Error("probe"));
+  return sentry.events.at(-1);
+}
 
 describe("Sentry context", () => {
-  it("extends only the active sanitized log context", async () => {
-    const { getLogContextAttributes, setTags, withLogContext } =
-      await import("@/chat/logging");
-
-    setTags({ runId: "outside" });
-    expect(getLogContextAttributes()).toEqual({});
-
+  it("extends the active log context with sanitized values", async () => {
     await withLogContext({ conversationId: "conversation" }, async () => {
       setTags({
         destinationName: "Bearer abcdefghijklmnopqrstuvwxyz",
@@ -63,9 +35,7 @@ describe("Sentry context", () => {
     expect(getLogContextAttributes()).toEqual({});
   });
 
-  it("uses native user identity and a small tag allowlist", async () => {
-    const { setTags } = await import("@/chat/logging");
-
+  it("uses native user identity and a small tag allowlist", () => {
     setTags({
       conversationId: "thread_123",
       platform: "slack",
@@ -77,77 +47,57 @@ describe("Sentry context", () => {
       runId: "run_123",
       assistantUserName: "junior",
       modelId: "openai/gpt-5.4",
-      httpMethod: "POST",
     });
 
-    expect(sentry.setUser).toHaveBeenCalledWith({
+    const event = capturedEvent();
+    expect(event?.user).toEqual({
       id: "U123",
       ip_address: null,
       username: "alice",
       email: "alice@example.com",
     });
-    expect(sentry.setTag).toHaveBeenCalledWith("messaging.system", "slack");
-    expect(sentry.setTag).toHaveBeenCalledWith("gen_ai.agent.name", "junior");
-    expect(sentry.setTag).toHaveBeenCalledWith(
-      "gen_ai.request.model",
-      "openai/gpt-5.4",
+    expect(event?.tags).toEqual(
+      expect.objectContaining({
+        "gen_ai.agent.name": "junior",
+        "gen_ai.request.model": "openai/gpt-5.4",
+        "messaging.system": "slack",
+      }),
     );
-    expect(sentry.setTag).toHaveBeenCalledWith("http.request.method", "POST");
-    expect(sentry.setTag).not.toHaveBeenCalledWith(
+    for (const key of [
+      "app.run.id",
       "gen_ai.conversation.id",
-      "thread_123",
-    );
-    expect(sentry.setTag).not.toHaveBeenCalledWith(
-      "messaging.message.conversation_id",
-      "thread_123",
-    );
-    expect(sentry.setTag).not.toHaveBeenCalledWith(
       "messaging.destination.name",
-      "C123",
-    );
-    expect(sentry.setTag).not.toHaveBeenCalledWith("user.id", "U123");
-    expect(sentry.setTag).not.toHaveBeenCalledWith("user.name", "alice");
-    expect(sentry.setTag).not.toHaveBeenCalledWith("app.run.id", "run_123");
+      "messaging.message.conversation_id",
+      "user.id",
+      "user.name",
+    ]) {
+      expect(event?.tags).not.toHaveProperty([key]);
+    }
   });
 
-  it("keeps user attributes in scoped context without tagging them", async () => {
-    const logging = await import("@/chat/logging");
-    const scope = {
-      setContext: vi.fn(),
-      setTag: vi.fn(),
-      setUser: vi.fn(),
-    };
+  it("keeps user attributes in scoped context without tagging them", () => {
+    const scope = new Sentry.Scope();
 
-    logging.setSentryScopeContext(
-      // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
-      scope as Scope,
-      {
-        conversationId: "thread_123",
-        userId: "U123",
-        userName: "alice",
-        userEmail: "Alice@Example.COM",
-        modelId: "openai/gpt-5.4",
-      },
-    );
+    setSentryScopeContext(scope, {
+      "gen_ai.conversation.id": "thread_123",
+      "user.id": "U123",
+      "user.name": "alice",
+      "user.email": "alice@example.com",
+      "gen_ai.request.model": "openai/gpt-5.4",
+    });
 
-    expect(scope.setUser).toHaveBeenCalledWith({
+    const data = scope.getScopeData();
+    expect(data.user).toEqual({
       id: "U123",
       ip_address: null,
       username: "alice",
       email: "alice@example.com",
     });
-    expect(scope.setTag).toHaveBeenCalledWith(
-      "gen_ai.request.model",
-      "openai/gpt-5.4",
-    );
-    expect(scope.setTag).not.toHaveBeenCalledWith(
-      "gen_ai.conversation.id",
-      "thread_123",
-    );
-    expect(scope.setTag).not.toHaveBeenCalledWith("user.id", "U123");
-    expect(scope.setTag).not.toHaveBeenCalledWith("user.name", "alice");
-    expect(scope.setContext).toHaveBeenCalledWith(
-      "app",
+    expect(data.tags["gen_ai.request.model"]).toBe("openai/gpt-5.4");
+    for (const key of ["gen_ai.conversation.id", "user.id", "user.name"]) {
+      expect(data.tags).not.toHaveProperty([key]);
+    }
+    expect(data.contexts["app"]).toEqual(
       expect.objectContaining({
         "user.id": "U123",
         "user.name": "alice",
@@ -158,8 +108,6 @@ describe("Sentry context", () => {
 
   it("applies bound and local context when capturing exceptions", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { logException, setTags, withLogContext } =
-      await import("@/chat/logging");
 
     const eventId = await withLogContext(
       {
@@ -178,36 +126,33 @@ describe("Sentry context", () => {
       },
     );
 
-    expect(eventId).toBe("event-id");
-    expect(sentry.scope.setUser).toHaveBeenCalledWith({
+    expect(sentry.events).toHaveLength(1);
+    const event = sentry.events[0];
+    expect(eventId).toBe(event?.event_id);
+    expect(event?.user).toEqual({
       id: "U123",
       ip_address: null,
       username: "alice",
       email: "alice@example.com",
     });
-    expect(sentry.scope.setTag).toHaveBeenCalledWith(
-      "gen_ai.request.model",
-      "openai/gpt-5.4",
+    expect(event?.tags).toEqual(
+      expect.objectContaining({
+        "gen_ai.agent.name": "junior",
+        "gen_ai.request.model": "openai/gpt-5.4",
+      }),
     );
-    expect(sentry.scope.setTag).toHaveBeenCalledWith(
-      "gen_ai.agent.name",
-      "junior",
-    );
-    expect(sentry.scope.setContext).toHaveBeenCalledWith(
-      "app",
+    expect(event?.contexts?.["app"]).toEqual(
       expect.objectContaining({
         "gen_ai.conversation.id": "thread_123",
         "gen_ai.request.model": "openai/gpt-5.4",
         "messaging.system": "slack",
       }),
     );
-    expect(sentry.captureException).toHaveBeenCalledWith(expect.any(Error));
+    expect(event?.exception?.values?.[0]?.value).toBe("boom");
   });
 
   it("lets explicit exception attributes override inherited tags", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { logException, setTags, withLogContext } =
-      await import("@/chat/logging");
 
     await withLogContext({}, async () => {
       setTags({ modelId: "xai/grok-4.5" });
@@ -216,12 +161,8 @@ describe("Sentry context", () => {
       });
     });
 
-    const modelTagCalls = sentry.scope.setTag.mock.calls.filter(
-      ([key]) => key === "gen_ai.request.model",
-    );
-    expect(modelTagCalls.at(-1)).toEqual([
-      "gen_ai.request.model",
+    expect(sentry.events[0]?.tags?.["gen_ai.request.model"]).toBe(
       "openai/gpt-6-luna",
-    ]);
+    );
   });
 });

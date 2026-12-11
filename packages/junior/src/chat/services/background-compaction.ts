@@ -31,23 +31,22 @@ import {
   type ContextSummary,
 } from "@/chat/agent/context-summary";
 import {
-  runWithConversationPrivacy,
-  type ConversationPrivacy,
-} from "@/chat/conversation-privacy";
-import type { ConversationEvent } from "@/chat/conversations/history";
+  runWithThreadPrivacy,
+  type ThreadPrivacy,
+} from "@/chat/thread-privacy";
+import type { ThreadEvent } from "@/threads/history";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { logWarn, setSpanAttributes, withLogContext } from "@/chat/logging";
 import {
-  readAgentHistory,
   type AgentRequestStreamFn,
   withAgentRequest,
 } from "@/chat/pi/agent-history";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import { modelStreamFor } from "@/chat/pi/model-streams";
-import { createTracedStreamFn } from "@/chat/pi/traced-stream";
-import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
+import { projectThreadEvents } from "@/chat/pi/thread-events";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
+import { withChatStreamTelemetry } from "@/chat/pi/chat-span";
+import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/queue/sign";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { withCompactionSpan } from "@/chat/services/context-compaction-telemetry";
 import { findProviderError } from "@/chat/services/provider-error";
@@ -67,20 +66,28 @@ const MAX_FAILED_ATTEMPTS = 2;
  */
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 /** The queue drops a message after this long, so the snapshot can go too. */
-const SNAPSHOT_TTL_MS = QUEUE_SIGNATURE_MAX_AGE_MS;
+export const SNAPSHOT_TTL_MS = QUEUE_SIGNATURE_MAX_AGE_MS;
 
-/** What the job needs from the Turn to repeat its request prefix. */
-interface RequestSnapshot {
-  conversationPrivacy: ConversationPrivacy;
-  /** Provider-reported input of the last model request. */
-  inputSize: number;
-  modelId: string;
+/**
+ * The prefix of the Turn's last model request, which the job repeats. The
+ * system prompt is the base one, before saved system messages are folded
+ * in: the job folds them again from the projection.
+ */
+export interface BackgroundRequestPrefix {
   systemPrompt: string;
   thinkingLevel: ThinkingLevel;
   tools: Array<
     Pick<AgentTool, "constrainedSampling" | "description" | "label" | "name"> &
       Pick<Tool, "parameters">
   >;
+}
+
+/** What the job needs from the Turn to repeat its request prefix. */
+interface RequestSnapshot extends BackgroundRequestPrefix {
+  conversationPrivacy: ThreadPrivacy;
+  /** Provider-reported input of the last model request. */
+  inputSize: number;
+  modelId: string;
 }
 
 function snapshotKey(message: BackgroundCompactionMessage): string {
@@ -101,13 +108,36 @@ export function lastRequestInputSize(
   return undefined;
 }
 
+/** The prefix of the agent's last model request. */
+export function agentRequestPrefix(agent: Agent): BackgroundRequestPrefix {
+  const { messages, thinkingLevel, tools } = agent.state;
+  // Not `agent.state.systemPrompt`: it also folds in saved system messages.
+  const leading = getInitialSystemMessage(messages);
+  return {
+    systemPrompt: leading ? getSystemMessageText(leading) : "",
+    thinkingLevel,
+    // The provider request reads only these fields of a tool.
+    tools: tools.map((tool) => ({
+      name: tool.name,
+      label: tool.label,
+      description: tool.description,
+      // pi-ai types tool parameters with a generic that defaults to `any`.
+      // oxlint-disable-next-line typescript/no-unsafe-assignment
+      parameters: tool.parameters,
+      ...(tool.constrainedSampling === undefined
+        ? undefined
+        : { constrainedSampling: tool.constrainedSampling }),
+    })),
+  };
+}
+
 /**
  * Return whether a Turn may request a background summary for this History
  * version. It may not while a request is pending, while a ready summary
  * waits for the compaction threshold, or after the attempt limit.
  */
 function mayRequest(
-  events: ConversationEvent[],
+  events: ThreadEvent[],
   historyVersion: number,
   nowMs: number,
 ): boolean {
@@ -169,7 +199,7 @@ export async function loadLatestBackgroundCompaction(
  * Then `mayRequest` is false too, so a Turn can skip the other reads.
  * Only one request is pending at a time, so the newest fact decides it.
  */
-function waitsForUse(event: ConversationEvent, nowMs: number): boolean {
+function waitsForUse(event: ThreadEvent, nowMs: number): boolean {
   if (event.data.type === "compaction_requested") {
     return nowMs - event.createdAtMs < REQUEST_TIMEOUT_MS;
   }
@@ -191,20 +221,24 @@ function waitsForUse(event: ConversationEvent, nowMs: number): boolean {
 export async function requestBackgroundCompaction(
   app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
-    agent: Agent;
     conversationId: string;
-    conversationPrivacy: ConversationPrivacy | undefined;
+    conversationPrivacy: ThreadPrivacy | undefined;
     modelId: string;
     contextWindowTokens: number;
     queue: BackgroundCompactionQueue | undefined;
+    /** The agent history, whose last reply reports the request's input. */
+    history: AgentMessage[];
+    /**
+     * Read only when a request is written. Undefined writes no snapshot, so
+     * the job records a failed attempt, as when a snapshot expires.
+     */
+    prefix: () => BackgroundRequestPrefix | undefined;
   },
 ): Promise<void> {
   if (!args.queue) {
     return;
   }
-  const inputSize = lastRequestInputSize(
-    readAgentHistory(args.agent.state.messages),
-  );
+  const inputSize = lastRequestInputSize(args.history);
   if (
     inputSize === undefined ||
     inputSize <
@@ -227,12 +261,12 @@ export async function requestBackgroundCompaction(
 async function requestAboveMark(
   app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
-    agent: Agent;
     conversationId: string;
-    conversationPrivacy: ConversationPrivacy | undefined;
+    conversationPrivacy: ThreadPrivacy | undefined;
     inputSize: number;
     modelId: string;
     queue: BackgroundCompactionQueue;
+    prefix: () => BackgroundRequestPrefix | undefined;
   },
 ): Promise<void> {
   const nowMs = Date.now();
@@ -265,7 +299,7 @@ async function requestAboveMark(
   ) {
     return;
   }
-  const projection = projectConversationEvents(events);
+  const projection = projectThreadEvents(events);
   // Messages of a replacement carry the seqs of their source events, which
   // are older than the replacement event. The job reads events up to the
   // mark, so the mark must not fall before the replacement.
@@ -282,36 +316,23 @@ async function requestAboveMark(
     historyVersion,
     markSeq,
   };
-  const { messages, thinkingLevel, tools } = args.agent.state;
-  // Not `agent.state.systemPrompt`: it also folds in saved system messages,
-  // and the job folds them again from the projection.
-  const leading = getInitialSystemMessage(messages);
-  const snapshot: RequestSnapshot = {
-    // Unknown privacy is private, as in the Turn.
-    conversationPrivacy: args.conversationPrivacy ?? "private",
-    inputSize: args.inputSize,
-    modelId: args.modelId,
-    systemPrompt: leading ? getSystemMessageText(leading) : "",
-    thinkingLevel,
-    // The provider request reads only these fields of a tool.
-    tools: tools.map((tool) => ({
-      name: tool.name,
-      label: tool.label,
-      description: tool.description,
-      // pi-ai types tool parameters with a generic that defaults to `any`.
-      // oxlint-disable-next-line typescript/no-unsafe-assignment
-      parameters: tool.parameters,
-      ...(tool.constrainedSampling === undefined
-        ? undefined
-        : { constrainedSampling: tool.constrainedSampling }),
-    })),
-  };
-  // Write the snapshot first: the job can run as soon as the request exists.
-  await app.state.set(
-    snapshotKey(message),
-    JSON.parse(JSON.stringify(snapshot)),
-    SNAPSHOT_TTL_MS,
-  );
+  const prefix = args.prefix();
+  if (prefix) {
+    const snapshot: RequestSnapshot = {
+      ...prefix,
+      // Unknown privacy is private, as in the Turn.
+      conversationPrivacy: args.conversationPrivacy ?? "private",
+      inputSize: args.inputSize,
+      modelId: args.modelId,
+    };
+    // Write the snapshot first: the job can run as soon as the request
+    // exists.
+    await app.state.set(
+      snapshotKey(message),
+      JSON.parse(JSON.stringify(snapshot)),
+      SNAPSHOT_TTL_MS,
+    );
+  }
   const appended = await eventStore.append(
     args.conversationId,
     [
@@ -366,7 +387,10 @@ type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
  * `streamFn` replaces the model stream, for tests.
  */
 export async function processBackgroundCompaction(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   message: BackgroundCompactionMessage,
   options: { enqueuedAtMs?: number; streamFn?: AgentRequestStreamFn } = {},
 ): Promise<void> {
@@ -392,14 +416,17 @@ export async function processBackgroundCompaction(
 }
 
 async function prepareSummary(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   message: BackgroundCompactionMessage,
   streamFn: AgentRequestStreamFn | undefined,
 ): Promise<JobOutcome> {
   const eventStore = app.stores.events;
   const state = app.state;
   const events = await eventStore.loadCurrentHistory(message.conversationId);
-  const isThisRequest = (event: ConversationEvent) =>
+  const isThisRequest = (event: ThreadEvent) =>
     (event.data.type === "compaction_requested" ||
       event.data.type === "compaction_prepared") &&
     event.data.historyVersion === message.historyVersion &&
@@ -475,21 +502,25 @@ async function prepareSummary(
     });
   }
   setSpanAttributes({ "app.compaction.input.size": snapshot.inputSize });
-  const projection = projectConversationEvents(events, {
+  const projection = projectThreadEvents(events, {
     maxSeq: message.markSeq,
   });
 
   const signal = AbortSignal.timeout(remainingMs);
   let summary: ContextSummary;
   try {
-    summary = await runWithConversationPrivacy(
+    summary = await runWithThreadPrivacy(
       snapshot.conversationPrivacy,
       async () => {
-        const summaryStreamFn = createTracedStreamFn({
-          conversationPrivacy: snapshot.conversationPrivacy,
-          promptName: CONTEXT_COMPACTION_PROMPT_NAME,
-          base: streamFn ?? modelStreamFor(app),
-        });
+        const summaryStreamFn = withChatStreamTelemetry(
+          {
+            attributes: {
+              "gen_ai.agent.name": app.config.bot.name,
+              "gen_ai.prompt.name": CONTEXT_COMPACTION_PROMPT_NAME,
+            },
+          },
+          streamFn ?? tracedModelStreamFor(app),
+        );
         const tools = snapshot.tools.map((tool) => ({
           ...tool,
           execute: async () => {
@@ -499,7 +530,7 @@ async function prepareSummary(
         // The live agent sets only these request options. Keep them equal,
         // or the request prefix differs and the provider cache misses.
         const agent = new Agent({
-          getApiKey: getGatewayApiKey,
+          getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
           sessionId: message.conversationId,
           transformContext: createContextImageFitter(),
           streamFn: withAgentRequest(summaryStreamFn, {

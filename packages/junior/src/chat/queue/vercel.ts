@@ -8,7 +8,7 @@ import type {
   QueueConsumer,
   QueueProvider,
   QueueSendOptions,
-} from "@/chat/queue/provider";
+} from "@/queue/contract";
 
 type QueueClientOptions = ConstructorParameters<typeof QueueClient>[0];
 

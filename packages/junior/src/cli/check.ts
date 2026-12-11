@@ -4,13 +4,13 @@ import { mentionsTag } from "@sentry/junior-plugin-api";
 import { pathToFileURL } from "node:url";
 import pLimit from "p-limit";
 import * as z from "zod";
-import { FAN_OUT_CONCURRENCY, mapBounded } from "@/chat/fan-out";
+import { FAN_OUT_CONCURRENCY, mapBounded } from "@/fan-out";
 import type { ParsedSkillFile } from "@/chat/skills";
 import { parseSkillFile } from "@/chat/skills";
 import {
-  JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
+  JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_HEARTBEAT_ROUTE,
-  LEGACY_JUNIOR_CONVERSATION_WORK_FUNCTION,
+  LEGACY_JUNIOR_THREAD_WORK_FUNCTION,
 } from "@/deployment";
 import {
   parseInlinePluginManifest,
@@ -850,7 +850,7 @@ async function validateDeploymentConfig(
     return { checked, errors, warnings };
   }
   const containsLegacyJuniorQueuePath = vercelConfigText.includes(
-    LEGACY_JUNIOR_CONVERSATION_WORK_FUNCTION,
+    LEGACY_JUNIOR_THREAD_WORK_FUNCTION,
   );
   if (!hasJuniorMarkers && !containsLegacyJuniorQueuePath) {
     return { checked, errors, warnings };
@@ -881,11 +881,11 @@ async function validateDeploymentConfig(
   if (
     typeof functions === "object" &&
     functions !== null &&
-    LEGACY_JUNIOR_CONVERSATION_WORK_FUNCTION in functions
+    LEGACY_JUNIOR_THREAD_WORK_FUNCTION in functions
   ) {
     checked = true;
     errors.push(
-      `${vercelConfigPath}: functions.${LEGACY_JUNIOR_CONVERSATION_WORK_FUNCTION} targets a source file that Nitro does not deploy. Remove it; juniorNitro() emits the ${JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE} queue trigger through Nitro functionRules.`,
+      `${vercelConfigPath}: functions.${LEGACY_JUNIOR_THREAD_WORK_FUNCTION} targets a source file that Nitro does not deploy. Remove it; juniorNitro() emits the ${JUNIOR_THREAD_WORK_CALLBACK_ROUTE} queue trigger through Nitro functionRules.`,
     );
   }
 

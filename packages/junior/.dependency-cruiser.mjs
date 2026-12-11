@@ -94,7 +94,7 @@ export default {
         "Inbox item code is provider-neutral. App setup injects Slack cards and mentions.",
       severity: "error",
       from: {
-        path: "^src/chat/(inbox-items/|tools/inbox-items\\.ts$)",
+        path: "^src/inbox/",
       },
       to: {
         path: "^src/chat/slack/",
@@ -157,7 +157,7 @@ export default {
         pathNot: "^src/chat/(pi/|core-model\\.ts$|plugins/model\\.ts$)",
       },
       to: {
-        path: "^src/chat/pi/(client|sdk)\\.ts$",
+        path: "^src/chat/pi/client\\.ts$",
         dependencyTypes: ["dynamic-import"],
       },
     },
@@ -172,7 +172,7 @@ export default {
       to: {
         path: "^src/",
         pathNot:
-          "^src/(config/|chat/(optional-string|reasoning-level|slack/emoji|pi/gateway-models|pi/sdk)\\.ts$)",
+          "^src/(config/|chat/(optional-string|reasoning-level|slack/emoji|pi/gateway-models)\\.ts$)",
         reachable: true,
       },
     },

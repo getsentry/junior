@@ -11,17 +11,17 @@ import {
   bindSlackDirectCredentialSubject,
 } from "@/chat/credentials/subject";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import { createPluginConversationAnnotations } from "@/chat/plugins/annotations";
-import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
+import { createPluginThreadAnnotations } from "@/chat/plugins/annotations";
+import { createPluginThreadChanges } from "@/chat/plugins/thread-changes";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { createPluginEmbedder } from "@/chat/plugins/model";
 import { createPluginState } from "@/chat/plugins/state";
 import { createPluginUsers } from "@/chat/plugins/viewer";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
-import { createPluginInboxItems } from "@/chat/inbox-items/plugin";
+import type { ShowInboxItem } from "@/inbox/changes";
+import { createPluginInboxItems } from "@/inbox/plugin";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { createPluginTaskStarter } from "@/chat/plugins/task-start";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   buildDispatchId,
   createOrGetDispatch,
@@ -80,7 +80,7 @@ async function dispatch(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationWorkQueue: ConversationWorkQueue;
+    conversationWorkQueue: ThreadWorkQueue;
     nowMs: number;
     options: BoundDispatchOptions;
     plugin: string;
@@ -107,7 +107,7 @@ async function dispatch(
 /** Build the plugin-scoped heartbeat context that gates durable dispatch access. */
 export function createHeartbeatContext(args: {
   app: AppContext;
-  conversationWorkQueue: ConversationWorkQueue;
+  conversationWorkQueue: ThreadWorkQueue;
   dispatchForIdentity: IdentityDispatcher;
   /** Already bound to the plugin. */
   events: EventPublisher;
@@ -128,19 +128,19 @@ export function createHeartbeatContext(args: {
   };
   return {
     plugin: { name: pluginName },
-    annotations: createPluginConversationAnnotations({
+    annotations: createPluginThreadAnnotations({
       db: () => args.app.sql.db(),
       plugin: pluginName,
     }),
     cache: createPluginCache(args.app, pluginName),
     codeChanges: createPluginCodeChanges(args.app, pluginName),
-    conversationChanges: createPluginConversationChanges(args.app, {
+    conversationChanges: createPluginThreadChanges(args.app, {
       plugin: pluginName,
       show: args.showInboxItem ?? (async () => {}),
     }),
     nowMs: args.nowMs,
     db: args.app.sql.db(),
-    embedder: createPluginEmbedder(args.app.config.bot, pluginName),
+    embedder: createPluginEmbedder(args.app.config, pluginName),
     events: args.events,
     inboxItems: {
       forConversation: (conversationId) =>
@@ -209,7 +209,7 @@ export async function dispatchEventAutomation(
   >,
   args: {
     automationId: string;
-    conversationWorkQueue: ConversationWorkQueue;
+    conversationWorkQueue: ThreadWorkQueue;
     nowMs: number;
     options: Omit<SlackDispatchOptions, "credentialSubject"> & {
       credentialSubject?: {
@@ -262,7 +262,7 @@ export async function dispatchScheduledAutomation(
   >,
   args: {
     automationId: string;
-    conversationWorkQueue: ConversationWorkQueue;
+    conversationWorkQueue: ThreadWorkQueue;
     nowMs: number;
     options: Omit<SlackDispatchOptions, "credentialSubject"> & {
       credentialSubject?: {

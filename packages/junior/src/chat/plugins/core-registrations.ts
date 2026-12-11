@@ -7,9 +7,9 @@ import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import {
   EVENT_SEARCH_REGISTRATION_NAME,
-  eventSearchTaskRegistration,
-} from "@/chat/conversations/event-embedding";
-import { eventEmbeddingModelId } from "@/chat/conversations/event-embedding-config";
+  eventSearchRegistration,
+} from "@/threads/event-embedding";
+import { eventEmbeddingModelId } from "@/threads/event-embedding-config";
 import {
   createMemoryRegistration,
   MEMORY_REGISTRATION_NAME,
@@ -22,12 +22,12 @@ import {
 import { readWebPushConfig } from "@/chat/notifications/web-push";
 import {
   RELATED_CONVERSATIONS_REGISTRATION_NAME,
-  relatedConversationsRegistration,
-} from "@/chat/related-conversations/registration";
+  relatedThreadsRegistration,
+} from "@/chat/related-threads/registration";
 import {
   SPACE_INSTRUCTIONS_REGISTRATION_NAME,
   spaceInstructionsRegistration,
-} from "@/chat/spaces/registration";
+} from "@/spaces/registration";
 import { todosRegistration } from "@/chat/todos/registration";
 import { TODOS_REGISTRATION_NAME } from "@/chat/todos/types";
 
@@ -75,11 +75,11 @@ export function coreRegistrations(
   >,
 ): PluginRegistration[] {
   return [
-    eventSearchTaskRegistration(app, {
+    eventSearchRegistration(app, {
       embeddingModelId: eventEmbeddingModelId(app),
     }),
     memoryRegistration(app),
-    relatedConversationsRegistration(app),
+    relatedThreadsRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),
     ...(readWebPushConfig(app) ? [notificationsTaskRegistration(app)] : []),

@@ -253,7 +253,7 @@ describe("resolvePullRequestReviewThread call facts", () => {
     await expect(tool.guardian?.(input, context(true))).resolves.toEqual({
       ...target,
       decision: "allow",
-      reason: "own-pr-text",
+      reason: "own-pr",
     });
     await expect(tool.guardian?.(input, context(false))).resolves.toEqual(
       target,

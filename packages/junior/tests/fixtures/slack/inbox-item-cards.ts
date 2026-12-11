@@ -1,10 +1,10 @@
 import { type AppContext } from "@/app/context";
-import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
-import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
+import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import { type Identity, type User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { expect, vi } from "vitest";
-import { createConversationRoutes } from "@/api/conversations/routes";
+import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { patchConfig } from "../config";
@@ -14,10 +14,10 @@ import { resetSlackApiMockState } from "../../msw/handlers/slack-api";
 import {
   SLACK_BOT_USER_ID,
   SLACK_SIGNING_SECRET,
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
-} from "../conversation-work";
+} from "../thread-work";
 import { slackEventsApiEnvelope } from "./factories/events";
 import { createSlackWebhookTestClient } from "./webhook-client";
 import { resetTestEnv } from "../stub-env";
@@ -75,13 +75,22 @@ export async function slackThread(
   });
 }
 
+// A Slack person without a Junior User when `user` is undefined. Their
+// questions have no assignees, so they are for Everyone.
+function actorIdentity(user: User | undefined) {
+  return user
+    ? { identity: { id: `identity:${user.id}` } as Identity, user }
+    : { identity: { id: "identity:slack:UNOUSER" } as Identity };
+}
+
 /**
- * Ask a question as `user`'s agent. `conversation_ids` links more
- * Conversations after the ask, with `updateInboxItem`, as an agent does.
+ * Ask a question as `user`'s agent, or as a Slack person without a User when
+ * `user` is undefined. `conversation_ids` links more Conversations after the
+ * ask, with `updateInboxItem`, as an agent does.
  */
 export async function addItem(
   app: AppContext,
-  user: User,
+  user: User | undefined,
   { conversation_ids, ...input }: Record<string, unknown>,
   conversationId = THREAD,
 ) {
@@ -89,16 +98,10 @@ export async function addItem(
     {
       app: app,
       conversationId,
-      resolveActorIdentity: async () => ({
-        identity: { id: `identity:${user.id}` } as Identity,
-        user,
-      }),
+      resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
-    createSlackInboxItemToolServices(
-      app,
-      createConversationWorkQueueTestAdapter,
-    ),
+    createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter),
   );
   const added = (await (tool as any).execute(
     (tool as any).prepareArguments(input),
@@ -119,7 +122,7 @@ export async function addItem(
 
 export async function updateItem(
   app: AppContext,
-  user: User,
+  user: User | undefined,
   input: Record<string, unknown>,
   conversationId = THREAD,
 ) {
@@ -127,16 +130,10 @@ export async function updateItem(
     {
       app: app,
       conversationId,
-      resolveActorIdentity: async () => ({
-        identity: { id: `identity:${user.id}` } as Identity,
-        user,
-      }),
+      resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
-    createSlackInboxItemToolServices(
-      app,
-      createConversationWorkQueueTestAdapter,
-    ),
+    createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter),
   );
   return (await (tool as any).execute(input, {})) as {
     item: { assignees: string[]; conversation_ids: string[]; id: string };
@@ -200,7 +197,7 @@ export function inboxItemCardHarness(
     },
   });
   const state = appContext.state;
-  const queue = createConversationWorkQueueTestAdapter();
+  const queue = createThreadWorkQueueTestAdapter();
   const slackAdapter = createSlackAdapterFixture();
   const client = createSlackWebhookTestClient({
     signingSecret: SLACK_SIGNING_SECRET,
@@ -286,11 +283,13 @@ export function inboxItemCardHarness(
       await next();
     });
     app.route(
-      "/api/conversations",
-      createConversationRoutes({
-        app: appContext,
-        attachmentStorage: createMemoryAttachmentStorage(),
-        queue,
+      "/",
+      createJuniorApi({
+        app: {
+          ...appContext,
+          attachmentStorage: createMemoryAttachmentStorage(),
+        },
+        conversationWorkQueue: queue,
         waitUntil: () => undefined,
       }),
     );

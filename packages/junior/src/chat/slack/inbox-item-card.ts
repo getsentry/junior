@@ -2,16 +2,16 @@ import type { AppContext } from "@/app/context-types";
 import type { Button, KnownBlock, ModalView } from "@slack/types";
 import * as z from "zod";
 import {
-  getDashboardConversationLink,
+  getDashboardThreadLink,
   getDashboardInboxItemLink,
   getDashboardInboxItemSnoozeLink,
 } from "@/chat/dashboard-link";
-import { isInboxItemForEveryone } from "@/chat/inbox-items/access";
+import { isInboxItemForEveryone } from "@/inbox/access";
 import {
   INBOX_ITEM_REPLIED_REASON,
   type InboxItem,
   type InboxItemAssignee,
-} from "@/chat/inbox-items/store";
+} from "@/inbox/store";
 import {
   escapeSlackMrkdwnText,
   normalizeSlackReplyMarkdown,
@@ -21,14 +21,12 @@ import {
   slackUserInputAnswerNote,
   slackUserInputText,
 } from "@/chat/slack/user-input";
-import { buttonUserInputField } from "@/chat/inbox-items/user-input-request";
+import { buttonUserInputField } from "@/inbox/user-input-request";
 import { safeLinkUrl } from "@/net/link-url";
-import { inboxItemQuestion } from "@/chat/inbox-items/request";
-import {
-  subjectKindActionLabel,
-  subjectKindActions,
-} from "@/chat/inbox-items/subjects";
+import { inboxItemQuestion } from "@/inbox/request";
+import { subjectKindActionLabel, subjectKindActions } from "@/inbox/subjects";
 import { SLACK_MAX_MARKDOWN_CHARS } from "./limits";
+import { inboxItemHeadline } from "@/inbox/subject-heads";
 
 // Posted Slack cards and open forms keep the ids that they were sent with,
 // so these ids keep the name from before Review items became Inbox items.
@@ -76,7 +74,8 @@ function assigneeText(item: InboxItem): string {
  */
 function titleText(item: InboxItem, subjectUrl: string | undefined): string {
   const href = safeLinkUrl(subjectUrl);
-  return href ? `**${markdownLink(item.title, href)}**` : `**${item.title}**`;
+  const title = inboxItemHeadline(item);
+  return href ? `**${markdownLink(title, href)}**` : `**${title}**`;
 }
 
 function markdownLink(label: string, href: string): string {
@@ -99,7 +98,7 @@ function relatedText(
     const href = safeLinkUrl(
       entry.url ??
         (entry.conversationId
-          ? getDashboardConversationLink(app, entry.conversationId)
+          ? getDashboardThreadLink(app, entry.conversationId)
           : undefined),
     );
     const key = href ?? entry.label;
@@ -310,7 +309,7 @@ export function buildSlackInboxItemCard(
         ? [{ type: "actions" as const, elements: controls(app, item) }]
         : []),
     ],
-    text: `Inbox item: ${item.title}`,
+    text: `Inbox item: ${inboxItemHeadline(item)}`,
   };
 }
 

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ToolDefinition } from "@/core/tool";
 import { STEP_DEADLINE_BUFFER_MS } from "@/core/turn/advance";
 import { appendInput } from "@/core/turn/schedule";
+import { markEndWorkDone } from "@/core/turn/state";
 import { juniorIdentities, juniorTurns } from "@/db/schema";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import {
@@ -11,7 +12,7 @@ import {
   fakeModelClient,
 } from "../fixtures/model-stream";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   sendTool,
   signInCallReply,
   startTurnEngine,
@@ -240,7 +241,7 @@ describe("the outcome of a wake", () => {
     // Another person's input waits behind the first Turn, and takes its own
     // Turn in the same wake once the first Turn fails.
     await appendInput(engine.engineCtx, {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       actorIdentityId: OTHER,
       groupKey: turnGroupKey(OTHER, source),
       payload: { text: "Something else." },
@@ -252,6 +253,12 @@ describe("the outcome of a wake", () => {
       delivery: "defer",
     });
 
+    // The failed Turn's end work finishes while the wake goes on, so the
+    // later Turn starts in it.
+    engine.engineCtx.reportTurnEnded = async (ended) => {
+      engine.turnEnds.push(ended);
+      await markEndWorkDone(engine.engineCtx, ended.turnId);
+    };
     const outcome = await engine.wake({
       client: fakeModelClient([
         { type: "error", errorMessage: "400 Invalid request" },

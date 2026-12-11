@@ -3,11 +3,9 @@
 // from the words of the error text.
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import * as z from "zod";
-import type { ConversationTurnFailureReason } from "@/chat/conversations/history";
 
 /** The kinds of model failure. A Turn stores the kind as its failure reason. */
-export type ModelFailureKind = Extract<
-  ConversationTurnFailureReason,
+export type ModelFailureKind =
   | "auth"
   | "permission"
   | "quota"
@@ -21,8 +19,7 @@ export type ModelFailureKind = Extract<
   | "content_policy"
   | "cut_off_output"
   | "empty_output"
-  | "unknown"
->;
+  | "unknown";
 
 /** A failed model request. */
 export type ModelFailure = {
@@ -186,24 +183,4 @@ export class ModelRequestError extends Error {
     super(`Model request failed: ${failure.kind}`);
     this.name = "ModelRequestError";
   }
-}
-
-/** The span and log attributes of a failure, with main's names. */
-export function modelFailureAttributes(
-  failure: ModelFailure,
-): Record<string, string | number | boolean> {
-  return {
-    "app.ai.provider_error.kind": failure.kind,
-    "app.ai.provider_error.retryable": failure.retryable,
-    "app.ai.provider_error.summary": failure.message,
-    ...(failure.status !== undefined
-      ? { "app.ai.provider_error.status": failure.status }
-      : undefined),
-    ...(failure.providerType
-      ? { "app.ai.provider_error.type": failure.providerType }
-      : undefined),
-    ...(failure.retryAfterMs !== undefined
-      ? { "app.ai.provider_error.retry_after_ms": failure.retryAfterMs }
-      : undefined),
-  };
 }

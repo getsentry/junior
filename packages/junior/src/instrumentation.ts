@@ -1,4 +1,11 @@
 import * as Sentry from "@/chat/sentry";
+import { configureLogging } from "@/chat/logging";
+import { getCurrentThreadPrivacy } from "@/chat/thread-privacy";
+import {
+  setChatSpanEndAttributes,
+  setChatSpanStartAttributes,
+  shouldRecordChatContent,
+} from "@/chat/pi/chat-span";
 import { subscribeGatewayRequestTiming } from "@/chat/pi/gateway-request-timing";
 import { REDIS_STATE_VALUE_KEY_PREFIX } from "@/chat/state/redis-keys";
 import {
@@ -24,10 +31,9 @@ const RATE_LIMIT_HEADERS = [
   "x-ratelimit-used",
 ];
 
-// Junior records its own gen_ai spans with usage and cost. These SDK spans
-// would duplicate them, and the provider ones have no usage because Pi reads
-// provider streams itself. Remove this filter after
-// getsentry/sentry-javascript#25869.
+// Pi drives these provider SDKs. The SDK skips their spans inside a pi-ai
+// span, but core's model client records its own span around them.
+// `createSentryOptions` adds `PiAi` and `VercelAI` back with Junior's hooks.
 const MANUAL_GEN_AI_INTEGRATIONS = new Set([
   "Anthropic_AI",
   "Google_GenAI",
@@ -53,16 +59,12 @@ function getBoolean(value: string | undefined, fallback: boolean): boolean {
   return fallback;
 }
 
-function getEnvironment(): string | undefined {
-  return (
-    process.env["SENTRY_ENVIRONMENT"] ??
-    process.env["VERCEL_ENV"] ??
-    process.env["NODE_ENV"]
-  );
+function getEnvironment(env: NodeJS.ProcessEnv): string | undefined {
+  return env["SENTRY_ENVIRONMENT"] ?? env["VERCEL_ENV"] ?? env["NODE_ENV"];
 }
 
-function getTracesSampleRate(): number {
-  return getSampleRate(process.env["SENTRY_TRACES_SAMPLE_RATE"], 1);
+function getTracesSampleRate(env: NodeJS.ProcessEnv): number {
+  return getSampleRate(env["SENTRY_TRACES_SAMPLE_RATE"], 1);
 }
 
 /** Browser SDK settings and the current request's trace, for an HTML page. */
@@ -86,36 +88,38 @@ export function getBrowserSentryConfig(): BrowserSentryConfig | undefined {
   return {
     baggage: trace.baggage,
     dsn,
-    environment: getEnvironment(),
+    environment: getEnvironment(process.env),
     release: getDeploymentServiceVersion(process.env),
     sentryTrace: trace["sentry-trace"],
-    tracesSampleRate: getTracesSampleRate(),
+    tracesSampleRate: getTracesSampleRate(process.env),
   };
 }
 
-/** Initialize Sentry for the Junior runtime. Call at the top of your entry point. */
-export function initSentry(): void {
-  if (Sentry.getClient()) {
-    return;
-  }
+// Runs for every AI SDK span, in the async context of the call.
+function setAiSdkSpanAttributes(span: Sentry.Span): void {
+  span.setAttribute(
+    "app.conversation.privacy",
+    getCurrentThreadPrivacy() ?? "private",
+  );
+}
 
-  const dsn = process.env["SENTRY_DSN"];
+/** Junior's Sentry SDK options for `env`. `initSentry()` passes them to `Sentry.init`. */
+export function createSentryOptions(
+  env: NodeJS.ProcessEnv,
+): Sentry.NodeOptions {
+  const dsn = env["SENTRY_DSN"];
   // `SENTRY_SPOTLIGHT` sends events to a local server, such as the Sentry
   // Local server that `pnpm dev` starts. Logs go there too.
   const enableLogs = getBoolean(
-    process.env["SENTRY_ENABLE_LOGS"],
-    Boolean(dsn || process.env["SENTRY_SPOTLIGHT"]?.trim()),
-  );
-  const serviceVersion = getDeploymentServiceVersion(process.env);
-  const deploymentSpanAttributes = getDeploymentTelemetryAttributes(
-    process.env,
+    env["SENTRY_ENABLE_LOGS"],
+    Boolean(dsn || env["SENTRY_SPOTLIGHT"]?.trim()),
   );
 
-  Sentry.init({
+  return {
     dsn,
-    environment: getEnvironment(),
-    release: serviceVersion,
-    tracesSampleRate: getTracesSampleRate(),
+    environment: getEnvironment(env),
+    release: getDeploymentServiceVersion(env),
+    tracesSampleRate: getTracesSampleRate(env),
     ignoreSpans: [
       // Vercel health checks
       { op: "http.server", attributes: { "url.path": "/_vercel/ping" } },
@@ -177,15 +181,41 @@ export function initSentry(): void {
       Sentry.nativeNodeFetchIntegration({
         headersToSpanAttributes: { responseHeaders: RATE_LIMIT_HEADERS },
       }),
+      Sentry.piAiIntegration({
+        recordInputs: shouldRecordChatContent,
+        recordOutputs: shouldRecordChatContent,
+        onSpanStart: setChatSpanStartAttributes,
+        onSpanEnd: setChatSpanEndAttributes,
+      }),
+      Sentry.vercelAIIntegration({
+        recordInputs: shouldRecordChatContent,
+        recordOutputs: shouldRecordChatContent,
+        onSpanStart: setAiSdkSpanAttributes,
+      }),
     ],
-  });
+  };
+}
+
+/**
+ * Set up Sentry and logging for the Junior runtime, once per process. Call it
+ * at the top of your entry point, before `createApp()`.
+ */
+export function initSentry(): void {
+  if (Sentry.getClient()) {
+    return;
+  }
+
+  Sentry.init(createSentryOptions(process.env));
 
   // Keep deployment identity centralized so every emitted span, log, and metric carries it.
-  Sentry.getGlobalScope().setAttributes(deploymentSpanAttributes);
+  Sentry.getGlobalScope().setAttributes(
+    getDeploymentTelemetryAttributes(process.env),
+  );
   // `beforeSend` sees only error events. User feedback from `submitFeedback`
   // carries the same request and breadcrumb data, so scrub it the same way.
   Sentry.getGlobalScope().addEventProcessor((event) =>
     event.type === "feedback" ? scrubPrivateSentryEvent(event) : event,
   );
   subscribeGatewayRequestTiming();
+  configureLogging(process.env);
 }

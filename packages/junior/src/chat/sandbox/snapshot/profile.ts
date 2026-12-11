@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { Workspace } from "@/workspaces/types";
 import type {
   PluginRuntimeDependency,
   PluginRuntimePostinstallCommand,
@@ -9,7 +9,6 @@ import {
   GLOBAL_RUNTIME_DEPENDENCIES,
   GLOBAL_RUNTIME_POSTINSTALL,
 } from "@/chat/sandbox/runtime-dependencies";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 
 const VERSION = 1;
 
@@ -95,7 +94,10 @@ function workspaceRecipe(workspace: Workspace) {
 
 /** Build the complete profile that selects one reusable sandbox snapshot. */
 export function create(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   runtime: string,
   workspace?: Workspace,
 ): Profile | null {
@@ -110,7 +112,7 @@ export function create(
     ],
   };
   const { dependencies, postinstall } =
-    getSandboxProvider(app).selectSnapshotRuntime?.(declared) ?? declared;
+    app.sandboxProvider.selectSnapshotRuntime?.(declared) ?? declared;
   const pluginPostinstall = postinstall.filter(
     (command) => !GLOBAL_RUNTIME_POSTINSTALL.includes(command),
   );
@@ -150,7 +152,10 @@ export function create(
 
 /** Return the current dependency profile hash without building its snapshot. */
 export function hash(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   runtime: string,
   workspace?: Workspace,
 ): string | undefined {

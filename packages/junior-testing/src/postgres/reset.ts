@@ -26,12 +26,23 @@ async function truncateTables(
     await client.query("SELECT pg_advisory_xact_lock($1)", [
       TEST_DATABASE_RESET_LOCK_ID,
     ]);
+    // TRUNCATE gives a table an empty file and no planner stats, so a table
+    // still in that state is skipped. Rows that another transaction has not
+    // committed yet also grow the file.
     const tableRows = await client.query<{ qualified_name: string }>(
       `
-SELECT format('%I.%I', schemaname, tablename) AS qualified_name
-FROM pg_tables
-WHERE schemaname = $1
-ORDER BY tablename ASC
+SELECT format('%I.%I', n.nspname, c.relname) AS qualified_name
+FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = $1
+  AND c.relkind = 'r'
+  AND (
+    pg_relation_size(c.oid) > 0
+    OR c.relpages <> 0
+    OR c.reltuples <> -1
+    OR c.relallvisible <> 0
+  )
+ORDER BY c.relname ASC
 `,
       [SCHEMA_NAME],
     );
@@ -90,7 +101,10 @@ ORDER BY sequence_name ASC
   }
 }
 
-/** Empty every table in a worker database and restart its sequences. */
+/**
+ * Empty every table in a worker database and restart its sequences. Only
+ * tables that a test wrote, or that have planner stats, are truncated.
+ */
 export async function resetPostgresTestDatabase(
   pool: pg.Pool,
   options: ResetPostgresTestDatabaseOptions = {},

@@ -3,6 +3,7 @@ import path from "node:path";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
+import { resolveAppContentPaths } from "@/chat/discovery";
 import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
 import {
   consumeSandboxEgressAuthRequiredSignal,
@@ -15,10 +16,6 @@ import {
   toVercelNetworkPolicy,
 } from "@/chat/sandbox/egress/vercel";
 import {
-  createPluginAppFixture,
-  type PluginAppFixture,
-} from "../fixtures/plugin-app";
-import {
   AZURE_ACCESS_TOKEN,
   failWorkloadIdentityStep,
   GCP_ACCESS_TOKEN,
@@ -28,6 +25,7 @@ import {
   VERCEL_DEPLOYMENT_OIDC_TOKEN,
   workloadIdentityRequests,
 } from "../msw/handlers/workload-identity";
+import { patchConfig } from "../fixtures/config";
 import { resetTestEnv } from "../fixtures/stub-env";
 import { useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
@@ -37,6 +35,10 @@ const FIXTURE_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
   "../fixtures/plugins/workload-identity",
 );
+const APP_PATHS = {
+  ...resolveAppContentPaths(process.cwd()),
+  pluginRoots: [FIXTURE_PLUGIN_ROOT],
+};
 const BASE_URL = "https://junior.example.com";
 const EGRESS_ID = "sbx_workload_identity";
 const IAP_HOST = "iap-app.example.test";
@@ -53,6 +55,7 @@ const WORKLOAD_IDENTITY_PROVIDER =
 async function startApp() {
   const provider = { workloadIdentityProvider: WORKLOAD_IDENTITY_PROVIDER };
   const { context: appContext } = await createTestApp({
+    paths: APP_PATHS,
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
@@ -121,7 +124,6 @@ async function startApp() {
 }
 
 describe("sandbox egress workload identity credentials", () => {
-  let pluginApp: PluginAppFixture | undefined;
   const upstreamHeaders: Headers[] = [];
   const upstreamFetch = vi.fn(
     async (_url: URL | string, init?: RequestInit) => {
@@ -178,15 +180,12 @@ describe("sandbox egress workload identity credentials", () => {
     });
     upstreamHeaders.length = 0;
     upstreamFetch.mockClear();
-    pluginApp = await createPluginAppFixture([FIXTURE_PLUGIN_ROOT]);
     await testApp().state.connect();
     appContext = await startApp();
   });
 
   afterEach(async () => {
     vi.useRealTimers();
-    await pluginApp?.cleanup();
-    pluginApp = undefined;
     vi.unstubAllEnvs();
   });
 
@@ -249,10 +248,15 @@ describe("sandbox egress workload identity credentials", () => {
     expect(JSON.stringify(stored)).not.toContain("redash-api-key");
 
     // The lease is shared until 5 minutes before the token expires. Static
-    // API headers resolve from env on each request.
-    vi.stubEnv("IAP_APP_API_KEY", "rotated-api-key");
+    // API headers resolve from the app's config on each request.
+    const rotated = patchConfig(appContext, {
+      pluginEnv: {
+        ...appContext.config.pluginEnv,
+        IAP_APP_API_KEY: "rotated-api-key",
+      },
+    });
     vi.setSystemTime(Date.now() + 54 * 60 * 1000);
-    expect((await sendFromSandbox(appContext, IAP_HOST)).status).toBe(200);
+    expect((await sendFromSandbox(rotated, IAP_HOST)).status).toBe(200);
     expect(workloadIdentityRequests()).toHaveLength(2);
     expect(upstreamHeaders[1]?.get("authorization")).toBe(
       "Key rotated-api-key",
@@ -332,6 +336,7 @@ describe("sandbox egress workload identity credentials", () => {
       });
 
     const started = createTestApp({
+      paths: APP_PATHS,
       plugins: defineJuniorPlugins([plugin("alpha"), plugin("beta")]),
     }).then(({ context }) => sendFromSandbox(context, "alpha.example.test"));
 

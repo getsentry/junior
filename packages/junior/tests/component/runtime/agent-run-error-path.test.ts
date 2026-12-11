@@ -1,29 +1,22 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
-import * as Sentry from "@/chat/sentry";
-import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
+import { executeAgentRun } from "@/chat/agent";
+import { missingAutomationSkillReason } from "@/automations/skill";
 import { finalizeFailedTurnReplyWithEvent } from "@/chat/services/turn-failure-response";
 import { useAppContext } from "../../fixtures/app-context";
+import { useLogRecords } from "../../fixtures/logging";
+import { useSentryCapture } from "../../fixtures/sentry";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-const testApp = useAppContext();
+const testApp = useAppContext({ env: { AI_MODEL: "openai/gpt-5.4" } });
 
-const originalAiModel = process.env["AI_MODEL"];
-
-process.env["AI_MODEL"] = "openai/gpt-5.4";
-
-vi.mock("@/chat/skills", () => ({
-  discoverSkills: vi.fn(async () => {
-    throw new Error("discover failed");
-  }),
-  findSkillByName: vi.fn(),
-  parseSkillInvocations: vi.fn(() => []),
-}));
-
-const { executeAgentRun } = await import("@/chat/agent");
+// An Automation run whose skill is no longer installed fails at startup,
+// before the model runs.
+const RETIRED_SKILL_DISPATCH = { id: "automation-run-1", skill: "retired" };
+const RETIRED_SKILL_ERROR = missingAutomationSkillReason("retired");
 
 const LOCAL_DESTINATION = {
   platform: "local" as const,
@@ -31,40 +24,14 @@ const LOCAL_DESTINATION = {
 };
 const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.conversationId);
 describe("executeAgentRun error path", () => {
-  const sentEvents: Sentry.ErrorEvent[] = [];
-  let client: ReturnType<typeof Sentry.init>;
-
-  beforeAll(() => {
-    client = Sentry.init({
-      dsn: "https://public@example.com/1",
-      defaultIntegrations: false,
-      transport: () => ({
-        send: async (envelope) => {
-          for (const [header, payload] of envelope[1]) {
-            if (header.type === "event") {
-              sentEvents.push(payload as Sentry.ErrorEvent);
-            }
-          }
-          return { statusCode: 200 };
-        },
-        flush: async () => true,
-      }),
-    });
-  });
-
-  afterAll(async () => {
-    await client?.close();
-    if (originalAiModel === undefined) {
-      delete process.env["AI_MODEL"];
-    } else {
-      process.env["AI_MODEL"] = originalAiModel;
-    }
-  });
+  const { events: sentEvents } = useSentryCapture();
+  const records = useLogRecords();
 
   it("preserves sandbox dependency hash on non-retryable failures", async () => {
     const outcome = await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-sandbox-failure",
+      dispatch: RETIRED_SKILL_DISPATCH,
       instruction: { text: "hello" },
       destination: LOCAL_DESTINATION,
       source: LOCAL_SOURCE,
@@ -81,7 +48,7 @@ describe("executeAgentRun error path", () => {
 
     // Raw exception text stays in diagnostics; it is never reply text.
     expect(reply!.text).toBe("");
-    expect(reply!.diagnostics.errorMessage).toBe("discover failed");
+    expect(reply!.diagnostics.errorMessage).toBe(RETIRED_SKILL_ERROR);
     expect(reply!.diagnostics.assistantMessageCount).toBe(0);
     expect(reply!.sandboxRef).toEqual({
       id: "sb-123",
@@ -93,28 +60,20 @@ describe("executeAgentRun error path", () => {
   });
 
   it("reports a startup failure once, with request context", async () => {
-    const records: EmittedLogRecord[] = [];
-    const unregister = registerLogRecordSink((record) => records.push(record));
-    sentEvents.length = 0;
-
-    let outcome: AgentRunOutcome;
-    try {
-      outcome = await executeAgentRun(testApp(), {
-        conversationId: LOCAL_DESTINATION.conversationId,
-        turnId: "turn-context-failure",
-        runId: "run-context-failure",
-        instruction: { text: "hello" },
-        actor: {
-          platform: "local",
-          userId: "local-user",
-          userName: "alice",
-        },
-        destination: LOCAL_DESTINATION,
-        source: LOCAL_SOURCE,
-      });
-    } finally {
-      unregister();
-    }
+    const outcome: AgentRunOutcome = await executeAgentRun(testApp(), {
+      conversationId: LOCAL_DESTINATION.conversationId,
+      turnId: "turn-context-failure",
+      dispatch: RETIRED_SKILL_DISPATCH,
+      runId: "run-context-failure",
+      instruction: { text: "hello" },
+      actor: {
+        platform: "local",
+        userId: "local-user",
+        userName: "alice",
+      },
+      destination: LOCAL_DESTINATION,
+      source: LOCAL_SOURCE,
+    });
 
     const failure = records.find(
       (record) => record.eventName === "agent.turn.provider_error",
@@ -136,7 +95,6 @@ describe("executeAgentRun error path", () => {
     const finalized = finalizeFailedTurnReplyWithEvent(testApp(), {
       reply: result!,
     });
-    await client?.flush();
     const eventId = result!.diagnostics.eventId;
     expect(eventId).toBeDefined();
     expect(sentEvents.map((event) => event.event_id)).toEqual([eventId]);
@@ -151,6 +109,7 @@ describe("executeAgentRun error path", () => {
     const outcome = await executeAgentRun(testApp(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-reasoning-failure",
+      dispatch: RETIRED_SKILL_DISPATCH,
       instruction: { text: "hello" },
       reasoning: "low",
       destination: LOCAL_DESTINATION,
@@ -168,6 +127,7 @@ describe("executeAgentRun error path", () => {
       executeAgentRun(testApp(), {
         conversationId: LOCAL_DESTINATION.conversationId,
         turnId: "turn-input-failure",
+        dispatch: RETIRED_SKILL_DISPATCH,
         instruction: { text: "hello" },
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
@@ -177,7 +137,7 @@ describe("executeAgentRun error path", () => {
           },
         },
       }),
-    ).rejects.toThrow("discover failed");
+    ).rejects.toThrow(RETIRED_SKILL_ERROR);
   });
 
   it("hard-fails missing destinations", async () => {

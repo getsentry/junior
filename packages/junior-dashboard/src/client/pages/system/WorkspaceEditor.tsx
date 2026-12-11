@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { Link } from "react-router";
 
 import { Button, buttonVariants } from "../../components/ui/button";
+import { StableLabel } from "../../components/ui/stable-label";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
 import { Field, FieldDescription, FieldLabel } from "../../components/ui/field";
@@ -220,11 +221,15 @@ export function WorkspaceEditor(props: WorkspaceEditorProps) {
 
         <div className="flex flex-wrap items-center gap-3 border-t border-dashboard-border-subtle pt-5">
           <Button disabled={!props.canSave} type="submit" variant="default">
-            {props.busy
-              ? "Saving…"
-              : props.editing
-                ? "Save changes"
-                : "Create Workspace"}
+            <StableLabel
+              labels={["Saving…", "Save changes", "Create Workspace"]}
+            >
+              {props.busy
+                ? "Saving…"
+                : props.editing
+                  ? "Save changes"
+                  : "Create Workspace"}
+            </StableLabel>
           </Button>
           <Link
             className={buttonVariants({ variant: "outline" })}

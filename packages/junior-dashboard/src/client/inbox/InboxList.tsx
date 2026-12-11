@@ -1,11 +1,12 @@
 import { useLocalStorage } from "@uidotdev/usehooks";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 
-import { conversationPath } from "../conversations/conversationRoutes";
+import { threadPath } from "../threads/threadRoutes";
 import { useDocumentTitle } from "../documentTitle";
 import { InlineError } from "../components/InlineError";
+import { recordContentShown } from "../sentry";
 import { MobileHeaderActionsPortal } from "../components/layout/DashboardChrome";
 import { HeaderBar } from "../components/layout/HeaderBar";
 import { PaneCollapsedControls } from "../components/layout/PaneNav";
@@ -13,12 +14,8 @@ import { Skeleton } from "../components/ui/skeleton";
 import { MessageObjectsProvider } from "../display-text/DisplayText";
 import { useMobileLayout } from "../layoutMedia";
 import { cn } from "../styles";
-import type { Conversation } from "../types";
-import {
-  useInboxData,
-  type ConversationRow,
-  type InboxFeedPages,
-} from "./inboxData";
+import type { Thread } from "../types";
+import { useInboxData, type ThreadRow, type InboxFeedPages } from "./inboxData";
 import { InboxDoneView } from "./InboxDoneView";
 import {
   DOCK_GUTTER,
@@ -32,7 +29,7 @@ import { heldRows, rowPlaces, type RowPlaces } from "./heldRows";
 import {
   askTypeOf,
   hasListFilters,
-  inConversationState,
+  inThreadState,
   ListFilters,
   listFiltersOf,
   withoutFilters,
@@ -58,7 +55,7 @@ import {
   inboxStackActions,
   useInboxRowActs,
 } from "./inboxRowActs";
-import { useLeaveCard, useLeaveRow } from "./rowMotion";
+import { holdRowCentered, useLeaveCard, useLeaveRow } from "./rowMotion";
 import { useLeaveClosedElsewhere } from "./inboxClosedElsewhere";
 import { InboxEmptyState, InboxSection, SweepControl } from "./InboxSection";
 import { InboxStack, STACK_ROW_KEYS, stackRows } from "./InboxStack";
@@ -97,12 +94,11 @@ function RowsLoading() {
  */
 export function InboxList(props: {
   error?: string;
-  loading: boolean;
   /** On a phone the list has its own page, under the entries. */
   phone?: boolean;
 }) {
   const data = useInboxData();
-  const ready = data.itemsLoaded && !props.loading;
+  const ready = data.itemsLoaded && data.conversationsLoaded;
   const state = useInboxListState(ready);
   const { view } = state;
   useDocumentTitle(INBOX_VIEW_LABELS[view]);
@@ -110,6 +106,10 @@ export function InboxList(props: {
   const conversationOf = (id: string | undefined) =>
     id === undefined ? undefined : data.conversationById.get(id);
   useEffect(readSnoozed, [readSnoozed]);
+  const inboxShown = view === "inbox" && ready;
+  useEffect(() => {
+    if (inboxShown) recordContentShown("Inbox list shown");
+  }, [inboxShown]);
   const done = useInboxItemsData({
     closed: true,
     enabled: data.signedIn && view === "done",
@@ -185,7 +185,7 @@ export function InboxList(props: {
       ? data.conversationRows.filter(
           (row) =>
             (!pinnedOnly || row.conversation?.pinnedAt) &&
-            inConversationState(
+            inThreadState(
               row.conversation,
               row.bundle?.needsYou ?? false,
               conversationState,
@@ -258,7 +258,11 @@ export function InboxList(props: {
           (row) => row.conversationId === linkedOpen.rootConversationId,
         )
       : -1;
-  const { expandedKey, listPath, loaded, setExpandedKey, showMore } = state;
+  const { expandedKey, listPath, loaded, scroller, setExpandedKey, showMore } =
+    state;
+  // The link's row stays centered after the link leaves the URL.
+  const releaseLinkedRow = useRef<() => void>(undefined);
+  useEffect(() => () => releaseLinkedRow.current?.(), []);
   useEffect(() => {
     if (!linkedId) return;
     // The router moves the URL as soon as the reader leaves, before this
@@ -295,8 +299,9 @@ export function InboxList(props: {
       const row = document.querySelector(
         `[data-inbox-row="${CSS.escape(linkedRowKey)}"]`,
       );
-      if (!row) return;
-      row.scrollIntoView({ block: "center" });
+      if (!row || !scroller.current) return;
+      releaseLinkedRow.current?.();
+      releaseLinkedRow.current = holdRowCentered(scroller.current, row);
       void navigate(withoutFilters(listPath), { replace: true });
       return;
     }
@@ -361,6 +366,7 @@ export function InboxList(props: {
     loaded,
     navigate,
     ready,
+    scroller,
     setExpandedKey,
     setLinkedItems,
     setTodoCollapsed,
@@ -393,7 +399,7 @@ export function InboxList(props: {
   const bundleRow = (
     row: InboxBundle,
     options: {
-      conversation?: Conversation;
+      conversation?: Thread;
       itemRow?: boolean;
       key?: string;
       /** Rows that leave with this one, as its stack in To do. */
@@ -518,7 +524,7 @@ export function InboxList(props: {
     row: InboxBundle,
     keyOf: (id: string) => string,
     options: {
-      conversation?: Conversation;
+      conversation?: Thread;
       snoozed?: boolean;
       take?: string;
       time?: string;
@@ -562,7 +568,7 @@ export function InboxList(props: {
         onSnoozeMenu={(open) => setSnoozeKey(open ? stackKey : undefined)}
         path={
           row.conversationId
-            ? conversationPath(row.conversationId)
+            ? threadPath(row.conversationId)
             : itemOwnerPath(row.newest)
         }
         snoozeMenuOpen={snoozeKey === stackKey}
@@ -581,7 +587,7 @@ export function InboxList(props: {
       </InboxStack>
     );
   };
-  const conversationRow = (row: ConversationRow) => {
+  const conversationRow = (row: ThreadRow) => {
     const key = `conversation:${row.conversationId}`;
     if (row.bundle)
       return bundleRow(row.bundle, {
@@ -907,7 +913,10 @@ export function InboxList(props: {
         <div
           className="thin-scrollbar min-h-0 overflow-y-auto overscroll-contain"
           data-inbox-scroll=""
-          onScroll={state.onScroll}
+          onScroll={(event) => {
+            state.onScroll(event);
+            focus.handlers.onScroll();
+          }}
           ref={state.scroller}
           onPointerEnter={(event) => {
             if (event.pointerType === "mouse") setHeld(rowPlaces(streamRows));

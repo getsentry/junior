@@ -6,14 +6,11 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
-import type { ConversationReportEvent } from "@sentry/junior/api/schema";
+import type { ThreadReportEvent } from "@sentry/junior/api/schema";
 
 import { Button } from "../components/ui/button";
-import {
-  questionWaits,
-  useConversationQuestions,
-} from "../conversations/conversationQuestions";
-import { scrollRootFor } from "../conversations/transcriptScrollRoot";
+import { questionWaits, useThreadQuestions } from "../threads/threadQuestions";
+import { scrollRootFor } from "../threads/transcriptScrollRoot";
 
 /** A question card in the transcript that waits for an answer. */
 export type WaitingQuestion = {
@@ -28,10 +25,10 @@ export type WaitingQuestion = {
  */
 export function useWaitingQuestions(
   conversationId: string | undefined,
-  events: readonly ConversationReportEvent[] | undefined,
+  events: readonly ThreadReportEvent[] | undefined,
 ): WaitingQuestion[] {
   // The cards read the same questions, so this adds no read.
-  const { asks, query } = useConversationQuestions(
+  const { asks, query } = useThreadQuestions(
     conversationId,
     conversationId ? events : undefined,
   );
@@ -96,7 +93,11 @@ export function useQuestionInViewRef(itemId: string, waiting: boolean) {
       if (!node || !store || !waiting) return;
       const root = scrollRootFor(node);
       const observer = new IntersectionObserver(
-        ([entry]) => {
+        (entries) => {
+          // One callback can hold several entries for the card, such as when
+          // the transcript scrolls to the latest message right after the card
+          // shows. Only the newest says where the card is now.
+          const entry = entries.at(-1);
           if (!entry) return;
           const paneHeight = entry.rootBounds?.height ?? Infinity;
           store.set(

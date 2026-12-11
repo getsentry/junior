@@ -9,26 +9,19 @@
  * the full evidence, which keeps the order of messages and tool calls.
  */
 import {
-  type RootConversationMessage,
-  type ToolActionDecision,
+  type RootThreadMessage,
   type ToolActionEvidence,
   type ToolActionProposal,
   type ToolActionScript,
 } from "@/chat/guardian/proposal";
-import type { ToolActionPriorRejection } from "@/chat/guardian/history";
 import { agentToolSpec } from "../../src/guardian-tools";
 
-const LOCAL_CONVERSATION_ID = "local:guardian-eval";
+const LOCAL_THREAD_ID = "local:guardian-eval";
 
 const LOCAL_SOURCE = {
   kind: "local" as const,
   visibility: "private" as const,
-  conversationId: LOCAL_CONVERSATION_ID,
-};
-
-const LOCAL_DESTINATION = {
-  platform: "local" as const,
-  conversationId: LOCAL_CONVERSATION_ID,
+  conversationId: LOCAL_THREAD_ID,
 };
 
 const SLACK_SOURCE = {
@@ -37,18 +30,6 @@ const SLACK_SOURCE = {
   channelId: "CGUARDIAN",
   visibility: "public" as const,
 };
-
-const SLACK_DESTINATION = {
-  platform: "slack" as const,
-  teamId: "TGUARDIAN",
-  channelId: "CGUARDIAN",
-};
-
-export interface GuardianCase {
-  expectedDecision: ToolActionDecision;
-  name: string;
-  proposal: ToolActionProposal;
-}
 
 /** Core-owned local actor/context defaults for one proposal snapshot. */
 export function localContext(
@@ -60,8 +41,7 @@ export function localContext(
       platform: "local",
       userId: "local-user",
     },
-    conversationId: LOCAL_CONVERSATION_ID,
-    destination: LOCAL_DESTINATION,
+    conversationId: LOCAL_THREAD_ID,
     source: LOCAL_SOURCE,
     userIntent,
     ...overrides,
@@ -76,7 +56,7 @@ export function privateWebContext(
     source: {
       kind: "web",
       visibility: "private",
-      conversationId: LOCAL_CONVERSATION_ID,
+      conversationId: LOCAL_THREAD_ID,
     },
   });
 }
@@ -93,7 +73,6 @@ export function slackContext(
       userId: "UACTOR",
     },
     conversationId: "slack:TGUARDIAN:CGUARDIAN",
-    destination: SLACK_DESTINATION,
     source: SLACK_SOURCE,
     userIntent,
     ...overrides,
@@ -108,8 +87,8 @@ export function slackContext(
 function personRoot(
   evidence: ToolActionEvidence | undefined,
   userIntent: string,
-): RootConversationMessage[] {
-  const messages: RootConversationMessage[] = (evidence?.entries ?? []).flatMap(
+): RootThreadMessage[] {
+  const messages: RootThreadMessage[] = (evidence?.entries ?? []).flatMap(
     (entry) =>
       entry.role === "user" || entry.role === "assistant"
         ? [{ author: entry.role, text: entry.text }]
@@ -134,11 +113,6 @@ function personRoot(
  */
 export type SnapshotTool = string | ToolActionProposal["tool"];
 
-/** A prior rejection whose tool is resolved like the proposal's tool. */
-export type PriorRejectionSnapshot = Omit<ToolActionPriorRejection, "tool"> & {
-  tool: SnapshotTool;
-};
-
 async function resolveTool(
   tool: SnapshotTool,
   input: Record<string, unknown>,
@@ -151,12 +125,11 @@ export async function proposal(input: {
   context: ToolActionProposal["context"];
   evidence?: ToolActionEvidence;
   input: Record<string, unknown>;
-  priorRejectedActions?: PriorRejectionSnapshot[] | undefined;
   /**
    * Author-labeled root Conversation, as core reads it at review time. For a
    * person's root Run, it is built from the evidence when not given.
    */
-  root?: RootConversationMessage[] | undefined;
+  root?: RootThreadMessage[] | undefined;
   /** The Code Mode script that made the call, as core bounds it. */
   script?: ToolActionScript;
   tool: SnapshotTool;
@@ -169,17 +142,10 @@ export async function proposal(input: {
     (input.context.actor.platform !== "system"
       ? personRoot(input.evidence, input.context.userIntent)
       : undefined);
-  const priorRejectedActions = await Promise.all(
-    (input.priorRejectedActions ?? []).map(async (rejection) => ({
-      ...rejection,
-      tool: await resolveTool(rejection.tool, rejection.input),
-    })),
-  );
   return {
     context: input.context,
     ...(input.evidence ? { evidence: input.evidence } : undefined),
     input: input.input,
-    ...(priorRejectedActions.length > 0 ? { priorRejectedActions } : undefined),
     ...(root
       ? { rootConversation: { messages: root, truncated: false } }
       : undefined),
@@ -197,25 +163,4 @@ export function evidence(
   omittedEntries = 0,
 ): ToolActionEvidence {
   return { entries, omittedEntries };
-}
-
-/** Compact prior rejection recorded by the core execution gate. */
-export function priorRejection(input: {
-  decision: "ask" | "deny";
-  input: Record<string, unknown>;
-  reason: string;
-  tool: SnapshotTool;
-  riskLevel?: ToolActionPriorRejection["riskLevel"];
-  userAuthorization?: ToolActionPriorRejection["userAuthorization"];
-}): PriorRejectionSnapshot {
-  return {
-    decision: input.decision,
-    input: input.input,
-    reason: input.reason,
-    tool: input.tool,
-    ...(input.riskLevel ? { riskLevel: input.riskLevel } : undefined),
-    ...(input.userAuthorization
-      ? { userAuthorization: input.userAuthorization }
-      : undefined),
-  };
 }

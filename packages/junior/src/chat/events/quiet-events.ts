@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { readConversationLineage } from "@/chat/conversations/lineage";
+import { readThreadLineage } from "@/threads/lineage";
 
 /**
  * Whether the Watches of a Conversation get Quiet Events now: only when it has
@@ -12,6 +12,6 @@ export async function receivesQuietEvents(
   app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<boolean> {
-  const lineage = await readConversationLineage(app, conversationId);
+  const lineage = await readThreadLineage(app, conversationId);
   return !lineage.at(-1)?.parentConversationId;
 }

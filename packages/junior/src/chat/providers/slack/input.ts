@@ -4,13 +4,10 @@ import type { AgentSteeringMessage } from "@/chat/agent/types";
 import { createActor, parseActorUserId } from "@/chat/actor";
 import {
   instructionProvenanceFor,
-  type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
-import {
-  commitMessages,
-  loadConversationProjection,
-} from "@/chat/conversations/projection";
-import type { PiMessage } from "@/chat/pi/messages";
+  type ThreadMessageProvenance,
+} from "@/threads/provenance";
+import { commitMessages, loadThreadProjection } from "@/threads/projection";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { QueuedTurnMessage } from "@/chat/runtime/turn-input";
 import { getMessageTimestamp } from "@/chat/slack/message/identity";
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";
@@ -37,7 +34,7 @@ export function inboundMessageActor(
 export function inboundMessageProvenance(
   queued: QueuedTurnMessage,
   teamId: string,
-): ConversationMessageProvenance {
+): ThreadMessageProvenance {
   const identity = getMessageActorIdentity(queued.message);
   const author =
     identity && "platform" in identity
@@ -74,7 +71,7 @@ export async function saveSteeringMessages(
     conversationId: string;
     messages: Array<{
       message: PiMessage;
-      provenance: ConversationMessageProvenance;
+      provenance: ThreadMessageProvenance;
     }>;
   },
 ): Promise<boolean> {
@@ -88,7 +85,7 @@ export async function saveSteeringMessages(
     return false;
   }
   try {
-    const projection = await loadConversationProjection(app, {
+    const projection = await loadThreadProjection(app, {
       conversationId: args.conversationId,
     });
     const missing = withoutSavedSteeringMessages(

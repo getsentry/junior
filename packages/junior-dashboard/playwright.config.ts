@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const chrome = {
   ...devices["Desktop Chrome"],
-  // Blacksmith's Ubuntu runner includes Chrome. Use it in GitHub Actions so
+  // GitHub's Ubuntu runner includes Chrome. Use it in GitHub Actions so
   // the e2e job does not depend on apt package mirrors during Playwright
   // setup. Not on `CI`: other machines, such as Junior's sandbox, set it too.
   ...(process.env["GITHUB_ACTIONS"] ? { channel: "chrome" } : undefined),
@@ -18,6 +18,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env["CI"]),
   retries: process.env["CI"] ? 1 : 0,
+  // The CI e2e runner has 4 vCPU, and the default uses only half of them.
+  ...(process.env["GITHUB_ACTIONS"] ? { workers: 4 } : undefined),
   // A broken build fails every journey. Stop early instead of waiting for
   // each timeout and retry until the CI job limit.
   ...(process.env["CI"] ? { maxFailures: 10 } : undefined),

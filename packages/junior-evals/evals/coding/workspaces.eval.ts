@@ -1,7 +1,11 @@
 import { describe, expect } from "vitest";
 import { slackMention } from "@junior-evals/fixture/inputs";
 import { insertWorkspace } from "@junior-evals/fixture/insert";
-import { toolCallsOf, toolOutput } from "@junior-evals/fixture/results";
+import {
+  toolCallsOf,
+  toolOutput,
+  type ToolCall,
+} from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
 
 describe("Workspaces", () => {
@@ -49,6 +53,60 @@ describe("Workspaces", () => {
     expect(switches.filter((call) => call.status === "error")).toEqual([]);
   });
 
+  test("when bash refuses a clone of a repository that a Workspace includes, switch to that Workspace", async ({
+    app,
+    run,
+  }) => {
+    await insertWorkspace(app, {
+      name: "payments-stack",
+      repos: [{ provider: "github", repo: "getsentry/billing-api" }],
+    });
+    const conversation = await run(
+      slackMention(
+        "Run `git clone https://github.com/getsentry/billing-api` in your sandbox. I'll ask about the code next.",
+      ),
+    );
+
+    expect(
+      bashClones(conversation),
+      "No bash clone: this run does not test the redirect",
+    ).not.toEqual([]);
+    // The redirect names the Workspace, so no tool search and no clone call
+    // that fails because the Workspace exists.
+    expect(
+      toolCallsOf("switchWorkspace", ...conversation.turns).map(
+        (call) => call.input,
+      ),
+    ).toContainEqual({ name: "payments-stack" });
+    expect(
+      toolCallsOf("github_cloneRepository", ...conversation.turns),
+    ).toEqual([]);
+    expect(toolCallsOf("searchTools", ...conversation.turns)).toEqual([]);
+  });
+
+  test("when bash refuses a clone and no Workspace includes the repository, call the clone tool without a tool search", async ({
+    run,
+  }) => {
+    const conversation = await run(
+      slackMention(
+        "Run `gh repo clone getsentry/billing-api` in your sandbox. I'll ask about the code next.",
+      ),
+    );
+
+    expect(
+      bashClones(conversation),
+      "No bash clone: this run does not test the redirect",
+    ).not.toEqual([]);
+    expect(
+      toolCallsOf("github_cloneRepository", ...conversation.turns).map(
+        (call) => call.input,
+      ),
+    ).toContainEqual(
+      expect.objectContaining({ repo: "getsentry/billing-api" }),
+    );
+    expect(toolCallsOf("searchTools", ...conversation.turns)).toEqual([]);
+  });
+
   test("when a Workspace snapshot is still building, end the Turn instead of waiting for it", async ({
     app,
     run,
@@ -86,3 +144,11 @@ describe("Workspaces", () => {
     ).not.toContainEqual(expect.stringMatching(/\bsleep\b/));
   });
 });
+
+function bashClones(conversation: { turns: Array<{ toolCalls: ToolCall[] }> }) {
+  return toolCallsOf("bash", ...conversation.turns).filter((call) =>
+    /\bclone\b/.test(
+      String((call.input as { command?: unknown } | undefined)?.command),
+    ),
+  );
+}

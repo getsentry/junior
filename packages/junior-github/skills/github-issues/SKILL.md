@@ -72,11 +72,9 @@ Follow [references/research-rules.md](references/research-rules.md) for cross-ty
 - Never infer a solution from research. If a user-provided proposal must be preserved, attribute it as a proposal and keep it separate from verified diagnosis.
 - Preserve material source references inline.
 
-**Source attribution:**
+**Supporting material:**
 
-- The runtime adds the verified `Requested by` block. Do not add or rewrite requester attribution in model-authored body text.
-- If the person who originally reported or observed the problem differs from the issue creator, capture that with durable body text such as `Reported by @alice.` or `Raised by @alice during incident triage.` Use their GitHub `@login` so GitHub notifies them. Get it from `userLookup` (`linked_identities` with provider `github`, else a GitHub link in `profile_fields`). With no login, write the name. Never guess a login.
-- Attach screenshots from the thread when present. For GitHub Markdown, first publish each local image with `publishImage` (the image becomes public to anyone with the URL), then embed the returned URL in the issue body or comment. Do not use private Slack file links or conversation attachment URLs.
+- Attach screenshots from the thread when present. Embed each one by its sandbox path, such as `![screenshot](/path/shot.png)`. The tool publishes it as an image that anyone with the URL can see. Do not use private Slack file links or conversation attachment URLs.
 - Include code snippets, related issues, and related PRs only when they materially improve the issue.
 
 ### 4. Verify draft

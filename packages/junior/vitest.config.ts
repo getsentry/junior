@@ -1,12 +1,15 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { loadJuniorTestEnvFiles } from "./tests/fixtures/env";
 
 const workspaceRoot = path.resolve(__dirname, "../..");
 const packageRoot = process.cwd();
 
-loadJuniorTestEnvFiles({ workspaceRoot, packageRoots: [packageRoot] });
+loadJuniorTestEnvFiles({
+  env: process.env,
+  workspaceRoot,
+  packageRoots: [packageRoot],
+});
 
 process.env["AI_GATEWAY_API_KEY"] = "test-gateway-key";
 process.env["JUNIOR_SECRET"] = "junior-test-secret";
@@ -46,25 +49,31 @@ export default defineConfig({
     // Undo vi.stubEnv after each test, so env does not leak into later files
     // in the same worker.
     unstubEnvs: true,
-    // Inject the `pg` tracing channels that SQL budget tests count.
-    execArgv: [
-      "--import",
-      pathToFileURL(
-        path.resolve(__dirname, "tests/fixtures/pg-tracing-hook.ts"),
-      ).href,
-    ],
-    exclude: [
-      "tests/unit/workflow/**/*.test.ts",
-      "tests/integration/workflow/**/*.test.ts",
-    ],
+    provide: { liveAiGateway: false },
+    // Sentry's runtime hook injects tracing channels into packages such as
+    // `pg` and pi-ai, as the build does in production. SQL budget tests
+    // count `pg` calls, and model spans come from pi-ai.
+    execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
     projects: [
       {
         extends: true,
-        test: { name: "unit", include: ["tests/unit/**/*.test.ts"] },
+        test: {
+          name: "unit",
+          include: ["tests/unit/**/*.test.ts"],
+          // Files in a worker share module state, so each file restores
+          // what it changes.
+          isolate: false,
+        },
       },
       {
         extends: true,
-        test: { name: "component", include: ["tests/component/**/*.test.ts"] },
+        test: {
+          name: "component",
+          include: ["tests/component/**/*.test.ts"],
+          // Files in a worker share module state, so each file restores
+          // what it changes.
+          isolate: false,
+        },
       },
       {
         extends: true,
@@ -83,12 +92,7 @@ export default defineConfig({
       "tests/msw/setup.ts",
       "tests/fixtures/postgres/setup.ts",
       "tests/fixtures/setup.ts",
+      "tests/fixtures/logging.ts",
     ],
-    coverage: {
-      provider: "v8",
-      reporter: ["json", "lcov"],
-      reportsDirectory: "./coverage",
-      include: ["src/**/*.{ts,tsx}"],
-    },
   },
 });

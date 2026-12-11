@@ -8,21 +8,22 @@ import { createJuniorApi } from "@/api";
 import { defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { searchReportSchema } from "@/api/schema";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { createSqlStore } from "@/threads/sql/store";
 import { recordCodeChange } from "@/chat/code/store";
-import { closeInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { insertInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
 import { reembedMemories } from "@/chat/memory/reembed";
 import { memoryDb } from "@/chat/memory/store";
 import { createPluginEmbedder } from "@/chat/plugins/model";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { changeTodos } from "@/chat/todos/store";
 import type { TodoStatus } from "@/chat/todos/types";
 import {
   fallbackShortTitle,
   SHORT_TITLE_MAX_LENGTH,
 } from "@/chat/services/short-title";
-import { juniorConversationParticipants } from "@/db/schema";
+import { juniorThreadParticipants } from "@/db/schema";
 import { juniorMemoryMemories } from "@/db/schema/memory";
 import { readStats } from "@/stats";
 import { mockEmbeddings } from "../../fixtures/retrieval-models";
@@ -193,7 +194,7 @@ async function memory(
   await reembedMemories({
     batchSize: 10,
     db,
-    embedder: createPluginEmbedder(testApp().config.bot, "memory"),
+    embedder: createPluginEmbedder(testApp().config, "memory"),
   });
   if (Object.keys(changes).length > 0) {
     await db
@@ -222,7 +223,7 @@ async function todos(
 }
 
 /** Store a local root Conversation, with `participantId` as a Participant. */
-async function rootConversation(args: {
+async function rootThread(args: {
   conversationId: string;
   participantId?: string;
   visibility: "private" | "public";
@@ -235,7 +236,7 @@ async function rootConversation(args: {
     visibility: args.visibility,
   });
   if (args.participantId) {
-    await testApp().sql.db().insert(juniorConversationParticipants).values({
+    await testApp().sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
       rootConversationId: args.conversationId,
       userId: args.participantId,
@@ -453,11 +454,11 @@ describe("search API", () => {
 
   it("finds To-dos only where the viewer sees the Conversation's private content, open ones first", async () => {
     const viewer = await person(testApp(), VIEWER);
-    await rootConversation({
+    await rootThread({
       conversationId: "local:search:public",
       visibility: "public",
     });
-    await rootConversation({
+    await rootThread({
       conversationId: "local:search:mine",
       participantId: viewer.id,
       visibility: "private",
@@ -468,7 +469,7 @@ describe("search API", () => {
       parentConversationId: "local:search:mine",
     });
     // The viewer sees only redacted To-dos here, at the root and in a child.
-    await rootConversation({
+    await rootThread({
       conversationId: "local:search:redacted",
       visibility: "private",
     });
@@ -580,7 +581,7 @@ describe("search API", () => {
     await memory(randomUUID(), `Deploy ${"x".repeat(1_000)}`);
     // As long as a stored id: an agent id.
     const budgetConversationId = `agent:${"0".repeat(32)}`;
-    await rootConversation({
+    await rootThread({
       conversationId: budgetConversationId,
       participantId: viewer.id,
       visibility: "private",
@@ -657,7 +658,7 @@ describe("search API", () => {
         nowMs: number,
         owner: { id: "slack:C123:owner", kind: "conversation" },
         subject: { id, kind: "github:pull_request" },
-        title: `Review requested · #${number}`,
+        title: "",
       });
     };
     const resumable = await pullRequestItem("1001", 946);
@@ -676,14 +677,19 @@ describe("search API", () => {
         {
           id: resumable!.id,
           status: "open",
-          title: "Review requested · #946",
+          title:
+            "Review requested · getsentry/junior#946 Make deploys resumable",
         },
       ],
     });
     // The item's own text still matches.
     expect((await report(search("review", "inboxItems"))).inboxItems).toEqual([
-      expect.objectContaining({ title: "Review requested · #947" }),
-      expect.objectContaining({ title: "Review requested · #946" }),
+      expect.objectContaining({
+        title: "Review requested · getsentry/junior#947 Rotate the signing key",
+      }),
+      expect.objectContaining({
+        title: "Review requested · getsentry/junior#946 Make deploys resumable",
+      }),
     ]);
   });
 });

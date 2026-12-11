@@ -6,8 +6,9 @@ summary: Follow a conversation from its first turn to done, and read its status 
 prerequisites:
   - /concepts/conversations/
 related:
+  - /concepts/conversations/execution-model/
   - /concepts/watches/
-  - /concepts/automations/
+prev: "Conversations"
 ---
 
 import Diagram from "../../../../components/Diagram.astro";
@@ -28,7 +29,7 @@ A conversation starts working when it gets input. Then it may need a person, fai
 | <StatusBadge status="working" /> | A turn runs or waits to start. | Animated ring |
 | <StatusBadge status="needs_input" /> | It is blocked on a person, such as a sign-in or a question. | Amber dot |
 | <StatusBadge status="failed" /> | The latest turn failed. | Red dot |
-| <StatusBadge status="idle" /> | The turn ended, but the work is not done, such as while a watch waits. | None |
+| <StatusBadge status="idle" /> | The turn ended, but the work is not done, such as while a [watch](/concepts/watches/) waits. | None |
 | <StatusBadge status="done" /> | The work is finished. | None |
 | <StatusBadge status="stopped" /> | A person or the parent agent stopped it. | None |
 
@@ -85,8 +86,8 @@ A conversation can start child agents. Lists, the Space sidebar, and the Threads
   maxWidth="40rem"
 />
 
-For the full rules, such as interim results and the automated-turn limit, see [design/conversation-status.md](https://github.com/getsentry/junior/blob/main/design/conversation-status.md).
+For the full rules, such as interim results and the automated-turn limit, see [design/thread-status.md](https://github.com/getsentry/junior/blob/main/design/thread-status.md).
 
 ## Next Step
 
-Read [Watches](/concepts/watches/) to see how a conversation waits for an event.
+Read [Execution Model](/concepts/conversations/execution-model/) to see how a turn runs, pauses, and recovers.

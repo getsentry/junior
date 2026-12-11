@@ -1,6 +1,6 @@
 import Foundation
 
-/// This build of the app, from the Info.plist keys that `project.yml` sets.
+/// This build of the app, from the keys in `Junior/Info.plist`.
 /// TestFlight builds get the channel and the commit from `fastlane/Fastfile`.
 /// Local builds have neither.
 public struct AppBuild: Equatable, Sendable {

@@ -1,33 +1,28 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { guardianAppDeps } from "../../fixtures/guardian-gate";
+import { describe, expect, it, vi } from "vitest";
+import {
+  guardianAppDeps,
+  proposalGuardian,
+  type ProposalReviewer,
+} from "../../fixtures/guardian-gate";
 import { PluginAuthorizationPauseError } from "@/chat/services/plugin-auth-orchestration";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
-import { createCurrentGuardian } from "@/chat/guardian/current";
 import {
   createToolActionReview,
   type ToolActionReview,
 } from "@/chat/guardian/gate";
-import type { ToolActionReviewer } from "@/chat/guardian/proposal";
 import { createReportProgressTool } from "@/chat/tools/runtime/report-progress";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import type { Skill } from "@/chat/skills";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { useAppContext } from "../../fixtures/app-context";
+import { createToolState } from "@/chat/tool-support/create-tools";
+import { useSentryCapture } from "../../fixtures/sentry";
 
 const testApp = useAppContext();
-
-const { handleToolExecutionError } = vi.hoisted(() => ({
-  handleToolExecutionError: vi.fn((error: unknown) => {
-    throw error;
-  }),
-}));
-
-vi.mock("@/chat/tool-support/tool-error-handler", () => ({
-  handleToolExecutionError,
-}));
+const sentry = useSentryCapture();
 
 const githubSkill: Skill = {
   name: "github",
@@ -39,7 +34,7 @@ const githubSkill: Skill = {
 };
 
 function actionReview(
-  reviewer: ToolActionReviewer,
+  reviewer: ProposalReviewer,
   userIntent: string,
   onFatal = vi.fn(),
 ): ToolActionReview {
@@ -48,10 +43,6 @@ function actionReview(
       actor: { platform: "local", userId: "local-user" },
       conversationId: "local:tool-review",
       ...guardianAppDeps(testApp(), "local:tool-review"),
-      destination: {
-        platform: "local",
-        conversationId: "local:tool-review",
-      },
       source: {
         kind: "local",
         visibility: "private",
@@ -61,15 +52,11 @@ function actionReview(
     },
     onDecision: vi.fn(async () => undefined),
     onFatal,
-    guardian: (batch) => createCurrentGuardian(reviewer, batch),
+    guardian: (batch) => proposalGuardian(reviewer, batch),
   });
 }
 
 describe("Pi tool adapter", () => {
-  beforeEach(() => {
-    handleToolExecutionError.mockClear();
-  });
-
   it("emits assistant status when reportProgress runs through executeTool", async () => {
     const sandbox = new SkillSandbox([], []);
     const onStatus = vi.fn(async () => undefined);
@@ -304,7 +291,6 @@ describe("Pi tool adapter", () => {
       details: { aborted: true, target: "demo" },
       isError: false,
     });
-    expect(handleToolExecutionError).not.toHaveBeenCalled();
   });
 
   it("reports a preempted tool that ignores the abort as an attempt with unknown outcome", async () => {
@@ -380,11 +366,9 @@ describe("Pi tool adapter", () => {
   it("reviews validated actions immediately before execution", async () => {
     const sandbox = new SkillSandbox([], []);
     const execute = vi.fn(async () => ({ ok: true }));
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
       decision: "allow" as const,
       reason: "The action matches the request.",
-      riskLevel: "low" as const,
-      userAuthorization: "high" as const,
     }));
     const [demoTool] = createPiAgentTools(
       testApp(),
@@ -442,15 +426,18 @@ describe("Pi tool adapter", () => {
       execute,
     };
     const activeTools = [managedTool];
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
       decision: "allow" as const,
       reason: "The user explicitly requested this deletion.",
-      riskLevel: "high" as const,
-      userAuthorization: "high" as const,
     }));
-    const callMcpTool = createCallMcpToolTool({
-      getResolvedActiveTools: () => activeTools,
-    });
+    const callMcpTool = createCallMcpToolTool(
+      {
+        activateProvider: async () => false,
+        getAvailableProviderCatalog: () => [],
+        getResolvedActiveTools: () => activeTools,
+      },
+      createToolState(),
+    );
     const tools = createPiAgentTools(testApp(), { callMcpTool }, sandbox, {
       spanContext: {},
       searchToolsRerank: {
@@ -501,11 +488,9 @@ describe("Pi tool adapter", () => {
   it("reviews semantic env without exposing hook-injected env", async () => {
     const sandbox = new SkillSandbox([], []);
     const execute = vi.fn(async () => ({ ok: true }));
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
       decision: "allow" as const,
       reason: "The action matches the request.",
-      riskLevel: "low" as const,
-      userAuthorization: "high" as const,
     }));
     const pluginHooks = {
       afterMcpTool: vi.fn(async () => []),
@@ -569,11 +554,9 @@ describe("Pi tool adapter", () => {
     const sandbox = new SkillSandbox([], []);
     const execute = vi.fn(async () => ({ ok: true }));
     const onToolResult = vi.fn();
-    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
       decision: "ask",
       reason: "Recurring work should be confirmed.",
-      riskLevel: "medium",
-      userAuthorization: "low",
     }));
     const reviewState = actionReview(
       { review },
@@ -638,13 +621,6 @@ describe("Pi tool adapter", () => {
       demoTool!.execute("tool-retry", { cadence: "weekly" }),
     ).rejects.toThrow("Recurring work should be confirmed.");
     expect(review).toHaveBeenCalledTimes(2);
-    expect(review.mock.calls[1]?.[0].priorRejectedActions).toEqual([
-      expect.objectContaining({
-        decision: "ask",
-        input: { cadence: "weekly" },
-        reason: "Recurring work should be confirmed.",
-      }),
-    ]);
     expect(
       reviewState.projectToolResult("tool-retry", { isError: true }),
     ).toMatchObject({
@@ -786,61 +762,42 @@ describe("Pi tool adapter", () => {
     expect(editTool?.executionMode).toBe("sequential");
   });
 
-  it("serializes tools whose actions may require review", () => {
+  it("runs reviewed tools and sandbox bash in parallel", () => {
     const sandbox = new SkillSandbox([], []);
-    const [automaticReviewTool, requiredReviewTool] = createPiAgentTools(
-      testApp(),
-      {
-        automaticReview: {
-          approvalMode: "auto",
-          description: "automatic review",
-          inputSchema: {},
-          executionMode: "parallel",
-          execute: async () => ({ ok: true }),
+    const [automaticReviewTool, requiredReviewTool, bashTool] =
+      createPiAgentTools(
+        testApp(),
+        {
+          automaticReview: {
+            approvalMode: "auto",
+            description: "automatic review",
+            inputSchema: {},
+            execute: async () => ({ ok: true }),
+          },
+          requiredReview: {
+            approvalMode: "review",
+            description: "required review",
+            inputSchema: {},
+            execute: async () => ({ ok: true }),
+          },
+          bash: createBashTool(),
         },
-        requiredReview: {
-          approvalMode: "review",
-          description: "required review",
-          inputSchema: {},
-          executionMode: "parallel",
-          execute: async () => ({ ok: true }),
+        sandbox,
+        {
+          spanContext: {},
+          searchToolsRerank: {
+            cost: { owner: "none" },
+            modelId: "test-fast-model",
+          },
         },
-      },
-      sandbox,
-      {
-        spanContext: {},
-        searchToolsRerank: {
-          cost: { owner: "none" },
-          modelId: "test-fast-model",
-        },
-      },
-    );
+      );
 
-    expect(automaticReviewTool?.executionMode).toBe("sequential");
-    expect(requiredReviewTool?.executionMode).toBe("sequential");
+    expect(automaticReviewTool?.executionMode).toBeUndefined();
+    expect(requiredReviewTool?.executionMode).toBeUndefined();
+    expect(bashTool?.executionMode).toBeUndefined();
   });
 
-  it("marks sandbox bash as sequential", () => {
-    const sandbox = new SkillSandbox([], []);
-    const [bashTool] = createPiAgentTools(
-      testApp(),
-      {
-        bash: createBashTool(),
-      },
-      sandbox,
-      {
-        spanContext: {},
-        searchToolsRerank: {
-          cost: { owner: "none" },
-          modelId: "test-fast-model",
-        },
-      },
-    );
-
-    expect(bashTool?.executionMode).toBe("sequential");
-  });
-
-  it("rethrows plugin auth pauses without reporting a tool failure", async () => {
+  it("rethrows plugin auth pauses", async () => {
     const sandbox = new SkillSandbox([githubSkill], [githubSkill]);
     const pluginAuthOrchestration = {
       maybeHandleAuthSignal: vi.fn(async () => {
@@ -912,10 +869,18 @@ describe("Pi tool adapter", () => {
         auth_required: authRequired,
       }),
     );
-    expect(handleToolExecutionError).not.toHaveBeenCalled();
+    // A failed call's span has a reason, also when the call pauses for auth.
+    expect(
+      sentry.spans.find(
+        (span) => span.attributes?.["sentry.op"] === "gen_ai.execute_tool",
+      )?.attributes,
+    ).toMatchObject({
+      "app.tool_error.reason": "unspecified",
+      "error.type": "PluginAuthorizationPauseError",
+    });
   });
 
-  it("rethrows disabled authorization errors without reporting a tool failure", async () => {
+  it("rethrows disabled authorization errors", async () => {
     const sandbox = new SkillSandbox([githubSkill], [githubSkill]);
     const pluginAuthOrchestration = {
       maybeHandleAuthSignal: vi.fn(async () => {
@@ -962,6 +927,5 @@ describe("Pi tool adapter", () => {
     await expect(
       bashTool!.execute("tool-2", { command: "gh issue view 123" }),
     ).rejects.toBeInstanceOf(AuthorizationFlowDisabledError);
-    expect(handleToolExecutionError).not.toHaveBeenCalled();
   });
 });

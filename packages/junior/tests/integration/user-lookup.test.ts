@@ -1,4 +1,4 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
@@ -823,7 +823,8 @@ describe("userLookup", () => {
 
   describe("registration", () => {
     it("is registered in createTools", async () => {
-      const { createTools } = await import("@/chat/tool-support/create-tools");
+      const { createTools, createToolState } =
+        await import("@/chat/tool-support/create-tools");
       const tools = createTools(
         [],
         {},
@@ -849,6 +850,7 @@ describe("userLookup", () => {
           },
           workspace: {} as any,
         },
+        { toolState: createToolState() },
       );
 
       expect(tools).toHaveProperty("userLookup");

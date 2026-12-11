@@ -16,7 +16,6 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import { logWarn } from "@/chat/logging";
 import type { EngineContext } from "@/core/engine-context";
-import { countMetric, withSpan } from "@/core/telemetry";
 import { publishDeliveryRetry } from "@/delivery/retry";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
 
@@ -30,9 +29,9 @@ const BATCH = 100;
  * Destination, whose replies no message will send.
  */
 export async function sweepDeliveries(
-  ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret">,
+  ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,
 ): Promise<void> {
-  await withSpan(
+  await ctx.tracer.withSpan(
     "delivery.sweep",
     {},
     async (span) => {
@@ -50,7 +49,7 @@ export async function sweepDeliveries(
           },
           { delayMs: 0 },
         );
-        countMetric("turn.sweep.requeued", {
+        ctx.tracer.countMetric("turn.sweep.requeued", {
           "app.turn.sweep.reason": "delivery_lost",
         });
         logWarn("turn.sweep.requeued", {

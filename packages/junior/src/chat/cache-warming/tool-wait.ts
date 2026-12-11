@@ -6,8 +6,13 @@
  * starts only at a Turn's end, so the two never count the same requests.
  */
 import type { AppContext } from "@/app/context-types";
+import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import * as z from "zod";
+import {
+  compat__turnEngineSchema,
+  type TurnEngine,
+} from "@/chat/configuration/compat__turn-engine";
 import { logInfo, logWarn, setSpanStatus, withSpan } from "@/chat/logging";
 import {
   decideWarmup,
@@ -21,7 +26,6 @@ import {
   cachedPrefixTokens,
   connectedState,
   KEY_PREFIX,
-  providerCacheTtlMs,
   sendWarmup,
   cacheTtlMs,
   warmupTiming,
@@ -38,9 +42,9 @@ import {
 const TOOL_WAIT_GAPS_KEY = `${KEY_PREFIX}:gaps:tool_wait`;
 const TOOL_WAIT_GAPS_MAX = 2_000;
 const TOOL_WAIT_GAPS_TTL_MS = 30 * 24 * 60 * MINUTE_MS;
-// The first warmup runs at least 255 seconds after the request (5-minute TTL
+// The first warmup runs at least 280 seconds after the request (5-minute TTL
 // minus the margin), and the return chance at t uses only gaps past the start
-// of t's histogram bin, 4 minutes for 255 seconds. So waits under 2 minutes
+// of t's histogram bin, 4 minutes for 280 seconds. So waits under 2 minutes
 // never change a decision, and skipping them keeps short tool calls free of
 // state writes.
 const MIN_RECORDED_TOOL_WAIT_MS = 2 * MINUTE_MS;
@@ -56,6 +60,8 @@ const storedWaitSchema = z
     warmed: z.boolean(),
     /** Unset in waits stored before it was. */
     warmups: z.number().int().nonnegative().optional(),
+    /** Unset in waits stored before it was. */
+    engine: compat__turnEngineSchema.optional(),
   })
   .strict();
 
@@ -104,8 +110,12 @@ interface Waiting {
 
 /** Create the tool wait warmer of one agent run. */
 export function createToolWaitWarmer(
-  app: Pick<AppContext, "sql" | "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<
+    AppContext,
+    "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   conversationId: string,
+  engine: TurnEngine,
 ): ToolWaitWarmer {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let waiting: Waiting | undefined;
@@ -148,7 +158,7 @@ export function createToolWaitWarmer(
     return withSpan(
       "cache_warming.warmup",
       "cache_warming.warmup",
-      { conversationId, modelId: request.model.id },
+      { conversationId, modelId: request.model.id, turnEngine: engine },
       async (setSpanAttributes) => {
         const setOutcome = (
           outcome: string,
@@ -296,6 +306,7 @@ export function createToolWaitWarmer(
     await recordIdlePeriodSavings(app, previous.modelId, savings, {
       warmed: previous.warmed,
       outcome: idlePeriodOutcome(gap, savings, previous.warmups ?? 0),
+      engine: previous.engine,
     });
   };
 
@@ -305,6 +316,7 @@ export function createToolWaitWarmer(
     prefixTokens: open.prefixTokens,
     warmed: open.warmed,
     warmups: open.warmups,
+    engine,
   });
 
   return {

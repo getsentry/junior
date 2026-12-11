@@ -1,7 +1,5 @@
-import type { PluginAnnotations } from "./annotations";
 import type { PluginCodeChanges } from "./code";
 import type { PluginContext } from "./context";
-import type { ObjectAnnotation } from "./object-annotations";
 import type { EventPublisher } from "./events";
 import type { PluginState } from "./state";
 import type { PluginEventToolContext } from "./tools";
@@ -15,28 +13,17 @@ export interface PluginInboxSubjectKind {
   kind: string;
   label: string;
   /**
-   * Say what else a dismiss by the person who reads the item changes on
-   * the provider, such as `Also removes you from the reviewers on GitHub.`
-   * The Inbox shows it on Dismiss. `object` is the live card, unset when
-   * the kind has none or its read failed. Return undefined when their
-   * dismiss changes nothing there.
-   */
-  dismissNote?: (
-    object: ObjectAnnotation | undefined,
-    viewer: PluginInboxViewer,
-  ) => string | undefined;
-  /**
    * The subject id is the provider id of a code change that this plugin
    * records (`codeLinks`), such as a GitHub pull request id. Junior then
-   * reads the item's link and its search title from the code change.
+   * reads the item's link, name, and search title from the code change.
    */
   codeChange?: boolean;
   /**
    * Where the owner Conversation of an item is, which decides who can see
-   * it. A table maps the subject id to a `conversationId`, with a unique
-   * index (columns in snake_case). `annotation` names the Conversation that
-   * first saved an Annotation of the subject, so register each kind that an
-   * object Annotation uses.
+   * it: a table that maps the subject id to a `conversationId` (unique,
+   * snake_case columns), or `annotation`, the Conversation that first saved
+   * an object Annotation of the subject, whose title then names the item.
+   * Register each kind that an object Annotation uses.
    */
   owner: PluginInboxSubjectOwner | "annotation";
   /**
@@ -55,8 +42,8 @@ export interface PluginInboxSubjectKind {
   /**
    * Each assignee holds a role on the object, such as a GitHub assignee, so
    * they are on the item without the owner Conversation. Nobody can take it.
-   * A dismiss first calls `inboxItemDismissed` to remove the person's role,
-   * and fails when the hook fails. With nobody left, the item closes.
+   * A dismiss removes only the person who dismissed it, and changes nothing
+   * on the provider. With nobody left, the item closes.
    */
   assigneeRoles?: boolean;
 }
@@ -77,12 +64,22 @@ export interface PluginInboxKindAction {
 }
 
 /**
+ * What the open items of a kind ask: one `label` for every item, or the
+ * ask that a plugin table column stores for each subject. `junior upgrade`
+ * compiles it into a database view, so a change takes effect on the next
+ * upgrade.
+ */
+export type PluginInboxSubjectAsk =
+  | { label: string }
+  | PluginInboxSubjectStoredAsk;
+
+/**
  * The plugin table column that holds a subject's ask, keyed by the subject
  * id (snake_case), and the ask that each stored value names. A subject
  * whose row holds no value that `labels` names, or that has no row, asks
  * `defaultLabel`, else nothing.
  */
-export interface PluginInboxSubjectAsk {
+export interface PluginInboxSubjectStoredAsk {
   column: string;
   defaultLabel?: string;
   labels: Readonly<Record<string, string>>;
@@ -95,14 +92,6 @@ export interface PluginInboxSubjectOwner {
   conversationId: string;
   subjectId: string;
   table: string;
-}
-
-/**
- * The person who reads an item. `handle` is their account of the plugin's
- * provider, such as a GitHub login, when they linked one.
- */
-export interface PluginInboxViewer {
-  handle?: string;
 }
 
 /**
@@ -143,11 +132,6 @@ export interface PluginReviewNotice {
    * subject of an open item changes that item.
    */
   subject: PluginInboxItemSubject;
-  /**
-   * For an item that waits on its assignees, name their step, such as
-   * `Ready to merge · #946`. It is the reason that the dashboard shows.
-   */
-  title: string;
   /**
    * The assignees must act, such as merge a pull request that is ready. The
    * item then waits on them: its Conversation shows in their Needs you, and
@@ -209,28 +193,6 @@ export class PluginInboxItemOwnerError extends Error {
 /** Inbox items of a plugin, for the Conversation that each item belongs to. */
 export interface PluginConversationInboxItems {
   forConversation(conversationId: string): PluginInboxItems;
-}
-
-/**
- * A person dismissed an item of a subject kind with `assigneeRoles`. The
- * plugin removes them from the object on the provider, such as from a
- * GitHub issue's assignees.
- */
-export interface InboxItemDismissedHookContext extends PluginContext {
-  /** Annotations of the Conversation that the item belongs to. */
-  annotations: PluginAnnotations;
-  /** Junior's native code index, as from a plugin route. */
-  codeChanges: PluginCodeChanges;
-  /** The Conversation that the item belongs to. */
-  conversationId: string;
-  /**
-   * The person's account of the plugin's provider, such as a GitHub login.
-   * Unset when they linked none.
-   */
-  handle?: string;
-  nowMs: number;
-  /** The subject of the item, with the plugin's own kind. */
-  subject: PluginInboxItemSubject;
 }
 
 /** A person ran an action of the kind of an item that this plugin added. */

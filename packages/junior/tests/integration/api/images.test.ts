@@ -14,7 +14,7 @@ import sharp from "sharp";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { defineJuniorPlugins } from "@/app";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { identityAvatarUrl } from "@/chat/identities/avatar";
 import { MAX_IMAGE_BYTES } from "@/chat/images/fetch";
 import { imagePath, type ImageRef } from "@/chat/images/ids";

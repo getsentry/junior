@@ -4,40 +4,31 @@ import { getAgentReplyMessageId } from "@/chat/child-agents/ids";
 import { listChildAgents } from "@/chat/child-agents/list";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import type { AgentRun } from "@/chat/agent/types";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import { stopConversation } from "@/chat/conversations/stop";
+import { getThreadStoppedAtMs } from "@/threads/stop-state";
+import { stopThread } from "@/threads/stop";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
-import {
-  getConversationWorkState,
-  hasConversationStop,
-} from "@/chat/task-execution/store";
+import { getThreadWorkState, hasThreadStop } from "@/chat/task-execution/store";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { createStopAgentTool } from "@/chat/tools/runtime/stop-agent";
 import {
   abortableAgentRunner,
   spawnInput,
   loadTurnEvents,
-  parentConversationId,
-  prepareParentConversation,
+  parentThreadId,
+  prepareParentThread,
   createPublishChildTurn,
 } from "../fixtures/child-agents";
 import { neverRunAgentRunner } from "../fixtures/agent-runner";
-import {
-  stoppedConversationMessageTexts,
-  storeConversationStop,
-} from "../fixtures/conversation";
-import { createConversationWorkHarness } from "../fixtures/conversation-work";
+import { stoppedThreadMessageTexts, storeThreadStop } from "../fixtures/thread";
+import { createThreadWorkHarness } from "../fixtures/thread-work";
 import { finishRun } from "../fixtures/thread-input";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-async function stopAgent(
-  conversationId: string,
-  parent = parentConversationId,
-) {
+async function stopAgent(conversationId: string, parent = parentThreadId) {
   return await createStopAgentTool(testApp(), parent).execute!(
     { conversation_id: conversationId },
     {},
@@ -47,7 +38,7 @@ async function stopAgent(
 async function listAgents() {
   return (
     await createListAgentsTool(testApp(), {
-      conversationId: parentConversationId,
+      conversationId: parentThreadId,
     }).execute!({}, {})
   ).agents;
 }
@@ -57,9 +48,8 @@ async function listAgents() {
  * child work from the queue, as the queue callback does.
  */
 async function createHarness(agentRunner: AgentRunner) {
-  const { conversationStore, fixture } =
-    await prepareParentConversation(testApp());
-  const work = await createConversationWorkHarness(testApp(), agentRunner);
+  const { conversationStore, fixture } = await prepareParentThread(testApp());
+  const work = await createThreadWorkHarness(testApp(), agentRunner);
   const { queue, state } = work;
   return {
     close: async () => await fixture.close(),
@@ -67,8 +57,7 @@ async function createHarness(agentRunner: AgentRunner) {
     /** Deliver a result of a child's Turn to its parent. */
     deliver: createPublishChildTurn(testApp(), { queue, state }),
     mailbox: async (conversationId: string) =>
-      (await getConversationWorkState({ conversationId, state }))?.messages ??
-      [],
+      (await getThreadWorkState({ conversationId, state }))?.messages ?? [],
     /** Give a child a message as the parent's `messageAgent` does. */
     message: async (
       childConversationId: string,
@@ -82,7 +71,7 @@ async function createHarness(agentRunner: AgentRunner) {
           childConversationId,
           idempotencyKey,
           input,
-          parentConversationId,
+          parentConversationId: parentThreadId,
           parentToolCallId: idempotencyKey,
           parentTurnId: idempotencyKey,
         },
@@ -150,12 +139,12 @@ describe("stopping child agents", () => {
         conversation_id: childId,
         stopped: true,
       });
-      const work = await getConversationWorkState({
+      const work = await getThreadWorkState({
         conversationId: childId,
         state: harness.state,
       });
       await expect(
-        hasConversationStop({
+        hasThreadStop({
           conversationId: childId,
           runId: work!.execution.runId!,
           state: harness.state,
@@ -168,7 +157,7 @@ describe("stopping child agents", () => {
 
       // The parent asked for the stop, so it gets no result, and the unread
       // reply is dropped.
-      await expect(harness.mailbox(parentConversationId)).resolves.toEqual([]);
+      await expect(harness.mailbox(parentThreadId)).resolves.toEqual([]);
       await expect(loadTurnEvents(testApp(), childId)).resolves.toContainEqual(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -196,7 +185,7 @@ describe("stopping child agents", () => {
         harness.message(childId, "after-stop", "short task"),
       ).resolves.toEqual({ delivery: "started" });
       await expect(
-        getConversationStoppedAtMs(testApp(), childId),
+        getThreadStoppedAtMs(testApp(), childId),
       ).resolves.toBeUndefined();
       await expect(listAgents()).resolves.toEqual([
         expect.objectContaining({
@@ -205,7 +194,7 @@ describe("stopping child agents", () => {
         }),
       ]);
       // The new task does not bring back the stopped work's reply.
-      await expect(harness.mailbox(parentConversationId)).resolves.toEqual([]);
+      await expect(harness.mailbox(parentThreadId)).resolves.toEqual([]);
     } finally {
       await harness.close();
     }
@@ -236,7 +225,7 @@ describe("stopping child agents", () => {
         update: { status: "done", text: "Old finding." },
         turnId: "turn_watch-event",
       });
-      await expect(harness.mailbox(parentConversationId)).resolves.toEqual([
+      await expect(harness.mailbox(parentThreadId)).resolves.toEqual([
         quietResult,
         expect.objectContaining({
           inboundMessageId: getAgentReplyMessageId(childId, "turn_watch-event"),
@@ -245,7 +234,7 @@ describe("stopping child agents", () => {
 
       const beforeStopMs = Date.now();
       await stopAgent(childId);
-      await expect(harness.mailbox(parentConversationId)).resolves.toEqual([]);
+      await expect(harness.mailbox(parentThreadId)).resolves.toEqual([]);
       // A reply that the Turn sent before the stop reaches the parent's
       // mailbox after the stop dropped the unread ones.
       const sendLateReply = async () =>
@@ -257,21 +246,21 @@ describe("stopping child agents", () => {
           update: { status: "done", text: "Late finding." },
           sender: {
             childConversationId: childId,
-            parentConversationId,
+            parentConversationId: parentThreadId,
           },
           turnId: "turn_watch-event",
           state: harness.state,
         });
       await sendLateReply();
-      await expect(harness.mailbox(parentConversationId)).resolves.toEqual([]);
+      await expect(harness.mailbox(parentThreadId)).resolves.toEqual([]);
       // The parent gives the child a new task in the same Turn.
       await harness.message(childId, "after-loop-stop", "short task");
       await expect(
-        getConversationStoppedAtMs(testApp(), childId),
+        getThreadStoppedAtMs(testApp(), childId),
       ).resolves.toBeUndefined();
       // The stopped Turn's retry sends the dropped reply again.
       await sendLateReply();
-      await expect(harness.mailbox(parentConversationId)).resolves.toEqual([]);
+      await expect(harness.mailbox(parentThreadId)).resolves.toEqual([]);
 
       // A person's stop of a child drops its unread reply too.
       const watcherId = await harness.spawn({
@@ -286,7 +275,7 @@ describe("stopping child agents", () => {
         update: { status: "done", text: "Build finding." },
         turnId: "turn_build-event",
       });
-      await expect(harness.mailbox(parentConversationId)).resolves.toEqual([
+      await expect(harness.mailbox(parentThreadId)).resolves.toEqual([
         quietResult,
         expect.objectContaining({
           inboundMessageId: getAgentReplyMessageId(
@@ -295,13 +284,13 @@ describe("stopping child agents", () => {
           ),
         }),
       ]);
-      await stopConversation(testApp(), {
+      await stopThread(testApp(), {
         conversationId: watcherId,
         conversationStore: harness.conversationStore,
         queue: harness.queue,
         state: harness.state,
       });
-      await expect(harness.mailbox(parentConversationId)).resolves.toEqual([]);
+      await expect(harness.mailbox(parentThreadId)).resolves.toEqual([]);
     } finally {
       await harness.close();
     }
@@ -311,7 +300,7 @@ describe("stopping child agents", () => {
     const harness = await createHarness({
       run: async (run: AgentRun) => {
         // Only the stored stop is set. No stop request reaches the worker.
-        await storeConversationStop(testApp(), run.conversationId);
+        await storeThreadStop(testApp(), run.conversationId);
         // The agent loop checks for a stop at each step boundary.
         await run.durability?.checkStop?.();
         run.signal?.throwIfAborted();
@@ -373,7 +362,7 @@ describe("stopping child agents", () => {
       const processing = harness.processNext(externalId);
       await runner.started();
       await expect(
-        stopConversation(testApp(), {
+        stopThread(testApp(), {
           conversationId: externalId,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
@@ -383,7 +372,7 @@ describe("stopping child agents", () => {
       await expect(processing).resolves.toMatchObject({
         status: "completed",
       });
-      const parentMessages = await harness.mailbox(parentConversationId);
+      const parentMessages = await harness.mailbox(parentThreadId);
       expect(parentMessages.map(eventType)).toEqual(["agent.update"]);
       expect(parentMessages[0]!.input.text).toMatch(
         /^<agent-result [^>]*status="stopped"/,
@@ -460,7 +449,7 @@ describe("stopping child agents", () => {
       // The child already had the result and the reply in its mailbox. The
       // stop holds them in one skipped Message, so they start no work.
       await expect(harness.mailbox(childId)).resolves.toEqual([]);
-      const [held] = await stoppedConversationMessageTexts(testApp(), childId);
+      const [held] = await stoppedThreadMessageTexts(testApp(), childId);
       expect(held).toContain("Helper needs a token.");
       expect(held).toContain("Open helper finding.");
       await expect(listAgents()).resolves.toEqual([

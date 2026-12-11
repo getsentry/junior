@@ -1,20 +1,15 @@
-import type { AppContext } from "@/app/context";
 /**
  * Loaded history must look like the rows a real turn writes, so a test that
  * starts from history exercises the same stored state as production.
  */
+import type { AppContext } from "@/app/context";
 import { readdirSync, readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect } from "vitest";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { slackMention, reply, webMessage, type MessageInput } from "./inputs";
-import { isRecordedConversation } from "./recorded";
-import {
-  test,
-  type Conversation,
-  type RunAgent,
-  type TurnStatus,
-} from "./test";
+import { isRecordedThread } from "./recorded";
+import { test, type Thread, type RunAgent, type TurnStatus } from "./test";
 
 // Ids, timestamps, and model usage differ between any two turns.
 const VOLATILE_KEYS = new Set([
@@ -142,7 +137,7 @@ async function compareWithRealTurn(
   rest: MessageInput,
   status: TurnStatus = "succeeded",
 ): Promise<void> {
-  const real: Conversation = await run(input);
+  const real: Thread = await run(input);
   // Any other real turn leaves nothing valid to compare against.
   expect(real.turns.map((turn) => turn.status)).toEqual([status]);
   const replies = real.turns[0]!.replies.map((realReply) =>
@@ -244,7 +239,7 @@ describe("recorded conversations", () => {
       const recording: unknown = JSON.parse(
         readFileSync(new URL(file, RECORDINGS_DIR), "utf8"),
       );
-      if (!isRecordedConversation(recording)) {
+      if (!isRecordedThread(recording)) {
         throw new Error(`${file} is not a recorded conversation`);
       }
       const question = "In one sentence, what did we decide so far?";

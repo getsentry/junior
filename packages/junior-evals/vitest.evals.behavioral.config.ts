@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import DefaultEvalReporter from "vitest-evals/reporter";
 import path from "node:path";
 import { loadJuniorTestEnvFiles } from "../junior/tests/fixtures/env";
+import { artifactsSuite } from "./src/suites/artifacts";
 import { codingSuite } from "./src/suites/coding";
 import { googleSuite } from "./src/suites/google";
 import { memorySuite } from "./src/suites/memory";
@@ -23,6 +24,7 @@ const evalReportPath = path.resolve(
 );
 
 loadJuniorTestEnvFiles({
+  env: process.env,
   workspaceRoot,
   packageRoots: [juniorPackageRoot, evalsPackageRoot],
 });
@@ -73,9 +75,15 @@ const resolve = {
 
 const projectTest = {
   environment: "node",
+  // Sentry's runtime hook injects the pi-ai tracing channels, which the
+  // spans that `model-spans.ts` reads come from.
+  execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
+  provide: { liveAiGateway: true },
   sequence: { setupFiles: "list", hooks: "stack" },
   setupFiles: [
     path.resolve(__dirname, "src/stable-setup.ts"),
+    path.resolve(juniorPackageRoot, "tests/fixtures/logging.ts"),
+    path.resolve(__dirname, "src/model-spans.ts"),
     path.resolve(
       juniorPackageRoot,
       "tests/fixtures/integration-database-setup.ts",
@@ -90,6 +98,8 @@ const projectTest = {
   testTimeout: EVAL_TEST_TIMEOUT_MS,
 } satisfies InlineConfig;
 
+// The directory of the artifacts suite. See `src/suites/artifacts.ts`.
+const artifactsSuiteRoot = "evals/artifacts";
 // The behavioral directory of the coding suite. See `src/suites/coding.ts`.
 const codingSuiteRoot = "evals/coding";
 // The directory of the Google suite. See `src/suites/google.ts`.
@@ -126,6 +136,7 @@ export default defineConfig({
           exclude: [
             "evals/guardian/**",
             "evals/integration/**",
+            `${artifactsSuiteRoot}/**`,
             `${codingSuiteRoot}/**`,
             `${googleSuiteRoot}/**`,
             `${memorySuiteRoot}/**`,
@@ -138,7 +149,17 @@ export default defineConfig({
         resolve,
         test: {
           ...projectTest,
+          ...artifactsSuite,
+          provide: { ...projectTest.provide, ...artifactsSuite.provide },
+          include: [`${artifactsSuiteRoot}/**/*.eval.ts`],
+        },
+      },
+      {
+        resolve,
+        test: {
+          ...projectTest,
           ...codingSuite,
+          provide: { ...projectTest.provide, ...codingSuite.provide },
           include: [`${codingSuiteRoot}/**/*.eval.ts`],
         },
       },
@@ -147,6 +168,7 @@ export default defineConfig({
         test: {
           ...projectTest,
           ...googleSuite,
+          provide: { ...projectTest.provide, ...googleSuite.provide },
           include: [`${googleSuiteRoot}/**/*.eval.ts`],
         },
       },
@@ -155,6 +177,7 @@ export default defineConfig({
         test: {
           ...projectTest,
           ...memorySuite,
+          provide: { ...projectTest.provide, ...memorySuite.provide },
           include: [`${memorySuiteRoot}/**/*.eval.ts`],
         },
       },
@@ -163,6 +186,7 @@ export default defineConfig({
         test: {
           ...projectTest,
           ...sentrySuite,
+          provide: { ...projectTest.provide, ...sentrySuite.provide },
           include: [`${sentrySuiteRoot}/**/*.eval.ts`],
         },
       },
@@ -171,6 +195,7 @@ export default defineConfig({
         test: {
           ...projectTest,
           ...skillsSuite,
+          provide: { ...projectTest.provide, ...skillsSuite.provide },
           include: [`${skillsSuiteRoot}/**/*.eval.ts`],
         },
       },

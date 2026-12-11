@@ -1,91 +1,79 @@
+import { Client } from "@neondatabase/serverless";
 import { sql } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNeonJuniorSqlExecutor } from "@/db/neon";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { ErrorEvent } from "undici";
-import { logException, logWarn } from "@/chat/logging";
+import { useLogRecords } from "../../fixtures/logging";
 import { mswServer } from "../../msw/server";
 
 const CONNECTION_STRING =
   "postgresql://junior:secret@ep-overflow-test.test.aws.neon.tech/neondb";
 
-vi.mock("@/chat/logging", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/logging")>()),
-  logException: vi.fn(),
-  logWarn: vi.fn(),
-}));
+const records = useLogRecords();
 
-const wire = vi.hoisted(() => ({
+function logged(level: string) {
+  return records.filter((record) => record.level === level);
+}
+
+const wire = {
   clientsOpened: 0,
   clientsReady: 0,
   clientsClosed: 0,
-  clients: [] as Array<{ emit(event: string, error: unknown): boolean }>,
+  clients: [] as FakeClient[],
   failNextConnect: false,
   connectError: undefined as unknown,
   websocketQueries: [] as string[],
   httpQueries: [] as string[],
-}));
+};
 
-// Fake the WebSocket wire: the bundled pg `Client` that the pool opens.
-vi.mock("@neondatabase/serverless", async (importOriginal) => {
-  const neon =
-    await importOriginal<typeof import("@neondatabase/serverless")>();
-  const { EventEmitter } = await import("node:events");
-  class FakeClient extends EventEmitter {
-    _queryable = true;
-    _ending = false;
-    connect(callback: (error?: unknown) => void) {
-      wire.clientsOpened++;
-      wire.clients.push(this);
-      const failed = wire.failNextConnect;
-      wire.failNextConnect = false;
-      setImmediate(() => {
-        if (failed) {
-          callback(wire.connectError ?? new Error("connection refused"));
-          return;
-        }
-        wire.clientsReady++;
-        callback();
-      });
-    }
-    async query(input: string | { text: string; rowMode?: string }) {
-      const config = typeof input === "string" ? { text: input } : input;
-      wire.websocketQueries.push(config.text);
-      await new Promise((resolve) => setImmediate(resolve));
-      if (config.text.includes("pg_try_advisory_lock")) {
-        return { command: "SELECT", rowCount: 1, rows: [{ locked: true }] };
+// The WebSocket wire: the pg `Client` that the pool opens, with its
+// connection and queries answered in memory. pg overloads these methods, so
+// they replace the prototype's instead of overriding them in the class.
+class FakeClient extends Client {}
+Object.assign(FakeClient.prototype, {
+  connect(this: FakeClient, callback: (error?: unknown) => void) {
+    wire.clientsOpened++;
+    wire.clients.push(this);
+    const failed = wire.failNextConnect;
+    wire.failNextConnect = false;
+    setImmediate(() => {
+      if (failed) {
+        callback(wire.connectError ?? new Error("connection refused"));
+        return;
       }
-      return {
-        command: "SELECT",
-        rowCount: 1,
-        fields: [{ name: "transport", dataTypeID: 25 }],
-        rows:
-          config.rowMode === "array"
-            ? [["websocket"]]
-            : [{ transport: "websocket" }],
-      };
+      wire.clientsReady++;
+      callback();
+    });
+  },
+  async query(input: string | { text: string; rowMode?: string }) {
+    const config = typeof input === "string" ? { text: input } : input;
+    wire.websocketQueries.push(config.text);
+    await new Promise((resolve) => setImmediate(resolve));
+    if (config.text.includes("pg_try_advisory_lock")) {
+      return { command: "SELECT", rowCount: 1, rows: [{ locked: true }] };
     }
-    end(callback?: () => void) {
-      wire.clientsClosed++;
-      this._ending = true;
-      callback?.();
-    }
-    ref() {}
-    unref() {}
-  }
-  class Pool extends neon.Pool {
-    constructor(...args: ConstructorParameters<typeof neon.Pool>) {
-      super(...args);
-      Object.defineProperty(this, "Client", { value: FakeClient });
-    }
-  }
-  return { ...neon, Pool };
+    return {
+      command: "SELECT",
+      rowCount: 1,
+      fields: [{ name: "transport", dataTypeID: 25 }],
+      rows:
+        config.rowMode === "array"
+          ? [["websocket"]]
+          : [{ transport: "websocket" }],
+    };
+  },
+  end(callback?: () => void) {
+    wire.clientsClosed++;
+    callback?.();
+  },
 });
 
 function createExecutor() {
   return createNeonJuniorSqlExecutor({
     connectionString: CONNECTION_STRING,
+    Client: FakeClient,
     statementTimeoutMs: 30_000,
   });
 }
@@ -102,8 +90,6 @@ describe("Neon pool overflow", () => {
     wire.clients.length = 0;
     wire.failNextConnect = false;
     wire.connectError = undefined;
-    vi.mocked(logException).mockClear();
-    vi.mocked(logWarn).mockClear();
     wire.websocketQueries.length = 0;
     wire.httpQueries.length = 0;
     // The driver sends HTTP queries to the regional API host.
@@ -140,8 +126,8 @@ describe("Neon pool overflow", () => {
         executor.query<{ transport: string }>("select $1::text", ["b"]),
         executor
           .db()
-          .select({ transport: juniorConversations.conversationId })
-          .from(juniorConversations),
+          .select({ transport: juniorThreads.conversationId })
+          .from(juniorThreads),
       ]);
     const results = await burst();
 
@@ -206,13 +192,19 @@ describe("Neon pool overflow", () => {
     ]);
     await vi.waitFor(() => expect(wire.clientsOpened).toBe(2));
     await vi.waitFor(() =>
-      expect(logWarn).toHaveBeenCalledWith("db.pool.client.connect_failed", {
-        "app.db.driver": "neon",
-        "error.type": "Error",
-        "exception.message": "WebSocket connect failed: TypeError (no message)",
-      }),
+      expect(logged("warn")).toEqual([
+        expect.objectContaining({
+          eventName: "db.pool.client.connect_failed",
+          attributes: expect.objectContaining({
+            "app.db.driver": "neon",
+            "error.type": "Error",
+            "exception.message":
+              "WebSocket connect failed: TypeError (no message)",
+          }),
+        }),
+      ]),
     );
-    expect(logException).not.toHaveBeenCalled();
+    expect(logged("error")).toEqual([]);
 
     // The pool still serves queries, and the next overflow grows it again.
     await Promise.all([executor.query("select 3"), executor.query("select 4")]);
@@ -228,12 +220,17 @@ describe("Neon pool overflow", () => {
       new ErrorEvent("error", { message: "", error: cause }),
     );
 
-    expect(logWarn).toHaveBeenCalledWith("db.pool.client.failed", {
-      "app.db.driver": "neon",
-      "error.type": "Error",
-      "exception.message": `WebSocket idle client failed: ${cause.message}`,
-    });
-    expect(logException).not.toHaveBeenCalled();
+    expect(logged("warn")).toEqual([
+      expect.objectContaining({
+        eventName: "db.pool.client.failed",
+        attributes: expect.objectContaining({
+          "app.db.driver": "neon",
+          "error.type": "Error",
+          "exception.message": `WebSocket idle client failed: ${cause.message}`,
+        }),
+      }),
+    ]);
+    expect(logged("error")).toEqual([]);
     // The pool replaces the failed client.
     await executor.query("select 1");
     expect(wire.clientsOpened).toBe(2);

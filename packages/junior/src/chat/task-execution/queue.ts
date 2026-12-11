@@ -1,32 +1,30 @@
 import * as z from "zod";
 
-export const CONVERSATION_QUEUE_SCHEMA_VERSION = 2;
+export const THREAD_QUEUE_SCHEMA_VERSION = 2;
 
 /** Validate the v2 conversation work hint sent through Vercel Queue. */
-export const conversationQueueMessageSchema = z
+export const threadQueueMessageSchema = z
   .object({
-    schemaVersion: z.literal(CONVERSATION_QUEUE_SCHEMA_VERSION),
+    schemaVersion: z.literal(THREAD_QUEUE_SCHEMA_VERSION),
     conversationId: z.string().trim().min(1),
   })
   .strict();
 
 /** Conversation work hint accepted by the queue callback and worker. */
-export type ConversationQueueMessage = z.output<
-  typeof conversationQueueMessageSchema
->;
+export type ThreadQueueMessage = z.output<typeof threadQueueMessageSchema>;
 
-export type ConversationQueueMessageRejectReason =
+export type ThreadQueueMessageRejectReason =
   | "expired"
   | "invalid_record"
   | "malformed"
   | "signature_mismatch";
 
-export class ConversationQueueMessageRejectedError extends Error {
+export class ThreadQueueMessageRejectedError extends Error {
   conversationId?: string | undefined;
-  reason: ConversationQueueMessageRejectReason;
+  reason: ThreadQueueMessageRejectReason;
 
   constructor(
-    reason: ConversationQueueMessageRejectReason,
+    reason: ThreadQueueMessageRejectReason,
     message: string,
     options: { conversationId?: string } = {},
   ) {
@@ -38,18 +36,18 @@ export class ConversationQueueMessageRejectedError extends Error {
 }
 
 /** Return whether an error means the queue message was permanently rejected. */
-export function isConversationQueueMessageRejectedError(
+export function isThreadQueueMessageRejectedError(
   error: unknown,
-): error is ConversationQueueMessageRejectedError {
-  return error instanceof ConversationQueueMessageRejectedError;
+): error is ThreadQueueMessageRejectedError {
+  return error instanceof ThreadQueueMessageRejectedError;
 }
 
-export interface ConversationQueueSendOptions {
+export interface ThreadQueueSendOptions {
   delayMs?: number | undefined;
   idempotencyKey?: string;
 }
 
-export interface ConversationQueueSendResult {
+export interface ThreadQueueSendResult {
   messageId?: string;
 }
 
@@ -57,11 +55,11 @@ export interface ConversationQueueSendResult {
  * External transport for wake-up hints. Durable work stays in the mailbox;
  * transports only need to accept one hint and may return a provider message id.
  */
-export interface ConversationWorkQueue {
+export interface ThreadWorkQueue {
   send(
-    message: ConversationQueueMessage,
-    options?: ConversationQueueSendOptions,
-  ): Promise<ConversationQueueSendResult | void>;
+    message: ThreadQueueMessage,
+    options?: ThreadQueueSendOptions,
+  ): Promise<ThreadQueueSendResult | void>;
 }
 
 /** Build the idempotency key of a wake that one worker event sends. */

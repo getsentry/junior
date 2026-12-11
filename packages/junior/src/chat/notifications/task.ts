@@ -5,24 +5,24 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
-import { juniorConversations, juniorIdentities } from "@/db/schema";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+import { juniorThreads, juniorIdentities } from "@/db/schema";
+import { projectThreadMessages } from "@/threads/message-projection";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { AppContext } from "@/app/context-types";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import {
   clearInboxItemDeliveries,
   recordRepeatInboxItemPush,
-} from "@/chat/inbox-items/deliveries";
+} from "@/inbox/deliveries";
 import {
   closeReadReplyNotice,
   closeWaitingReplyNotice,
   hasReadLatestReply,
   upsertReplyNotice,
-} from "@/chat/inbox-items/reply-notice";
-import { isInboxItemOpen } from "@/chat/inbox-items/store";
-import { isConversationWaitingOnUser } from "@/chat/inbox-items/waiting";
-import type { ConversationMessage } from "@/chat/state/conversation";
+} from "@/inbox/reply-notice";
+import { isInboxItemOpen } from "@/inbox/store";
+import { isThreadWaitingOnUser } from "@/inbox/waiting";
+import type { ThreadMessage } from "@/chat/state/thread";
 import { logInfo, setSpanAttributes } from "@/chat/logging";
 import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
 import { readNotificationPause } from "./pause";
@@ -40,9 +40,9 @@ import {
 async function readTurnReply(
   app: Pick<AppContext, "stores">,
   run: PluginRunContext,
-): Promise<ConversationMessage | undefined> {
+): Promise<ThreadMessage | undefined> {
   const prefix = `${run.runId}:assistant:`;
-  const messages = projectConversationMessages(
+  const messages = projectThreadMessages(
     await app.stores.events.loadMessageHistory(run.conversationId),
   );
   return messages
@@ -67,12 +67,12 @@ async function starterUserId(
 ): Promise<string | undefined> {
   const [root] = await db
     .select({ userId: juniorIdentities.userId })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .innerJoin(
       juniorIdentities,
-      eq(juniorIdentities.id, juniorConversations.actorIdentityId),
+      eq(juniorIdentities.id, juniorThreads.actorIdentityId),
     )
-    .where(eq(juniorConversations.conversationId, run.conversationId))
+    .where(eq(juniorThreads.conversationId, run.conversationId))
     .limit(1);
   if (root?.userId) return root.userId;
   if (run.actorUserId) return run.actorUserId;
@@ -80,14 +80,14 @@ async function starterUserId(
   return (await findUserByEmailFromSql(app, db, run.actor.email))?.id;
 }
 
-async function readConversationTitle(
+async function readThreadTitle(
   db: JuniorDatabase,
   conversationId: string,
 ): Promise<string | undefined> {
   const rows = await db
-    .select({ title: juniorConversations.title })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId))
+    .select({ title: juniorThreads.title })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, conversationId))
     .limit(1);
   return rows[0]?.title?.trim() || undefined;
 }
@@ -160,7 +160,7 @@ async function notifyReply(
   // An open action that waits on the starter, such as a question card or a
   // review request, already has their attention. The check reads the wait
   // as "Waiting on you" does, so the two agree.
-  if (await isConversationWaitingOnUser(db, run.conversationId, userId)) {
+  if (await isThreadWaitingOnUser(db, run.conversationId, userId)) {
     await closeWaitingReplyNotice(db, {
       conversationId: run.conversationId,
       nowMs: Date.now(),
@@ -172,21 +172,19 @@ async function notifyReply(
   // The notice and the push hold only a short plain-text preview. Logs
   // hold only counts.
   const title =
-    (await readConversationTitle(db, run.conversationId)) ??
-    app.config.bot.userName;
+    (await readThreadTitle(db, run.conversationId)) ?? app.config.bot.name;
   const body = notificationPreview(reply.text) || "New reply";
   const itemId = await upsertReplyNotice(app, db, {
     body,
     conversationId: run.conversationId,
     nowMs: Date.now(),
     starterUserId: userId,
-    title,
     turnId: run.runId,
   });
 
   const config = readWebPushConfig(app);
   if (!config) return skip("not_configured");
-  const url = getDashboardConversationLink(app, run.conversationId);
+  const url = getDashboardThreadLink(app, run.conversationId);
   if (!url) return skip("no_dashboard");
   const nowMs = Date.now();
   const pause = await readNotificationPause(app, db, userId, nowMs);

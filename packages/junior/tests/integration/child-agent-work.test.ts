@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createJuniorApi } from "@/api";
 import {
-  conversationChildAgentsReportSchema,
-  conversationEventPageSchema,
-  conversationOutlineSchema,
+  threadChildAgentsReportSchema,
+  threadEventPageSchema,
+  threadOutlineSchema,
 } from "@/api/schema";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import {
@@ -18,7 +17,7 @@ import {
   getCurrentTools,
   type Context,
 } from "@earendil-works/pi-ai";
-import { stopConversationAndChildAgents } from "@/chat/conversations/stop";
+import { stopThreadAndChildAgents } from "@/threads/stop";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { EVENT_MESSAGE_AUTHOR, EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
@@ -26,25 +25,26 @@ import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { createStopAgentTool } from "@/chat/tools/runtime/stop-agent";
 import {
   appendAndEnqueueInboundMessage,
-  CONVERSATION_WORK_MAX_RETRIES,
-  getConversationWorkState,
+  THREAD_WORK_MAX_RETRIES,
+  getThreadWorkState,
 } from "@/chat/task-execution/store";
-import { loadConversationProjection } from "@/chat/conversations/projection";
+import { loadThreadProjection } from "@/threads/projection";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
-import { createConversationWorkHarness } from "../fixtures/conversation-work";
+import { createThreadWorkHarness } from "../fixtures/thread-work";
 import { createModelAgentRunner } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
+import { mockGuardianAllows } from "../fixtures/guardian-model";
 import { createEventSource } from "@sentry/junior-plugin-api";
-import { getCurrentConversationPrivacy } from "@/chat/conversation-privacy";
+import { getCurrentThreadPrivacy } from "@/chat/thread-privacy";
 import {
   spawnInput,
-  parentConversationId,
+  parentThreadId,
   slackDestination,
   slackSpawnInput,
-  slackParentConversationId,
-  prepareParentConversation,
-  prepareSlackParentConversation,
+  slackParentThreadId,
+  prepareParentThread,
+  prepareSlackParentThread,
   expectNoMessageRewrites,
   loadMessageEvents,
   loadTurnEvents,
@@ -53,8 +53,9 @@ import {
   prepareSummarizedHistory,
   upkeepPlugins,
 } from "../fixtures/child-agents";
+import { signedInJuniorApi } from "../fixtures/viewer-api";
 import { recordTurnStart } from "../fixtures/turn-start";
-import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
+import { loadTurnStart } from "@/threads/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import { useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
@@ -73,8 +74,8 @@ describe("child agent task work", () => {
 
   it("reads the root Location and visibility, sends only the final text to the parent, and keeps one prompt on every path", async () => {
     const { conversationStore, fixture } =
-      await prepareSlackParentConversation(testApp());
-    let observedVisibility: ReturnType<typeof getCurrentConversationPrivacy>;
+      await prepareSlackParentThread(testApp());
+    let observedVisibility: ReturnType<typeof getCurrentThreadPrivacy>;
     const modelContexts: Context[] = [];
     const laterReply = (text: string) => ({
       type: "text" as const,
@@ -88,7 +89,7 @@ describe("child agent task work", () => {
           type: "text",
           text: "Durable child result",
           onRequest: (context) => {
-            observedVisibility = getCurrentConversationPrivacy();
+            observedVisibility = getCurrentThreadPrivacy();
             modelContexts.push(context);
           },
         },
@@ -106,7 +107,7 @@ describe("child agent task work", () => {
       },
     );
     const run = vi.spyOn(agentRunner, "run");
-    const { process, queue, state } = await createConversationWorkHarness(
+    const { process, queue, state } = await createThreadWorkHarness(
       testApp(),
       agentRunner,
     );
@@ -123,7 +124,7 @@ describe("child agent task work", () => {
         2_000,
       );
       const taskMessageId = getParentMessageId(
-        slackParentConversationId,
+        slackParentThreadId,
         "execute-1",
       );
       const turnId = buildDeterministicTurnId(taskMessageId);
@@ -140,7 +141,7 @@ describe("child agent task work", () => {
           channelId: "C123",
           threadTs: "1712345.0001",
         },
-        parentConversationId: slackParentConversationId,
+        parentConversationId: slackParentThreadId,
         visibility: "public",
       });
       expect(child).not.toHaveProperty("sessionSource");
@@ -155,8 +156,8 @@ describe("child agent task work", () => {
 
       // The parent gets the final text once, even after redelivery, as its
       // completed result.
-      const parentWork = await getConversationWorkState({
-        conversationId: slackParentConversationId,
+      const parentWork = await getThreadWorkState({
+        conversationId: slackParentThreadId,
         state,
       });
       expect(parentWork?.messages).toEqual([
@@ -188,12 +189,10 @@ describe("child agent task work", () => {
       expect(
         queue
           .sentRecords()
-          .filter(
-            (record) => record.conversationId === slackParentConversationId,
-          ),
+          .filter((record) => record.conversationId === slackParentThreadId),
       ).toHaveLength(1);
       await expect(
-        loadSubagentEvents(testApp(), slackParentConversationId),
+        loadSubagentEvents(testApp(), slackParentThreadId),
       ).resolves.toEqual([
         expect.objectContaining({
           type: "subagent_started",
@@ -237,7 +236,7 @@ describe("child agent task work", () => {
               ...resultEntry,
               message: {
                 ...resultMessage,
-                conversationId: parentConversationId,
+                conversationId: parentThreadId,
               },
             },
           ],
@@ -245,7 +244,7 @@ describe("child agent task work", () => {
       ).resolves.toMatchObject({ batch: [{ actor: EVENT_SYSTEM_ACTOR }] });
       expect(
         (
-          await loadConversationProjection(testApp(), {
+          await loadThreadProjection(testApp(), {
             conversationId: childConversationId,
           })
         ).messages,
@@ -302,9 +301,9 @@ describe("child agent task work", () => {
       ]);
       // The dashboard shows the task as parent agent input, not as the
       // person who started the root, with the final text as its answer.
-      const api = createJuniorApi({ app: testApp() });
+      const api = await signedInJuniorApi(testApp(), "reader@example.com");
       const childPath = `http://localhost/api/conversations/${encodeURIComponent(childConversationId)}`;
-      const outline = conversationOutlineSchema.parse(
+      const outline = threadOutlineSchema.parse(
         await (await api.request(`${childPath}/outline`)).json(),
       );
       expect(outline.items).toEqual([
@@ -313,7 +312,7 @@ describe("child agent task work", () => {
           reply: "Durable child result",
         }),
       ]);
-      const eventPage = conversationEventPageSchema.parse(
+      const eventPage = threadEventPageSchema.parse(
         await (
           await api.request(
             `${childPath}/events?message=${encodeURIComponent(taskMessageId)}`,
@@ -445,15 +444,15 @@ describe("child agent task work", () => {
       expect(definitions[2]).toEqual(definitions[0]);
       // A person's stop of the parent starts no parent Turn for the unread
       // reply.
-      await stopConversationAndChildAgents(testApp(), {
-        conversationId: slackParentConversationId,
+      await stopThreadAndChildAgents(testApp(), {
+        conversationId: slackParentThreadId,
         nowMs: Date.now(),
         state,
         stoppedAtMs: Date.now(),
       });
       await expect(
-        getConversationWorkState({
-          conversationId: slackParentConversationId,
+        getThreadWorkState({
+          conversationId: slackParentThreadId,
           state,
         }),
       ).resolves.toMatchObject({ execution: { pendingMessages: [] } });
@@ -645,10 +644,12 @@ describe("child agent task work", () => {
       terminal,
       undelivered = [],
     }) => {
+      // Guardian reviews the waiting Task's watchTimer.
+      mockGuardianAllows();
       const { conversationStore, fixture } =
-        await prepareParentConversation(testApp());
+        await prepareParentThread(testApp());
       const modelStream = vi.fn(createModelStream(outputs));
-      const { process, queue, state } = await createConversationWorkHarness(
+      const { process, queue, state } = await createThreadWorkHarness(
         testApp(),
         createModelAgentRunner(testApp(), modelStream),
       );
@@ -664,17 +665,17 @@ describe("child agent task work", () => {
           },
           { conversationStore, queue, state },
         );
-        const turnId = parentTaskTurnId(
-          parentConversationId,
-          "failed-result-1",
-        );
+        const turnId = parentTaskTurnId(parentThreadId, "failed-result-1");
         if (replied) {
           await enqueueStarterUpdate(testApp(), {
             actor: spawnInput.actor,
             messageKey: turnId,
             queue,
             update: { status: "done", text: "Lost reply." },
-            sender: { childConversationId, parentConversationId },
+            sender: {
+              childConversationId,
+              parentConversationId: parentThreadId,
+            },
             state,
             turnId,
           });
@@ -702,27 +703,27 @@ describe("child agent task work", () => {
           }),
         ]);
         await expect(
-          loadSubagentEvents(testApp(), parentConversationId),
+          loadSubagentEvents(testApp(), parentThreadId),
         ).resolves.toEqual([
           expect.objectContaining({ type: "subagent_started" }),
           {
             type: "subagent_ended",
             subagentInvocationId: getParentMessageId(
-              parentConversationId,
+              parentThreadId,
               "failed-result-1",
             ),
             outcome: subagentOutcome,
           },
         ]);
-        const parentWork = await getConversationWorkState({
-          conversationId: parentConversationId,
+        const parentWork = await getThreadWorkState({
+          conversationId: parentThreadId,
           state,
         });
         expect(
           (parentWork?.messages ?? []).map((message) => message.input.text),
         ).toEqual(parentMessages);
         const { agents } = await createListAgentsTool(testApp(), {
-          conversationId: parentConversationId,
+          conversationId: parentThreadId,
         }).execute!({}, {});
         expect(agents).toEqual([expect.objectContaining({ status })]);
         expect(agents[0]!.last_result).toBe(lastResult);
@@ -730,11 +731,12 @@ describe("child agent task work", () => {
         // The dashboard lists the child with the same status and its last
 
         // result.
-        const report = await createJuniorApi({ app: testApp() }).request(
-          `http://localhost/api/conversations/${encodeURIComponent(parentConversationId)}/agents`,
+        const api = await signedInJuniorApi(testApp(), "reader@example.com");
+        const report = await api.request(
+          `http://localhost/api/conversations/${encodeURIComponent(parentThreadId)}/agents`,
         );
         expect(
-          conversationChildAgentsReportSchema.parse(await report.json()).agents,
+          threadChildAgentsReportSchema.parse(await report.json()).agents,
         ).toEqual([expect.objectContaining({ lastResult, status })]);
       } finally {
         await fixture.close();
@@ -786,8 +788,8 @@ describe("child agent task work", () => {
     },
     {
       name: "a resume that keeps failing",
-      failedResumes: CONVERSATION_WORK_MAX_RETRIES - 1,
-      runs: CONVERSATION_WORK_MAX_RETRIES + 1,
+      failedResumes: THREAD_WORK_MAX_RETRIES - 1,
+      runs: THREAD_WORK_MAX_RETRIES + 1,
       parentMessages: [
         expect.stringMatching(/status="failed"[\s\S]*resume unavailable/),
       ],
@@ -809,7 +811,7 @@ describe("child agent task work", () => {
         plugins: upkeepPlugins(markDone),
       });
       const { conversationStore, fixture } =
-        await prepareParentConversation(appContext);
+        await prepareParentThread(appContext);
       const agentRunner = createModelAgentRunner(
         appContext,
         createModelStream([
@@ -822,7 +824,7 @@ describe("child agent task work", () => {
         ]),
       );
       const run = vi.spyOn(agentRunner, "run");
-      const { process, queue, state } = await createConversationWorkHarness(
+      const { process, queue, state } = await createThreadWorkHarness(
         appContext,
         agentRunner,
       );
@@ -840,7 +842,7 @@ describe("child agent task work", () => {
           },
           { conversationStore, queue, state },
         );
-        const turnId = parentTaskTurnId(parentConversationId, "resume-1");
+        const turnId = parentTaskTurnId(parentThreadId, "resume-1");
         if (earlierAnswer) {
           await prepareSummarizedHistory(appContext, childConversationId);
         }
@@ -885,7 +887,7 @@ describe("child agent task work", () => {
         if (stopBeforeWake) {
           // The stop request outlives the paused run. The stopped child
           // takes the resume wake and does not run again.
-          await createStopAgentTool(appContext, parentConversationId).execute!(
+          await createStopAgentTool(appContext, parentThreadId).execute!(
             { conversation_id: childConversationId },
             {},
           );
@@ -905,8 +907,8 @@ describe("child agent task work", () => {
           status: "completed",
         });
         expect(run).toHaveBeenCalledTimes(runs);
-        const parentWork = await getConversationWorkState({
-          conversationId: parentConversationId,
+        const parentWork = await getThreadWorkState({
+          conversationId: parentThreadId,
           state,
         });
         expect(
@@ -917,7 +919,7 @@ describe("child agent task work", () => {
           getTurnRecord(appContext, childConversationId, turnId),
         ).resolves.not.toMatchObject({ state: "paused" });
         const projection = (
-          await loadConversationProjection(appContext, {
+          await loadThreadProjection(appContext, {
             conversationId: childConversationId,
           })
         ).messages;

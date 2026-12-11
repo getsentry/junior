@@ -1,17 +1,29 @@
 // Agent history items and History replacements: the event types that core
 // replays to the model. Every other event type is the host's.
 import * as z from "zod";
-import {
-  type ConversationMessageProvenance,
-  conversationMessageProvenanceSchema,
-} from "@/chat/conversations/provenance";
-import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
+import { piMessageSchema, type PiMessage } from "@/core/model/pi-messages";
+
+/**
+ * Who wrote a user message and with what authority, as the host recorded
+ * it. Core stores it with the message and does not read it.
+ */
+export const messageProvenanceSchema = z.record(z.string(), z.unknown());
+
+/** The host's provenance of one user message. */
+export type MessageProvenance = z.output<typeof messageProvenanceSchema>;
+
+/**
+ * The provenance of a user message that is not an input, such as a prompt
+ * fragment: context, with no actor. Only an input carries the host's
+ * instruction provenance.
+ */
+export const CONTEXT_PROVENANCE: MessageProvenance = { authority: "context" };
 
 const userMessageEventDataSchema = z
   .object({
     type: z.literal("user_message"),
     role: z.never().optional(),
-    provenance: conversationMessageProvenanceSchema,
+    provenance: messageProvenanceSchema,
   })
   .passthrough();
 
@@ -67,64 +79,67 @@ const nativeReplacementHistoryItemSchema = z
  * native history events append to it. Replacement entries are replayed model
  * history, not new conversation activity.
  */
-const replacementHistorySchema = z.array(nativeReplacementHistoryItemSchema);
+export const replacementHistorySchema = z.array(
+  nativeReplacementHistoryItemSchema,
+);
 
-const compactionDetailsSchema = z
+// A fork's History base stands for agent history of its source. `./base.ts`
+// reads and writes it.
+/** The event type of a History base. */
+export const HISTORY_BASE_TYPE = "history_base";
+
+/** The data of a History base event. */
+export const historyBaseDataSchema = z
   .object({
-    reason: z.literal("capacity"),
-    estimatedInputTokens: z.number().int().nonnegative(),
-    replacementInputTokens: z.number().int().nonnegative().optional(),
-    triggerTokens: z.number().int().nonnegative(),
-    inputLimitTokens: z.number().int().positive(),
-    inputMessageCount: z.number().int().nonnegative(),
-    retainedMessageCount: z.number().int().nonnegative(),
-    summaryChars: z.number().int().nonnegative(),
+    type: z.literal(HISTORY_BASE_TYPE),
+    sourceConversationId: z.string().min(1),
+    // The source version stays readable: versions are append-only, and only
+    // purge deletes events.
+    historyVersion: z.number().int().nonnegative(),
+    throughSeq: z.number().int().nonnegative(),
+    // Results for the open tool calls of the last inherited message, such as
+    // a fork child's startAgent call. Readers add them after that message.
+    toolResults: z
+      .array(
+        z
+          .object({
+            toolCallId: z.string().min(1),
+            toolName: z.string().min(1),
+            text: z.string(),
+          })
+          .strict(),
+      )
+      .optional(),
   })
   .strict();
 
-// Model profiles are retired. Stored rows may still carry `modelProfile`.
-const legacyModelProfileSchema = z.string().min(1).optional();
+/** Where a fork's inherited history is in its source Conversation. */
+export type HistoryBase = Omit<z.output<typeof historyBaseDataSchema>, "type">;
 
-const historyReplacementEventDataSchema = z
+/**
+ * The stored event types of History replacements. Nothing writes `handoff`
+ * rows anymore, but stored ones still start a History version.
+ */
+export const HISTORY_REPLACEMENT_TYPES = ["compaction", "handoff"] as const;
+
+/**
+ * The data of an event that replaces the active agent history. Core reads
+ * only its type and `replacementHistory`. The host owns the other fields and
+ * parses them itself; core stores them as the host gave them.
+ */
+export const historyReplacementDataSchema = z
   .object({
-    type: z.literal("compaction"),
-    modelProfile: legacyModelProfileSchema,
-    modelId: z.string().min(1),
-    details: compactionDetailsSchema.optional(),
-    // Estimated cost of the summary requests. A swap of a prepared summary
-    // makes no model call, so it has none.
-    costUsd: z.number().finite().nonnegative().optional(),
-    summary: z.string().min(1).optional(),
+    type: z.enum(HISTORY_REPLACEMENT_TYPES),
     replacementHistory: replacementHistorySchema,
   })
-  .strict();
-
-// Model handoff is retired. Stored handoff rows still start a History version,
-// so replay reads their replacement history. Nothing writes new ones.
-const legacyHandoffEventDataSchema = z
-  .object({
-    type: z.literal("handoff"),
-    modelProfile: legacyModelProfileSchema,
-    modelId: z.string().min(1),
-    reasoningLevel: z.string().min(1).optional(),
-    triggeringToolCallId: z.string().min(1).optional(),
-    summary: z.string().min(1).optional(),
-    replacementHistory: replacementHistorySchema,
-  })
-  .strict();
-
-/** The data of an event that replaces the active agent history. */
-export const historyReplacementDataSchema = z.discriminatedUnion("type", [
-  historyReplacementEventDataSchema,
-  legacyHandoffEventDataSchema,
-]);
+  .passthrough();
 
 /** The data of a History replacement event. */
 export type HistoryReplacementData = z.output<
   typeof historyReplacementDataSchema
 >;
 
-// The schemas name the types, so a new item or replacement type is listed too.
+// The schemas name the types, so a new item type is listed too.
 // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is zod's object API field.
 const typeOf = <T extends string>(option: { shape: { type: { value: T } } }) =>
   // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is zod's object API field.
@@ -133,10 +148,6 @@ const typeOf = <T extends string>(option: { shape: { type: { value: T } } }) =>
 /** The event types of agent history items. */
 export const AGENT_HISTORY_ITEM_TYPES =
   agentHistoryItemSchema.options.map(typeOf);
-
-/** The event types of History replacements. */
-export const HISTORY_REPLACEMENT_TYPES =
-  historyReplacementDataSchema.options.map(typeOf);
 
 const historyReplacementTypes: ReadonlySet<string> = new Set(
   HISTORY_REPLACEMENT_TYPES,
@@ -157,7 +168,7 @@ export function isHistoryReplacement(
 /** Validate an event that intentionally replaces active model history. */
 export const historyReplacementSchema = z
   .object({
-    data: historyReplacementEventDataSchema,
+    data: historyReplacementDataSchema,
     createdAtMs: z.number().finite(),
   })
   .strict();
@@ -168,7 +179,7 @@ export type HistoryReplacement = z.output<typeof historyReplacementSchema>;
 /** Translate one Pi message into the agent history item that stores it. */
 export function historyItemFromPiMessage(
   message: PiMessage,
-  provenance: ConversationMessageProvenance,
+  provenance: MessageProvenance,
 ): AgentHistoryItem {
   const parsed = piMessageSchema.parse(message);
   const { role, ...fields } = parsed;

@@ -1,14 +1,15 @@
 import {
   answered,
-  conversationId,
-  conversationQuestions,
+  threadId,
+  threadQuestions,
   migration,
   mockInboxItems,
   rollout,
 } from "./inbox-fixture";
 import { desktop, screenshot } from "../screenshot";
 import { expect, test } from "../test";
-import { mockConversationDetail } from "../mock-reports";
+import { mockThreadDetail } from "../mock-reports";
+import { expectQuestionsPillHidden } from "../askSheet";
 
 test.describe("new UI", () => {
   test("inbox item changes show as rows, not as context for other items", async ({
@@ -22,9 +23,9 @@ test.describe("new UI", () => {
     const takeText = `Dashboard User took inbox item "${answered.title}".`;
     const answerText = `Dashboard User answered inbox item "${answered.title}".`;
     await page.route(
-      `**/api/conversations/${encodeURIComponent(conversationId)}*`,
+      `**/api/conversations/${encodeURIComponent(threadId)}*`,
       async (route) => {
-        const detail = await mockConversationDetail(route);
+        const detail = await mockThreadDetail(route);
         const askedAt = Date.parse(rollout.createdAt);
         const change = (
           seq: number,
@@ -96,10 +97,10 @@ test.describe("new UI", () => {
     );
 
     await page.route(
-      `**/api/conversations/${encodeURIComponent(conversationId)}/questions?*`,
+      `**/api/conversations/${encodeURIComponent(threadId)}/questions?*`,
       (route) =>
         route.fulfill({
-          json: conversationQuestions(route, [
+          json: threadQuestions(route, [
             rollout,
             { ...answered, owner: rollout.owner },
           ]),
@@ -107,7 +108,7 @@ test.describe("new UI", () => {
     );
 
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
     // Each message shows its own change. The take stays a take after the
     // answer closed the item.
@@ -145,19 +146,23 @@ test.describe("new UI", () => {
     const actions = await mockInboxItems(page, { open: [migration] });
     // Each message records how many answers were sent before it.
     const messages: { answersBefore: number; message: string }[] = [];
-    const path = `**/api/conversations/${encodeURIComponent(conversationId)}`;
+    const path = `**/api/conversations/${encodeURIComponent(threadId)}`;
     await page.route(`${path}/messages`, async (route) => {
       messages.push({
         answersBefore: actions.length,
         message: route.request().postDataJSON().message,
       });
       await route.fulfill({
-        json: { conversationId, messageId: "reply", status: "accepted" },
+        json: {
+          conversationId: threadId,
+          messageId: "reply",
+          status: "accepted",
+        },
       });
     });
     // Show the tool call that added the item, as a live Turn does.
     await page.route(`${path}*`, async (route) => {
-      const detail = await mockConversationDetail(route);
+      const detail = await mockThreadDetail(route);
       const last = detail.events.at(-1)!;
       await route.fulfill({
         json: {
@@ -191,7 +196,7 @@ test.describe("new UI", () => {
     // and the shot then shows another place.
     await page.setViewportSize(desktop);
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
     // The question's card in the transcript holds the form.
     const card = page.getByRole("region", { name: `Asked ${migration.title}` });
@@ -218,6 +223,7 @@ test.describe("new UI", () => {
       name: "Send without your answers?",
     });
     await expect(confirm).toContainText(migration.title);
+    await expectQuestionsPillHidden(page);
     await screenshot(page, "conversation-unsent-answers", { view: "desktop" });
     // Go back keeps the draft and the picks.
     await confirm.getByRole("button", { name: "Go back" }).click();

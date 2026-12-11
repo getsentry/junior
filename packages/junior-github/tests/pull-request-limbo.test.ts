@@ -2,9 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGitHubFixture } from "./github-db";
 import { createPluginHarness } from "./plugin-harness";
 import {
-  checkSuiteCompleted,
   mockGitHub,
-  pullRequestAction,
   requesterUsers,
   route,
   seedJuniorPullRequest,
@@ -12,6 +10,10 @@ import {
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+import {
+  checkSuiteCompleted,
+  pullRequestAction,
+} from "./pull-request-webhooks";
 
 // A ready Junior pull request that asks nothing of its requester is in
 // limbo, and Junior asks for the requester's review on GitHub.
@@ -54,7 +56,7 @@ describe("limbo review ask", () => {
         requests.filter((request) => request.startsWith("request")),
       ).toEqual(["request Requester"]);
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Review requested · #946" } },
+        { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
     } finally {
       await fixture.close();
@@ -99,7 +101,7 @@ describe("limbo review ask", () => {
         requests.filter((request) => request.startsWith("request")),
       ).toEqual(["request Requester"]);
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Review requested · #946" } },
+        { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
     } finally {
       await fixture.close();
@@ -284,8 +286,8 @@ describe("limbo review ask", () => {
         expect(
           requests.filter((request) => request.startsWith("request")),
         ).toEqual(asks ? ["request Requester"] : []);
-        expect(h.notices.map(({ notice }) => notice.title)).toEqual(
-          item ? ["Review requested · #946"] : [],
+        expect(h.notices.map(({ notice }) => notice.ask)).toEqual(
+          item ? ["Review requested"] : [],
         );
       } finally {
         await fixture.close();

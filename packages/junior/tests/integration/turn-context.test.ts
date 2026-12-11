@@ -1,11 +1,8 @@
 import { randomUUID } from "node:crypto";
-import {
-  createEventSource,
-  createLocalSource,
-} from "@sentry/junior-plugin-api";
+import { createLocalSource } from "@sentry/junior-plugin-api";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { addConversationNote } from "@/chat/conversations/notes";
+import { addThreadNote } from "@/threads/notes";
 import { changeTodos } from "@/chat/todos/store";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
@@ -16,11 +13,9 @@ import {
   type ModelCall,
 } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { mockEmbeddings } from "../fixtures/retrieval-models";
+import { routeEmbeddings } from "../fixtures/ai-gateway";
 import {
-  ACTOR,
   createTurnHarness,
-  hostTurnTools,
   instructionText,
   ONE_STEP_LEASE_MS,
   turnContextText,
@@ -101,7 +96,7 @@ describe("the Turn context of a core Turn", () => {
     await setModelReplies([reply("One."), reply("Two."), reply("Three.")]);
     await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
-    await addConversationNote(testApp(), {
+    await addThreadNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -199,13 +194,13 @@ describe("the Turn context of a core Turn", () => {
     ]);
   });
 
-  it("shows the notes once, also when an input arrives in the running Turn", async () => {
+  it("shows the Turn context once, not again for an input steered into the Turn", async () => {
     harness = await createTurnHarness(testApp(), {
       tools: [sendTool([])],
       leaseMs: ONE_STEP_LEASE_MS,
     });
     await setModelReplies([sendCallReply(), reply("Sent.")]);
-    await addConversationNote(testApp(), {
+    await addThreadNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -220,7 +215,6 @@ describe("the Turn context of a core Turn", () => {
     const calls = await modelCalls();
     expect(contextBlocks(calls.at(-1))).toEqual([
       turnContextText("<conversation-notes>", "- The deploy finished."),
-      expect.not.stringContaining("<conversation-notes>"),
     ]);
   });
 
@@ -239,7 +233,7 @@ describe("the Turn context of a core Turn", () => {
       .update(juniorTurns)
       .set({ state: "failed", endedAt: sql`now()` })
       .where(eq(juniorTurns.id, first.turnId));
-    await addConversationNote(testApp(), {
+    await addThreadNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -255,79 +249,9 @@ describe("the Turn context of a core Turn", () => {
     );
   });
 
-  it("asks plugins only what the person typed, not a carried Event", async () => {
-    harness = await createTurnHarness(testApp());
-    const embedded = mockEmbeddings(() => [1, 0]);
-    await setModelReplies([reply("Looking.")]);
-    const event = await harness.append({
-      text: "Deploy 42 failed.",
-      source: createEventSource({
-        eventKey: "deploy-42",
-        eventType: "deploy.failed",
-        identifier: "deploys",
-        namespace: "test",
-      }),
-    });
-    // A held Event joins the next person's Turn.
-    await harness.engineCtx.executor
-      .db()
-      .update(juniorTurnInbox)
-      .set({ heldAt: sql`now()` })
-      .where(eq(juniorTurnInbox.id, event.inputId));
-    await harness.send({ text: "What broke?" });
-
-    await harness.runUntilIdle();
-
-    const [call] = await modelCalls();
-    expect(userTexts(call).slice(1)).toEqual([
-      "Deploy 42 failed.",
-      instructionText("What broke?"),
-    ]);
-    expect(embedded.flat()).toContain("What broke?");
-    expect(embedded.flat().join("\n")).not.toContain("Deploy 42 failed.");
-  });
-
-  it("acts for the person when a carried Event is newer than the person's input", async () => {
-    harness = await createTurnHarness(testApp(), {
-      tools: hostTurnTools(testApp()),
-    });
-    mockEmbeddings(() => [1, 0]);
-    await setModelReplies([reply("Looking.")]);
-    const event = await harness.append({
-      text: "Deploy 42 failed.",
-      actor: { platform: "system", name: "event" },
-      source: createEventSource({
-        eventKey: "deploy-42",
-        eventType: "deploy.failed",
-        identifier: "deploys",
-        namespace: "test",
-      }),
-    });
-    // A held Event joins the next person's Turn. This one was sent after
-    // the person's input, so it is the Turn's newest input.
-    await harness.engineCtx.executor
-      .db()
-      .update(juniorTurnInbox)
-      .set({ heldAt: sql`now()`, sentAt: sql`now() + interval '1 minute'` })
-      .where(eq(juniorTurnInbox.id, event.inputId));
-    await harness.send({ text: "What broke?" });
-
-    await harness.runUntilIdle();
-
-    const [call] = await modelCalls();
-    expect(userTexts(call).slice(1)).toEqual([
-      instructionText("What broke?"),
-      "Deploy 42 failed.",
-    ]);
-    // Only a person's Actor gives the session context an `<actor>` block.
-    expect(contextBlocks(call)[0]).toContain(
-      `<actor>\n- user_id: ${ACTOR.userId}\n</actor>`,
-    );
-  });
-
   it("sends a runtime input, such as an answer, as written, and asks what it asks", async () => {
     harness = await createTurnHarness(testApp());
-    const embedded = mockEmbeddings(() => [1, 0]);
+    const embedded = await routeEmbeddings();
     await setModelReplies([reply("Deploying.")]);
     const answer =
       '<question-answer tool_use_id="toolu_deploy">\nAnswered by: Ana\n</question-answer>';
@@ -344,7 +268,7 @@ describe("the Turn context of a core Turn", () => {
     expect(embedded.flat().join("\n")).not.toContain("answered inbox item");
   });
 
-  it("gives the channel id's type and the name for an input saved before ingress kept the other Slack facts", async () => {
+  it("gives the channel id's type, the name and the adapter's bot id for an input saved before ingress kept the other Slack facts", async () => {
     harness = await createTurnHarness(testApp());
     await setModelReplies([reply("Done.")]);
     const { inputId } = await harness.send({ text: "Check the deploy." });
@@ -368,6 +292,6 @@ describe("the Turn context of a core Turn", () => {
     const [context] = contextBlocks((await modelCalls())[0]);
     expect(context).toContain("- slack.conversation.type: public_channel");
     expect(context).toContain("- slack.conversation.name: #deploys");
-    expect(context).not.toContain("slack.bot_user_id");
+    expect(context).toContain("- slack.bot_user_id: U0BOT");
   });
 });

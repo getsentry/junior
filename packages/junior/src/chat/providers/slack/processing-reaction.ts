@@ -1,11 +1,11 @@
-import type { Message, Thread } from "chat";
+import type { Message, Thread as SlackThread } from "chat";
 import { getSlackErrorObservabilityAttributes } from "@/chat/slack/errors";
 import { normalizeSlackEmojiName } from "@/chat/slack/emoji";
 import {
   addReactionToMessage,
   removeReactionFromMessage,
 } from "@/chat/slack/outbound";
-import { getChannelId, getMessageTs } from "@/chat/runtime/thread-context";
+import { getChannelId, getMessageTs } from "@/chat/runtime/slack-message";
 import type { TurnToolInvocation } from "@/chat/runtime/turn-input";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import { logException, logWarn } from "@/chat/logging";
@@ -77,7 +77,7 @@ export async function startProcessingReaction(
   app: Pick<AppContext, "config">,
   args: {
     message: Message;
-    thread: Thread;
+    slackThread: SlackThread;
     timeoutMs?: number;
   },
 ): Promise<ProcessingReaction> {
@@ -85,7 +85,7 @@ export async function startProcessingReaction(
     return noProcessingReaction;
   }
 
-  const channelId = getChannelId(args.thread, args.message);
+  const channelId = getChannelId(args.slackThread, args.message);
   const messageTs = getMessageTs(args.message);
   if (!channelId || !messageTs) {
     return noProcessingReaction;
@@ -127,66 +127,83 @@ export async function startProcessingReactionForMessage(
   }
 
   let shouldRemove = true;
-  const removeProcessingReaction = async (): Promise<boolean> => {
-    if (!shouldRemove) {
-      return false;
-    }
-
-    try {
-      await removeReactionFromMessage(app, {
-        channelId: args.channelId,
-        timestamp: args.timestamp,
-        emoji: app.config.slack.processingReactionEmoji,
-      });
-      return true;
-    } catch (error) {
-      logProcessingReactionFailure(
-        error,
-        "slack.processing.reaction_remove.failed",
-        {
-          "app.slack.action": "reactions.remove",
-          "messaging.message.id": args.timestamp,
-        },
-      );
-      return false;
-    }
-  };
-
+  const message = { channelId: args.channelId, timestamp: args.timestamp };
   return {
+    // After keep(), the processing reaction is the result that the person
+    // asked for, so the Turn adds no completed emoji.
     complete: async () => {
-      // Always attempt both sides of the completion lifecycle independently.
-      // Reaction-only Turns still need `:done` even if removing the processing
-      // reaction fails. After keep(), the processing reaction is the result
-      // that the person asked for, so the Turn adds no completed emoji.
-      const shouldAddCompleted = shouldRemove;
-      await removeProcessingReaction();
-
-      if (!shouldAddCompleted) {
-        return;
-      }
-
-      try {
-        await addReactionToMessage(app, {
-          channelId: args.channelId,
-          timestamp: args.timestamp,
-          emoji: app.config.slack.completedReactionEmoji,
+      if (shouldRemove) {
+        await settleProcessingReaction(app, {
+          ...message,
+          outcome: "completed",
         });
-      } catch (error) {
-        logProcessingReactionFailure(
-          error,
-          "slack.processing.reaction_complete.failed",
-          {
-            "app.slack.action": "reactions.add",
-            "messaging.message.id": args.timestamp,
-          },
-        );
       }
     },
     keep: () => {
       shouldRemove = false;
     },
     stop: async () => {
-      await removeProcessingReaction();
+      if (shouldRemove) {
+        await settleProcessingReaction(app, { ...message, outcome: "stopped" });
+      }
     },
   };
+}
+
+/**
+ * How a Turn ended for the processing reaction on its request message: a
+ * completed Turn swaps it for the completed reaction, and a failed or
+ * stopped Turn removes it.
+ */
+export type ProcessingReactionOutcome = "completed" | "stopped";
+
+/**
+ * Settles the processing reaction on one Slack message for how its Turn
+ * ended. Slack failures are logged, not thrown: the reaction is optional UI.
+ */
+export async function settleProcessingReaction(
+  app: Pick<AppContext, "config">,
+  args: {
+    channelId: string;
+    timestamp: SlackMessageTs;
+    outcome: ProcessingReactionOutcome;
+  },
+): Promise<void> {
+  try {
+    await removeReactionFromMessage(app, {
+      channelId: args.channelId,
+      timestamp: args.timestamp,
+      emoji: app.config.slack.processingReactionEmoji,
+    });
+  } catch (error) {
+    logProcessingReactionFailure(
+      error,
+      "slack.processing.reaction_remove.failed",
+      {
+        "app.slack.action": "reactions.remove",
+        "messaging.message.id": args.timestamp,
+      },
+    );
+  }
+  if (args.outcome !== "completed") {
+    return;
+  }
+  // Added even when the removal failed: a reaction-only Turn still shows
+  // that it is done.
+  try {
+    await addReactionToMessage(app, {
+      channelId: args.channelId,
+      timestamp: args.timestamp,
+      emoji: app.config.slack.completedReactionEmoji,
+    });
+  } catch (error) {
+    logProcessingReactionFailure(
+      error,
+      "slack.processing.reaction_complete.failed",
+      {
+        "app.slack.action": "reactions.add",
+        "messaging.message.id": args.timestamp,
+      },
+    );
+  }
 }

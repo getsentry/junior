@@ -1,18 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type {
-  ConversationDetailReport,
-  ConversationPendingMessage,
+  ThreadDetailReport,
+  ThreadPendingMessage,
 } from "@sentry/junior/api/schema";
 
 import {
-  conversationTranscriptMessages,
+  threadTranscriptMessages,
   mergePendingTranscriptMessages,
   unresolvedPendingTranscriptMessages,
-} from "../src/client/conversations/eventTranscript";
+} from "../src/client/threads/eventTranscript";
 
-function detail(
-  events: ConversationDetailReport["events"] = [],
-): ConversationDetailReport {
+function detail(events: ThreadDetailReport["events"] = []): ThreadDetailReport {
   return {
     kind: "thread",
     annotations: [],
@@ -34,8 +32,8 @@ function detail(
 }
 
 function pending(
-  overrides: Partial<ConversationPendingMessage> = {},
-): ConversationPendingMessage {
+  overrides: Partial<ThreadPendingMessage> = {},
+): ThreadPendingMessage {
   return {
     createdAt: new Date(2_000).toISOString(),
     delivery: "defer",
@@ -51,7 +49,7 @@ function pending(
 
 describe("pending mailbox transcript merge", () => {
   it("appends mailbox rows after committed history", () => {
-    const messages = conversationTranscriptMessages(
+    const messages = threadTranscriptMessages(
       detail([
         {
           createdAt: new Date(1_000).toISOString(),
@@ -105,7 +103,7 @@ describe("pending mailbox transcript merge", () => {
   });
 
   it("preserves interrupt vs defer delivery on pending rows", () => {
-    const messages = conversationTranscriptMessages(detail(), [
+    const messages = threadTranscriptMessages(detail(), [
       pending({
         delivery: "interrupt",
         inboundMessageId: "pending-interrupt",

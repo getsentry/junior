@@ -7,7 +7,7 @@ import {
   type Destination,
 } from "@sentry/junior-plugin-api";
 import { and, asc, eq } from "drizzle-orm";
-import { blockRunAutomation } from "@/chat/automations/block-run";
+import { blockRunAutomation } from "@/automations/block-run";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
@@ -16,15 +16,15 @@ import { agentHistoryFromRow } from "@/core/history/rows";
 import { findTurnInputs, findTurnSource } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn } from "@/core/turn/state";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import {
   answerDestinationsSchema,
   type TurnInputPayload,
 } from "./input-payload";
-import { readTurnConversation } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
 import { inputSource } from "./input-source";
 
-type EventRow = typeof juniorConversationEvents.$inferSelect;
+type EventRow = typeof juniorThreadEvents.$inferSelect;
 
 type AnswerRow = Pick<EventRow, "type" | "schemaVersion" | "payload">;
 
@@ -51,42 +51,44 @@ export function runAnswerReplyText(row: AnswerRow): string | undefined {
 }
 
 /**
- * Handles the answer of a completed Turn on a gated Conversation. A `reply`
- * gets an outbox row for each answer Destination that ingress recorded, so a
- * detached Conversation skips an Event's reply as it skips any Event reply.
- * A rerun adds no second row, and the Automation stores its block once.
+ * The completed Turn of a gated Conversation, whose answer is an Automation
+ * run's, or undefined for any other Turn.
  */
-export async function recordRunAnswer(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+export async function findRunAnswerTurn(
+  engineCtx: Pick<EngineContext, "executor">,
+  turnId: string,
+) {
+  const [turn, storedSource] = await Promise.all([
+    findTurn(engineCtx, turnId),
+    findTurnSource(engineCtx, turnId),
+  ]);
+  const source = storedSource && inputSource(storedSource);
+  if (turn?.state !== "completed" || !source) {
+    return undefined;
+  }
+  const { behavior } = await readTurnThread(engineCtx, turn, { source });
+  return behavior.gated ? { turn, source, behavior } : undefined;
+}
+
+/**
+ * Adds the outbox rows of a run's `reply`, one for each answer Destination
+ * that ingress recorded, so a detached Conversation skips an Event's reply
+ * as it skips any Event reply. Call it in the commit that ends the Turn,
+ * after its history.
+ */
+export async function recordRunAnswerRows(
   engineCtx: Pick<EngineContext, "executor">,
   message: { conversationId: string; turnId: string },
 ): Promise<void> {
   const { executor } = engineCtx;
-  const [turn, storedSource] = await Promise.all([
-    findTurn(engineCtx, message.turnId),
-    findTurnSource(engineCtx, message.turnId),
-  ]);
-  const source = storedSource && inputSource(storedSource);
-  if (turn?.state !== "completed" || !source) {
+  const run = await findRunAnswerTurn(engineCtx, message.turnId);
+  if (!run) {
     return;
   }
-  const { behavior } = await readTurnConversation(engineCtx, turn, { source });
-  if (!behavior.gated) {
-    return;
-  }
+  const { turn, source } = run;
   const answer = readTurnAnswer(
     await loadTurnAgentHistory(engineCtx, turn.turnId),
   );
-  if (answer && "blocked" in answer) {
-    // A dispatch run's block is its dispatch outcome, as main's.
-    if (
-      source.kind === "event" &&
-      behavior.tools.reportBlocked === "automation"
-    ) {
-      await blockRunAutomation(app, turn.conversationId, answer.blocked);
-    }
-    return;
-  }
   if (!answer || !("reply" in answer)) {
     return;
   }
@@ -95,14 +97,14 @@ export async function recordRunAnswer(
     await executor
       .db()
       .select()
-      .from(juniorConversationEvents)
+      .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorConversationEvents.turnId, turn.turnId),
-          eq(juniorConversationEvents.type, "tool_result"),
+          eq(juniorThreadEvents.turnId, turn.turnId),
+          eq(juniorThreadEvents.type, "tool_result"),
         ),
       )
-      .orderBy(asc(juniorConversationEvents.seq))
+      .orderBy(asc(juniorThreadEvents.seq))
   ).find((candidate) => eventReply(candidate)?.toolCallId === toolCallId);
   if (!row) {
     return;
@@ -121,6 +123,30 @@ export async function recordRunAnswer(
       destinationKey: key,
     })),
   );
+}
+
+/**
+ * Blocks the Automation of a dispatch run that answered `reportBlocked`, as
+ * main's block is its dispatch outcome. The Automation stores it once.
+ */
+export async function recordRunBlock(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  engineCtx: Pick<EngineContext, "executor">,
+  message: { conversationId: string; turnId: string },
+): Promise<void> {
+  const run = await findRunAnswerTurn(engineCtx, message.turnId);
+  if (
+    run?.source.kind !== "event" ||
+    run.behavior.tools.reportBlocked !== "automation"
+  ) {
+    return;
+  }
+  const answer = readTurnAnswer(
+    await loadTurnAgentHistory(engineCtx, run.turn.turnId),
+  );
+  if (answer && "blocked" in answer) {
+    await blockRunAutomation(app, run.turn.conversationId, answer.blocked);
+  }
 }
 
 /**
@@ -144,9 +170,9 @@ async function locationDestinations(
 ): Promise<AnswerDestination[]> {
   const [conversation] = await executor
     .db()
-    .select({ location: juniorConversations.location })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId));
+    .select({ location: juniorThreads.location })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, conversationId));
   const location = conversation?.location;
   if (location?.provider !== "slack") {
     return [];

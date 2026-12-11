@@ -1,23 +1,23 @@
 import type { StateAdapter } from "chat";
 import type { AppContext } from "@/app/context-types";
-import { logException, logInfo, logWarn, withLogContext } from "@/chat/logging";
-import type { ConversationWorkQueue } from "./queue";
+import { logException, logWarn, withLogContext } from "@/chat/logging";
+import type { ThreadWorkQueue } from "./queue";
 import {
-  clearExpiredConversationLease,
-  CONVERSATION_WORK_STALE_ENQUEUE_MS,
-  ensureConversationWake,
-  getConversationWorkState,
-  hasRunnableConversationWork,
-  isInvalidConversationRecordError,
-  listActiveConversationIds,
-  pruneActiveConversation,
+  clearExpiredThreadLease,
+  THREAD_WORK_STALE_ENQUEUE_MS,
+  ensureThreadWake,
+  getThreadWorkState,
+  hasRunnableThreadWork,
+  isInvalidThreadRecordError,
+  listActiveThreadIds,
+  pruneActiveThread,
   type BeforeWorkStops,
-  type ConversationWorkState,
+  type ThreadWorkState,
 } from "./store";
 
 const DEFAULT_RECOVERY_LIMIT = 25;
 
-export interface ConversationWorkRecoveryResult {
+export interface ThreadWorkRecoveryResult {
   expiredLeaseCount: number;
   pendingCount: number;
 }
@@ -31,7 +31,7 @@ function heartbeatIdempotencyKey(
 }
 
 /** Requeue expired leases and stranded mailbox work without running the agent. */
-export async function recoverConversationWork(
+export async function recoverThreadWork(
   app: Pick<AppContext, "config" | "plugins" | "stores"> & {
     state: StateAdapter;
   },
@@ -40,19 +40,19 @@ export async function recoverConversationWork(
     beforeWorkStops?: BeforeWorkStops;
     limit?: number;
     nowMs: number;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
   },
-): Promise<ConversationWorkRecoveryResult> {
+): Promise<ThreadWorkRecoveryResult> {
   if (!app.config.conversationWorkEnabled) {
     logWarn("conversation.work.recovery.disabled");
     return { expiredLeaseCount: 0, pendingCount: 0 };
   }
-  const result: ConversationWorkRecoveryResult = {
+  const result: ThreadWorkRecoveryResult = {
     expiredLeaseCount: 0,
     pendingCount: 0,
   };
-  const staleBeforeMs = args.nowMs - CONVERSATION_WORK_STALE_ENQUEUE_MS;
-  const ids = await listActiveConversationIds({
+  const staleBeforeMs = args.nowMs - THREAD_WORK_STALE_ENQUEUE_MS;
+  const ids = await listActiveThreadIds({
     limit: args.limit ?? DEFAULT_RECOVERY_LIMIT,
     staleBeforeMs,
     state: app.state,
@@ -60,10 +60,10 @@ export async function recoverConversationWork(
 
   for (const conversationId of ids) {
     // oxlint-disable-next-line no-await-in-loop -- Recovery writes shared work indexes, so one Conversation at a time keeps lock waits short.
-    await withLogContext({ conversationId }, async () => {
-      let work: ConversationWorkState | undefined;
+    await withLogContext({ conversationId, turnEngine: "main" }, async () => {
+      let work: ThreadWorkState | undefined;
       try {
-        work = await getConversationWorkState({
+        work = await getThreadWorkState({
           conversationId,
           state: app.state,
         });
@@ -71,13 +71,13 @@ export async function recoverConversationWork(
         logException(error, "conversation.work.recovery.failed");
         // An invalid record can never become runnable again. Prune it like a
         // missing one, so it cannot starve the bounded oldest-first scan.
-        if (!isInvalidConversationRecordError(error)) {
+        if (!isInvalidThreadRecordError(error)) {
           return;
         }
       }
       try {
-        if (!work || !hasRunnableConversationWork(work)) {
-          await pruneActiveConversation(app, {
+        if (!work || !hasRunnableThreadWork(work)) {
+          await pruneActiveThread(app, {
             conversationId,
             state: app.state,
           });
@@ -88,7 +88,7 @@ export async function recoverConversationWork(
           work.execution.lease &&
           work.execution.lease.expiresAtMs <= args.nowMs
         ) {
-          const recovery = await clearExpiredConversationLease(app, {
+          const recovery = await clearExpiredThreadLease(app, {
             beforeWorkStops: args.beforeWorkStops,
             conversationId,
             nowMs: args.nowMs,
@@ -112,7 +112,7 @@ export async function recoverConversationWork(
             );
             return;
           }
-          const wake = await ensureConversationWake(app, {
+          const wake = await ensureThreadWake(app, {
             conversationId,
             idempotencyKey: heartbeatIdempotencyKey(
               "lease",
@@ -126,7 +126,7 @@ export async function recoverConversationWork(
           });
           if (wake.status === "enqueued") {
             result.expiredLeaseCount += 1;
-            logInfo("conversation.work.lease_expired.requeued");
+            logWarn("conversation.work.lease_expired.requeued");
           }
           return;
         }
@@ -135,7 +135,7 @@ export async function recoverConversationWork(
           return;
         }
 
-        const wake = await ensureConversationWake(app, {
+        const wake = await ensureThreadWake(app, {
           conversationId,
           idempotencyKey: heartbeatIdempotencyKey(
             "pending",
@@ -148,7 +148,7 @@ export async function recoverConversationWork(
         });
         if (wake.status === "enqueued") {
           result.pendingCount += 1;
-          logInfo("conversation.work.pending.requeued");
+          logWarn("conversation.work.pending.requeued");
         }
       } catch (error) {
         logException(error, "conversation.work.recovery.failed");

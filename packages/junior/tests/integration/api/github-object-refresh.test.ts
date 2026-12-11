@@ -95,9 +95,9 @@ describe("GitHub pull request cache refresh", () => {
       checks: "pending",
       mergeable: "pending",
     });
-    // Both events share one task, which starts 5 s later.
+    // Both events share one task, which runs 5 s after their window ends.
     expect(tasks.sent().map(({ options }) => options?.delaySeconds)).toEqual([
-      5,
+      10,
     ]);
 
     vi.setSystemTime(start + 60_000);
@@ -555,16 +555,17 @@ describe("GitHub pull request cache refresh", () => {
         },
       });
     }
-    const patch = {
-      delaySeconds: 5,
-      payload: { key: "pulls:getsentry/junior#34", sha: "aaa111" },
-    };
+    const payload = { key: "pulls:getsentry/junior#34", sha: "aaa111" };
+    // Each task runs 5 s after its window ends.
     expect(
       tasks.sent().map(({ message, options }) => ({
         delaySeconds: options?.delaySeconds,
         payload: "payload" in message ? message.payload : undefined,
       })),
-    ).toEqual([patch, patch]);
+    ).toEqual([
+      { delaySeconds: 9, payload },
+      { delaySeconds: 6, payload },
+    ]);
   });
 
   it("shows an unknown merge state from a page read as pending, then reads it again after 15 s", async () => {
@@ -582,6 +583,7 @@ describe("GitHub pull request cache refresh", () => {
       headRefName: "feat/object-cache",
       headRefOid: "ddd444",
       isDraft: false,
+      isInMergeQueue: false,
       mergeable,
       merged: false,
       number: 34,
@@ -866,6 +868,7 @@ describe("GitHub pull request cache refresh", () => {
       review: "approved",
     });
   });
+
   it("keeps known checks and patches the merge state after a base retarget", async () => {
     stubGitHubApp();
     const queries = stubGraphql({

@@ -21,6 +21,7 @@ const evalReportPath = path.resolve(
 );
 
 loadJuniorTestEnvFiles({
+  env: process.env,
   workspaceRoot,
   packageRoots: [juniorPackageRoot, evalsPackageRoot],
 });
@@ -71,9 +72,11 @@ const resolve = {
 
 const projectTest = {
   environment: "node",
+  provide: { liveAiGateway: true },
   sequence: { setupFiles: "list", hooks: "stack" },
   setupFiles: [
     path.resolve(__dirname, "src/stable-setup.ts"),
+    path.resolve(juniorPackageRoot, "tests/fixtures/logging.ts"),
     path.resolve(
       juniorPackageRoot,
       "tests/fixtures/integration-database-setup.ts",
@@ -134,6 +137,7 @@ export default defineConfig({
         test: {
           ...projectTest,
           ...authSuite,
+          provide: { ...projectTest.provide, ...authSuite.provide },
           include: [`${authSuiteRoot}/**/*.eval.ts`],
         },
       },
@@ -142,6 +146,7 @@ export default defineConfig({
         test: {
           ...projectTest,
           ...codingSuite,
+          provide: { ...projectTest.provide, ...codingSuite.provide },
           include: [`${codingSuiteRoot}/**/*.eval.ts`],
         },
       },
@@ -150,6 +155,7 @@ export default defineConfig({
         test: {
           ...projectTest,
           ...googleSuite,
+          provide: { ...projectTest.provide, ...googleSuite.provide },
           include: [`${googleSuiteRoot}/**/*.eval.ts`],
         },
       },

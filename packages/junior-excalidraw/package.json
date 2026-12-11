@@ -1,0 +1,17 @@
+{
+  "name": "@sentry/junior-excalidraw",
+  "version": "0.339.0",
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/getsentry/junior.git",
+    "directory": "packages/junior-excalidraw"
+  },
+  "files": [
+    "plugin.yaml"
+  ]
+}

@@ -1,11 +1,11 @@
-import type { ConversationReportEvent } from "@sentry/junior/api/schema";
+import type { ThreadReportEvent } from "@sentry/junior/api/schema";
 import { describe, expect, it } from "vitest";
 
 import {
-  agentMessageConversationTitle,
+  agentMessageThreadTitle,
   receivedAgentMessage,
   sentAgentMessage,
-} from "../src/client/conversations/agentMessage";
+} from "../src/client/threads/agentMessage";
 import type { TranscriptViewToolCallPart } from "../src/client/types";
 import { mockReceivedAgentMessage } from "../src/mock-reporting/agent-messages";
 
@@ -108,6 +108,27 @@ describe("receivedAgentMessage", () => {
     });
   });
 
+  it("names the person whose Turn sent a message from another root", () => {
+    const data = mockReceivedAgentMessage({
+      messageId: "message-2",
+      sender: { conversationId: "root-2", source: "top_level_agent" },
+      text: "Can you look at this?",
+    });
+    const actor = { fullName: "Morgan Lee", slackUserName: "morgan" };
+    expect(
+      receivedAgentMessage({
+        ...data,
+        agentMessagePeers: [{ actor, conversationId: "root-2", title: "Ask" }],
+        parts: [{ type: "text", text: data.text ?? "" }],
+      }),
+    ).toEqual({
+      actor,
+      conversationId: "root-2",
+      direction: "received",
+      text: "Can you look at this?",
+    });
+  });
+
   it("reads a Parent message as a message from the parent", () => {
     const role = "user" as const;
     expect(
@@ -159,10 +180,8 @@ describe("receivedAgentMessage", () => {
 
 describe("agentMessageConversationTitle", () => {
   const subagent = (
-    data: Partial<
-      Extract<ConversationReportEvent["data"], { type: "subagent" }>
-    >,
-  ): ConversationReportEvent => ({
+    data: Partial<Extract<ThreadReportEvent["data"], { type: "subagent" }>>,
+  ): ThreadReportEvent => ({
     createdAt: "2026-01-01T00:00:00.000Z",
     seq: 1,
     data: {
@@ -183,7 +202,7 @@ describe("agentMessageConversationTitle", () => {
 
   it("names an ancestor from the agent tree", () => {
     expect(
-      agentMessageConversationTitle(
+      agentMessageThreadTitle(
         { agentTree: tree, events: [] },
         { conversationId: "parent-1", to: "parent" },
       ),
@@ -192,7 +211,7 @@ describe("agentMessageConversationTitle", () => {
 
   it("names the parent of a message to `parent` before its result", () => {
     expect(
-      agentMessageConversationTitle(
+      agentMessageThreadTitle(
         { agentTree: tree, events: [] },
         { to: "parent" },
       ),
@@ -202,26 +221,39 @@ describe("agentMessageConversationTitle", () => {
   it("names a child by id or by its agent name", () => {
     const events = [subagent({ agentName: "reviewer", title: "Review it" })];
     expect(
-      agentMessageConversationTitle(
+      agentMessageThreadTitle(
         { events },
         { conversationId: "child-1", to: "child-1" },
       ),
     ).toBe("Review it");
     // A sending call has no result yet, only the name it used.
-    expect(agentMessageConversationTitle({ events }, { to: "reviewer" })).toBe(
+    expect(agentMessageThreadTitle({ events }, { to: "reviewer" })).toBe(
       "Review it",
     );
     expect(
-      agentMessageConversationTitle(
+      agentMessageThreadTitle(
         { events: [subagent({ agentName: "reviewer" })] },
         { to: "reviewer" },
       ),
     ).toBe("reviewer");
   });
 
+  it("names another root by the title that the API read", () => {
+    const peerEvent: ThreadReportEvent = {
+      ...subagent({}),
+      agentMessagePeers: [{ conversationId: "root-9", title: "Deploy check" }],
+    };
+    expect(
+      agentMessageThreadTitle(
+        { events: [peerEvent] },
+        { conversationId: "root-9", to: "root-9" },
+      ),
+    ).toBe("Deploy check");
+  });
+
   it("uses a neutral label for a Conversation this transcript does not name", () => {
     expect(
-      agentMessageConversationTitle(
+      agentMessageThreadTitle(
         { events: [subagent({ title: "Review it" })] },
         { conversationId: "root-9", to: "root-9" },
       ),
@@ -230,14 +262,14 @@ describe("agentMessageConversationTitle", () => {
 
   it("names a refused message by the target that it used", () => {
     expect(
-      agentMessageConversationTitle(
+      agentMessageThreadTitle(
         { events: [] },
         { delivery: "refused", to: "designer" },
       ),
     ).toBe("designer");
     // A Conversation id is not a name, so a neutral label stands in.
     expect(
-      agentMessageConversationTitle(
+      agentMessageThreadTitle(
         { events: [] },
         { delivery: "refused", to: "slack:C123:1700000000.000100" },
       ),

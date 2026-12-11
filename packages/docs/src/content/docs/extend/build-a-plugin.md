@@ -7,7 +7,7 @@ prerequisites:
   - /extend/
 related:
   - /concepts/skills-and-plugins/
-  - /concepts/credentials-and-oauth/
+  - /concepts/security-and-authority/credentials-and-oauth/
   - /extend/workload-identity/
   - /cli/check/
 ---
@@ -107,9 +107,12 @@ that carry none, except browser requests.
 ### Pre-registered MCP OAuth clients
 
 Junior registers itself as an OAuth client when an MCP server asks a user to
-authorize. Some authorization servers do not support dynamic client
-registration. For these servers, declare `mcp.oauth-client` with the client
-that you registered:
+authorize. An authorization server without dynamic client registration can
+identify Junior by its Client ID Metadata Document instead, at
+`<JUNIOR_BASE_URL>/api/oauth/client-metadata/mcp/<plugin-name>`. Junior uses
+it when the server supports it and `JUNIOR_BASE_URL` is an `https` URL. For
+servers that support neither, declare `mcp.oauth-client` with the client that
+you registered:
 
 ```yaml title="plugin.yaml"
 env-vars:
@@ -406,8 +409,11 @@ report, read `pluginModelCostEventNames` events with `ctx.eventStats`.
 
 In `beforeToolExecute`, `ctx.decision` can stop a tool call before it runs:
 
-- `ctx.decision.redirect(message)`: a different path is correct. The message
-  tells the agent what to do instead, for example "Use `myProvider_clone`."
+- `ctx.decision.redirect(message, { reason })`: a different path is correct.
+  The message tells the agent what to do instead, for example "Use
+  `myProvider_clone`." The optional `reason` is a snake_case code, such as
+  `clone_in_bash`, that Junior records as `app.tool_error.reason`. Do not put
+  input or message text in it.
 - `ctx.decision.deny(reason)`: a policy refusal. Junior tells the agent not to
   retry or work around the block, and to explain it.
 
@@ -501,6 +507,8 @@ The output schema describes the tool's successful value directly. Do not wrap
 it in generic `ok`, `status`, or `data` fields. Throw `PluginToolInputError` for
 model-repairable failures; Junior projects successful values and thrown errors
 onto the agent runtime's separate result channels.
+Pass `{ reason: "snake_case_code" }` to count a failure in telemetry. The code
+must hold no input or message text.
 
 Guardian reviews each call of a plugin tool before it runs. Only a tool
 with `readOnlyHint: true` and no `destructiveHint: true` runs without review.
@@ -530,7 +538,7 @@ async guardian(input, ctx) {
   Guardian's check that somebody asked for this exact step, such as an
   update of the text of Junior's own pull request. Every other check still
   applies, so Guardian still asks or refuses for a restriction, for private
-  data, or for planted instructions.
+  data, or for a search for credentials.
 - `reason` is a short, stable label, such as `own-pr-text`. The decision
   record keeps it.
 - `ctx.codeChanges.list(...)` reads Junior's own code records, and
@@ -611,6 +619,12 @@ id, in snake_case. Each item belongs to the Conversation in that row, and
 the Destination of that Conversation sets who can see the item. Save the row
 before you add the item. Add a unique index, so that at most one row with a
 Conversation has each subject id.
+
+Junior names each item from data that it already has. A `codeChange` kind
+uses its code change, a kind with the `annotation` owner uses the title of
+the object's card, and any other kind uses its `label`. Set `ask` to show what
+the open items of the kind ask, such as `{ label: "Retry" }`. An item stores
+no title of its own.
 
 A kind can set `actions`: buttons that each open item of the kind shows, such
 as `{ id: "resume", label: "Resume" }`, with an optional `icon` such as

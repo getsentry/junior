@@ -7,7 +7,7 @@
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { authorizationId } from "@/chat/oauth-authorization";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 
 import {
   formatProviderLabel,
@@ -28,6 +28,7 @@ import {
   parseOAuthTokenResponse,
 } from "@/chat/plugins/auth/oauth-request";
 import { resolvePluginOAuthAccount } from "@/chat/plugins/credential-hooks";
+import { pluginEnvValue } from "@/chat/plugins/plugin-env";
 
 import { publishAppHomeView } from "@/chat/slack/app-home";
 import { getSlackClient } from "@/chat/slack/client";
@@ -36,11 +37,11 @@ import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import {
   recordAuthenticationLinked,
   recordAuthorizationCompleted,
-} from "@/chat/conversations/projection";
-import { getConversationPendingAuth } from "@/chat/services/pending-auth";
+} from "@/threads/projection";
+import { getThreadPendingAuth } from "@/chat/services/pending-auth";
 import { escapeHtml } from "@/api/html";
 import type { WaitUntilFn } from "@/handlers/types";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   wakeAuthorizedTurn,
   wakePausedTurn,
@@ -58,19 +59,19 @@ import type { SlackActor, WebActor } from "@/chat/actor";
 import type { PluginProviderAccount } from "@sentry/junior-plugin-api";
 import { lookupSlackUserProfile } from "@/chat/slack/users";
 import { parseSlackUserId } from "@/chat/slack/ids";
-import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
+import { deleteWebAuthorization } from "@/threads/web-authorization";
 import { resumeSignInTurn } from "@/turn-steps/auth-callback";
-import type { EngineContext } from "@/core/engine-context";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 interface OAuthCallbackOptions {
-  /** The bot's `userName`, which brands the callback page. */
+  /** The bot name, which brands the callback page. */
   botName: string;
   /** Plugin catalog that owns the provider's OAuth config. */
   catalog: AppContext["catalog"];
   /** Queue used to wake parked turns after authorization completes. */
-  conversationWorkQueue?: ConversationWorkQueue;
+  conversationWorkQueue?: ThreadWorkQueue;
   /** Continues the core Turn that waits on the sign-in, if any. */
-  engineCtx?: EngineContext;
+  engineCtx?: HostEngineContext;
 }
 
 function htmlErrorResponse(
@@ -184,10 +185,10 @@ async function wakeAuthorizedPluginTurn(
     !stored.destination
   )
     return;
-  const conversation = coerceThreadConversationState(
+  const conversation = coerceThreadState(
     await getPersistedThreadState(app, stored.resumeConversationId),
   );
-  const pendingAuth = getConversationPendingAuth({
+  const pendingAuth = getThreadPendingAuth({
     conversation,
     kind: "plugin",
     provider: stored.provider,
@@ -219,7 +220,15 @@ async function wakeAuthorizedPluginTurn(
 export async function GET(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "skillDiscovery"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   request: Request,
   provider: string,
@@ -300,8 +309,8 @@ export async function GET(
 
   await stateAdapter.delete(stateKey);
 
-  const clientId = process.env[providerConfig.clientIdEnv]?.trim();
-  const clientSecret = process.env[providerConfig.clientSecretEnv]?.trim();
+  const clientId = pluginEnvValue(app, providerConfig.clientIdEnv);
+  const clientSecret = pluginEnvValue(app, providerConfig.clientSecretEnv);
   if (!clientId || !clientSecret) {
     return htmlErrorResponse(
       options.botName,
@@ -436,7 +445,7 @@ export async function GET(
   if (
     account &&
     !isNativeIdentityProvider(provider) &&
-    (linkActor?.platform === "slack" || linkActor?.platform === "web")
+    (linkActor.platform === "slack" || linkActor.platform === "web")
   ) {
     await runBestEffort(
       async () => {
@@ -490,6 +499,7 @@ export async function GET(
       );
     }
     resumesCoreTurn = await resumeSignInTurn(app, options.engineCtx, coreTurn, {
+      kind: "plugin",
       provider,
       userId: stored.userId,
     });
@@ -504,7 +514,7 @@ export async function GET(
   }
 
   // Dashboard-started connections belong to a web actor with no App Home.
-  const webActor = stored.actor?.platform === "web";
+  const webActor = stored.actor.platform === "web";
   if (
     stored.destination?.platform !== "local" &&
     stored.source?.kind !== "web" &&
@@ -592,14 +602,22 @@ export async function GET(
   const { botName } = options;
   const continuesOnWeb =
     resumesWebTurn || (resumesCoreTurn && stored.source?.kind === "web");
-  const statusMessage =
+  const nextStep =
     stored.destination?.platform === "local" && !resumesWebTurn
       ? `Your request is continuing in the local ${botName} client.`
       : continuesOnWeb
         ? `Your request is continuing in ${botName}.`
         : resumesAgentTurn || resumesCoreTurn
           ? "Your request is being processed in Slack."
-          : `Your ${providerLabel} account is connected.`;
+          : undefined;
+  const accountMessage = account?.label
+    ? `Connected as ${account.label}.`
+    : nextStep
+      ? undefined
+      : `Your ${providerLabel} account is connected.`;
+  const statusMessage = [accountMessage, nextStep]
+    .filter((part) => part !== undefined)
+    .join(" ");
   const footerMessage =
     stored.destination?.platform === "local" || continuesOnWeb || webActor
       ? `You can close this tab and return to ${botName}.`

@@ -114,7 +114,7 @@ export function buildSandboxEgressNetworkPolicy(
  * exists; real credential headers are issued lazily by host egress.
  */
 export async function resolveSandboxCommandEnvironment(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<AppContext, "catalog" | "config">,
 ): Promise<Record<string, string>> {
   const env: Record<string, string> = {};
   for (const plugin of app.catalog
@@ -122,7 +122,7 @@ export async function resolveSandboxCommandEnvironment(
     .sort((left, right) =>
       left.manifest.name.localeCompare(right.manifest.name),
     )) {
-    Object.assign(env, resolvePluginCommandEnv(plugin.manifest));
+    Object.assign(env, resolvePluginCommandEnv(app, plugin.manifest));
     const credentials = plugin.manifest.credentials;
     if (credentials?.type === "oauth-bearer" && credentials.authTokenEnv) {
       env[credentials.authTokenEnv] = resolveAuthTokenPlaceholder(credentials);

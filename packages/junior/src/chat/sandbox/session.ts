@@ -33,11 +33,10 @@ import {
   type SandboxNetworkPolicy,
   type SandboxSession,
 } from "@/chat/sandbox/workspace";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 import { sleep } from "@/chat/sleep";
 import type { SkillMetadata } from "@/chat/skills";
 import type { SandboxRef } from "@/chat/sandbox/ref";
-import type { Workspace } from "@/chat/workspaces/types";
+import type { Workspace } from "@/workspaces/types";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import {
   createToolExecutors,
@@ -126,7 +125,13 @@ interface SandboxRuntimeOptions {
 export function createSandboxRuntime(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
   >,
   options: SandboxRuntimeOptions,
 ): SandboxRuntime {
@@ -169,7 +174,7 @@ export function createSandboxRuntime(
   const createSession = (
     input: Omit<CreateSandboxSessionInput, "onUnavailable">,
   ): Promise<SandboxSession> =>
-    getSandboxProvider(app).createSession({
+    app.sandboxProvider.createSession({
       ...input,
       onUnavailable: invalidateSession,
     });
@@ -236,35 +241,48 @@ export function createSandboxRuntime(
     throw wrapSandboxSetupError(error);
   };
 
-  const syncSkills = async (targetSandbox: SandboxSession): Promise<void> => {
+  // Each acquisition step takes the acquisition signal, so an abandoned
+  // acquisition stops its sandbox calls and kills its commands.
+  const syncSkills = async (
+    targetSandbox: SandboxSession,
+    signal?: AbortSignal,
+  ): Promise<void> => {
     await syncSkillsToSandbox({
       sandbox: targetSandbox,
       skills: availableSkills,
       referenceFiles: availableReferenceFiles,
+      signal,
       withSpan: withSandboxSpan,
     });
   };
 
   // Snapshots ship Docker clients; the daemon is per-boot and must start here.
-  const ensureDocker = async (targetSandbox: SandboxSession): Promise<void> =>
+  const ensureDocker = async (
+    targetSandbox: SandboxSession,
+    signal?: AbortSignal,
+  ): Promise<void> =>
     await withSandboxSpan(
       "sandbox.docker.ensure",
       "sandbox.docker.ensure",
       {},
-      async () => await ensureDockerDaemon(targetSandbox),
+      async () => await ensureDockerDaemon(targetSandbox, signal),
     );
 
   const prepareSandbox = async (
     targetSandbox: SandboxSession,
+    signal?: AbortSignal,
   ): Promise<void> => {
-    await syncSkills(targetSandbox);
-    await ensureDocker(targetSandbox);
+    await syncSkills(targetSandbox, signal);
+    await ensureDocker(targetSandbox, signal);
+    // Plugin hooks take no signal.
+    signal?.throwIfAborted();
     await options.onSandboxPrepare?.(targetSandbox);
   };
 
   const applyNetworkPolicy = async (
     targetSandbox: SandboxSession,
     traceHeaders?: TracePropagationHeaders,
+    signal?: AbortSignal,
   ): Promise<string | undefined> => {
     const networkPolicy = options.createNetworkPolicy?.(
       targetSandbox.sessionId,
@@ -288,7 +306,7 @@ export function createSandboxRuntime(
         "app.sandbox.source": "id_hint",
       },
       async () => {
-        await targetSandbox.update({ networkPolicy });
+        await targetSandbox.update({ networkPolicy }, { signal });
       },
     );
     if (active) {
@@ -326,7 +344,7 @@ export function createSandboxRuntime(
     } catch (error) {
       // Only a stopped session changes the result. Any other probe failure
       // proves nothing about the command, so its own exit stands.
-      if (getSandboxProvider(app).errors.isUnavailable(error)) throw error;
+      if (app.sandboxProvider.errors.isUnavailable(error)) throw error;
     }
   };
 
@@ -355,7 +373,7 @@ export function createSandboxRuntime(
         });
       } catch (error) {
         if (
-          !getSandboxProvider(app).errors.isSnapshotting(error) ||
+          !app.sandboxProvider.errors.isSnapshotting(error) ||
           attempt === SNAPSHOT_BOOT_RETRY_COUNT - 1
         ) {
           throw error;
@@ -416,7 +434,7 @@ export function createSandboxRuntime(
       );
       return { session, snapshot };
     } catch (error) {
-      if (!getSandboxProvider(app).errors.isSnapshotMissing(error)) throw error;
+      if (!app.sandboxProvider.errors.isSnapshotMissing(error)) throw error;
       setSpanAttributes({ "app.sandbox.snapshot.rebuild_after_missing": true });
       let rebuilt: Snapshot;
       if (params.workspace) {
@@ -514,7 +532,11 @@ export function createSandboxRuntime(
 
     let networkPolicyKey: string | undefined;
     try {
-      networkPolicyKey = await applyNetworkPolicy(createdSandbox);
+      networkPolicyKey = await applyNetworkPolicy(
+        createdSandbox,
+        undefined,
+        signal,
+      );
       if (workspace) {
         const finalize = await options.onWorkspacePrepare?.(
           createdSandbox,
@@ -527,10 +549,12 @@ export function createSandboxRuntime(
         }
         await finalize?.();
       }
-      await prepareSandbox(createdSandbox);
+      await prepareSandbox(createdSandbox, signal);
     } catch (error) {
       // A Workspace candidate has no durable owner until preparation succeeds.
       if (workspace) await stopSession(createdSandbox);
+      // A stop by the caller is not a setup failure.
+      signal?.throwIfAborted();
       return failSetup(error);
     }
 
@@ -582,7 +606,7 @@ export function createSandboxRuntime(
           "app.sandbox.source": "id_hint",
         },
         async () =>
-          await getSandboxProvider(app).getSession({
+          await app.sandboxProvider.getSession({
             name: ref.id,
             onUnavailable: invalidateSession,
             scopeSignal: signal,
@@ -608,11 +632,11 @@ export function createSandboxRuntime(
         }
       }
     } catch (error) {
-      if (getSandboxProvider(app).errors.isMissing(error)) {
+      if (app.sandboxProvider.errors.isMissing(error)) {
         sandboxRef = undefined;
         return null;
       }
-      if (getSandboxProvider(app).errors.isUnavailable(error)) {
+      if (app.sandboxProvider.errors.isUnavailable(error)) {
         invalidateSession();
         throw error;
       }
@@ -622,17 +646,18 @@ export function createSandboxRuntime(
     try {
       // Wait for every step so none keeps running on a sandbox we give up on.
       const steps = await Promise.allSettled([
-        applyNetworkPolicy(hintedSandbox),
-        syncSkills(hintedSandbox),
-        ensureDocker(hintedSandbox),
+        applyNetworkPolicy(hintedSandbox, undefined, signal),
+        syncSkills(hintedSandbox, signal),
+        ensureDocker(hintedSandbox, signal),
       ]);
+      signal?.throwIfAborted();
       const failures = steps.flatMap((step) =>
         step.status === "rejected" ? [step.reason as unknown] : [],
       );
       if (failures.length > 0) {
         throw (
           failures.find((error) =>
-            getSandboxProvider(app).errors.isUnavailable(error),
+            app.sandboxProvider.errors.isUnavailable(error),
           ) ?? failures[0]
         );
       }
@@ -647,7 +672,7 @@ export function createSandboxRuntime(
       return rememberSandbox(hintedSandbox, networkPolicyKey);
     } catch (error) {
       // Keep the durable VM alive so a later reacquire can reuse it.
-      if (getSandboxProvider(app).errors.isUnavailable(error)) {
+      if (app.sandboxProvider.errors.isUnavailable(error)) {
         throw error;
       }
       return failSetup(error);
@@ -755,11 +780,11 @@ export function createSandboxRuntime(
         "sandbox.keepalive",
         { "app.sandbox.keepalive_ms": keepAliveMs },
         async () => {
-          await session.extendTimeout(keepAliveMs);
+          await session.keepRunningUntil(Date.now() + keepAliveMs);
         },
       );
     } catch (error) {
-      if (getSandboxProvider(app).errors.isUnavailable(error)) throw error;
+      if (app.sandboxProvider.errors.isUnavailable(error)) throw error;
       // Non-lifecycle keepalive failures are best effort.
     }
   };

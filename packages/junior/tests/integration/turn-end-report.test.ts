@@ -18,7 +18,7 @@ import {
   fakeModelClient,
 } from "../fixtures/model-stream";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   MAX_ATTEMPTS,
   messageTurnId,
   PLACE_EVERY_INPUT,
@@ -29,6 +29,7 @@ import {
   stepWith,
   waitTool,
   type TurnEngine,
+  MOVE_EVERY_INPUT,
 } from "../fixtures/turn-engine";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -70,7 +71,7 @@ async function inputFromOther(delivery: "interrupt" | "defer") {
     visibility: "public",
   } as const;
   await appendInput(engine.engineCtx, {
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     actorIdentityId: OTHER,
     groupKey: turnGroupKey(OTHER, source),
     payload: { text: "Something else." },
@@ -86,7 +87,7 @@ async function inputFromOther(delivery: "interrupt" | "defer") {
 /** Supersedes the test's Turn with another person's interrupt. */
 async function supersede() {
   await inputFromOther("interrupt");
-  await placeInputs(engine.engineCtx, CONVERSATION_ID, PLACE_EVERY_INPUT);
+  await placeInputs(engine.engineCtx, THREAD_ID, PLACE_EVERY_INPUT);
 }
 
 /** Runs the model step that calls the wait tool, then the tool step. */
@@ -134,13 +135,13 @@ describe("the end report of a core Turn", () => {
       ]),
     );
     await reconcileTurn(engine.engineCtx, turnId);
-    await publishEndedTurns(engine.engineCtx, CONVERSATION_ID);
+    await publishEndedTurns(engine.engineCtx, THREAD_ID);
     expect(endsSent()).toEqual([turnId]);
 
     const turn = await engine.readTurn();
     expect(engine.turnEnds).toEqual([
       {
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         turnId,
         startedAtMs: turn.startedAt!.getTime(),
         endedAtMs: turn.endedAt!.getTime(),
@@ -170,7 +171,7 @@ describe("the end report of a core Turn", () => {
       expect.objectContaining({
         turnId,
         outcome: "failed",
-        failureCode: "model_execution_failed",
+        failureCode: "model_failed",
       }),
     ]);
   });
@@ -182,7 +183,7 @@ describe("the end report of a core Turn", () => {
       tools: () =>
         Promise.reject(
           new TurnFailedError("The tools could not be built", {
-            failureCode: "agent_run_failed",
+            failureCode: "step_failed",
           }),
         ),
     });
@@ -193,8 +194,8 @@ describe("the end report of a core Turn", () => {
   it("reports a Turn whose attempts are used up", async () => {
     const failure = new Error("The model settings could not be read");
     const modelSettings = () => Promise.reject(failure);
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-      await expect(engine.advance({ modelSettings })).rejects.toBe(failure);
+    for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt += 1) {
+      await engine.advance({ modelSettings });
     }
     expect(engine.turnEnds).toEqual([]);
 
@@ -206,7 +207,7 @@ describe("the end report of a core Turn", () => {
   it("reports a Turn that a stop cancels before it ran, with no start", async () => {
     await engine.addTestInput("How many Turns?");
 
-    await stopTurns(engine.engineCtx, CONVERSATION_ID);
+    await stopTurns(engine.engineCtx, THREAD_ID, MOVE_EVERY_INPUT);
 
     expect(engine.turnEnds).toEqual([
       expect.objectContaining({

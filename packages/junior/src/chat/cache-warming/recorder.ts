@@ -47,15 +47,17 @@ export interface CacheWarmingRecorder {
 export function createCacheWarmingRecorder(
   app: Pick<
     AppContext,
+    | "builtSystemPrompts"
     | "catalog"
     | "config"
+    | "gatewayProviderCopies"
+    | "paths"
     | "plugins"
     | "queue"
     | "slackUsers"
     | "sql"
     | "state"
     | "stores"
-    | "gatewayProviderCopies"
   >,
   conversationId: string,
   turn: CacheWarmingTurn,
@@ -71,7 +73,7 @@ export function createCacheWarmingRecorder(
   // calls have nothing to record. This keeps them free of state reads.
   let idleEnded = false;
   let warmupsStopped: Promise<void> | undefined;
-  const toolWait = createToolWaitWarmer(app, conversationId);
+  const toolWait = createToolWaitWarmer(app, conversationId, turn.engine);
   return {
     wrap: (base) => (model, context, options) => {
       if (!warmupsStopped && app.config.cacheWarmingEnabled) {

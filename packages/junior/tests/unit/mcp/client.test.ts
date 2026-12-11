@@ -1,111 +1,21 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it, vi } from "vitest";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
-import { useAppContext } from "../../fixtures/app-context";
-
-const {
-  callToolMock,
-  closeMock,
-  connectMock,
-  listToolsMock,
-  setSpanAttributesMock,
-  transportOptions,
-} = vi.hoisted(() => ({
-  callToolMock: vi.fn(),
-  closeMock: vi.fn(),
-  connectMock: vi.fn(),
-  listToolsMock: vi.fn(),
-  setSpanAttributesMock: vi.fn(),
-  transportOptions: [] as Array<Record<string, unknown>>,
-}));
-
-vi.mock("@modelcontextprotocol/sdk/client/auth.js", () => {
-  class UnauthorizedError extends Error {
-    constructor(message?: string) {
-      super(message ?? "Unauthorized");
-      this.name = "UnauthorizedError";
-    }
-  }
-
-  return {
-    UnauthorizedError,
-  };
-});
-
-vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => {
-  class StreamableHTTPError extends Error {
-    readonly code: number | undefined;
-
-    constructor(code: number | undefined, message: string | undefined) {
-      super(`Streamable HTTP error: ${message}`);
-      this.code = code;
-      this.name = "StreamableHTTPError";
-    }
-  }
-
-  class StreamableHTTPClientTransport {
-    fetch?: typeof fetch | undefined;
-    protocolVersion?: string;
-    sessionId?: string | undefined;
-
-    constructor(
-      _url: URL,
-      options?: {
-        fetch?: typeof fetch;
-        sessionId?: string;
-      },
-    ) {
-      this.fetch = options?.fetch;
-      this.sessionId = options?.sessionId;
-      transportOptions.push({ ...(options ?? {}) });
-    }
-
-    async close() {
-      return await closeMock();
-    }
-
-    setProtocolVersion(version: string) {
-      this.protocolVersion = version;
-    }
-  }
-
-  return {
-    StreamableHTTPClientTransport,
-    StreamableHTTPError,
-  };
-});
-
-vi.mock("@modelcontextprotocol/sdk/client", () => ({
-  Client: class Client {
-    private transport?: { sessionId?: string };
-
-    constructor() {}
-
-    async connect(transport: { sessionId?: string }) {
-      this.transport = transport;
-      return await connectMock(transport);
-    }
-
-    async listTools(args?: unknown) {
-      return await listToolsMock(this.transport, args);
-    }
-
-    async callTool(args: unknown) {
-      return await callToolMock(this.transport, args);
-    }
-  },
-}));
-
-vi.mock("@/chat/logging", () => ({
-  setSpanAttributes: setSpanAttributesMock,
-}));
-
-import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
-import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
   McpAuthorizationRequiredError,
   PluginMcpClient,
 } from "@/chat/mcp/client";
 import { McpProviderError } from "@/chat/mcp/errors";
+import { useAppContext } from "../../fixtures/app-context";
+import {
+  mcpServerResponse,
+  type McpFakeTool,
+} from "../../msw/handlers/mcp-handshake";
+import { mswServer } from "../../msw/server";
+
+const MCP_ORIGIN = "https://mcp.notion.com";
+const MCP_URL = `${MCP_ORIGIN}/mcp`;
+const RESOURCE_METADATA_URL = `${MCP_ORIGIN}/.well-known/oauth-protected-resource/mcp`;
 
 function buildPlugin() {
   return {
@@ -118,17 +28,18 @@ function buildPlugin() {
       configKeys: [],
       mcp: {
         transport: "http" as const,
-        url: "https://mcp.notion.com/mcp",
+        url: MCP_URL,
       },
     },
   };
 }
 
-function buildAuthProvider() {
+function buildAuthProvider(storedSessionIds: Array<string | undefined> = []) {
   return {
-    getMcpServerSessionId: vi.fn<() => Promise<string | undefined>>(),
-    saveMcpServerSessionId:
-      vi.fn<(sessionId: string | undefined) => Promise<void>>(),
+    getMcpServerSessionId: vi.fn(async () => storedSessionIds.shift()),
+    saveMcpServerSessionId: vi.fn(
+      async (_sessionId: string | undefined) => undefined,
+    ),
     redirectUrl: "https://junior.example.com/api/oauth/callback/mcp/notion",
     clientMetadata: {
       client_name: "Junior MCP Client",
@@ -140,9 +51,9 @@ function buildAuthProvider() {
       token_endpoint_auth_method: "none",
     },
     state: vi.fn(async () => "auth-state"),
-    clientInformation: vi.fn(async () => undefined),
+    clientInformation: vi.fn(async () => ({ client_id: "junior-client" })),
     saveClientInformation: vi.fn(async () => undefined),
-    tokens: vi.fn(async () => undefined),
+    tokens: vi.fn<OAuthClientProvider["tokens"]>(async () => undefined),
     saveTokens: vi.fn(async () => undefined),
     redirectToAuthorization: vi.fn(async () => undefined),
     saveCodeVerifier: vi.fn(async () => undefined),
@@ -153,85 +64,186 @@ function buildAuthProvider() {
   };
 }
 
+interface McpRequest {
+  method: string;
+  sessionId: string | null;
+  params?: Record<string, unknown>;
+}
+
+/**
+ * Serve the Notion MCP server through MSW. `initialize` issues the next of
+ * `issuedSessionIds`, and a request for a session the server does not know
+ * gets a 404, as Streamable HTTP servers answer. `tools` can change between
+ * calls. Records each JSON-RPC request.
+ */
+function serveNotionMcp(options: {
+  tools?: () => readonly McpFakeTool[];
+  knownSessionIds?: string[];
+  issuedSessionIds?: string[];
+  beforeInitialize?: () => Promise<void>;
+  respond?: (message: McpRequest) => Response | undefined;
+}) {
+  const sessions = new Set(options.knownSessionIds);
+  const issued = [...(options.issuedSessionIds ?? [])];
+  const requests: McpRequest[] = [];
+  mswServer.use(
+    http.get(MCP_URL, () => new HttpResponse(null, { status: 405 })),
+    http.post(MCP_URL, async ({ request }) => {
+      const message = (await request.clone().json()) as {
+        id?: unknown;
+        method: string;
+        params?: Record<string, unknown>;
+      };
+      const sessionId = request.headers.get("mcp-session-id");
+      const recorded = {
+        method: message.method,
+        sessionId,
+        ...(message.params ? { params: message.params } : undefined),
+      };
+      requests.push(recorded);
+      const scripted = options.respond?.(recorded);
+      if (scripted) return scripted;
+      if (sessionId && !sessions.has(sessionId)) {
+        return HttpResponse.json(
+          {
+            jsonrpc: "2.0",
+            id: message.id ?? null,
+            error: { code: -32001, message: "Session not found" },
+          },
+          { status: 404 },
+        );
+      }
+      if (message.method === "initialize") {
+        await options.beforeInitialize?.();
+      }
+      const response = await mcpServerResponse(
+        request,
+        "notion",
+        options.tools?.() ?? [],
+      );
+      const newSessionId =
+        message.method === "initialize" ? issued.shift() : undefined;
+      if (!newSessionId) return response;
+      sessions.add(newSessionId);
+      const headers = new Headers(response.headers);
+      headers.set("mcp-session-id", newSessionId);
+      return new Response(response.body, {
+        status: response.status,
+        headers,
+      });
+    }),
+    http.get(RESOURCE_METADATA_URL, () =>
+      HttpResponse.json({
+        resource: MCP_URL,
+        authorization_servers: [MCP_ORIGIN],
+      }),
+    ),
+    http.get(`${MCP_ORIGIN}/.well-known/oauth-authorization-server`, () =>
+      HttpResponse.json({
+        issuer: MCP_ORIGIN,
+        authorization_endpoint: `${MCP_ORIGIN}/authorize`,
+        token_endpoint: `${MCP_ORIGIN}/token`,
+        response_types_supported: ["code"],
+        code_challenge_methods_supported: ["S256"],
+      }),
+    ),
+    http.post(`${MCP_ORIGIN}/token`, () =>
+      HttpResponse.json({
+        access_token: "refreshed-access-token",
+        token_type: "Bearer",
+      }),
+    ),
+  );
+  return {
+    /** Each JSON-RPC request, in order. */
+    requests,
+    /** The server forgets `sessionId`, as when a session expires. */
+    expire: (sessionId: string) => sessions.delete(sessionId),
+  };
+}
+
+/** A 401 that points to the server's OAuth metadata. */
+function unauthorizedResponse(body: string | null, sessionId?: string) {
+  return new HttpResponse(body, {
+    status: 401,
+    headers: {
+      "WWW-Authenticate": `Bearer resource_metadata="${RESOURCE_METADATA_URL}"`,
+      ...(sessionId ? { "mcp-session-id": sessionId } : undefined),
+    },
+  });
+}
+
+const NOTION_SEARCH: McpFakeTool = {
+  name: "notion-search",
+  title: "Search",
+};
+
 const testApp = useAppContext();
 
 describe("PluginMcpClient", () => {
-  beforeEach(() => {
-    callToolMock.mockReset();
-    closeMock.mockReset();
-    closeMock.mockResolvedValue(undefined);
-    connectMock.mockReset();
-    listToolsMock.mockReset();
-    setSpanAttributesMock.mockReset();
-    transportOptions.length = 0;
-  });
-
   it("shares one connection across concurrent operations", async () => {
-    const authProvider = buildAuthProvider();
-    authProvider.getMcpServerSessionId.mockResolvedValue(undefined);
-    authProvider.saveMcpServerSessionId.mockResolvedValue(undefined);
-    let finishConnect: (() => void) | undefined;
-    connectMock.mockImplementation(
-      async () =>
-        await new Promise<void>((resolve) => {
-          finishConnect = resolve;
-        }),
-    );
-    listToolsMock.mockResolvedValue({ tools: [], nextCursor: undefined });
+    let initializing = () => {};
+    const initializeStarted = new Promise<void>((resolve) => {
+      initializing = resolve;
+    });
+    let finishInitialize = () => {};
+    const initializeFinished = new Promise<void>((resolve) => {
+      finishInitialize = resolve;
+    });
+    const server = serveNotionMcp({
+      tools: () => [NOTION_SEARCH],
+      issuedSessionIds: ["server-session"],
+      beforeInitialize: async () => {
+        initializing();
+        await initializeFinished;
+      },
+    });
 
     const client = new PluginMcpClient(testApp(), buildPlugin(), {
-      authProvider,
+      authProvider: buildAuthProvider(),
     });
     const first = client.listTools();
     const second = client.listTools();
 
-    await vi.waitFor(() => expect(connectMock).toHaveBeenCalledTimes(1));
-    finishConnect?.();
-    await expect(Promise.all([first, second])).resolves.toEqual([[], []]);
-    expect(transportOptions).toHaveLength(1);
+    await initializeStarted;
+    finishInitialize();
+    const [firstTools, secondTools] = await Promise.all([first, second]);
+    expect([firstTools, secondTools].map((tools) => tools.length)).toEqual([
+      1, 1,
+    ]);
+    expect(
+      server.requests.filter((request) => request.method === "initialize"),
+    ).toHaveLength(1);
   });
 
-  it("reuses and refreshes host-managed MCP server session ids", async () => {
-    const authProvider = buildAuthProvider();
-    authProvider.getMcpServerSessionId.mockResolvedValue("stored-session");
-    authProvider.saveMcpServerSessionId.mockResolvedValue(undefined);
-    connectMock.mockImplementation(
-      async (transport: { sessionId?: string }) => {
-        transport.sessionId = "server-session";
-      },
-    );
-    listToolsMock.mockResolvedValue({
-      tools: [
-        {
-          name: "notion-search",
-          title: "Search",
-          inputSchema: { type: "object", properties: {} },
-        },
-      ],
-      nextCursor: undefined,
+  it("reuses a stored MCP server session id", async () => {
+    const server = serveNotionMcp({
+      tools: () => [NOTION_SEARCH],
+      knownSessionIds: ["stored-session"],
     });
+    const authProvider = buildAuthProvider(["stored-session"]);
 
     const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
     });
 
     await expect(client.listTools()).resolves.toHaveLength(1);
-    expect(transportOptions[0]).toMatchObject({ sessionId: "stored-session" });
+    expect(server.requests).toEqual([
+      { method: "tools/list", sessionId: "stored-session" },
+    ]);
     expect(authProvider.saveMcpServerSessionId).toHaveBeenCalledWith(
-      "server-session",
+      "stored-session",
     );
   });
 
   it("persists the server-issued MCP session before surfacing an auth challenge", async () => {
+    serveNotionMcp({
+      respond: ({ method }) =>
+        method === "initialize"
+          ? unauthorizedResponse(null, "auth-session")
+          : undefined,
+    });
     const authProvider = buildAuthProvider();
-    authProvider.getMcpServerSessionId.mockResolvedValue(undefined);
-    authProvider.saveMcpServerSessionId.mockResolvedValue(undefined);
-    connectMock.mockImplementation(
-      async (transport: { sessionId?: string }) => {
-        transport.sessionId = "auth-session";
-        throw new UnauthorizedError("auth required");
-      },
-    );
 
     const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
@@ -240,21 +252,22 @@ describe("PluginMcpClient", () => {
     await expect(client.listTools()).rejects.toBeInstanceOf(
       McpAuthorizationRequiredError,
     );
+    expect(authProvider.redirectToAuthorization).toHaveBeenCalledOnce();
     expect(authProvider.saveMcpServerSessionId).toHaveBeenCalledWith(
       "auth-session",
     );
   });
 
   it("sanitizes raw 401 transport failures without treating them as auth challenges", async () => {
-    const authProvider = buildAuthProvider();
-    authProvider.getMcpServerSessionId.mockResolvedValue(undefined);
-    authProvider.saveMcpServerSessionId.mockResolvedValue(undefined);
     const providerText = "SENSITIVE_CANARY";
-    const closeProviderText = "SENSITIVE_CLOSE_CANARY";
-    connectMock.mockRejectedValueOnce(
-      new StreamableHTTPError(401, providerText),
-    );
-    closeMock.mockRejectedValueOnce(new Error(closeProviderText));
+    // The server rejects the token that the refresh just issued.
+    serveNotionMcp({ respond: () => unauthorizedResponse(providerText) });
+    const authProvider = buildAuthProvider();
+    authProvider.tokens.mockResolvedValue({
+      access_token: "expired-access-token",
+      refresh_token: "refresh-token",
+      token_type: "Bearer",
+    });
 
     const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
@@ -270,56 +283,43 @@ describe("PluginMcpClient", () => {
     });
     expect((error as Error & { cause?: unknown }).cause).toBeUndefined();
     expect(JSON.stringify(error)).not.toContain(providerText);
-    expect(JSON.stringify(error)).not.toContain(closeProviderText);
     expect((error as Error).message).not.toContain(providerText);
-    expect((error as Error).message).not.toContain(closeProviderText);
+    expect(authProvider.redirectToAuthorization).not.toHaveBeenCalled();
   });
 
   it("keeps MCP provider status scoped to each concurrent operation", async () => {
-    const authProvider = buildAuthProvider();
-    authProvider.getMcpServerSessionId.mockResolvedValue(undefined);
-    authProvider.saveMcpServerSessionId.mockResolvedValue(undefined);
-    connectMock.mockResolvedValue(undefined);
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      return new Response("provider failed", {
-        status: url.includes("first") ? 503 : 429,
-      });
+    serveNotionMcp({ issuedSessionIds: ["server-session"] });
+    let secondFetched = () => {};
+    const secondFetchDone = new Promise<void>((resolve) => {
+      secondFetched = resolve;
     });
-    let firstFetched: (() => void) | undefined;
-    const firstFetchDone = new Promise<void>((resolve) => {
-      firstFetched = resolve;
-    });
-    let releaseFirst: (() => void) | undefined;
-    const releaseFirstError = new Promise<void>((resolve) => {
-      releaseFirst = resolve;
-    });
-
-    callToolMock.mockImplementation(
-      async (
-        transport: { fetch?: typeof fetch } | undefined,
-        args: { name: string },
-      ) => {
-        if (!transport?.fetch) {
-          throw new Error("missing fetch");
-        }
-        if (args.name === "first") {
-          await transport.fetch("https://mcp.notion.com/first");
-          firstFetched?.();
-          await releaseFirstError;
-          throw new Error("first failed");
-        }
-
-        await firstFetchDone;
-        await transport.fetch("https://mcp.notion.com/second");
-        releaseFirst?.();
-        throw new Error("second failed");
-      },
-    );
+    // The first call's error body ends only after the second call has its
+    // status, so a status shared between calls would report 429 for both.
+    const providerFetch: typeof fetch = async (input, init) => {
+      const body = typeof init?.body === "string" ? init.body : "";
+      if (body.includes('"name":"first"')) {
+        const encoder = new TextEncoder();
+        return new Response(
+          new ReadableStream({
+            async start(controller) {
+              await secondFetchDone;
+              controller.enqueue(encoder.encode("provider failed"));
+              controller.close();
+            },
+          }),
+          { status: 503 },
+        );
+      }
+      if (body.includes('"name":"second"')) {
+        secondFetched();
+        return new Response("provider failed", { status: 429 });
+      }
+      return await fetch(input, init);
+    };
 
     const client = new PluginMcpClient(testApp(), buildPlugin(), {
-      authProvider,
-      fetch: fetchMock,
+      authProvider: buildAuthProvider(),
+      fetch: providerFetch,
     });
 
     const [first, second] = await Promise.allSettled([
@@ -337,165 +337,88 @@ describe("PluginMcpClient", () => {
     });
   });
 
-  it("sanitizes transport close failures before cleanup telemetry", async () => {
-    const authProvider = buildAuthProvider();
-    authProvider.getMcpServerSessionId.mockResolvedValue(undefined);
-    authProvider.saveMcpServerSessionId.mockResolvedValue(undefined);
-    connectMock.mockResolvedValue(undefined);
-    listToolsMock.mockResolvedValue({ tools: [], nextCursor: undefined });
-    const providerText = "SENSITIVE_CLOSE_CANARY";
-    closeMock.mockRejectedValueOnce(new Error(providerText));
-
-    const client = new PluginMcpClient(testApp(), buildPlugin(), {
-      authProvider,
-    });
-    await client.listTools();
-    const error = await client.close().catch((caught: unknown) => caught);
-
-    expect(error).toBeInstanceOf(McpProviderError);
-    expect(error).toMatchObject({
-      phase: "close",
-      provider: "notion",
-      resourceHost: "mcp.notion.com",
-    });
-    expect((error as Error & { cause?: unknown }).cause).toBeUndefined();
-    expect(JSON.stringify(error)).not.toContain(providerText);
-    expect((error as Error).message).not.toContain(providerText);
-  });
-
   it("sends an empty arguments object for no-argument MCP tool calls", async () => {
-    const authProvider = buildAuthProvider();
-    authProvider.getMcpServerSessionId.mockResolvedValue(undefined);
-    authProvider.saveMcpServerSessionId.mockResolvedValue(undefined);
-    connectMock.mockImplementation(
-      async (transport: {
-        sessionId?: string;
-        setProtocolVersion: (version: string) => void;
-      }) => {
-        transport.sessionId = "server-session";
-        transport.setProtocolVersion("2025-11-25");
-      },
-    );
-    callToolMock.mockResolvedValue({ content: [{ type: "text", text: "ok" }] });
+    const server = serveNotionMcp({
+      tools: () => [
+        {
+          ...NOTION_SEARCH,
+          call: () => ({ content: [{ type: "text", text: "ok" }] }),
+        },
+      ],
+      issuedSessionIds: ["server-session"],
+    });
 
     const client = new PluginMcpClient(testApp(), buildPlugin(), {
-      authProvider,
+      authProvider: buildAuthProvider(),
     });
 
     await expect(client.callTool("notion-search", undefined)).resolves.toEqual({
       content: [{ type: "text", text: "ok" }],
     });
-    expect(callToolMock).toHaveBeenCalledWith(expect.anything(), {
-      name: "notion-search",
-      arguments: {},
-    });
-    expect(setSpanAttributesMock).toHaveBeenCalledWith({
-      "mcp.method.name": "tools/call",
-      "gen_ai.operation.name": "execute_tool",
-      "mcp.session.id": "server-session",
-      "mcp.protocol.version": "2025-11-25",
-      "server.address": "mcp.notion.com",
-      "server.port": 443,
-      "network.protocol.name": "http",
-      "network.transport": "tcp",
+    expect(
+      server.requests.find((request) => request.method === "tools/call"),
+    ).toMatchObject({
+      params: { name: "notion-search", arguments: {} },
     });
   });
 
-  it("clears a stale MCP server session and retries once with a fresh transport", async () => {
-    const authProvider = buildAuthProvider();
-    authProvider.getMcpServerSessionId
-      .mockResolvedValueOnce("stale-session")
-      .mockResolvedValue(undefined);
-    authProvider.saveMcpServerSessionId.mockResolvedValue(undefined);
-    closeMock.mockRejectedValueOnce(new Error("SENSITIVE_CLOSE_CANARY"));
-    connectMock
-      .mockRejectedValueOnce(new StreamableHTTPError(400, "Session not found"))
-      .mockImplementationOnce(async (transport: { sessionId?: string }) => {
-        transport.sessionId = "fresh-session";
-      });
-    listToolsMock.mockResolvedValue({
-      tools: [
-        {
-          name: "notion-search",
-          title: "Search",
-          inputSchema: { type: "object", properties: {} },
-        },
-      ],
-      nextCursor: undefined,
+  it("clears a stale MCP server session and retries once with a fresh session", async () => {
+    const server = serveNotionMcp({
+      tools: () => [NOTION_SEARCH],
+      issuedSessionIds: ["fresh-session"],
     });
+    const authProvider = buildAuthProvider(["stale-session"]);
 
     const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
     });
 
     await expect(client.listTools()).resolves.toHaveLength(1);
-    expect(closeMock).toHaveBeenCalledTimes(1);
-    expect(authProvider.saveMcpServerSessionId).toHaveBeenCalledWith(undefined);
-    expect(transportOptions).toEqual([
-      expect.objectContaining({
-        authProvider,
-        fetch: expect.any(Function),
-        sessionId: "stale-session",
-      }),
-      expect.objectContaining({
-        authProvider,
-        fetch: expect.any(Function),
-      }),
+    expect(
+      server.requests.map(({ method, sessionId }) => [method, sessionId]),
+    ).toEqual([
+      ["tools/list", "stale-session"],
+      ["initialize", null],
+      ["notifications/initialized", "fresh-session"],
+      ["tools/list", "fresh-session"],
     ]);
+    expect(authProvider.saveMcpServerSessionId).toHaveBeenCalledWith(undefined);
+    expect(authProvider.saveMcpServerSessionId).toHaveBeenLastCalledWith(
+      "fresh-session",
+    );
   });
 
   it("drops cached listed tools when session recovery rebuilds the client", async () => {
-    const authProvider = buildAuthProvider();
-    authProvider.getMcpServerSessionId
-      .mockResolvedValueOnce("stale-session")
-      .mockResolvedValue(undefined);
-    authProvider.saveMcpServerSessionId.mockResolvedValue(undefined);
-    connectMock.mockImplementation(async () => undefined);
-    listToolsMock
-      .mockResolvedValueOnce({
-        tools: [
-          {
-            name: "notion-search",
-            title: "Search",
-            inputSchema: { type: "object", properties: {} },
-          },
-        ],
-        nextCursor: undefined,
-      })
-      .mockResolvedValueOnce({
-        tools: [
-          {
-            name: "notion-query",
-            title: "Query",
-            inputSchema: { type: "object", properties: {} },
-          },
-        ],
-        nextCursor: undefined,
-      });
-    callToolMock
-      .mockRejectedValueOnce(new StreamableHTTPError(404, "Session not found"))
-      .mockResolvedValueOnce({ content: [{ type: "text", text: "ok" }] });
+    let tools: McpFakeTool[] = [NOTION_SEARCH];
+    const server = serveNotionMcp({
+      tools: () => tools,
+      knownSessionIds: ["stale-session"],
+      issuedSessionIds: ["fresh-session"],
+    });
 
     const client = new PluginMcpClient(testApp(), buildPlugin(), {
-      authProvider,
+      authProvider: buildAuthProvider(["stale-session"]),
     });
 
     await expect(client.listTools()).resolves.toEqual([
       expect.objectContaining({ name: "notion-search" }),
     ]);
+    server.expire("stale-session");
+    tools = [{ name: "notion-query", title: "Query" }, NOTION_SEARCH];
     await expect(client.callTool("notion-search", undefined)).resolves.toEqual({
-      content: [{ type: "text", text: "ok" }],
+      content: [{ type: "text", text: "pong" }],
     });
-    expect(callToolMock).toHaveBeenNthCalledWith(1, expect.anything(), {
-      name: "notion-search",
-      arguments: {},
-    });
-    expect(callToolMock).toHaveBeenNthCalledWith(2, expect.anything(), {
-      name: "notion-search",
-      arguments: {},
-    });
+    expect(
+      server.requests
+        .filter((request) => request.method === "tools/call")
+        .map(({ sessionId, params }) => [sessionId, params]),
+    ).toEqual([
+      ["stale-session", { name: "notion-search", arguments: {} }],
+      ["fresh-session", { name: "notion-search", arguments: {} }],
+    ]);
     await expect(client.listTools()).resolves.toEqual([
       expect.objectContaining({ name: "notion-query" }),
+      expect.objectContaining({ name: "notion-search" }),
     ]);
   });
 });

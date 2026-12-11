@@ -23,7 +23,6 @@ export const slackCanvasWriteToolDefinition = zodToolDefinition({
   },
   approvalMode: "review",
   description: "Replace the full markdown body of a Slack canvas.",
-  executionMode: "sequential",
   inputSchema: z.object({
     canvas: slackCanvasRefParam,
     content: z.string().describe("UTF-8 markdown content to write."),
@@ -68,7 +67,7 @@ export function createSlackCanvasWriteTool(
         normalized_heading_count: written.normalizedHeadingCount,
         summary: `Wrote canvas ${target.canvasId}`,
       };
-      state.setOperationResult(operationKey, response);
+      await state.setOperationResult(operationKey, response);
       return response;
     },
   });

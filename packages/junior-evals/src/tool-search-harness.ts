@@ -13,19 +13,19 @@ import {
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
-import {
-  createHarness,
-  type DescribeEvalOptions,
-  type JsonValue,
-} from "vitest-evals";
+import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import * as z from "zod";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
+import {
+  type CheckedOutput,
+  expectedResultJudge,
+} from "./expected-result-judge";
 
-const CONVERSATION_ID = "local:eval:tool-search";
+const THREAD_ID = "local:eval:tool-search";
 
 interface ToolSearchEvalInput {
   query: string;
@@ -34,7 +34,7 @@ interface ToolSearchEvalInput {
   expected: string | null;
 }
 
-interface ToolSearchEvalOutput extends Record<string, JsonValue> {
+interface ToolSearchEvalOutput extends CheckedOutput {
   expected: string | null;
   found: string[];
 }
@@ -115,17 +115,18 @@ async function buildAgentTools(): Promise<{
           hasParent: false,
           personInput: true,
         }).tools,
-        conversationId: CONVERSATION_ID,
-        destination: { platform: "local", conversationId: CONVERSATION_ID },
+        conversationId: THREAD_ID,
+        destination: { platform: "local", conversationId: THREAD_ID },
         egress: {
           async fetch() {
             return new Response("ok");
           },
         },
-        source: createWebSource(CONVERSATION_ID, "public"),
+        source: createWebSource(THREAD_ID, "public"),
         // Search never runs a tool, so no tool touches the sandbox.
         workspace: {} as Parameters<typeof createTools>[2]["workspace"],
       },
+      { toolState: createToolState() },
     ),
     new SkillSandbox([], []),
     {
@@ -166,13 +167,16 @@ export const toolSearchHarness = createHarness<
       input.expected === null
         ? found.length === 0
         : found[0] === input.expected;
-    if (!ok) {
-      throw new Error(
-        `Search found [${found.join(", ")}]; expected ${input.expected ?? "none"} first`,
-      );
-    }
     return {
-      output: { expected: input.expected, found },
+      output: {
+        expected: input.expected,
+        found,
+        problems: ok
+          ? []
+          : [
+              `found [${found.join(", ")}], expected ${input.expected ?? "none"} first`,
+            ],
+      },
       events: [
         {
           type: "message",
@@ -196,8 +200,8 @@ export const toolSearchHarness = createHarness<
 /** Shared vitest-evals suite options for exact tool search evals. */
 export const toolSearchEvals = {
   harness: toolSearchHarness,
-  judges: [],
-  judgeThreshold: null,
+  judges: [expectedResultJudge<ToolSearchEvalInput, ToolSearchEvalOutput>()],
+  judgeThreshold: 1,
 } satisfies DescribeEvalOptions<
   ToolSearchEvalInput,
   ToolSearchEvalOutput,

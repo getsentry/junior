@@ -4,6 +4,7 @@ import {
   slackMention,
   slackThreadMessage,
 } from "@junior-evals/fixture/inputs";
+import { evalTurnEngine } from "@junior-evals/fixture/engine";
 import { insertCredential } from "@junior-evals/fixture/insert";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import {
@@ -11,12 +12,12 @@ import {
   completedToolCalls,
   toolOutput,
 } from "@junior-evals/fixture/results";
-import { test, type Conversation } from "@junior-evals/fixture/test";
+import { test, type Thread } from "@junior-evals/fixture/test";
 
 const BUDGET_ECHO = "mcp__eval-auth__budget-echo";
 
 /** Commands that the provider answered with the connected account. */
-function identityChecks(...conversations: Conversation[]) {
+function identityChecks(...conversations: Thread[]) {
   return completedToolCalls("bash", ...conversations).filter((call) => {
     // A redacted tool call has no output.
     const output = toolOutput(call);
@@ -25,7 +26,7 @@ function identityChecks(...conversations: Conversation[]) {
   });
 }
 
-function skillLoads(skillName: string, ...conversations: Conversation[]) {
+function skillLoads(skillName: string, ...conversations: Thread[]) {
   return completedToolCalls("loadSkill", ...conversations).filter(
     (call) =>
       (call.input as { skill_name?: unknown } | undefined)?.skill_name ===
@@ -33,7 +34,7 @@ function skillLoads(skillName: string, ...conversations: Conversation[]) {
   );
 }
 
-function turnStates(conversation: Conversation) {
+function turnStates(conversation: Thread) {
   return conversation.turns.map((turn) => turn.status);
 }
 
@@ -145,9 +146,9 @@ describe("OAuth Workflows", () => {
     // The turn does not wait for authorization again.
     expect(turnStates(reused)).toEqual(["succeeded"]);
     expect(identityChecks(reused)).not.toHaveLength(0);
-    // `/eval-oauth` names the skill; the agent loads it before it acts. The
-    // next Turn can use the instructions that it already loaded.
-    expect(skillLoads("eval-oauth", paused)).not.toHaveLength(0);
+    // `/eval-oauth` names the skill, so the runtime gives it in the Turn,
+    // and the agent spends no step on `loadSkill` for it.
+    expect(skillLoads("eval-oauth", paused, resumed, reused)).toHaveLength(0);
   });
 
   test("when the person asks again before authorizing, the first link resumes the newest request", async ({
@@ -158,13 +159,19 @@ describe("OAuth Workflows", () => {
     );
     expect(turnStates(first)).toEqual(["started"]);
 
-    // A new request replaces the first one, so Junior asks again.
+    // Main: a new request replaces the first one, so a new Turn asks again.
+    // Core: the request joins the waiting Turn, which wakes and waits on the
+    // link it sent, with no new Turn (`tools-guardian:mcp-auth-newer-request`).
     const second = await first.continue(
       slackMention(
         "/eval-oauth Forget that question. Tell me only whether an eval identity is connected, and end the answer with the word pineapple.",
       ),
     );
-    expect(turnStates(second).at(-1)).toBe("started");
+    if (evalTurnEngine() === "core") {
+      expect(turnStates(second)).toEqual([]);
+    } else {
+      expect(turnStates(second).at(-1)).toBe("started");
+    }
 
     const resumed = await second.continue(
       completeAuth("eval-oauth", { link: "first" }),

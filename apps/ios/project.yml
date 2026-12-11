@@ -1,16 +1,51 @@
 name: Junior
 options:
   bundleIdPrefix: io.sentry.junior
-  deploymentTarget:
-    iOS: "18.0"
   createIntermediateGroups: true
   generateEmptyDirectories: false
+
+  # open md files as plaintext instead of xcode's rich rendered format/editing experience
+  postGenCommand: |
+    sed -i '' 's/lastKnownFileType = net\.daringfireball\.markdown;/explicitFileType = text;/g' Junior.xcodeproj/project.pbxproj
+
+# Test is Debug plus the TESTING condition (Config/Project.xcconfig), for code
+# that only the screenshots use. The JuniorUITests scheme builds it.
+configs:
+  Debug: debug
+  Test: debug
+  Release: release
+# Build settings live in Config/*.xcconfig, not in this file.
 configFiles:
-  Debug: Signing.xcconfig
-  Release: Signing.xcconfig
+  Debug: Config/Project.xcconfig
+  Test: Config/Project.xcconfig
+  Release: Config/Project.xcconfig
 fileGroups:
-  - README.md
+  - ../../.agents
+  - ../../.github
+  - ../../brand
+  - ../../design
+  - ../../policies
+  - ../../scripts
+  - ../../skills
+  - ../../tools
+  - ../../.craft.yml
+  - ../../.squawk.toml
+  - ../../agents.toml
+  - ../../AGENTS.md
+  - ../../CHANGELOG.md
+  - ../../compose.yaml
+  - ../../Makefile
+  - ../../README.md
+  - ../../sgconfig.yml
+  - ../../TELEMETRY.md
+  - ../../TERMINOLOGY.md
+  - ../../warden.toml
+
+  # Files in apps/ios need to come after the ../../ entries. When they're first, XcodeGen 2.48 leaves them out of the project if they have the same name as other files in parent/sibling directories that were already added.
+
   - project.yml
+  - Config
+  - Signing.xcconfig
   - Makefile
   - Brewfile
   - Brewfile.ci
@@ -22,21 +57,66 @@ fileGroups:
   - fastlane/Fastfile
   - fastlane/Matchfile
   - scripts
-settings:
-  base:
-    SWIFT_VERSION: "6.0"
-    SWIFT_STRICT_CONCURRENCY: complete
-    # For local builds only. A beta takes the latest server release tag
-    # (fastlane/Fastfile), so releases do not change this file.
-    MARKETING_VERSION: "0.325.0"
-    CURRENT_PROJECT_VERSION: "1"
-    # Ad-hoc "Sign to Run Locally" for the simulator, so the Keychain works.
-    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
-    ENABLE_USER_SCRIPT_SANDBOXING: "YES"
+  - README.md
 packages:
   JuniorKit:
     path: Packages/JuniorKit
+  Sentry:
+    url: https://github.com/getsentry/sentry-cocoa
+    exactVersion: 9.36.0
+# Each module is a static library of Swift sources in Modules/<name>. A module
+# imports only the modules it depends on, so the app target holds what imports
+# every area: the app, its windows, navigation, and the Changelog.
+targetTemplates:
+  Module:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: Modules/${target_name}
+    configFiles:
+      Debug: Config/Module.xcconfig
+      Test: Config/Module.xcconfig
+      Release: Config/Module.xcconfig
+    # CI builds each module on its own with this scheme.
+    scheme: {}
 targets:
+  # App and window state that every area reads.
+  JuniorState:
+    templates: [Module]
+    dependencies:
+      - package: JuniorKit
+      - package: JuniorKit
+        product: ChangelogFormat
+  # Shared views, the theme, and Markdown rendering.
+  JuniorComponents:
+    templates: [Module]
+    dependencies:
+      - package: JuniorKit
+      - target: JuniorState
+  JuniorInbox:
+    templates: [Module]
+    dependencies:
+      - package: JuniorKit
+      - target: JuniorState
+      - target: JuniorComponents
+  JuniorConversations:
+    templates: [Module]
+    dependencies:
+      - package: JuniorKit
+      - target: JuniorState
+      - target: JuniorComponents
+  JuniorAutomations:
+    templates: [Module]
+    dependencies:
+      - package: JuniorKit
+      - target: JuniorState
+      - target: JuniorComponents
+  JuniorSettings:
+    templates: [Module]
+    dependencies:
+      - package: JuniorKit
+      - target: JuniorState
+      - target: JuniorComponents
   Junior:
     type: application
     platform: iOS
@@ -48,60 +128,43 @@ targets:
         buildPhase: resources
     dependencies:
       - package: JuniorKit
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(JUNIOR_BUNDLE_ID)
-        PRODUCT_NAME: Junior
-        # iPhone and iPad.
-        TARGETED_DEVICE_FAMILY: "1,2"
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-    info:
-      path: Junior/Info.plist
-      properties:
-        CFBundleDisplayName: Junior
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        # `beta` or `rc`, and the short git commit, which the TestFlight lane
-        # sets (fastlane/Fastfile). Local builds leave them empty. The idea
-        # comes from inject-git-info in armcknight/tools.
-        JuniorChannel: $(JUNIOR_CHANNEL)
-        JuniorCommit: $(JUNIOR_COMMIT)
-        # Only standard HTTPS, so TestFlight asks no export-compliance question.
-        ITSAppUsesNonExemptEncryption: false
-        UIApplicationSupportsIndirectInputEvents: true
-        # More than one window on iPad, each with its own navigation.
-        UIApplicationSceneManifest:
-          UIApplicationSupportsMultipleScenes: true
-        # iPhone Duo turns content with each pose, so iPhone rotates too.
-        UISupportedInterfaceOrientations:
-          - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
-        # Every orientation, which iPad multitasking requires.
-        UISupportedInterfaceOrientations~ipad:
-          - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationPortraitUpsideDown
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
-        UIAppFonts:
-          - InterVariable.ttf
-          - OutfitVariable.ttf
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
-        UILaunchScreen:
-          UIColorName: LaunchBackground
+      - package: Sentry
+        product: Sentry
+      - target: JuniorState
+      - target: JuniorComponents
+      - target: JuniorInbox
+      - target: JuniorConversations
+      - target: JuniorAutomations
+      - target: JuniorSettings
+      - target: JuniorStickers
+    configFiles:
+      Debug: Config/Junior.xcconfig
+      Test: Config/Junior.xcconfig
+      Release: Config/Junior.xcconfig
+  # The Messages sticker pack, with Junior and Seer art. It has no code.
+  JuniorStickers:
+    type: app-extension.messages-sticker-pack
+    platform: iOS
+    sources:
+      - path: JuniorStickers
+    configFiles:
+      Debug: Config/JuniorStickers.xcconfig
+      Test: Config/JuniorStickers.xcconfig
+      Release: Config/JuniorStickers.xcconfig
   JuniorUITests:
     type: bundle.ui-testing
     platform: iOS
     sources:
       - path: JuniorUITests
+      # The tests set the app's launch settings by these names.
+      - path: Modules/JuniorState/LaunchEnvironment.swift
+      - path: Modules/JuniorState/LaunchArgument.swift
     dependencies:
       - target: Junior
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(JUNIOR_BUNDLE_ID).uitests
-        TEST_TARGET_NAME: Junior
-        GENERATE_INFOPLIST_FILE: "YES"
+    configFiles:
+      Debug: Config/JuniorUITests.xcconfig
+      Test: Config/JuniorUITests.xcconfig
+      Release: Config/JuniorUITests.xcconfig
 schemes:
   Junior:
     build:
@@ -109,11 +172,58 @@ schemes:
         Junior: all
     run:
       config: Debug
+      debugEnabled: false
+      # The variables (`LaunchEnvironment`) and flags (`LaunchArgument`) that
+      # the app reads, off. Turn one on in the scheme editor, or change it in
+      # the debug menu.
+      environmentVariables:
+        - variable: JUNIOR_SERVER
+          value: http://127.0.0.1:4317
+          isEnabled: false
+        - variable: JUNIOR_REMEMBERED_SERVER
+          value: https://junior-prod.sentry.dev
+          isEnabled: false
+        - variable: JUNIOR_FIXED_NOW
+          value: "2026-08-07T12:00:00Z"
+          isEnabled: false
+        - variable: JUNIOR_OPEN
+          value: /inbox
+          isEnabled: false
+        - variable: JUNIOR_THEME
+          value: dark
+          isEnabled: false
+        - variable: JUNIOR_ACCESS_TOKEN
+          value: mock-access-token
+          isEnabled: false
+        - variable: SENTRY_DSN
+          value: ""
+          isEnabled: false
+      commandLineArguments:
+        "-JuniorSignOut": false
+        "-JuniorSignInWithoutSheet": false
+        "-JuniorDisableAnimations": false
+        "-JuniorSkipOnboarding": false
+        "-JuniorTypeDraft": false
   JuniorUITests:
     build:
       targets:
         JuniorUITests: [test]
     test:
-      config: Debug
+      config: Test
       targets:
         - JuniorUITests
+      # The variables that the UI tests read (`UITestEnvironment`), off.
+      # `scripts/sim.sh` sets them as `TEST_RUNNER_<name>`.
+      environmentVariables:
+        - variable: JUNIOR_IOS_SERVER
+          value: http://127.0.0.1:4317
+          isEnabled: false
+        - variable: JUNIOR_IOS_SHOTS_DIR
+          value: /tmp/junior-shots
+          isEnabled: false
+        - variable: JUNIOR_IOS_SHOTS
+          value: conversations__dark|/|dark
+          isEnabled: false
+        - variable: JUNIOR_IOS_ORIENTATION
+          value: landscape
+          isEnabled: false

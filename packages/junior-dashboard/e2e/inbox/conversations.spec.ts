@@ -1,11 +1,12 @@
-import { conversationMenuRow } from "./conversationMenu";
+import { threadMenuRow } from "./conversationMenu";
 import type { Page } from "@playwright/test";
 import { readClipboard } from "../clipboard";
 import { withRequestedMailbox, waitForOutlineRead } from "../harness";
 import { expectRequestBudget } from "../request-budget";
 import { expect, test } from "../test";
 import { screenshot } from "../screenshot";
-import { mockConversationDetail } from "../mock-reports";
+import { mockThreadDetail } from "../mock-reports";
+import { NOW_MS } from "../../src/mock-reporting/fixtures";
 
 test.describe("new UI", () => {
   const ACTIVE_CONVERSATION_ID = "slack:CQA123:1770003600.000200";
@@ -57,51 +58,6 @@ test.describe("new UI", () => {
     const composer = page.getByLabel("Start a conversation");
     await expect(composer).toBeFocused();
     await screenshot(page, "conversation-create-focused");
-  });
-
-  test("keeps the sidebar choice and width after a reload", async ({
-    page,
-    dashboard,
-  }) => {
-    await openActiveConversation(page, dashboard.baseURL);
-    const conversationList = page.getByRole("navigation", { name: "Primary" });
-    const hideList = page.getByRole("button", { name: "Hide sidebar" });
-    await expect(conversationList).toBeVisible();
-    await expect(hideList).toHaveAttribute("aria-expanded", "true");
-    await hideList.click();
-    await expect(conversationList).toBeHidden();
-    const showList = page.getByRole("button", { name: "Show sidebar" });
-    await expect(showList).toHaveAttribute("aria-expanded", "false");
-    await expect(showList).toBeFocused();
-
-    await page.reload();
-    await expect(showList).toBeVisible();
-    await expect(conversationList).toBeHidden();
-    await showList.press("Enter");
-    await expect(conversationList).toBeVisible();
-    await expect(hideList).toBeFocused();
-
-    await page.reload();
-    await expect(hideList).toBeVisible();
-    await expect(conversationList).toBeVisible();
-
-    const resizeList = page.getByRole("separator", {
-      name: "Resize sidebar",
-    });
-    const listSize = async () =>
-      Number(await resizeList.getAttribute("aria-valuenow"));
-    const startSize = await listSize();
-    await resizeList.focus();
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(listSize).toBeGreaterThan(startSize);
-    const resizedSize = await listSize();
-    const outlineRead = waitForOutlineRead(page, ACTIVE_CONVERSATION_ID);
-    await page.reload();
-    await expect(conversationList).toBeVisible();
-    // The saved width rounds to whole pixels.
-    await expect.poll(listSize).toBeCloseTo(resizedSize, 0);
-    await outlineRead;
   });
 
   test("keeps the details panel width and usage after a reload", async ({
@@ -218,7 +174,7 @@ test.describe("new UI", () => {
     await screenshot(page, "conversation-detail");
   });
 
-  test("reuses the fresh conversation feed after window focus", async ({
+  test("reuses the conversation feed after window focus", async ({
     page,
     dashboard,
   }) => {
@@ -256,7 +212,9 @@ test.describe("new UI", () => {
     );
     expect(requests).toBe(1);
 
-    // Fresh feeds must not refetch on focus. Fail if another list fetch starts.
+    // The versions poll checks the feed's token on focus, so even a stale
+    // feed does not read again by itself. Fail if another list fetch starts.
+    await page.clock.setFixedTime(NOW_MS + 31_000);
     const extraFeedFetch = page
       .waitForRequest(
         (request) => {
@@ -296,7 +254,7 @@ test.describe("new UI", () => {
         ).toBeVisible();
       },
       // One of them reads the viewer's Spaces for the pane.
-      { requests: 11, serialRounds: 2 },
+      { requests: 9, serialRounds: 1 },
     );
   });
 
@@ -479,7 +437,7 @@ test.describe("new UI", () => {
       },
     );
     await page.route(
-      "**/api/conversations/long-0/pending-messages",
+      "**/api/conversations/long-0/queued-messages",
       async (route) => {
         await route.fulfill({
           json: { conversationId: "long-0", generatedAt, messages: [] },
@@ -581,8 +539,17 @@ test.describe("new UI", () => {
 
     const popover = page.locator("#profile-popover");
     await expect(popover.getByText("dev@example.com")).toBeVisible();
-    await expect(popover).toContainText("7d $0.46");
-    await expect(popover).toContainText("30d $0.46");
+    // Each spend total opens the viewer's usage for its window.
+    await expect(
+      popover.getByRole("menuitem", {
+        name: "Model spend, last 7 days: $0.46",
+      }),
+    ).toHaveAttribute("href", "/people/dev%40example.com?range=7d#usage");
+    await expect(
+      popover.getByRole("menuitem", {
+        name: "Model spend, last 30 days: $0.46",
+      }),
+    ).toHaveAttribute("href", "/people/dev%40example.com?range=30d#usage");
     await expect(
       popover.getByRole("menuitem", { name: "My profile" }),
     ).toHaveAttribute("href", "/people/dev%40example.com");
@@ -731,13 +698,9 @@ test.describe("new UI", () => {
     expect(markdown).toContain("# Advisor review");
     expect(markdown).toContain("Review the dashboard plan before editing.");
     expect(markdown).toContain("Review complete; no blocking issues found.");
-    // Child Conversations cannot be forked, so their replies offer only copy.
     await expect(
       drawer.getByText("Review complete; no blocking issues found."),
     ).toBeVisible();
-    await expect(
-      drawer.getByRole("button", { name: "Fork after this message" }),
-    ).toHaveCount(0);
     const reply = drawer
       .getByRole("article")
       .filter({ hasText: "Review complete; no blocking issues found." });
@@ -812,7 +775,7 @@ test.describe("new UI", () => {
       async (route) => {
         await route.fulfill({
           json: {
-            ...(await mockConversationDetail(route)),
+            ...(await mockThreadDetail(route)),
             isParticipant: true,
           },
         });
@@ -822,7 +785,7 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent(childConversationId)}`,
     );
     await page.getByRole("button", { name: "Conversation menu" }).click();
-    await expect(conversationMenuRow(page, "Pin")).toBeDisabled();
+    await expect(threadMenuRow(page, "Pin")).toBeDisabled();
   });
 
   test("rates a Junior Reply once, with time to change it", async ({

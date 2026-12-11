@@ -9,9 +9,10 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { juniorAutomationRuns } from "./automation-runs";
+import { juniorDestinations } from "./destinations";
 import { juniorIdentities } from "./identities";
-import type { EventAutomationRecord } from "@/chat/event-automations/types";
-import type { ScheduledAutomationRecord } from "@/chat/scheduled-automations/types";
+import type { EventAutomationRecord } from "@/automations/events/types";
+import type { ScheduledAutomationRecord } from "@/automations/schedules/types";
 
 /**
  * The words of an Automation for search: its title, ranked above its task
@@ -50,8 +51,17 @@ export const juniorAutomations = pgTable(
   {
     id: text("id").primaryKey(),
     kind: text("kind").$type<"scheduled" | "event">().notNull(),
+    /** Slack workspace of the creator and of the channel. */
     teamId: text("team_id").notNull(),
+    /**
+     * Kept for the releases before `20261202122712_automation_destination_id`
+     * and their SQL triggers. App code reads `destination_id`.
+     */
     channelId: text("channel_id").notNull(),
+    /** Destination row of the channel in `record.destination`. */
+    destinationId: text("destination_id")
+      .notNull()
+      .references(() => juniorDestinations.id),
     creatorSlackUserId: text("creator_slack_user_id").notNull(),
     /** Junior identity that created the Automation. It decides ownership. */
     creatorIdentityId: text("creator_identity_id")

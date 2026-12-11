@@ -1,21 +1,21 @@
 import type { AppContext } from "@/app/context-types";
-import type { MessageCard } from "@/chat/conversations/cards";
+import type { MessageCard } from "@/threads/cards";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import type { Location } from "@/chat/conversations/location";
-import { commitAcceptedReply } from "@/chat/conversations/projection";
-import type { ProviderConversationReference } from "@/chat/conversations/sql/bindings";
+import type { Location } from "@/threads/location";
+import { commitAcceptedReply } from "@/threads/projection";
+import type { ProviderThreadReference } from "@/threads/sql/bindings";
 import { logException } from "@/chat/logging";
 import {
-  markConversationMessage,
+  markThreadMessage,
   recordDeliveredAssistantMessage,
-} from "@/chat/services/conversation-memory";
+} from "@/chat/services/thread-memory";
 import { persistWithRetry } from "@/chat/services/persist-retry";
-import type { ThreadConversationState } from "@/chat/state/conversation";
+import type { ThreadState } from "@/chat/state/thread";
 
 /** Facts returned after provider Delivery. */
 export type DeliveryResult = {
   providerMessageId?: string;
-  providerConversationBindings?: ProviderConversationReference[];
+  providerConversationBindings?: ProviderThreadReference[];
 };
 
 /**
@@ -40,7 +40,7 @@ export async function commitAssistantMessage(
     assistantName: string;
     cards?: MessageCard[];
     agentMessage?: AssistantMessage;
-    conversation: ThreadConversationState;
+    conversation: ThreadState;
     conversationId: string;
     deliveryResult?: DeliveryResult;
     sessionId: string;
@@ -61,7 +61,7 @@ export async function commitAssistantMessage(
   if (args.deliveryResult?.providerMessageId) {
     // TODO(dcramer): Remove this Slack-only branch after Message update can
     // store a provider Message ID.
-    markConversationMessage(args.conversation, conversationMessageId, {
+    markThreadMessage(args.conversation, conversationMessageId, {
       slackTs: args.deliveryResult.providerMessageId,
     });
   }

@@ -1,7 +1,6 @@
 // The model calls of core. The host builds one client from its credentials
 // and model catalog, and passes it to the Turn engine. Each request carries
 // its own settings, so one client serves every Turn.
-import { performance } from "node:perf_hooks";
 import type {
   Api,
   AssistantMessage,
@@ -9,32 +8,24 @@ import type {
   Context,
   Model,
   SimpleStreamOptions,
+  ThinkingLevel,
 } from "@earendil-works/pi-ai";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
-import type { TurnReasoningLevel } from "@/chat/reasoning-level";
 import {
   classifyFailure,
-  modelFailureAttributes,
   providerErrorBodySchema,
   retryAfterMs,
   type ModelFailure,
   type RequestObservation,
 } from "@/core/model/failure";
-import {
-  chatEndAttributes,
-  chatStartAttributes,
-  responseTiming,
-} from "@/core/model/span";
-import {
-  withSpan,
-  type FailableSpan,
-  type SpanAttributes,
+import { responseTiming } from "@/core/model/span";
+import type {
+  EngineTracer,
+  FailableSpan,
+  SpanAttributes,
 } from "@/core/telemetry";
-import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
-import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
 
 /** Sends one model request and streams the reply. */
-type SendModelRequest = (
+export type SendModelRequest = (
   model: Model<Api>,
   context: Context,
   options?: SimpleStreamOptions,
@@ -43,9 +34,12 @@ type SendModelRequest = (
 /** The model that a Turn uses, and how its requests are recorded. */
 export type ModelSettings = {
   id: string;
-  reasoning: TurnReasoningLevel;
-  /** `public` records message content on spans. */
-  privacy: ConversationPrivacy;
+  /** Pi's reasoning level, or `none` for no reasoning. */
+  reasoning: ThinkingLevel | "none";
+  /** True when the request's span may record message content. */
+  recordContent: boolean;
+  /** The model that a refused Turn request tries once more on. */
+  refusalFallbackId: string | null;
 };
 
 /** One model request. */
@@ -67,6 +61,24 @@ export type ModelRequest = {
 export type ModelReply = {
   message: AssistantMessage;
   failure?: ModelFailure;
+};
+
+/**
+ * The host's part of a request's `gen_ai.chat` span: the attributes of the
+ * request, of its reply and of its failure, and pi's request hooks that add
+ * diagnostics.
+ */
+export type ModelSpans = {
+  request: (request: ModelRequest) => SpanAttributes;
+  reply: (request: ModelRequest, message: AssistantMessage) => SpanAttributes;
+  /** The attributes of a failed request, set with `error.type`. */
+  failure: (failure: ModelFailure) => SpanAttributes;
+  hooks: (
+    span: FailableSpan,
+  ) => Pick<
+    SimpleStreamOptions,
+    "onPayload" | "onResponse" | "onProviderStreamEvent"
+  >;
 };
 
 /** The model calls that core makes. */
@@ -154,62 +166,29 @@ function observingFetch(
   };
 }
 
-// The diagnostics that pi's request hooks give: the cache prefix hashes of
-// the request body, the Vercel request id and event loop load when the
-// response starts, and how AI Gateway routed the request.
-function diagnosticHooks(
-  span: FailableSpan,
-): Pick<
-  SimpleStreamOptions,
-  "onPayload" | "onResponse" | "onProviderStreamEvent"
-> {
-  const eventLoopStart = performance.eventLoopUtilization();
-  return {
-    onPayload: (payload) => {
-      span.setAttributes(requestPrefixAttributes(payload));
-      return undefined;
-    },
-    onResponse: (response) => {
-      const vercelId = response.headers["x-vercel-id"];
-      if (vercelId) {
-        span.setAttribute("app.ai.gateway.vercel_id", vercelId);
-      }
-      const { utilization } = performance.eventLoopUtilization(eventLoopStart);
-      span.setAttribute(
-        "app.ai.event_loop.utilization",
-        Math.round(utilization * 1000) / 1000,
-      );
-    },
-    onProviderStreamEvent: (event) => {
-      const attributes = gatewayRoutingAttributes(event);
-      if (attributes) {
-        span.setAttributes(attributes);
-      }
-    },
-  };
-}
-
 /**
  * Builds the model client. `apiKey` runs before each request, because a
  * credential can rotate between requests. `send` sends the request, such as
  * pi-ai's `streamSimple`. `fetch` is the HTTP client that `send` uses.
+ * `spans` gives the host's part of each request's span, and `tracer`
+ * records it.
  */
 export function modelClient(dependencies: {
   apiKey: () => Promise<string>;
   resolveModel: (id: string) => Model<Api>;
   send: SendModelRequest;
+  spans: ModelSpans;
+  tracer: Pick<EngineTracer, "withSpan">;
   fetch?: typeof fetch;
 }): ModelClient {
   return {
-    complete: (
-      { model, session, context, maxOutputTokens, spanAttributes },
-      signal,
-    ) =>
-      withSpan(
+    complete: (request, signal) => {
+      const { model, session, context, maxOutputTokens } = request;
+      return dependencies.tracer.withSpan(
         "gen_ai.chat",
         {
-          ...chatStartAttributes({ model, session, context }),
-          ...spanAttributes,
+          ...dependencies.spans.request(request),
+          ...request.spanAttributes,
         },
         async (span) => {
           const observed: RequestObservation = {};
@@ -231,14 +210,18 @@ export function modelClient(dependencies: {
                 dependencies.fetch ?? globalThis.fetch,
                 observed,
               ),
-              ...diagnosticHooks(span),
+              ...dependencies.spans.hooks(span),
             },
           );
           const timing = responseTiming(startedAtMs);
           for await (const event of stream) {
             timing.observe(event);
           }
-          const message = await stream.result();
+          // Pi's `thinkingLevel`: the level that this request asked for.
+          const message: AssistantMessage = {
+            ...(await stream.result()),
+            thinkingLevel: model.reasoning === "none" ? "off" : model.reasoning,
+          };
           // The caller's abort also errors the connection, so it is not a
           // failure of the model request.
           const failure =
@@ -247,11 +230,11 @@ export function modelClient(dependencies: {
               ? classifyFailure(observed, message)
               : undefined;
           span.setAttributes({
-            ...chatEndAttributes(message, model.privacy),
+            ...dependencies.spans.reply(request, message),
             ...timing.attributes(),
             ...(failure
               ? {
-                  ...modelFailureAttributes(failure),
+                  ...dependencies.spans.failure(failure),
                   "error.type": failure.kind,
                 }
               : undefined),
@@ -262,6 +245,7 @@ export function modelClient(dependencies: {
           return failure ? { message, failure } : { message };
         },
         { spanName: `chat ${model.id}` },
-      ),
+      );
+    },
   };
 }

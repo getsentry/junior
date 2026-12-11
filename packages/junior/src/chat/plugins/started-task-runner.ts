@@ -11,12 +11,12 @@ import type {
   PluginStartedTaskContext,
 } from "@sentry/junior-plugin-api";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import type { ShowInboxItem } from "@/chat/inbox-items/changes";
-import { createPluginInboxItems } from "@/chat/inbox-items/plugin";
+import type { ShowInboxItem } from "@/inbox/changes";
+import { createPluginInboxItems } from "@/inbox/plugin";
 import { logException, withSpan } from "@/chat/logging";
-import { createPluginConversationAnnotations } from "@/chat/plugins/annotations";
+import { createPluginThreadAnnotations } from "@/chat/plugins/annotations";
 import { createPluginCache } from "@/chat/plugins/cache";
-import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
+import { createPluginThreadChanges } from "@/chat/plugins/thread-changes";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { createPluginState } from "@/chat/plugins/state";
 import { createPluginUsers } from "@/chat/plugins/viewer";
@@ -54,13 +54,13 @@ function startedTaskContext(
 ): PluginStartedTaskContext {
   const pluginName = plugin.manifest.name;
   return {
-    annotations: createPluginConversationAnnotations({
+    annotations: createPluginThreadAnnotations({
       db: () => app.sql.db(),
       plugin: pluginName,
     }),
     cache: createPluginCache(app, pluginName),
     codeChanges: createPluginCodeChanges(app, pluginName),
-    conversationChanges: createPluginConversationChanges(app, {
+    conversationChanges: createPluginThreadChanges(app, {
       plugin: pluginName,
       show: options.showInboxItem ?? (async () => {}),
     }),

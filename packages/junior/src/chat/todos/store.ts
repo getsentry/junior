@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * Durable To-dos of a Conversation. The list's own agent changes them with
  * `todos_updateTodos`; a person can change a status in the dashboard. A child
@@ -7,26 +6,28 @@ import type { AppContext } from "@/app/context-types";
  * change takes a new version from one global sequence, so the next Turn can
  * show the model only the changes that it has not seen.
  */
+import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, inArray, is, isNotNull, ne, sql } from "drizzle-orm";
 import { alias, PgAsyncDatabase } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import {
   juniorAgentBindings,
-  juniorConversations,
+  juniorThreads,
   juniorTodos,
   juniorTodoVersionSeq,
   juniorUsers,
 } from "@/db/schema";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
-import { getConversationWorkState } from "@/chat/task-execution/store";
-import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
-import { mapBounded } from "@/chat/fan-out";
+import { getThreadWorkState } from "@/chat/task-execution/store";
+import { touchThreadDetail } from "@/threads/sql/detail-version";
+import { mapBounded } from "@/fan-out";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { syncTodoInboxItems } from "./inbox-items";
 import { renderTodosSnapshot } from "./prompt";
 import { todoRef } from "./tool-output";
+import { findUnreadAgentUpdates } from "@/turn-steps/child-stops";
 import {
   isOpenTodoStatus,
   OPEN_TODO_STATUSES,
@@ -255,7 +256,7 @@ export async function changeTodos(
       requireOpenTodosFit(before, todos);
       await sync(args.nowMs);
       // Open detail views of the Conversation reload the To-dos on this bump.
-      await touchConversationDetail(db, [conversationId]);
+      await touchThreadDetail(db, [conversationId]);
       return {
         todos: changedIds.flatMap(
           (id) => todos.find((todo) => todo.id === id) ?? [],
@@ -315,7 +316,7 @@ export async function setTodoStatusByUser(
         .returning({ id: juniorTodos.id });
       if (updated.length === 0) return undefined;
       await sync(args.nowMs);
-      await touchConversationDetail(db, [conversationId]);
+      await touchThreadDetail(db, [conversationId]);
       const todos = await readTodos(db, conversationId);
       return todos.find((todo) => todo.id === args.id);
     },
@@ -357,7 +358,7 @@ async function closeChildTodos(
       );
   }
   /* oxlint-enable no-await-in-loop */
-  await touchConversationDetail(db, [args.conversationId]);
+  await touchThreadDetail(db, [args.conversationId]);
   return (await readTodos(db, args.conversationId)).filter((todo) =>
     ids.includes(todo.id),
   );
@@ -447,21 +448,33 @@ type ChildWorkEnd = {
 };
 
 /**
- * Read the stopped results of child agents that wait in a Conversation's
- * mailbox. A stop drops the child's To-dos. A done result closes nothing: a
- * child that watches work reports after each Turn while that work goes on.
- * A Turn reads its To-dos when it builds its prompt, before it takes its
- * input out of the mailbox, so a read sees every result there.
+ * Read the stopped results of child agents that wait in either engine's
+ * mailbox of a Conversation. A stop drops the child's To-dos; a done result
+ * closes nothing, as a child that watches work reports after each Turn. A
+ * Turn reads its To-dos before it takes its input, so it sees every result.
  */
 async function readChildStops(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   conversationId: string,
 ): Promise<ChildWorkEnd[]> {
-  const work = await getConversationWorkState({
+  // On core, the stopped result waits as an inbox row until a Turn reads it.
+  const core = (await findUnreadAgentUpdates(app, conversationId)).flatMap(
+    (update) =>
+      update.stopped
+        ? [
+            {
+              atMs: update.sentAtMs,
+              childConversationId: update.senderConversationId,
+              status: "dropped" as const,
+            },
+          ]
+        : [],
+  );
+  const work = await getThreadWorkState({
     state: app.state,
     conversationId,
   });
-  return (work?.execution.pendingMessages ?? []).flatMap((message) => {
+  const main = (work?.execution.pendingMessages ?? []).flatMap((message) => {
     const sender = readInboundMessageSender(message);
     const metadata = message.input.metadata;
     const stopped =
@@ -476,6 +489,7 @@ async function readChildStops(
         ]
       : [];
   });
+  return [...main, ...core];
 }
 
 /** Read when child agents of a Conversation were archived. Archive closes their To-dos as done. */
@@ -486,15 +500,15 @@ async function readChildArchives(
 ): Promise<ChildWorkEnd[]> {
   const rows = await db
     .select({
-      archivedAt: juniorConversations.archivedAt,
-      childConversationId: juniorConversations.conversationId,
+      archivedAt: juniorThreads.archivedAt,
+      childConversationId: juniorThreads.conversationId,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .where(
       and(
-        eq(juniorConversations.parentConversationId, conversationId),
-        inArray(juniorConversations.conversationId, [...childConversationIds]),
-        isNotNull(juniorConversations.archivedAt),
+        eq(juniorThreads.parentConversationId, conversationId),
+        inArray(juniorThreads.conversationId, [...childConversationIds]),
+        isNotNull(juniorThreads.archivedAt),
       ),
     );
   return rows.flatMap(({ archivedAt, childConversationId }) =>

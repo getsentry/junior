@@ -37,29 +37,30 @@ Do not list behaviors. The verification map in
 
 - [Agent teams](./agent-teams.md): Threads and Tasks that an agent starts,
   and how agents message, watch, stop, archive, and report to each other.
-- [Annotations](./annotations.md): the objects that a Conversation created,
+- [Annotations](./annotations.md): the objects that a Thread created,
   changed, or deleted.
 - [Automations](./automations.md): saved instructions that Junior runs later.
 - [Cache warming](./cache-warming.md): keeping the prompt cache of an idle
-  Conversation warm while a return is likely.
+  Thread warm while a return is likely.
 - [Context compaction](./context-compaction.md): summaries that replace old
-  history, and the prompt cache of an idle Conversation.
-- [Conversation status](./conversation-status.md): what each
-  Conversation's work needs, and the roll-up of a tree.
+  history, and the prompt cache of an idle Thread.
+- [Thread status](./thread-status.md): what each
+  Thread's work needs, and the roll-up of a tree.
 - [GitHub](./github.md): code, pull requests, and issues in GitHub repos.
 - [Google Workspace](./google.md): Calendar, Docs, Sheets, and Slides
   through Junior's own Google account.
 - [Guardian](./guardian.md): review of each tool action before it runs.
 - [Inbox](./inbox.md): work that waits for a person.
 - [Inbox stacks](./inbox-stacks.md): the Inbox rows in the dashboard, one
-  stack for each root Conversation.
+  stack for each root Thread.
+- [Mobile](./mobile.md): the Junior app for iPhone and iPad.
 - [Prompts](./prompts.md): what the model reads in each Turn, and who wrote
   each part.
 - [Sandbox credentials](./sandbox-credentials.md): provider access for
   commands in a Sandbox, with no real token inside it.
 - [Slack](./slack.md): requests in Slack, and who can start work there.
 - [Spaces](./spaces.md): named, shared homes for related work, each one
-  tree under a root Conversation.
+  tree under a root Thread.
 - [To-dos](./todos.md): durable work that outlives a Turn, and who it
   waits on.
 - [Tools](./tools.md): what the model can call, and what each call returns.

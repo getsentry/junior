@@ -1,17 +1,18 @@
 /** Run-scoped skill discovery and explicit invocation. */
 import type { AgentRun } from "@/chat/agent/types";
 import type { Actor } from "@sentry/junior-plugin-api";
-import { dispatchInstructionsInvokeSkills } from "@/chat/conversations/kind-behavior";
-import { recordSkillLoaded } from "@/chat/conversations/projection";
+import { dispatchInstructionsInvokeSkills } from "@/threads/kind-behavior";
+import { recordSkillLoaded } from "@/threads/projection";
 import { logWarn } from "@/chat/logging";
-import { instructionProvenanceFor } from "@/chat/conversations/provenance";
+import { instructionProvenanceFor } from "@/threads/provenance";
 import {
   discoverSkills,
   logSkillDiscovery,
   type SkillMetadata,
 } from "@/chat/skills";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import type { PiMessage } from "@/chat/pi/messages";
+import { loadSkillResult, renderInvokedSkill } from "@/chat/skill-load";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { readTaskInstructions } from "@/chat/task-input";
 import { incrementStat } from "@/stats";
 import type { AppContext } from "@/app/context-types";
@@ -83,7 +84,7 @@ export async function recordLoadedSkill(
 
 /** Discover skills for one slice; emits the startup discovery summary once per process. */
 export async function discoverRunSkills(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
   args: {
     skillDirs?: string[] | undefined;
   },
@@ -163,9 +164,45 @@ function lastLoadedSkillName(
 }
 
 /**
+ * Load the skills that the Run's request invoked, as `loadSkill` loads them,
+ * and return their `<invoked-skill>` prompt parts. Each one becomes the
+ * active skill in turn, so the last one is active when the slice starts. A
+ * resumed slice gets the same parts, so its prompt matches the saved one,
+ * and does not record the loads again.
+ */
+export async function loadInvokedSkills(
+  app: Pick<AppContext, "catalog" | "sql" | "stores">,
+  args: {
+    availableSkills: SkillMetadata[];
+    conversationId: string;
+    invokedSkillNames: readonly string[];
+    resumed: boolean;
+    skillSandbox: SkillSandbox;
+  },
+): Promise<string[]> {
+  const parts: string[] = [];
+  /* oxlint-disable no-await-in-loop -- Skills load in invocation order, so the last one stays active. */
+  for (const name of args.invokedSkillNames) {
+    const { result, skill } = await loadSkillResult(
+      app,
+      args.availableSkills,
+      name,
+    );
+    const active = await args.skillSandbox.loadSkill(app, name);
+    if (!args.resumed) {
+      await recordLoadedSkill(app, args.conversationId, active ?? skill);
+    }
+    parts.push(renderInvokedSkill(result));
+  }
+  /* oxlint-enable no-await-in-loop */
+  return parts;
+}
+
+/**
  * Make the last skill that `loadSkill` loaded earlier in this Turn active
- * again in a resumed slice, so its tool limits and files still apply. Skills
- * from earlier Turns are never restored.
+ * again in a resumed slice, so its tool limits and files still apply. Without
+ * one, the last invoked skill that `loadInvokedSkills` loaded stays active.
+ * Skills from earlier Turns are never restored.
  */
 export async function restoreActiveSkill(
   app: Pick<AppContext, "catalog">,

@@ -59,8 +59,8 @@ export function createGitHubTools(
       updatePullRequestFeedback:
         createGitHubUpdatePullRequestFeedbackTool(botEmail),
     }),
-    // Rewrites Slack mentions itself, so it can resolve the people it names
-    // from their Slack user IDs first.
+    // Rewrites Slack mentions and publishes sandbox images itself, so it can
+    // resolve the people it names from their Slack user IDs first.
     createPullRequest: createGitHubPullRequestTool(
       pullRequestSubscription,
       descriptionChecks,

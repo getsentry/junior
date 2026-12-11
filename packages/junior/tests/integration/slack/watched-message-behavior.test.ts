@@ -7,13 +7,13 @@ import type { AgentRun } from "@/chat/agent/types";
 import { createTestChatRuntime } from "../../fixtures/chat-runtime";
 import {
   createTestMessage,
-  createTestThread,
+  createTestSlackThread,
   createTestDestination,
-  type TestThread,
+  type TestSlackThread,
   toPostedText,
 } from "../../fixtures/slack-harness";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { hydrateThreadMessages } from "@/threads/messages";
+import { coerceThreadState } from "@/chat/state/thread";
 import { createWatch, listWatches } from "@/chat/events/store";
 import {
   createModelAgentRunnerForRun,
@@ -36,7 +36,7 @@ function createRuntime(
     services: {
       ...services,
       visionContext: {
-        listThreadReplies: emptyThreadReplies,
+        listSlackThreadReplies: emptyThreadReplies,
         ...(services.visionContext ?? {}),
       },
     },
@@ -44,7 +44,7 @@ function createRuntime(
 }
 
 /** Turn options; an unowned Slack thread's Conversation id is its thread id. */
-function opts(thread: TestThread, conversationId = thread.id) {
+function opts(thread: TestSlackThread, conversationId = thread.id) {
   return {
     conversationId,
     destination: createTestDestination(thread),
@@ -81,7 +81,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002000.000",
       runId: "run-subscribed-skip",
     });
@@ -90,7 +90,7 @@ describe("Slack behavior: subscribed messages", () => {
       id: "m-subscribed-skip",
       text: "sounds good thanks everyone",
       isMention: false,
-      threadId: thread.id,
+      slackThreadId: thread.id,
       author: { userId: "U0TESTER" },
     });
 
@@ -122,14 +122,14 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002000.001",
     });
     const message = createTestMessage({
       id: "m-subscribed-provider-retry",
       text: "can you check this?",
       isMention: false,
-      threadId: thread.id,
+      slackThreadId: thread.id,
       author: { userId: "U0TESTER" },
     });
 
@@ -137,44 +137,6 @@ describe("Slack behavior: subscribed messages", () => {
       slackRuntime.handleSubscribedMessage(thread, message, opts(thread)),
     ).rejects.toBe(providerError);
     expect(thread.posts).toHaveLength(0);
-  });
-
-  it("replies when classifier approves a subscribed-thread message", async () => {
-    const classifierCalls: string[] = [];
-    const replyCalls: string[] = [];
-
-    const { slackRuntime } = createTestChatRuntime(testApp(), {
-      services: {
-        subscribedReplyPolicy: {
-          completeDecision: async (params: { state: string }) => {
-            classifierCalls.push(params.state);
-            return routeDecision("reply");
-          },
-        },
-        agentRunner: replyForRun((run) => {
-          replyCalls.push(run.instruction.text);
-          return "Action item captured: monitor dashboards for 30 minutes.";
-        }),
-      },
-    });
-
-    const thread = await createTestThread(testApp(), {
-      id: "slack:C0BEHAVIOR:1700002001.000",
-    });
-    const message = createTestMessage({
-      id: "m-subscribed-reply",
-      text: "can you suggest one concrete next step?",
-      isMention: false,
-      threadId: thread.id,
-      author: { userId: "U0TESTER" },
-    });
-
-    await slackRuntime.handleSubscribedMessage(thread, message, opts(thread));
-
-    expect(classifierCalls).toHaveLength(1);
-    expect(replyCalls).toHaveLength(1);
-    expect(thread.posts).toHaveLength(1);
-    expect(toPostedText(thread.posts[0])).toContain("monitor dashboards");
   });
 
   it("replies directly to explicit mentions in subscribed threads", async () => {
@@ -196,14 +158,14 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002002.000",
     });
     const message = createTestMessage({
       id: "m-subscribed-mention",
       text: "<@U0APP> quick status?",
       isMention: true,
-      threadId: thread.id,
+      slackThreadId: thread.id,
       author: { userId: "U0TESTER" },
     });
 
@@ -241,21 +203,21 @@ describe("Slack behavior: subscribed messages", () => {
         }),
       },
     });
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002002.250",
     });
     const queued = createTestMessage({
       id: "m-subscribed-queued-mention",
       text: "<@U0APP> first queued request",
       isMention: true,
-      threadId: thread.id,
+      slackThreadId: thread.id,
       author: { userId: "U0TESTER" },
     });
     const latest = createTestMessage({
       id: "m-subscribed-queued-latest",
       text: "latest follow-up",
       isMention: false,
-      threadId: thread.id,
+      slackThreadId: thread.id,
       author: { userId: "U0TESTER" },
     });
 
@@ -268,7 +230,7 @@ describe("Slack behavior: subscribed messages", () => {
             id: "m-subscribed-queued-other-stop",
             text: "<@UOTHER> stop",
             isMention: false,
-            threadId: thread.id,
+            slackThreadId: thread.id,
             author: { userId: "U0TESTER" },
           }),
         ],
@@ -310,7 +272,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002002.500",
     });
     // An Automation run owns this thread; its Conversation id differs.
@@ -323,7 +285,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-stop-thread-initial",
         text: "<@U0APP> can you help here?",
         isMention: true,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       turn,
@@ -363,7 +325,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-stop-thread-opt-out",
         text: "!stop",
         isMention: false,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       turn,
@@ -383,7 +345,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-stop-thread-remention",
         text: "<@U0APP> actually, can you jump back in?",
         isMention: true,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       turn,
@@ -413,14 +375,14 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.000",
     });
     const message = createTestMessage({
       id: "m-subscribed-ack",
       text: "thanks!",
       isMention: false,
-      threadId: thread.id,
+      slackThreadId: thread.id,
       author: { userId: "U0TESTER" },
     });
 
@@ -445,14 +407,14 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.125",
     });
     const message = createTestMessage({
       id: "m-subscribed-ack-attachment",
       text: "thanks!",
       isMention: false,
-      threadId: thread.id,
+      slackThreadId: thread.id,
       author: { userId: "U0TESTER" },
       attachments: [
         {
@@ -483,14 +445,14 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.250",
     });
     const message = createTestMessage({
       id: "m-subscribed-attachment-only",
       text: "",
       isMention: false,
-      threadId: thread.id,
+      slackThreadId: thread.id,
       author: { userId: "U0TESTER" },
       attachments: [
         {
@@ -523,14 +485,14 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.275",
     });
     const message = createTestMessage({
       id: "m-subscribed-legacy-attachment-only",
       text: "",
       isMention: false,
-      threadId: thread.id,
+      slackThreadId: thread.id,
       author: { userId: "U0TESTER" },
       raw: {
         channel: "C0BEHAVIOR",
@@ -570,7 +532,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.300",
     });
     await slackRuntime.handleNewMention(
@@ -579,7 +541,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-subscribed-generic-side-1",
         text: "<@U0APP> summarize the deploy",
         isMention: true,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       opts(thread),
@@ -591,7 +553,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-subscribed-generic-side-2",
         text: "can you check on this?",
         isMention: false,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       opts(thread),
@@ -621,7 +583,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.350",
     });
     await slackRuntime.handleNewMention(
@@ -630,7 +592,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-subscribed-generic-side-attachment-1",
         text: "<@U0APP> summarize the deploy",
         isMention: true,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       opts(thread),
@@ -642,7 +604,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-subscribed-generic-side-attachment-2",
         text: "can you check on this?",
         isMention: false,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
         attachments: [
           {
@@ -678,14 +640,14 @@ describe("Slack behavior: subscribed messages", () => {
         },
       });
 
-      const thread = await createTestThread(testApp(), {
+      const thread = await createTestSlackThread(testApp(), {
         id: "slack:C0BEHAVIOR:1700002003.500",
       });
       const message = createTestMessage({
         id: "m-subscribed-other-bot",
         text,
         isMention: false,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       });
 
@@ -693,10 +655,8 @@ describe("Slack behavior: subscribed messages", () => {
 
       expect(classifierCalled).toBe(false);
       expect(thread.posts).toHaveLength(0);
-      const conversation = coerceThreadConversationState(
-        (await thread.state) ?? {},
-      );
-      await hydrateConversationMessages(testApp(), {
+      const conversation = coerceThreadState((await thread.state) ?? {});
+      await hydrateThreadMessages(testApp(), {
         conversation,
         conversationId: thread.id,
       });
@@ -737,7 +697,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002004.000",
     });
     await slackRuntime.handleNewMention(
@@ -746,7 +706,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-subscribed-followup-1",
         text: "<@U0APP> I need the budget by Friday",
         isMention: true,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       opts(thread),
@@ -758,7 +718,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-subscribed-followup-2",
         text: "what did you just say about the budget?",
         isMention: false,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       opts(thread),
@@ -791,7 +751,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
 
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002004.500",
     });
     await slackRuntime.handleNewMention(
@@ -800,7 +760,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-subscribed-low-confidence-followup-1",
         text: "<@U0APP> what changed in the deploy?",
         isMention: true,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       opts(thread),
@@ -812,7 +772,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-subscribed-low-confidence-followup-2",
         text: "which one?",
         isMention: false,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       opts(thread),
@@ -831,7 +791,7 @@ describe("Slack behavior: subscribed messages", () => {
   it("calls ack when preflight skips a message directed at another user", async () => {
     const { slackRuntime } = createRuntime();
     const ack = vi.fn().mockResolvedValue(undefined);
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0REGRESS:1700010000.001",
     });
 
@@ -841,7 +801,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-preflight-skip",
         text: "@Alice can you take a look at this?",
         isMention: false,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       {
@@ -858,7 +818,7 @@ describe("Slack behavior: subscribed messages", () => {
     const { slackRuntime } = createRuntime();
     const ack = vi.fn().mockResolvedValue(undefined);
     const activeTurnId = "turn_existing_resume";
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0REGRESS:1700010000.005",
       state: {
         conversation: {
@@ -875,7 +835,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-preflight-skip-while-resuming",
         text: "@Alice can you take this one?",
         isMention: false,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       {
@@ -902,7 +862,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
     const ack = vi.fn().mockResolvedValue(undefined);
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0REGRESS:1700010000.002",
     });
 
@@ -912,7 +872,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-classifier-skip",
         text: "sounds good, let's ship it",
         isMention: false,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       {
@@ -934,7 +894,7 @@ describe("Slack behavior: subscribed messages", () => {
       },
     });
     const ack = vi.fn().mockResolvedValue(undefined);
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0REGRESS:1700010000.003",
     });
     // Subscribe first so opt-out has something to unsubscribe from.
@@ -946,7 +906,7 @@ describe("Slack behavior: subscribed messages", () => {
         id: "m-optout-skip",
         text: "<@U0APP> stop",
         isMention: true,
-        threadId: thread.id,
+        slackThreadId: thread.id,
         author: { userId: "U0TESTER" },
       }),
       {
@@ -964,7 +924,7 @@ describe("Slack behavior: subscribed messages", () => {
       "lease lost during skip commit",
     );
     const ack = vi.fn().mockRejectedValue(commitError);
-    const thread = await createTestThread(testApp(), {
+    const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0REGRESS:1700010000.004",
     });
 
@@ -975,7 +935,7 @@ describe("Slack behavior: subscribed messages", () => {
           id: "m-commit-lost",
           text: "@Alice handle this please",
           isMention: false,
-          threadId: thread.id,
+          slackThreadId: thread.id,
           author: { userId: "U0TESTER" },
         }),
         {

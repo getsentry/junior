@@ -44,10 +44,7 @@ import type {
   WorkspacePrepareHookContext,
   WorkspaceFinalize,
 } from "./tools";
-import type {
-  InboxItemActionHookContext,
-  InboxItemDismissedHookContext,
-} from "./inbox-items";
+import type { InboxItemActionHookContext } from "./inbox-items";
 import type {
   PromptMessage,
   SystemPromptBuildContext,
@@ -111,17 +108,6 @@ export interface FormatMarkdownHookContext {
    * gets mentions: Slack syntax never goes to another place.
    */
   mention(account: { provider: string; handle: string }): string | undefined;
-  /**
-   * Where the text shows: a Slack message, or the dashboard (`web`). The
-   * dashboard shows a bare object link as a card, so keep bare links there.
-   */
-  platform: "slack" | "web";
-  /**
-   * The provider that wrote the text or that it went to, such as `github`
-   * for a GitHub Event or a comment posted to GitHub. In that text, every
-   * `@name` is an account of that provider. Undefined for chat replies.
-   */
-  provider?: string;
   text: string;
 }
 
@@ -266,13 +252,6 @@ export interface PluginHooks {
    * when the person retries after a failure, so it must be safe to repeat.
    */
   inboxItemAction?(ctx: InboxItemActionHookContext): Promise<void> | void;
-  /**
-   * Remove the person who dismissed an item of an `assigneeRoles` subject
-   * kind from the object on the provider. Throw when the provider refuses:
-   * the dismiss then fails, and the person stays on the item. Junior calls
-   * it again when the person retries, so it must be safe to repeat.
-   */
-  inboxItemDismissed?(ctx: InboxItemDismissedHookContext): Promise<void> | void;
   /**
    * Return state that the model must keep when a compaction replaces the
    * history, such as open work. Junior adds it to the compaction summary.

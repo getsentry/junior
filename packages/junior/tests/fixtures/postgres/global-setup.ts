@@ -7,7 +7,9 @@ import {
   setupPostgresTemplate,
   type PostgresHarnessConfig,
 } from "@sentry/junior-testing/postgres";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { githubPlugin } from "@sentry/junior-github";
+import { buildInboxItemHeads } from "@/inbox/subject-heads";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import type { JuniorSqlMigrationExecutor } from "@/db/db";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
@@ -78,6 +80,7 @@ async function migrateTestPluginTables(
   await executor.execute(
     "CREATE TABLE test_plugin_inbox_owners (subject_id text PRIMARY KEY, conversation_id text NOT NULL)",
   );
+  await buildInboxItemHeads(executor, [githubPlugin()]);
 }
 
 /** Provide the harness with the plugin tables that tests use. */

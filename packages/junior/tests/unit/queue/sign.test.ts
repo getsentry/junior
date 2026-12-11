@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { signQueueMessage, verifyQueueMessage } from "@/chat/queue/sign";
+import { signQueueMessage, verifyQueueMessage } from "@/queue/sign";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
@@ -14,10 +14,6 @@ const config = {
   signatureVersion: "v1" as const,
   parts: (message: { id: string }) => [message.id],
 };
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe("queue sign", () => {
   it("signs valid messages and rejects changed, expired, or malformed messages", () => {
@@ -78,7 +74,7 @@ describe("queue sign", () => {
   });
 
   it("reports unavailable verification dependencies", () => {
-    let configured = useConfig(testApp(), {
+    const configured = useConfig(testApp(), {
       secrets: { juniorSecret: "test-secret" },
     });
     const signed = signQueueMessage(
@@ -99,16 +95,7 @@ describe("queue sign", () => {
       status: "unavailable",
       reason: "invalid_clock",
     });
-    vi.stubEnv("JUNIOR_SECRET", undefined);
-    configured = useConfig(configured);
-    expect(
-      verifyQueueMessage(
-        configured.config.secrets.juniorSecret,
-        config,
-        signed,
-        1_050,
-      ),
-    ).toEqual({
+    expect(verifyQueueMessage(undefined, config, signed, 1_050)).toEqual({
       status: "unavailable",
       reason: "missing_secret",
     });

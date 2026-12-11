@@ -11,7 +11,7 @@ import { throwSandboxOperationError } from "@/chat/sandbox/errors";
 import type { SetSpanAttributes } from "@/chat/logging";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
 import type { SkillMetadata } from "@/chat/skills";
-import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
+import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 
 interface SkillSyncFile {
   path: string;
@@ -198,10 +198,12 @@ function skillSyncDigest(files: SkillSyncFile[]): string {
 
 async function readSkillSyncDigest(
   sandbox: Pick<SandboxSession, "readFileToBuffer">,
+  signal: AbortSignal | undefined,
 ): Promise<string | undefined> {
-  const content = await sandbox.readFileToBuffer({
-    path: SKILL_SYNC_DIGEST_PATH,
-  });
+  const content = await sandbox.readFileToBuffer(
+    { path: SKILL_SYNC_DIGEST_PATH },
+    { signal },
+  );
   return content ? content.toString("utf8").trim() : undefined;
 }
 
@@ -214,6 +216,7 @@ export async function syncSkillsToSandbox(params: {
   sandbox: Pick<SandboxSession, "readFileToBuffer" | "writeFiles">;
   skills: SkillMetadata[];
   referenceFiles?: string[];
+  signal?: AbortSignal | undefined;
   withSpan: <T>(
     name: string,
     op: string,
@@ -232,8 +235,11 @@ export async function syncSkillsToSandbox(params: {
         params.skills,
         params.referenceFiles,
       );
+      params.signal?.throwIfAborted();
       const digest = skillSyncDigest(filesToWrite);
-      if ((await readSkillSyncDigest(params.sandbox)) === digest) {
+      if (
+        (await readSkillSyncDigest(params.sandbox, params.signal)) === digest
+      ) {
         setSpanAttributes({ "app.sandbox.sync.skipped": true });
         return;
       }
@@ -256,13 +262,16 @@ export async function syncSkillsToSandbox(params: {
             // directories as the sandbox user, so no mkDir call is needed.
             // The digest goes last, so a copy that stops early leaves the
             // old digest and the next sync copies everything again.
-            await params.sandbox.writeFiles([
-              ...filesToWrite,
-              {
-                path: SKILL_SYNC_DIGEST_PATH,
-                content: Buffer.from(digest, "utf8"),
-              },
-            ]);
+            await params.sandbox.writeFiles(
+              [
+                ...filesToWrite,
+                {
+                  path: SKILL_SYNC_DIGEST_PATH,
+                  content: Buffer.from(digest, "utf8"),
+                },
+              ],
+              { signal: params.signal },
+            );
           } catch (error) {
             throwSandboxOperationError("sandbox writeFiles", error, true);
           }

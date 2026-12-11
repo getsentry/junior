@@ -4,7 +4,12 @@
  * It applies core and enabled-plugin Drizzle migrations through one owned
  * executor; legacy state conversion belongs to the required bridge release.
  */
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
+import {
+  buildInboxItemHeads,
+  emptyInboxItemHeads,
+} from "@/inbox/subject-heads";
+import { resolveAppPaths } from "@/chat/discovery";
 import { createJiti } from "jiti";
 import { loadAppPluginSet } from "@/plugin-module";
 import { readMigrationDatabaseUrl } from "./upgrade/database-url";
@@ -16,6 +21,7 @@ import type {
 } from "./upgrade/types";
 import { type JuniorPluginSet } from "@/plugins";
 import { loadConfig } from "@/config";
+import type { Env } from "@/config/fields";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { createJuniorSqlExecutor } from "@/db/executor";
 import { isMissingVirtualModule } from "@/virtual-module";
@@ -68,6 +74,8 @@ async function runDatabaseMigrations(
   io: UpgradeIo,
 ): Promise<void> {
   io.info("Checking database migrations...");
+  // The view reads plugin and core columns, so migrations run without it.
+  await emptyInboxItemHeads(context.sqlExecutor);
   const core = await migrateSchema(context.sqlExecutor);
   io.info(formatOwnerSummary("junior", core));
 
@@ -78,6 +86,10 @@ async function runDatabaseMigrations(
       );
     },
   });
+  await buildInboxItemHeads(
+    context.sqlExecutor,
+    context.pluginSet?.registrations ?? [],
+  );
   const migrated = core.migrated + plugins.migrated;
   const scanned = core.scanned + plugins.scanned;
   io.info(
@@ -124,13 +136,16 @@ SELECT coalesce(
   io.info(`Set jit_above_cost to ${JIT_ABOVE_COST} for the app's role.`);
 }
 
-/** Apply Junior and enabled-plugin database migrations. */
+/**
+ * Apply Junior and enabled-plugin database migrations. `env` is the CLI
+ * process env.
+ */
 export async function runUpgrade(
   io: UpgradeIo = DEFAULT_IO,
-  options: { pluginSet?: JuniorPluginSet | null | undefined } = {},
+  options: { env: Env; pluginSet?: JuniorPluginSet | null | undefined },
 ): Promise<void> {
   // Upgrade opens its own migration connection, so it reads only SQL config.
-  const { sql } = loadConfig({ env: process.env });
+  const { sql } = loadConfig({ env: options.env });
   const sqlExecutor: JuniorSqlExecutor = createJuniorSqlExecutor({
     connectionString: readMigrationDatabaseUrl(sql.databaseUrl),
     driver: sql.driver,
@@ -144,6 +159,7 @@ export async function runUpgrade(
         : (options.pluginSet ?? undefined);
     await runDatabaseMigrations(
       {
+        paths: resolveAppPaths(),
         pluginSet,
         sqlExecutor,
       },

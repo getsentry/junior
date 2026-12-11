@@ -6,7 +6,7 @@ import {
   fakeModelClient,
 } from "../fixtures/model-stream";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   MAX_ATTEMPTS,
   MODEL,
   sendCallReply,
@@ -48,17 +48,15 @@ describe("advanceTurn when a step fails", () => {
     await engine.close();
   });
 
-  it("queues the Turn again when the invocation throws, so the retry runs the step at once", async () => {
+  it("queues the Turn again and sends a wake when a step throws, so the retry runs at once", async () => {
     await engine.addTestInput("How many Turns?");
     const failure = new Error("The model settings could not be read");
     const { reports, captureFailure } = recordReports();
 
-    await expect(
-      engine.advance({
-        modelSettings: () => Promise.reject(failure),
-        captureFailure,
-      }),
-    ).rejects.toBe(failure);
+    await engine.advance({
+      modelSettings: () => Promise.reject(failure),
+      captureFailure,
+    });
 
     expect(reports).toEqual([
       {
@@ -75,6 +73,7 @@ describe("advanceTurn when a step fails", () => {
       leaseOwner: null,
       leaseExpiresAt: null,
     });
+    expect(engine.sentWakes()).toBe(1);
     const reply = sendCallReply();
     const retry = vi.fn(() => Promise.resolve(MODEL));
     await engine.advance({
@@ -98,30 +97,27 @@ describe("advanceTurn when a step fails", () => {
     const failure = new Error("The model settings could not be read");
     const modelSettings = vi.fn(() => Promise.reject(failure));
     const { reports, captureFailure } = recordReports("reference-1");
-    // Each try queues the Turn again, as the queue's redelivery would find it.
+    // Each try but the last queues the Turn again and sends the wake of the
+    // next. The last ends the Turn.
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-      await expect(
-        engine.advance({ modelSettings, captureFailure }),
-      ).rejects.toBe(failure);
+      await engine.advance({ modelSettings, captureFailure });
     }
-
-    await engine.advance({ modelSettings, captureFailure });
 
     expect(modelSettings).toHaveBeenCalledTimes(MAX_ATTEMPTS);
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
-      endReason: "attempts_exhausted",
-      failureCode: "agent_run_failed",
+      endReason: "The model settings could not be read",
+      failureCode: "attempts_exhausted",
       failureReason: null,
       failureEventId: "reference-1",
       stepSeq: 0,
       leaseOwner: null,
     });
     await expect(engine.loadHistory()).resolves.toEqual([]);
-    expect(engine.sentWakes()).toBe(0);
+    expect(engine.sentWakes()).toBe(MAX_ATTEMPTS - 1);
     expect(reports.at(-1)).toEqual({
       kind: "attempts_exhausted",
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       turnId,
       attempts: MAX_ATTEMPTS,
     });
@@ -135,7 +131,7 @@ describe("advanceTurn when a step fails", () => {
     async ({ eventId }) => {
       await engine.addTestInput("How many Turns?");
       const failed = new TurnFailedError("The tools could not be built", {
-        failureCode: "agent_run_failed",
+        failureCode: "step_failed",
         ...(eventId ? { eventId } : undefined),
       });
       const { reports, captureFailure } = recordReports("reference-1");
@@ -178,11 +174,14 @@ describe("advanceTurn when a step fails", () => {
         error: expect.any(ModelRequestError),
         turnId,
         failure: expect.objectContaining({ retryable: false }),
+        messages: [
+          expect.objectContaining({ role: "assistant", stopReason: "error" }),
+        ],
       },
     ]);
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
-      failureCode: "model_execution_failed",
+      failureCode: "model_failed",
       failureEventId: "reference-1",
     });
   });
@@ -191,10 +190,9 @@ describe("advanceTurn when a step fails", () => {
     await engine.addTestInput("How many Turns?");
     const failure = new Error("The model settings could not be read");
     for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt += 1) {
-      await expect(
-        engine.advance({ modelSettings: () => Promise.reject(failure) }),
-      ).rejects.toBe(failure);
+      await engine.advance({ modelSettings: () => Promise.reject(failure) });
     }
+    const retryWakes = engine.sentWakes();
     const reply = sendCallReply();
     const last = vi.fn(() => Promise.resolve(MODEL));
 
@@ -216,6 +214,6 @@ describe("advanceTurn when a step fails", () => {
       storedReply(reply),
     ]);
     // The wake's loop runs the next step, so the step sends no wake.
-    expect(engine.sentWakes()).toBe(0);
+    expect(engine.sentWakes()).toBe(retryWakes);
   });
 });

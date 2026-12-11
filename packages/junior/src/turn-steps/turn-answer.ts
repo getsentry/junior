@@ -2,7 +2,8 @@
 // and the Turn has no answer yet, one reminder asks it to call an answer tool.
 // The rule reads only the Turn's history, so a retried or resumed step and
 // the next step's prompt decide the same.
-import type { PiMessage } from "@/chat/pi/messages";
+import { logWarn } from "@/chat/logging";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   isMissingAnswerReminder,
   MISSING_ANSWER_REMINDER,
@@ -12,7 +13,7 @@ import { fragment, loader, skip } from "@/core/prompt/layout";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { StepTools } from "@/core/tool";
 import { findTurnRequester } from "./requester";
-import { readTurnConversation } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
 import type { TurnContextDeps } from "./turn-context";
 
 const LOAD_TIMEOUT_MS = 5_000;
@@ -41,12 +42,14 @@ export function answerTextStop(
 ): NonNullable<StepTools["onTextStop"]> {
   return async (reply) => {
     const committed = await loadTurnAgentHistory(deps, turnId);
+    const messages = [...committed, reply];
     // A step after the Turn's own text stop carries the reminder in its
     // prompt, which commits only with `reply`.
-    return !endsWithTextStop(committed) &&
-      answerReminderDue([...committed, reply])
-      ? "continue"
-      : "complete";
+    if (!endsWithTextStop(committed) && answerReminderDue(messages)) {
+      logWarn("agent.turn.answer.reminded", {});
+      return "continue";
+    }
+    return "complete";
   };
 }
 
@@ -62,7 +65,7 @@ export function answerReminderFragment(deps: TurnContextDeps) {
       "answer-reminder",
       async ({ turn }) => {
         const requester = await findTurnRequester(deps, turn);
-        const { behavior } = await readTurnConversation(
+        const { behavior } = await readTurnThread(
           deps,
           turn,
           requester.requester,

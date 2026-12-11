@@ -22,8 +22,8 @@ import {
   AuthorizationFlowDisabledError,
   AuthorizationPauseError,
 } from "@/chat/services/auth-pause";
-import type { ConversationPendingAuthState } from "@/chat/state/conversation";
-import { recordAuthorizationRequested } from "@/chat/conversations/projection";
+import type { ThreadPendingAuthState } from "@/chat/state/thread";
+import { recordAuthorizationRequested } from "@/threads/projection";
 import { parseSandboxEgressAuthRequiredSignal } from "@/chat/sandbox/egress/schemas";
 import {
   authorizationId,
@@ -62,9 +62,9 @@ export interface PluginAuthOrchestrationInput {
   source?: Source;
   threadTs?: string | undefined;
   userMessage?: string;
-  pendingAuth?: ConversationPendingAuthState | undefined;
+  pendingAuth?: ThreadPendingAuthState | undefined;
   recordPendingAuth?:
-    | ((pendingAuth: ConversationPendingAuthState) => void | Promise<void>)
+    | ((pendingAuth: ThreadPendingAuthState) => void | Promise<void>)
     | undefined;
   /** When false, required auth hard-fails instead of pausing for an OAuth link. */
   interactiveAuthEnabled?: boolean;
@@ -195,7 +195,11 @@ export function createPluginAuthOrchestration(
     if (pendingPause) {
       throw pendingPause;
     }
-    if (!input.actorId || !app.catalog.getOAuthConfig(provider)) {
+    if (
+      !input.actorId ||
+      !input.actor ||
+      !app.catalog.getOAuthConfig(provider)
+    ) {
       throw new Error(`Cannot start plugin authorization for ${provider}`);
     }
     if (input.interactiveAuthEnabled === false) {
@@ -225,7 +229,7 @@ export function createPluginAuthOrchestration(
     if (!reusingPendingLink) {
       const oauthResult = await startOAuthFlow(app, provider, {
         actorId: input.actorId,
-        ...(input.actor ? { actor: input.actor } : undefined),
+        actor: input.actor,
         channelId: input.channelId,
         destination: input.destination,
         source: input.source,
@@ -245,7 +249,7 @@ export function createPluginAuthOrchestration(
     }
 
     if (input.sessionId && recordPendingAuth) {
-      const nextPendingAuth: ConversationPendingAuthState = {
+      const nextPendingAuth: ThreadPendingAuthState = {
         kind: "plugin",
         provider,
         actorId: input.actorId,

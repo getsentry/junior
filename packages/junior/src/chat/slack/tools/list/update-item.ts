@@ -76,7 +76,7 @@ export function createSlackListUpdateItemTool(
         };
       }
 
-      await updateListItem(app, {
+      const updated = await updateListItem(app, {
         listId: list_id,
         itemId: item_id,
         completed,
@@ -89,8 +89,9 @@ export function createSlackListUpdateItemTool(
         item_id,
         completed,
         title,
+        ...(updated.permalink ? { url: updated.permalink } : undefined),
       };
-      state.setOperationResult(operationKey, response);
+      await state.setOperationResult(operationKey, response);
       return response;
     },
   });

@@ -4,12 +4,13 @@ import {
   slackMention,
   webMessage,
 } from "@junior-evals/fixture/inputs";
+import { evalTurnEngine } from "@junior-evals/fixture/engine";
 import { completedMcpToolCalls } from "@junior-evals/fixture/results";
-import { test, type Conversation } from "@junior-evals/fixture/test";
+import { test, type Thread } from "@junior-evals/fixture/test";
 
 const BUDGET_ECHO = "mcp__eval-auth__budget-echo";
 
-function turnStates(conversation: Conversation) {
+function turnStates(conversation: Thread) {
   return conversation.turns.map((turn) => turn.status);
 }
 
@@ -59,9 +60,13 @@ describe("Dashboard Authorization", () => {
     const next = await paused.continue(
       webMessage("Never mind the budget. What is 17 + 25?"),
     );
-    // The new message supersedes the Turn that waits for sign-in. That Turn
-    // ends without a reply, and the new Turn answers.
-    expect(turnStates(next).sort()).toEqual(["no_reply", "succeeded"]);
+    // Main: the new message supersedes the Turn that waits for sign-in. That
+    // Turn ends without a reply, and a new Turn answers. Core: the message
+    // joins the waiting Turn and wakes it, and that Turn answers
+    // (`tools-guardian:mcp-pending-provider-not-restored`).
+    expect(turnStates(next).sort()).toEqual(
+      evalTurnEngine() === "core" ? ["succeeded"] : ["no_reply", "succeeded"],
+    );
     expect(next.replies.at(-1)?.text).toContain("42");
     expect(next.authorizationPrompt).toBeUndefined();
   });

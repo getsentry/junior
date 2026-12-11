@@ -1,24 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type {
-  ConversationReportEvent,
-  ConversationReportEventData,
+  ThreadReportEvent,
+  ThreadReportEventData,
 } from "@sentry/junior/api/schema";
 
-import { messageRawText } from "../src/client/conversations/transcriptRenderModel";
-import { conversationTranscriptMessages } from "../src/client/conversations/eventTranscript";
-import type { ConversationTranscript } from "../src/client/types";
+import { messageRawText } from "../src/client/threads/transcriptRenderModel";
+import { threadTranscriptMessages } from "../src/client/threads/eventTranscript";
+import type { ThreadTranscript } from "../src/client/types";
 
 function event(
   seq: number,
   createdAt: string,
-  data: ConversationReportEventData,
-): ConversationReportEvent {
+  data: ThreadReportEventData,
+): ThreadReportEvent {
   return { seq, createdAt, data };
 }
 
-function conversation(
-  events: ConversationReportEvent[],
-): ConversationTranscript {
+function thread(events: ThreadReportEvent[]): ThreadTranscript {
   return {
     kind: "thread",
     conversationId: "conversation-1",
@@ -39,8 +37,8 @@ function conversation(
 
 describe("transcript message context classification", () => {
   it("hides unused non-mentions and marks turn inputs as context", () => {
-    const messages = conversationTranscriptMessages(
-      conversation([
+    const messages = threadTranscriptMessages(
+      thread([
         event(0, "2026-01-01T00:00:00.000Z", {
           type: "message",
           messageId: "unused-context",
@@ -81,8 +79,8 @@ describe("transcript message context classification", () => {
   });
 
   it("keeps turn context on acted-on non-mention inputs", () => {
-    const messages = conversationTranscriptMessages(
-      conversation([
+    const messages = threadTranscriptMessages(
+      thread([
         event(0, "2026-01-01T00:00:00.000Z", {
           type: "message",
           messageId: "used-context",

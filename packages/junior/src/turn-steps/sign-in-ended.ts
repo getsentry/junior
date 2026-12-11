@@ -6,13 +6,13 @@
 import {
   deleteWebAuthorization,
   getWebAuthorization,
-} from "@/chat/conversations/web-authorization";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
-import { mapBounded } from "@/chat/fan-out";
-import type { EngineContext } from "@/core/engine-context";
+} from "@/threads/web-authorization";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { setThreadStatus } from "@/threads/sql/stored-status";
+import { mapBounded } from "@/fan-out";
 import type { TurnEndedMessage } from "@/core/turn/ended";
 import { findTurn } from "@/core/turn/state";
+import type { HostEngineContext } from "./engine-context";
 
 /**
  * After a core Turn ended with a sign-in request still open: closes the web
@@ -21,7 +21,7 @@ import { findTurn } from "@/core/turn/state";
  * `needs_input` when no sign-in wait is left.
  */
 export async function endOpenSignIns(
-  ctx: Pick<EngineContext, "executor" | "state">,
+  ctx: Pick<HostEngineContext, "executor" | "state">,
   { conversationId, turnId }: TurnEndedMessage,
 ): Promise<void> {
   const turn = await findTurn(ctx, turnId);
@@ -34,7 +34,7 @@ export async function endOpenSignIns(
   if (turn.state === "cancelled") {
     // A cancelled Turn's end sets no status. Without it, a wait that ended
     // with no sign-in would show `needs_input` until the next event.
-    await setConversationStatus(ctx.executor.db(), [conversationId], {
+    await setThreadStatus(ctx.executor.db(), [conversationId], {
       status: "idle",
       replaces: "needs_input",
       endedTurnId: turnId,
@@ -44,11 +44,11 @@ export async function endOpenSignIns(
 
 // The people with a request of this Turn that no completion came after.
 async function openRequestUsers(
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   conversationId: string,
   turnId: string,
 ): Promise<Set<string>> {
-  const store = createSqlConversationEventStore(executor, state);
+  const store = createSqlThreadEventStore(executor, state);
   const [requested, completed] = await Promise.all([
     store.loadEventsOfType(conversationId, "authorization_requested"),
     store.loadEventsOfType(conversationId, "authorization_completed"),
@@ -77,7 +77,7 @@ async function openRequestUsers(
 // of this Turn, so the prompt closes only while it holds this Turn's link.
 // The newer Turn's own end closes its prompt.
 async function closeWebPrompt(
-  ctx: Pick<EngineContext, "state">,
+  ctx: Pick<HostEngineContext, "state">,
   args: {
     actorId: string;
     conversationId: string;

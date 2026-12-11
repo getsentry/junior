@@ -1,28 +1,36 @@
 import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stopConversation } from "@/chat/conversations/stop";
-import { juniorConversationEvents } from "@/db/schema";
+import { http } from "msw";
+import { describe, expect, it } from "vitest";
+import { stopThread } from "@/threads/stop";
+import { getMcpAuthSession } from "@/chat/mcp/auth-store";
+import {
+  getPersistedThreadState,
+  persistThreadRuntimeState,
+} from "@/chat/runtime/thread-state";
+import { coerceThreadState } from "@/chat/state/thread";
+import { juniorThreadEvents } from "@/db/schema";
 import { createModelAgentRunnerForRun } from "../../fixtures/agent-runner";
 import {
-  createConversationWorkSlackHarness,
+  createThreadWorkSlackHarness,
   SLACK_BOT_USER_ID,
-  type ConversationWorkSlackHarness,
-} from "../../fixtures/conversation-work";
-import { approveMcpAuthorizationLink } from "../../fixtures/mcp-oauth-callback-harness";
-import { createModelStream } from "../../fixtures/model-stream";
+  type ThreadWorkSlackHarness,
+} from "../../fixtures/thread-work";
 import {
-  createPluginAppFixture,
-  type PluginAppFixture,
-} from "../../fixtures/plugin-app";
+  approveMcpAuthorizationLink,
+  runMcpOauthCallbackRoute,
+} from "../../fixtures/mcp-oauth-callback-harness";
+import { createModelStream } from "../../fixtures/model-stream";
 import { useAppContext } from "../../fixtures/app-context";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import {
+  EVAL_MCP_AUTH_ORIGIN,
   EVAL_MCP_AUTH_PROVIDER,
   issueNoEvalMcpRefreshTokens,
   requireEvalMcpWriteScope,
   revokeEvalMcpGrant,
 } from "../../msw/handlers/eval-mcp-auth";
+import { mswServer } from "../../msw/server";
 
 const EVAL_AUTH_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
@@ -30,19 +38,9 @@ const EVAL_AUTH_PLUGIN_ROOT = path.resolve(
 );
 const ANSWER = "The budget is ready.";
 
-let pluginApp: PluginAppFixture | undefined;
-
-beforeEach(async () => {
-  pluginApp = await createPluginAppFixture([EVAL_AUTH_PLUGIN_ROOT]);
-});
-
-// Built after the fixture changes the working directory to the app.
 const testApp = useAppContext({
   env: { JUNIOR_BASE_URL: "https://junior.example.com" },
-});
-
-afterEach(async () => {
-  await pluginApp?.cleanup();
+  paths: { pluginRoots: [EVAL_AUTH_PLUGIN_ROOT] },
 });
 
 /**
@@ -55,8 +53,8 @@ async function askForBudget(
     ts: string;
   },
   requests: string[] = [],
-): Promise<ConversationWorkSlackHarness> {
-  const harness = await createConversationWorkSlackHarness(testApp(), {
+): Promise<ThreadWorkSlackHarness> {
+  const harness = await createThreadWorkSlackHarness(testApp(), {
     agentRunner: createModelAgentRunnerForRun(testApp(), () => {
       const stream = createModelStream([
         {
@@ -84,7 +82,7 @@ async function askForBudget(
   return harness;
 }
 
-async function approve(harness: ConversationWorkSlackHarness, link: string) {
+async function approve(harness: ThreadWorkSlackHarness, link: string) {
   await approveMcpAuthorizationLink(testApp(), {
     link,
     provider: EVAL_MCP_AUTH_PROVIDER,
@@ -98,7 +96,7 @@ async function approve(harness: ConversationWorkSlackHarness, link: string) {
  * Returns the new link.
  */
 async function expectNewLinkThenAnswer(
-  harness: ConversationWorkSlackHarness,
+  harness: ThreadWorkSlackHarness,
   user: string,
 ): Promise<string> {
   const links = slackApiOutbox.authorizationLinks(user);
@@ -137,20 +135,20 @@ describe("Slack MCP authorization", () => {
     const events = await testApp()
       .sql.db()
       .select({
-        type: juniorConversationEvents.type,
-        payload: juniorConversationEvents.payload,
+        type: juniorThreadEvents.type,
+        payload: juniorThreadEvents.payload,
       })
-      .from(juniorConversationEvents)
+      .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorConversationEvents.conversationId, `slack:C123:${threadTs}`),
-          inArray(juniorConversationEvents.type, [
+          eq(juniorThreadEvents.conversationId, `slack:C123:${threadTs}`),
+          inArray(juniorThreadEvents.type, [
             "authorization_requested",
             "authorization_completed",
           ]),
         ),
       )
-      .orderBy(juniorConversationEvents.seq);
+      .orderBy(juniorThreadEvents.seq);
     const ids = events.map((event) => [
       event.type,
       event.payload["authorizationId"],
@@ -179,6 +177,46 @@ describe("Slack MCP authorization", () => {
     expect(new URL(newLink).searchParams.get("scope")?.split(" ")).toContain(
       "mcp:write",
     );
+  });
+
+  it("expires the callback of a sign-in that a newer one replaced", async () => {
+    const user = "USUPERSEDED";
+    const conversationId = "slack:C123:1712345.6001";
+    const harness = await askForBudget({ user, ts: "1712345.6001" });
+    const [link] = slackApiOutbox.authorizationLinks(user);
+    // A newer sign-in replaces this one while the provider issues its token.
+    // The resolver returns nothing, so the provider still answers.
+    mswServer.use(
+      http.post(`${EVAL_MCP_AUTH_ORIGIN}/oauth/token`, async () => {
+        const conversation = coerceThreadState(
+          await getPersistedThreadState(testApp(), conversationId),
+        );
+        const pendingAuth = conversation.processing.pendingAuth;
+        if (pendingAuth?.kind !== "mcp") {
+          throw new Error("The MCP sign-in is not pending");
+        }
+        conversation.processing.pendingAuth = {
+          ...pendingAuth,
+          authSessionId: "newer-state",
+        };
+        await persistThreadRuntimeState(testApp(), conversationId, {
+          conversation,
+        });
+      }),
+    );
+
+    const approval = await fetch(link!, { redirect: "manual" });
+    const callback = new URL(approval.headers.get("location")!).searchParams;
+    const state = callback.get("state")!;
+    const response = await runMcpOauthCallbackRoute(testApp(), {
+      provider: EVAL_MCP_AUTH_PROVIDER,
+      state,
+      code: callback.get("code")!,
+      conversationWorkQueue: harness.wakes,
+    });
+
+    expect(response.status).toBe(400);
+    await expect(getMcpAuthSession(testApp(), state)).resolves.toBeUndefined();
   });
 
   it("adds the new request when sign-in comes before the prompt", async () => {
@@ -216,7 +254,7 @@ describe("Slack MCP authorization", () => {
   it.each([
     {
       name: "the `stop` keyword",
-      stop: async (harness: ConversationWorkSlackHarness, threadTs: string) =>
+      stop: async (harness: ThreadWorkSlackHarness, threadTs: string) =>
         await harness.send({
           threadTs,
           ts: "1712345.4101",
@@ -225,13 +263,13 @@ describe("Slack MCP authorization", () => {
     },
     {
       name: "Slack's native stop button",
-      stop: async (harness: ConversationWorkSlackHarness, threadTs: string) =>
+      stop: async (harness: ThreadWorkSlackHarness, threadTs: string) =>
         await harness.sendSessionStop({ eventTs: "1712345.4101", threadTs }),
     },
     {
       name: "a dashboard stop",
-      stop: async (harness: ConversationWorkSlackHarness, threadTs: string) =>
-        await stopConversation(testApp(), {
+      stop: async (harness: ThreadWorkSlackHarness, threadTs: string) =>
+        await stopThread(testApp(), {
           conversationId: `slack:C123:${threadTs}`,
           queue: harness.wakes,
           state: harness.state,

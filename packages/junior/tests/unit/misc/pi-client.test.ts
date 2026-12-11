@@ -1,71 +1,44 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const mocks = vi.hoisted(() => ({
-  getEnvApiKey: vi.fn(),
-  getVercelOidcToken: vi.fn(),
-}));
-
-vi.mock("@/chat/pi/sdk", () => ({
-  getEnvApiKey: mocks.getEnvApiKey,
-}));
-
-vi.mock("@vercel/oidc", () => ({
-  getVercelOidcToken: mocks.getVercelOidcToken,
-}));
-
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getGatewayApiKey,
   resolveGatewayCredential,
 } from "@/chat/pi/gateway-auth";
+import { VERCEL_DEPLOYMENT_OIDC_TOKEN } from "../../msw/handlers/workload-identity";
+
+// `@vercel/oidc` reads the token from `VERCEL_OIDC_TOKEN` outside a request.
+// With no token, its refresh finds no linked project and fails.
+beforeEach(() => {
+  vi.stubEnv("VERCEL_OIDC_TOKEN", "");
+});
 
 describe("resolveGatewayCredential", () => {
-  beforeEach(() => {
-    mocks.getEnvApiKey.mockReset();
-    mocks.getVercelOidcToken.mockReset();
-    mocks.getEnvApiKey.mockReturnValue(undefined);
-    mocks.getVercelOidcToken.mockRejectedValue(new Error("oidc unavailable"));
-  });
-
-  afterEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("prefers runtime OIDC over an explicit API key", async () => {
-    mocks.getVercelOidcToken.mockResolvedValue("  oidc-token  ");
-    mocks.getEnvApiKey.mockReturnValue("api-key");
+    vi.stubEnv("VERCEL_OIDC_TOKEN", `  ${VERCEL_DEPLOYMENT_OIDC_TOKEN}  `);
 
-    await expect(resolveGatewayCredential()).resolves.toEqual({
+    await expect(resolveGatewayCredential("api-key")).resolves.toEqual({
       mode: "oidc",
-      token: "oidc-token",
+      token: VERCEL_DEPLOYMENT_OIDC_TOKEN,
     });
   });
 
-  it("falls back to AI_GATEWAY_API_KEY when OIDC is unavailable", async () => {
-    mocks.getVercelOidcToken.mockRejectedValue(
-      new Error(
-        "The 'x-vercel-oidc-token' header is missing from the request.",
-      ),
-    );
-    mocks.getEnvApiKey.mockReturnValue("  api-key  ");
-
-    await expect(resolveGatewayCredential()).resolves.toEqual({
+  it("falls back to the configured API key when OIDC is unavailable", async () => {
+    await expect(resolveGatewayCredential("  api-key  ")).resolves.toEqual({
       mode: "api_key",
       token: "api-key",
     });
   });
 
   it("returns a placeholder so auth fails on the server side", async () => {
-    await expect(resolveGatewayCredential()).resolves.toEqual({
+    await expect(resolveGatewayCredential(undefined)).resolves.toEqual({
       mode: "none",
       token: "unauthenticated",
     });
   });
 
   it("ignores blank OIDC tokens and continues to the API key", async () => {
-    mocks.getVercelOidcToken.mockResolvedValue("   ");
-    mocks.getEnvApiKey.mockReturnValue("api-key");
+    vi.stubEnv("VERCEL_OIDC_TOKEN", "   ");
 
-    await expect(resolveGatewayCredential()).resolves.toEqual({
+    await expect(resolveGatewayCredential("api-key")).resolves.toEqual({
       mode: "api_key",
       token: "api-key",
     });
@@ -73,20 +46,15 @@ describe("resolveGatewayCredential", () => {
 });
 
 describe("getGatewayApiKey", () => {
-  beforeEach(() => {
-    mocks.getEnvApiKey.mockReset();
-    mocks.getVercelOidcToken.mockReset();
-    mocks.getEnvApiKey.mockReturnValue(undefined);
-    mocks.getVercelOidcToken.mockRejectedValue(new Error("oidc unavailable"));
-  });
-
   it("returns the resolved bearer token", async () => {
-    mocks.getVercelOidcToken.mockResolvedValue("oidc-token");
+    vi.stubEnv("VERCEL_OIDC_TOKEN", VERCEL_DEPLOYMENT_OIDC_TOKEN);
 
-    await expect(getGatewayApiKey()).resolves.toBe("oidc-token");
+    await expect(getGatewayApiKey(undefined)).resolves.toBe(
+      VERCEL_DEPLOYMENT_OIDC_TOKEN,
+    );
   });
 
   it("returns the placeholder token when no credential is available", async () => {
-    await expect(getGatewayApiKey()).resolves.toBe("unauthenticated");
+    await expect(getGatewayApiKey(undefined)).resolves.toBe("unauthenticated");
   });
 });

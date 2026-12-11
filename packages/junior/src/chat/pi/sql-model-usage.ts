@@ -2,28 +2,28 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
-import { notInheritedByForkChild } from "@/chat/child-agents/fork-history";
-import { notCopiedByFork } from "@/chat/conversations/fork";
+import { legacyNotInheritedByForkChild } from "@/chat/child-agents/fork-history";
+import { legacyNotCopiedByFork } from "@/threads/fork";
 import {
   readSubtreeEventWatermarks,
   seqRangeJoin,
   type SeqRange,
-} from "@/chat/conversations/sql/event-watermarks";
-import type { ConversationSubtreeMembers } from "@/chat/conversations/sql/subtree";
+} from "@/threads/sql/event-watermarks";
+import type { ThreadSubtreeMembers } from "@/threads/sql/subtree";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { getStateValues, setStateValues } from "@/chat/state/adapter";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 import {
   agentTurnUsageSchema,
   hasAgentTurnUsage,
   type AgentTurnCost,
   type AgentTurnUsage,
-} from "@/chat/usage";
+} from "@/usage";
 
 // Read the payload fields once per row. Each `payload->...` detoasts the whole
 // payload again, an assistant payload holds the full reply content, and this
 // query has dozens of usage expressions per row.
-const assistantCall = sql`jsonb_to_record(${juniorConversationEvents.payload})
+const assistantCall = sql`jsonb_to_record(${juniorThreadEvents.payload})
   as assistant_call(provider jsonb, model jsonb, usage jsonb)`;
 const provider = sql`assistant_call.provider`;
 const model = sql`assistant_call.model`;
@@ -167,7 +167,7 @@ async function sumModelUsage(
   return await executor
     .db()
     .select({
-      conversationId: juniorConversationEvents.conversationId,
+      conversationId: juniorThreadEvents.conversationId,
       modelId,
       inputTokens: summed(inputTokens),
       outputTokens: summed(outputTokens),
@@ -188,22 +188,22 @@ async function sumModelUsage(
       costCacheWrite: summedCost(nonnegativeNumber(cost, "cacheWrite")),
       costTotal: summedCost(nonnegativeNumber(cost, "total")),
     })
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .innerJoin(...seqRangeJoin(ranges))
     .crossJoinLateral(assistantCall)
     .where(
       and(
-        eq(juniorConversationEvents.type, "assistant_message"),
+        eq(juniorThreadEvents.type, "assistant_message"),
         // Copied fork history is model context, not another model call.
-        notCopiedByFork(),
-        notInheritedByForkChild(),
+        legacyNotCopiedByFork(),
+        legacyNotInheritedByForkChild(),
         sql`jsonb_typeof(${provider}) = 'string'`,
         sql`jsonb_typeof(${model}) = 'string'`,
         sql`coalesce(${provider} #>> '{}', '') <> ''`,
         sql`coalesce(${modelText}, '') <> ''`,
       ),
     )
-    .groupBy(juniorConversationEvents.conversationId, modelId);
+    .groupBy(juniorThreadEvents.conversationId, modelId);
 }
 
 // One entry per Conversation, not per subtree, with its own watermark. A
@@ -264,10 +264,10 @@ function mergeModels(
  * event lock, and a fork commits its copies with its note. A purge resets the
  * watermark. Racing reads each write a correct entry, so the last one wins.
  */
-export async function readConversationModelUsageFromSql(
+export async function readThreadModelUsageFromSql(
   app: Pick<AppContext, "config" | "state">,
   executor: JuniorSqlDatabase,
-  subtree: ConversationSubtreeMembers,
+  subtree: ThreadSubtreeMembers,
 ): Promise<Array<{ modelId: string; usage: AgentTurnUsage }>> {
   const watermarks = (
     await readSubtreeEventWatermarks(executor.db(), subtree)

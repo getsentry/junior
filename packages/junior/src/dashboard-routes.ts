@@ -9,7 +9,7 @@ import type {
   PluginApiRouteRegistration,
   PluginRouteRegistration,
 } from "@/chat/plugins/hooks/routes";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 
 export interface JuniorDashboardOptions {
   /** Browser auth route prefix used by Better Auth. */
@@ -31,7 +31,7 @@ export interface JuniorDashboardOptions {
 }
 
 export interface JuniorDashboardRuntimeOptions extends JuniorDashboardOptions {
-  /** The configured bot name (`config.bot.userName`). */
+  /** The bot name that the dashboard shows (`config.bot.name`). */
   agentName: string;
   /** The app context that the dashboard's API routes read config from. */
   app: AppContext;
@@ -40,7 +40,7 @@ export interface JuniorDashboardRuntimeOptions extends JuniorDashboardOptions {
   /** Google sign-in session of the dashboard. */
   auth?: SignInAuth;
   authenticatedRoutes?: readonly AuthenticatedRoute[];
-  conversationWorkQueue?: ConversationWorkQueue;
+  conversationWorkQueue?: ThreadWorkQueue;
   pluginRoutes?: PluginApiRouteRegistration[];
 }
 
@@ -85,7 +85,7 @@ export async function createDashboardRouteRegistrations(args: {
   app: AppContext;
   auth: SignInAuth | undefined;
   authenticatedRoutes: readonly AuthenticatedRoute[];
-  conversationWorkQueue: ConversationWorkQueue;
+  conversationWorkQueue: ThreadWorkQueue;
   dashboard: JuniorDashboardOptions | undefined;
   createDashboardApp: CreateDashboardApp | undefined;
   pluginRoutes: PluginApiRouteRegistration[];
@@ -95,7 +95,8 @@ export async function createDashboardRouteRegistrations(args: {
   }
 
   const createDashboardApp =
-    args.createDashboardApp ?? (await loadDashboardAppFactory());
+    args.createDashboardApp ??
+    (await loadDashboardAppFactory(args.app.paths.cwd));
   return dashboardRouteRegistrations({
     allowedDomains: args.allowedDomains,
     app: args.app,
@@ -108,9 +109,11 @@ export async function createDashboardRouteRegistrations(args: {
   });
 }
 
-async function loadDashboardAppFactory(): Promise<CreateDashboardApp> {
+async function loadDashboardAppFactory(
+  cwd: string,
+): Promise<CreateDashboardApp> {
   try {
-    const appRequire = createRequire(`${process.cwd()}/package.json`);
+    const appRequire = createRequire(`${cwd}/package.json`);
     const mod: unknown = await import(
       pathToFileURL(appRequire.resolve(DASHBOARD_PACKAGE_NAME)).href
     );
@@ -225,6 +228,7 @@ function dashboardHostRoutePaths(
     "/api/plugins",
     "/api/plugins/*",
     "/api/plugin-reports",
+    "/api/openapi.json",
     "/api/user-pages",
     "/api/user-pages/*",
     "/api/user-customization",
@@ -243,6 +247,9 @@ function dashboardHostRoutePaths(
     "/api/objects",
     "/api/stats",
     "/api/versions",
+    "/api/artifacts/*",
+    "/api/attachment-uploads",
+    "/api/attachment-uploads/*",
     "/api/conversations",
     "/api/conversations/*",
     "/api/locations",
@@ -351,7 +358,7 @@ function dashboardRouteRegistrations(args: {
   app: AppContext;
   auth: SignInAuth | undefined;
   authenticatedRoutes: readonly AuthenticatedRoute[];
-  conversationWorkQueue: ConversationWorkQueue;
+  conversationWorkQueue: ThreadWorkQueue;
   dashboard: JuniorDashboardOptions;
   createDashboardApp: CreateDashboardApp;
   pluginRoutes: PluginApiRouteRegistration[];
@@ -360,7 +367,7 @@ function dashboardRouteRegistrations(args: {
   const fetch = (request: Request) => {
     const dashboardOptions: JuniorDashboardRuntimeOptions = {
       ...args.dashboard,
-      agentName: args.app.config.bot.userName,
+      agentName: args.app.config.bot.name,
       allowedDomains: args.allowedDomains,
       app: args.app,
       authRequired: dashboardRequiresSignIn(args.app, args.dashboard),

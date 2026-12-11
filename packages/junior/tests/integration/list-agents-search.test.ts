@@ -3,19 +3,23 @@ import { defineJuniorPlugins } from "@/app";
 import { githubPlugin } from "@sentry/junior-github";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { recordCodeChange } from "@/chat/code/store";
-import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
-import { createPluginConversations } from "@/chat/conversations/plugin-search";
+import { runThreadEmbeddingBackfill } from "@/threads/embedding-backfill";
+import { createPluginThreads } from "@/threads/plugin-search";
+import {
+  createPluginEmbedder,
+  createPluginReranker,
+} from "@/chat/plugins/model";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { parseSlackTeamId } from "@/chat/slack/ids";
-import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
+import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
-import { juniorConversationEmbeddings, juniorConversations } from "@/db/schema";
+import { juniorThreadEmbeddings, juniorThreads } from "@/db/schema";
 import { slackSpawnInput } from "../fixtures/child-agents";
 import { startChildAgent } from "../fixtures/child-agent-start";
-import { storeConversationMetadataFixture } from "../fixtures/conversation-metadata";
-import { seedMcpAutomation, seedMcpConversation } from "../fixtures/mcp-tools";
+import { storeThreadMetadataFixture } from "../fixtures/thread-metadata";
+import { seedMcpAutomation, seedMcpThread } from "../fixtures/mcp-tools";
 import { createHarness } from "../fixtures/thread-input";
 import { signedInViewer } from "../fixtures/user";
 import { patchConfig } from "../fixtures/config";
@@ -25,9 +29,18 @@ import {
 } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
+import { mockRetrievalModels } from "../fixtures/retrieval-models";
 import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
+
+function pluginRetrievalModels() {
+  return {
+    embedder: createPluginEmbedder(testApp().config, "github"),
+    requesterUserId: async () => undefined,
+    reranker: createPluginReranker(testApp().config, "github"),
+  };
+}
 
 const teamId = parseSlackTeamId("T123");
 if (!teamId) {
@@ -57,7 +70,7 @@ describe("listAgents query", () => {
     };
     const other = await recordPublic("CARCHIVE", "Launch decision");
     const summary = `The launch decision uses a blue rollout. ${"More detail. ".repeat(100)}`;
-    await storeConversationMetadataFixture(testApp().sql.db(), {
+    await storeThreadMetadataFixture(testApp().sql.db(), {
       conversationId: other,
       summary,
       throughSeq: 1,
@@ -96,7 +109,7 @@ describe("listAgents query", () => {
       "list-agents-person@example.com",
     );
     const personWork = "slack:CPERSON:1700000000.100000";
-    await seedMcpConversation(testApp(), {
+    await seedMcpThread(testApp(), {
       conversationId: personWork,
       email: "list-agents-person@example.com",
       title: "Launch window and the decision log",
@@ -184,7 +197,7 @@ describe("listAgents query", () => {
       title: "Launch decision",
       visibility: "public",
     });
-    await storeConversationMetadataFixture(appContext.sql.db(), {
+    await storeThreadMetadataFixture(appContext.sql.db(), {
       conversationId,
       summary: "The launch decision uses a blue rollout.",
       throughSeq: 1,
@@ -343,13 +356,13 @@ describe("listAgents query", () => {
         title: `Title for ${channelId}`,
         visibility: "public",
       });
-      await storeConversationMetadataFixture(db, {
+      await storeThreadMetadataFixture(db, {
         conversationId,
         summary,
         throughSeq: 1,
       });
       // The vector of the model before the change.
-      await db.insert(juniorConversationEmbeddings).values({
+      await db.insert(juniorThreadEmbeddings).values({
         conversationId,
         dimensions: 3,
         embedding: [1, 0, 0],
@@ -380,8 +393,8 @@ describe("listAgents query", () => {
       },
     };
 
-    await runConversationEmbeddingBackfill(testApp(), embedder);
-    await runConversationEmbeddingBackfill(testApp(), embedder);
+    await runThreadEmbeddingBackfill(testApp(), embedder);
+    await runThreadEmbeddingBackfill(testApp(), embedder);
 
     // One batch for both summaries. The second run finds the model done.
     expect(requests).toEqual([
@@ -393,12 +406,12 @@ describe("listAgents query", () => {
     await expect(
       db
         .select({
-          conversationId: juniorConversationEmbeddings.conversationId,
-          dimensions: juniorConversationEmbeddings.dimensions,
-          model: juniorConversationEmbeddings.model,
+          conversationId: juniorThreadEmbeddings.conversationId,
+          dimensions: juniorThreadEmbeddings.dimensions,
+          model: juniorThreadEmbeddings.model,
         })
-        .from(juniorConversationEmbeddings)
-        .orderBy(asc(juniorConversationEmbeddings.conversationId)),
+        .from(juniorThreadEmbeddings)
+        .orderBy(asc(juniorThreadEmbeddings.conversationId)),
     ).resolves.toEqual([
       {
         conversationId: kafka,
@@ -621,14 +634,14 @@ describe("listAgents query", () => {
       });
       if (args.annotated !== false) await annotate(conversationId);
       await db
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({
           archivedAt: args.archived ? new Date(args.activityAtMs) : null,
           status: args.status ?? "idle",
         })
-        .where(eq(juniorConversations.conversationId, conversationId));
+        .where(eq(juniorThreads.conversationId, conversationId));
       if (args.summary) {
-        await storeConversationMetadataFixture(db, {
+        await storeThreadMetadataFixture(db, {
           conversationId,
           summary: args.summary,
           throughSeq: 1,
@@ -703,10 +716,11 @@ describe("listAgents query", () => {
       visibility: "public",
     });
 
-    const conversations = createPluginConversations(
+    const conversations = createPluginThreads(
       testApp(),
       ownChild,
       "github",
+      pluginRetrievalModels(),
     );
 
     const workingMatch = {
@@ -775,15 +789,127 @@ describe("listAgents query", () => {
       url,
     });
 
-    const conversations = createPluginConversations(
+    const conversations = createPluginThreads(
       testApp(),
       requester,
       "github",
+      pluginRetrievalModels(),
     );
 
     await expect(
       conversations.search({ subject, url: url.toUpperCase() }),
     ).resolves.toEqual([expect.objectContaining({ conversationId: linked })]);
     await expect(conversations.search({ subject })).resolves.toEqual([]);
+  });
+
+  it("lets plugin tools find open Conversations about the same work by meaning", async () => {
+    // GitHub builds the links of code changes.
+    const { context: app } = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const record = async (input: {
+      channelId: string;
+      summary: string;
+      title: string;
+    }) => {
+      const conversationId = `slack:${input.channelId}:1700000000.100000`;
+      await app.stores.conversations.recordActivity({
+        conversationId,
+        destination: {
+          platform: "slack",
+          teamId: "T123",
+          channelId: input.channelId,
+        },
+        nowMs: Date.now(),
+        source: "slack",
+        title: input.title,
+        visibility: "public",
+      });
+      await storeThreadMetadataFixture(app.sql.db(), {
+        conversationId,
+        summary: input.summary,
+        throughSeq: 1,
+      });
+      return conversationId;
+    };
+    const requester = await record({
+      channelId: "CREQUEST",
+      summary: "Fixing the redirectToProject spec on master.",
+      title: "Master is red",
+    });
+    const sameWork = await record({
+      channelId: "CJEST",
+      summary: "Opened a pull request that fixes the redirectToProject spec.",
+      title: "Jest failure in redirectToProject",
+    });
+    await record({
+      channelId: "CLUNCH",
+      summary: "The team lunch moved to Friday.",
+      title: "Team lunch",
+    });
+    // The fake model puts text about the spec on one axis, so the query
+    // matches by meaning, not by its words.
+    const embedder: PluginEmbedder = {
+      model: "current-embedding-model",
+      provider: "vercel-ai-gateway",
+      async embedTexts({ texts }) {
+        return {
+          dimensions: 2,
+          model: "current-embedding-model",
+          provider: "vercel-ai-gateway",
+          vectors: texts.map((text) =>
+            /redirectToProject/i.test(text) ? [1, 0] : [0, 1],
+          ),
+        };
+      },
+    };
+    await runThreadEmbeddingBackfill(app, embedder);
+    const rerankRequests = await mockRetrievalModels({
+      rerank: (_query, document) => (/pull request/.test(document) ? 0.9 : 0.1),
+    });
+
+    // Its open pull request, and one in another repository.
+    for (const [number, repository] of [
+      [134001, "getsentry/sentry"],
+      [9001, "getsentry/elsewhere"],
+    ] as const) {
+      await recordCodeChange(app.sql.db(), "github", {
+        conversationIds: [sameWork],
+        number,
+        openedAt: new Date(),
+        providerId: `${repository}#${number}`,
+        repository: { name: repository, providerId: repository },
+        state: "open",
+        title: "fix(tests): Update the redirectToProject spec",
+        updatedAt: new Date(),
+      });
+    }
+
+    const conversations = createPluginThreads(app, requester, "github", {
+      embedder,
+      requesterUserId: async () => undefined,
+      reranker: createPluginReranker(app.config, "github"),
+    });
+
+    // The requester's own tree is never a result.
+    await expect(
+      conversations.findRelated({
+        query: "fix(tests): Update the redirectToProject spec",
+        repository: "getsentry/sentry",
+      }),
+    ).resolves.toEqual([
+      expect.objectContaining({
+        code_changes: [
+          {
+            ref: "getsentry/sentry#134001",
+            title: "fix(tests): Update the redirectToProject spec",
+            url: "https://github.com/getsentry/sentry/pull/134001",
+          },
+        ],
+        conversation_id: sameWork,
+        title: "Jest failure in redirectToProject",
+      }),
+    ]);
+    expect(rerankRequests).toHaveLength(1);
   });
 });

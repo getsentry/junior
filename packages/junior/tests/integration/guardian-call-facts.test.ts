@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { recordCodeChange } from "@/chat/code/store";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import {
   actionFromGuardian,
   guardianContext,

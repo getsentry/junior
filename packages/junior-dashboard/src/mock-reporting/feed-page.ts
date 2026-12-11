@@ -1,4 +1,4 @@
-import type { ConversationFeed } from "@sentry/junior/api/schema";
+import type { ThreadFeed } from "@sentry/junior/api/schema";
 
 const MOCK_FEED_PAGE_SIZE = 50;
 
@@ -8,10 +8,10 @@ const MOCK_FEED_PAGE_SIZE = 50;
  * names the last row of the page.
  * Return undefined for a cursor that names no row.
  */
-export function mockConversationFeedPage(
-  feed: ConversationFeed,
+export function mockThreadFeedPage(
+  feed: ThreadFeed,
   options: { cursor?: string; pinsFirst: boolean },
-): ConversationFeed | undefined {
+): ThreadFeed | undefined {
   // Fixtures and new sends are not in activity order.
   const byActivity = [...feed.conversations].sort((a, b) =>
     b.lastSeenAt.localeCompare(a.lastSeenAt),

@@ -1,28 +1,31 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import path from "node:path";
 import { readdirSync } from "node:fs";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import { defineJuniorPlugins } from "@/plugins";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import { readConversationAuxiliaryCostsFromSql } from "@/api/conversations/auxiliary-costs";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { readThreadAuxiliaryCostsFromSql } from "@/threads/auxiliary-costs";
+import { migrateSchema } from "@/threads/sql/migrations";
 import {
-  createConversationId,
-  recordWebConversationActivity,
+  createThreadId,
+  recordWebThreadActivity,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
+} from "@/threads/web-input";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import { readPluginUserPage } from "@/chat/plugins/user-pages";
 import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";
 import { runUpgrade } from "@/cli/upgrade";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
-import { createEmptyJuniorSqlFixture, useDatabase } from "../fixtures/sql";
+import {
+  createEmptyJuniorPostgresFixture,
+  createEmptyJuniorSqlFixture,
+  useDatabase,
+} from "../fixtures/sql";
 import {
   createEventSource,
   createSlackSource,
@@ -31,6 +34,7 @@ import {
   PluginToolInputError,
 } from "@sentry/junior-plugin-api";
 import { useAppContext } from "../fixtures/app-context";
+import { mockEmbeddings } from "../fixtures/retrieval-models";
 
 useDatabase();
 
@@ -41,72 +45,6 @@ const rootTurnTools = turnBehavior({
   hasParent: false,
   personInput: true,
 }).tools;
-
-const NEON = vi.hoisted(() => ({
-  sql: undefined as
-    | Awaited<ReturnType<typeof createEmptyJuniorSqlFixture>>["sql"]
-    | undefined,
-  originalDatabaseUrl: process.env["DATABASE_URL"],
-}));
-
-vi.hoisted(() => {
-  process.env["DATABASE_URL"] = "postgres://configured.example.test/neon";
-});
-
-vi.mock("@/db/executor", () => ({
-  createJuniorSqlExecutor: vi.fn(() => {
-    if (!NEON.sql) {
-      throw new Error("Missing test SQL executor");
-    }
-    return {
-      db: NEON.sql.db.bind(NEON.sql),
-      execute: NEON.sql.execute.bind(NEON.sql),
-      query: NEON.sql.query.bind(NEON.sql),
-      migrate: NEON.sql.migrate.bind(NEON.sql),
-      transaction: NEON.sql.transaction.bind(NEON.sql),
-      withLock: NEON.sql.withLock.bind(NEON.sql),
-      withMigrationLock: NEON.sql.withMigrationLock.bind(NEON.sql),
-      close: async () => {},
-    };
-  }),
-}));
-
-vi.mock("@/chat/pi/client", () => ({
-  completeObject: vi.fn(async () => ({
-    object: {
-      canonicalFact: "Prefers terse status updates.",
-      decision: "store",
-      expiresAtMs: null,
-      kind: "preference",
-      reason: null,
-    },
-  })),
-  embedTexts: vi.fn(async ({ texts }: { texts: string[] }) => ({
-    costUsd: 0.0001,
-    dimensions: 1,
-    model: "test-embedding-model",
-    provider: "test-provider",
-    vectors: texts.map(() => [1]),
-  })),
-  GEN_AI_PROVIDER_NAME: "test-provider",
-}));
-
-vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
-  resolveGatewayModel: vi.fn((modelId: string) => modelId),
-}));
-
-afterEach(async () => {
-  NEON.sql = undefined;
-});
-
-afterAll(() => {
-  if (NEON.originalDatabaseUrl === undefined) {
-    delete process.env["DATABASE_URL"];
-  } else {
-    process.env["DATABASE_URL"] = NEON.originalDatabaseUrl;
-  }
-});
 
 // A packaged plugin with SQL migrations. Its migrations need the core schema.
 function githubMigrationsDir(): string {
@@ -130,17 +68,14 @@ async function migrateGithubSchema(
   ]);
 }
 
-async function recordPrivateConversation(
-  fixture: Awaited<ReturnType<typeof createEmptyJuniorSqlFixture>>,
-  args: {
-    channelId: string;
-    conversationId: string;
-    email: string;
-    nowMs: number;
-    userId: string;
-  },
-) {
-  const conversations = createSqlStore(fixture.sql, testApp().state);
+async function recordPrivateThread(args: {
+  channelId: string;
+  conversationId: string;
+  email: string;
+  nowMs: number;
+  userId: string;
+}) {
+  const conversations = testApp().stores.conversations;
   await conversations.recordActivity({
     actor: {
       email: args.email,
@@ -301,7 +236,6 @@ CREATE TABLE junior_schema_migrations (
 
   it("applies packaged migrations through plugin discovery", async () => {
     const fixture = await createEmptyJuniorSqlFixture();
-    NEON.sql = fixture.sql;
 
     try {
       await migrateSchema(fixture.sql);
@@ -310,6 +244,7 @@ CREATE TABLE junior_schema_migrations (
       }).length;
       await expect(
         migratePluginsToSql({
+          paths: testApp().paths,
           pluginSet: defineJuniorPlugins([githubPlugin()]),
           sqlExecutor: fixture.sql,
         }),
@@ -334,8 +269,9 @@ WHERE table_name = 'junior_github_pull_requests'
   }, 15_000);
 
   it("reports core and nonempty plugin migration journals", async () => {
-    const fixture = await createEmptyJuniorSqlFixture();
-    NEON.sql = fixture.sql;
+    // Upgrade opens its own connection to `DATABASE_URL`.
+    const fixture = await createEmptyJuniorPostgresFixture();
+    const env = { ...process.env, DATABASE_URL: fixture.connectionString };
 
     try {
       const coreMigrationCount = readMigrationFiles({
@@ -346,6 +282,12 @@ WHERE table_name = 'junior_github_pull_requests'
       }).length;
       const totalMigrationCount = coreMigrationCount + githubMigrationCount;
       const lines: string[] = [];
+      // Migration notices are indented. This test reads only the summary.
+      const io = {
+        info: (line: string) => {
+          if (!line.startsWith("    ")) lines.push(line);
+        },
+      };
       const pluginSet = defineJuniorPlugins([
         githubPlugin(),
         defineJuniorPlugin({
@@ -358,7 +300,7 @@ WHERE table_name = 'junior_github_pull_requests'
       ]);
       await fixture.sql.query("ALTER ROLE CURRENT_USER RESET jit_above_cost");
 
-      await runUpgrade({ info: (line) => lines.push(line) }, { pluginSet });
+      await runUpgrade(io, { env, pluginSet });
       expect(lines).toEqual([
         "Checking database migrations...",
         `  junior: applied ${coreMigrationCount} migrations (${coreMigrationCount} total)`,
@@ -373,9 +315,14 @@ WHERE setdatabase = 0
   AND setrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
 `);
       expect(roleSetting?.setconfig).toContain("jit_above_cost=10000000");
+      // Upgrade builds the Inbox item heads from the plugins' kinds.
+      const [heads] = await fixture.sql.query<{ definition: string }>(
+        "SELECT pg_get_viewdef('junior_inbox_item_heads') AS definition",
+      );
+      expect(heads?.definition).toContain("'github:pull_request'");
 
       lines.length = 0;
-      await runUpgrade({ info: (line) => lines.push(line) }, { pluginSet });
+      await runUpgrade(io, { env, pluginSet });
       expect(lines).toEqual([
         "Checking database migrations...",
         `  junior: up to date (${coreMigrationCount} migrations)`,
@@ -388,7 +335,7 @@ WHERE setdatabase = 0
         "ALTER ROLE CURRENT_USER SET jit_above_cost = 20000000",
       );
       lines.length = 0;
-      await runUpgrade({ info: (line) => lines.push(line) }, { pluginSet });
+      await runUpgrade(io, { env, pluginSet });
       expect(lines.at(-1)).toBe(
         "Set jit_above_cost to 10000000 for the app's role.",
       );
@@ -401,305 +348,293 @@ WHERE setdatabase = 0
 
 describe("memory host wiring", () => {
   it("reads only public memory in every Conversation", async () => {
-    const fixture = await createEmptyJuniorSqlFixture();
-    NEON.sql = fixture.sql;
+    const sql = testApp().sql;
+    const db = sql.db() as MemoryDb;
+    const viewerConversationId = "slack:D123:1718800001.000000";
+    const viewer = await recordPrivateThread({
+      channelId: "D123",
+      conversationId: viewerConversationId,
+      email: "memory-viewer@example.com",
+      nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
+      userId: "U123",
+    });
+    const publicMemory = await createMemoryStore(db, {
+      conversationId: "slack:C123:1718800000.000000",
+      actor: { platform: "slack", teamId: "T123", userId: "U123" },
+      source: createSlackSource({
+        teamId: "T123",
+        channelId: "C123",
+        messageTs: "1718800000.000000",
+        visibility: "public",
+      }),
+    }).createConversationMemory({
+      content: "Public runbooks live in Notion.",
+      idempotencyKey: "component-public-memory",
+      kind: "knowledge",
+    });
+    // Memory wrote private rows before it became public only. Reads skip
+    // them, also for the User who owns them.
+    const privateMemoryId = "legacy-private-memory";
+    await sql.query(
+      `INSERT INTO junior_memory_memories (
+        id, scope, scope_key, type, subject_type, subject_key, content,
+        source_platform, source_key, observed_at_ms, created_at_ms
+      ) VALUES ($1, 'private', $2, 'preference', 'user', $2, $3, 'slack', $4, $5, $5)`,
+      [
+        privateMemoryId,
+        viewer.user.id,
+        "Prefers terse status updates in this DM.",
+        "slack:T123:D123:1718800001.000000",
+        Date.parse("2026-08-21T12:00:00.000Z"),
+      ],
+    );
 
-    try {
-      await migrateSchema(fixture.sql);
-      const db = fixture.sql.db() as MemoryDb;
-      const viewerConversationId = "slack:D123:1718800001.000000";
-      const viewer = await recordPrivateConversation(fixture, {
-        channelId: "D123",
-        conversationId: viewerConversationId,
-        email: "memory-viewer@example.com",
-        nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
+    const viewerPage = await readPluginUserPage(testApp(), {
+      email: "memory-viewer@example.com",
+      pageId: "memories",
+      pluginName: "memory",
+      query: { limit: 25 },
+    });
+    expect(viewerPage?.records.map((record) => record.id)).toEqual([
+      publicMemory.memory.id,
+    ]);
+
+    await expect(
+      memoryToolsFor({
+        channelId: "D999",
+        conversationId: "slack:D999:1718800099.000000",
+        locationId: "other-location",
         userId: "U123",
-      });
-      const publicMemory = await createMemoryStore(db, {
-        conversationId: "slack:C123:1718800000.000000",
-        actor: { platform: "slack", teamId: "T123", userId: "U123" },
-        source: createSlackSource({
-          teamId: "T123",
-          channelId: "C123",
-          messageTs: "1718800000.000000",
-          visibility: "public",
-        }),
-      }).createConversationMemory({
-        content: "Public runbooks live in Notion.",
-        idempotencyKey: "component-public-memory",
-        kind: "knowledge",
-      });
-      // Memory wrote private rows before it became public only. Reads skip
-      // them, also for the User who owns them.
-      const privateMemoryId = "legacy-private-memory";
-      await fixture.sql.query(
-        `INSERT INTO junior_memory_memories (
-          id, scope, scope_key, type, subject_type, subject_key, content,
-          source_platform, source_key, observed_at_ms, created_at_ms
-        ) VALUES ($1, 'private', $2, 'preference', 'user', $2, $3, 'slack', $4, $5, $5)`,
-        [
-          privateMemoryId,
-          viewer.user.id,
-          "Prefers terse status updates in this DM.",
-          "slack:T123:D123:1718800001.000000",
-          Date.parse("2026-08-21T12:00:00.000Z"),
-        ],
-      );
+      })["memory_listMemories"]!.execute!({}, {}),
+    ).resolves.toEqual({
+      memories: [expect.objectContaining({ id: publicMemory.memory.id })],
+      target: "listMemories",
+    });
 
-      const viewerPage = await readPluginUserPage(testApp(), {
-        email: "memory-viewer@example.com",
-        pageId: "memories",
-        pluginName: "memory",
-        query: { limit: 25 },
-      });
-      expect(viewerPage?.records.map((record) => record.id)).toEqual([
-        publicMemory.memory.id,
-      ]);
-
-      await expect(
-        memoryToolsFor({
-          channelId: "D999",
-          conversationId: "slack:D999:1718800099.000000",
-          locationId: "other-location",
-          userId: "U123",
-        })["memory_listMemories"]!.execute!({}, {}),
-      ).resolves.toEqual({
-        memories: [expect.objectContaining({ id: publicMemory.memory.id })],
-        target: "listMemories",
-      });
-
-      // The same User on the dashboard resolves through the web identity.
-      const webActor = webActorFromUser({
-        email: "memory-viewer@example.com",
-        id: viewer.user.id,
-      });
-      const webConversationId = createConversationId({
-        actorEmail: "memory-viewer@example.com",
-        idempotencyKey: "web-memory",
-      });
-      await recordWebConversationActivity(testApp(), {
-        actor: webActor,
-        conversationId: webConversationId,
-        conversationStore: createSqlStore(fixture.sql, testApp().state),
-        nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
-        rootVisibility: "private",
-      });
-      await expect(
-        readActorIdentity(testApp(), webActor),
-      ).resolves.toMatchObject({
+    // The same User on the dashboard resolves through the web identity.
+    const webActor = webActorFromUser({
+      email: "memory-viewer@example.com",
+      id: viewer.user.id,
+    });
+    const webConversationId = createThreadId({
+      actorEmail: "memory-viewer@example.com",
+      idempotencyKey: "web-memory",
+    });
+    await recordWebThreadActivity(testApp(), {
+      actor: webActor,
+      conversationId: webConversationId,
+      conversationStore: testApp().stores.conversations,
+      nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
+      rootVisibility: "private",
+    });
+    await expect(readActorIdentity(testApp(), webActor)).resolves.toMatchObject(
+      {
         identity: {
           provider: "junior",
           providerSubjectId: "memory-viewer@example.com",
         },
         user: { id: viewer.user.id },
-      });
-      const webTools = getPluginTools({
-        app: testApp(),
-        turnTools: rootTurnTools,
-        actor: webActor,
-        conversationId: webConversationId,
-        destination: { platform: "local", conversationId: webConversationId },
-        egress: {
-          async fetch() {
-            return new Response("ok");
-          },
+      },
+    );
+    const webTools = getPluginTools({
+      app: testApp(),
+      turnTools: rootTurnTools,
+      actor: webActor,
+      conversationId: webConversationId,
+      destination: { platform: "local", conversationId: webConversationId },
+      egress: {
+        async fetch() {
+          return new Response("ok");
         },
-        resolveActorIdentity: () => readActorIdentity(testApp(), webActor),
-        source: createWebSource(webConversationId, "private"),
-        userText: "what do you remember about me?",
-        workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
-      });
-      await expect(
-        webTools["memory_listMemories"]!.execute!({}, {}),
-      ).resolves.toMatchObject({
-        memories: [expect.objectContaining({ id: publicMemory.memory.id })],
-      });
-    } finally {
-      await fixture.close();
-    }
+      },
+      resolveActorIdentity: () => readActorIdentity(testApp(), webActor),
+      source: createWebSource(webConversationId, "private"),
+      userText: "what do you remember about me?",
+      workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
+    });
+    await expect(
+      webTools["memory_listMemories"]!.execute!({}, {}),
+    ).resolves.toMatchObject({
+      memories: [expect.objectContaining({ id: publicMemory.memory.id })],
+    });
   }, 15_000);
 
   it("registers memory tools with runtime-provided plugin DB access", async () => {
-    const fixture = await createEmptyJuniorSqlFixture();
-    NEON.sql = fixture.sql;
+    // At $0.02 per million tokens, one query embedding costs $0.0001.
+    mockEmbeddings(() => [1], { tokensPerText: 5_000 });
+    const sql = testApp().sql;
+    const conversationId = "slack:C123:1718800000.000000";
+    const actor = {
+      platform: "slack" as const,
+      teamId: "T123",
+      userId: "U123",
+    };
+    const source = createSlackSource({
+      teamId: "T123",
+      channelId: "C123",
+      messageTs: "1718800000.000000",
+      threadTs: "1718800000.000000",
 
-    try {
-      await migrateSchema(fixture.sql);
-      const conversationId = "slack:C123:1718800000.000000";
-      const actor = {
+      visibility: "public",
+    });
+    const userContext = await recordPrivateThread({
+      channelId: "C123",
+      conversationId,
+      email: "tool-viewer@example.com",
+      nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
+      userId: actor.userId,
+    });
+    const store = createMemoryStore(sql.db() as MemoryDb, {
+      conversationId,
+      locationId: userContext.locationId,
+      actor,
+      source,
+      userId: userContext.user.id,
+    });
+    await store.createMemory({
+      content: "I prefer host-wired personal recall.",
+      idempotencyKey: "component-memory-personal",
+      kind: "preference",
+    });
+    await store.createConversationMemory({
+      content: "This thread tracks host-wired memory context.",
+      idempotencyKey: "component-memory-conversation",
+      kind: "knowledge",
+    });
+
+    const turnContext = {
+      conversationId,
+      locationId: userContext.locationId,
+      destination: {
         platform: "slack" as const,
         teamId: "T123",
-        userId: "U123",
-      };
-      const source = createSlackSource({
-        teamId: "T123",
         channelId: "C123",
-        messageTs: "1718800000.000000",
-        threadTs: "1718800000.000000",
-
-        visibility: "public",
-      });
-      const userContext = await recordPrivateConversation(fixture, {
-        channelId: "C123",
-        conversationId,
-        email: "tool-viewer@example.com",
-        nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
-        userId: actor.userId,
-      });
-      const store = createMemoryStore(fixture.sql.db() as MemoryDb, {
-        conversationId,
-        locationId: userContext.locationId,
-        actor,
-        source,
-        userId: userContext.user.id,
-      });
-      await store.createMemory({
-        content: "I prefer host-wired personal recall.",
-        idempotencyKey: "component-memory-personal",
-        kind: "preference",
-      });
-      await store.createConversationMemory({
-        content: "This thread tracks host-wired memory context.",
-        idempotencyKey: "component-memory-conversation",
-        kind: "knowledge",
-      });
-
-      const turnContext = {
-        conversationId,
-        locationId: userContext.locationId,
-        destination: {
-          platform: "slack" as const,
-          teamId: "T123",
-          channelId: "C123",
+      },
+      egress: {
+        async fetch() {
+          return new Response("ok");
         },
-        egress: {
-          async fetch() {
-            return new Response("ok");
-          },
-        },
-        actor,
-        resolveActorIdentity: () => readActorIdentity(testApp(), actor),
-        workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
-        userText: "remember memory plugin facts",
-        turnTools: rootTurnTools,
-      };
-      const tools = getPluginTools({
-        app: testApp(),
-        ...turnContext,
-        source,
-      });
+      },
+      actor,
+      resolveActorIdentity: () => readActorIdentity(testApp(), actor),
+      workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
+      userText: "remember memory plugin facts",
+      turnTools: rootTurnTools,
+    };
+    const tools = getPluginTools({
+      app: testApp(),
+      ...turnContext,
+      source,
+    });
 
-      expect(tools).toHaveProperty("memory_createMemory");
-      await expect(
-        tools["memory_listMemories"]!.execute!({}, {}),
-      ).resolves.toMatchObject({
-        memories: [
-          expect.objectContaining({
-            content: "This thread tracks host-wired memory context.",
-          }),
-          expect.objectContaining({
-            content: "I prefer host-wired personal recall.",
-          }),
-        ],
-      });
-      await expect(
-        tools["memory_searchMemories"]!.execute!(
-          { query: "personal recall" },
-          {},
-        ),
-      ).resolves.toMatchObject({
-        memories: [
-          expect.objectContaining({
-            content: "I prefer host-wired personal recall.",
-          }),
-        ],
-      });
-      // Junior records the query embedding cost. Memory does not report it.
-      await expect(
-        readConversationAuxiliaryCostsFromSql(testApp(), testApp().sql.db(), [
+    expect(tools).toHaveProperty("memory_createMemory");
+    await expect(
+      tools["memory_listMemories"]!.execute!({}, {}),
+    ).resolves.toMatchObject({
+      memories: [
+        expect.objectContaining({
+          content: "This thread tracks host-wired memory context.",
+        }),
+        expect.objectContaining({
+          content: "I prefer host-wired personal recall.",
+        }),
+      ],
+    });
+    await expect(
+      tools["memory_searchMemories"]!.execute!(
+        { query: "personal recall" },
+        {},
+      ),
+    ).resolves.toMatchObject({
+      memories: [
+        expect.objectContaining({
+          content: "I prefer host-wired personal recall.",
+        }),
+      ],
+    });
+    // Junior records the query embedding cost. Memory does not report it.
+    await expect(
+      readThreadAuxiliaryCostsFromSql(testApp(), testApp().sql.db(), [
+        conversationId,
+      ]),
+    ).resolves.toEqual(
+      new Map([
+        [
           conversationId,
-        ]),
-      ).resolves.toEqual(
-        new Map([
-          [
-            conversationId,
-            {
-              total: {
-                costUsd: 0.0001,
-                operations: [
-                  {
-                    costUsd: 0.0001,
-                    events: 1,
-                    name: "tool_model_called",
-                    namespace: "memory",
-                  },
-                ],
-              },
-            },
-          ],
-        ]),
-      );
-      await expect(
-        tools["memory_createMemory"]!.execute!(
           {
-            content: "I prefer terse status updates.",
-            scope: "public",
+            total: {
+              costUsd: 0.0001,
+              operations: [
+                {
+                  costUsd: 0.0001,
+                  events: 1,
+                  name: "tool_model_called",
+                  namespace: "memory",
+                },
+              ],
+            },
           },
-          { toolCallId: "tool-create-personal" },
-        ),
-      ).rejects.toThrow(PluginToolInputError);
+        ],
+      ]),
+    );
+    await expect(
+      tools["memory_createMemory"]!.execute!(
+        {
+          content: "I prefer terse status updates.",
+          scope: "public",
+        },
+        { toolCallId: "tool-create-personal" },
+      ),
+    ).rejects.toThrow(PluginToolInputError);
 
-      // An event Turn in the same Conversation has no Source visibility. It
-      // gets the same tool list, so the cached prompt stays valid, but it
-      // cannot write memory.
-      const eventTools = getPluginTools({
-        app: testApp(),
-        ...turnContext,
-        source: createEventSource({
-          eventKey: "event-1",
-          eventType: "issue.created",
-          identifier: "getsentry/junior",
-          namespace: "github",
-        }),
+    // An event Turn in the same Conversation has no Source visibility. It
+    // gets the same tool list, so the cached prompt stays valid, but it
+    // cannot write memory.
+    const eventTools = getPluginTools({
+      app: testApp(),
+      ...turnContext,
+      source: createEventSource({
+        eventKey: "event-1",
+        eventType: "issue.created",
+        identifier: "getsentry/junior",
+        namespace: "github",
+      }),
+    });
+    const agentToolsFor = (registry: typeof tools) =>
+      createPiAgentTools(testApp(), registry, new SkillSandbox([], []), {
+        spanContext: {},
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: testApp().config.bot.rerankingModelId,
+        },
+        codeMode: {
+          maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
+          countToolCall: () => 1,
+        },
       });
-      const agentToolsFor = (registry: typeof tools) =>
-        createPiAgentTools(testApp(), registry, new SkillSandbox([], []), {
-          spanContext: {},
-          searchToolsRerank: {
-            cost: { owner: "none" },
-            modelId: "test-fast-model",
-          },
-          codeMode: {
-            maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
-            countToolCall: () => 1,
-          },
-        });
-      const modelView = (agentTools: ReturnType<typeof agentToolsFor>) =>
-        JSON.stringify(
-          agentTools.map(({ name, description, parameters }) => ({
-            name,
-            description,
-            parameters,
-          })),
-        );
-      const eventAgentTools = agentToolsFor(eventTools);
-      expect(modelView(eventAgentTools)).toBe(modelView(agentToolsFor(tools)));
-      const executeTool = eventAgentTools.find(
-        (candidate) => candidate.name === "executeTool",
+    const modelView = (agentTools: ReturnType<typeof agentToolsFor>) =>
+      JSON.stringify(
+        agentTools.map(({ name, description, parameters }) => ({
+          name,
+          description,
+          parameters,
+        })),
       );
-      await expect(
-        executeTool!.execute("event-create-memory", {
-          tool_name: "memory_createMemory",
-          arguments: { content: "I prefer event-written memory." },
-        }),
-      ).rejects.toThrow(
-        "memory_createMemory is disabled in this Turn. Only a person's message in a public Conversation can write memory.",
-      );
-      await expect(
-        eventTools["memory_listMemories"]!.execute!({}, {}),
-      ).resolves.toMatchObject({ memories: { length: 2 } });
-    } finally {
-      await fixture.close();
-    }
+    const eventAgentTools = agentToolsFor(eventTools);
+    expect(modelView(eventAgentTools)).toBe(modelView(agentToolsFor(tools)));
+    const executeTool = eventAgentTools.find(
+      (candidate) => candidate.name === "executeTool",
+    );
+    await expect(
+      executeTool!.execute("event-create-memory", {
+        tool_name: "memory_createMemory",
+        arguments: { content: "I prefer event-written memory." },
+      }),
+    ).rejects.toThrow(
+      "memory_createMemory is disabled in this Turn. Only a person's message in a public Conversation can write memory.",
+    );
+    await expect(
+      eventTools["memory_listMemories"]!.execute!({}, {}),
+    ).resolves.toMatchObject({ memories: { length: 2 } });
   }, 15_000);
 });

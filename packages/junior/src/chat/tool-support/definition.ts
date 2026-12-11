@@ -3,7 +3,7 @@ import type { ToolExecutionMode } from "@earendil-works/pi-agent-core";
 import type { ToolAnnotations, ToolExposure } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { Action } from "@/chat/guardian/guardian";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 
 /**
  * Tool definition boundary for Pi-facing agent tools.
@@ -63,7 +63,7 @@ export type ActionDescription = Pick<
 export interface ToolExecuteOptions {
   experimental_context?: unknown;
   signal?: AbortSignal;
-  conversationPrivacy?: ConversationPrivacy;
+  conversationPrivacy?: ThreadPrivacy;
   toolCallId?: string;
 }
 
@@ -78,7 +78,7 @@ interface BaseToolDefinition<
   guardian?(
     input: TInput,
   ): ActionDescription | undefined | Promise<ActionDescription | undefined>;
-  /** The current Guardian's line for one call. Only `current.ts` reads it. */
+  /** One line about the call, for Guardian when `guardian` gives no summary. */
   describeProposal?(input: TInput): string;
   /** Stable internal owner-qualified identity for plugin-contributed tools. */
   identity?: {
@@ -146,7 +146,7 @@ export interface AnyToolDefinition extends ToolApprovalMetadata {
   guardian?(
     input: unknown,
   ): ActionDescription | undefined | Promise<ActionDescription | undefined>;
-  /** The current Guardian's line for one call. Only `current.ts` reads it. */
+  /** One line about the call, for Guardian when `guardian` gives no summary. */
   describeProposal?(input: unknown): string;
   /** Stable internal owner-qualified identity for plugin-contributed tools. */
   identity?: {
@@ -197,20 +197,6 @@ export interface AnyToolDefinition extends ToolApprovalMetadata {
     | Promise<ToolApprovalResolution | undefined>
     | ToolApprovalResolution
     | undefined;
-}
-
-/**
- * Whether calls of `tool` run one at a time. A direct call is reviewed
- * alone, so a tool that may need review is sequential, and so is a tool that
- * asks for it.
- */
-export function isSequentialTool(
-  tool: Pick<AnyToolDefinition, "approvalMode" | "executionMode">,
-): boolean {
-  return (
-    (tool.approvalMode !== undefined && tool.approvalMode !== "approve") ||
-    tool.executionMode === "sequential"
-  );
 }
 
 /** Name-indexed mixed tool definitions that the agent runtime accepts. */

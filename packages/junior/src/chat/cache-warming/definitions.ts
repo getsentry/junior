@@ -1,13 +1,11 @@
 /**
- * Detects idle periods whose system prompt or tool definitions a newer
- * deployment changed. The queue pins a warmup chain to its old deployment,
- * so each deployment publishes a fingerprint at idle start. The fingerprint
- * leaves out MCP providers that are connected or active and their tool
- * schemas: they differ per person, and providers change them, not deploys.
+ * Detects idle periods whose tool definitions a newer deployment changed.
+ * Each deployment publishes a fingerprint at idle start. It leaves out the
+ * system prompt, which a Conversation keeps, and MCP providers that are
+ * connected or active: they differ per person, and providers change them.
  */
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
-import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import {
   staticToolDefinitions,
   type ToolDefinitionsKey,
@@ -50,17 +48,17 @@ function configuredMcpProviders(app: Pick<AppContext, "catalog">) {
 }
 
 /**
- * Hash the definitions that this deployment sets for one platform and Prompt
- * mode. It builds them on each call, because a module cache would be a
- * mutable runtime global; it runs once per idle start.
+ * Hash the tool definitions that this deployment sets for one platform and
+ * Prompt mode. It builds them on each call, because a module cache would be
+ * a mutable runtime global; it runs once per idle start.
  */
-export async function definitionsFingerprint(
+function definitionsFingerprint(
   app: Pick<
     AppContext,
     "catalog" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   key: ToolDefinitionsKey,
-): Promise<string> {
+): string {
   const tools = Object.entries(staticToolDefinitions(app, key))
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, definition]) => ({
@@ -73,12 +71,6 @@ export async function definitionsFingerprint(
   return createHash("sha256")
     .update(
       JSON.stringify({
-        systemPrompt: await buildDeploymentSystemPrompt(
-          app,
-          key.platform,
-          key.mode,
-          app.config.bot.userName,
-        ),
         tools,
         mcpProviders: configuredMcpProviders(app),
       }),
@@ -104,7 +96,7 @@ export async function publishDefinitions(
 ): Promise<IdleDefinitions | undefined> {
   const deploymentId = app.config.deployment.id;
   if (!deploymentId) return undefined;
-  const fingerprint = await definitionsFingerprint(app, key);
+  const fingerprint = definitionsFingerprint(app, key);
   const nowMs = Date.now();
   let firstSeenMs = nowMs;
   if (

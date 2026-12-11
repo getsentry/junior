@@ -53,7 +53,7 @@ const BLEND_PSEUDOCOUNT = 20;
  * this slow predicts returns better than both a faster weight and no
  * Conversation weight at all.
  */
-const CONVERSATION_BLEND_PSEUDOCOUNT = 100;
+const THREAD_BLEND_PSEUDOCOUNT = 100;
 
 /**
  * Gaps that a decision needs in total, from the Conversation, its segment,
@@ -219,7 +219,7 @@ function returnProbability(
  * blocks together. A margin that grows with the prefix size gains nothing.
  * The margin covers only the queue delay and the time of the warmup request.
  */
-export const WARMUP_MARGIN_MS = 45_000;
+export const WARMUP_MARGIN_MS = 20_000;
 
 /**
  * Plugin work of a Conversation when its idle period starts. `open`: a plugin
@@ -352,7 +352,7 @@ function returnCurve(
     segments.reduceRight((prior, own) =>
       blendHistograms(own, prior, BLEND_PSEUDOCOUNT),
     ),
-    CONVERSATION_BLEND_PSEUDOCOUNT,
+    THREAD_BLEND_PSEUDOCOUNT,
   );
   return {
     histogram,

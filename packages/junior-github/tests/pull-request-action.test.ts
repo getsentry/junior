@@ -7,18 +7,21 @@ import { createPluginHarness } from "./plugin-harness";
 import {
   SUBJECT,
   PULL_URL,
-  checkSuiteCompleted,
   mockGitHub,
-  pullRequestAction,
   requesterUsers,
-  reviewRequested,
-  reviewSubmitted,
   route,
   seedJuniorPullRequest,
   stubGitHubAppEnv,
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+import {
+  checkSuiteCompleted,
+  commented,
+  pullRequestAction,
+  reviewRequested,
+  reviewSubmitted,
+} from "./pull-request-webhooks";
 
 describe("next action item", () => {
   beforeEach(() => {
@@ -76,7 +79,7 @@ describe("next action item", () => {
           body: `#946 is approved, and GitHub says that it can merge.\n\n${PULL_URL}`,
           subject: SUBJECT,
           // The Inbox reads the title of the pull request from GitHub.
-          title: "Ready to merge · #946",
+          ask: "Ready to merge",
           // The merge is the requester's step, so the item waits on them.
           waitsOnAssignees: true,
         },
@@ -220,7 +223,7 @@ describe("next action item", () => {
       await webhook.handler(pullRequestAction("review_requested"));
       expect(requests).toContain("request Requester");
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Review requested · #946" } },
+        { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
       github.requestedTeams = [];
 
@@ -233,7 +236,7 @@ describe("next action item", () => {
           notice: {
             body: `GitHub says that #946 can merge with no review. Review it, then merge it.\n\n${PULL_URL}`,
             subject: SUBJECT,
-            title: "Ready to merge · #946",
+            ask: "Ready to merge",
             waitsOnAssignees: true,
           },
         },
@@ -252,7 +255,7 @@ describe("next action item", () => {
           notice: {
             askedIdentityIds: [],
             body: `#946 is approved, and GitHub says that it can merge.\n\n${PULL_URL}`,
-            title: "Ready to merge · #946",
+            ask: "Ready to merge",
           },
         },
       ]);
@@ -296,7 +299,7 @@ describe("next action item", () => {
       );
       expect(requests).toContain("request Requester");
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Review requested · #946" } },
+        { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
     } finally {
       await fixture.close();
@@ -370,7 +373,7 @@ describe("next action item", () => {
           assigneeIdentityIds: ["identity-requester"],
           body: `GitHub asks you to review #946.\n\n${PULL_URL}`,
           subject: SUBJECT,
-          title: "Review requested · #946",
+          ask: "Review requested",
           waitsOnAssignees: true,
         },
       };
@@ -414,7 +417,7 @@ describe("next action item", () => {
         notice: {
           askedIdentityIds: ["identity-requester"],
           subject: SUBJECT,
-          title: "Ready to merge · #946",
+          ask: "Ready to merge",
         },
       });
       expect(calls).toHaveLength(4);
@@ -451,7 +454,7 @@ describe("next action item", () => {
           askedIdentityIds: asked,
           assigneeIdentityIds: assignees,
           subject: SUBJECT,
-          title: "Review requested · #946",
+          ask: "Review requested",
         }),
       });
       await webhook.handler(
@@ -555,6 +558,8 @@ describe("next action item", () => {
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
     const github: GitHubState = {
+      // The repo leaves drafts for a person to mark ready.
+      agentsMd: "A person marks drafts ready.",
       draft: true,
       mergeableStates: ["draft"],
       merged: false,
@@ -575,7 +580,7 @@ describe("next action item", () => {
           assigneeIdentityIds: ["identity-requester"],
           body: `${body}\n\n${PULL_URL}`,
           subject: SUBJECT,
-          title: "Review requested · #946",
+          ask: "Review requested",
           waitsOnAssignees: true,
         },
       });
@@ -584,9 +589,8 @@ describe("next action item", () => {
         upsert("#946 is a draft. Review it, then mark it ready for review."),
       ]);
 
-      // The requester approves it, but it stays a draft, such as when the
-      // repo's AGENTS.md leaves it for a person to mark ready. The same item
-      // now gives the one step left.
+      // The requester approves it, but AGENTS.md keeps it a draft. The same
+      // item now gives the one step left.
       github.requestedReviewers = [];
       github.reviews = [{ state: "APPROVED", user: { login: "requester" } }];
       await webhook.handler(
@@ -621,18 +625,16 @@ describe("next action item", () => {
   it("reuses one installation token for later webhooks", async () => {
     const fixture = await createGitHubFixture();
     const requests: string[] = [];
-    mockGitHub(
-      {
-        draft: false,
-        mergeableStates: ["blocked"],
-        merged: false,
-        // The requester commented, so no one asks them for a review.
-        comments: [{ at: "2026-07-02T11:00:00Z", login: "Requester" }],
-        reviews: [],
-        state: "open",
-      },
-      requests,
-    );
+    const github: GitHubState = {
+      draft: false,
+      mergeableStates: ["blocked"],
+      merged: false,
+      // The requester commented, so no one asks them for a review.
+      comments: [{ at: "2026-07-02T11:00:00Z", login: "Requester" }],
+      reviews: [],
+      state: "open",
+    };
+    mockGitHub(github, requests);
     let minted = 0;
     mswServer.use(
       http.post(
@@ -648,9 +650,14 @@ describe("next action item", () => {
     );
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
+      // Review requests sync in the webhook, so its token is the one reused.
       const webhook = route(fixture, []);
-      await webhook.handler(checkSuiteCompleted());
-      await webhook.handler(reviewSubmitted("approved"));
+      await webhook.handler(
+        reviewRequested(github, "Ana", "2026-07-02T12:00:00.000Z"),
+      );
+      await webhook.handler(
+        reviewRequested(github, "Ben", "2026-07-02T12:01:00.000Z"),
+      );
       expect(requests).toEqual(["pull", "pull"]);
       expect(minted).toBe(1);
     } finally {
@@ -687,7 +694,8 @@ describe("next action item", () => {
     );
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
-      await route(fixture, calls, errors).handler(checkSuiteCompleted());
+      // A close syncs in the webhook, which logs the failure.
+      await route(fixture, calls, errors).handler(pullRequestAction("closed"));
       expect(errors).toEqual([
         "GitHub pull request action failed: GitHubGraphqlError",
       ]);
@@ -736,6 +744,8 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const h = createPluginHarness(fixture, requesterUsers);
+      // No Watch wants conflicts, so only the sync starts a task.
+      h.watches.conflicts = false;
 
       await h.deliver(
         reviewRequested(github, "Requester", "2026-07-02T12:00:00.000Z"),
@@ -765,11 +775,101 @@ describe("next action item", () => {
           conversationId: "slack:C123:1712345.0001",
           notice: expect.objectContaining({
             subject: SUBJECT,
-            title: "Review requested · #946",
+            ask: "Review requested",
           }),
         },
       ]);
     } finally {
+      await fixture.close();
+    }
+  });
+
+  it("syncs a burst of webhooks on one pull request once, 5 s after its window", async () => {
+    const fixture = await createGitHubFixture();
+    const requests: string[] = [];
+    const github: GitHubState = {
+      draft: false,
+      mergeableStates: ["clean"],
+      merged: false,
+      reviews: [],
+      state: "open",
+    };
+    mockGitHub(github, requests);
+    vi.useFakeTimers({ now: Date.parse("2026-07-02T12:00:00.000Z") });
+    try {
+      await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
+      const h = createPluginHarness(fixture, requesterUsers);
+      // No Watch wants the suites, so only the next-action sync reads GitHub.
+      h.watches.comments = false;
+      h.watches.conflicts = false;
+
+      await h.deliver(checkSuiteCompleted());
+      vi.setSystemTime(Date.parse("2026-07-02T12:00:02.000Z"));
+      await h.deliver(reviewSubmitted("commented"));
+      // A comment by someone other than the requester changes nothing.
+      await h.deliver(
+        commented(github, "issue_comment", {
+          at: "2026-07-02T12:00:02Z",
+          login: "reviewer",
+        }),
+      );
+      vi.setSystemTime(Date.parse("2026-07-02T12:00:03.000Z"));
+      await h.deliver(pullRequestAction("synchronize"));
+      vi.setSystemTime(Date.parse("2026-07-02T12:00:04.000Z"));
+      await h.deliver(checkSuiteCompleted("failure"));
+      expect(requests).toEqual([]);
+      const syncs = h.startedTasks.filter(
+        (task) => task.name === GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,
+      );
+      // Each suite of the window waits at least 5 s for the sync.
+      expect(syncs).toEqual([
+        {
+          delaySeconds: 10,
+          key: expect.stringMatching(
+            /^pull-request-action-sync:getsentry\/junior#946:\d+$/,
+          ),
+          name: GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,
+          payload: {
+            number: 946,
+            repositoryFullName: "getsentry/junior",
+            restarts: 0,
+          },
+        },
+        expect.objectContaining({ delaySeconds: 8, key: syncs[0]?.key }),
+        expect.objectContaining({ delaySeconds: 7, key: syncs[0]?.key }),
+        expect.objectContaining({ delaySeconds: 6, key: syncs[0]?.key }),
+      ]);
+
+      // The queue keeps one task per key.
+      h.startedTasks.splice(0, h.startedTasks.length, ...syncs.slice(0, 1));
+      await h.runStartedTasks();
+      // The task reads the pull request once for the whole burst.
+      expect(requests).toEqual(["pull", "permission Requester"]);
+      expect(h.notices).toEqual([
+        {
+          conversationId: "slack:C123:1712345.0001",
+          notice: expect.objectContaining({ subject: SUBJECT }),
+        },
+      ]);
+
+      // A suite after the window has its own task.
+      vi.setSystemTime(Date.parse("2026-07-02T12:00:05.000Z"));
+      await h.deliver(checkSuiteCompleted());
+      const later = h.startedTasks.filter(
+        (task) => task.name === GITHUB_PULL_REQUEST_ACTION_SYNC_TASK,
+      );
+      expect(later).toHaveLength(1);
+      expect(later[0]?.key).not.toBe(syncs[0]?.key);
+
+      // A close syncs in the webhook, so its item ends at once.
+      h.startedTasks.length = 0;
+      requests.length = 0;
+      github.state = "closed";
+      await h.deliver(pullRequestAction("closed"));
+      expect(h.startedTasks).toEqual([]);
+      expect(requests).toEqual(["pull"]);
+    } finally {
+      vi.useRealTimers();
       await fixture.close();
     }
   });
@@ -814,6 +914,8 @@ describe("next action item", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const h = createPluginHarness(fixture, requesterUsers);
+      // No Watch wants conflicts, so only the sync starts a task.
+      h.watches.conflicts = false;
 
       await h.deliver(
         reviewRequested(github, "Requester", "2026-07-02T12:00:00.000Z"),
@@ -843,7 +945,7 @@ describe("next action item", () => {
           conversationId: "slack:C123:1712345.0001",
           notice: expect.objectContaining({
             subject: SUBJECT,
-            title: "Review requested · #946",
+            ask: "Review requested",
           }),
         },
       ]);

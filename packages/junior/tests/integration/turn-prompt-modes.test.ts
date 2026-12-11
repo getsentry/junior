@@ -1,12 +1,11 @@
-import { randomUUID } from "node:crypto";
 import type { Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ConversationKind } from "@/chat/conversations/store";
+import type { ThreadKind } from "@/threads/store";
 import type { PromptLayout } from "@/core/prompt/layout";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
-import { readTurnConversation } from "@/turn-steps/turn-behavior";
+import { readTurnThread } from "@/turn-steps/turn-behavior";
 import {
   modelCalls,
   setModelReplies,
@@ -14,11 +13,12 @@ import {
   type ModelCall,
 } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { buildJuniorSqlConversation } from "../fixtures/sql";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
+import { useLogRecords } from "../fixtures/logging";
 
 const testApp = useAppContext();
+const records = useLogRecords();
 
 let harness: TurnHarness;
 
@@ -29,45 +29,42 @@ const AUTOMATION_RUN = {
   actor: { platform: "system", name: "automation" },
 } as const;
 
-const PARENT_MESSAGE = {
-  source: { kind: "parent_message" } satisfies Source,
-  actor: { platform: "system", name: "parent" },
-} as const;
+/** A parent message from `parentThreadId`. */
+const parentMessage = (parentConversationId: string) =>
+  ({
+    source: {
+      kind: "parent_message",
+      parentConversationId,
+    } satisfies Source,
+    actor: { platform: "system", name: "parent" },
+  }) as const;
 
-/**
- * A harness whose Conversation has `kind`, or none as older writers left it,
- * under a new parent if `child`.
- */
-async function harnessOf(kind: ConversationKind | null, child = false) {
+/** A harness whose Conversation has `kind`, or none, as old rows have. */
+async function harnessOf(kind: ThreadKind | null) {
   harness = await createTurnHarness(testApp());
-  const db = harness.engineCtx.executor.db();
-  const parentConversationId = child ? `parent:${randomUUID()}` : undefined;
-  if (parentConversationId) {
-    await db.insert(juniorConversations).values(
-      buildJuniorSqlConversation({
-        conversationId: parentConversationId,
-        kind: "thread",
-        destination: null,
-        actor: null,
-      }),
-    );
-  }
-  await db
-    .update(juniorConversations)
-    .set({
-      kind,
-      ...(parentConversationId
-        ? { parentConversationId, rootConversationId: parentConversationId }
-        : undefined),
-    })
-    .where(eq(juniorConversations.conversationId, harness.conversationId));
-  return harness;
+  await setKind(kind);
+}
+
+/** Like `harnessOf`, under a new parent. Returns the parent's id. */
+async function childHarnessOf(kind: ThreadKind | null) {
+  harness = await createTurnHarness(testApp());
+  const parent = await harness.addParent();
+  await setKind(kind);
+  return parent;
+}
+
+async function setKind(kind: ThreadKind | null) {
+  await harness.engineCtx.executor
+    .db()
+    .update(juniorThreads)
+    .set({ kind })
+    .where(eq(juniorThreads.conversationId, harness.conversationId));
 }
 
 async function layouts() {
   return await buildTurnPromptLayouts(
     { executor: harness.engineCtx.executor, app: testApp() },
-    testApp().config.bot.userName,
+    testApp().config.bot,
   );
 }
 
@@ -117,30 +114,36 @@ describe("the Prompt mode of core Turns", () => {
   });
 
   it("gives an agent's Turn in a child Thread main's thread system prompt", async () => {
-    await harnessOf("thread", true);
+    const parent = await childHarnessOf("thread");
     const { slack } = await layouts();
 
-    const call = await runTurn({ text: "Check CI.", ...PARENT_MESSAGE });
+    const call = await runTurn({ text: "Check CI.", ...parentMessage(parent) });
 
     expect(systemPromptOf(call)).toMatch(startsWith(slack.thread));
     expect(turnInputOf(call)).toBe("An agent sent the input of this Turn.");
   });
 
   it("gives a Task's Turn main's local child agent system prompt", async () => {
-    await harnessOf("task", true);
+    const parent = await childHarnessOf("task");
     const { local } = await layouts();
 
-    const call = await runTurn({ text: "Find the owner.", ...PARENT_MESSAGE });
+    const call = await runTurn({
+      text: "Find the owner.",
+      ...parentMessage(parent),
+    });
 
     expect(systemPromptOf(call)).toMatch(startsWith(local.child_agent));
     expect(turnInputOf(call)).toBeUndefined();
   });
 
   it("gives a child Conversation with no kind main's local child agent system prompt", async () => {
-    await harnessOf(null, true);
+    const parent = await childHarnessOf(null);
     const { local } = await layouts();
 
-    const call = await runTurn({ text: "Find the owner.", ...PARENT_MESSAGE });
+    const call = await runTurn({
+      text: "Find the owner.",
+      ...parentMessage(parent),
+    });
 
     expect(systemPromptOf(call)).toMatch(startsWith(local.child_agent));
     expect(turnInputOf(call)).toBeUndefined();
@@ -158,7 +161,7 @@ describe("the Prompt mode of core Turns", () => {
   it("gives a local CLI Turn on a root Conversation main's runtime Turn behavior", async () => {
     await harnessOf("thread");
 
-    const { behavior } = await readTurnConversation(
+    const { behavior } = await readTurnThread(
       harness.engineCtx,
       { conversationId: harness.conversationId },
       {
@@ -185,5 +188,19 @@ describe("the Prompt mode of core Turns", () => {
 
     expect(systemPromptOf(call)).toMatch(startsWith(slack.conversation));
     expect(turnInputOf(call)).toBeUndefined();
+  });
+
+  it("reads the deployment's files once for the layouts of every Prompt mode", async () => {
+    harness = await createTurnHarness(testApp());
+    const before = records.length;
+
+    await layouts();
+
+    // The test app has no SOUL.md, so each read logs the default.
+    expect(
+      records
+        .slice(before)
+        .filter((record) => record.eventName === "soul.load.defaulted"),
+    ).toHaveLength(1);
   });
 });

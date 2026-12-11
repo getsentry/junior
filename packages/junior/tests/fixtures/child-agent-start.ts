@@ -3,10 +3,10 @@ import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { buildParentMessage } from "@/chat/child-agents/parent-message";
-import type { AgentConfig } from "@/chat/conversations/agent-config";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { AgentConfig } from "@/threads/agent-config";
+import type { ThreadStore } from "@/threads/store";
 import type { CredentialContext } from "@/chat/credentials/context";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 
 /**
@@ -26,7 +26,7 @@ export async function sendParentMessage(
     from?: string;
     idempotencyKey: string;
     parentConversationId: string;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     state?: StateAdapter;
     text?: string | undefined;
   },
@@ -63,13 +63,13 @@ export async function startChildAgent(
     actor: Actor;
     agentConfig?: AgentConfig;
     agentName?: string;
-    conversationStore: ConversationStore;
+    conversationStore: ThreadStore;
     credentialContext?: CredentialContext;
     idempotencyKey: string;
     kind?: "task" | "thread";
     nowMs?: number;
     parentConversationId: string;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     state?: StateAdapter;
     task?: string;
     title?: string;

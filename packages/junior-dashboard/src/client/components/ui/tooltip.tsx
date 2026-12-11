@@ -127,9 +127,13 @@ function TooltipContent({
   const id = useContext(TooltipDescriptionContext);
   return (
     <TooltipPrimitive.Portal>
+      {/* Fixed, so a tooltip past the viewport edge does not add page
+          scrollbars. In Safari, a closing tooltip whose label grows, such as
+          "Close conversation menu", sits past the edge for a frame. */}
       <TooltipPrimitive.Positioner
         align={align}
         collisionPadding={8}
+        positionMethod="fixed"
         side={side}
         sideOffset={sideOffset}
         className="isolate z-50 data-anchor-hidden:invisible"

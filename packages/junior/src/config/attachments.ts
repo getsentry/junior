@@ -1,4 +1,4 @@
-// The attachment storage group: where attachments and public artifacts live.
+// The attachment storage group: where attachments, files, and images live.
 import * as z from "zod";
 import { toOptionalTrimmed } from "@/chat/optional-string";
 import type { Env } from "@/config/fields";
@@ -15,7 +15,7 @@ const s3StorageSchema = z.strictObject({
   secretAccessKey: nonEmptyString,
 });
 
-/** Object storage for attachments and public artifacts. */
+/** Object storage for attachments, saved files, and public images. */
 export const attachmentStorageSchema = z.discriminatedUnion("provider", [
   z.strictObject({ provider: z.literal("vercel-blob") }),
   z.strictObject({ provider: z.literal("s3"), s3: s3StorageSchema }),

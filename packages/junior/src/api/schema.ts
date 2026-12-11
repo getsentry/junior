@@ -13,31 +13,37 @@ export {
   isLegacyResultEventType,
   isAgentUpdateEventType,
 } from "../chat/child-agents/result-event-type";
-export { webMessageId } from "../chat/conversations/web-message-id";
+export { webMessageId } from "../threads/web-message-id";
 export {
   buttonUserInputField,
   isEmptyUserInputAnswer,
   normalizeUserInputAnswer,
   USER_INPUT_NOTE,
   userInputQuestionText,
-} from "../chat/inbox-items/user-input-request";
-export { ASK_TOOL_NAMES, inboxItemQuestion } from "../chat/inbox-items/request";
+} from "../inbox/user-input-request";
+export { ASK_TOOL_NAMES, inboxItemQuestion } from "../inbox/request";
+export type { ArtifactComments } from "../artifacts/comments";
+export { artifactOpenPath } from "../artifacts/open-path";
+export {
+  artifactPreviewStartSchema,
+  artifactPreviewStatusSchema,
+} from "../artifacts/preview-schema";
 export type {
   UserInputAnswer,
   UserInputField,
   UserInputRequest,
-} from "../chat/inbox-items/user-input-request";
+} from "../inbox/user-input-request";
 export type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
-export type { AutomationCard } from "../chat/automations/card";
-export type { AutomationTask } from "../chat/automations/task";
+export type { AutomationCard } from "../automations/card";
+export type { AutomationTask } from "../automations/task";
 export {
   annotationCard,
   messageCardText,
   resolveMessageCards,
-} from "../chat/conversations/cards";
-export type { MessageCard } from "../chat/conversations/cards";
+} from "../threads/cards";
+export type { MessageCard } from "../threads/cards";
 export {
-  conversationObjectCard,
+  threadObjectCard,
   messageObjectCard,
   personObjectCard,
   webPageObjectCard,
@@ -48,10 +54,10 @@ export {
   objectLinksReportSchema,
 } from "./schema/object-link";
 export type { ObjectLinksReport } from "./schema/object-link";
-export { dailyConversationActivitySchema } from "./activity";
-export { conversationChildAgentTotalsSchema } from "./schema/child-agent-totals";
-export type { ConversationChildAgentTotals } from "./schema/child-agent-totals";
-export type { DailyConversationActivity } from "./activity";
+export { dailyThreadActivitySchema } from "./activity";
+export { threadChildAgentTotalsSchema } from "./schema/child-agent-totals";
+export type { ThreadChildAgentTotals } from "./schema/child-agent-totals";
+export type { DailyThreadActivity } from "./activity";
 export {
   codeActivityDaySchema,
   codeChangeSearchQuerySchema,
@@ -79,216 +85,194 @@ export type {
   MentionableCodeChange,
 } from "./schema/code";
 export {
-  acceptedConversationMessageSchema,
-  createConversationBodySchema,
-  createConversationMessageBodySchema,
-} from "./schema/conversation-create";
+  acceptedThreadMessageSchema,
+  createThreadBodySchema,
+  createThreadMessageBodySchema,
+} from "../threads/schema/create";
 export type {
-  AcceptedConversationMessage,
-  CreateConversationBody,
-  CreateConversationMessageBody,
-} from "./schema/conversation-create";
+  AcceptedThreadMessage,
+  CreateThreadBody,
+  CreateThreadMessageBody,
+} from "../threads/schema/create";
 export {
-  conversationAuxiliaryCostsSchema,
-  conversationDetailQuerySchema,
-  CONVERSATION_DETAIL_VERSION_HEADER,
+  threadAuxiliaryCostsSchema,
+  threadDetailQuerySchema,
+  THREAD_DETAIL_VERSION_HEADER,
   CONVERSATION_VERSION_HEADER,
-  conversationDetailReportSchema,
-  conversationEventPageSchema,
-  conversationEventHistorySchema,
-  conversationEventsQuerySchema,
-  conversationParamsSchema,
-  conversationActivityPreviewSchema,
-  conversationReportEventDataSchema,
-  conversationReportEventSchema,
-  conversationTurnFailureCodeSchema,
-  conversationTurnFailureReasonSchema,
-  conversationSummaryReportSchema,
-} from "./schema/conversation";
+  threadDetailReportSchema,
+  threadEventPageSchema,
+  threadEventHistorySchema,
+  threadEventsQuerySchema,
+  threadParamsSchema,
+  threadActivityPreviewSchema,
+  threadReportEventDataSchema,
+  threadReportEventSchema,
+  threadTurnFailureCodeSchema,
+  threadTurnFailureReasonSchema,
+  threadSummaryReportSchema,
+  isEventMessage,
+} from "../threads/schema/thread";
 export {
-  forkConversationBodySchema,
-  forkConversationResponseSchema,
-} from "./schema/conversation-fork";
+  startQuickQuestionBodySchema,
+  startQuickQuestionResponseSchema,
+} from "../threads/schema/quick-question";
 export { activityPreviewText } from "./schema/activity-preview-text";
 export {
   attachmentUploadSchema,
   createAttachmentUploadBodySchema,
-} from "./schema/conversation-attachment-upload";
+} from "../threads/schema/attachment-upload";
 export type {
   AttachmentUpload,
   CreateAttachmentUploadBody,
-} from "./schema/conversation-attachment-upload";
+} from "../threads/schema/attachment-upload";
 export {
-  cancelConversationPendingMessagesBodySchema,
-  cancelConversationPendingMessagesResponseSchema,
-  steerConversationPendingMessagesBodySchema,
-  steerConversationPendingMessagesResponseSchema,
-  conversationPendingAuthorizationSchema,
-  conversationPendingMessageDeliverySchema,
-  conversationPendingMessageSchema,
-  conversationPendingMessagesReportSchema,
-  conversationDetailWithMailboxReportSchema,
-  conversationUnchangedDetailWithMailboxSchema,
-} from "./schema/conversation-pending-messages";
+  cancelThreadPendingMessagesBodySchema,
+  cancelThreadPendingMessagesResponseSchema,
+  steerThreadPendingMessagesBodySchema,
+  steerThreadPendingMessagesResponseSchema,
+  threadPendingAuthorizationSchema,
+  threadPendingMessageDeliverySchema,
+  threadPendingMessageSchema,
+  threadPendingMessagesReportSchema,
+  threadDetailWithMailboxReportSchema,
+  threadUnchangedDetailWithMailboxSchema,
+} from "../threads/schema/pending-messages";
 export {
-  conversationFeedQuerySchema,
-  conversationFeedSchema,
-} from "./schema/conversation-feed";
-export type {
-  ConversationFeed,
-  ConversationFeedItem,
-} from "./schema/conversation-feed";
+  threadFeedQuerySchema,
+  threadFeedSchema,
+} from "../threads/schema/feed";
+export type { ThreadFeed, ThreadFeedItem } from "../threads/schema/feed";
 export {
-  archiveConversationBodySchema,
-  archiveConversationResponseSchema,
-  archiveDoneConversationsResponseSchema,
-  conversationAutoArchiveSchema,
-} from "./schema/conversation-archive";
+  archiveThreadsBodySchema,
+  archiveThreadsResponseSchema,
+  threadAutoArchiveSchema,
+} from "../threads/schema/archive";
 export type {
-  ArchiveConversationBody,
-  ArchiveConversationResponse,
-  ConversationAutoArchive,
-} from "./schema/conversation-archive";
-export { conversationStatsReportSchema } from "./schema/conversation-stats";
+  ArchiveThreadsBody,
+  ArchiveThreadsResponse,
+  ThreadAutoArchive,
+} from "../threads/schema/archive";
+export { threadStatsReportSchema } from "../threads/schema/stats";
 export type {
-  ConversationMetricDay,
-  ConversationStatsItem,
-  ConversationStatsReport,
+  ThreadMetricDay,
+  ThreadStatsItem,
+  ThreadStatsReport,
   GuardianMetricDay,
   GuardianStats,
   PersonSpendDay,
-} from "./schema/conversation-stats";
-export { stopConversationTurnResponseSchema } from "./schema/conversation-stop";
+} from "../threads/schema/stats";
+export { stopThreadTurnResponseSchema } from "../threads/schema/stop";
 export {
-  continueConversationInSlackBodySchema,
-  continueConversationInSlackResponseSchema,
-} from "./schema/conversation-continue-in-slack";
+  continueThreadInSlackBodySchema,
+  continueThreadInSlackResponseSchema,
+} from "../threads/schema/continue-in-slack";
 export type {
-  ContinueConversationInSlackBody,
-  ContinueConversationInSlackResponse,
-} from "./schema/conversation-continue-in-slack";
-export type { StopConversationTurnResponse } from "./schema/conversation-stop";
-export { conversationReadPositionSchema } from "./schema/conversation-read-position";
-export type { ConversationReadPosition } from "./schema/conversation-read-position";
+  ContinueThreadInSlackBody,
+  ContinueThreadInSlackResponse,
+} from "../threads/schema/continue-in-slack";
+export type { StopThreadTurnResponse } from "../threads/schema/stop";
+export { threadReadPositionSchema } from "../threads/schema/read-position";
+export type { ThreadReadPosition } from "../threads/schema/read-position";
 export {
-  conversationCatchUpBodySchema,
-  conversationCatchUpSchema,
-} from "./schema/conversation-catch-up";
+  threadCatchUpBodySchema,
+  threadCatchUpSchema,
+} from "../threads/schema/catch-up";
 export type {
-  ConversationCatchUp,
-  ConversationCatchUpBody,
-} from "./schema/conversation-catch-up";
+  ThreadCatchUp,
+  ThreadCatchUpBody,
+} from "../threads/schema/catch-up";
 export {
-  pinConversationBodySchema,
-  pinConversationResponseSchema,
-  reorderPinnedConversationsBodySchema,
-  reorderPinnedConversationsResponseSchema,
-} from "./schema/conversation-pin";
+  pinThreadBodySchema,
+  pinThreadResponseSchema,
+  reorderPinnedThreadsBodySchema,
+  reorderPinnedThreadsResponseSchema,
+} from "../threads/schema/pin";
 export type {
-  PinConversationBody,
-  PinConversationResponse,
-  ReorderPinnedConversationsBody,
-  ReorderPinnedConversationsResponse,
-} from "./schema/conversation-pin";
+  PinThreadBody,
+  PinThreadResponse,
+  ReorderPinnedThreadsBody,
+  ReorderPinnedThreadsResponse,
+} from "../threads/schema/pin";
 export {
-  conversationDeliveryBodySchema,
-  conversationDeliveryResponseSchema,
-} from "./schema/conversation-delivery";
+  threadInviteBodySchema,
+  threadInviteResponseSchema,
+  threadJoinResponseSchema,
+  threadLeaveResponseSchema,
+} from "../threads/schema/participation";
 export type {
-  ConversationDeliveryBody,
-  ConversationDeliveryResponse,
-} from "./schema/conversation-delivery";
+  ThreadInviteBody,
+  ThreadInviteResponse,
+  ThreadJoinResponse,
+  ThreadLeaveResponse,
+} from "../threads/schema/participation";
 export {
-  conversationInviteBodySchema,
-  conversationInviteResponseSchema,
-  conversationLeaveResponseSchema,
-  conversationSubscriptionBodySchema,
-  conversationSubscriptionResponseSchema,
-} from "./schema/conversation-subscription";
+  THREAD_OUTLINE_TEXT_LENGTH,
+  threadOutlineSchema,
+} from "../threads/schema/outline";
+export type { ThreadOutline } from "../threads/schema/outline";
+export { THREAD_TITLE_MAX_LENGTH } from "../threads/schema/title";
+export {
+  updateThreadBodySchema,
+  updateThreadResponseSchema,
+} from "../threads/schema/update";
 export type {
-  ConversationInviteBody,
-  ConversationInviteResponse,
-  ConversationLeaveResponse,
-  ConversationSubscriptionBody,
-  ConversationSubscriptionResponse,
-} from "./schema/conversation-subscription";
-export {
-  CONVERSATION_OUTLINE_TEXT_LENGTH,
-  conversationOutlineSchema,
-} from "./schema/conversation-outline";
-export type { ConversationOutline } from "./schema/conversation-outline";
-export {
-  CONVERSATION_TITLE_MAX_LENGTH,
-  renameConversationBodySchema,
-  renameConversationResponseSchema,
-} from "./schema/conversation-title";
-export type {
-  RenameConversationBody,
-  RenameConversationResponse,
-} from "./schema/conversation-title";
+  UpdateThreadBody,
+  UpdateThreadResponse,
+} from "../threads/schema/update";
 export type {
   ActorIdentity,
-  ConversationActivityPreview,
-  ConversationAgentTreeNode,
-  ConversationAuxiliaryCosts,
-  ConversationCost,
-  ConversationDetailReport,
-  ConversationEventPage,
-  ConversationEventHistory,
-  ConversationReportEvent,
-  ConversationReportEventData,
-  ConversationReportMessageEvent,
-  ConversationTurnFailureCode,
-  ConversationTurnFailureReason,
-  ConversationModelUsage,
-  ConversationParams,
-  ConversationSourceTask,
-  ConversationSummaryReport,
-  ConversationSurface,
-  ConversationUsage,
-} from "./schema/conversation";
-export type { ConversationReportStatus } from "./schema/conversation-status";
+  AgentMessagePeer,
+  ThreadActivityPreview,
+  ThreadAgentTreeNode,
+  ThreadAuxiliaryCosts,
+  ThreadCost,
+  ThreadDetailReport,
+  ThreadEventPage,
+  ThreadEventHistory,
+  ThreadReportEvent,
+  ThreadReportEventData,
+  ThreadReportMessageEvent,
+  ThreadTurnFailureCode,
+  ThreadTurnFailureReason,
+  ThreadModelUsage,
+  ThreadParams,
+  ThreadSourceTask,
+  ThreadSummaryReport,
+  ThreadSurface,
+  ThreadUsage,
+} from "../threads/schema/thread";
+export type { ThreadReportStatus } from "../threads/schema/status";
 export type {
-  CancelConversationPendingMessagesBody,
-  CancelConversationPendingMessagesResponse,
-  SteerConversationPendingMessagesBody,
-  SteerConversationPendingMessagesResponse,
-  ConversationPendingMessage,
-  ConversationPendingMessageDelivery,
-  ConversationPendingMessagesReport,
-} from "./schema/conversation-pending-messages";
+  CancelThreadPendingMessagesBody,
+  CancelThreadPendingMessagesResponse,
+  SteerThreadPendingMessagesBody,
+  SteerThreadPendingMessagesResponse,
+  ThreadPendingMessage,
+  ThreadPendingMessageDelivery,
+  ThreadPendingMessagesReport,
+} from "../threads/schema/pending-messages";
 export {
-  conversationChildAgentSchema,
-  conversationChildAgentsReportSchema,
+  threadChildAgentSchema,
+  threadChildAgentsReportSchema,
 } from "./schema/child-agent";
 export type {
-  ConversationChildAgent,
-  ConversationChildAgentsReport,
+  ThreadChildAgent,
+  ThreadChildAgentsReport,
 } from "./schema/child-agent";
+export { threadWatchSchema, threadWatchesReportSchema } from "./schema/watch";
 export {
-  conversationWatchSchema,
-  conversationWatchesReportSchema,
-  watchParamsSchema,
-} from "./schema/watch";
-export {
-  conversationQuestionSchema,
-  conversationQuestionsQuerySchema,
-  conversationQuestionsReportSchema,
-  CONVERSATION_QUESTIONS_MAX_IDS,
-} from "./schema/conversation-questions";
+  threadQuestionSchema,
+  threadQuestionsQuerySchema,
+  threadQuestionsReportSchema,
+  THREAD_QUESTIONS_MAX_IDS,
+} from "../threads/schema/questions";
 export type {
-  ConversationQuestion,
-  ConversationQuestionsReport,
-} from "./schema/conversation-questions";
-export {
-  conversationTodoSchema,
-  conversationTodosReportSchema,
-} from "./schema/todos";
-export type { ConversationTodo, ConversationTodosReport } from "./schema/todos";
-export type {
-  ConversationWatch,
-  ConversationWatchesReport,
-} from "./schema/watch";
+  ThreadQuestion,
+  ThreadQuestionsReport,
+} from "../threads/schema/questions";
+export { threadTodoSchema, threadTodosReportSchema } from "./schema/todos";
+export type { ThreadTodo, ThreadTodosReport } from "./schema/todos";
+export type { ThreadWatch, ThreadWatchesReport } from "./schema/watch";
 export {
   actorDirectoryReportSchema,
   actorProfileReportSchema,
@@ -299,7 +283,7 @@ export {
   personCardReportSchema,
   personalSpendReportSchema,
   personParamsSchema,
-} from "./schema/person";
+} from "../people/schema/person";
 export {
   locationActivityDayReportSchema,
   locationDetailReportSchema,
@@ -328,7 +312,7 @@ export type {
   PersonalSpendReport,
   PersonCardReport,
   PersonParams,
-} from "./schema/person";
+} from "../people/schema/person";
 export { apiErrorSchema, CONTENT_VERSION_HEADER } from "./schema/response";
 export type { ApiError } from "./schema/response";
 export {
@@ -337,7 +321,7 @@ export {
   connectionSchema,
   disconnectConnectionResponseSchema,
   startConnectionResponseSchema,
-} from "./schema/connection";
+} from "../connections/schema/connection";
 export {
   DEFAULT_NOTIFICATION_SCHEDULE,
   isWithinNotificationSchedule,
@@ -394,38 +378,32 @@ export {
   spaceSchema,
   spaceVisibilitySchema,
   updateSpaceBodySchema,
-} from "./schema/space";
+} from "../spaces/schema/space";
 export type {
   SpaceListReport,
   SpaceRefReport,
   SpaceReport,
+  SpaceKind,
   SpaceVisibilityReport,
-} from "./schema/space";
+} from "../spaces/schema/space";
 export {
   USER_SEARCH_DEFAULT_LIMIT,
   USER_SEARCH_MAX_LIMIT,
   userSearchQuerySchema,
   userSearchReportSchema,
   userSearchResultSchema,
-} from "./schema/user-search";
+} from "../people/schema/user-search";
 export type {
   UserSearchQuery,
   UserSearchReport,
   UserSearchResult,
-} from "./schema/user-search";
+} from "../people/schema/user-search";
 export {
   spaceConfigEntrySchema,
   spaceConfigurationSchema,
-} from "./schema/space-configuration";
-export type { SpaceConfigurationReport } from "./schema/space-configuration";
-export {
-  setConversationSpaceBodySchema,
-  setConversationSpaceResponseSchema,
-} from "./schema/conversation-space";
-export type {
-  SetConversationSpaceBody,
-  SetConversationSpaceResponse,
-} from "./schema/conversation-space";
+} from "../spaces/schema/space-configuration";
+export type { SpaceConfigurationReport } from "../spaces/schema/space-configuration";
+export { userPageListSchema } from "./schema/user-page";
 export {
   USER_CUSTOMIZATION_MAX_CHARS,
   userCustomizationSchema,
@@ -438,12 +416,12 @@ export {
   workspaceParamsSchema,
   workspaceRepoSchema,
   workspaceSchema,
-} from "./schema/workspace";
+} from "../workspaces/schema/workspace";
 export type {
   BaselineSnapshotReport,
   WorkspaceListReport,
   WorkspaceReport,
-} from "./schema/workspace";
+} from "../workspaces/schema/workspace";
 export {
   automationEventCatalogSchema,
   automationScheduleIntentSchema,
@@ -468,9 +446,8 @@ export {
   automationSummarySchema,
   automationVersionActivateSchema,
   automationVersionListSchema,
-  automationVersionParamsSchema,
   automationVersionSchema,
-} from "./schema/automation";
+} from "../automations/schema";
 export type {
   AutomationScheduleIntent,
   AutomationEdit,
@@ -488,7 +465,7 @@ export type {
   AutomationSummary,
   AutomationVersionList,
   ListedAutomationVersion,
-} from "./schema/automation";
+} from "../automations/schema";
 export { statSchema, statsReportSchema } from "./schema/stats";
 export type { StatReport, StatsReport } from "./schema/stats";
 export {
@@ -522,13 +499,13 @@ export {
   inboxItemCountSchema,
   inboxItemListSchema,
   inboxItemSchema,
-  inboxItemWaitingConversationsSchema,
-} from "./schema/inbox-item";
+  inboxItemWaitingThreadsSchema,
+} from "../inbox/schema";
 export type {
   InboxItemActionBody,
   InboxItemChangeRecord,
   InboxItemPayload,
-} from "./schema/inbox-item";
+} from "../inbox/schema";
 export {
   INBOX_SNOOZE_MAX_TRIGGERS,
   inboxSnoozeCreateSchema,
@@ -536,7 +513,7 @@ export {
   inboxSnoozeSchema,
   inboxSnoozeSubjectSchema,
   inboxSnoozeWakesClearSchema,
-} from "./schema/inbox-snooze";
+} from "../inbox/snoozes/schema";
 export type {
   InboxSnoozeCreateBody,
   InboxSnoozeResource,
@@ -544,7 +521,7 @@ export type {
   InboxSnoozeTrigger,
   InboxSnoozeWake,
   InboxViewerSnooze,
-} from "./schema/inbox-snooze";
+} from "../inbox/snoozes/schema";
 export { searchQuerySchema, searchReportSchema } from "./schema/search";
 export type {
   SearchAutomation,
@@ -554,5 +531,5 @@ export type {
   SearchSource,
   SearchTodo,
 } from "./schema/search";
-export { VERSIONS_CONVERSATION_LIMIT, versionsSchema } from "./schema/versions";
+export { VERSIONS_THREAD_LIMIT, versionsSchema } from "./schema/versions";
 export type { Versions } from "./schema/versions";

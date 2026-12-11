@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { getWebAuthorization } from "@/chat/conversations/web-authorization";
+import { getWebAuthorization } from "@/threads/web-authorization";
 import { stopTurns } from "@/core/turn/schedule";
 import { GET as oauthCallback } from "@/handlers/oauth-callback";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
@@ -26,6 +26,7 @@ import {
   signInRequest,
 } from "../fixtures/turn-sign-in";
 import type { AppContext } from "@/app/context";
+import { MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
 
 // The app with the eval OAuth provider, which resetSignInTest builds.
 let app: AppContext;
@@ -135,7 +136,11 @@ describe("the sign-in callback of a core Turn", () => {
     await setModelReplies([bashCallReply()]);
     const { turnId } = await harness.send({ text: "List my issues." });
     await harness.runUntilIdle();
-    await stopTurns(harness.engineCtx, harness.conversationId);
+    await stopTurns(
+      harness.engineCtx,
+      harness.conversationId,
+      MOVE_EVERY_INPUT,
+    );
     await harness.runUntilIdle();
 
     await completeSignIn(await linkState());
@@ -382,8 +387,8 @@ describe("the sign-in callback of a core Turn", () => {
         state: "completed",
       });
     }
-    // Each wait sends one wake at its end: only the Slack Turn waited.
-    expect(harness.queue.pending().filter(({ due }) => !due)).toHaveLength(1);
+    // A sign-in wait has no end, so it leaves no wake.
+    expect(harness.queue.pending().filter(({ due }) => !due)).toHaveLength(0);
     await expect(
       authorizationEvents("authorization_completed"),
     ).resolves.toEqual(

@@ -1,32 +1,37 @@
+import type { Actor } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { and, eq, gt, inArray, isNotNull, ne, or } from "drizzle-orm";
 import type { StateAdapter } from "chat";
-import { stopConversationTree } from "@/chat/conversations/session-stop";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import { readAgentConfig } from "@/chat/conversations/agent-config";
-import { publishAgentUpdate } from "@/chat/conversations/watch-events";
+import { stopThreadTree } from "@/threads/session-stop";
+import { getThreadStoppedAtMs } from "@/threads/stop-state";
+import { readAgentConfig } from "@/threads/agent-config";
+import { publishAgentUpdate } from "@/threads/watch-events";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
 import {
   dropPendingMessages,
-  getConversationWorkState,
-  hasConversationStop,
+  getThreadWorkState,
+  hasThreadStop,
 } from "@/chat/task-execution/store";
-import { juniorConversations } from "@/db/schema";
-import { mapBounded } from "@/chat/fan-out";
-import { recordChildAgentEnded } from "./markers";
+import { juniorThreads } from "@/db/schema";
+import {
+  dropWaitingAgentUpdates,
+  findCutWorkActor,
+} from "@/turn-steps/child-stops";
+import { mapBounded } from "@/fan-out";
+import { recordStoppedChildAgentEnded } from "./markers";
 import { dropWaitingParentMessages } from "./parent-message";
 import { readParentMessage } from "./parent-message-input";
-import { parentResultActor } from "@/chat/conversations/kind-behavior";
+import { parentResultActor } from "@/threads/kind-behavior";
 import { isStopResult } from "./child-input";
 import { getChildAgentLockName } from "./ids";
 
 /**
  * Stop one child agent of a parent Conversation and every child agent below
  * it. The parent gets no result. Each Conversation in the tree stops through
- * `stopConversationTree`, which keeps their Watches and holds their
+ * `stopThreadTree`, which keeps their Watches and holds their
  * automated input.
  *
  * Returns undefined when the child does not belong to the parent.
@@ -40,6 +45,7 @@ export async function stopChildAgent(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackAdapter"
     | "slackUsers"
     | "sql"
     | "state"
@@ -58,8 +64,7 @@ export async function stopChildAgent(
 ): Promise<{ stopped: boolean } | undefined> {
   // A child is stopped until new input clears its stop.
   const wasStopped =
-    (await getConversationStoppedAtMs(app, args.childConversationId)) !==
-    undefined;
+    (await getThreadStoppedAtMs(app, args.childConversationId)) !== undefined;
   const conversationIds = await lockOwnedChildAgentTree(app, args);
   if (!conversationIds) {
     return undefined;
@@ -103,6 +108,7 @@ export async function stopChildAgentsOf(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackAdapter"
     | "slackUsers"
     | "sql"
     | "state"
@@ -111,7 +117,7 @@ export async function stopChildAgentsOf(
   conversationId: string,
   state?: StateAdapter,
 ): Promise<void> {
-  const stoppedAtMs = await getConversationStoppedAtMs(app, conversationId);
+  const stoppedAtMs = await getThreadStoppedAtMs(app, conversationId);
   if (stoppedAtMs === undefined) {
     return;
   }
@@ -138,7 +144,7 @@ export async function stopChildAgentsOf(
 
 /**
  * Stop every child agent below a Conversation that a person stops. Call it
- * through `stopConversation`, which cancels the Conversation's own waiting
+ * through `stopThread`, which cancels the Conversation's own waiting
  * parent messages and stops its Turn next.
  *
  * The Conversation's run sees its stop only at its next stop signal check.
@@ -155,6 +161,7 @@ export async function stopChildAgentsBelow(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackAdapter"
     | "slackUsers"
     | "sql"
     | "state"
@@ -164,7 +171,7 @@ export async function stopChildAgentsBelow(
   options: {
     nowMs: number;
     /** Delivers each child agent's stop to its Watches. */
-    queue?: ConversationWorkQueue | undefined;
+    queue?: ThreadWorkQueue | undefined;
     /** Stop only person input sent at or before this time. */
     sentAtOrBeforeMs?: number | undefined;
     stoppedAtMs: number;
@@ -199,16 +206,20 @@ export async function stopChildAgentsBelow(
  * it read: the Turn's own ack removes nothing more.
  */
 async function dropUnreadLoopReplies(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   mailboxIds: readonly string[],
   stoppedIds: readonly string[],
   state: StateAdapter,
 ): Promise<void> {
+  // A stop of one Conversation with no child agents stops no sender.
+  if (stoppedIds.length === 0) return;
+  // Both engines: a reply sent before a flip of the configured engine
+  // waits in the old engine's mailbox.
   const stopped = new Set(stoppedIds);
   await mapBounded(mailboxIds, async (conversationId) => {
+    await dropWaitingAgentUpdates(app, conversationId, stoppedIds);
     const messages =
-      (await getConversationWorkState({ conversationId, state }))?.messages ??
-      [];
+      (await getThreadWorkState({ conversationId, state }))?.messages ?? [];
     const inboundMessageIds = messages.flatMap((message) => {
       const sender = readInboundMessageSender(message);
       // The `stopped` result of the stop itself stays: it reports the stop.
@@ -241,9 +252,9 @@ export async function dropOwnUnreadLoopReplies(
   // A child agent has one parent, so this finds at most one mailbox.
   const parents = await app.sql
     .db()
-    .select({ id: juniorConversations.parentConversationId })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId));
+    .select({ id: juniorThreads.parentConversationId })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, conversationId));
   await dropUnreadLoopReplies(
     app,
     parents.flatMap((parent) => (parent.id ? [parent.id] : [])),
@@ -254,7 +265,7 @@ export async function dropOwnUnreadLoopReplies(
 
 /**
  * Finish the stop of each Conversation in a stopped tree: cancel its waiting
- * parent messages, then stop it through `stopConversationTree`.
+ * parent messages, then stop it through `stopThreadTree`.
  */
 async function finishStoppedTree(
   app: Pick<
@@ -265,13 +276,14 @@ async function finishStoppedTree(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackAdapter"
     | "slackUsers"
     | "sql"
     | "state"
     | "stores"
   >,
   conversationIdsToStop: string[],
-  options: Omit<Parameters<typeof stopConversationTree>[2], "onStopSaved">,
+  options: Omit<Parameters<typeof stopThreadTree>[2], "onStopSaved">,
 ): Promise<void> {
   await mapBounded(conversationIdsToStop, (conversationId) =>
     cancelWaitingParentMessages(app, conversationId, {
@@ -279,7 +291,7 @@ async function finishStoppedTree(
       state: options.state,
     }),
   );
-  await stopConversationTree(app, conversationIdsToStop, options);
+  await stopThreadTree(app, conversationIdsToStop, options);
 }
 
 /**
@@ -292,11 +304,7 @@ export async function cancelWaitingParentMessages(
   conversationId: string,
   options: { nowMs?: number | undefined; state?: StateAdapter | undefined },
 ): Promise<void> {
-  await recordChildAgentEnded(app, conversationId, "aborted", {
-    includeWaiting: true,
-    nowMs: options.nowMs,
-    state: options.state,
-  });
+  await recordStoppedChildAgentEnded(app, conversationId, options);
   await dropWaitingParentMessages(
     app,
     conversationId,
@@ -320,7 +328,7 @@ export async function reportPersonStopToParent(
   >,
   conversationId: string,
   options: {
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     state: StateAdapter;
     stoppedAtMs: number;
   },
@@ -332,23 +340,13 @@ export async function reportPersonStopToParent(
   if (!conversation) {
     return;
   }
-  const work = await getConversationWorkState({
-    conversationId,
-    state: options.state ?? app.state,
-  });
-  const runId = work?.execution.runId;
-  if (
-    runId &&
-    (await hasConversationStop({ conversationId, runId, state: options.state }))
-  ) {
-    return;
-  }
-  const [firstWaiting] = (work?.messages ?? []).flatMap((message) => {
-    const parentMessage = readParentMessage(message);
-    return parentMessage ? [parentMessage] : [];
-  });
-  const [turn] = runId ? await listActiveMailboxTurns(app, conversationId) : [];
-  if (!runId && !work?.messages.length) {
+  // Either engine can hold the cut work after a flip of the configured
+  // engine. Core input that waits while a main Run holds the Conversation
+  // is not the cut work.
+  const starter =
+    (await findMailboxCutWorkActor(app, conversationId, options.state)) ??
+    (await findCutWorkActor(app, conversationId));
+  if (!starter) {
     return;
   }
   await publishAgentUpdate(
@@ -357,10 +355,7 @@ export async function reportPersonStopToParent(
     { type: "stopped", stoppedAtMs: options.stoppedAtMs },
     {
       queue: options.queue,
-      // A waiting parent message keeps the Actor of the agent that sent it.
-      starter: turn?.actor
-        ? parentResultActor(turn.actor, turn.source?.kind)
-        : (firstWaiting?.actor ?? EVENT_SYSTEM_ACTOR),
+      starter,
       state: options.state,
       update: async () => ({
         status: "stopped",
@@ -371,12 +366,42 @@ export async function reportPersonStopToParent(
 }
 
 /**
+ * The Actor of the work that a stop cuts on main's Turn engine: its running
+ * Turn's, else its first waiting parent message's, else the Event system
+ * Actor. Undefined when the mailbox has no run and no message, or an earlier
+ * stop already cut its run.
+ */
+async function findMailboxCutWorkActor(
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  conversationId: string,
+  state: StateAdapter,
+): Promise<Actor | undefined> {
+  const work = await getThreadWorkState({ conversationId, state });
+  const runId = work?.execution.runId;
+  if (runId && (await hasThreadStop({ conversationId, runId, state }))) {
+    return undefined;
+  }
+  const [firstWaiting] = (work?.messages ?? []).flatMap((message) => {
+    const parentMessage = readParentMessage(message);
+    return parentMessage ? [parentMessage] : [];
+  });
+  const [turn] = runId ? await listActiveMailboxTurns(app, conversationId) : [];
+  if (!runId && !work?.messages.length) {
+    return undefined;
+  }
+  // A waiting parent message keeps the Actor of the agent that sent it.
+  return turn?.actor
+    ? parentResultActor(turn.actor, turn.source?.kind)
+    : (firstWaiting?.actor ?? EVENT_SYSTEM_ACTOR);
+}
+
+/**
  * List one Conversation and every child agent below it, the Conversation
  * first. It takes the create lock of each Conversation before it reads that
  * Conversation's children, so no child agent can start in the tree until the
  * caller's transaction ends. Each child agent stores its agent config.
  */
-async function lockAgentConversationTree(
+async function lockAgentThreadTree(
   app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<string[]> {
@@ -393,12 +418,12 @@ async function lockAgentConversationTree(
     }
     const rows = await executor
       .db()
-      .select({ childConversationId: juniorConversations.conversationId })
-      .from(juniorConversations)
+      .select({ childConversationId: juniorThreads.conversationId })
+      .from(juniorThreads)
       .where(
         and(
-          inArray(juniorConversations.parentConversationId, parents),
-          isNotNull(juniorConversations.agentConfig),
+          inArray(juniorThreads.parentConversationId, parents),
+          isNotNull(juniorThreads.agentConfig),
         ),
       );
     parents = rows
@@ -425,17 +450,17 @@ async function withChildAgentsCreatedAfter(
   const links = await app.sql
     .db()
     .select({
-      childConversationId: juniorConversations.conversationId,
-      parentConversationId: juniorConversations.parentConversationId,
+      childConversationId: juniorThreads.conversationId,
+      parentConversationId: juniorThreads.parentConversationId,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .where(
       and(
-        inArray(juniorConversations.parentConversationId, [...conversationIds]),
-        isNotNull(juniorConversations.agentConfig),
+        inArray(juniorThreads.parentConversationId, [...conversationIds]),
+        isNotNull(juniorThreads.agentConfig),
         or(
-          ne(juniorConversations.parentConversationId, conversationId),
-          gt(juniorConversations.createdAt, new Date(createdAfterMs)),
+          ne(juniorThreads.parentConversationId, conversationId),
+          gt(juniorThreads.createdAt, new Date(createdAfterMs)),
         ),
       ),
     );
@@ -466,13 +491,13 @@ async function lockOwnedChildAgentTree(
 ): Promise<string[] | undefined> {
   const [child] = await app.sql
     .db()
-    .select({ conversationId: juniorConversations.conversationId })
-    .from(juniorConversations)
+    .select({ conversationId: juniorThreads.conversationId })
+    .from(juniorThreads)
     .where(
       and(
-        eq(juniorConversations.conversationId, args.childConversationId),
-        eq(juniorConversations.parentConversationId, args.parentConversationId),
-        isNotNull(juniorConversations.agentConfig),
+        eq(juniorThreads.conversationId, args.childConversationId),
+        eq(juniorThreads.parentConversationId, args.parentConversationId),
+        isNotNull(juniorThreads.agentConfig),
       ),
     );
   return child
@@ -495,7 +520,7 @@ async function lockChildAgentTree(
   return await app.sql.withLock(
     getChildAgentLockName(conversationId),
     async () => {
-      const lockedIds = await lockAgentConversationTree(app, conversationId);
+      const lockedIds = await lockAgentThreadTree(app, conversationId);
       return options.createdAfterMs === undefined
         ? lockedIds
         : await withChildAgentsCreatedAfter(

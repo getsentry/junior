@@ -2,13 +2,12 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
 import { hash as workspaceProfileHash } from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { loadSnapshotsForProfile } from "@/chat/sandbox/snapshot/store";
-import { createWorkspace, getWorkspace } from "@/chat/workspaces/store";
-import type { Workspace } from "@/chat/workspaces/types";
+import { createWorkspace, getWorkspace } from "@/workspaces/store";
+import type { Workspace } from "@/workspaces/types";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -54,7 +53,7 @@ describe.skipIf(!sandboxCredentialsReady())(
     });
 
     afterEach(async () => {
-      await getSandboxProvider(testApp()).deleteWorkspaceSnapshotBuilders(
+      await testApp().sandboxProvider.deleteWorkspaceSnapshotBuilders(
         builderNames.splice(0),
       );
     });

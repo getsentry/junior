@@ -1,7 +1,9 @@
 import { createAppContext, type AppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import { runBestEffort } from "@/chat/logging";
+import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { loadConfig, type ConfigInput } from "@/config";
+import type { Env } from "@/config/fields";
 import {
   pluginCatalogConfigFromEnv,
   pluginCatalogConfigFromPluginSet,
@@ -10,25 +12,26 @@ import {
 } from "@/plugins";
 
 /**
- * Run one CLI command with its own app context: config from `process.env`
- * and `config`, plugins from the app plugin set. The context closes when
- * the command ends, after its background work.
+ * Run one CLI command with its own app context: config from `env` and
+ * `config`, plugins from the app plugin set. `env` is the CLI process env.
+ * The context closes when the command ends, after its background work.
  */
 export async function withCliAppContext<T>(
   args: {
     config?: ConfigInput | undefined;
+    env: Env;
     pluginSet?: JuniorPluginSet | undefined;
   },
   run: (context: AppContext) => Promise<T>,
 ): Promise<T> {
   const context = createAppContext({
-    config: loadConfig({ env: process.env, options: args.config }),
-    env: process.env,
+    config: loadConfig({ env: args.env, options: args.config }),
     paths: resolveAppPaths(),
     plugins: pluginRuntimeRegistrationsFromPluginSet(args.pluginSet),
     pluginConfig: args.pluginSet
       ? pluginCatalogConfigFromPluginSet(args.pluginSet)
-      : pluginCatalogConfigFromEnv(),
+      : pluginCatalogConfigFromEnv(args.env),
+    sandboxProvider: createSandboxProvider,
   });
   let result: T;
   try {

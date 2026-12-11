@@ -16,7 +16,9 @@ const CORE = /^core\//;
 const WALKED = [
   CORE,
   /^conversation-events\//,
-  /^usage-schema\.ts$/,
+  /^usage(-schema)?\.ts$/,
+  /^queue\/(contract|sign)\.ts$/,
+  /^fan-out\.ts$/,
   /^db\/(?!schema\.ts$)[^/]+\.ts$/,
   /^db\/schema\/(turns|turn-inbox|turn-outbox|conversation-events)\.ts$/,
 ];

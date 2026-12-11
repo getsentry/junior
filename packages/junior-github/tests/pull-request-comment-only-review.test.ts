@@ -5,19 +5,21 @@ import { memoryState } from "./plugin-harness";
 import {
   SUBJECT,
   PULL_URL,
-  checkSuiteCompleted,
-  commented,
   markFeedback,
   mockGitHub,
-  pullRequestAction,
-  reviewRequested,
-  reviewSubmitted,
   route,
   seedJuniorPullRequest,
   stubGitHubAppEnv,
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+import {
+  checkSuiteCompleted,
+  commented,
+  pullRequestAction,
+  reviewRequested,
+  reviewSubmitted,
+} from "./pull-request-webhooks";
 
 // The requester's comment-only review, which Junior handles like a change
 // request (`src/webhooks/pull-request-next-action.ts`).
@@ -53,7 +55,7 @@ describe("review again after a comment-only review", () => {
       kind: "upsert",
       notice: expect.objectContaining({
         body: `${body}\n\n${PULL_URL}`,
-        title: "Review requested · #946",
+        ask: "Review requested",
       }),
     });
     const ended = {
@@ -146,7 +148,7 @@ describe("review again after a comment-only review", () => {
       );
       expect(calls.at(-1)).toMatchObject({
         kind: "upsert",
-        notice: { title: "Ready to merge · #946" },
+        notice: { ask: "Ready to merge" },
       });
     } finally {
       await fixture.close();
@@ -184,7 +186,7 @@ describe("review again after a comment-only review", () => {
         }),
       );
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Ready to merge · #946" } },
+        { kind: "upsert", notice: { ask: "Ready to merge" } },
       ]);
 
       // A comment after the approval, with no ask since, leaves the
@@ -264,7 +266,7 @@ describe("review again after a comment-only review", () => {
       );
       expect(calls.at(-1)).toMatchObject({
         kind: "upsert",
-        notice: { title: "Review requested · #946" },
+        notice: { ask: "Review requested" },
       });
     } finally {
       await fixture.close();
@@ -353,7 +355,7 @@ describe("review again after a comment-only review", () => {
       const webhook = route(fixture, calls, [], { close: 0 }, [], state);
       await webhook.handler(pullRequestAction("synchronize"));
       expect(calls).toMatchObject([
-        { kind: "upsert", notice: { title: "Review requested · #946" } },
+        { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
 
       // A reply in a review thread is a comment-only review. GitHub drops
@@ -388,7 +390,7 @@ describe("review again after a comment-only review", () => {
         kind: "upsert",
         notice: {
           body: `A comment asks you a question.\n\n${PULL_URL}`,
-          title: "Review requested · #946",
+          ask: "Review requested",
         },
       });
       expect(

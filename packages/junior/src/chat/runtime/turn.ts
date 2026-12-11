@@ -1,5 +1,5 @@
-import type { ThreadConversationState } from "@/chat/state/conversation";
-import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
+import type { ThreadState } from "@/chat/state/thread";
+import type { ThreadTurnFailureCode } from "@/threads/history";
 
 export { buildDeterministicTurnId } from "@/chat/state/turn-id";
 
@@ -8,14 +8,14 @@ export { buildDeterministicTurnId } from "@/chat/state/turn-id";
 // ---------------------------------------------------------------------------
 
 /** Classified Slack turn failure carrying the owning Sentry capture outward. */
-export class ConversationTurnBoundaryError extends Error {
+export class ThreadTurnBoundaryError extends Error {
   readonly eventId?: string | undefined;
-  readonly failureCode: ConversationTurnFailureCode;
+  readonly failureCode: ThreadTurnFailureCode;
 
   constructor(args: {
     cause: unknown;
     eventId?: string;
-    failureCode: ConversationTurnFailureCode;
+    failureCode: ThreadTurnFailureCode;
   }) {
     super(
       args.cause instanceof Error ? args.cause.message : String(args.cause),
@@ -30,10 +30,10 @@ export class ConversationTurnBoundaryError extends Error {
 }
 
 /** Return a classified Slack boundary failure without erasing its cause. */
-export function getConversationTurnBoundaryError(
+export function getThreadTurnBoundaryError(
   error: unknown,
-): ConversationTurnBoundaryError | undefined {
-  return error instanceof ConversationTurnBoundaryError ? error : undefined;
+): ThreadTurnBoundaryError | undefined {
+  return error instanceof ThreadTurnBoundaryError ? error : undefined;
 }
 
 /**
@@ -96,16 +96,13 @@ export function isTurnInputDeferredError(
 
 /** Mark a turn as the active turn in conversation state. */
 export function startActiveTurn(args: {
-  conversation: ThreadConversationState;
+  conversation: ThreadState;
   nextTurnId: string;
 }): void {
   args.conversation.processing.activeTurnId = args.nextTurnId;
 }
 
-function clearActiveTurn(
-  conversation: ThreadConversationState,
-  sessionId?: string,
-): void {
+function clearActiveTurn(conversation: ThreadState, sessionId?: string): void {
   if (!sessionId || conversation.processing.activeTurnId === sessionId) {
     conversation.processing.activeTurnId = undefined;
   }
@@ -117,7 +114,7 @@ function clearActiveTurn(
  * turn but do not produce a completed Pi session.
  */
 export function markTurnClosed(args: {
-  conversation: ThreadConversationState;
+  conversation: ThreadState;
   nowMs: number;
   sessionId?: string;
 }): void {
@@ -129,7 +126,7 @@ export function markTurnClosed(args: {
  * Mark a turn as completed after its assistant output has been handled.
  */
 export function markTurnCompleted(args: {
-  conversation: ThreadConversationState;
+  conversation: ThreadState;
   nowMs: number;
   sessionId: string;
 }): void {
@@ -143,12 +140,12 @@ export function markTurnCompleted(args: {
  * cleared when it still matches the failing turn.
  */
 export function markTurnFailed(args: {
-  conversation: ThreadConversationState;
+  conversation: ThreadState;
   nowMs: number;
   sessionId?: string;
   userMessageId?: string | undefined;
   markConversationMessage: (
-    conversation: ThreadConversationState,
+    conversation: ThreadState,
     messageId: string | undefined,
     patch: { replied?: boolean; skippedReason?: string },
   ) => void;

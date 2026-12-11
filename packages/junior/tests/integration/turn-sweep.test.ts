@@ -5,39 +5,47 @@ import {
 } from "@sentry/junior-plugin-api";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as z from "zod";
-import type { QueueProvider } from "@/chat/queue/provider";
 import { claimTurn, createTurn, TURN_PRIORITY } from "@/core/turn/state";
-import { sweepTurns } from "@/core/turn/sweep";
-import { sweepDeliveries } from "@/delivery/sweep";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { juniorTurnInbox, juniorTurnOutbox, juniorTurns } from "@/db/schema";
+import { compat__wakeCoreAfterMainRun } from "@/chat/task-execution/compat__core-exclusion";
+import {
+  completeThreadWork,
+  requestThreadWork,
+  startThreadWork,
+} from "@/chat/task-execution/store";
+import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import {
-  messageTurnId,
-  signInCallReply,
-  waitTool,
-} from "../fixtures/turn-engine";
+import { signInCallReply, waitTool } from "../fixtures/turn-engine";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import { sweepTurnsOf } from "../fixtures/turn-sweep";
+import {
+  getCapturedSlackApiCalls,
+  resetSlackApiMockState,
+} from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
+import { useLogRecords } from "../fixtures/logging";
 
 const testApp = useAppContext();
+const records = useLogRecords();
 
-type SweptMessages = {
-  wakes: number;
-  /** The Turns of `turnIds` that got a Turn-ended message. */
-  ends: string[];
-  /** The Destination keys of this Conversation's streams that got a retry. */
-  retries: string[];
-};
-
-const wakeSchema = z.looseObject({ conversationId: z.string() });
-const retrySchema = z.looseObject({
-  conversationId: z.string(),
-  destinationKey: z.string(),
-});
+/** The Turns that each of main's requeue events names, by event. */
+function mainRequeues() {
+  const events = [
+    "conversation.work.pending.requeued",
+    "conversation.work.lease_expired.requeued",
+  ];
+  return records
+    .filter((record) => events.includes(record.eventName))
+    .map((record) => ({
+      event: record.eventName,
+      turnId: record.attributes["app.turn.id"],
+      level: record.level,
+      engine: record.attributes["app.turn.engine"],
+    }));
+}
 
 // The sweep is the last resort for a Turn or a reply whose queue message was
 // lost. Each test loses a message the way a crash or the queue does, then
@@ -93,54 +101,7 @@ describe("Turn sweep", () => {
       .where(eq(juniorTurns.conversationId, harness.conversationId));
   }
 
-  /**
-   * Runs the Turn and delivery sweeps and returns the wakes and the retries
-   * they sent for this test's Conversation, and the Turns of `turnIds` they
-   * sent a Turn-ended message for. The database is shared, so the sweeps
-   * also find other tests' stalled work. Only this test's messages reach
-   * its queue.
-   */
-  async function sweep(turnIds: string[]): Promise<SweptMessages> {
-    const sent: SweptMessages = { wakes: 0, ends: [], retries: [] };
-    const queue: QueueProvider = {
-      messagingSystem: harness.queue.messagingSystem,
-      createCallback: (consumer) => harness.queue.createCallback(consumer),
-      send: async (topic, payload, options) => {
-        if (topic === TURN_WAKE_TOPIC) {
-          const { conversationId } = wakeSchema.parse(payload);
-          if (conversationId !== harness.conversationId) {
-            return {};
-          }
-          sent.wakes += 1;
-        } else if (topic === DELIVERY_RETRY_TOPIC) {
-          const { conversationId, destinationKey } = retrySchema.parse(payload);
-          if (conversationId !== harness.conversationId) {
-            return {};
-          }
-          sent.retries.push(destinationKey);
-        } else {
-          const turnId = messageTurnId(payload);
-          if (
-            topic !== TURN_ENDED_TOPIC ||
-            !turnId ||
-            !turnIds.includes(turnId)
-          ) {
-            return {};
-          }
-          sent.ends.push(turnId);
-        }
-        return harness.queue.send(topic, payload, options);
-      },
-    };
-    const ctx = {
-      executor: harness.engineCtx.executor,
-      queue,
-      queueSecret: harness.engineCtx.queueSecret,
-    };
-    await sweepTurns(ctx);
-    await sweepDeliveries(ctx);
-    return sent;
-  }
+  const sweep = (turnIds: string[]) => sweepTurnsOf(harness, turnIds);
 
   /** Runs one Turn to its end while the queue loses its Turn-ended messages. */
   async function replyWithoutDelivery(text: string, destination?: Destination) {
@@ -166,6 +127,17 @@ describe("Turn sweep", () => {
     return turnId;
   }
 
+  /**
+   * Records the Turn's end work finished with its reply still pending, as
+   * the work's last try does, so the Conversation's next Turn can start.
+   */
+  async function giveUpEndWork(turnId: string) {
+    await db()
+      .update(juniorTurns)
+      .set({ endHandledAt: sql`now()` })
+      .where(eq(juniorTurns.id, turnId));
+  }
+
   /** Leaves the Turn running under a live lease, with no message left for it. */
   async function claimWithoutMessage() {
     const { turnId } = await harness.send({ text: "How many Turns?" });
@@ -188,9 +160,9 @@ describe("Turn sweep", () => {
 
   /**
    * Copies an input into a second one that waits with no Turn, as a lost
-   * wake leaves it, `minutes` old. `held` holds it with no end time.
+   * wake leaves it, `minutes` old.
    */
-  async function waitUnplaced(inputId: string, minutes: number, held = false) {
+  async function waitUnplaced(inputId: string, minutes: number) {
     const [answered] = await db()
       .select()
       .from(juniorTurnInbox)
@@ -205,7 +177,6 @@ describe("Turn sweep", () => {
         idempotencyKey: `slack-event:${randomUUID()}`,
         turnId: null,
         attemptedAt: null,
-        heldAt: held ? ago : null,
         sentAt: new Date(),
         createdAt: ago,
       });
@@ -232,27 +203,27 @@ describe("Turn sweep", () => {
     });
 
     await ageReplies(10);
+    expect(mainRequeues()).toEqual([]);
     await expect(sweep([])).resolves.toEqual({
       wakes: 1,
       ends: [],
       retries: [],
     });
+    // Main's name for work that waited with no wake (heartbeat.ts:151).
+    expect(mainRequeues()).toEqual([
+      {
+        event: "conversation.work.pending.requeued",
+        turnId: undefined,
+        level: "warn",
+        engine: "core",
+      },
+    ]);
     await harness.runUntilIdle();
 
     expect(harness.sends()).toEqual([
       { text: "Three.", destination: harness.destination },
       { text: "Still three.", destination: harness.destination },
     ]);
-  });
-
-  it("sends nothing for a held input, which waits for a person's input", async () => {
-    await waitUnplaced(await answerOne(), 10, true);
-
-    await expect(sweep([])).resolves.toEqual({
-      wakes: 0,
-      ends: [],
-      retries: [],
-    });
   });
 
   it("sends nothing for an input that waits behind an open Turn", async () => {
@@ -265,6 +236,65 @@ describe("Turn sweep", () => {
       ends: [],
       retries: [],
     });
+  });
+
+  it("sends one wake per stale window for an input that stays unplaced", async () => {
+    await waitUnplaced(await answerOne(), 10);
+    await ageReplies(10);
+
+    await sweep([]);
+    await sweep([]);
+
+    expect(harness.queue.pending(TURN_WAKE_TOPIC)).toHaveLength(1);
+  });
+
+  it("keeps one wake for an input that main's Run holds, however often the sweep finds it", async () => {
+    const app = harness.withAppQueue(testApp());
+    const { conversationId } = harness;
+    await requestThreadWork(app, {
+      conversationId,
+      destination: harness.destination,
+      state: app.state,
+    });
+    const run = await startThreadWork(app, {
+      conversationId,
+      state: app.state,
+    });
+    if (run.status !== "acquired") throw new Error("Expected main's lease");
+    await harness.append({ text: "How many Turns?" });
+    // Injected fault: the queue loses the input's own wake.
+    harness.queue.drop(TURN_WAKE_TOPIC);
+    await db()
+      .update(juniorTurnInbox)
+      .set({ createdAt: sql`now() - make_interval(mins => 10)` })
+      .where(eq(juniorTurnInbox.conversationId, conversationId));
+
+    const pendingWakes: number[] = [];
+    for (let round = 0; round < 6; round += 1) {
+      await sweep([]);
+      await harness.queue.runUntilIdle(TURN_WAKE_TOPIC);
+      pendingWakes.push(harness.queue.pending(TURN_WAKE_TOPIC).length);
+      await harness.advanceTime(5 * 60);
+      await db()
+        .update(juniorTurnInbox)
+        .set({
+          createdAt: sql`${juniorTurnInbox.createdAt} - interval '5 minutes'`,
+        })
+        .where(eq(juniorTurnInbox.conversationId, conversationId));
+    }
+    // A held input keeps one wake, not one more for each sweep that finds it.
+    expect(Math.max(...pendingWakes)).toBe(1);
+
+    await completeThreadWork(app, {
+      conversationId,
+      leaseToken: run.leaseToken,
+      state: app.state,
+    });
+    await compat__wakeCoreAfterMainRun(app, conversationId, Date.now());
+    await harness.runUntilIdle();
+    expect(harness.sends()).toEqual([
+      { text: "Three.", destination: harness.destination },
+    ]);
   });
 
   it("runs an input whose intake wake failed, once it stayed unplaced", async () => {
@@ -317,6 +347,14 @@ describe("Turn sweep", () => {
       ends: [],
       retries: [],
     });
+    expect(mainRequeues()).toEqual([
+      {
+        event: "conversation.work.pending.requeued",
+        turnId: turn.id,
+        level: "warn",
+        engine: "core",
+      },
+    ]);
     await harness.runUntilIdle();
 
     await expect(harness.turn(turn.id)).resolves.toMatchObject({
@@ -336,6 +374,15 @@ describe("Turn sweep", () => {
       ends: [],
       retries: [],
     });
+    // Main's name for a lease that expired (heartbeat.ts:129).
+    expect(mainRequeues()).toEqual([
+      {
+        event: "conversation.work.lease_expired.requeued",
+        turnId,
+        level: "warn",
+        engine: "core",
+      },
+    ]);
     await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
@@ -419,8 +466,122 @@ describe("Turn sweep", () => {
     await expect(sweep([turnId])).resolves.toEqual(nothing);
   });
 
+  it("sends a Turn-ended message again whose work never ran, so the next Turn starts", async () => {
+    const turnId = await replyWithoutDelivery("Three.");
+    await setModelReplies([
+      createAssistantMessage({ type: "text", text: "Still three." }),
+    ]);
+    const next = await harness.send({ text: "And now?" });
+    await harness.runUntilIdle();
+    const nextTurnId = (await harness.inputTurn(next))!;
+    // The next Turn waits for the first Turn's end work.
+    await expect(harness.turn(nextTurnId)).resolves.toMatchObject({
+      state: "queued",
+    });
+    const nothing = { wakes: 0, ends: [], retries: [] };
+
+    await expect(sweep([turnId])).resolves.toEqual(nothing);
+    await db()
+      .update(juniorTurns)
+      .set({ endPublishedAt: sql`now() - make_interval(mins => 10)` })
+      .where(eq(juniorTurns.id, turnId));
+    await expect(sweep([turnId])).resolves.toEqual({
+      ...nothing,
+      ends: [turnId],
+    });
+    // The resend moved the send time, so a sweep before the end work runs
+    // sends nothing.
+    await expect(sweep([turnId])).resolves.toEqual(nothing);
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(nextTurnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(harness.sends()).toEqual([
+      { text: "Three.", destination: harness.destination },
+      { text: "Still three.", destination: harness.destination },
+    ]);
+  });
+
+  it("sends a Turn-ended message again whose last try could not send the Turn-settled message", async () => {
+    resetSlackApiMockState();
+    const receiptTs = "1712345.0002";
+    let endTaskRuns = 0;
+    const endTasks = turnEndTasksConsumer(testApp(), harness.engineCtx);
+    harness.queue.mount(
+      TURN_SETTLED_TOPIC,
+      {
+        ...endTasks,
+        handler: async (payload, metadata) => {
+          await endTasks.handler(payload, metadata);
+          endTaskRuns += 1;
+        },
+      },
+      "end-tasks",
+    );
+    const { turnId } = await harness.send({
+      text: "How many Turns?",
+      slackReceiptTs: receiptTs,
+    });
+    await harness.queue.runUntilIdle(TURN_WAKE_TOPIC);
+    // The next try of the Turn-ended work is its last, and the queue
+    // refuses its Turn-settled message.
+    await db()
+      .update(juniorTurns)
+      .set({ endHandleAttempts: 100 })
+      .where(eq(juniorTurns.id, turnId));
+    const send = harness.queue.send.bind(harness.queue);
+    const refuseSettled = vi
+      .spyOn(harness.queue, "send")
+      .mockImplementation((topic, payload, options) =>
+        topic === TURN_SETTLED_TOPIC
+          ? Promise.reject(new Error("The queue is unreachable"))
+          : send(topic, payload, options),
+      );
+    await harness.queue.deliverNext(TURN_ENDED_TOPIC);
+    refuseSettled.mockRestore();
+    // Then the queue gives up on the Turn-ended message.
+    harness.queue.drop(TURN_ENDED_TOPIC);
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      endHandledAt: null,
+    });
+    expect(harness.sends()).toHaveLength(1);
+
+    await db()
+      .update(juniorTurns)
+      .set({ endPublishedAt: sql`now() - make_interval(mins => 10)` })
+      .where(eq(juniorTurns.id, turnId));
+    await expect(sweep([turnId])).resolves.toEqual({
+      wakes: 0,
+      ends: [turnId],
+      retries: [],
+    });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      endHandledAt: expect.any(Date),
+    });
+    expect(harness.sends()).toEqual([
+      { text: "Three.", destination: harness.destination },
+    ]);
+    const { processingReactionEmoji, completedReactionEmoji } =
+      testApp().config.slack;
+    expect(
+      getCapturedSlackApiCalls().flatMap((call) =>
+        call.method.startsWith("reactions.")
+          ? [[call.method, call.params["name"]]]
+          : [],
+      ),
+    ).toEqual([
+      ["reactions.remove", processingReactionEmoji],
+      ["reactions.add", completedReactionEmoji],
+    ]);
+    expect(endTaskRuns).toBe(1);
+  });
+
   it("leaves replies that wait behind a reply still retried, and sends one message per stream", async () => {
     const firstId = await replyWithoutDelivery("One.");
+    await giveUpEndWork(firstId);
     const secondId = await replyWithoutDelivery("Two.");
     await ageReplies(10);
     // The first reply's send just failed and waits for its retry message.
@@ -459,7 +620,7 @@ describe("Turn sweep", () => {
       ...harness.destination,
       threadTs: "1700000000.000200",
     };
-    await replyWithoutDelivery("One.");
+    await giveUpEndWork(await replyWithoutDelivery("One."));
     const secondId = await replyWithoutDelivery("Two.", otherThread);
     await ageReplies(10);
     // The first stream's reply waits for a retry that is due only now.
@@ -482,7 +643,10 @@ describe("Turn sweep", () => {
       retries: [exactDestinationKey(otherThread)],
     });
     await harness.runUntilIdle();
+    // The retry sends the whole Conversation in order, so the first stream's
+    // reply, due now, goes out first.
     expect(harness.sends()).toEqual([
+      { text: "One.", destination: harness.destination },
       { text: "Two.", destination: otherThread },
     ]);
   });

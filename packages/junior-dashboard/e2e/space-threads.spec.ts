@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import type { ConversationChildAgent } from "@sentry/junior/api/schema";
+import type { ThreadChildAgent } from "@sentry/junior/api/schema";
 
 import { NOW_MS } from "../src/mock-reporting/fixtures";
-import { conversationMenuRow } from "./conversationMenu";
+import { threadMenuRow } from "./conversationMenu";
 import { desktop, mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 
@@ -26,8 +26,8 @@ async function seedThreads(page: Page) {
       const row = (
         index: number,
         title: string,
-        fields: Partial<ConversationChildAgent>,
-      ): ConversationChildAgent => ({
+        fields: Partial<ThreadChildAgent>,
+      ): ThreadChildAgent => ({
         archivedAt: null,
         conversationId: `internal:space-thread-${index}`,
         cumulativeDurationMs: (index + 1) * 60_000,
@@ -84,19 +84,23 @@ test("a Space's Threads list in Agents by state, finished ones last", async ({
   const work = details.getByRole("region", { exact: true, name: "Agents" });
 
   // An open ask and a failure first, then running, then waiting. Each
-  // state keeps the loaded order, newest first. Only the full list shows
-  // finished Threads.
+  // state keeps the loaded order, newest first. Details show the first
+  // three, and the full list shows the rest and finished Threads.
   await expect(work.getByRole("link")).toHaveText([
     /Check refund webhooks/,
     /Reconcile Stripe balances/,
     /Migrate tax settings/,
-    /Backfill invoice IDs/,
   ]);
   await screenshot(page, "space-threads", {
     lightTheme: true,
     view: "desktop",
   });
   await work.getByRole("button", { name: /^All \d+$/ }).click();
+  await expect(
+    details
+      .getByRole("region", { exact: true, name: "Waiting" })
+      .getByRole("link"),
+  ).toHaveText([/Backfill invoice IDs/]);
   await expect(
     details
       .getByRole("region", { exact: true, name: "Finished" })
@@ -124,7 +128,7 @@ test("a phone shows a Space's Threads in its details sheet", async ({
   await page.setViewportSize(mobile);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
   await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Conversation details").click();
+  await threadMenuRow(page, "Conversation details").click();
   const work = page
     .getByRole("dialog", { name: "Conversation details" })
     .getByRole("region", { exact: true, name: "Agents" });

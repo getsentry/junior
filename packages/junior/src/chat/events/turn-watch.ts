@@ -1,7 +1,7 @@
 /**
  * Read the Watch that started a Turn (`follows-instruction`).
  */
-import { sameActorIdentity } from "@/chat/conversations/provenance";
+import { sameActorIdentity } from "@/threads/provenance";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { readEventTaskFacts } from "@/chat/events/notification";
 import {

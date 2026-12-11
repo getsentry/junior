@@ -1,14 +1,14 @@
 import { readChatConfig } from "@/chat/config";
 import { describe, expect, it } from "vitest";
 import type { Message } from "chat";
-import { persistConversationMessages } from "@/chat/conversations/messages";
+import { persistThreadMessages } from "@/threads/messages";
 import { createPrepareTurnState } from "@/chat/runtime/turn-preparation";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import {
   createTestDestination,
   createTestMessage,
-  createTestThread,
-  type TestThread,
+  createTestSlackThread,
+  type TestSlackThread,
 } from "../../fixtures/slack-harness";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
@@ -17,7 +17,7 @@ useDatabase();
 
 const testApp = useAppContext();
 
-async function prepare(thread: TestThread, message: Message) {
+async function prepare(slackThread: TestSlackThread, message: Message) {
   // Compaction, image summaries, and Slack profile lookups have their own
   // tests. These cases need only the thread and the stored transcript.
   const prepareTurnState = createPrepareTurnState(testApp(), {
@@ -26,19 +26,19 @@ async function prepare(thread: TestThread, message: Message) {
     bot: readChatConfig().bot,
   });
   return await prepareTurnState({
-    context: { conversationId: thread.id, threadId: thread.id },
-    destination: createTestDestination(thread),
+    context: { conversationId: slackThread.id, slackThreadId: slackThread.id },
+    destination: createTestDestination(slackThread),
     explicitMention: true,
     message,
     text: { rawText: message.text, userText: message.text },
-    thread,
+    slackThread,
   });
 }
 
 describe("turn state preparation", () => {
   it("reports a redelivered message that already has a delivered reply", async () => {
     const conversationId = "slack:C0PREPREPLAY:1700000000.000";
-    const conversation = coerceThreadConversationState({});
+    const conversation = coerceThreadState({});
     conversation.messages.push(
       {
         id: "msg-replayed",
@@ -57,17 +57,19 @@ describe("turn state preparation", () => {
         meta: { replied: true },
       },
     );
-    await persistConversationMessages(testApp(), {
+    await persistThreadMessages(testApp(), {
       conversation,
       conversationId,
     });
-    const thread = await createTestThread(testApp(), { id: conversationId });
+    const slackThread = await createTestSlackThread(testApp(), {
+      id: conversationId,
+    });
 
     const prepared = await prepare(
-      thread,
+      slackThread,
       createTestMessage({
         id: "msg-replayed",
-        threadId: conversationId,
+        slackThreadId: conversationId,
         text: "please answer once",
         isMention: true,
       }),
@@ -78,13 +80,15 @@ describe("turn state preparation", () => {
 
   it("gives the first turn no thread context when the thread has no earlier message", async () => {
     const conversationId = "slack:C0PREPEMPTY:1700000000.000";
-    const thread = await createTestThread(testApp(), { id: conversationId });
+    const slackThread = await createTestSlackThread(testApp(), {
+      id: conversationId,
+    });
 
     const prepared = await prepare(
-      thread,
+      slackThread,
       createTestMessage({
         id: "msg-first-current",
-        threadId: conversationId,
+        slackThreadId: conversationId,
         text: "Can you summarize this?",
         isMention: true,
       }),
@@ -96,30 +100,32 @@ describe("turn state preparation", () => {
 
   it("gives the first turn the earlier thread messages without the current message", async () => {
     const conversationId = "slack:C0PREPEXISTING:1700000000.000";
-    const thread = await createTestThread(testApp(), { id: conversationId });
+    const slackThread = await createTestSlackThread(testApp(), {
+      id: conversationId,
+    });
     const earlier = createTestMessage({
       id: "msg-first-prior",
-      threadId: conversationId,
+      slackThreadId: conversationId,
       text: "Original production issue summary.",
       dateSent: new Date(1_700_000_000_000),
     });
     const fromApp = createTestMessage({
       id: "msg-first-app",
-      threadId: conversationId,
+      slackThreadId: conversationId,
       text: "Automated deployment context.",
       author: { isBot: true, userId: "B-deploys", userName: "deploys" },
       dateSent: new Date(1_700_000_000_500),
     });
     const current = createTestMessage({
       id: "msg-first-current",
-      threadId: conversationId,
+      slackThreadId: conversationId,
       text: "Can you include the regression window?",
       isMention: true,
       dateSent: new Date(1_700_000_001_000),
     });
-    thread.recentMessages = [earlier, fromApp, current];
+    slackThread.recentMessages = [earlier, fromApp, current];
 
-    const prepared = await prepare(thread, current);
+    const prepared = await prepare(slackThread, current);
 
     expect(prepared.conversationContext).toContain(
       "Original production issue summary.",
@@ -134,21 +140,23 @@ describe("turn state preparation", () => {
 
   it("leaves thread messages that are newer than the current message out of the context", async () => {
     const conversationId = "slack:C0PREPORDER:1700000000.000";
-    const thread = await createTestThread(testApp(), { id: conversationId });
+    const slackThread = await createTestSlackThread(testApp(), {
+      id: conversationId,
+    });
     const current = createTestMessage({
       id: "1700000000.100",
-      threadId: conversationId,
+      slackThreadId: conversationId,
       text: "you work now?",
       dateSent: new Date(1_700_000_000_100),
     });
     const newer = createTestMessage({
       id: "1700000000.200",
-      threadId: conversationId,
+      slackThreadId: conversationId,
       text: "hello",
       dateSent: new Date(1_700_000_000_200),
     });
     // The Chat SDK lists thread messages from newest to oldest.
-    Object.defineProperty(thread, "messages", {
+    Object.defineProperty(slackThread, "messages", {
       configurable: true,
       get() {
         return (async function* () {
@@ -158,7 +166,7 @@ describe("turn state preparation", () => {
       },
     });
 
-    const prepared = await prepare(thread, current);
+    const prepared = await prepare(slackThread, current);
 
     expect(prepared.conversationContext).toBeUndefined();
   });

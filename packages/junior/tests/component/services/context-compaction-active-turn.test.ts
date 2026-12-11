@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
 import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
+import { compactionDetailsSchema } from "@/chat/services/context-compaction-plan";
 import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
-import type { PiMessage } from "@/chat/pi/messages";
+import type { PiMessage } from "@/core/model/pi-messages";
 import { loadConfig } from "@/config";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
@@ -143,8 +144,8 @@ describe("active-turn context compaction", () => {
   it("replaces oversized tool history with continuation state", async () => {
     const { compactActiveContextIfNeeded } =
       await import("@/chat/services/context-compaction");
-    const { commitMessages, loadConversationProjection } =
-      await import("@/chat/conversations/projection");
+    const { commitMessages, loadThreadProjection } =
+      await import("@/threads/projection");
     const conversationId = "conversation-active-capacity";
     await commitMessages(testApp(), {
       conversationId,
@@ -283,11 +284,10 @@ describe("active-turn context compaction", () => {
         messages: result.piMessages!,
       }),
     ).resolves.toBeDefined();
-    const durable = (
-      await loadConversationProjection(testApp(), { conversationId })
-    ).messages;
+    const durable = (await loadThreadProjection(testApp(), { conversationId }))
+      .messages;
     expect(durable).toEqual(result.piMessages);
-    const projection = await loadConversationProjection(testApp(), {
+    const projection = await loadThreadProjection(testApp(), {
       conversationId,
     });
     expect(projection.provenance[0]).toEqual({ authority: "context" });
@@ -312,15 +312,12 @@ describe("active-turn context compaction", () => {
         summaryChars: 20,
       },
     });
-    expect(
+    const details = compactionDetailsSchema.parse(
       compactionEvent?.data.type === "compaction"
-        ? compactionEvent.data.details?.estimatedInputTokens
+        ? compactionEvent.data.details
         : undefined,
-    ).toBeGreaterThan(360_000);
-    expect(
-      compactionEvent?.data.type === "compaction"
-        ? compactionEvent.data.details?.replacementInputTokens
-        : undefined,
-    ).toBeLessThan(380_000);
+    );
+    expect(details.estimatedInputTokens).toBeGreaterThan(360_000);
+    expect(details.replacementInputTokens).toBeLessThan(380_000);
   });
 });

@@ -20,18 +20,14 @@ import {
   setWorkspaceSnapshotBuild,
 } from "@/chat/sandbox/snapshot/store";
 import { WorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
-import { getSandboxProvider } from "@/chat/sandbox/provider";
 import type {
   SandboxCommandInput,
   SandboxSession,
 } from "@/chat/sandbox/workspace";
 import { sleep } from "@/chat/sleep";
 import { fenceLock, withLock } from "@/chat/state/locks";
-import { getWorkspace } from "@/chat/workspaces/store";
-import type {
-  Workspace,
-  WorkspaceSnapshotBuild,
-} from "@/chat/workspaces/types";
+import { getWorkspace } from "@/workspaces/store";
+import type { Workspace, WorkspaceSnapshotBuild } from "@/workspaces/types";
 
 /** Input for the named, persistent Sandbox that owns one Workspace build. */
 export interface CreateWorkspaceSnapshotBuilderInput {
@@ -85,12 +81,10 @@ const STOP_BUFFER_MS = 40_000;
 
 /** Keep the build open when a request stops or the provider has a short failure. */
 function isCancelOrTransient(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "sandboxProvider">,
   error: unknown,
 ): boolean {
-  return (
-    isAbortError(error) || getSandboxProvider(app).errors.isTransient(error)
-  );
+  return isAbortError(error) || app.sandboxProvider.errors.isTransient(error);
 }
 
 function buildLockKey(profileHash: string): string {
@@ -102,7 +96,10 @@ function builderName(): string {
 }
 
 async function snapshotFromSql(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   workspaceId: string,
   value: profile.Profile,
   staleSnapshotId?: string,
@@ -151,11 +148,11 @@ function activeBuild(
 }
 
 async function deleteBuilder(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "sandboxProvider">,
   sandboxName: string | null | undefined,
 ): Promise<void> {
   if (!sandboxName) return;
-  await getSandboxProvider(app).deleteWorkspaceSnapshotBuilders([sandboxName]);
+  await app.sandboxProvider.deleteWorkspaceSnapshotBuilders([sandboxName]);
 }
 
 function workspaceDeletedError(workspace: Workspace): Error {
@@ -177,7 +174,10 @@ function requireBuildWrite(
 
 /** Save a build failure, then delete its Sandbox. */
 async function markFailed(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   workspace: Workspace,
   build: WorkspaceSnapshotBuild,
   error: unknown,
@@ -214,7 +214,10 @@ async function markFailed(
 
 /** Stop a build after one hour. */
 async function requireRemainingBuildTime(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   workspace: Workspace,
   build: WorkspaceSnapshotBuild,
   beforeWrite: () => Promise<void>,
@@ -228,7 +231,10 @@ async function requireRemainingBuildTime(
 
 /** Save the snapshot when its setup command ends. */
 async function finishBuild(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   workspace: Workspace,
   value: profile.Profile,
   signal: AbortSignal | undefined,
@@ -244,7 +250,7 @@ async function finishBuild(
 
   try {
     await requireRemainingBuildTime(app, workspace, build, beforeWrite);
-    const builder = await getSandboxProvider(app).getWorkspaceSnapshotBuilder(
+    const builder = await app.sandboxProvider.getWorkspaceSnapshotBuilder(
       build.sandboxName,
       signal,
     );
@@ -305,7 +311,7 @@ async function finishBuild(
     );
     requireBuildWrite(result.written, workspace);
     try {
-      await getSandboxProvider(app).deleteWorkspaceSnapshotBuilders(
+      await app.sandboxProvider.deleteWorkspaceSnapshotBuilders(
         result.replacedBuilderNames,
       );
     } catch (error) {
@@ -337,7 +343,10 @@ async function finishBuild(
 
 /** Create the Sandbox and save its name. */
 async function startBuild(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   params: {
     workspace: Workspace;
     value: profile.Profile;
@@ -352,7 +361,7 @@ async function startBuild(
   const buildId = randomUUID();
   const startedAt = new Date();
   try {
-    await getSandboxProvider(app).createWorkspaceSnapshotBuilder({
+    await app.sandboxProvider.createWorkspaceSnapshotBuilder({
       name,
       runtime: params.runtime,
       timeoutMs: BUILD_TIMEOUT_MS,
@@ -429,7 +438,10 @@ async function startBuild(
 
 /** Complete one saved setup step in the build Sandbox. */
 async function continueBuild(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   params: {
     workspace: Workspace;
     value: profile.Profile;
@@ -464,7 +476,7 @@ async function continueBuild(
     ? AbortSignal.any([params.signal, phaseTimeoutSignal])
     : phaseTimeoutSignal;
   try {
-    const builder = await getSandboxProvider(app).getWorkspaceSnapshotBuilder(
+    const builder = await app.sandboxProvider.getWorkspaceSnapshotBuilder(
       build.sandboxName,
       phaseSignal,
     );
@@ -567,7 +579,10 @@ async function continueBuild(
 
 /** Use a ready snapshot or complete one saved build step. */
 async function advanceWorkspaceSnapshot(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   params: {
     workspace: Workspace;
     runtime: string;
@@ -685,7 +700,10 @@ function shouldStopForTimeLimit(shouldStop?: () => boolean): boolean {
 
 /** Return the ready snapshot or report that the Workspace must build one. */
 export async function requireReadyWorkspaceSnapshot(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   params: {
     workspace: Workspace;
     runtime: string;
@@ -714,7 +732,10 @@ export async function requireReadyWorkspaceSnapshot(
  * The full build can run for up to one hour.
  */
 export async function resolveWorkspaceSnapshot(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   params: {
     workspace: Workspace;
     runtime: string;
@@ -750,7 +771,7 @@ export async function resolveWorkspaceSnapshot(
     try {
       snapshot = await advanceWorkspaceSnapshot(app, current);
     } catch (error) {
-      if (!getSandboxProvider(app).errors.isTransient(error)) throw error;
+      if (!app.sandboxProvider.errors.isTransient(error)) throw error;
       advanced = true;
       if (shouldStopForTimeLimit(current.shouldStop)) {
         throw new WorkspaceSnapshotNotReadyError(workspace.name);

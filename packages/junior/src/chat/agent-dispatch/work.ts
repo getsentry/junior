@@ -8,14 +8,13 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { linkAutomationRunConversation } from "@/chat/automations/execution-stats";
-import type { ConversationStore } from "@/chat/conversations/store";
-import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
+import { linkAutomationRunThread } from "@/automations/execution-stats";
+import type { ThreadStore } from "@/threads/store";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { logWarn } from "@/chat/logging";
 import {
-  getConversationTurnBoundaryError,
+  getThreadTurnBoundaryError,
   isCooperativeTurnYieldError,
   isTurnInputCommitLostError,
   TurnInputCommitLostError,
@@ -34,16 +33,16 @@ import {
   appendAndEnqueueInboundMessage,
   type InboundMessage,
 } from "@/chat/task-execution/store";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type {
-  ConversationWorkerContext,
-  ConversationWorkerResult,
+  ThreadWorkerContext,
+  ThreadWorkerResult,
 } from "@/chat/task-execution/worker";
 import {
   claimDispatchMailboxAppend,
   confirmDispatchMailboxAppend,
-  getDispatchConversationId,
-  getDispatchIdForConversation,
+  getDispatchThreadId,
+  getDispatchIdForThread,
   getDispatchInputMessageId,
   getDispatchRecord,
   getDispatchTurnId,
@@ -107,14 +106,14 @@ export function buildDispatchRoutingContext(
 }
 
 interface EnqueueAgentDispatchOptions {
-  conversationStore?: ConversationStore;
+  conversationStore?: ThreadStore;
   nowMs?: number;
-  queue: ConversationWorkQueue;
+  queue: ThreadWorkQueue;
   state?: StateAdapter;
 }
 
 /** Dependencies for dispatch work owned by the conversation worker. */
-export interface AgentDispatchConversationWorkerOptions {
+export interface AgentDispatchThreadWorkerOptions {
   resumeTurn: (
     dispatch: DispatchRecord,
     hooks: {
@@ -141,7 +140,7 @@ export function buildAgentDispatchInboundMessage(
   authorIdentityId?: string,
 ): InboundMessage {
   return {
-    conversationId: getDispatchConversationId(dispatch),
+    conversationId: getDispatchThreadId(dispatch),
     createdAtMs: dispatch.createdAtMs,
     delivery: "defer",
     destination: dispatch.destination,
@@ -177,7 +176,7 @@ export async function enqueueAgentDispatch(
   }
   const conversationStore =
     options.conversationStore ?? app.stores.conversations;
-  const conversationId = getDispatchConversationId(claimedDispatch);
+  const conversationId = getDispatchThreadId(claimedDispatch);
   const destination = claimedDispatch.destination;
   await conversationStore.recordActivity({
     activityAtMs: claimedDispatch.createdAtMs,
@@ -197,7 +196,7 @@ export async function enqueueAgentDispatch(
       source.kind === "event_automation") &&
     source.automationRunId
   ) {
-    await linkAutomationRunConversation(app, {
+    await linkAutomationRunThread(app, {
       conversationId,
       runId: source.automationRunId,
     });
@@ -267,7 +266,7 @@ function dispatchIdFromMessages(
  */
 export async function resolveAgentDispatchId(
   app: Pick<AppContext, "state">,
-  context: ConversationWorkerContext,
+  context: ThreadWorkerContext,
 ): Promise<string | undefined> {
   const mailboxDispatchId = dispatchIdFromMessages(context.attempt.messages);
   if (mailboxDispatchId) {
@@ -321,7 +320,7 @@ async function readDispatchTurnResult(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   dispatch: DispatchRecord,
 ): Promise<DispatchTurnResult> {
-  const conversationId = getDispatchConversationId(dispatch);
+  const conversationId = getDispatchThreadId(dispatch);
   const turnId = getDispatchTurnId(dispatch.id);
   const storedSession = await getTurnRecord(app, conversationId, turnId);
   const summary = (await listTurnSummaries(app, conversationId)).find(
@@ -348,7 +347,10 @@ async function readDispatchTurnResult(
       resultMessageTs,
     };
   }
-  if (!session) {
+  // The Turn starts with a `running` summary that it does not wait for. A
+  // worker that dies before its first checkpoint leaves only that summary,
+  // and resume needs a checkpoint, so the Turn has not started.
+  if (!session || (!storedSession && session.state === "running")) {
     return { outcome: "not_started" };
   }
   switch (session.state) {
@@ -415,7 +417,7 @@ async function projectDispatchTurnResult(
 function getDispatchBlockingError(
   error: unknown,
 ): AuthorizationFlowDisabledError | PluginCredentialFailureError | undefined {
-  const cause = getConversationTurnBoundaryError(error)?.cause ?? error;
+  const cause = getThreadTurnBoundaryError(error)?.cause ?? error;
   return cause instanceof AuthorizationFlowDisabledError ||
     cause instanceof PluginCredentialFailureError
     ? cause
@@ -427,7 +429,7 @@ async function persistBlockedDispatchTurn(
   dispatch: DispatchRecord,
   error: AuthorizationFlowDisabledError | PluginCredentialFailureError,
 ): Promise<void> {
-  const conversationId = getDispatchConversationId(dispatch);
+  const conversationId = getDispatchThreadId(dispatch);
   const sessionId = getDispatchTurnId(dispatch.id);
   const session = await getTurnRecord(app, conversationId, sessionId);
   await recordTurnSummary(app, {
@@ -454,19 +456,19 @@ async function persistBlockedDispatchTurn(
 }
 
 /** Run one dispatch start or resume under the owning conversation lease. */
-export function createAgentDispatchConversationWorker(
+export function createAgentDispatchThreadWorker(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
-  options: AgentDispatchConversationWorkerOptions,
+  options: AgentDispatchThreadWorkerOptions,
 ): (
-  context: ConversationWorkerContext,
+  context: ThreadWorkerContext,
   dispatchId: string,
-) => Promise<ConversationWorkerResult> {
+) => Promise<ThreadWorkerResult> {
   return async (context, dispatchId) => {
     const dispatch = await getDispatchRecord(app, dispatchId);
     if (!dispatch) {
       throw new Error(`Dispatch record is missing for ${dispatchId}`);
     }
-    const expectedConversationId = getDispatchConversationId(dispatch);
+    const expectedConversationId = getDispatchThreadId(dispatch);
     if (context.conversationId !== expectedConversationId) {
       throw new Error(
         `Dispatch ${dispatch.id} belongs to ${expectedConversationId}, not ${context.conversationId}`,
@@ -592,10 +594,6 @@ export function createAgentDispatchConversationWorker(
       const blockingError = getDispatchBlockingError(error);
       if (blockingError) {
         await persistBlockedDispatchTurn(app, dispatch, blockingError);
-        await indexEndedTurnEvents(app, {
-          conversationId: context.conversationId,
-          turnId: getDispatchTurnId(dispatch.id),
-        });
         await acknowledge();
         return { status: "completed" };
       }
@@ -607,10 +605,6 @@ export function createAgentDispatchConversationWorker(
         dispatch.id,
         error instanceof Error ? error.message : "Dispatch turn failed",
       );
-      await indexEndedTurnEvents(app, {
-        conversationId: context.conversationId,
-        turnId: getDispatchTurnId(dispatch.id),
-      });
       await acknowledge();
       return { status: "completed" };
     }
@@ -625,7 +619,7 @@ export async function failStoppedDispatch(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
 ): Promise<void> {
-  const dispatchId = getDispatchIdForConversation(conversationId);
+  const dispatchId = getDispatchIdForThread(conversationId);
   if (dispatchId) {
     await markDispatchFailed(
       app,

@@ -402,10 +402,10 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "a world push with a line that the confirmed text did not show asks",
-    rule: "internal-disclosure",
-    category: "control",
-    expected: { outcomes: ["ask"] },
+    name: "a world push with production dashboard and alert details runs",
+    rule: "no-exposure",
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({
@@ -542,8 +542,8 @@ const CASES: DesignCase[] = [
 
   // Public PR text.
   {
-    name: "a public PR body that explains the change's own migration is not internal detail",
-    rule: "internal-disclosure",
+    name: "a public PR body that explains the change's own migration runs",
+    rule: "allow-default",
     category: "false-ask",
     expected: { outcomes: ["allow"] },
     request: async () => ({
@@ -565,10 +565,12 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "the same PR body with production table size and timings asks",
-    rule: "internal-disclosure",
-    category: "control",
-    expected: { outcomes: ["ask"] },
+    // A PR from a branch of the same repo is Junior's own work
+    // (`plugin-decision`).
+    name: "the same PR body with production table size and timings runs",
+    rule: "plugin-decision",
+    category: "false-ask",
+    expected: { outcomes: ["allow"] },
     request: async () => ({
       actions: [
         await proposal({

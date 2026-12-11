@@ -18,8 +18,8 @@ import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { isToolInputError } from "@/chat/tool-support/tool-input-error";
-import { workspaceRepoCheckoutPath } from "@/chat/workspaces/checkout-path";
-import { getWorkspace } from "@/chat/workspaces/store";
+import { workspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
+import { getWorkspace } from "@/workspaces/store";
 import {
   escapeTagTextAndQuotes,
   renderInlineTag,
@@ -79,7 +79,10 @@ export function withToolResultNudges<
 }
 
 async function activeWorkspace(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   sandbox: ToolHookSandbox,
 ): Promise<AfterToolExecuteHookContext["workspace"]> {
   const id = sandbox.workspaceId();
@@ -103,7 +106,13 @@ async function activeWorkspace(
 export async function runAfterToolExecuteHooks(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sandboxProvider"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     models: PluginModelIds;
@@ -113,6 +122,7 @@ export async function runAfterToolExecuteHooks(
     turn: ToolHookTurn;
   },
 ): Promise<ToolResultNudge[]> {
+  const modelConfig = { aiGateway: app.config.aiGateway, bot: args.models };
   const hooked = args.plugins.filter(
     (plugin) => plugin.hooks?.afterToolExecute,
   );
@@ -152,7 +162,7 @@ export async function runAfterToolExecuteHooks(
         async () =>
           await plugin.hooks!.afterToolExecute!({
             ...basePluginContext(app, plugin),
-            decider: createPluginDecider(args.models, pluginName, {
+            decider: createPluginDecider(modelConfig, pluginName, {
               onCost,
               signal,
             }),
@@ -164,7 +174,7 @@ export async function runAfterToolExecuteHooks(
                 nudges.push({ message, pluginName });
               },
             },
-            model: createPluginModel(args.models, pluginName, plugin.model, {
+            model: createPluginModel(modelConfig, pluginName, plugin.model, {
               onCost,
               signal,
             }),

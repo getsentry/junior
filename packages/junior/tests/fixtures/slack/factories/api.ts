@@ -1,4 +1,5 @@
 import {
+  TEST_BOT_USER_ID,
   TEST_CANVAS_ID,
   TEST_CHANNEL_ID,
   TEST_FILE_ID,
@@ -51,7 +52,8 @@ export function authTestOk(
     bot_id: input.botId ?? "B_TEST_BOT",
     team_id: input.teamId ?? "T123",
     user: input.userName ?? "junior",
-    user_id: input.userId ?? TEST_USER_ID,
+    // Not the default person: Junior skips its own user's messages.
+    user_id: input.userId ?? TEST_BOT_USER_ID,
   });
 }
 
@@ -108,7 +110,7 @@ export function chatGetPermalinkOk(input: { permalink?: string } = {}): {
 }
 
 /** Builds the successful Slack response used when opening a DM conversation. */
-export function conversationsOpenOk(input: { channelId?: string } = {}): {
+export function threadsOpenOk(input: { channelId?: string } = {}): {
   ok: true;
   channel: { id: string };
 } {
@@ -121,7 +123,7 @@ export function reactionsAddOk(): { ok: true } {
   return slackOk();
 }
 
-export function conversationsHistoryPage(
+export function threadsHistoryPage(
   input: {
     messages?: Array<Record<string, unknown>>;
     nextCursor?: string;
@@ -144,7 +146,7 @@ export function conversationsHistoryPage(
   });
 }
 
-export function conversationsRepliesPage(
+export function threadsRepliesPage(
   input: {
     messages?: Array<Record<string, unknown>> | undefined;
     nextCursor?: string;
@@ -188,9 +190,10 @@ export function canvasesCreateOk(input: { canvasId?: string } = {}): {
   });
 }
 
-export function conversationsCanvasesCreateOk(
-  input: { canvasId?: string } = {},
-): { ok: true; canvas_id: string } {
+export function threadsCanvasesCreateOk(input: { canvasId?: string } = {}): {
+  ok: true;
+  canvas_id: string;
+} {
   return canvasesCreateOk(input);
 }
 
@@ -360,7 +363,7 @@ export function filesCompleteUploadOk(
   });
 }
 
-export function conversationsInfoOk(
+export function threadsInfoOk(
   input: {
     channelId?: string;
     name?: string;
@@ -369,6 +372,8 @@ export function conversationsInfoOk(
     isMpim?: boolean;
     isGroup?: boolean;
     isMember?: boolean;
+    /** Shared with another organization (Slack Connect). */
+    isExtShared?: boolean;
   } = {},
 ): {
   ok: true;
@@ -380,6 +385,7 @@ export function conversationsInfoOk(
     is_im: boolean;
     is_mpim: boolean;
     is_group: boolean;
+    is_ext_shared?: boolean;
     is_member?: boolean;
   };
 } {
@@ -396,6 +402,7 @@ export function conversationsInfoOk(
       is_im: isIm,
       is_mpim: isMpim,
       is_group: isGroup,
+      ...(input.isExtShared ? { is_ext_shared: true } : undefined),
       ...(typeof input.isMember === "boolean"
         ? { is_member: input.isMember }
         : undefined),
@@ -403,7 +410,7 @@ export function conversationsInfoOk(
   });
 }
 
-export function conversationsJoinOk(
+export function threadsJoinOk(
   input: { channelId?: string; name?: string } = {},
 ): {
   ok: true;
@@ -417,7 +424,7 @@ export function conversationsJoinOk(
   });
 }
 
-export function conversationsMembersPage(
+export function threadsMembersPage(
   input: { members?: string[]; nextCursor?: string } = {},
 ): {
   ok: true;
@@ -430,7 +437,7 @@ export function conversationsMembersPage(
   });
 }
 
-export function conversationsListPage(
+export function threadsListPage(
   input: {
     channels?: Array<{
       id: string;

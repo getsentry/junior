@@ -8,17 +8,22 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AppContext } from "@/app/context-types";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import type { WrapModelSend } from "@/turn-steps/compat__cache-warming";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import { startAiEmulator } from "./ai-emulator-server";
+import { gatewayModelSpans } from "@/turn-steps/model-spans";
+import { engineTracer } from "@/turn-steps/tracer";
 
 type ModelReplyEvent =
   | { type: "text"; text: string }
+  | { type: "object"; value: unknown }
   | {
       type: "tool_call";
       name: string;
       arguments: Record<string, unknown>;
       id?: string;
-    };
+    }
+  | { type: "decision"; answers: Record<string, unknown> };
 
 /**
  * What the emulator answers to a model request. The first rule that matches
@@ -26,16 +31,30 @@ type ModelReplyEvent =
  * of `emulate`'s README for every field.
  */
 export type ModelRule = {
-  match?: { model?: string; stream?: boolean; hasToolResult?: boolean };
+  match?: {
+    /** The kind of request, such as `decision`. Default `text`. */
+    task?: "text" | "decision" | "transcription";
+    model?: string;
+    stream?: boolean;
+    hasToolResult?: boolean;
+    textContains?: string;
+  };
   times?: number;
   reply?: ModelReplyEvent[];
   finish?: "stop" | "tool_calls" | "length" | "refusal" | "content_filter";
-  error?: { status: number; message: string; headers?: Record<string, string> };
+  error?: {
+    status: number;
+    message: string;
+    /** The error type of an AI Gateway body. Default from `status`. */
+    type?: string;
+    headers?: Record<string, string>;
+  };
   fault?: { kind: "disconnect"; afterChunks: number };
 };
 
 /** One model request that the emulator answered. */
 export type ModelCall = {
+  model: string;
   stream: boolean;
   status: number;
   /** `none`, or the fault that a rule injected. */
@@ -59,11 +78,17 @@ async function control(path: string, init: RequestInit = {}) {
   return (await response.json()) as unknown;
 }
 
-/** The model client of `app`, with its requests sent to the emulator. */
+/**
+ * The model client of `app`, with its requests sent to the emulator through
+ * `wrapSend`.
+ */
 export function emulatedModelClient(
-  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
+  app: Pick<AppContext, "config" | "state" | "gatewayProviderCopies">,
+  wrapSend: WrapModelSend = (send) => send,
 ): ModelClient {
   return modelClient({
+    spans: gatewayModelSpans(app.config.bot.name),
+    tracer: engineTracer,
     apiKey: () => Promise.resolve("test-gateway-key"),
     resolveModel: (id) => {
       const model = resolveGatewayModel(id);
@@ -76,7 +101,7 @@ export function emulatedModelClient(
         compat: { ...model.compat, supportsMidConvoSystemMessages: false },
       };
     },
-    send: modelStreamFor(app),
+    send: wrapSend(modelStreamFor(app)),
   });
 }
 

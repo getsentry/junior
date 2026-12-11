@@ -1,9 +1,12 @@
-// Main's per-Turn limits on a core Turn: tool calls and model spend. The
-// first tool batch past a limit gets main's wrap-up result, so the model
-// replies with its progress, and a later batch fails the Turn. A gated
-// Turn's answer calls still run, and its second failed one ends it. Counts
-// come from the Turn's history, plus the cost of its dropped replies.
-import type { ToolCall } from "@earendil-works/pi-ai";
+// Main's per-Turn limits on a core Turn: tool calls, scripts' calls
+// included, and model spend. The first tool batch past a limit gets main's
+// wrap-up result, and a later batch fails the Turn. A gated Turn's answer
+// calls still run, and its second failed one ends it. Counts come from the
+// Turn's history, plus the cost of its dropped replies.
+import type { JsonObject, JsonValue, ToolCall } from "@earendil-works/pi-ai";
+import type { PiMessage } from "@/core/model/pi-messages";
+import * as z from "zod";
+import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import type { BotConfig } from "@/chat/config";
 import { logException, logWarn } from "@/chat/logging";
 import {
@@ -14,7 +17,7 @@ import {
   TurnToolCallLimitExceededError,
 } from "@/chat/services/turn-limit";
 import { isAnswerToolName } from "@/chat/turn-answer";
-import { agentTurnCostUsd } from "@/chat/usage";
+import { agentTurnCostUsd } from "@/usage";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ToolResult } from "@/core/tool";
@@ -27,6 +30,63 @@ import { turnUsage } from "@/turn-steps/usage";
 const WRAPPED_UP = "wrapped_up";
 // A failed answer call past a limit carries this, so a later step counts it.
 const FAILED_ANSWER = "failed_answer";
+
+// What a `codemode` result keeps: each call of its script, and how many of
+// them main's bridge charged to the Turn. Redirects and calls that never
+// started are not charged.
+const scriptResultSchema = z.object({
+  calls: z.array(z.object({ error: z.string().optional() })).optional(),
+  turnToolCalls: z.number().int().nonnegative().optional(),
+});
+
+function scriptResult(message: PiMessage): z.output<typeof scriptResultSchema> {
+  if (
+    message.role !== "toolResult" ||
+    message.toolName !== CODEMODE_TOOL_NAME
+  ) {
+    return {};
+  }
+  return scriptResultSchema.safeParse(message.details).data ?? {};
+}
+
+const jsonObjectSchema = z.record(z.string(), z.json());
+
+/**
+ * The details of a `codemode` result with the tool calls that its script
+ * charged, also when a call stopped the script to wait for a sign-in.
+ */
+export function withScriptToolCalls(
+  details: JsonValue | undefined,
+  charged: number,
+): JsonObject {
+  const object = jsonObjectSchema.safeParse(details).data ?? {};
+  return { ...object, turnToolCalls: charged };
+}
+
+// The tool calls of the Turn's own model replies, the latest batch's
+// included: its reply is the Turn's latest. Results that the Turn wrote for
+// an earlier Turn's pending calls are not its calls, so they do not count.
+function toolCallCount(history: PiMessage[]): number {
+  let count = 0;
+  for (const message of history) {
+    count +=
+      message.role === "assistant"
+        ? message.content.filter((part) => part.type === "toolCall").length
+        : (scriptResult(message).turnToolCalls ?? 0);
+  }
+  return count;
+}
+
+/**
+ * The tool calls of a Turn so far, its scripts' calls included, as main's
+ * durable tool-call total counts them.
+ */
+export async function turnToolCallCount(
+  ctx: Pick<EngineContext, "executor">,
+  turnId: string,
+): Promise<number> {
+  return toolCallCount(await loadTurnAgentHistory(ctx, turnId));
+}
 
 /** The per-Turn limits from the bot config. */
 export type TurnLimits = Pick<
@@ -56,24 +116,23 @@ export async function checkTurnLimits(
 ): Promise<TurnLimitCheck> {
   const { turnId } = turn;
   const history = await loadTurnAgentHistory(ctx, turnId);
-  const replies = history.filter((message) => message.role === "assistant");
-  // The tool calls of the Turn's own model replies, this batch's included:
-  // its reply is the Turn's latest. Results that the Turn wrote for an
-  // earlier Turn's pending calls are not its calls, so they do not count.
-  const toolCallCount = replies
-    .flatMap((reply) => reply.content)
-    .filter((part) => part.type === "toolCall").length;
+  const toolCalls = toolCallCount(history);
   const results = history.filter((message) => message.role === "toolResult");
   // Dropped replies are not in the history, but the Turn paid for them too.
   const costUsd = agentTurnCostUsd(await turnUsage(ctx, turnId, history)) ?? 0;
   const overBudget = costUsd >= limits.maxTurnCostUsd;
-  const overToolCalls = toolCallCount > limits.maxToolCallsPerTurn;
+  const overToolCalls = toolCalls > limits.maxToolCallsPerTurn;
   const attributes = {
     "app.ai.cost.total_usd": costUsd,
-    "app.ai.tool_call_count": toolCallCount,
+    "app.ai.tool_call_count": toolCalls,
   };
-  const wrappedUp = results.some((result) =>
-    hasTurnLimit(result.details, WRAPPED_UP),
+  // A script call past the limit got the wrap-up message, as on main.
+  const wrappedUp = results.some(
+    (result) =>
+      hasTurnLimit(result.details, WRAPPED_UP) ||
+      (scriptResult(result).calls ?? []).some(
+        ({ error }) => error === TURN_LIMIT_WRAP_UP_MESSAGE,
+      ),
   );
   const answerCalls = turn.gated
     ? calls.filter((call) => isAnswerToolName(call.name))
@@ -93,7 +152,7 @@ export async function checkTurnLimits(
         ? new TurnToolCallLimitExceededError(limits.maxToolCallsPerTurn)
         : new TurnBudgetExceededError(limits.maxTurnCostUsd);
     const failure: TurnFailure = {
-      failureCode: "agent_run_failed",
+      failureCode: "step_failed",
       failureReason: "execution_limit",
     };
     const eventId = logException(error, "agent.turn.limit.exceeded", {

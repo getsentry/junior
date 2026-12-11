@@ -15,7 +15,7 @@ import {
   authTestOk,
   chatPostEphemeralOk,
   chatPostMessageOk,
-  conversationsRepliesPage,
+  threadsRepliesPage,
   slackError,
   usersInfoOk,
 } from "@junior-tests/fixtures/slack/factories/api";
@@ -116,7 +116,11 @@ export interface SlackMock {
     message: Omit<SlackThreadMessage, "ts"> & { ts?: string },
   ): string;
   newChannelId(channelType: "channel" | "im"): string;
-  nextTs(): string;
+  /**
+   * The next Slack ts of the test, 1 µs after the last one, or `afterMs`
+   * milliseconds more.
+   */
+  nextTs(afterMs?: number): string;
   posts(): SlackPost[];
   registerAuthor(author: SlackAuthor): Required<SlackAuthor>;
   /** Called before the mock answers each `chat.postMessage`. */
@@ -230,9 +234,11 @@ export function installSlackMock(testName: string): SlackMock {
   let replyHook: ((post: SlackPost) => Promise<void>) | undefined;
   const files = new Map<string, FileInput>();
 
-  const nextTs = () => {
-    tsSequence += 1;
-    return `${baseSeconds}.${String(tsSequence).padStart(6, "0")}`;
+  const nextTs = (afterMs = 0) => {
+    tsSequence += 1 + afterMs * 1_000;
+    const seconds = baseSeconds + Math.floor(tsSequence / 1_000_000);
+    const micros = String(tsSequence % 1_000_000).padStart(6, "0");
+    return `${seconds}.${micros}`;
   };
   const threadKey = (channel: string, threadTs: string) =>
     `${channel}:${threadTs}`;
@@ -323,7 +329,7 @@ export function installSlackMock(testName: string): SlackMock {
         const params = await readSlackParams(request);
         const threadTs = params["ts"] ?? "";
         return HttpResponse.json(
-          conversationsRepliesPage({
+          threadsRepliesPage({
             messages: threads.get(threadKey(params["channel"] ?? "", threadTs)),
             threadTs,
           }),

@@ -3,11 +3,11 @@ import { Hono } from "hono";
 import { expect } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
-import { automationEditSchema } from "@/api/schema/automation";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { automationEditSchema } from "@/automations/schema";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { createEventAutomation } from "@/chat/event-automations/store";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { createEventAutomation } from "@/automations/events/store";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { createConfiguredJuniorSqlFixture } from "./sql";
 
 export const destination = {

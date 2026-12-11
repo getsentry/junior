@@ -460,9 +460,15 @@ describe("chat config", () => {
   });
 
   it("runs Turns on main unless the Turn engine is core", () => {
+    const coreEnv = { ...BASE_ENV, JUNIOR_TURN_ENGINE: "core" };
     expect(loadConfig({ env: BASE_ENV }).turnEngine).toBe("main");
+    expect(loadConfig({ env: coreEnv }).turnEngine).toBe("core");
+    // The createApp option wins over the env var, and an unset one keeps it.
     expect(
-      loadConfig({ env: { ...BASE_ENV, JUNIOR_TURN_ENGINE: "core" } })
+      loadConfig({ env: coreEnv, options: { turnEngine: "main" } }).turnEngine,
+    ).toBe("main");
+    expect(
+      loadConfig({ env: coreEnv, options: { turnEngine: undefined } })
         .turnEngine,
     ).toBe("core");
   });
@@ -618,7 +624,10 @@ describe("chat config", () => {
 
   it("sets max consecutive automated turns from core config", () => {
     const botConfig = loadConfig({ env: BASE_ENV }).bot;
-    expect(botConfig.maxConsecutiveAutomatedTurns).toBe(25);
+    expect(botConfig.automatedTurnLimit).toEqual({
+      maxTurns: 25,
+      windowMs: 3_600_000,
+    });
   });
 
   it("sets the event automation run limit from core config", () => {
@@ -731,6 +740,7 @@ describe("loadConfig", () => {
         limits: {
           contextWindowTokens: 2_000,
           eventAutomationRunLimit: { maxRuns: 2 },
+          eventWaitMs: 0,
           turnTimeoutMs: 5_000,
         },
       },
@@ -739,6 +749,7 @@ describe("loadConfig", () => {
     expect(bot).toMatchObject({
       contextWindowTokens: 2_000,
       eventAutomationRunWindowMs: 60_000,
+      eventWaitMs: 0,
       maxEventAutomationRuns: 2,
       turnTimeoutMs: 5_000,
     });
@@ -752,7 +763,7 @@ describe("loadConfig", () => {
       }),
     ).toThrow(/^limits\.maxSlicesPerTurn must be a positive integer$/);
     expect(() =>
-      loadConfig({ env: BASE_ENV, options: { bot: { userName: " " } } }),
+      loadConfig({ env: BASE_ENV, options: { bot: { name: " " } } }),
     ).toThrow(/^botName must not be empty$/);
   });
 });

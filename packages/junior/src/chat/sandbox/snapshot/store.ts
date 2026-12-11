@@ -10,7 +10,7 @@ import type {
   Workspace,
   WorkspaceSnapshot,
   WorkspaceSnapshotBuild,
-} from "@/chat/workspaces/types";
+} from "@/workspaces/types";
 
 type SnapshotRow = typeof juniorSnapshots.$inferSelect;
 

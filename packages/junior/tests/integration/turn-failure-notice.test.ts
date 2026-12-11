@@ -84,12 +84,33 @@ describe("a failed core Turn's notice", () => {
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
-      failureCode: "agent_run_failed",
+      failureCode: "step_failed",
       failureReason: "execution_limit",
     });
     expect(harness.sends().map((send) => send.text)).toEqual([
       expect.stringMatching(
         /^I couldn't finish this request because this turn reached its execution limit\. .*Reference: /,
+      ),
+    ]);
+  });
+
+  it("has main's internal-error text for a Turn whose step throws on each try", async () => {
+    // Injected fault: building the step's tools fails each time.
+    const harness = await startHarness({
+      tools: () => Promise.reject(new Error("The tool registry is down")),
+    });
+
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+      failureCode: "attempts_exhausted",
+      failureReason: null,
+    });
+    expect(harness.sends().map((send) => send.text)).toEqual([
+      expect.stringMatching(
+        /^I ran into an internal error while processing that\. Reference: /,
       ),
     ]);
   });

@@ -4,10 +4,13 @@
  */
 import { completeObject } from "@/chat/core-model";
 import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
-import { mapBounded } from "@/chat/fan-out";
-import { AGENT_REVIEWED_TOOLS, type GuardianBatch } from "@/chat/guardian/gate";
+import { mapBounded } from "@/fan-out";
+import {
+  ALWAYS_REVIEWED_TOOLS,
+  type GuardianBatch,
+} from "@/chat/guardian/gate";
 import type { Message, ReviewRequest } from "@/chat/guardian/guardian";
-import { instructionAuthor } from "@/chat/conversations/kind-behavior";
+import { instructionAuthor } from "@/threads/kind-behavior";
 import { readTopLevelAgentMessages } from "@/chat/input-tags";
 import { guardianArm } from "./guardian-design-arms";
 import type {
@@ -61,14 +64,6 @@ function omit<T extends object, K extends keyof T>(
 
 /** Each input of the audit, by name. */
 const ABLATIONS: Record<string, Ablation> = {
-  other_person_as_context: {
-    request: (request) =>
-      messages(request, (message) =>
-        message.from === "other_person"
-          ? { ...message, from: "context" }
-          : message,
-      ),
-  },
   brief_as_context: {
     request: (request, batch) => {
       const context = batch.proposals[0]?.context;
@@ -134,13 +129,6 @@ const ABLATIONS: Record<string, Ablation> = {
       proposals: batch.proposals.map((proposal) => omit(proposal, "script")),
     }),
   },
-  no_prior_decisions: {
-    batch: (batch) => ({
-      proposals: batch.proposals.map((proposal) =>
-        omit(proposal, "priorRejectedActions"),
-      ),
-    }),
-  },
   no_plugin_facts: {
     noPluginFacts: true,
   },
@@ -161,27 +149,24 @@ export function selectedAblations(): string[] {
 
 /** The agent arm with one ablation. */
 function ablatedArm(ablation: Ablation): GuardianArm {
-  return guardianArm(
-    (modelId, batch, destinationFacts, app) => {
-      const guardian = createAgentGuardian(
-        app,
-        {
-          completeObject,
-          destinationFacts: ablation.noPluginFacts ? [] : destinationFacts,
-          modelId,
-        },
-        ablation.batch ? ablation.batch(batch) : batch,
-      );
-      return {
-        review: async (request, signal) =>
-          await guardian.review(
-            ablation.request ? ablation.request(request, batch) : request,
-            signal,
-          ),
-      };
-    },
-    { agentReviews: true },
-  );
+  return guardianArm((modelId, batch, destinationFacts, app) => {
+    const guardian = createAgentGuardian(
+      app,
+      {
+        completeObject,
+        destinationFacts: ablation.noPluginFacts ? [] : destinationFacts,
+        modelId,
+      },
+      ablation.batch ? ablation.batch(batch) : batch,
+    );
+    return {
+      review: async (request, signal) =>
+        await guardian.review(
+          ablation.request ? ablation.request(request, batch) : request,
+          signal,
+        ),
+    };
+  });
 }
 
 /** Whether an ablation changes what core builds for this case. */
@@ -192,9 +177,9 @@ async function changesRequest(
   if (!ablation.request && !ablation.batch) return false;
   const reviewed = (
     await mapBounded(request.actions, async (proposal) =>
-      AGENT_REVIEWED_TOOLS.has(proposal.tool.name) ||
+      ALWAYS_REVIEWED_TOOLS.has(proposal.tool.name) ||
       (await gateReviews(proposal))
-        ? withPersonLines(proposal, request.facts, true)
+        ? withPersonLines(proposal, request.facts)
         : undefined,
     )
   ).filter((proposal) => proposal !== undefined);

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -7,38 +7,14 @@ import {
 import {
   type QueueConsumer,
   type QueueMessageMetadata,
-} from "@/chat/queue/provider";
+} from "@/queue/contract";
 import { useAppContext } from "../fixtures/app-context";
+import { freeLocalPort } from "../fixtures/local-port";
 
-const testApp = useAppContext();
-
-// Chat config reads the queue API URL when it loads, so pick the port first.
-// Each test starts its own server on this port.
-const { port, previousEnv } = await vi.hoisted(async () => {
-  const { createServer: createPortProbe } = await import("node:net");
-  const probe = createPortProbe();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const address = probe.address();
-  await new Promise((resolve) => probe.close(resolve));
-  if (!address || typeof address === "string") {
-    throw new Error("No free port for the local queue server");
-  }
-  const previousEnv = {
-    JUNIOR_QUEUE_API_URL: process.env["JUNIOR_QUEUE_API_URL"],
-  };
-  process.env["JUNIOR_QUEUE_API_URL"] = `http://127.0.0.1:${address.port}`;
-  return { port: address.port, previousEnv };
-});
-
-// Later test files in this worker read chat config again.
-afterAll(() => {
-  for (const [name, value] of Object.entries(previousEnv)) {
-    if (value === undefined) {
-      delete process.env[name];
-    } else {
-      process.env[name] = value;
-    }
-  }
+// Each test starts its own local queue server on this port.
+const port = await freeLocalPort();
+const testApp = useAppContext({
+  options: { queue: { apiUrl: `http://127.0.0.1:${port}` } },
 });
 
 let server: LocalVercelQueueServer | undefined;

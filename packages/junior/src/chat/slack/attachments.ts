@@ -12,7 +12,7 @@ import {
 import { and, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorAttachments } from "@/db/schema";
-import { conversationDetailTouch } from "@/chat/conversations/sql/detail-version";
+import { threadDetailTouch } from "@/threads/sql/detail-version";
 import { fileFields } from "@/chat/attachments/store";
 import type { AppContext } from "@/app/context-types";
 
@@ -25,7 +25,7 @@ export async function recordSlackAttachment(args: {
 }): Promise<void> {
   const db = args.db.db();
   await db
-    .with(conversationDetailTouch(db, [args.conversationId]))
+    .with(threadDetailTouch(db, [args.conversationId]))
     .update(juniorAttachments)
     .set({ visionSummary: args.visionSummary })
     .where(

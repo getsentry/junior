@@ -12,6 +12,7 @@ import {
   fetchTextWithRedirects,
   readResponseBytes,
   withTimeout,
+  type HostnameLookup,
 } from "@/chat/tool-support/web/network";
 import type { ToolHooks } from "@/chat/tool-support/types";
 import { extractWebFetchResponse } from "@/chat/tool-support/web/fetch-content";
@@ -50,7 +51,9 @@ export function createWebFetchTool(
   hooks: ToolHooks,
   options: {
     canSendFilesToActiveConversation?: boolean;
-  } = {},
+    /** Resolves each hostname before the fetch checks and pins it. */
+    lookup: HostnameLookup;
+  },
 ) {
   const override = hooks.toolOverrides?.webFetch;
   return zodTool({
@@ -60,9 +63,9 @@ export function createWebFetchTool(
         return override.execute({ url });
       }
 
-      const safeUrl = await assertPublicUrl(url);
+      const safeUrl = await assertPublicUrl(url, options.lookup);
       const response = await withTimeout(
-        fetchTextWithRedirects(safeUrl, MAX_REDIRECTS),
+        fetchTextWithRedirects(safeUrl, MAX_REDIRECTS, options.lookup),
         FETCH_TIMEOUT_MS,
         "fetch",
       );

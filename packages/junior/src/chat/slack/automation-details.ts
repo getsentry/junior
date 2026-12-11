@@ -1,12 +1,12 @@
 import type { AppContext } from "@/app/context-types";
-import { automationCardStatus } from "@/chat/automations/card";
-import { automationTaskText } from "@/chat/automations/task";
+import { automationCardStatus } from "@/automations/card";
+import { automationTaskText } from "@/automations/task";
 import type { SlackEvent } from "@slack/types";
 import * as z from "zod";
-import type { AutomationSummary } from "@/api/schema/automation";
-import { readViewerAutomationSummary } from "@/chat/automations/read";
+import type { AutomationSummary } from "@/automations/schema";
+import { readViewerAutomationSummary } from "@/automations/read";
 import {
-  getDashboardConversationLink,
+  getDashboardThreadLink,
   getDashboardTaskLink,
 } from "@/chat/dashboard-link";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -128,10 +128,7 @@ function renderAutomationDetails(
     "Never run",
   );
   if (automation.lastRunAt && automation.lastConversationId) {
-    lastRun.link = getDashboardConversationLink(
-      app,
-      automation.lastConversationId,
-    );
+    lastRun.link = getDashboardThreadLink(app, automation.lastConversationId);
   }
   fields.push(
     textField(

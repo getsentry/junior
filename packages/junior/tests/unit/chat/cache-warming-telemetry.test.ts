@@ -1,48 +1,43 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
+import { createToolWaitWarmer } from "@/chat/cache-warming/tool-wait";
+import { runCacheWarmup } from "@/chat/cache-warming/warmup";
 import { useAppContext } from "../../fixtures/app-context";
+import {
+  context,
+  definitionsKey,
+  finalReply,
+  MINUTE,
+  scheduledWarmup,
+  turnOf,
+  type QueuedApp,
+} from "../../fixtures/cache-warming-idle";
+import { useInProcessQueue } from "../../fixtures/in-process-queue";
+import { useSentryCapture } from "../../fixtures/sentry";
+import { useDatabase } from "../../fixtures/sql";
 
-const testApp = useAppContext();
+useDatabase();
 
-const { spans } = vi.hoisted(() => ({
-  spans: [] as Array<{ name: string; attributes: Record<string, unknown> }>,
-}));
-
-vi.mock("@/chat/logging", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/logging")>()),
-  withSpan: vi.fn(
-    async (
-      name: string,
-      _op: string,
-      _context: unknown,
-      callback: (
-        setSpanAttributes: (attributes: Record<string, unknown>) => void,
-      ) => Promise<unknown>,
-      attributes: Record<string, unknown> = {},
-    ) => {
-      const span = { name, attributes: { ...attributes } };
-      spans.push(span);
-      return await callback((next) => Object.assign(span.attributes, next));
-    },
-  ),
-}));
-
-const { createToolWaitWarmer } = await import("@/chat/cache-warming/tool-wait");
+const baseApp = useAppContext();
+const queue = useInProcessQueue();
+const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
+const sentry = useSentryCapture();
 
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");
 
 describe("cache warming telemetry", () => {
   afterEach(() => {
     vi.useRealTimers();
-    spans.length = 0;
   });
 
-  it("records a skipped warmup and its reason on the warmup span", async () => {
+  it("records a skipped warmup, its reason and its engine on the warmup span", async () => {
     vi.useFakeTimers();
     const warmer = createToolWaitWarmer(
       testApp(),
       "local:test:cache-warming-telemetry",
+      "core",
     );
     const message: AssistantMessage = {
       role: "assistant",
@@ -77,17 +72,51 @@ describe("cache warming telemetry", () => {
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     warmer.stop();
 
-    expect(spans).toEqual([
-      {
-        name: "cache_warming.warmup",
+    expect(
+      sentry.spans.filter((span) => span.name === "cache_warming.warmup"),
+    ).toEqual([
+      expect.objectContaining({
         attributes: expect.objectContaining({
           "app.cache_warming.cycle": 1,
           "app.cache_warming.outcome": "skipped",
           "app.cache_warming.prefix_tokens": 60_000,
           "app.cache_warming.skip_reason": "few_gaps",
           "app.cache_warming.trigger": "tool_wait",
+          "app.turn.engine": "core",
         }),
-      },
+      }),
     ]);
+  });
+
+  it("labels an idle warmup with the engine of the Turn that went idle", async () => {
+    vi.useFakeTimers();
+    const conversationId = "local:test:cache-warming-telemetry-idle";
+    const recorder = createCacheWarmingRecorder(
+      testApp(),
+      conversationId,
+      { ...turnOf(true), engine: "core" },
+      definitionsKey,
+    );
+    void recorder.wrap((() => undefined) as never)(model, context, {});
+    await recorder.record(finalReply);
+
+    // No reply gaps are recorded, so the first warmup skips.
+    vi.advanceTimersByTime(4 * MINUTE);
+    await runCacheWarmup(testApp(), scheduledWarmup(testApp()));
+
+    expect(
+      sentry.spans.filter((span) => span.name === "cache_warming.warmup"),
+    ).toEqual([
+      expect.objectContaining({
+        attributes: expect.objectContaining({
+          "app.cache_warming.outcome": "skipped",
+          "app.cache_warming.trigger": "idle",
+          "app.turn.engine": "core",
+        }),
+      }),
+    ]);
+    await testApp().state.delete(
+      `junior:cache_warming:conversation:${conversationId}`,
+    );
   });
 });

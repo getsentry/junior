@@ -7,9 +7,8 @@
  * consistent.
  */
 import type { AppContext } from "@/app/context-types";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
-import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
-import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
+import { loadPendingMessageCards } from "@/threads/pending-cards";
+import { resolveThreadConfiguration } from "@/chat/configuration/thread";
 import { configValueSchema } from "@/chat/configuration/types";
 import type {
   ConfigValue,
@@ -21,11 +20,11 @@ import {
   type AgentRun,
 } from "@/chat/agent/types";
 import type { AgentRunResult } from "@/chat/services/turn-result";
-import { finishedRunReply, runDispatchOutcome } from "@/chat/automation-result";
 import {
-  deliversFinalText,
-  postsRunNotices,
-} from "@/chat/conversations/kind-behavior";
+  finishedRunReply,
+  runDispatchOutcome,
+} from "@/automations/dispatch-result";
+import { deliversFinalText, postsRunNotices } from "@/threads/kind-behavior";
 import { getAssistantReplyText } from "@/chat/services/assistant-reply";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { AgentRunError, type ExecuteTurn } from "@/chat/runtime/turn-execution";
@@ -46,8 +45,8 @@ import {
   getAgentTurnDiagnosticsAttributes,
   requireTurnFailureEventId,
 } from "@/chat/services/turn-failure-response";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
+import { createTurnLifecycle } from "@/threads/turn-lifecycle";
+import type { ThreadTurnFailureCode } from "@/threads/history";
 import {
   recordTurnSummary,
   saveTurnCheckpoint,
@@ -73,19 +72,19 @@ import {
   isTurnInputCommitLostError,
 } from "@/chat/runtime/turn";
 import { buildTurnErrorResponse } from "@/chat/services/turn-limit";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
-import { commitAcceptedReply } from "@/chat/conversations/projection";
+import { coerceThreadState } from "@/chat/state/thread";
+import { hydrateThreadMessages } from "@/threads/messages";
+import { commitAcceptedReply } from "@/threads/projection";
 import {
   getPersistedThreadState,
   persistThreadStateById,
 } from "@/chat/runtime/thread-state";
 import { getTurnUserMessage } from "@/chat/runtime/turn-user-message";
 import {
-  markConversationMessage,
+  markThreadMessage,
   recordDeliveredAssistantMessage,
   turnHasReply,
-} from "@/chat/services/conversation-memory";
+} from "@/chat/services/thread-memory";
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { isRetryableSlackPostError } from "@/chat/slack/errors";
 
@@ -216,7 +215,7 @@ function getResumeLogContext(args: ResumeSlackTurnArgs): LogContext {
     messageConversationId: args.conversationId,
     ...actorLogContext(args.run?.actor, args.run?.credentialContext),
     destinationName: args.channelId,
-    assistantUserName: args.app.config.bot.userName,
+    assistantUserName: args.app.config.bot.name,
     modelId: args.app.config.bot.modelId,
   };
 }
@@ -224,27 +223,9 @@ function getResumeLogContext(args: ResumeSlackTurnArgs): LogContext {
 type ResumeFailure = {
   error: unknown;
   eventName: "slack.resume.turn.failed" | "slack.resume.pause_handler.failed";
-  failureCode: ConversationTurnFailureCode;
+  failureCode: ThreadTurnFailureCode;
   resume: ResumeSlackTurnArgs;
 };
-
-async function handleResumeFailure(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  args: ResumeFailure,
-): Promise<void> {
-  try {
-    await failResumedTurn(app, args);
-  } finally {
-    // Index even when the failure notice or a state write throws.
-    await indexEndedTurnEvents(app, {
-      conversationId: args.resume.conversationId,
-      turnId: args.resume.turnId,
-    });
-  }
-}
 
 async function failResumedTurn(
   app: Pick<
@@ -333,10 +314,6 @@ async function completeStoppedResume(
     outcome: "cancelled",
     turnId: resume.turnId,
   });
-  await indexEndedTurnEvents(resume.app, {
-    conversationId: resume.conversationId,
-    turnId: resume.turnId,
-  });
 }
 
 function buildResumedRun(
@@ -356,7 +333,7 @@ function buildResumedRun(
     throw new TypeError("Slack resume requires a Slack Destination");
   }
   const requestDeadline = getTurnRequestDeadline();
-  const threadId = args.conversationId;
+  const slackThreadId = args.conversationId;
   const persistedLocationConfiguration =
     savedRun.environment?.locationConfiguration ??
     (savedRun.environment?.configuration
@@ -395,7 +372,7 @@ function buildResumedRun(
     durability: {
       ...savedRun.durability,
       onSandboxRefChanged: async (sandboxRef) => {
-        await persistThreadStateById(args.app, threadId, {
+        await persistThreadStateById(args.app, slackThreadId, {
           sandboxRef,
         });
         await savedRun.durability?.onSandboxRefChanged?.(sandboxRef);
@@ -446,7 +423,7 @@ async function resumeSlackTurnInContext(
   let shouldScheduleCompletedPluginTasks = false;
   let postDeliveryCommitError: unknown;
   const turnLifecycle = createTurnLifecycle(args.app);
-  let failureCode: ConversationTurnFailureCode = "agent_run_failed";
+  let failureCode: ThreadTurnFailureCode = "agent_run_failed";
   let runArgs = args;
   try {
     const preparedArgs = await args.beforeStart?.();
@@ -503,9 +480,7 @@ async function resumeSlackTurnInContext(
     const conversationId = runArgs.conversationId;
     const visibleConversationId = args.conversationId;
     const sessionId = runArgs.turnId;
-    let deliveryConversation:
-      | ReturnType<typeof coerceThreadConversationState>
-      | undefined;
+    let deliveryConversation: ReturnType<typeof coerceThreadState> | undefined;
     /** Load the resumed conversation once for ordered delivery recording. */
     const getDeliveryConversation = async () => {
       if (deliveryConversation) {
@@ -523,8 +498,8 @@ async function resumeSlackTurnInContext(
         args.app,
         visibleConversationId,
       );
-      const conversation = coerceThreadConversationState(persistedState);
-      await hydrateConversationMessages(args.app, {
+      const conversation = coerceThreadState(persistedState);
+      await hydrateThreadMessages(args.app, {
         conversation,
         conversationId,
       });
@@ -550,7 +525,7 @@ async function resumeSlackTurnInContext(
       const cards = await loadPendingMessageCards(args.app, conversationId);
       const deliveryState = await getDeliveryConversation();
       // Plugin reply formatting reads the configuration that the Run did.
-      const configuration = await resolveConversationConfiguration(args.app, {
+      const configuration = await resolveThreadConfiguration(args.app, {
         configuration: savedRun.environment?.configuration,
         conversationId,
         locationConfiguration: savedRun.environment?.locationConfiguration,
@@ -602,7 +577,7 @@ async function resumeSlackTurnInContext(
       const messageTs = slackMessageTs.at(-1);
       acceptedReply = { slackTs: messageTs };
       const recordedMessageId = recordDeliveredAssistantMessage({
-        assistantName: args.app.config.bot.userName,
+        assistantName: args.app.config.bot.name,
         cards,
         conversation: deliveryState.conversation,
         sessionId: deliveryState.sessionId,
@@ -611,7 +586,7 @@ async function resumeSlackTurnInContext(
         userMessageId: deliveryState.userMessageId,
       });
       if (messageTs) {
-        markConversationMessage(deliveryState.conversation, recordedMessageId, {
+        markThreadMessage(deliveryState.conversation, recordedMessageId, {
           slackTs: messageTs,
         });
       }
@@ -796,7 +771,7 @@ async function resumeSlackTurnInContext(
           };
         } else {
           deferredFailureHandler = async () => {
-            await handleResumeFailure(args.app, {
+            await failResumedTurn(args.app, {
               error: new Error("Resumed Run ended suspended without onSuspend"),
               eventName: "slack.resume.turn.failed",
               failureCode: "agent_run_failed",
@@ -806,7 +781,7 @@ async function resumeSlackTurnInContext(
         }
       } else {
         deferredFailureHandler = async () => {
-          await handleResumeFailure(args.app, {
+          await failResumedTurn(args.app, {
             error: new Error(
               `Resumed Run ended ${outcome.status} without its required callback`,
             ),
@@ -834,11 +809,6 @@ async function resumeSlackTurnInContext(
           "plugin.session.completed_task_schedule.failed",
         );
       }
-    } else if (outcome.status === "completed") {
-      await indexEndedTurnEvents(args.app, {
-        conversationId: runArgs.conversationId,
-        turnId: runArgs.turnId,
-      });
     }
   } catch (error) {
     await status.clear();
@@ -870,7 +840,7 @@ async function resumeSlackTurnInContext(
       }
     } else {
       deferredFailureHandler = async () => {
-        await handleResumeFailure(args.app, {
+        await failResumedTurn(args.app, {
           error: runError,
           eventName: "slack.resume.turn.failed",
           failureCode,
@@ -898,10 +868,6 @@ async function resumeSlackTurnInContext(
       failureCode: "persistence_failed",
       ...(eventId ? { eventId } : undefined),
     });
-    await indexEndedTurnEvents(args.app, {
-      conversationId: runArgs.conversationId,
-      turnId: runArgs.turnId,
-    });
     throw postDeliveryCommitError;
   }
 
@@ -925,7 +891,7 @@ async function resumeSlackTurnInContext(
       }
       return true;
     } catch (pauseError) {
-      await handleResumeFailure(args.app, {
+      await failResumedTurn(args.app, {
         error: pauseError,
         eventName: "slack.resume.pause_handler.failed",
         failureCode: "persistence_failed",

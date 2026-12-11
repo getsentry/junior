@@ -3,7 +3,7 @@ import {
   isPersonInput,
   promptModeTurnTools,
   turnBehavior,
-} from "@/chat/conversations/kind-behavior";
+} from "@/threads/kind-behavior";
 
 const rootTurn = {
   delivery: "location",
@@ -14,15 +14,17 @@ const rootTurn = {
   sessionTasks: true,
   conversationMetadata: true,
   relatedConversations: true,
+  slackFacts: true,
   tools: {
     agents: "children",
     inbox: true,
-    subscriptions: true,
+    joinLeave: true,
     userCustomization: true,
     settings: true,
     reply: false,
     reportBlocked: "none",
     noReply: true,
+    postsToLocation: true,
   },
 };
 
@@ -33,7 +35,14 @@ const personInThreadTurn = {
   sender: "person",
   sessionTasks: false,
   relatedConversations: false,
-  tools: { ...rootTurn.tools, agents: "children_and_parent" },
+  // A child runs outside its root's Slack thread.
+  slackFacts: false,
+  // A child posts nothing to its root's Location.
+  tools: {
+    ...rootTurn.tools,
+    agents: "children_and_parent",
+    postsToLocation: false,
+  },
 };
 
 const agentInThreadTurn = {
@@ -46,16 +55,18 @@ const agentInThreadTurn = {
   sessionTasks: false,
   conversationMetadata: true,
   relatedConversations: false,
+  slackFacts: false,
   tools: {
     agents: "children_and_parent",
     inbox: false,
-    subscriptions: false,
+    joinLeave: false,
     userCustomization: false,
     settings: false,
     reply: false,
     reportBlocked: "parent",
     // An agent's Turn reports to its parent with its final text.
     noReply: false,
+    postsToLocation: false,
   },
 };
 
@@ -78,6 +89,7 @@ const automationTurn = {
   sessionTasks: true,
   conversationMetadata: false,
   relatedConversations: false,
+  slackFacts: true,
   tools: {
     ...rootTurn.tools,
     settings: false,
@@ -98,6 +110,13 @@ describe("turnBehavior", () => {
         relatedConversations: false,
         tools: { ...rootTurn.tools, settings: false },
       },
+    },
+    // A Quick question asks only about its inherited history.
+    {
+      kind: "quick_question",
+      hasParent: false,
+      personInput: true,
+      expected: { ...rootTurn, relatedConversations: false },
     },
     // A person's reply in the run's thread runs like a root Turn.
     {
@@ -144,17 +163,13 @@ describe("turnBehavior", () => {
     },
   );
 
-  // A Thread lists the tools of both senders on every Turn, so its tool list
-  // stays the same.
-  it("lists the tools of both senders on every Turn of a Thread", () => {
-    expect(promptModeTurnTools("thread")).toEqual({
-      ...agentInThreadTurn.tools,
-      inbox: true,
-      subscriptions: true,
-      userCustomization: true,
-      settings: true,
-      noReply: true,
-    });
+  // A root, a Thread, and a child agent list the tools of all their
+  // senders, so a fork sends its parent's tool list.
+  it("lists the same tools on every Turn of a root, a Thread, or a child agent", () => {
+    const shared = { ...rootTurn.tools, reportBlocked: "parent" };
+    for (const mode of ["conversation", "thread", "child_agent"] as const) {
+      expect(promptModeTurnTools(mode)).toEqual(shared);
+    }
   });
 
   // A person's reply lists the run's tools, so the Automation Conversation's

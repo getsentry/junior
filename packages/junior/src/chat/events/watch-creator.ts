@@ -5,7 +5,7 @@
  */
 import { actorSchema, type Actor } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
+import type { ThreadMessageProvenance } from "@/threads/provenance";
 
 /**
  * The person whose instruction the Watch serves. `brief` marks a Watch that a
@@ -69,7 +69,7 @@ export type TurnWatch = z.output<typeof turnWatchSchema>;
  */
 export function watchCreatorFor(run: {
   actor?: Actor | undefined;
-  provenance?: ConversationMessageProvenance | undefined;
+  provenance?: ThreadMessageProvenance | undefined;
   watch?: TurnWatch | undefined;
 }): WatchCreator | undefined {
   if (run.watch) {

@@ -9,8 +9,7 @@ export const JUNIOR_RETENTION_ROUTE = "/api/internal/retention";
 export const JUNIOR_RETENTION_CRON_SCHEDULE = "0 4 * * *";
 export const JUNIOR_AUTO_ARCHIVE_ROUTE = "/api/internal/auto-archive";
 export const JUNIOR_AUTO_ARCHIVE_CRON_SCHEDULE = "17 * * * *";
-export const JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE =
-  "/api/internal/agent/continue";
+export const JUNIOR_THREAD_WORK_CALLBACK_ROUTE = "/api/internal/agent/continue";
 export const JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE = "/api/internal/plugin/tasks";
 export const JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE =
   "/api/internal/workspace/snapshots";
@@ -19,9 +18,19 @@ export const JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE =
   "/api/internal/context/compactions";
 export const JUNIOR_TURN_WAKE_CALLBACK_ROUTE = "/api/internal/turn/wakes";
 export const JUNIOR_TURN_ENDED_CALLBACK_ROUTE = "/api/internal/turn/ended";
+export const JUNIOR_AUTOMATION_TURN_ENDED_CALLBACK_ROUTE =
+  "/api/internal/automations/turn-ended";
+export const JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE =
+  "/api/internal/slack/turn-ended";
+export const JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE =
+  "/api/internal/slack/passive-route";
+export const JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE =
+  "/api/internal/slack/assistant-thread-title";
+export const JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE =
+  "/api/internal/turn/end-tasks";
 export const JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE =
   "/api/internal/delivery/retries";
-export const LEGACY_JUNIOR_CONVERSATION_WORK_FUNCTION =
+export const LEGACY_JUNIOR_THREAD_WORK_FUNCTION =
   "api/internal/agent/continue.ts";
 
 /**

@@ -1,7 +1,7 @@
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
+import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import { assemblePrompt } from "@/core/prompt/assemble";
 import {
   definePromptLayout,
@@ -26,6 +26,8 @@ const CTX: PromptBuildContext = {
     stepSeq: 1,
     attempts: 1,
     resumedFrom: [],
+    resumed: false,
+    tookOverExpiredLease: false,
   },
   history: [],
   inputs: [],
@@ -171,6 +173,51 @@ describe("assemblePrompt", () => {
     ]);
     expect(diagnostics.loaders).toEqual([
       expect.objectContaining({ label: "turn-row", status: "ok" }),
+    ]);
+  });
+
+  it("runs the inputs loader once for all unread inputs, and formats each input with its value", async () => {
+    const loaded: string[][] = [];
+    const notes = loader(
+      "input-notes",
+      (ctx) => {
+        loaded.push(ctx.inputs.map(({ inputId }) => inputId));
+        return Promise.resolve(
+          new Map(
+            ctx.inputs.map(({ inputId }) => [inputId, `note ${inputId}`]),
+          ),
+        );
+      },
+      { timeoutMs: 100 },
+    );
+    const layout = definePromptLayout({
+      systemPrompt: [],
+      messages: [
+        inputs({
+          loader: notes,
+          format: (input, value) => ({
+            message: note(
+              `${String(input.payload["text"])} ${value.get(input.inputId)}`,
+            ),
+            provenance: { authority: "instruction" },
+          }),
+        }),
+      ],
+    });
+    const second = { ...INPUT, inputId: "input-2" };
+
+    const { newMessages, diagnostics } = await assemble(layout, {
+      ...CTX,
+      inputs: [INPUT, second],
+    });
+
+    expect(loaded).toEqual([["input-1", "input-2"]]);
+    expect(newMessages.map(({ message }) => message.content)).toEqual([
+      "How many Turns? note input-1",
+      "How many Turns? note input-2",
+    ]);
+    expect(diagnostics.loaders).toEqual([
+      expect.objectContaining({ label: "input-notes", status: "ok" }),
     ]);
   });
 
@@ -431,13 +478,22 @@ describe("assemblePrompt", () => {
 
   it("keeps the layout order of the system prompt and the messages", async () => {
     const history: Message[] = [userText("Earlier", 0)];
+    const event = {
+      type: "host_note",
+      schemaVersion: 1,
+      payload: { text: "First" },
+      idempotencyKey: "note:first",
+      createdAtMs: 0,
+    };
     const layout = definePromptLayout({
       systemPrompt: [
         { name: "identity", text: "You are Junior." },
         { name: "world", text: "You work at Sentry." },
       ],
       messages: [
-        fragment("first", { format: () => note("First") }),
+        fragment("first", {
+          format: () => ({ message: note("First"), events: [event] }),
+        }),
         inputs({ format: formatInput }),
         fragment("pair", {
           format: () => [note("Second"), note("Third")],
@@ -458,15 +514,30 @@ describe("assemblePrompt", () => {
         userText("Third"),
       ],
       newMessages: [
-        { source: "fragment", fragment: "first", message: userText("First") },
+        {
+          source: "fragment",
+          fragment: "first",
+          message: userText("First"),
+          events: [event],
+        },
         {
           source: "input",
-          inputId: "input-1",
+          inputIds: ["input-1"],
           message: userText("How many Turns?", INPUT_TIME),
           provenance: { authority: "instruction" },
         },
-        { source: "fragment", fragment: "pair", message: userText("Second") },
-        { source: "fragment", fragment: "pair", message: userText("Third") },
+        {
+          source: "fragment",
+          fragment: "pair",
+          message: userText("Second"),
+          events: [],
+        },
+        {
+          source: "fragment",
+          fragment: "pair",
+          message: userText("Third"),
+          events: [],
+        },
       ],
       diagnostics: {
         systemPrompt: [
@@ -685,10 +756,11 @@ describe("assemblePrompt", () => {
           source: "fragment",
           fragment: "recalled-memories",
           message: userText("Thomas likes short replies."),
+          events: [],
         },
         {
           source: "input",
-          inputId: "input-1",
+          inputIds: ["input-1"],
           message: userText("How many Turns?", INPUT_TIME),
           provenance: { authority: "instruction" },
         },

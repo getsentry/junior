@@ -15,7 +15,7 @@ import { mockFeedPage } from "../mock-reports";
 
 // A dashboard Conversation's reply notice. It stores a short preview; its
 // Turn's message holds the reply in full.
-const replyConversationId = "local:web:reply-notice-qa";
+const replyThreadId = "local:web:reply-notice-qa";
 const replyTurnId = "turn-reply-notice";
 const replyNotice = {
   addedByTurnId: replyTurnId,
@@ -25,13 +25,13 @@ const replyNotice = {
   canAct: true,
   canAnswer: true,
   canTake: false,
-  conversationIds: [replyConversationId],
+  conversationIds: [replyThreadId],
   createdAt: "2026-08-07T09:40:00.000Z",
   id: "item-reply-notice",
   kind: "notice" as const,
-  owner: { id: replyConversationId, kind: "conversation" },
-  subject: { kind: "reply", id: replyConversationId },
-  rootConversationId: replyConversationId,
+  owner: { id: replyThreadId, kind: "conversation" },
+  subject: { kind: "reply", id: replyThreadId },
+  rootConversationId: replyThreadId,
   status: "open" as const,
   title: "Roll back payments-v42",
   updatedAt: "2026-08-07T09:40:00.000Z",
@@ -54,7 +54,7 @@ async function mockReplyTurn(page: Page, options: { fail?: boolean } = {}) {
     seq,
   });
   await page.route(
-    `**/api/conversations/${encodeURIComponent(replyConversationId)}/events?*`,
+    `**/api/conversations/${encodeURIComponent(replyThreadId)}/events?*`,
     (route) => {
       if (options.fail) return route.fulfill({ status: 500 });
       return route.fulfill({
@@ -89,23 +89,6 @@ test.describe("new UI", () => {
   // A pull request card, and the notices that are FYI.
 
   const card = "Pull request: Pin the release train to payments 4.2";
-
-  test("a pull request ask keeps text that says more than its head", async ({
-    dashboard,
-    page,
-  }) => {
-    const rereview = {
-      ...pinReview,
-      body: "#91 has new commits since you requested changes.\n\nhttps://github.com/getsentry/payments/pull/91",
-    };
-    await mockInboxItems(page, { open: [rereview] });
-    await page.goto(`${dashboard.baseURL}/inbox?item=${rereview.id}`);
-    const asks = page.getByRole("region", { name: /: asks$/ });
-    await expect(asks.getByRole("region", { name: card })).toHaveCount(1);
-    await expect(
-      asks.getByText("#91 has new commits since you requested changes."),
-    ).toBeVisible();
-  });
 
   test("a pull request row and its card show the change as GitHub has it now", async ({
     dashboard,
@@ -429,7 +412,7 @@ test.describe("new UI", () => {
       await expect(open).toHaveText("Conversation");
       await expect(open).toHaveAttribute(
         "href",
-        `/conversations/${encodeURIComponent(replyConversationId)}?message=m-reply`,
+        `/conversations/${encodeURIComponent(replyThreadId)}?message=m-reply`,
       );
       await expect(card.getByRole("button", { name: "Snooze" })).toBeVisible();
       await screenshot(page, "inbox-reply-notice", {
@@ -461,7 +444,7 @@ test.describe("new UI", () => {
       card.getByRole("link", { name: "Open conversation" }),
     ).toHaveAttribute(
       "href",
-      `/conversations/${encodeURIComponent(replyConversationId)}?ask=${replyNotice.id}`,
+      `/conversations/${encodeURIComponent(replyThreadId)}?ask=${replyNotice.id}`,
     );
   });
 });

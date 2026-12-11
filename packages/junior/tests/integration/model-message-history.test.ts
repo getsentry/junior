@@ -9,11 +9,10 @@ import {
 } from "../fixtures/anthropic-stream";
 import { connectedState } from "@/chat/cache-warming/request";
 import { loadSnapshot, saveSnapshot } from "@/chat/cache-warming/snapshot";
-import { commitMessages } from "@/chat/conversations/projection";
+import { commitMessages } from "@/threads/projection";
 import { createAgent } from "../fixtures/agent";
-import { createWorkspace, deleteWorkspace } from "@/chat/workspaces/store";
+import { createWorkspace, deleteWorkspace } from "@/workspaces/store";
 import { installTestSkills, writeTestSkill } from "../fixtures/skill-dirs";
-import { resetSkillDiscoveryCache } from "@/chat/skills";
 import { mockTitleModel } from "../fixtures/title-model";
 import { signedInViewer } from "../fixtures/user";
 import type { User } from "@sentry/junior-plugin-api";
@@ -21,7 +20,7 @@ import { Hono } from "hono";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { inboxItemListSchema } from "@/api/schema";
-import { juniorConversationParticipants } from "@/db/schema";
+import { juniorThreadParticipants } from "@/db/schema";
 import { changeTodos, setTodoStatusByUser } from "@/chat/todos/store";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -194,7 +193,8 @@ describe("model message history", () => {
       description: "Write release notes.",
       body: "Write them.",
     });
-    resetSkillDiscoveryCache();
+    // A deploy starts a new instance, which has discovered no skills yet.
+    delete skills.app.skillDiscovery.entry;
     const workspace = await createWorkspace(skills.app, {
       name: "docs",
       repos: [{ provider: "github", repo: "getsentry/docs" }],
@@ -221,13 +221,11 @@ describe("model message history", () => {
         "available-skills",
         "workspaces",
       ]);
-      expect(updates[1]!["available-skills"]).toContain(
-        "<name>release-notes</name>",
-      );
+      expect(updates[1]!["available-skills"]).toContain("- release-notes: ");
       expect(updates[1]!["workspaces"]).toContain("- docs: getsentry/docs");
     } finally {
       await fs.rm(path.join(skillRoot, "release-notes"), { recursive: true });
-      resetSkillDiscoveryCache();
+      delete skills.app.skillDiscovery.entry;
       await deleteWorkspace(skills.app, workspace.id);
     }
 
@@ -261,7 +259,7 @@ describe("model message history", () => {
     // are in the database, so a fresh session reads the same ones.
     const self = { conversationId: agent.conversationId() };
     const person = await signedInViewer(testApp(), "person@example.com");
-    await testApp().sql.db().insert(juniorConversationParticipants).values({
+    await testApp().sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
       rootConversationId: agent.conversationId(),
       userId: person.id,

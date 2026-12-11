@@ -2,8 +2,8 @@
  * `junior chat --engine core -p`: one message through the core Turn engine.
  *
  * The CLI is the Source. It runs a local Vercel Queues server that pushes
- * each wake and Turn-ended message to their consumers in this process,
- * and reads the reply from the stored history when the Turn ends.
+ * each wake, Turn-ended and Turn-settled message to their consumers in this
+ * process, and reads the reply from the stored history when the Turn ends.
  * The Turn has no Destination, so the history is the only place that has
  * the reply.
  */
@@ -12,10 +12,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { projectConversationEvents } from "@/chat/pi/conversation-events";
+import { projectThreadEvents } from "@/chat/pi/thread-events";
 import type { EngineContext } from "@/core/engine-context";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { findInputTurn } from "@/core/turn/inbox";
@@ -29,9 +29,14 @@ import {
 } from "@/turn-steps/consumer";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnGroupKey } from "@/turn-steps/group-key";
+import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
   fullName: "Local CLI",
@@ -46,6 +51,7 @@ const TURN_POLL_INTERVAL_MS = 250;
 // without a network call.
 const TURN_WAKE_CALLBACK_URL = `http://cli.localhost/${TURN_WAKE_TOPIC}`;
 const TURN_ENDED_CALLBACK_URL = `http://cli.localhost/${TURN_ENDED_TOPIC}`;
+const TURN_SETTLED_CALLBACK_URL = `http://cli.localhost/${TURN_SETTLED_TOPIC}`;
 
 // The CLI's Turn has no Destination, so Delivery has no reply to send.
 const NO_DELIVERY: Delivery = {
@@ -99,14 +105,14 @@ async function waitForInputTurnEnd(
 }
 
 async function lastAssistantText(
-  { executor, state }: Pick<EngineContext, "executor" | "state">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   conversationId: string,
 ): Promise<string> {
-  const events = await createSqlConversationEventStore(
+  const events = await createSqlThreadEventStore(
     executor,
     state,
   ).loadCurrentHistory(conversationId);
-  const reply = projectConversationEvents(events)
+  const reply = projectThreadEvents(events)
     .messages.filter((message) => message.role === "assistant")
     .at(-1);
   return (reply?.content ?? [])
@@ -123,6 +129,8 @@ export async function runCoreEnginePrompt(
   args: {
     conversationId: string;
     message: string;
+    /** Where the CLI reads Sandbox egress signals, as main's CLI does. */
+    sandboxEgressSignals: SandboxEgressSignalTransport;
   },
 ): Promise<CoreEngineResult> {
   const { config } = app;
@@ -137,19 +145,38 @@ export async function runCoreEnginePrompt(
   const turnWakeCallback = engineCtx.queue.createCallback(
     await turnWakeConsumer(engineCtx, {
       app,
-      client: createGatewayModelClient(app),
+      client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: config.bot,
-      tools: createTurnTools({ executor: engineCtx.executor, app }, config.bot),
+      delivery: NO_DELIVERY,
+      compat__mainWorkQueue: createVercelThreadWorkQueue(app),
+      tools: createTurnTools(
+        {
+          executor: engineCtx.executor,
+          app,
+          compat__mainWorkQueue: createVercelThreadWorkQueue(app),
+          sandboxEgressSignals: args.sandboxEgressSignals,
+        },
+        config.bot,
+      ),
     }),
   );
   // The server stops its pushes when it closes, so the CLI waits until the
-  // Turn-ended consumer has handled the end, such as its end event.
+  // work after the Turn ran. The Turn-ended consumer writes the end event,
+  // then sends the Turn-settled message that the work after the Turn reads.
   let endHandled = false;
-  const turnEnds = turnEndedConsumer(engineCtx, NO_DELIVERY, app);
-  const turnEndedCallback = engineCtx.queue.createCallback({
-    ...turnEnds,
+  const turnEndedCallback = engineCtx.queue.createCallback(
+    turnEndedConsumer(
+      engineCtx,
+      NO_DELIVERY,
+      app,
+      createVercelThreadWorkQueue(app),
+    ),
+  );
+  const turnEndTasks = turnEndTasksConsumer(app, engineCtx);
+  const turnSettledCallback = engineCtx.queue.createCallback({
+    ...turnEndTasks,
     handler: async (payload, metadata) => {
-      await turnEnds.handler(payload, metadata);
+      await turnEndTasks.handler(payload, metadata);
       endHandled = true;
     },
   });
@@ -157,7 +184,7 @@ export async function runCoreEnginePrompt(
     consumers: [
       {
         consumerGroup: "local",
-        topic: TURN_WAKE_TOPIC,
+        topic: engineCtx.queue.wakeTopic,
         url: TURN_WAKE_CALLBACK_URL,
       },
       {
@@ -165,13 +192,20 @@ export async function runCoreEnginePrompt(
         topic: TURN_ENDED_TOPIC,
         url: TURN_ENDED_CALLBACK_URL,
       },
+      {
+        consumerGroup: "local",
+        topic: TURN_SETTLED_TOPIC,
+        url: TURN_SETTLED_CALLBACK_URL,
+      },
     ],
     fetch: async (request) =>
       request.url === TURN_WAKE_CALLBACK_URL
         ? turnWakeCallback(request)
         : request.url === TURN_ENDED_CALLBACK_URL
           ? turnEndedCallback(request)
-          : new Response(null, { status: 404 }),
+          : request.url === TURN_SETTLED_CALLBACK_URL
+            ? turnSettledCallback(request)
+            : new Response(null, { status: 404 }),
     port,
   });
   try {

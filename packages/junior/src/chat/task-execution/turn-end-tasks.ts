@@ -1,17 +1,17 @@
 /**
- * The background work after a Turn ends: plugin session tasks, event search,
- * and Conversation metadata. A failure is logged, so this work never changes
+ * The background work after a Turn ends: plugin session tasks and
+ * Conversation metadata. A failure is logged, so this work never changes
  * the Turn's outcome.
  */
 import type { AppContext } from "@/app/context-types";
-import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
-import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
-import type { TurnBehavior } from "@/chat/conversations/kind-behavior";
+import { THREAD_METADATA_TASK } from "@/threads/metadata/task";
+import type { TurnBehavior } from "@/threads/kind-behavior";
 import { logException } from "@/chat/logging";
 import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
 import {
   processPluginTask,
   scheduleSessionCompletedPluginTasks,
+  type SendPluginTask,
 } from "@/chat/plugins/task-runner";
 
 async function runTask(
@@ -34,28 +34,28 @@ async function runTask(
 
 /**
  * Run the work after one ended Turn. A completed Turn with session tasks
- * runs every session task, which includes event search and metadata. Any
- * other Turn indexes its events, and a completed one also updates its
- * metadata when its behavior asks for it, as a Thread's does.
+ * runs every session task, which includes metadata. Any other completed Turn
+ * updates its metadata when its behavior asks for it, as a Thread's does.
+ * With `send`, the tasks go to the plugin task queue instead of running here.
  */
 export async function runTurnEndTasks(args: {
   app: AppContext;
   behavior: Pick<TurnBehavior, "conversationMetadata" | "sessionTasks">;
   completed: boolean;
   conversationId: string;
+  send?: SendPluginTask;
   turnId: string;
 }): Promise<void> {
   const { behavior, conversationId, turnId } = args;
   const params = { conversationId, sessionId: turnId };
+  const send =
+    args.send ??
+    (async (message: PluginTaskQueueMessage) => {
+      await runTask(args.app, message, conversationId, turnId);
+    });
   if (args.completed && behavior.sessionTasks) {
     try {
-      await scheduleSessionCompletedPluginTasks(
-        args.app,
-        params,
-        async (message) => {
-          await runTask(args.app, message, conversationId, turnId);
-        },
-      );
+      await scheduleSessionCompletedPluginTasks(args.app, params, send);
     } catch (error) {
       logException(
         error,
@@ -68,13 +68,7 @@ export async function runTurnEndTasks(args: {
     }
     return;
   }
-  await indexEndedTurnEvents(args.app, { conversationId, turnId });
   if (args.completed && behavior.conversationMetadata) {
-    await runTask(
-      args.app,
-      { ...CONVERSATION_METADATA_TASK, params },
-      conversationId,
-      turnId,
-    );
+    await send({ ...THREAD_METADATA_TASK, params });
   }
 }

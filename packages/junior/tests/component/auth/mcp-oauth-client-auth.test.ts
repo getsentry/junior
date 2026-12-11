@@ -1,12 +1,20 @@
 import type { AppContext } from "@/app/context";
 import path from "node:path";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFreshAppContext } from "../../fixtures/app-context";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
-  createPluginAppFixture,
-  type PluginAppFixture,
-} from "../../fixtures/plugin-app";
+  getMcpAuthSession,
+  getMcpStoredOAuthCredentials,
+} from "@/chat/mcp/auth-store";
+import {
+  McpAuthorizationRequiredError,
+  PluginMcpClient,
+} from "@/chat/mcp/client";
+import {
+  createMcpOAuthClientProvider,
+  finalizeMcpAuthorization,
+} from "@/chat/mcp/oauth";
+import { createTestAppContext } from "../../fixtures/app-context";
 import {
   mcpHandshakeResponse,
   type McpJsonRpcMessage,
@@ -25,8 +33,6 @@ const CLIENT_ID = "pre-registered-client";
 const CLIENT_SECRET = "pre-registered-secret";
 const AUTHORIZATION_CODE = "authorization-code";
 const ACCESS_TOKEN = "access-token";
-
-const ORIGINAL_ENV = { ...process.env };
 
 /**
  * Serve an MCP server whose authorization server has no registration endpoint
@@ -122,36 +128,21 @@ function useOAuthClientMcpServer() {
 }
 
 describe("pre-registered MCP OAuth client", () => {
-  let pluginApp: PluginAppFixture | undefined;
   let app: AppContext;
 
-  beforeEach(async () => {
-    process.env = {
-      ...ORIGINAL_ENV,
-      JUNIOR_BASE_URL: "https://junior.example.com",
-      OAUTH_CLIENT_MCP_CLIENT_ID: CLIENT_ID,
-      OAUTH_CLIENT_MCP_CLIENT_SECRET: CLIENT_SECRET,
-    };
-    pluginApp = await createPluginAppFixture([PLUGIN_ROOT]);
-    vi.resetModules();
-    app = await createFreshAppContext();
-  });
-
-  afterEach(async () => {
-    await app.state.close();
-    await pluginApp?.cleanup();
-    pluginApp = undefined;
-    process.env = { ...ORIGINAL_ENV };
+  beforeEach(() => {
+    app = createTestAppContext({
+      env: {
+        JUNIOR_BASE_URL: "https://junior.example.com",
+        OAUTH_CLIENT_MCP_CLIENT_ID: CLIENT_ID,
+        OAUTH_CLIENT_MCP_CLIENT_SECRET: CLIENT_SECRET,
+      },
+      paths: { pluginRoots: [PLUGIN_ROOT] },
+    });
   });
 
   it("authorizes and refreshes with the configured client and a separate authorization server", async () => {
     const server = useOAuthClientMcpServer();
-    const { getMcpAuthSession, getMcpStoredOAuthCredentials } =
-      await import("@/chat/mcp/auth-store");
-    const { McpAuthorizationRequiredError, PluginMcpClient } =
-      await import("@/chat/mcp/client");
-    const { createMcpOAuthClientProvider, finalizeMcpAuthorization } =
-      await import("@/chat/mcp/oauth");
     const plugin = app.catalog.getDefinition(PROVIDER);
     if (!plugin) throw new Error(`Missing ${PROVIDER} fixture plugin`);
     const connect = async () =>

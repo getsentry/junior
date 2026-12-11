@@ -6,9 +6,9 @@ summary: Understand the difference between skills, tools, plugins, and sandbox c
 prerequisites:
   - /start-here/overview/
 related:
+  - /concepts/skills-and-plugins/just-in-time-steering/
   - /extend/
-  - /concepts/security-and-authority/
-  - /concepts/watches/
+  - /concepts/security-and-authority/guardian/
 ---
 
 Junior combines instructions with configured capabilities.
@@ -24,7 +24,7 @@ Junior combines instructions with configured capabilities.
 
 ## Skills
 
-Skills are focused playbooks loaded when they match the request.
+Skills are focused playbooks loaded when they match the request. They are one source of [just-in-time steering](/concepts/skills-and-plugins/just-in-time-steering/).
 
 - Local skills live in `app/skills/<skill-name>/SKILL.md`.
 - Plugins can include their own skills.
@@ -34,7 +34,7 @@ If a skill needs a CLI, system package, MCP server, or credential flow, declare 
 
 ### Invoke a skill
 
-Write `$skill-name` in a message or an automation instruction to run that skill, for example `$weekly-report getsentry/junior`. One message can invoke up to six skills. The model loads each invoked skill before it acts. An automation in skill mode works the same way: its run names the skill, and the model loads it. Junior still accepts the older `/skill-name` form. Only a person's own message or an automation's instructions invoke a skill. A reference in other text, such as event text, a child agent's task, or a child agent's result, does not. Do not describe invocation syntax inside a skill. Junior handles invocation.
+Write `$skill-name` in a message or an automation instruction to run that skill, for example `$weekly-report getsentry/junior`. One message can invoke up to six skills. Junior loads each invoked skill before the model acts. An automation in skill mode works the same way: its run names the skill, and Junior loads it. Junior still accepts the older `/skill-name` form. Only a person's own message or an automation's instructions invoke a skill. A reference in other text, such as event text, a child agent's task, or a child agent's result, does not. Do not describe invocation syntax inside a skill. Junior handles invocation.
 
 Set `disable-model-invocation: true` in the skill frontmatter when only a person should start the skill. Junior also reads `policy.allow_implicit_invocation: false` in a Codex `agents/openai.yaml` file the same way. Junior then loads the skill only after a person's message invokes it with `$skill-name`, or when a skill that the model can load references it as `$skill-name` in its `SKILL.md`. After Junior loads the skill once, it stays available for the rest of the conversation. Other mentions of the name, and references in `references/` files, do not count.
 
@@ -52,7 +52,7 @@ Plugins run as trusted application code. The host still owns credential handling
 
 ## Tools
 
-Core tools are part of Junior. Plugins and MCP servers can add more tools. Every tool has an input contract, and actions may require review before they run.
+Core tools are part of Junior. Plugins and MCP servers can add more tools. Every tool has an input contract, and actions may require [review](/concepts/security-and-authority/guardian/) before they run.
 
 Tool output is treated as data. It cannot change the active user, destination, or credential authority.
 
@@ -66,4 +66,4 @@ Keep package installs, CLIs, MCP servers, and API-key configuration in `plugin.y
 
 ## Next Step
 
-Browse [Plugins](/extend/) for available integrations. Read [Security & Authority](/concepts/security-and-authority/) for capability and review boundaries.
+Read [Just-in-Time Steering](/concepts/skills-and-plugins/just-in-time-steering/) to see how skills, tools, and Events guide each step, or browse [Plugins](/extend/) for available integrations.

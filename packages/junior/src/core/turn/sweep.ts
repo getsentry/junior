@@ -3,14 +3,20 @@
 // between the two leaves the work waiting forever. The sweep wakes the
 // Conversation again, or sends the message, once. A false find costs one
 // message. Each find is a warning: a publish or a redelivery is failing.
-import { logWarn } from "@/chat/logging";
+import { and, eq, lt, notExists, or, sql } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
-import { countMetric, withSpan } from "@/core/telemetry";
-import { findStaleUnpublishedEnds, publishEndedTurns } from "@/core/turn/ended";
-import { findUnplacedConversations } from "@/core/turn/inbox";
-import { findStalledTurns } from "@/core/turn/state";
+import {
+  findStaleUnhandledEnds,
+  findStaleUnpublishedEnds,
+  publishEndedTurns,
+  resendUnhandledEnd,
+} from "@/core/turn/ended";
+import { findUnplacedThreads } from "@/core/turn/inbox";
+import { endWorkPending, turnAhead } from "@/core/turn/run-order";
+import { pastNotBefore } from "@/core/turn/state";
 import { expireWaits, findExpiredWaits } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
+import { juniorTurns } from "@/db/schema/turns";
 
 // Longer than any delay that core asks of the queue, so a Turn or input this
 // old is stalled, not waiting.
@@ -27,25 +33,27 @@ type Stalled = {
 /**
  * Wakes, once each, the Conversations of Turns that no message will reach
  * and of inputs that no placement will reach, ends expired waits, and sends
- * the Turn-ended messages that are not sent.
+ * the Turn-ended messages that are not sent, or whose work has not finished.
  */
 export async function sweepTurns(
   ctx: Pick<
     EngineContext,
-    "executor" | "queue" | "reportTurnEnded" | "queueSecret"
+    "executor" | "queue" | "reportTurnEnded" | "queueSecret" | "tracer" | "log"
   >,
 ): Promise<void> {
-  await withSpan(
+  await ctx.tracer.withSpan(
     "turn.sweep",
     {},
     async (span) => {
       const options = { staleMs: STALE_MS, limit: BATCH };
-      const [turns, unplaced, expired, unpublished] = await Promise.all([
-        findStalledTurns(ctx, options),
-        findUnplacedConversations(ctx, options),
-        findExpiredWaits(ctx, { limit: BATCH }),
-        findStaleUnpublishedEnds(ctx, options),
-      ]);
+      const [turns, unplaced, expired, unpublished, unhandled] =
+        await Promise.all([
+          findStalledTurns(ctx, options),
+          findUnplacedThreads(ctx, options),
+          findExpiredWaits(ctx, { limit: BATCH }),
+          findStaleUnpublishedEnds(ctx, options),
+          findStaleUnhandledEnds(ctx, options),
+        ]);
       // A wait too long for a queue delay ends here. The heartbeat runs the
       // sweep each minute.
       let ended = 0;
@@ -60,7 +68,16 @@ export async function sweepTurns(
           // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
           await publishEndedTurns(ctx, found.conversationId);
         }
-        reportRequeued({ ...found, reason: "end_unpublished" });
+        reportRequeued(ctx, { ...found, reason: "end_unpublished" });
+      }
+      // The next Turn waits for this work, so a lost message would hold it.
+      for (const found of unhandled) {
+        // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
+        await resendUnhandledEnd(ctx, {
+          conversationId: found.conversationId,
+          turnId: found.turnId,
+        });
+        reportRequeued(ctx, { ...found, reason: "end_unhandled" });
       }
       const byConversation = new Map<string, Stalled>();
       for (const found of [
@@ -74,10 +91,15 @@ export async function sweepTurns(
           byConversation.set(found.conversationId, found);
         }
       }
+      // One wake each time the stall grows by `STALE_MS`, not one each
+      // minute: an input that a hold keeps waiting stays unplaced, and the
+      // hold already wakes it.
       for (const found of byConversation.values()) {
         // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
-        await publishWake(ctx, found.conversationId);
-        reportRequeued(found);
+        await publishWake(ctx, found.conversationId, {
+          idempotencyKey: `sweep:${found.conversationId}:${Math.floor(found.stalledMs / STALE_MS)}`,
+        });
+        reportRequeued(ctx, found);
       }
       span.setAttributes({
         "app.turn.sweep.requeued": byConversation.size,
@@ -86,21 +108,86 @@ export async function sweepTurns(
           turns.length === BATCH ||
           unplaced.length === BATCH ||
           expired.length === BATCH ||
-          unpublished.length === BATCH,
+          unpublished.length === BATCH ||
+          unhandled.length === BATCH,
       });
     },
     { newTrace: true },
   );
 }
 
-function reportRequeued(found: Stalled): void {
-  countMetric("turn.sweep.requeued", {
+function reportRequeued(
+  { log, tracer }: Pick<EngineContext, "log" | "tracer">,
+  found: Stalled,
+): void {
+  tracer.countMetric("turn.sweep.requeued", {
     "app.turn.sweep.reason": found.reason,
   });
-  logWarn("turn.sweep.requeued", {
+  log.warn("turn.sweep.requeued", {
     "app.turn.id": found.turnId,
     "gen_ai.conversation.id": found.conversationId,
     "app.turn.sweep.reason": found.reason,
     "app.turn.sweep.stalled_ms": found.stalledMs,
+  });
+}
+
+/** A Turn that no queue message will touch again. */
+type StalledTurn = {
+  turnId: string;
+  conversationId: string;
+  reason: "queued_lost" | "lease_expired";
+  stalledMs: number;
+};
+
+/**
+ * Finds Turns that a claim could take now but that no wake is likely to
+ * reach: the next queued Turn of its Conversation, unchanged for `staleMs`
+ * and past its `not_before`, and running Turns whose lease expired `staleMs`
+ * ago. The queue redelivers a dead invocation's wake soon after its lease
+ * expires, so only a Turn that missed that redelivery is stalled.
+ */
+async function findStalledTurns(
+  { executor }: Pick<EngineContext, "executor">,
+  { staleMs, limit }: { staleMs: number; limit: number },
+): Promise<StalledTurn[]> {
+  const staleBefore = sql`now() - make_interval(secs => ${staleMs / 1000})`;
+  const rows = await executor
+    .db()
+    .select({
+      turnId: juniorTurns.id,
+      conversationId: juniorTurns.conversationId,
+      state: juniorTurns.state,
+      updatedAt: juniorTurns.updatedAt,
+      leaseExpiresAt: juniorTurns.leaseExpiresAt,
+    })
+    .from(juniorTurns)
+    .where(
+      or(
+        and(
+          eq(juniorTurns.state, "queued"),
+          lt(juniorTurns.updatedAt, staleBefore),
+          pastNotBefore(),
+          notExists(turnAhead({ executor })),
+          notExists(endWorkPending({ executor })),
+        ),
+        and(
+          eq(juniorTurns.state, "running"),
+          lt(juniorTurns.leaseExpiresAt, staleBefore),
+        ),
+      ),
+    )
+    .limit(limit);
+  const nowMs = Date.now();
+  return rows.map((row) => {
+    const since =
+      row.state === "running" && row.leaseExpiresAt
+        ? row.leaseExpiresAt
+        : row.updatedAt;
+    return {
+      turnId: row.turnId,
+      conversationId: row.conversationId,
+      reason: row.state === "running" ? "lease_expired" : "queued_lost",
+      stalledMs: Math.max(0, nowMs - since.getTime()),
+    };
   });
 }

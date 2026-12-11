@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context-types";
-import { readLastUserMessageAtByConversation } from "@/api/conversations/user-message-activity";
-import { rootConversationIsArchived } from "@/chat/conversations/sql/participants";
+import { readLastUserMessageAtByThread } from "@/threads/user-message-activity";
+import { rootThreadIsArchived } from "@/threads/sql/participants";
 import {
-  isConversationWorkDone,
-  listConversationWork,
+  isThreadWorkDone,
+  listThreadWork,
 } from "@/chat/plugins/unfinished-work";
 import type { WorkState } from "./model";
 
@@ -19,9 +19,9 @@ export async function readSegmentState(
   nowMs: number,
 ): Promise<{ workState: WorkState; archived: boolean }> {
   const [work, conversation, rootArchived] = await Promise.all([
-    listConversationWork(app, [conversationId]),
+    listThreadWork(app, [conversationId]),
     app.stores.conversations.get({ conversationId }),
-    rootConversationIsArchived(app.sql, conversationId),
+    rootThreadIsArchived(app.sql, conversationId),
   ]);
   const archived = rootArchived || conversation?.archivedAtMs !== undefined;
   // A failed hook can hide open work. `none` keeps the segment that most
@@ -33,10 +33,10 @@ export async function readSegmentState(
     return { workState: "open", archived };
   }
   const lastUserMessageAt = (
-    await readLastUserMessageAtByConversation(app.sql.db(), [conversationId])
+    await readLastUserMessageAtByThread(app.sql.db(), [conversationId])
   ).get(conversationId);
   // No grace period: the work is done when it finished before now.
-  const done = isConversationWorkDone(
+  const done = isThreadWorkDone(
     {
       assignedWork: true,
       finishedWorkAt: work.finishedAtById[conversationId],

@@ -24,6 +24,6 @@ export function exampleDashboardAuthRequired(): boolean {
 }
 
 /** Return whether the example dashboard should overlay visual-QA fixtures. */
-export function exampleDashboardMockConversations(): boolean {
+export function exampleDashboardMockThreads(): boolean {
   return process.env["JUNIOR_DASHBOARD_MOCK_CONVERSATIONS"] === "true";
 }

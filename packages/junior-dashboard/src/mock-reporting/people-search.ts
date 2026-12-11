@@ -1,22 +1,22 @@
 import type { Hono } from "hono";
 import { jsonResponse, type JuniorApiVariables } from "@sentry/junior/api";
 import {
-  conversationInviteBodySchema,
-  conversationInviteResponseSchema,
-  conversationParamsSchema,
+  threadInviteBodySchema,
+  threadInviteResponseSchema,
+  threadParamsSchema,
   peopleSearchQuerySchema,
   peopleSearchReportSchema,
   userSearchQuerySchema,
   userSearchReportSchema,
-  type ConversationInviteBody,
-  type ConversationInviteResponse,
+  type ThreadInviteBody,
+  type ThreadInviteResponse,
   type MentionablePerson,
   type PeopleSearchReport,
   type UserSearchQuery,
   type UserSearchResult,
 } from "@sentry/junior/api/schema";
 import { errorResponse } from "./errors";
-import { readMockConversationDetail } from "./fixtures";
+import { readMockThreadDetail } from "./fixtures";
 import { addMockLeadParticipant, withMockSpace } from "./spaces";
 
 // The API returns at most this many people per search.
@@ -109,12 +109,12 @@ export function registerMockPeopleSearchRoutes(
       searchMockPeople(query.data.q),
     );
   });
-  app.post("/conversations/:conversationId/invites", async (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
+  app.post("/conversations/:conversationId/participants", async (c) => {
+    const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
     }
-    const body = conversationInviteBodySchema.safeParse(await c.req.json());
+    const body = threadInviteBodySchema.safeParse(await c.req.json());
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
     }
@@ -123,7 +123,7 @@ export function registerMockPeopleSearchRoutes(
       return errorResponse("Conversation not found.", 404);
     }
     if (result === "person") return errorResponse("Person not found.", 404);
-    return jsonResponse(conversationInviteResponseSchema, result);
+    return jsonResponse(threadInviteResponseSchema, result);
   });
 }
 
@@ -151,8 +151,8 @@ function searchMockPeople(query: string): PeopleSearchReport {
  */
 function inviteMockPerson(
   conversationId: string,
-  body: ConversationInviteBody,
-): ConversationInviteResponse | "conversation" | "person" {
+  body: ThreadInviteBody,
+): ThreadInviteResponse | "conversation" | "person" {
   const detail = readMockDetail(conversationId);
   if (!detail?.canInvite) return "conversation";
   const person = MOCK_MENTIONABLE_PEOPLE.find(
@@ -175,7 +175,7 @@ function inviteMockPerson(
 
 /** A mock detail with its Space, as the detail route answers it. */
 function readMockDetail(conversationId: string) {
-  const detail = readMockConversationDetail(conversationId);
+  const detail = readMockThreadDetail(conversationId);
   return detail ? withMockSpace(detail) : undefined;
 }
 

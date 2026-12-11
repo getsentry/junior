@@ -1,21 +1,21 @@
-import type { AppContext } from "@/app/context-types";
 /**
  * The core link type of dashboard Automation links. An Automation card
  * reads the Automation live with the access rule of the Automations view,
  * so an Annotation of an Automation stores only its title and its link.
  */
+import type { AppContext } from "@/app/context-types";
 import {
   eventTriggerText,
   type ObjectAnnotation,
   type User,
 } from "@sentry/junior-plugin-api";
-import type { AutomationSummary } from "@/api/schema/automation";
+import type { AutomationSummary } from "@/automations/schema";
 import {
   readViewerAutomationSummary,
   resolveViewerTaskCandidate,
-} from "@/chat/automations/read";
-import { automationCardStatus } from "@/chat/automations/card";
-import { automationTaskDescription } from "@/chat/automations/task";
+} from "@/automations/read";
+import { automationCardStatus } from "@/automations/card";
+import { automationTaskDescription } from "@/automations/task";
 import {
   getDashboardTaskLink,
   parseDashboardTaskLink,

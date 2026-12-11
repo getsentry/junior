@@ -1,154 +1,51 @@
-import { createWebSource } from "@sentry/junior-plugin-api";
-import { afterAll, describe, expect, it, vi } from "vitest";
-import { createLocalSource, type Destination } from "@sentry/junior-plugin-api";
-
-/**
- * Proves the `run.actors` runtime threading contract: the live actors getter
- * passed into the plugin
- * hook runner is seeded from the run actor and grows as steering messages
- * with a resolvable actor drain into the run, without ever including an
- * unattributable steering message.
- */
-
-const originalStateAdapter = process.env["JUNIOR_STATE_ADAPTER"];
-process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-
-const { captured } = vi.hoisted(() => ({
-  captured: {
-    actorsGetter: undefined as (() => unknown[]) | undefined,
-    runActor: undefined as unknown,
-  },
-}));
-
-vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@earendil-works/pi-agent-core")>();
-  class MockAgent {
-    state: {
-      messages: unknown[];
-      model: unknown;
-      systemPrompt: string;
-      tools: unknown[];
-    };
-    private prepareNextTurn?:
-      | ((context?: unknown) => Promise<unknown> | unknown)
-      | undefined;
-    private listeners: Array<(event: unknown) => unknown> = [];
-
-    constructor(input: {
-      prepareNextTurn?: () => Promise<unknown> | unknown;
-      prepareNextTurnWithContext?: (
-        context: unknown,
-      ) => Promise<unknown> | unknown;
-      initialState: {
-        model: unknown;
-        systemPrompt: string;
-        tools: unknown[];
-      };
-    }) {
-      this.state = {
-        // Pi puts the leading system message there, like the real Agent.
-        messages: [
-          {
-            role: "system",
-            content: input.initialState.systemPrompt,
-            timestamp: 0,
-          },
-        ],
-        model: input.initialState.model,
-        systemPrompt: input.initialState.systemPrompt,
-        tools: input.initialState.tools,
-      };
-      this.prepareNextTurn =
-        input.prepareNextTurnWithContext ?? input.prepareNextTurn;
-    }
-
-    subscribe(listener: (event: unknown) => unknown) {
-      this.listeners.push(listener);
-      return () => undefined;
-    }
-
-    abort() {}
-
-    async continue() {
-      this.state.messages.push({
-        role: "assistant",
-        content: [{ type: "text", text: "Continued." }],
-        stopReason: "stop",
-      });
-      return {};
-    }
-
-    async prompt(message: unknown) {
-      this.state.messages.push(message);
-      // Like Pi 0.85.1: `turn_end` listeners, then the next-turn hook before
-      // the next model call.
-      for (const listener of this.listeners) {
-        await listener({ type: "turn_end", message, toolResults: [] });
-      }
-      await this.prepareNextTurn?.({
-        context: { messages: this.state.messages },
-      });
-      this.state.messages.push({
-        role: "assistant",
-        content: [{ type: "text", text: "Done." }],
-        stopReason: "stop",
-      });
-      return {};
-    }
-
-    steer(message: unknown) {
-      this.state.messages.push(message);
-    }
-  }
-
-  return { ...actual, Agent: MockAgent };
-});
-
-vi.mock("@/chat/pi/client", () => ({
-  GEN_AI_PROVIDER_NAME: "vercel-ai-gateway",
-  GEN_AI_SERVER_ADDRESS: "ai-gateway.vercel.sh",
-  GEN_AI_SERVER_PORT: 443,
-  completeObject: async () => ({
-    object: {
-      reasoning_level: "medium",
-      profile: "standard",
-      confidence: 1,
-      reason: "test-router",
-    },
-  }),
-  getGatewayApiKey: () => "test-gateway-key",
-}));
-
-vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
-  resolveGatewayModel: (modelId: string) => ({ id: modelId }),
-}));
-
-vi.mock("@/chat/plugins/hooks/runner", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/chat/plugins/hooks/runner")>();
-  return {
-    ...actual,
-    createPluginHookRunner: (
-      app: Parameters<typeof actual.createPluginHookRunner>[0],
-      input: Parameters<typeof actual.createPluginHookRunner>[1] = {},
-    ) => {
-      captured.actorsGetter = input.actors as (() => unknown[]) | undefined;
-      captured.runActor = input.actor;
-      return actual.createPluginHookRunner(app, input);
-    },
-  };
-});
-
+import {
+  createLocalSource,
+  createWebSource,
+  defineJuniorPlugin,
+  type Actor,
+  type Destination,
+} from "@sentry/junior-plugin-api";
+import { beforeEach, describe, expect, it } from "vitest";
 import { executeAgentRun } from "@/chat/agent";
+import type { AgentDurability } from "@/chat/agent/types";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { useAppContext } from "../../fixtures/app-context";
+import { mockAnthropicStream } from "../../fixtures/anthropic-stream";
+import { mockEmbeddings } from "../../fixtures/retrieval-models";
 import { useDatabase } from "../../fixtures/sql";
 
-useDatabase();
+/**
+ * Proves the `run.actors` runtime threading contract: plugin hooks see the
+ * run actor first, and the actors of steering messages after they drain into
+ * the run, without ever an unattributable steering message.
+ */
 
-const testApp = useAppContext();
+// The actors that a plugin's `beforeToolExecute` saw, one entry per tool call.
+const toolCalls: Array<{ actor: Actor | undefined; actors: Actor[] }> = [];
+
+useDatabase();
+// Prompt hooks embed the Turn input for recall.
+beforeEach(() => {
+  mockEmbeddings(() => [1, 0]);
+  toolCalls.length = 0;
+});
+
+const testApp = useAppContext({
+  plugins: [
+    defineJuniorPlugin({
+      manifest: {
+        name: "actors",
+        displayName: "Actors",
+        description: "Records the run actors that tool hooks see",
+      },
+      hooks: {
+        beforeToolExecute(ctx) {
+          toolCalls.push({ actor: ctx.actor, actors: ctx.actors ?? [] });
+        },
+      },
+    }),
+  ],
+});
 
 const LOCAL_DESTINATION = {
   platform: "local",
@@ -174,51 +71,34 @@ const BATCHED_ACTOR = {
   fullName: "Batched Actor",
 } as const;
 
-describe("run actor composition", () => {
-  afterAll(() => {
-    if (originalStateAdapter === undefined) {
-      delete process.env["JUNIOR_STATE_ADAPTER"];
-    } else {
-      process.env["JUNIOR_STATE_ADAPTER"] = originalStateAdapter;
+/**
+ * Inject one batch of steering messages after each model call, in order:
+ * first a message without a known actor, then one from `STEERING_ACTOR`.
+ */
+function steeringBatches(): AgentDurability["drainSteeringMessages"] {
+  const batches: Array<{ authority: "instruction"; actor?: Actor }> = [
+    { authority: "instruction" },
+    { authority: "instruction", actor: STEERING_ACTOR },
+  ];
+  return async (inject) => {
+    const provenance = batches.shift();
+    if (provenance) {
+      await inject([{ text: "steer me", provenance }]);
     }
-  });
+    return [];
+  };
+}
 
-  it("seeds the live actors getter with the run actor and grows it as steering drains", async () => {
-    await executeAgentRun(testApp(), {
-      conversationId: LOCAL_DESTINATION.conversationId,
-      turnId: "turn-run-actors",
-      instruction: {
-        text: "hello",
-      },
-      destination: LOCAL_DESTINATION,
-      source: LOCAL_SOURCE,
-      actor: RUN_ACTOR,
-      durability: {
-        drainSteeringMessages: async (inject) => {
-          await inject([
-            {
-              text: "steer me",
-              provenance: { authority: "instruction", actor: STEERING_ACTOR },
-            },
-          ]);
-          return [];
-        },
-      },
-    });
-
-    expect(captured.runActor).toEqual(RUN_ACTOR);
-    expect(captured.actorsGetter?.()).toEqual([RUN_ACTOR, STEERING_ACTOR]);
-  });
-
-  it("seeds the live actors getter from a fresh run's committed prefix", async () => {
+describe("run actor composition", () => {
+  it("shows plugin hooks the committed actors, and those that steering adds", async () => {
     const conversationId = LOCAL_DESTINATION.conversationId;
-    const sessionId = "turn-run-actors-batched";
-
+    const turnId = "turn-run-actors";
+    // A fresh run's committed prefix: batched input from another actor.
     await upsertTurnRecord(testApp(), {
       source: createWebSource(conversationId),
       actor: RUN_ACTOR,
       conversationId,
-      turnId: sessionId,
+      turnId,
       sliceId: 1,
       state: "running",
       piMessages: [
@@ -232,40 +112,33 @@ describe("run actor composition", () => {
         { authority: "instruction", actor: BATCHED_ACTOR },
       ],
     });
+    const systemTime = (id: string) => [
+      { type: "tool_use" as const, id, name: "systemTime", input: {} },
+    ];
+    mockAnthropicStream(testApp().config.bot.modelId, [
+      systemTime("call-1"),
+      systemTime("call-2"),
+      systemTime("call-3"),
+      [{ type: "text", text: "Done." }],
+    ]);
 
     await executeAgentRun(testApp(), {
       conversationId,
-      turnId: sessionId,
+      turnId,
       instruction: { text: "hello" },
       destination: LOCAL_DESTINATION,
       source: LOCAL_SOURCE,
       actor: RUN_ACTOR,
+      durability: { drainSteeringMessages: steeringBatches() },
     });
 
-    expect(captured.runActor).toEqual(RUN_ACTOR);
-    expect(captured.actorsGetter?.()).toEqual([BATCHED_ACTOR, RUN_ACTOR]);
-  });
-
-  it("does not credit an unresolvable steering actor", async () => {
-    await executeAgentRun(testApp(), {
-      conversationId: LOCAL_DESTINATION.conversationId,
-      turnId: "turn-run-actors-unresolved",
-      instruction: {
-        text: "hello",
-      },
-      destination: LOCAL_DESTINATION,
-      source: LOCAL_SOURCE,
-      actor: RUN_ACTOR,
-      durability: {
-        drainSteeringMessages: async (inject) => {
-          await inject([
-            { text: "steer me", provenance: { authority: "instruction" } },
-          ]);
-          return [];
-        },
-      },
-    });
-
-    expect(captured.actorsGetter?.()).toEqual([RUN_ACTOR]);
+    expect(toolCalls).toEqual([
+      // Before any steering.
+      { actor: RUN_ACTOR, actors: [BATCHED_ACTOR, RUN_ACTOR] },
+      // After a steering message without a known actor.
+      { actor: RUN_ACTOR, actors: [BATCHED_ACTOR, RUN_ACTOR] },
+      // After a steering message from another actor.
+      { actor: RUN_ACTOR, actors: [BATCHED_ACTOR, RUN_ACTOR, STEERING_ACTOR] },
+    ]);
   });
 });

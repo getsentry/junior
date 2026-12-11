@@ -1,21 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSlackSource } from "@sentry/junior-plugin-api";
+import {
+  createSlackSource,
+  defineJuniorPlugin,
+} from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { mswServer } from "../../msw/server";
 import type { PluginOAuthConfig } from "@/chat/plugins/types";
 import { queueSlackApiError } from "../../msw/handlers/slack-api";
 
-const {
-  BASE_URL,
-  lookupSlackActorMock,
-  resolvePluginOAuthAccountMock,
-  waitUntilCallbacks,
-} = vi.hoisted(() => ({
-  BASE_URL: "https://example.com",
-  lookupSlackActorMock: vi.fn(),
-  resolvePluginOAuthAccountMock: vi.fn(),
-  waitUntilCallbacks: [] as Array<() => Promise<unknown> | void>,
-}));
+const BASE_URL = "https://example.com";
+const waitUntilCallbacks: Array<() => Promise<unknown> | void> = [];
+// The GitHub plugin's account hook. Each test sets the account it returns.
+const resolveOAuthAccount = vi.fn();
 
 const SENTRY_OAUTH_CONFIG = {
   clientIdEnv: "SENTRY_CLIENT_ID",
@@ -60,26 +56,15 @@ function oauthPlugin(
   };
 }
 
-vi.mock("@/chat/slack/user", () => ({
-  lookupSlackActor: lookupSlackActorMock,
-}));
-
-vi.mock("@/chat/plugins/credential-hooks", () => ({
-  resolvePluginOAuthAccount: resolvePluginOAuthAccountMock,
-}));
-
-vi.mock("@/chat/conversations/projection", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/conversations/projection")>()),
-  recordAuthenticationLinked: vi.fn(async () => undefined),
-}));
-
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { AppContext } from "@/app/context-types";
 import { useAppContext } from "../../fixtures/app-context";
+import { patchConfig } from "../../fixtures/config";
+import { useDatabase } from "../../fixtures/sql";
 import { GET } from "@/handlers/oauth-callback";
 import type { WaitUntilFn } from "@/handlers/types";
 
-const ORIGINAL_ENV = { ...process.env };
+useDatabase();
 
 const testWaitUntil: WaitUntilFn = (task) => {
   waitUntilCallbacks.push(typeof task === "function" ? task : () => task);
@@ -87,14 +72,17 @@ const testWaitUntil: WaitUntilFn = (task) => {
 
 let catalog: AppContext["catalog"];
 
-beforeEach(() => {
-  process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-});
 const testApp = useAppContext({
   env: {
+    EXAMPLE_CLIENT_ID: "example-client-id",
+    EXAMPLE_CLIENT_SECRET: "example-client-secret",
+    GITHUB_APP_CLIENT_ID: "github-client-id",
+    GITHUB_APP_CLIENT_SECRET: "github-client-secret",
     JUNIOR_BASE_URL: BASE_URL,
     JUNIOR_BOT_NAME: "junior",
     JUNIOR_STATE_ADAPTER: "memory",
+    SENTRY_CLIENT_ID: "client-id",
+    SENTRY_CLIENT_SECRET: "client-secret",
   },
   pluginConfig: {
     inlineManifests: [
@@ -108,24 +96,22 @@ const testApp = useAppContext({
       oauthPlugin("github", "GitHub", "api.github.com", GITHUB_OAUTH_CONFIG),
     ],
   },
+  // The catalog reads the manifest above. Hooks come from the registration.
+  plugins: [
+    defineJuniorPlugin({
+      ...oauthPlugin("github", "GitHub", "api.github.com", GITHUB_OAUTH_CONFIG),
+      hooks: { resolveOAuthAccount },
+    }),
+  ],
 });
 beforeEach(async () => {
   catalog = testApp().catalog;
   await testApp().state.connect();
-  lookupSlackActorMock.mockReset();
-  lookupSlackActorMock.mockResolvedValue({
-    platform: "slack",
-    teamId: "T777",
-    userId: "U777",
-    userName: "actor",
-  });
-  resolvePluginOAuthAccountMock.mockReset();
-  resolvePluginOAuthAccountMock.mockResolvedValue(undefined);
+  resolveOAuthAccount.mockReset();
   waitUntilCallbacks.length = 0;
 });
 
 afterEach(async () => {
-  process.env = { ...ORIGINAL_ENV };
   vi.restoreAllMocks();
 });
 
@@ -143,21 +129,6 @@ async function getStoredState<T>(key: string): Promise<T | null> {
 
 async function getStoredTokens(userId: string, provider: string) {
   return await createUserTokenStore(testApp()).get(userId, provider);
-}
-
-function configureSentryOAuthEnv() {
-  process.env["SENTRY_CLIENT_ID"] = "client-id";
-  process.env["SENTRY_CLIENT_SECRET"] = "client-secret";
-}
-
-function configureExampleOAuthEnv() {
-  process.env["EXAMPLE_CLIENT_ID"] = "example-client-id";
-  process.env["EXAMPLE_CLIENT_SECRET"] = "example-client-secret";
-}
-
-function configureGitHubOAuthEnv() {
-  process.env["GITHUB_APP_CLIENT_ID"] = "github-client-id";
-  process.env["GITHUB_APP_CLIENT_SECRET"] = "github-client-secret";
 }
 
 type CapturedTokenRequest = {
@@ -236,7 +207,7 @@ describe("oauth callback handler", () => {
       ),
       "unknown",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(404);
@@ -251,7 +222,7 @@ describe("oauth callback handler", () => {
       makeRequest("https://example.com/api/oauth/callback/sentry"),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -268,7 +239,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -284,6 +255,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:test-state-123";
     await putStoredState(stateKey, {
       userId: "U123",
+      actor: { platform: "slack", teamId: "T123", userId: "U123" },
       provider: "github", // mismatch with sentry
     });
 
@@ -294,7 +266,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -307,10 +279,10 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:test-state-456";
     await putStoredState(stateKey, {
       userId: "U123",
+      actor: { platform: "slack", teamId: "T123", userId: "U123" },
       provider: "sentry",
     });
 
-    configureSentryOAuthEnv();
     mockJsonFetch({
       access_token: "new-access",
       refresh_token: "new-refresh",
@@ -324,7 +296,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(await getStoredState(stateKey)).toBeFalsy();
@@ -334,10 +306,10 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:cold-start";
     await putStoredState(stateKey, {
       userId: "U123",
+      actor: { platform: "slack", teamId: "T123", userId: "U123" },
       provider: "sentry",
     });
 
-    configureSentryOAuthEnv();
     mockJsonFetch({
       access_token: "new-access",
       refresh_token: "new-refresh",
@@ -353,7 +325,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -366,19 +338,17 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:test-state-789";
     await putStoredState(stateKey, {
       userId: "U123",
+      actor: { platform: "slack", teamId: "T123", userId: "U123" },
       provider: "sentry",
     });
-    delete process.env["SENTRY_CLIENT_ID"];
-    delete process.env["SENTRY_CLIENT_SECRET"];
-
     const response = await GET(
-      testApp(),
+      patchConfig(testApp(), { pluginEnv: {} }),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=abc&state=test-state-789",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(500);
@@ -391,12 +361,12 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:exchange-test";
     await putStoredState(stateKey, {
       userId: "U456",
+      actor: { platform: "slack", teamId: "T123", userId: "U456" },
       provider: "sentry",
       channelId: "C123",
       threadTs: "123.456",
     });
 
-    configureSentryOAuthEnv();
     mockJsonFetch({
       access_token: "new-access-token",
       refresh_token: "new-refresh-token",
@@ -410,7 +380,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -441,10 +411,10 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:example-exchange";
     await putStoredState(stateKey, {
       userId: "U999",
+      actor: { platform: "slack", teamId: "T123", userId: "U999" },
       provider: "example",
     });
 
-    configureExampleOAuthEnv();
     const requests = mockJsonFetch({
       access_token: "example-access-token",
       refresh_token: "example-refresh-token",
@@ -457,7 +427,7 @@ describe("oauth callback handler", () => {
       ),
       "example",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -493,11 +463,11 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:github-exchange";
     await putStoredState(stateKey, {
       userId: "U777",
+      actor: { platform: "slack", teamId: "T123", userId: "U777" },
       provider: "github",
     });
 
-    configureGitHubOAuthEnv();
-    resolvePluginOAuthAccountMock.mockResolvedValue({
+    resolveOAuthAccount.mockReturnValue({
       id: "12345",
       label: "actor",
       url: "https://github.com/actor",
@@ -516,10 +486,13 @@ describe("oauth callback handler", () => {
       ),
       "github",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).toContain("Connected as actor.");
+    expect(body).not.toContain("account is connected.");
     const stored = (await getStoredTokens("U777", "github")) as {
       account?: { id: string; label?: string; url?: string };
       accessToken: string;
@@ -536,10 +509,8 @@ describe("oauth callback handler", () => {
       refreshToken: "github-refresh-token",
     });
     expect(stored.scope).toBeUndefined();
-    expect(resolvePluginOAuthAccountMock).toHaveBeenCalledWith(
-      expect.anything(),
-      {
-        provider: "github",
+    expect(resolveOAuthAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
         tokenResponse: expect.objectContaining({
           access_token: "github-user-token",
         }),
@@ -547,7 +518,7 @@ describe("oauth callback handler", () => {
           accessToken: "github-user-token",
           refreshToken: "github-refresh-token",
         }),
-      },
+      }),
     );
   });
 
@@ -559,8 +530,7 @@ describe("oauth callback handler", () => {
       actor: { platform: "slack", teamId: "T777", userId: "U777" },
     });
 
-    configureGitHubOAuthEnv();
-    resolvePluginOAuthAccountMock.mockResolvedValue({
+    resolveOAuthAccount.mockReturnValue({
       id: "12345",
       handle: "actor",
       label: "actor",
@@ -580,7 +550,7 @@ describe("oauth callback handler", () => {
       ),
       "github",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -594,12 +564,12 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:missing-scope";
     await putStoredState(stateKey, {
       userId: "U456",
+      actor: { platform: "slack", teamId: "T123", userId: "U456" },
       provider: "sentry",
       channelId: "C123",
       threadTs: "123.456",
     });
 
-    configureSentryOAuthEnv();
     mockJsonFetch({
       access_token: "new-access-token",
       refresh_token: "new-refresh-token",
@@ -614,7 +584,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -628,10 +598,10 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:fail-exchange";
     await putStoredState(stateKey, {
       userId: "U789",
+      actor: { platform: "slack", teamId: "T123", userId: "U789" },
       provider: "sentry",
     });
 
-    configureSentryOAuthEnv();
     mockFailedFetch(400);
 
     const response = await GET(
@@ -641,7 +611,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(500);
@@ -654,10 +624,10 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:invalid-token-json";
     await putStoredState(stateKey, {
       userId: "U789",
+      actor: { platform: "slack", teamId: "T123", userId: "U789" },
       provider: "sentry",
     });
 
-    configureSentryOAuthEnv();
     mockInvalidJsonFetch();
 
     const response = await GET(
@@ -667,7 +637,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(500);
@@ -681,6 +651,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:deny-test";
     await putStoredState(stateKey, {
       userId: "U999",
+      actor: { platform: "slack", teamId: "T123", userId: "U999" },
       provider: "sentry",
     });
 
@@ -691,7 +662,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -713,7 +684,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -730,7 +701,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -747,7 +718,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -760,6 +731,7 @@ describe("oauth callback handler", () => {
     const stateKey = "oauth-state:pending-test";
     await putStoredState(stateKey, {
       userId: "U111",
+      actor: { platform: "slack", teamId: "T123", userId: "U111" },
       provider: "sentry",
       channelId: "C123",
       source: createSlackSource({
@@ -774,7 +746,6 @@ describe("oauth callback handler", () => {
       resumeSessionId: "turn-123",
     });
 
-    configureSentryOAuthEnv();
     mockJsonFetch({
       access_token: "token",
       refresh_token: "refresh",
@@ -788,7 +759,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      { botName: testApp().config.bot.name, catalog },
     );
 
     expect(response.status).toBe(200);

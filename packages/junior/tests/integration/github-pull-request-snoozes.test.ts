@@ -1,10 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createConversationFixture,
-  type ConversationFixture,
-} from "../fixtures/conversation";
+import { createThreadFixture, type ThreadFixture } from "../fixtures/thread";
 import {
   createGitHubApp,
   linkGitHubMember,
@@ -16,7 +13,7 @@ import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue"
 import {
   addPullRequestItem,
   api,
-  conversation,
+  thread,
   PULL_REQUEST,
   ROOT,
   user,
@@ -31,7 +28,7 @@ const T0 = Date.parse("2026-01-02T03:00:00Z");
 
 let app: Awaited<ReturnType<typeof createGitHubApp>>["app"];
 let appContext: AppContext;
-let fixture: ConversationFixture;
+let fixture: ThreadFixture;
 let tasks: ReturnType<typeof createPluginTaskQueueTestAdapter>;
 
 /** The open pull request of `PULL_REQUEST` in a `pull_request` webhook. */
@@ -105,6 +102,7 @@ function stubMergeState(
         deletions: 1,
         headRefName: "feat/acme",
         isDraft: false,
+        isInMergeQueue: false,
         merged: false,
         number: 1,
         state: "OPEN",
@@ -122,24 +120,11 @@ function stubMergeState(
   );
 }
 
-/**
- * Comment on the pull request while GitHub reports `mergeable` for it. The
- * comment webhook carries no merge state, so the plugin reads it.
- */
-async function comment(mergeable: boolean) {
-  mswServer.use(
-    http.get("https://api.github.com/repos/getsentry/junior/pulls/1", () =>
-      HttpResponse.json(
-        pullRequest({
-          mergeable,
-          mergeable_state: mergeable ? "clean" : "dirty",
-        }),
-      ),
-    ),
-  );
+/** Send a comment webhook on the pull request. */
+async function sendComment(id: number) {
   await sendGitHubWebhook(app, "issue_comment", {
     action: "created",
-    comment: { body: "Any update?", id: 4001, user: { login: "jane" } },
+    comment: { body: "Any update?", id, user: { login: "jane" } },
     sender: { id: 3001, login: "jane" },
     issue: {
       number: 1,
@@ -148,6 +133,18 @@ async function comment(mergeable: boolean) {
       },
     },
   });
+}
+
+/**
+ * Comment on the pull request while GitHub reports `mergeable` for it. The
+ * comment webhook carries no merge state, so it starts the merge state
+ * patch, and the patch reads it.
+ */
+async function comment(mergeable: boolean) {
+  stubMergeState(mergeable ? "MERGEABLE" : "CONFLICTING", "aaa111");
+  await sendComment(4001);
+  vi.setSystemTime(Date.now() + 60_000);
+  await tasks.deliver();
 }
 
 /** Push `head` to the pull request, then run the patch task that reads it. */
@@ -165,8 +162,8 @@ describe("GitHub pull request snoozes", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(T0);
-    fixture = await createConversationFixture(testApp());
-    await conversation(testApp(), ROOT, "public");
+    fixture = await createThreadFixture(testApp());
+    await thread(testApp(), ROOT, "public");
     stubGitHubApp();
     // Match data for an Event that a snooze wants reads the commits.
     mswServer.use(
@@ -296,43 +293,26 @@ describe("GitHub pull request snoozes", () => {
     expect((await asAna.inbox()).inbox).toEqual([TITLE]);
   });
 
-  it("reads an unchanged pull request again with its saved ETag, and a 304 keeps the merge conflict it found", async () => {
+  it("reads the merge state once for a burst of comments, and a push fixes the conflict it found", async () => {
     const asAna = await snoozeUntil(
       appContext,
       "pull_request.merge_conflict.resolved",
     );
-    const etag = 'W/"pull-1"';
-    const answers: number[] = [];
+    stubMergeState("CONFLICTING", "aaa111");
+    let reads = 0;
     mswServer.use(
-      http.get(
-        "https://api.github.com/repos/getsentry/junior/pulls/1",
-        ({ request }) => {
-          if (request.headers.get("if-none-match") === etag) {
-            answers.push(304);
-            return new HttpResponse(null, { headers: { etag }, status: 304 });
-          }
-          answers.push(200);
-          return HttpResponse.json(
-            pullRequest({ mergeable: false, mergeable_state: "dirty" }),
-            { headers: { etag } },
-          );
-        },
-      ),
+      http.post("https://api.github.com/graphql", () => {
+        reads += 1;
+        return undefined;
+      }),
     );
-    for (const id of [4002, 4003]) {
-      await sendGitHubWebhook(app, "issue_comment", {
-        action: "created",
-        comment: { body: "Any update?", id, user: { login: "jane" } },
-        sender: { id: 3001, login: "jane" },
-        issue: {
-          number: 1,
-          pull_request: {
-            url: "https://api.github.com/repos/getsentry/junior/pulls/1",
-          },
-        },
-      });
-    }
-    expect(answers).toEqual([200, 304]);
+    // The comments start one patch, and the webhooks read nothing.
+    await sendComment(4002);
+    await sendComment(4003);
+    expect(reads).toBe(0);
+    vi.setSystemTime(Date.now() + 60_000);
+    await tasks.deliver();
+    expect(reads).toBe(1);
     expect((await asAna.inbox()).inbox).toEqual([]);
 
     await push("bbb222", "MERGEABLE");

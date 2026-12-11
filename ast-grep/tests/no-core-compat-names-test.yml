@@ -1,0 +1,8 @@
+id: no-core-compat-names
+valid:
+  - "await options.beforeStep?.(claim, unread);"
+  - "// Compat: main's readers read these rows."
+invalid:
+  - "await compat__inputsRead?.(claim, unread);"
+  - "type Options = { compat__inputsRead?: () => Promise<void> };"
+  - "const { compat__inputsRead } = options;"

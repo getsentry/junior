@@ -13,7 +13,7 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
-import { completeObject, type ConversationModelCost } from "@/chat/core-model";
+import { completeObject, type ThreadModelCost } from "@/chat/core-model";
 import { isProviderRetryError } from "@/chat/services/provider-error";
 import {
   escapeTagText,
@@ -29,7 +29,7 @@ const RERANK_TIMEOUT_MS = 5_000;
 /** The model call that orders unclear tool search matches. */
 export interface SearchToolsRerank {
   /** The Conversation that pays for the call. */
-  cost: ConversationModelCost;
+  cost: ThreadModelCost;
   modelId: string;
 }
 
@@ -86,7 +86,7 @@ export function renderRerankPrompt(
  * keeps the word match.
  */
 export async function rerankSearchCandidates(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: SearchToolsRerank & {
     query: string;
     candidates: RerankCandidate[];

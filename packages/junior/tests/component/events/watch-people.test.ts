@@ -1,4 +1,4 @@
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import {
   createSlackSource,
   defineJuniorPlugin,
@@ -8,12 +8,12 @@ import { describe, expect, it } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { ingestEvent } from "@/chat/events/ingest";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   SLACK_DESTINATION,
-  createConversationWorkQueueTestAdapter,
-} from "../../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+} from "../../fixtures/thread-work";
 import { seedLinkedPerson } from "../../fixtures/slack-user";
 import { useDatabase } from "../../fixtures/sql";
 import { createTestApp } from "../../fixtures/test-app";
@@ -28,7 +28,7 @@ const rootTurnTools = turnBehavior({
 
 describe("Watch Event people", () => {
   it("mentions linked Event people and applies Watch guidance per event", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     let events: ToolRegistrationHookContext["events"] | undefined;
     const created = await createTestApp({
       conversationWork: () => ({
@@ -82,7 +82,7 @@ describe("Watch Event people", () => {
     getPluginTools({
       app: created.context,
       turnTools: rootTurnTools,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       destination: SLACK_DESTINATION,
       egress: { fetch: async () => new Response("ok") },
       source: createSlackSource({
@@ -133,9 +133,9 @@ describe("Watch Event people", () => {
       );
     }
 
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       state: created.context.state,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
     });
     const [succeeded, failed] = (work?.messages ?? []).map(
       (message) => message.input.text,

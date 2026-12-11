@@ -31,7 +31,10 @@ function formatList(values: string[]): string {
 }
 
 function logSnapshotProfile(
-  context: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  context: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
+  >,
   runtime: string,
   log: (line: string) => void,
 ): void {
@@ -113,37 +116,45 @@ export async function runSnapshotCreate(
     log("Skipping sandbox snapshot create (JUNIOR_SKIP_SNAPSHOT=1)");
     return;
   }
+  await withCliAppContext(
+    { env: process.env, pluginSet: options.pluginSet },
+    async (context) => await createSnapshot(context, log),
+  );
+}
 
+/** Resolve or create the default snapshot of one app context, with its logs. */
+export async function createSnapshot(
+  context: AppContext,
+  log: (line: string) => void,
+): Promise<void> {
   const runtime = SANDBOX_RUNTIME;
   const timeoutMs = DEFAULT_TIMEOUT_MS;
 
-  await withCliAppContext({ pluginSet: options.pluginSet }, async (context) => {
-    logSnapshotProfile(context, runtime, log);
-    const emitted = new Set<ProgressPhase>();
-    const snapshot = await resolveSnapshot(context, {
-      runtime,
-      timeoutMs,
-      onProgress: async (phase) => {
-        if (emitted.has(phase)) {
-          return;
-        }
-        emitted.add(phase);
-        log(progressMessage(phase));
-      },
-    });
-
-    const fields = [
-      `runtime=${runtime}`,
-      `resolve_outcome=${snapshot.resolveOutcome}`,
-      `cache_hit=${snapshot.cacheHit}`,
-      `dependency_count=${snapshot.dependencyCount}`,
-      `state=${context.config.state.adapter}`,
-      ...(snapshot.profileHash ? [`profile_hash=${snapshot.profileHash}`] : []),
-      ...(snapshot.snapshotId ? [`snapshot_id=${snapshot.snapshotId}`] : []),
-      ...(snapshot.rebuildReason
-        ? [`rebuild_reason=${snapshot.rebuildReason}`]
-        : []),
-    ];
-    log(`Sandbox snapshot create complete: ${fields.join(" ")}`);
+  logSnapshotProfile(context, runtime, log);
+  const emitted = new Set<ProgressPhase>();
+  const snapshot = await resolveSnapshot(context, {
+    runtime,
+    timeoutMs,
+    onProgress: async (phase) => {
+      if (emitted.has(phase)) {
+        return;
+      }
+      emitted.add(phase);
+      log(progressMessage(phase));
+    },
   });
+
+  const fields = [
+    `runtime=${runtime}`,
+    `resolve_outcome=${snapshot.resolveOutcome}`,
+    `cache_hit=${snapshot.cacheHit}`,
+    `dependency_count=${snapshot.dependencyCount}`,
+    `state=${context.config.state.adapter}`,
+    ...(snapshot.profileHash ? [`profile_hash=${snapshot.profileHash}`] : []),
+    ...(snapshot.snapshotId ? [`snapshot_id=${snapshot.snapshotId}`] : []),
+    ...(snapshot.rebuildReason
+      ? [`rebuild_reason=${snapshot.rebuildReason}`]
+      : []),
+  ];
+  log(`Sandbox snapshot create complete: ${fields.join(" ")}`);
 }

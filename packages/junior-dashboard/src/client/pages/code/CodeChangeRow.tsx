@@ -2,7 +2,7 @@ import type { CodeChangeSummaryReport } from "@sentry/junior/api/schema";
 
 import { StatusChip } from "../../components/StatusChip";
 import { OutboundLink } from "../../components/OutboundLink";
-import { IdleText } from "../../conversations/codeChangeIdle";
+import { IdleText } from "../../threads/codeChangeIdle";
 import {
   type ListedObject,
   MessageObjectsProvider,
@@ -10,17 +10,18 @@ import {
 } from "../../display-text/DisplayText";
 import { listedDraft } from "../../listedCodeChange";
 
-// Only an open change can be a draft, so only it waits for its live card.
-// A closed draft shows as closed.
+// Only an open change can be a draft or queued, so only it waits for its
+// live card. A closed draft shows as closed.
 function stateLabel(change: CodeChangeSummaryReport, listed: ListedObject) {
   if (change.state !== "open") return change.state;
   if (!listed.settled) return undefined;
-  return listedDraft(listed) ? "draft" : "open";
+  if (listedDraft(listed)) return "draft";
+  return listed.card?.status === "queued" ? "queued" : "open";
 }
 
 function stateTone(state: NonNullable<ReturnType<typeof stateLabel>>) {
   if (state === "merged") return "success" as const;
-  if (state === "open") return "info" as const;
+  if (state === "open" || state === "queued") return "info" as const;
   return "neutral" as const;
 }
 

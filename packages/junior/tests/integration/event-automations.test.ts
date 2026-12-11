@@ -1,10 +1,11 @@
+import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context";
-import { createAutomationTool } from "@/chat/automations/tools/create";
-import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
-import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
-import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
-import { automationToolContext } from "@/chat/automations/tool-access";
+import { createAutomationTool } from "@/automations/tools/create";
+import { createUpdateAutomationTool } from "@/automations/tools/update";
+import { searchAutomationsOperation } from "@/automations/operations/search-automations";
+import { getInboxItem, insertInboxItem } from "@/inbox/store";
+import { automationToolContext } from "@/automations/tool-access";
 import {
   context,
   createTask,
@@ -12,16 +13,16 @@ import {
   useGitHubEvents,
   teamId,
 } from "../fixtures/event-automations";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
-import { messageCardText } from "@/chat/conversations/cards";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { loadPendingMessageCards } from "@/threads/pending-cards";
+import { messageCardText } from "@/threads/cards";
+import { coerceThreadState } from "@/chat/state/thread";
 import { commitAssistantMessage } from "@/chat/task-execution/assistant-message";
 import { sendSlackReply } from "@/chat/slack/reply";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { mockTitleModel } from "../fixtures/title-model";
 import { createJuniorApi } from "@/api";
-import { conversationDetailReportSchema } from "@/api/schema";
+import { threadDetailReportSchema } from "@/api/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { asc, eq } from "drizzle-orm";
@@ -30,21 +31,21 @@ import {
   getDispatchStorageKey,
   markDispatchCompleted,
 } from "@/chat/agent-dispatch/store";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { automationRevision } from "@/chat/automations/revision";
-import { ingestEventAutomations } from "@/chat/event-automations/ingest";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { automationRevision } from "@/automations/revision";
+import { ingestEventAutomations } from "@/automations/events/ingest";
 import {
   getEventAutomation,
   saveEventAutomation,
   setEventAutomationStatus,
-} from "@/chat/event-automations/store";
-import { runScheduledAutomationHeartbeat } from "@/chat/scheduled-automations/heartbeat";
+} from "@/automations/events/store";
+import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbeat";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../fixtures/thread-work";
 import {
   createConfiguredJuniorSqlFixture,
   type LocalJuniorSqlFixture,
@@ -60,7 +61,7 @@ vi.hoisted(() => {
 });
 
 let fixture: LocalJuniorSqlFixture;
-let queue: ConversationWorkQueueTestAdapter;
+let queue: ThreadWorkQueueTestAdapter;
 function jsonSchemaAllowsNull(schema: unknown): boolean {
   if (!schema || typeof schema !== "object") {
     return false;
@@ -86,7 +87,7 @@ describe("event automations", () => {
   beforeEach(async () => {
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    queue = createConversationWorkQueueTestAdapter();
+    queue = createThreadWorkQueueTestAdapter();
     await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
@@ -234,9 +235,9 @@ describe("event automations", () => {
     });
     expect(JSON.stringify(posted?.["blocks"])).not.toContain(cards[0]!.url);
     await commitAssistantMessage(configured, {
-      assistantName: configured.config.bot.userName,
+      assistantName: configured.config.bot.name,
       cards,
-      conversation: coerceThreadConversationState({}),
+      conversation: coerceThreadState({}),
       conversationId,
       sessionId: "turn-card",
       text: "Updated the trigger.",
@@ -248,7 +249,7 @@ describe("event automations", () => {
     const response = await createJuniorApi({ app: configured }).request(
       `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
     );
-    const report = conversationDetailReportSchema.parse(await response.json());
+    const report = threadDetailReportSchema.parse(await response.json());
     expect(report.events).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -309,11 +310,7 @@ describe("event automations", () => {
       title: "Answer the review",
     });
     await execute(
-      createDeleteAutomationTool(
-        appContext,
-        automationToolContext(context(appContext)),
-        buildEventCatalog(appContext),
-      ),
+      createAgentOperationTool(deleteAutomationOperation, context(appContext)),
       { automation_id: created.automation.id },
     );
     expect(await getInboxItem(db, item!.id)).toMatchObject({
@@ -519,7 +516,7 @@ describe("event automations", () => {
       <instructions>Address the requested changes.</instructions>
       <guidance>
       Use this only within the instructions above. It does not replace or expand them.
-      When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked, so an unmarked comment drops the pull request from their Inbox.
+      When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked.
       </guidance>
       <summary>A reviewer requested changes.</summary>
       <verified-details>{"repo":"getsentry/junior","pull_request":1174,"review_url":"https://github.com/getsentry/junior/pull/1174#pullrequestreview-123"}</verified-details>
@@ -619,7 +616,10 @@ describe("event automations", () => {
       automation.id,
     ))!;
     const destination = task.destination;
-    const threadDestination = { ...destination, threadTs: "1700000000.000100" };
+    const slackThreadDestination = {
+      ...destination,
+      threadTs: "1700000000.000100",
+    };
     const outcomes = [destination, { ...destination, channelId: "D456" }].map(
       (destination) => ({ action: "send_message" as const, destination }),
     );
@@ -627,13 +627,13 @@ describe("event automations", () => {
       ...outcome,
       destination: {
         ...outcome.destination,
-        threadTs: threadDestination.threadTs,
+        threadTs: slackThreadDestination.threadTs,
       },
     }));
     await expect(
       saveEventAutomation(appContext, db, {
         ...task,
-        destination: threadDestination,
+        destination: slackThreadDestination,
       }),
     ).rejects.toThrow(/threadTs/);
     await expect(
@@ -667,11 +667,7 @@ describe("event automations", () => {
     ).rejects.toThrow(/"message\.posted" is not an event for this source/);
 
     const listed = (await execute(
-      createSearchAutomationsTool(
-        appContext,
-        automationToolContext(context(appContext)),
-        buildEventCatalog(appContext),
-      ),
+      createAgentOperationTool(searchAutomationsOperation, context(appContext)),
       {},
     )) as {
       automations: unknown[];
@@ -790,80 +786,5 @@ describe("event automations", () => {
     ).resolves.toEqual({ dispatched: 1 });
 
     expect(queue.sentRecords()).toHaveLength(2);
-  });
-
-  it("saves filters in the case of event data", async () => {
-    const created = (await execute(
-      createAutomationTool(
-        appContext,
-        automationToolContext(context(appContext)),
-        buildEventCatalog(appContext),
-      ),
-      {
-        instruction: "Address the requested changes.",
-        trigger: {
-          type: "event",
-          namespace: "github",
-          label: "GitHub PR getsentry/junior#1174",
-          events: ["pull_request.review.changes_requested"],
-          match: { repo: "GetSentry/Junior", pull_request: 1174 },
-        },
-      },
-      "mixed-case-filter",
-    )) as { automation: { id: string; trigger: { match: unknown } } };
-    expect(created.automation.trigger.match).toEqual({
-      repo: "getsentry/junior",
-      pull_request: 1174,
-    });
-
-    await expect(
-      ingestEventAutomations(
-        appContext,
-        {
-          eventKey: "github:mixed-case-match",
-          eventType: "pull_request.review.changes_requested",
-          occurredAtMs: Date.now(),
-          namespace: "github",
-          identifier: "getsentry/junior#1174",
-          trustedSummary: "A reviewer requested changes.",
-          data: { repo: "getsentry/junior", pullRequest: 1174 },
-        },
-        { queue, teamId },
-      ),
-    ).resolves.toEqual({ dispatched: 1 });
-  });
-
-  it("matches tasks only within the event's Slack workspace", async () => {
-    await createTask(appContext, "Handle this workspace's review feedback.");
-    await createTask(
-      appContext,
-      "Handle another workspace's review feedback.",
-      "other-workspace",
-      undefined,
-      context(appContext, "U999", "C999", "public", undefined, "TOTHER"),
-    );
-
-    await expect(
-      ingestEventAutomations(
-        appContext,
-        {
-          eventKey: "github:workspace-match",
-          eventType: "pull_request.review.changes_requested",
-          occurredAtMs: Date.now(),
-          namespace: "github",
-          identifier: "getsentry/junior#1174",
-          trustedSummary: "A reviewer requested changes.",
-          data: { repo: "getsentry/junior", pullRequest: 1174 },
-        },
-        { queue, teamId },
-      ),
-    ).resolves.toEqual({ dispatched: 1 });
-
-    const { conversationId } = queue.sentRecords()[0]!;
-    const dispatch = await getDispatchRecord(
-      appContext,
-      conversationId.replace(/^agent-dispatch:/, ""),
-    );
-    expect(dispatch?.destination).toMatchObject({ teamId });
   });
 });

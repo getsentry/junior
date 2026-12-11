@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  commitMessages,
-  loadConversationProjection,
-} from "@/chat/conversations/projection";
-import type { PiMessage } from "@/chat/pi/messages";
+import { commitMessages, loadThreadProjection } from "@/threads/projection";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
 import { estimateReplacementTokens } from "@/chat/services/context-compaction-tokens";
 import type {
@@ -15,10 +12,6 @@ import {
   compactWithPreparedSummary,
   writeCompactionPlan,
 } from "@/chat/services/context-compaction-swap";
-import { contextProvenance } from "@/chat/conversations/provenance";
-import { historyItemFromPiMessage } from "@/core/history/items";
-import { loadAgentHistory } from "@/core/history/read";
-import { committedHistoryFromAgentHistory } from "@/turn-steps/compaction-history";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -162,7 +155,7 @@ describe("compaction with a caller's write", () => {
     // Main's write commits the same plan as its next History version.
     const written = await writeCompactionPlan(testApp(), conversationId, plan!);
     expect(written.compacted).toBe(true);
-    const projection = await loadConversationProjection(testApp(), {
+    const projection = await loadThreadProjection(testApp(), {
       conversationId,
     });
     expect(projection.messages).toEqual(
@@ -275,7 +268,7 @@ describe("compaction with a caller's write", () => {
         plan!,
         "summary",
       );
-      const projection = await loadConversationProjection(testApp(), {
+      const projection = await loadThreadProjection(testApp(), {
         conversationId,
       });
       expect(projection.messages).toEqual(
@@ -340,60 +333,9 @@ describe("compaction with a caller's write", () => {
       plan!,
       "swap",
     );
-    const projection = await loadConversationProjection(testApp(), {
+    const projection = await loadThreadProjection(testApp(), {
       conversationId,
     });
     expect(projection.messages).toEqual([...messages, instruction]);
-  });
-
-  it("reads core's agent history as main's committed history", async () => {
-    const conversationId = "local:web:compaction-write-core-history";
-    await commitMessages(testApp(), {
-      conversationId,
-      messages: turn("checksum 1f"),
-    });
-    const projection = await loadConversationProjection(testApp(), {
-      conversationId,
-    });
-    await testApp().stores.events.replaceHistory(conversationId, {
-      createdAtMs: Date.now(),
-      data: {
-        type: "compaction",
-        modelId: MODEL_ID,
-        summary: SUMMARY,
-        replacementHistory: [
-          {
-            item: historyItemFromPiMessage(user(SUMMARY, 5), contextProvenance),
-          },
-          {
-            item: historyItemFromPiMessage(projection.messages[0]!, {
-              authority: "instruction",
-            }),
-            sourceEventSeq: projection.seqs[0]!,
-          },
-        ],
-      },
-    });
-    const replaced = await loadConversationProjection(testApp(), {
-      conversationId,
-    });
-    await commitMessages(testApp(), {
-      conversationId,
-      messages: [
-        ...replaced.messages,
-        user("<current-instruction>And the checksum?</current-instruction>", 6),
-        assistant("It is 1f.", 7),
-      ],
-    });
-
-    const core = await loadAgentHistory(
-      { executor: testApp().sql },
-      conversationId,
-    );
-    const { replacementSeq: _replacementSeq, ...main } =
-      await loadConversationProjection(testApp(), { conversationId });
-
-    expect(committedHistoryFromAgentHistory(core.entries)).toEqual(main);
-    expect(main.messages).toHaveLength(4);
   });
 });

@@ -8,9 +8,9 @@ import { Link } from "react-router";
 
 import { useActorOpenCodeChanges, useDashboardCoreData } from "../api";
 import { ListedChangeSize } from "../components/ChangeSize";
-import { SidebarAnnotationIcon } from "../conversations/ConversationMeta";
-import { IdleText, lastActivity } from "../conversations/codeChangeIdle";
-import { conversationPath } from "../conversations/conversationRoutes";
+import { SidebarAnnotationIcon } from "../threads/ThreadMeta";
+import { IdleText, lastActivity } from "../threads/codeChangeIdle";
+import { threadPath } from "../threads/threadRoutes";
 import {
   type ListedObject,
   useListedObjects,
@@ -300,18 +300,14 @@ export function PullRequestStack(props: {
   const { stack } = props;
   const title = stack.title ?? "Untitled";
   return (
-    <li
-      aria-label={title}
-      className={INBOX_STACK_CLASS}
-      data-dock-key={`stack:${stackKey(stack)}`}
-    >
+    <li aria-label={title} className={INBOX_STACK_CLASS}>
       <div className="flex min-h-7 min-w-0 items-center gap-2 pr-1 pl-2.5">
         <Link
           className="mr-auto flex min-w-0 rounded-sm text-sm font-medium text-dashboard-text-muted no-underline hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus"
           to={
             stack.kind === "automation"
               ? automationPath(stack.id)
-              : conversationPath(stack.id)
+              : threadPath(stack.id)
           }
         >
           <span className={fadeOverflowClass} ref={fadeWhenOverflowing}>

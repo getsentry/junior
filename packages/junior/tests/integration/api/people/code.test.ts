@@ -7,16 +7,16 @@ import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { codePersonReportSchema } from "@/api/schema";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
+import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { recordCodeChange } from "@/chat/code/store";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,
 } from "@/chat/plugins/viewer";
-import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
+import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { createTestApp } from "../../../fixtures/test-app";
 
@@ -175,7 +175,7 @@ describe("people code API", () => {
         at: new Date("2026-08-01T09:00:00.000Z"),
       });
 
-      const response = await createJuniorApi({ app: app }).request(
+      const response = await viewerApi(app, "alice@example.com").request(
         "http://localhost/api/people/alice@example.com/code",
       );
       expect(response.status).toBe(200);
@@ -216,7 +216,7 @@ describe("people code API", () => {
       });
 
       // A person with no User gets an empty report.
-      const unknown = await createJuniorApi({ app: app }).request(
+      const unknown = await viewerApi(app, "alice@example.com").request(
         "http://localhost/api/people/nobody@example.com/code",
       );
       expect(unknown.status).toBe(200);
@@ -387,7 +387,9 @@ describe("people code API", () => {
       });
       // Anyone else gets no stack for a private source, so its title stays
       // hidden.
-      expect((await stacks(createJuniorApi({ app: app })))[2]).toBeUndefined();
+      expect(
+        (await stacks(viewerApi(app, "bob@example.com")))[2],
+      ).toBeUndefined();
     } finally {
       await fixture.close();
     }

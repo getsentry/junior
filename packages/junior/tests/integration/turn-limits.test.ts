@@ -2,8 +2,8 @@ import type { AppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
-import { contextProvenance } from "@/chat/conversations/provenance";
-import { withConversationEventLock } from "@/conversation-events/lock";
+import { contextProvenance } from "@/threads/provenance";
+import { withThreadEventLock } from "@/thread-events/lock";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { appendAgentHistory } from "@/core/history/write";
 import { juniorTurns } from "@/db/schema";
@@ -147,7 +147,7 @@ describe("core Turn limits", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
       endReason: "Agent turn exceeded execution limit (1 tool calls)",
-      failureCode: "agent_run_failed",
+      failureCode: "step_failed",
     });
     const history = await harness.history();
     expect(history).toContainEqual(wrapUpResult("call-2"));
@@ -184,7 +184,7 @@ describe("core Turn limits", () => {
     const earlier = createAssistantMessage({ type: "text", text: "Working." });
     const { executor } = harness.engineCtx;
     await executor.transaction(() =>
-      withConversationEventLock(executor, harness.conversationId, () =>
+      withThreadEventLock(executor, harness.conversationId, () =>
         appendAgentHistory(executor, harness.conversationId, turnId, [
           {
             item: historyItemFromPiMessage(
@@ -209,7 +209,7 @@ describe("core Turn limits", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
       endReason: "Agent turn exceeded execution limit ($1 budget)",
-      failureCode: "agent_run_failed",
+      failureCode: "step_failed",
     });
     expect(await harness.history()).toContainEqual(wrapUpResult("call-1"));
   });

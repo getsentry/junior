@@ -4,14 +4,14 @@ import type { Destination } from "@sentry/junior-plugin-api";
 import { toOptionalString } from "@/chat/coerce";
 import { createDurableLocationConfigurationService } from "@/chat/configuration/sql";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { buildConversationStatePatch } from "@/chat/state/conversation";
-import type { ThreadConversationState } from "@/chat/state/conversation";
-import { persistConversationMessages } from "@/chat/conversations/messages";
+import { buildThreadStatePatch } from "@/chat/state/thread";
+import type { ThreadState } from "@/chat/state/thread";
+import { persistThreadMessages } from "@/threads/messages";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 
 export interface ThreadStatePatch {
-  conversation?: ThreadConversationState;
+  conversation?: ThreadState;
   sandboxRef?: SandboxRef | null | undefined;
 }
 
@@ -28,7 +28,7 @@ function buildThreadStatePayload(
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
   if (patch.conversation) {
-    Object.assign(payload, buildConversationStatePatch(patch.conversation));
+    Object.assign(payload, buildThreadStatePatch(patch.conversation));
   }
   if (patch.sandboxRef !== undefined) {
     payload["app_sandbox_id"] = patch.sandboxRef?.id ?? "";
@@ -138,7 +138,7 @@ export async function persistThreadStateById(
   // (which is the thread id here); keep it in sync at this id-based persist
   // boundary so scratch and transcript never diverge.
   if (patch.conversation) {
-    await persistConversationMessages(app, {
+    await persistThreadMessages(app, {
       conversation: patch.conversation,
       conversationId: threadId,
     });

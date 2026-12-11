@@ -1,72 +1,115 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
+  foreignKey,
   index,
-  integer,
+  jsonb,
   pgTable,
+  primaryKey,
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { ArtifactManifest } from "@/artifacts/types";
+import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
+import { juniorUsers } from "./users";
 
-/** Who can read an artifact. Public rows serve without authentication. */
-type ArtifactVisibility = "conversation" | "internal" | "public";
-
-/** Durable metadata for conversation-owned artifacts. */
+/**
+ * One artifact, served at `<slug>.<artifact domain>`. Its source lives in git.
+ * `owner_user_id` is the person who can unpublish it. It is null only for
+ * artifacts imported without a verified owner.
+ */
 export const juniorArtifacts = pgTable(
   "junior_artifacts",
   {
-    /** Row identity. A public row serves at `/public/artifacts/<id>.<ext>`. */
-    id: text("id").primaryKey(),
-    conversationId: text("conversation_id").notNull(),
-    sha256: text("sha256").notNull(),
-    ext: text("ext").notNull(),
-    storageKey: text("storage_key").notNull(),
-    contentType: text("content_type").notNull(),
-    bytes: integer("bytes").notNull(),
-    /**
-     * Path under the Sandbox `artifacts/` directory for a live file. Null for
-     * a public frozen copy, such as a published image.
-     */
-    path: text("path"),
-    visibility: text("visibility")
-      .$type<ArtifactVisibility>()
-      .notNull()
-      // A write that omits it gets the narrowest audience, never public.
-      .default("conversation"),
+    slug: text("slug").primaryKey(),
+    ownerUserId: text("owner_user_id"),
     createdAt: timestamptz("created_at").notNull(),
-    /** Set when the artifact is unpublished or its live file is deleted. */
-    deleteRequestedAt: timestamptz("delete_requested_at"),
-    /** When a public artifact stops serving. Null serves until unpublished. */
-    expiresAt: timestamptz("expires_at"),
   },
   (table) => [
+    // A DNS label that still fits after the `dev--` prefix of its dev host.
     check(
-      "junior_artifacts_visibility_check",
-      sql`${table.visibility} in ('conversation', 'internal', 'public')`,
+      "junior_artifacts_slug_check",
+      sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(${table.slug}) <= 58`,
     ),
-    // Live files have a path and are never public. Public rows are frozen
-    // copies with no path.
+    foreignKey({
+      name: "junior_artifacts_owner_user_fk",
+      columns: [table.ownerUserId],
+      foreignColumns: [juniorUsers.id],
+    }),
+  ],
+);
+
+/**
+ * One built commit of an artifact. The manifest never changes, so assets cache
+ * forever. At most one version of an artifact is published; an artifact with
+ * none serves nothing.
+ */
+export const juniorArtifactVersions = pgTable(
+  "junior_artifact_versions",
+  {
+    slug: text("slug").notNull(),
+    commitSha: text("commit_sha").notNull(),
+    manifest: jsonb("manifest").$type<ArtifactManifest>().notNull(),
+    published: boolean("published").notNull().default(false),
+    createdAt: timestamptz("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "junior_artifact_versions_pk",
+      columns: [table.slug, table.commitSha],
+    }),
+    foreignKey({
+      name: "junior_artifact_versions_slug_fk",
+      columns: [table.slug],
+      foreignColumns: [juniorArtifacts.slug],
+    }).onDelete("cascade"),
     check(
-      "junior_artifacts_path_visibility_check",
-      sql`(${table.path} is null) = (${table.visibility} = 'public')`,
+      "junior_artifact_versions_commit_sha_check",
+      sql`${table.commitSha} ~ '^[0-9a-f]{40}$'`,
     ),
-    uniqueIndex("junior_artifacts_conversation_path_uidx").on(
+    uniqueIndex("junior_artifact_versions_published_uidx")
+      .on(table.slug)
+      .where(sql`${table.published}`),
+  ],
+);
+
+/**
+ * The dev preview of an artifact: its dev server in the sandbox of one
+ * Conversation, served at `dev--<slug>.<artifact domain>` to the people who
+ * can read that Conversation. A new preview of the artifact replaces it.
+ */
+export const juniorArtifactPreviews = pgTable(
+  "junior_artifact_previews",
+  {
+    slug: text("slug").primaryKey(),
+    conversationId: text("conversation_id").notNull(),
+    sandboxId: text("sandbox_id").notNull(),
+    /** The sandbox's public URL of the dev server port. */
+    upstreamUrl: text("upstream_url").notNull(),
+    /** The checkout of the dev server, so a viewer can start it again. */
+    checkoutPath: text("checkout_path"),
+    updatedAt: timestamptz("updated_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "junior_artifact_previews_slug_fk",
+      columns: [table.slug],
+      foreignColumns: [juniorArtifacts.slug],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "junior_artifact_previews_conversation_id_fk",
+      columns: [table.conversationId],
+      foreignColumns: [juniorThreads.conversationId],
+    }).onDelete("cascade"),
+    // A Conversation delete cascades here.
+    index("junior_artifact_previews_conversation_id_idx").on(
       table.conversationId,
-      table.path,
     ),
-    // One URL per conversation and bytes for artifacts that do not expire.
-    // An expiring artifact always gets its own row, so its expiry is never
-    // shared with a URL that serves longer.
-    uniqueIndex("junior_artifacts_permanent_sha_uidx")
-      .on(table.conversationId, table.sha256)
-      .where(
-        sql`${table.visibility} = 'public' and ${table.expiresAt} is null`,
-      ),
-    index("junior_artifacts_gc_idx").on(
-      table.deleteRequestedAt,
-      table.createdAt,
+    check(
+      "junior_artifact_previews_upstream_url_check",
+      sql`${table.upstreamUrl} ~ '^https://'`,
     ),
-    index("junior_artifacts_conversation_idx").on(table.conversationId),
   ],
 );
