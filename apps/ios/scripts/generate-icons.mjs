@@ -87,6 +87,7 @@ const LUCIDE = [
   "pencil",
   "pin",
   "pin-off",
+  "plus",
   "scroll-text",
   "search",
   "send",

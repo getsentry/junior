@@ -3,10 +3,10 @@ import JuniorState
 import SwiftUI
 
 /// The home composer: start a new Conversation (`createThread`).
-/// Pasted images show above the field and send with the message. `docked`
-/// puts it at the bottom of the screen, under the list. Ask Junior passes
-/// `listens`, to listen at once with Junior under the composer, and
-/// `onSent`, to leave after a send.
+/// Files from the plus button or a paste show above the field and send with
+/// the message. `docked` puts it at the bottom of the screen, under the list.
+/// Ask Junior passes `listens`, to listen at once with Junior under the
+/// composer, and `onSent`, to leave after a send.
 public struct NewConversationComposer: View {
   @Environment(AppModel.self) private var app
   public var docked = true
@@ -19,7 +19,7 @@ public struct NewConversationComposer: View {
     self.onSent = onSent
   }
   @State private var text = ""
-  @State private var images: [ComposerImage] = []
+  @State private var files: [ComposerFile] = []
   @State private var visibility: ConversationVisibility = .private
   @State private var sending = false
   @State private var error: String?
@@ -31,7 +31,7 @@ public struct NewConversationComposer: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var canSend: Bool {
-    !sending && (dictation.canSend(text) || (!images.isEmpty && !dictation.isActive))
+    !sending && (dictation.canSend(text) || (!files.isEmpty && !dictation.isActive))
   }
 
   /// With the keyboard up, ComposerField shows Junior in its place.
@@ -60,12 +60,13 @@ public struct NewConversationComposer: View {
     VStack(alignment: .leading, spacing: 6) {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
       ComposerSurface(focused: $focused, dictation: dictation) {
-        if !images.isEmpty { ComposerImageStrip(images: $images, disabled: sending) }
+        if !files.isEmpty { ComposerFileStrip(files: $files, disabled: sending) }
         HStack(alignment: .top, spacing: 0) {
-          // The bottom padding keeps the text clear of the visibility menu.
+          // The bottom padding keeps the text clear of the plus button and the
+          // visibility menu.
           ComposerField(
             text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
-            size: $size, onPasteImages: { images = ComposerImage.adding($0, to: images) },
+            size: $size, onPasteImages: { files = ComposerFile.adding($0, to: files) },
             sendDictation: { if canSend { send() } }
           )
           .padding(.bottom, 44)
@@ -83,7 +84,11 @@ public struct NewConversationComposer: View {
           .padding(8)
         }
         .overlay(alignment: .bottomLeading) {
-          VisibilityMenu(visibility: $visibility).padding(8)
+          HStack(spacing: 8) {
+            AttachMenu(files: $files, disabled: sending)
+            VisibilityMenu(visibility: $visibility)
+          }
+          .padding(8)
         }
       }
     }
@@ -101,9 +106,9 @@ public struct NewConversationComposer: View {
         // Stay on the list: the app does not stream the Turn, so the new
         // Conversation would open on an empty transcript.
         _ = try await app.startConversation(
-          message, files: ComposerImage.files(images), visibility: visibility, idempotencyKey: idempotencyKey)
+          message, files: ComposerFile.files(files), visibility: visibility, idempotencyKey: idempotencyKey)
         text = ""
-        images = []
+        files = []
         size = .fitting
         idempotencyKey = UUID()
         focused = false

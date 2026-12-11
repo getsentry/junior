@@ -35,6 +35,8 @@
 	     permission. -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Junior listens when you say a message to it.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Junior uses the camera when you take a photo to send in a message.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
