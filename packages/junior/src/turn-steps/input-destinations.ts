@@ -10,13 +10,13 @@ import {
   deliversToLocation,
   isTopLevel,
   turnBehavior,
-} from "@/conversations/kind-behavior";
-import type { ConversationStore } from "@/conversations/store";
+} from "@/threads/kind-behavior";
+import type { ThreadStore } from "@/threads/store";
 import type { TurnInputPayload } from "./input-payload";
 
 /** Where an Event input of the Conversation answers, from its Location. */
 export async function eventDestinations(
-  conversationStore: ConversationStore,
+  conversationStore: ThreadStore,
   conversationId: string,
 ): Promise<{
   destination: Destination | null;

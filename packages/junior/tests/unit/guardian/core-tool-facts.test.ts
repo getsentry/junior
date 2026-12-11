@@ -4,8 +4,8 @@ import { createAgentOperationTool } from "@/chat/tools/operation";
 import { memoryArchiveTool } from "@/chat/memory/tools/archive";
 import { memoryRestoreTool } from "@/chat/memory/tools/restore";
 import { slackListCreateToolDefinition } from "@/chat/slack/tools/list/create";
-import { moveConversationToSpaceToolDefinition } from "@/chat/tools/move-conversation-to-space";
-import { setConversationSpaceRootToolDefinition } from "@/chat/tools/set-conversation-space-root";
+import { moveThreadToSpaceToolDefinition } from "@/chat/tools/move-thread-to-space";
+import { setThreadSpaceRootToolDefinition } from "@/chat/tools/set-thread-space-root";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import { submitFeedbackToolDefinition } from "@/chat/tools/submit-feedback";
@@ -21,12 +21,12 @@ describe("core tool Guardian facts", () => {
   it.each([
     [
       "moveConversationToSpace",
-      moveConversationToSpaceToolDefinition.guardian?.({ space: "s1" }),
+      moveThreadToSpaceToolDefinition.guardian?.({ space: "s1" }),
       { ref: "Space of this Conversation", audience: "internal" },
     ],
     [
       "setConversationSpaceRoot",
-      setConversationSpaceRootToolDefinition.guardian?.({ space_root: true }),
+      setThreadSpaceRootToolDefinition.guardian?.({ space_root: true }),
       { ref: "Space of this Conversation", audience: "internal" },
     ],
     [

@@ -4,11 +4,11 @@ import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { SlackWebhookServices } from "@/chat/ingress/slack-webhook";
 import type { JuniorRuntimeServiceOverrides } from "@/chat/app/services";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
-  createConversationWork,
-  type ConversationWorkCallbackOptions,
-} from "@/chat/app/conversation-work";
+  createThreadWork,
+  type ThreadWorkCallbackOptions,
+} from "@/chat/app/thread-work";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
@@ -16,7 +16,7 @@ import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 /** Create production-backed services for Slack webhook ingress. */
 export function createProductionSlackWebhookServices(options: {
   app: AppContext;
-  queue: ConversationWorkQueue;
+  queue: ThreadWorkQueue;
   services?: JuniorRuntimeServiceOverrides;
 }): SlackWebhookServices {
   const conversationStore = options.app.stores.conversations;
@@ -40,16 +40,16 @@ export function createProductionSlackWebhookServices(options: {
 }
 
 /** Return the production queue callback options for conversation work. */
-export function createProductionConversationWorkOptions(options: {
+export function createProductionThreadWorkOptions(options: {
   agentRunner: AgentRunner;
   app: AppContext;
-  queue: ConversationWorkQueue;
+  queue: ThreadWorkQueue;
   sendPluginTask: SendPluginTask;
   services?: JuniorRuntimeServiceOverrides;
   waitUntil: (task: Promise<unknown>) => void;
-}): ConversationWorkCallbackOptions {
+}): ThreadWorkCallbackOptions {
   const conversationStore = options.app.stores.conversations;
-  return createConversationWork({
+  return createThreadWork({
     agentRunner: options.agentRunner,
     app: options.app,
     conversationStore,

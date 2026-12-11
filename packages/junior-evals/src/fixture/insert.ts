@@ -35,6 +35,7 @@ import {
 } from "@/automations/schedules/types";
 import { createWorkspace, deleteWorkspace } from "@/workspaces/store";
 import { juniorAutomationRuns } from "@/db/schema";
+import { juniorArtifacts } from "@/db/schema/artifacts";
 import { fixtureId } from "./ids";
 import type { InboxItem, SlackAuthor } from "./inputs";
 import { DEFAULT_SLACK_AUTHOR, SLACK_TEAM_ID, slackAuthorEmail } from "./slack";
@@ -532,4 +533,19 @@ export async function insertWorkspace(
   onTestFinished(async () => {
     await deleteWorkspace(app, workspace.id);
   });
+}
+
+/**
+ * Record an artifact with a fixed slug, as one made in an earlier
+ * Conversation. The product only reserves random slugs, which would change
+ * the model requests of each run, so this writes the row itself.
+ */
+export async function insertArtifact(
+  app: AppContext,
+  slug: string,
+): Promise<void> {
+  await app.sql
+    .db()
+    .insert(juniorArtifacts)
+    .values({ createdAt: new Date(), slug });
 }

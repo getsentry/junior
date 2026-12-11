@@ -12,9 +12,9 @@ import {
   startAgent,
 } from "../../fixtures/agent-teams";
 import { useAppContext } from "../../fixtures/app-context";
-import { storeConversationMetadataFixture } from "../../fixtures/conversation-metadata";
+import { storeThreadMetadataFixture } from "../../fixtures/thread-metadata";
 import { ENGINES } from "../../fixtures/engine";
-import { seedMcpConversation } from "../../fixtures/mcp-tools";
+import { seedMcpThread } from "../../fixtures/mcp-tools";
 
 const testApp = useAppContext();
 
@@ -43,7 +43,7 @@ async function recordOtherWork() {
       visibility,
     });
   await record(OTHER_ID, "Launch decision", "public");
-  await storeConversationMetadataFixture(testApp().sql.db(), {
+  await storeThreadMetadataFixture(testApp().sql.db(), {
     conversationId: OTHER_ID,
     summary: SUMMARY,
     throughSeq: 1,
@@ -54,7 +54,7 @@ async function recordOtherWork() {
     "private",
   );
   // It matches the query less closely than the other public match.
-  await seedMcpConversation(testApp(), {
+  await seedMcpThread(testApp(), {
     conversationId: PERSON_WORK_ID,
     email: "alice@example.com",
     title: "Launch window and the decision log",

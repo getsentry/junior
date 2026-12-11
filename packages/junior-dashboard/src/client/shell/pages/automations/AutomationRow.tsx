@@ -15,7 +15,7 @@ import { FormNotice } from "../../../components/FormNotice";
 import { statusDotToneClass } from "../../../components/StatusDot";
 import { Button } from "../../../components/ui/button";
 import { StableLabel } from "../../../components/ui/stable-label";
-import { conversationPath } from "../../../conversations/conversationRoutes";
+import { threadPath } from "../../../threads/threadRoutes";
 import { DashboardApiError } from "../../../http";
 import { eventTriggerText } from "@sentry/junior-plugin-api";
 import {
@@ -347,7 +347,7 @@ function AutomationRowDetail(props: {
         {automation.lastConversationId ? (
           <Link
             className="inline-flex items-center gap-1.5 text-sm font-medium text-dashboard-text no-underline hover:underline"
-            to={conversationPath(automation.lastConversationId)}
+            to={threadPath(automation.lastConversationId)}
           >
             Open last run
             <ArrowUpRight aria-hidden="true" size={14} />

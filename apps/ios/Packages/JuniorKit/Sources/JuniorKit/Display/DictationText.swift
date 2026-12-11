@@ -43,6 +43,15 @@ public struct DictationSlot: Equatable, Sendable {
     let head = appendDictation(dictated, to: before)
     return (head + separated(after, from: head), head.utf16.count)
   }
+
+  /// What `filled(with:)` puts between `before` and `after`: `dictated` and
+  /// the spaces around it. The composer shows it at the cursor before the
+  /// dictation is final.
+  public func gap(for dictated: String) -> String {
+    let head = appendDictation(dictated, to: before)
+    let lead = String(head.utf16.dropFirst(before.utf16.count)) ?? dictated
+    return separated(after, from: head) == after ? lead : lead + " "
+  }
 }
 
 /// `after` with a space in front when its first word would touch the end
@@ -52,6 +61,17 @@ public func separated(_ after: String, from head: String) -> String {
     !last.isWhitespace, !first.isWhitespace, !first.isPunctuation
   else { return after }
   return " " + after
+}
+
+/// `text` without its first `count` words and the whitespace after them.
+public func droppingWords(_ count: Int, from text: String) -> String {
+  guard count > 0 else { return text }
+  return wordTokens(text).dropFirst(count).joined()
+}
+
+/// The number of words in `text`.
+public func wordCount(_ text: String) -> Int {
+  text.split(whereSeparator: \.isWhitespace).count
 }
 
 /// `final` split into runs. A word is not revised when `preview` has it in

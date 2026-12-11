@@ -659,7 +659,7 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
         JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages),
       ).toContain(JSON.stringify(`{"aborted":true,"target":"${rerun.name}"}`));
     });
-    it("runs no later call of its sequential batch", async () => {
+    it("runs no call of its step", async () => {
       const reruns = serveCiMcp();
       const fixture = await createEngineFixture({
         engine,
@@ -683,21 +683,13 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(reruns).toEqual([]);
+      const aborted = expect.objectContaining({
+        content: '{"aborted":true,"target":"callMcpTool"}',
+        is_error: false,
+      });
       const next = fixture.model.agentPrompts().at(-1)!.messages;
       expect(next).toContainEqual(
-        expect.objectContaining({
-          role: "user",
-          content: [
-            expect.objectContaining({
-              content: '{"aborted":true,"target":"callMcpTool"}',
-              is_error: false,
-            }),
-            expect.objectContaining({
-              content: "No result provided",
-              is_error: true,
-            }),
-          ],
-        }),
+        expect.objectContaining({ role: "user", content: [aborted, aborted] }),
       );
     });
   });

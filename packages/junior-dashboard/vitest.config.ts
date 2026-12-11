@@ -75,11 +75,5 @@ export default defineConfig({
       ),
       path.resolve(import.meta.dirname, "../junior/tests/fixtures/logging.ts"),
     ],
-    coverage: {
-      provider: "v8",
-      reporter: ["json", "lcov"],
-      reportsDirectory: "./coverage",
-      include: ["src/**/*.{ts,tsx}"],
-    },
   },
 });

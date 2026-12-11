@@ -14,43 +14,23 @@ import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import type { AuthenticatedRoute } from "@/dashboard-routes";
+import { ARTIFACT_OPEN_PATH, artifactOpenPath } from "./open-path";
+import {
+  ARTIFACT_SESSION_CONTEXT,
+  ARTIFACT_SESSION_COOKIE,
+  artifactSessionSchema,
+  parseArtifactHost,
+  readSessionCookie,
+  readSessionPayload,
+} from "./session";
 
-/** Dashboard route that sends a signed-in person to an artifact host. */
-export const ARTIFACT_OPEN_PATH = "/api/artifacts/open";
 const CALLBACK_PATH = "/_sign-in/callback";
-const COOKIE_NAME = "__Host-junior-artifact";
 const CODE_TTL_MS = 60 * 1000;
-const SESSION_CONTEXT = "junior-artifact-session";
-// Same rule as the `junior_artifacts` slug check.
-const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-const codeSchema = z.strictObject({
-  exp: z.number(),
-  host: z.string(),
-  userId: z.string(),
-});
-const sessionSchema = z.strictObject({
-  exp: z.number(),
-  host: z.string(),
-  userId: z.string(),
-});
+// A code holds the session that it signs in to.
+const codeSchema = artifactSessionSchema;
 
 type SignInApp = Pick<AppContext, "config" | "state">;
-
-/**
- * Return the artifact slug that a request host names, or nothing when the
- * host is not one label under the artifact domain.
- */
-export function artifactHostSlug(
-  host: string | undefined,
-  domain: string,
-): string | undefined {
-  const name = host?.toLowerCase().replace(/:\d+$/, "");
-  const suffix = `.${domain}`;
-  if (!name?.endsWith(suffix)) return undefined;
-  const slug = name.slice(0, -suffix.length);
-  return SLUG_RE.test(slug) && slug.length <= 58 ? slug : undefined;
-}
 
 // State keeps a hash of each code, so a state dump holds no usable codes.
 function codeKey(code: string): string {
@@ -64,13 +44,13 @@ function sign(app: SignInApp, payload: string): string {
     throw new Error("Cannot sign artifact sessions without JUNIOR_SECRET");
   }
   return createHmac("sha256", secret)
-    .update(`${SESSION_CONTEXT}:${payload}`)
+    .update(`${ARTIFACT_SESSION_CONTEXT}:${payload}`)
     .digest("base64url");
 }
 
 function sessionToken(
   app: SignInApp,
-  session: z.infer<typeof sessionSchema>,
+  session: z.infer<typeof artifactSessionSchema>,
 ): string {
   const payload = Buffer.from(JSON.stringify(session)).toString("base64url");
   return `${payload}.${sign(app, payload)}`;
@@ -82,30 +62,14 @@ export function readArtifactSession(
   request: Request,
   host: string,
 ): { userId: string } | undefined {
-  const cookie = request.headers
-    .get("cookie")
-    ?.split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${COOKIE_NAME}=`))
-    ?.slice(COOKIE_NAME.length + 1);
-  const [payload, signature, ...rest] = cookie?.split(".") ?? [];
-  if (!payload || !signature || rest.length > 0) return undefined;
-  const expected = Buffer.from(sign(app, payload));
-  const actual = Buffer.from(signature);
+  const cookie = readSessionCookie(request);
+  if (!cookie) return undefined;
+  const expected = Buffer.from(sign(app, cookie.payload));
+  const actual = Buffer.from(cookie.signature);
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
     return undefined;
   }
-  let session: z.output<typeof sessionSchema>;
-  try {
-    session = sessionSchema.parse(
-      JSON.parse(Buffer.from(payload, "base64url").toString("utf8")),
-    );
-  } catch {
-    return undefined;
-  }
-  return session.host === host && session.exp > Date.now()
-    ? { userId: session.userId }
-    : undefined;
+  return readSessionPayload(cookie.payload, host);
 }
 
 /** Return a same-origin path to send the browser to, or `/`. */
@@ -132,10 +96,10 @@ function redirect(location: string, headers: Record<string, string> = {}) {
 
 /** Where an artifact host sends a browser that has no valid session. */
 function openUrl(app: SignInApp, host: string, next: string): string {
-  const url = new URL(ARTIFACT_OPEN_PATH, app.config.deployment.baseUrl);
-  url.searchParams.set("host", host);
-  url.searchParams.set("next", next);
-  return url.toString();
+  return new URL(
+    artifactOpenPath(host, next),
+    app.config.deployment.baseUrl,
+  ).toString();
 }
 
 /** The dashboard route that mints a code and redirects to the artifact host. */
@@ -150,7 +114,7 @@ export function createArtifactOpenRoute(
     async handler(request: Request, user: User) {
       const url = new URL(request.url);
       const host = url.searchParams.get("host")?.toLowerCase() ?? "";
-      if (!artifactHostSlug(host, domain)) {
+      if (!parseArtifactHost(host, domain)) {
         return new Response("Not Found", { status: 404 });
       }
       const code = randomBytes(32).toString("base64url");
@@ -173,13 +137,14 @@ export function createArtifactOpenRoute(
 }
 
 /**
- * Answer one request to an artifact host. It never reaches the dashboard or
- * the API: only the sign-in routes and, with a valid session, the artifact.
+ * Answer the sign-in part of one request to an artifact host: the callback,
+ * or a request without a valid session. Return undefined when the request
+ * has a session, so the artifact serves.
  */
-export async function handleArtifactHostRequest(
+export async function handleArtifactSignIn(
   app: SignInApp,
   request: Request,
-): Promise<Response> {
+): Promise<Response | undefined> {
   const url = new URL(request.url);
   const host = url.host.toLowerCase();
   if (url.pathname === CALLBACK_PATH && request.method === "GET") {
@@ -200,7 +165,7 @@ export async function handleArtifactHostRequest(
     const token = sessionToken(app, stored.data);
     const maxAge = Math.ceil((stored.data.exp - Date.now()) / 1000);
     return redirect(next, {
-      "set-cookie": `${COOKIE_NAME}=${token}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=None; Partitioned`,
+      "set-cookie": `${ARTIFACT_SESSION_COOKIE}=${token}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=None; Partitioned`,
     });
   }
   if (!readArtifactSession(app, request, host)) {
@@ -214,7 +179,5 @@ export async function handleArtifactHostRequest(
           headers: { "cache-control": "no-store" },
         });
   }
-  // Serving the artifact comes next; until then a signed-in visit finds
-  // nothing.
-  return new Response("Not Found", { status: 404 });
+  return undefined;
 }

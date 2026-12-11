@@ -2,9 +2,9 @@
 import { asc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import type { CompactionReplacement } from "@/chat/services/compaction-event";
-import { readConversationMetadata } from "@/conversations/metadata/store";
-import { juniorConversationEvents, juniorTurnInbox } from "@/db/schema";
-import type { ConversationEvent } from "./engine";
+import { readThreadMetadata } from "@/threads/metadata/store";
+import { juniorThreadEvents, juniorTurnInbox } from "@/db/schema";
+import type { ThreadEvent } from "./engine";
 import { readUnindexedEventTypes } from "./event-search";
 
 /** The stored-state helpers of an engine fixture's deployed app. */
@@ -25,18 +25,18 @@ export function engineStores(app: AppContext) {
         .orderBy(asc(juniorTurnInbox.createdAt)),
     /** A Conversation's stored title and summary. */
     conversationMetadata: async (conversationId: string) =>
-      await readConversationMetadata(app.sql.db(), conversationId),
+      await readThreadMetadata(app.sql.db(), conversationId),
     /** The stored events of a Conversation, oldest first. */
-    events: async (conversationId: string): Promise<ConversationEvent[]> =>
+    events: async (conversationId: string): Promise<ThreadEvent[]> =>
       await app.sql
         .db()
         .select({
-          type: juniorConversationEvents.type,
-          payload: juniorConversationEvents.payload,
+          type: juniorThreadEvents.type,
+          payload: juniorThreadEvents.payload,
         })
-        .from(juniorConversationEvents)
-        .where(eq(juniorConversationEvents.conversationId, conversationId))
-        .orderBy(asc(juniorConversationEvents.seq)),
+        .from(juniorThreadEvents)
+        .where(eq(juniorThreadEvents.conversationId, conversationId))
+        .orderBy(asc(juniorThreadEvents.seq)),
     /** Types of a Conversation's searchable events that have no lexemes. */
     unindexedEvents: (conversationId: string) =>
       readUnindexedEventTypes(app.sql.db(), conversationId),

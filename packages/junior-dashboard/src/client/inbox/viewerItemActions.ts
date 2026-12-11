@@ -5,13 +5,13 @@
 import { useCallback, useMemo } from "react";
 import { useMutationState } from "@tanstack/react-query";
 import type {
-  ConversationQuestion,
-  ConversationQuestionsReport,
+  ThreadQuestion,
+  ThreadQuestionsReport,
   InboxItemPayload,
 } from "@sentry/junior/api/schema";
 
 import { useDashboardCoreData } from "../api";
-import type { ConversationSnapshot } from "../conversations/queries";
+import type { ThreadSnapshot } from "../threads/queries";
 import {
   closesItem,
   INBOX_ITEM_ACTION_KEY,
@@ -90,9 +90,9 @@ export function useClosingInboxItem(item: InboxItemPayload): InboxItemPayload {
 }
 
 function closedQuestion(
-  question: ConversationQuestion,
+  question: ThreadQuestion,
   action: InboxItemActionState,
-): ConversationQuestion {
+): ThreadQuestion {
   const closedAt =
     action.result?.item.closedAt ?? new Date(action.submittedAt).toISOString();
   return {
@@ -123,7 +123,7 @@ export function useClosingQuestions(conversationId: string | undefined) {
     [actions, conversationId],
   );
   return useCallback(
-    <T extends ConversationQuestionsReport>(report: T): T => {
+    <T extends ThreadQuestionsReport>(report: T): T => {
       if (closing.length === 0) return report;
       return {
         ...report,
@@ -166,9 +166,7 @@ export function useFailedInboxItemAction(id: string) {
  */
 export function useAnswerAwaitsTurn(
   conversationId: string,
-  snapshot:
-    | Pick<ConversationSnapshot, "mailbox" | "mailboxReadAtMs">
-    | undefined,
+  snapshot: Pick<ThreadSnapshot, "mailbox" | "mailboxReadAtMs"> | undefined,
 ): boolean {
   return useViewerItemActions().some((action) => {
     if (!action.turnConversationIds?.includes(conversationId)) return false;

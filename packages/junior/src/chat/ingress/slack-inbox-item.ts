@@ -32,7 +32,7 @@ import {
 } from "@/chat/slack/inbox-item-card";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import {
-  resolveSlackInboxItemCardConversationId,
+  resolveSlackInboxItemCardThreadId,
   syncInboxItemSlackCards,
 } from "@/chat/slack/inbox-item-card-sync";
 import {
@@ -41,7 +41,7 @@ import {
   type SlackMessageTs,
 } from "@/chat/slack/timestamp";
 import { parseSlackUserInputSubmission } from "@/chat/slack/user-input";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   buttonUserInputField,
   type UserInputAnswer,
@@ -64,7 +64,7 @@ export interface SlackInboxItemServices {
     message: Message,
     facts?: SlackInteractionInputFacts,
   ) => Promise<void>;
-  queue: ConversationWorkQueue;
+  queue: ThreadWorkQueue;
   state: StateAdapter;
 }
 
@@ -162,7 +162,7 @@ async function act(
   const { services, target } = args;
   const actor = await resolveActingUser(app, services, args.payload, target);
   if (!actor) return;
-  const conversationId = await resolveSlackInboxItemCardConversationId(app, {
+  const conversationId = await resolveSlackInboxItemCardThreadId(app, {
     channelId: target.channelId,
     teamId: actor.teamId,
     threadTs: target.threadTs,

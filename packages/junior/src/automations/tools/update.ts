@@ -33,7 +33,7 @@ import {
   triggerKind,
   type AutomationTriggerChangesInput,
 } from "@/automations/tool-support";
-import { resolveDestinationVisibility } from "@/conversations/destination-visibility";
+import { resolveDestinationVisibility } from "@/threads/destination-visibility";
 import { sameDestination } from "@/chat/destination";
 import { editEventAutomation } from "@/automations/events/edit";
 import type { EventAutomation } from "@/automations/events/types";
@@ -46,7 +46,7 @@ import { editScheduledAutomation } from "@/automations/schedules/edit";
 import { scheduleIntentFromTool } from "@/automations/schedules/schedule-intent";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { scheduledAutomationAttributes } from "@/automations/schedules/telemetry";
-import { getConversationAccess } from "@/automations/schedules/tool-support";
+import { getThreadAccess } from "@/automations/schedules/tool-support";
 import { moveTaskOutcomes, resolveTaskOutcomes } from "@/chat/task-outcomes";
 import { taskOutcomeInputSchema } from "@/chat/task-outcomes-schema";
 import { zodTool } from "@/chat/tool-support/zod-tool";
@@ -128,10 +128,7 @@ async function updateScheduled(
   );
   if (moving) {
     next.destination = destination;
-    next.conversationAccess = getConversationAccess(
-      destination,
-      target?.visibility,
-    );
+    next.conversationAccess = getThreadAccess(destination, target?.visibility);
     // Creator credentials stay with work that the creator approved.
     if (!isCreator) next.credentialMode = "system";
     next.outcomes =
@@ -378,7 +375,6 @@ export function createUpdateAutomationTool(
       openWorldHint: true,
       readOnlyHint: false,
     },
-    executionMode: "sequential",
     description:
       "Update the title, instruction or skill and its context, trigger, outcomes, credential use, or status of a scheduled or event automation. Anyone in the workspace can update anything on an automation in a public channel, including its outcomes and destination. Automations in private channels and DMs can be updated from there or by their creator; only their creator can move them. A non-creator who changes the instruction, skill, context, trigger, outcomes, or destination switches it to system credentials.",
     inputSchema,

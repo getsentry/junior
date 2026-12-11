@@ -2,10 +2,7 @@ import type { AppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindAgentTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
-import {
-  promptModeTurnTools,
-  turnBehavior,
-} from "@/conversations/kind-behavior";
+import { promptModeTurnTools, turnBehavior } from "@/threads/kind-behavior";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   createEventSource,
@@ -236,7 +233,7 @@ describe("Slack tool registration", () => {
     { kind: "thread", personInput: false, mode: "thread" },
     { kind: "thread", personInput: true, mode: "thread" },
   ] as const)(
-    "keeps a $kind child's Slack reads but no tool that posts to its root's Location (person: $personInput)",
+    "lists a $kind child's root's Slack tools and disables the ones that post to its Location (person: $personInput)",
     ({ kind, personInput, mode }) => {
       const root = createTools(
         [],
@@ -274,12 +271,18 @@ describe("Slack tool registration", () => {
           "slackCanvasCreate",
         ].sort(),
       );
-      expect(slackWrites(child)).toEqual(NAMED_TARGET_SLACK_WRITES);
-      // The child's sendFiles keeps the files in its own Conversation.
-      expect(root["sendFiles"]?.description).toContain("Slack");
+      // A fork child sends its root's tools, so it reads the root's prompt
+      // cache. Its sendFiles keeps the files in its own Conversation.
+      expect(slackWrites(child)).toEqual(slackWrites(root));
       expect(child["sendFiles"]?.description).toBe(
-        "Attach one or more sandbox files to the active conversation. Files use the conversation's access rules; this does not publish public URLs.",
+        root["sendFiles"]?.description,
       );
+      expect(root["slackCanvasCreate"]?.disabledReason).toBeUndefined();
+      for (const post of ["addReaction", "slackCanvasCreate"]) {
+        expect(child[post]?.disabledReason).toBe(
+          "This Turn answers in its Conversation and posts nothing to Slack.",
+        );
+      }
     },
   );
 

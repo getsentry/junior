@@ -11,7 +11,7 @@ import {
   inboxItemCountSchema,
   inboxItemListSchema,
   inboxItemSchema,
-  inboxItemWaitingConversationsSchema,
+  inboxItemWaitingThreadsSchema,
 } from "@sentry/junior/api/schema";
 import { NOW_MS } from "./fixtures";
 import {
@@ -20,7 +20,7 @@ import {
   readMockInboxItem,
   readMockInboxItemCounts,
   readMockInboxItems,
-  readMockWaitingConversations,
+  readMockWaitingThreads,
   snoozeMockRow,
   wakeMockRow,
 } from "./inbox-items";
@@ -72,8 +72,8 @@ export function addMockInboxItemRoutes(
     jsonResponse(inboxItemCountSchema, readMockInboxItemCount(c.req.query())),
   );
   app.get("/inbox-items/waiting-conversations", () =>
-    jsonResponse(inboxItemWaitingConversationsSchema, {
-      conversations: readMockWaitingConversations(NOW_MS).conversations,
+    jsonResponse(inboxItemWaitingThreadsSchema, {
+      conversations: readMockWaitingThreads(NOW_MS).conversations,
     }),
   );
   app.get("/inbox-items/:id", (c) => {

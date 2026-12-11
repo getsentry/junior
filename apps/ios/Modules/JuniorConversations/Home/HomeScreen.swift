@@ -33,7 +33,7 @@ public struct HomeScreen: View {
         .padding(.bottom, 12)
       }
       .scrollDismissesKeyboard(.interactively)
-      .refreshable { await model.load(app) }
+      .edgePulls(top: .action("refresh") { [model] in await model.load(app) })
       .overlay(alignment: .bottom) { toast }
       // Beside the list, the open pane has the composer.
       // Sized before the list, so the composer can grow over it.

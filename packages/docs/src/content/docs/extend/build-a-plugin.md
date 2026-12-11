@@ -409,8 +409,11 @@ report, read `pluginModelCostEventNames` events with `ctx.eventStats`.
 
 In `beforeToolExecute`, `ctx.decision` can stop a tool call before it runs:
 
-- `ctx.decision.redirect(message)`: a different path is correct. The message
-  tells the agent what to do instead, for example "Use `myProvider_clone`."
+- `ctx.decision.redirect(message, { reason })`: a different path is correct.
+  The message tells the agent what to do instead, for example "Use
+  `myProvider_clone`." The optional `reason` is a snake_case code, such as
+  `clone_in_bash`, that Junior records as `app.tool_error.reason`. Do not put
+  input or message text in it.
 - `ctx.decision.deny(reason)`: a policy refusal. Junior tells the agent not to
   retry or work around the block, and to explain it.
 

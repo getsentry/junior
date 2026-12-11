@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import type {
   ActorProfileReport,
   CodePersonReport,
-  ConversationStatsItem,
+  ThreadStatsItem,
   PluginOperationalReport,
 } from "@sentry/junior/api/schema";
 
@@ -223,7 +223,7 @@ export function Profile(props: {
 }
 
 function LeaderboardSection(props: {
-  items: ConversationStatsItem[];
+  items: ThreadStatsItem[];
   title: string;
 }) {
   if (props.items.length <= 1) return null;

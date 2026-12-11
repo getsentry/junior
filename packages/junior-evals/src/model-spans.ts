@@ -23,7 +23,7 @@ const MODEL_OPS = new Set([
 const CONVERSATION_ATTRIBUTE = "gen_ai.conversation.id";
 const dsn = process.env["SENTRY_DSN"]?.trim() || undefined;
 
-const callsByConversation = new Map<string, SpanJSON[]>();
+const callsByThread = new Map<string, SpanJSON[]>();
 
 function opOf(span: SpanJSON): string | undefined {
   const op = span.attributes?.["sentry.op"];
@@ -135,7 +135,7 @@ if (!Sentry.getClient()) {
   client.on("spanEnd", (span) => {
     const json = Sentry.spanToJSON(span);
     const op = opOf(json);
-    const calls = callsByConversation.get(
+    const calls = callsByThread.get(
       String(json.attributes?.[CONVERSATION_ATTRIBUTE]),
     );
     if (
@@ -150,27 +150,27 @@ if (!Sentry.getClient()) {
 }
 
 // Tests of one worker run one at a time.
-let testConversationId: string | undefined;
+let testThreadId: string | undefined;
 
 aroundEach(async (runTest) => {
   const conversationId = randomUUID();
-  testConversationId = conversationId;
-  callsByConversation.set(conversationId, []);
+  testThreadId = conversationId;
+  callsByThread.set(conversationId, []);
   try {
     await Sentry.withIsolationScope(async (scope) => {
       scope.setConversationId(conversationId);
       await runTest();
     });
   } finally {
-    callsByConversation.delete(conversationId);
+    callsByThread.delete(conversationId);
   }
 });
 
 afterEach(async ({ task }) => {
   // Before Roach ends the session of the test and its proxy.
   if (dsn) await Sentry.flush(10_000);
-  const conversationId = testConversationId;
-  const calls = conversationId ? callsByConversation.get(conversationId) : [];
+  const conversationId = testThreadId;
+  const calls = conversationId ? callsByThread.get(conversationId) : [];
   const run = task.meta.harness?.run;
   if (!conversationId || !run || !calls?.length) return;
   const usage = usageOf(calls);

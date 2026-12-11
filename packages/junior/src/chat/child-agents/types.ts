@@ -3,7 +3,7 @@ import * as z from "zod";
 import { credentialContextSchema } from "@/chat/credentials/context";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import { agentTypeSchema } from "./agent-types";
-import type { StoredConversationStatus } from "@/conversations/sql/stored-status";
+import type { StoredThreadStatus } from "@/threads/sql/stored-status";
 import { CHILD_AGENT_RESULTS } from "./results";
 
 const exactStringSchema = z
@@ -72,7 +72,7 @@ export type ChildAgent = {
   lastResult?: (typeof CHILD_AGENT_RESULTS)[number];
   /** It has open work that will answer its parent. */
   running: boolean;
-  status: StoredConversationStatus;
+  status: StoredThreadStatus;
   /** Short title of the latest task that the parent gave the child. */
   title?: string;
   updatedAtMs: number;

@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { recordConversationParticipant } from "@/conversations/sql/participants";
+import { recordThreadParticipant } from "@/threads/sql/participants";
 import {
-  juniorConversations,
+  juniorThreads,
   juniorDestinations,
   juniorIdentities,
   juniorInboxItemAssignees,
@@ -19,8 +19,8 @@ import {
 } from "@/db/schema";
 import type { InboxItemPayload } from "@/api/schema";
 import {
-  prepareSlackParentConversation,
-  slackParentConversationId,
+  prepareSlackParentThread,
+  slackParentThreadId,
 } from "../fixtures/child-agents";
 import { readLiveCards } from "../fixtures/object-cards";
 import { seedLinkedPerson } from "../fixtures/slack-user";
@@ -64,16 +64,16 @@ describe("the requested reviewers of a Junior pull request", () => {
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    const { fixture } = await prepareSlackParentConversation(appContext);
+    const { fixture } = await prepareSlackParentThread(appContext);
     // Pat requested the review from the Conversation.
     const [pat] = await appDb(appContext)
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
-    await recordConversationParticipant(appContext.sql, {
+    await recordThreadParticipant(appContext.sql, {
       actorIdentityId: pat!.id,
       atMs: Date.now(),
-      conversationId: slackParentConversationId,
+      conversationId: slackParentThreadId,
     });
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
@@ -217,21 +217,21 @@ describe("the requested reviewers of a Junior pull request", () => {
       linked: { handle: "out", provider: "github", subjectId: "2004" },
       slackUserId: "U_OUT",
     });
-    const { fixture } = await prepareSlackParentConversation(appContext);
+    const { fixture } = await prepareSlackParentThread(appContext);
     const [pat] = await appDb(appContext)
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
-    await recordConversationParticipant(appContext.sql, {
+    await recordThreadParticipant(appContext.sql, {
       actorIdentityId: pat!.id,
       atMs: Date.now(),
-      conversationId: slackParentConversationId,
+      conversationId: slackParentThreadId,
     });
     await appDb(appContext)
       .update(juniorDestinations)
       .set({ visibility: "private" });
     await appDb(appContext)
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ visibility: "private" });
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {

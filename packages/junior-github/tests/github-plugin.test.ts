@@ -117,7 +117,9 @@ function beforeToolContext(
   },
 ) {
   const env: Record<string, string> = {};
-  let blocked: { kind: "deny" | "redirect"; message: string } | undefined;
+  let blocked:
+    | { kind: "deny" | "redirect"; message: string; reason?: string }
+    | undefined;
 
   return {
     ctx: {
@@ -125,8 +127,8 @@ function beforeToolContext(
         deny(message: string) {
           blocked = { kind: "deny", message };
         },
-        redirect(message: string) {
-          blocked = { kind: "redirect", message };
+        redirect(message: string, options?: { reason?: string }) {
+          blocked = { kind: "redirect", message, reason: options?.reason };
         },
         replaceInput() {},
       },
@@ -1827,6 +1829,62 @@ Conversation: \`local:test:old-conversation\`
       base: "main",
       body: "PR body\n\n<!-- junior-request-attribution:start -->\nvia **David Cramer**.\n<!-- junior-request-attribution:end -->",
       draft: true,
+    });
+  });
+
+  it("publishes a sandbox image in the pull request body", async () => {
+    const published: Uint8Array[] = [];
+    const ctx = {
+      ...githubToolsContext({
+        actor: {
+          fullName: "David Cramer",
+          platform: "slack",
+          teamId: "T1",
+          userId: "U1",
+        },
+        egressFetch: async () =>
+          new Response(
+            JSON.stringify({
+              number: 692,
+              html_url: "https://github.com/getsentry/junior/pull/692",
+            }),
+            { status: 201 },
+          ),
+      }),
+      publicImages: {
+        async publishImage({ body }: { body: Uint8Array }) {
+          published.push(body);
+          return { url: "https://junior.test/public/files/shot.png" };
+        },
+        async unpublishImage() {},
+      },
+      sandbox: {
+        readFile: async (path: string) =>
+          path === "/tmp/shot.png" ? new Uint8Array([1]) : null,
+      },
+    };
+    const tool = bindPluginTool(
+      githubPlugin().hooks?.tools?.()?.["createPullRequest"],
+      ctx as any,
+    );
+
+    await tool?.execute?.(
+      {
+        repo: "getsentry/junior",
+        title: "Typed PR",
+        head: "feature",
+        base: "main",
+        body: "![shot](/tmp/shot.png)",
+      },
+      { toolCallId: "call-create-pull-request-image" },
+    );
+
+    expect(published).toEqual([new Uint8Array([1])]);
+    const request = ctx.egressRequests()[0]?.request;
+    await expect(request?.json()).resolves.toMatchObject({
+      body: expect.stringMatching(
+        /^!\[shot\]\(https:\/\/junior\.test\/public\/files\/shot\.png\)/,
+      ),
     });
   });
 
@@ -4779,6 +4837,14 @@ via **Pat Requester**.
       expect(
         before.blocked?.message.includes(redirectMessage ?? "") ?? false,
       ).toBe(Boolean(redirectMessage));
+      // The hooks path redirect names `--no-verify`; the others are clones.
+      expect(before.blocked?.reason).toBe(
+        redirectMessage === undefined
+          ? undefined
+          : redirectMessage === "--no-verify"
+            ? "git_hooks_path_override"
+            : "github_clone_in_bash",
+      );
     },
   );
 
@@ -4822,6 +4888,7 @@ via **Pat Requester**.
       expect(before.blocked).toEqual({
         kind: "redirect",
         message: expect.stringContaining(expected),
+        reason: "github_clone_in_bash",
       });
     },
   );

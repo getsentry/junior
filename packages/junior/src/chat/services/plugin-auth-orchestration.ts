@@ -22,8 +22,8 @@ import {
   AuthorizationFlowDisabledError,
   AuthorizationPauseError,
 } from "@/chat/services/auth-pause";
-import type { ConversationPendingAuthState } from "@/chat/state/conversation";
-import { recordAuthorizationRequested } from "@/conversations/projection";
+import type { ThreadPendingAuthState } from "@/chat/state/thread";
+import { recordAuthorizationRequested } from "@/threads/projection";
 import { parseSandboxEgressAuthRequiredSignal } from "@/chat/sandbox/egress/schemas";
 import {
   authorizationId,
@@ -62,9 +62,9 @@ export interface PluginAuthOrchestrationInput {
   source?: Source;
   threadTs?: string | undefined;
   userMessage?: string;
-  pendingAuth?: ConversationPendingAuthState | undefined;
+  pendingAuth?: ThreadPendingAuthState | undefined;
   recordPendingAuth?:
-    | ((pendingAuth: ConversationPendingAuthState) => void | Promise<void>)
+    | ((pendingAuth: ThreadPendingAuthState) => void | Promise<void>)
     | undefined;
   /** When false, required auth hard-fails instead of pausing for an OAuth link. */
   interactiveAuthEnabled?: boolean;
@@ -249,7 +249,7 @@ export function createPluginAuthOrchestration(
     }
 
     if (input.sessionId && recordPendingAuth) {
-      const nextPendingAuth: ConversationPendingAuthState = {
+      const nextPendingAuth: ThreadPendingAuthState = {
         kind: "plugin",
         provider,
         actorId: input.actorId,

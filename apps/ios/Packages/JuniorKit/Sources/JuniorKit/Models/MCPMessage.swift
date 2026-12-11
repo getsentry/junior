@@ -9,6 +9,8 @@ public struct MCPMessage: Decodable, Sendable, Hashable, Identifiable {
   /// `user` or `assistant`.
   public var role: String
   public var author: String?
+  /// The author's profile photo: a path on the server that takes the bearer token.
+  public var authorAvatarUrl: String?
   public var text: String
   public var attachments: [Attachment]?
   /// Objects that the message shows as cards, each one an entry of the

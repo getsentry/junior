@@ -5,10 +5,10 @@ import {
   saveScheduledAutomation,
 } from "@/automations/schedules/tasks";
 import type { ScheduledAutomation } from "@/automations/schedules/types";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { upsertIdentity } from "@/chat/identities/sql";
 import type { JuniorSqlExecutor } from "@/db/db";
-import { deferred } from "../fixtures/conversation-work";
+import { deferred } from "../fixtures/thread-work";
 import {
   createConfiguredJuniorSqlFixture,
   createEmptyJuniorSqlFixture,

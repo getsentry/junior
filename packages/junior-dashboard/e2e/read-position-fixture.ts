@@ -20,7 +20,7 @@ export function recordPageRequests(page: Page) {
  * page around the read position comes from the events API, like when the
  * first fetch did not ask for it.
  */
-export async function mockReadPositionConversation(
+export async function mockReadPositionThread(
   page: Page,
   input: { eventCount: number; lastReadSeq: number },
 ) {

@@ -11,7 +11,7 @@ export const SESSION_CONTEXT_SECTION_TAG = "runtime";
 /**
  * Named system prompt sections that list what the model can use now: the
  * skills, MCP catalogs, tool guidance, Workspaces, Code Mode script tools,
- * and a Quick question's reply platform. A Turn sends a changed section in a
+ * and a web fork's reply platform. A Turn sends a changed section in a
  * later system message (`systemSectionsUpdate`). The Turn context of older
  * Turns held copies of them, which context compaction drops. Keep text from
  * people and providers out of them: it goes in the context message.

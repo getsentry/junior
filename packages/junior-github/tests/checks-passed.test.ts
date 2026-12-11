@@ -4,10 +4,12 @@ import {
   type EventInput,
   type EventMatch,
   type EventPublisher,
+  type PluginTaskStartInput,
 } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "../src/index";
+import { GITHUB_COMMIT_CHECKS_TASK } from "../src/webhooks/commit-checks-task";
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
 import { mswServer } from "./msw";
 import { memoryCache, passThroughHttpCache } from "./plugin-harness";
@@ -21,6 +23,7 @@ interface Suite {
   id: number;
   latest_check_runs_count: number;
   status: string;
+  updated_at?: string;
 }
 
 /** A signed `check_suite.completed` delivery for pull request 946. */
@@ -132,6 +135,8 @@ describe("commit check events on check suite webhooks", () => {
   let delivered: Map<string, EventInput>;
   /** One Watch on pull request 946. */
   let watch: { events: string[]; match?: EventMatch };
+  /** Tasks that the webhooks started and that have not run yet. */
+  let started: PluginTaskStartInput[];
 
   const watches = (event: EventInput) =>
     event.identifier === "getsentry/junior#946" &&
@@ -158,6 +163,36 @@ describe("commit check events on check suite webhooks", () => {
     },
   };
 
+  const users = {
+    async readIdentity() {
+      return undefined;
+    },
+  };
+
+  /**
+   * Run the started commit check tasks once per key, as the task queue does.
+   * Patches read GitHub later, outside the webhook, and do not run here.
+   */
+  async function runStartedTasks(): Promise<void> {
+    const byKey = new Map<string, PluginTaskStartInput>();
+    for (const task of started.splice(0)) {
+      if (task.name !== GITHUB_COMMIT_CHECKS_TASK) continue;
+      if (!byKey.has(task.key)) byKey.set(task.key, task);
+    }
+    for (const task of byKey.values()) {
+      const definition = githubPlugin().tasks?.[task.name];
+      if (!definition?.payload) throw new Error(`No task ${task.name}`);
+      await definition.run({
+        cache,
+        db: fixture.db(),
+        events,
+        log: { error() {}, info() {}, warn() {} },
+        payload: definition.payload.parse(task.payload),
+        users,
+      });
+    }
+  }
+
   async function handle(request: Request): Promise<void> {
     const [route] = githubPlugin().hooks!.routes!({
       httpCache: passThroughHttpCache,
@@ -179,19 +214,29 @@ describe("commit check events on check suite webhooks", () => {
       events,
       log: { error() {}, info() {}, warn() {} },
       plugin: { name: "github" },
-      // Patches read GitHub later, outside the webhook.
-      tasks: { async start() {} },
-      users: {
-        async readIdentity() {
-          return undefined;
+      tasks: {
+        async start(input: PluginTaskStartInput) {
+          started.push(input);
         },
       },
+      users,
     });
     const response = await route.handler(request);
     expect(response.status).toBe(202);
   }
 
+  /** Send one check suite webhook, then run the tasks that it started. */
   async function deliver(
+    deliveryId: string,
+    suiteId: number,
+    conclusion?: string,
+    pullRequestHeadSha?: string,
+  ): Promise<void> {
+    await deliverWebhook(deliveryId, suiteId, conclusion, pullRequestHeadSha);
+    await runStartedTasks();
+  }
+
+  async function deliverWebhook(
     deliveryId: string,
     suiteId: number,
     conclusion?: string,
@@ -216,6 +261,7 @@ describe("commit check events on check suite webhooks", () => {
     matchKeyReads = 0;
     published = [];
     delivered = new Map();
+    started = [];
     watch = {
       events: ["pull_request.checks.passed", "pull_request.checks.recovered"],
     };
@@ -305,6 +351,7 @@ describe("commit check events on check suite webhooks", () => {
   afterEach(async () => {
     await fixture.close();
     vi.unstubAllEnvs();
+    vi.useRealTimers();
   });
 
   it("publishes checks.passed when the last suite passes and the others are green", async () => {
@@ -501,6 +548,44 @@ describe("commit check events on check suite webhooks", () => {
         (event) => event.eventType === "pull_request.checks.recovered",
       ),
     ).toHaveLength(2);
+  });
+
+  it("reads the suites once for a burst of suites on one commit", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-02T12:00:00.500Z"));
+    suites[0] = { ...suites[0]!, updated_at: "2026-07-02T12:00:00Z" };
+    suites[1] = { ...suites[1]!, updated_at: "2026-07-02T12:00:02Z" };
+    suites[2] = { ...suites[2]!, updated_at: "2026-07-02T11:59:00Z" };
+
+    await deliverWebhook("delivery-1", 1);
+    vi.setSystemTime(new Date("2026-07-02T12:00:02.500Z"));
+    await deliverWebhook("delivery-2", 2, "neutral");
+    await deliverWebhook("delivery-3", 3, "skipped");
+
+    expect(suiteReads).toBe(0);
+    // Every suite of the window waits at least 5 s for the read.
+    expect(
+      started
+        .filter((task) => task.name === GITHUB_COMMIT_CHECKS_TASK)
+        .map((task) => [task.key, task.delaySeconds]),
+    ).toEqual([
+      [`commit-checks:getsentry/junior:${HEAD_SHA}:356598720`, 10],
+      [`commit-checks:getsentry/junior:${HEAD_SHA}:356598720`, 8],
+      [`commit-checks:getsentry/junior:${HEAD_SHA}:356598720`, 8],
+    ]);
+    await runStartedTasks();
+
+    expect(suiteReads).toBe(1);
+    // The event names the suite that finished last, not the first webhook's.
+    expect(passed()).toEqual([
+      expect.objectContaining({
+        data: expect.objectContaining({
+          checkSuiteId: 2,
+          latestCheckRunsCount: 1,
+          suiteConclusion: "neutral",
+        }),
+      }),
+    ]);
   });
 
   it("delivers checks.passed again when GitHub adds a suite after an early green", async () => {
