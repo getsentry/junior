@@ -349,6 +349,11 @@ describe.each(ENGINES)("sandbox tools on %s", { timeout: 60_000 }, (engine) => {
       expect(blocks[1]).toContain(
         "The previously provided AGENTS.md instructions no longer apply.",
       );
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "Set up.",
+        "Nothing changed.",
+        "Noted.",
+      ]);
     });
   });
 });
