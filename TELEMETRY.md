@@ -18,8 +18,8 @@ table documents its attributes and how to read them. Paths are under
 | `messaging.destination.name`        | Slack channel or queue topic | logs, spans                 |
 | `event.name`                        | one stable event structure   | logs                        |
 | `gen_ai.tool.name`                  | tool                         | `gen_ai.execute_tool` spans |
-| `gen_ai.request.model`              | model                        | `gen_ai.chat` spans         |
-| `gen_ai.agent.name`                 | agent: the bot name, or a side call's prompt name | `gen_ai.invoke_agent`, `gen_ai.chat`, `gen_ai.execute_tool` spans |
+| `gen_ai.request.model`              | model                        | `gen_ai.chat` spans; the Turn's model on its other spans, logs, and errors |
+| `gen_ai.agent.name`                 | agent: the bot name, or a side call's prompt name | `gen_ai.chat` spans; the bot name on a Turn's other spans, logs, and errors |
 | `gen_ai.response.id`                | AI Gateway generation id     | `gen_ai.chat` spans         |
 | `service.instance.id`               | one Junior process           | logs, spans                 |
 | `user.id`                           | accountable person           | logs, spans, errors         |
@@ -74,7 +74,7 @@ attributes. Nested logs and spans inherit them.
 | Timeout, empty answer, bad reasoning | `agent.turn.*`, spans `gen_ai.invoke_agent`, `gen_ai.chat`, `agent.step.prepare`                     | `chat/agent/`, `turn-steps/step-telemetry.ts`                   |
 | Gated Turn sent nothing              | `app.turn.answer` on `agent.message.generated`, `agent.turn.answer.*`                                | `chat/services/turn-result.ts`                                  |
 | Slow or wrong action review          | `guardian.action_review.*`, span `guardian.action_review`, `app.guardian.*` on `gen_ai.execute_tool` | `chat/guardian/gate.ts`                                         |
-| Tool, MCP, or sandbox failure        | `agent.tool_call.failed`, `mcp.*`, `sandbox.*`, spans `gen_ai.execute_tool` (`error.type`, `app.tool_error.reason`: the `reason` code of a tool input error, else `unspecified`), `sandbox.*`, `bash` | `chat/tool-support/`, `chat/sandbox/`                           |
+| Tool, MCP, or sandbox failure        | `agent.tool_call.failed`, `mcp.*`, `sandbox.*`, spans `gen_ai.execute_tool` (`error.type`, `app.tool_error.reason`: the `reason` code of a tool input error, such as a plugin redirect's code or `plugin_redirect`, else `unspecified`), `sandbox.*`, `bash` | `chat/tool-support/`, `chat/sandbox/`                           |
 | Core tool call skipped or failed     | `app.tool_call.outcome` on `gen_ai.execute_tool` (`completed`, `failed`, `aborted`, `not_found`, `invalid_arguments`, `replay_skipped`, `truncated`, `dangling_skipped`, `replaced`, `timed_out`, `not_started`, `skipped_after_wait`, `skipped_after_failure`, `skipped_after_deadline`) | `core/turn/step.ts` |
 | Core Turn stopped at its spend or tool-call limit | `agent.turn.limit.exceeded` (exception; `app.ai.cost.total_usd`, `app.ai.tool_call_count`, `app.turn.id`) | `turn-steps/limits.ts` |
 | Core step stopped at the invocation deadline | `turn.step.deadline_reached` (warning; `app.turn.id`) | `core/turn/advance.ts` |
@@ -104,6 +104,7 @@ attributes. Nested logs and spans inherit them.
 | Skill or plugin missing              | `startup.discovery.completed`, `plugin.*`, `skill.*`, span `plugin.hook`                             | `chat/plugins/`                                                 |
 | Memory recall slow, empty, or noisy  | `app.memory.recall.*` on `plugin.hook` (`userPrompt`), span `gen_ai.rerank`                          | `chat/memory/`                                                  |
 | Prompt history read slow             | span `plugin.prompt_history.load`, `app.prompt_history.{row,context}.count`                          | `chat/plugins/prompt-history.ts`                                |
+| MCP tool called from a `params` preview | `app.mcp.call.schema_missing` (`1`: no search in the Turn returned its full schema; `avg` is the share) on `gen_ai.execute_tool` (`callMcpTool`) | `chat/tools/skill/call-mcp-tool.ts` |
 | Attachment or web search failure     | `attachment.*`, `image.attachment.*`, `conversation.image.*`, `gen_ai.execute_tool` (`webSearch`)    | `chat/slack/vision-context.ts`                                  |
 | Slow first use of a large Slack file | span `attachment.store` (`file.size`, `app.attachment.source.provider`)                              | `chat/attachments/download.ts`                                  |
 | Transcription failed or costly       | span `gen_ai.transcription`, `app.transcription.*`, `ai.transcription.failed`, `tool.transcript.write.failed` | `chat/pi/transcription.ts`, `chat/tools/transcribe-audio.ts`                                |
@@ -177,6 +178,10 @@ attributes. Nested logs and spans inherit them.
   without it ran on a WebSocket client. `db.query.text` keeps placeholders.
 - Server spans and errors keep no URL query strings, fragments, request
   bodies, or credential headers. Sandbox egress paths show `<token>`.
+- On `gen_ai.execute_tool`, `gen_ai.tool.call.result.size_chars` is the size
+  of the result's `details` JSON. `app.tool_call.result.model_chars` is the
+  size of the text that the model reads, after the result cap and nudges. Use
+  it for the model input of tool results.
 - A reviewed `gen_ai.execute_tool` span has `app.guardian.decision` and,
   when a rule blocked the action, `app.guardian.rule`.
 - `guardian.action_review` has `app.guardian.proposal.chars` (the proposal

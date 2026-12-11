@@ -195,9 +195,9 @@ groups and acts on its rows.
   card for it. For a blocked Automation, Slack gets a DM with no card. For a
   failed run or a trigger that is not available, Slack gets nothing. This
   breaks "Slack and the dashboard ask for the same things".
-- When automatic updates stop at the limit of automated Turns in a row, the
-  notice that asks the person to send a message is a plain Slack reply,
-  with no Inbox item. A dashboard Conversation gets nothing. This breaks
+- When automatic updates stop at the limit of automated Turns, the notice
+  that asks the person to send a message is a plain Slack reply, with no
+  Inbox item. A dashboard Conversation gets nothing. This breaks
   "there is one way to ask a person" and "Slack and the dashboard ask for
   the same things".
 - An Automation alert is an action for its creator, but it sends no push.

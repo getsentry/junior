@@ -8,19 +8,19 @@ import type { BotConfig } from "@/chat/config";
 import type { Message } from "chat";
 import { asc, eq } from "drizzle-orm";
 import {
-  appendConversationMessages,
-  hydrateConversationMessages,
-  persistConversationMessageWindow,
-} from "@/conversations/messages";
-import { loadThreadContextTrimFloor } from "@/conversations/thread-context";
+  appendThreadMessages,
+  hydrateThreadMessages,
+  persistThreadMessageWindow,
+} from "@/threads/messages";
+import { loadThreadContextTrimFloor } from "@/threads/thread-context";
 import { fetchSlackThreadBackfill } from "@/chat/runtime/turn-preparation";
-import { trimConversationMessages } from "@/chat/services/conversation-memory";
-import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
+import { trimThreadMessages } from "@/chat/services/thread-memory";
+import { loadThreadVisionCache } from "@/chat/slack/vision-cache";
 import { isVisionEnabled } from "@/chat/slack/vision-context";
 import { ensureSlackThreadMessageActors } from "@/chat/services/message-actor-identity";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { lookupSlackUser } from "@/chat/slack/user";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -108,8 +108,8 @@ export async function compat__seedSlackThreadMessages(
       : undefined;
   if (location?.provider !== "slack" || !location.threadTs || !teamId) return;
 
-  const conversation = coerceThreadConversationState(undefined);
-  await hydrateConversationMessages(app, { conversation, conversationId });
+  const conversation = coerceThreadState(undefined);
+  await hydrateThreadMessages(app, { conversation, conversationId });
   const inputIds = new Set(inputs.map(compat__personMessageId));
   if (
     conversation.historyFromSeq !== undefined ||
@@ -154,7 +154,7 @@ export async function compat__seedSlackThreadMessages(
         firstTs !== undefined &&
         message.id < firstTs),
   );
-  await appendConversationMessages(app.stores.events, {
+  await appendThreadMessages(app.stores.events, {
     conversation,
     conversationId,
   });
@@ -176,20 +176,17 @@ export async function compat__trimSlackThreadMessages(
   if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) return;
   if (!(await firstSlackInput({ executor }, turn.turnId))) return;
   const { conversationId } = turn;
-  const conversation = coerceThreadConversationState(undefined);
+  const conversation = coerceThreadState(undefined);
   // Image summaries count toward the size, as in main's estimate.
   if (isVisionEnabled(bot)) {
-    conversation.vision = await loadConversationVisionCache(
-      app,
-      conversationId,
-    );
+    conversation.vision = await loadThreadVisionCache(app, conversationId);
   }
-  await hydrateConversationMessages(app, { conversation, conversationId });
-  const trimmed = await trimConversationMessages(conversation, bot, () =>
+  await hydrateThreadMessages(app, { conversation, conversationId });
+  const trimmed = await trimThreadMessages(conversation, bot, () =>
     loadThreadContextTrimFloor(app, conversationId),
   );
   if (trimmed && conversation.historyFromSeq !== undefined) {
-    await persistConversationMessageWindow(app, {
+    await persistThreadMessageWindow(app, {
       conversationId,
       historyFromSeq: conversation.historyFromSeq,
     });

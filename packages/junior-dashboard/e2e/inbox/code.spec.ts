@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import {
-  openRepositoryConversations,
-  pinFirstRepositoryConversation,
+  openRepositoryThreads,
+  pinFirstRepositoryThread,
 } from "../repositoryConversations";
 import {
   mockInboxItems,
@@ -35,7 +35,7 @@ test.describe("new UI", () => {
     ).toHaveAttribute("aria-current", "page");
 
     // A Conversation opened from a repository keeps Code as its origin.
-    const list = await openRepositoryConversations(page, dashboard.baseURL);
+    const list = await openRepositoryThreads(page, dashboard.baseURL);
     await expect(code).toHaveAttribute("aria-current", "page");
     await list
       .getByRole("link", { name: /^Open / })
@@ -512,8 +512,8 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    await pinFirstRepositoryConversation(page);
-    const list = await openRepositoryConversations(page, dashboard.baseURL);
+    await pinFirstRepositoryThread(page);
+    const list = await openRepositoryThreads(page, dashboard.baseURL);
     const pinned = list.getByRole("link", { name: "Open Pinned conversation" });
     const unpinned = list.getByRole("link", {
       name: "Open Unpinned conversation",
@@ -547,7 +547,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const list = await openRepositoryConversations(page, dashboard.baseURL);
+    const list = await openRepositoryThreads(page, dashboard.baseURL);
     await expect(
       list.getByRole("link", { name: /^Open / }).first(),
     ).toBeVisible();
@@ -586,7 +586,7 @@ test.describe("new UI", () => {
         });
       },
     );
-    const list = await openRepositoryConversations(page, dashboard.baseURL);
+    const list = await openRepositoryThreads(page, dashboard.baseURL);
     const working = list.getByRole("link", {
       name: "Open Working conversation",
     });
@@ -686,7 +686,7 @@ test.describe("new UI", () => {
       await page.clock.install({ time: NOW_MS });
       await page.setViewportSize(desktop);
       const setMoved = await mockMovingConversations(page);
-      const list = await openRepositoryConversations(page, dashboard.baseURL);
+      const list = await openRepositoryThreads(page, dashboard.baseURL);
       const rows = list.getByRole("link", { name: /^Open \w+ conversation$/ });
       const older = list.getByRole("link", {
         name: "Open Older conversation",

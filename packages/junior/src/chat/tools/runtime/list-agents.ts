@@ -4,17 +4,17 @@ import {
   subscribableResourceSchema,
   type PluginEmbedder,
 } from "@sentry/junior-plugin-api";
-import { readConversationAutomationRun } from "@/automations/conversation-run";
+import { readThreadAutomationRun } from "@/automations/thread-run";
 import { listAgentRelatives } from "@/chat/child-agents/list";
 import {
-  searchConversations,
-  type ConversationSearchChannelPort,
-  type ConversationSearchResult,
-} from "@/conversations/search";
-import { resolveAnnotationFilter } from "@/conversations/sql/annotation-filter";
-import { conversationReportStatusSchema } from "@/conversations/schema/status";
-import { agentWatch } from "@/conversations/watch-events";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+  searchThreads,
+  type ThreadSearchChannelPort,
+  type ThreadSearchResult,
+} from "@/threads/search";
+import { resolveAnnotationFilter } from "@/threads/sql/annotation-filter";
+import { threadReportStatusSchema } from "@/threads/schema/status";
+import { agentWatch } from "@/threads/watch-events";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { JuniorDatabase } from "@/db/db";
 import { mapBounded } from "@/fan-out";
 import {
@@ -34,7 +34,7 @@ import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";
 
 const TASK_MAX_LENGTH = 1_000;
 const SUMMARY_MAX_LENGTH = 1_000;
-const CONVERSATION_IDS_MAX = 25;
+const THREAD_IDS_MAX = 25;
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
 // Runs of one Automation that an Automation run lists as its siblings.
@@ -110,7 +110,7 @@ const listedAgentFields = z
       .describe("Top linked resources, such as pull requests"),
     channel_id: z.string().min(1).optional(),
     channel_name: z.string().min(1).optional(),
-    status: conversationReportStatusSchema.describe(
+    status: threadReportStatusSchema.describe(
       "What the agent's own work needs now. working: a Turn is queued or runs. needs_input: it waits on a person. failed: its latest Turn failed, and a message starts new work. stopped: it was stopped. idle: its latest Turn ended, and its work is not known to be done. done: its work is done.",
     ),
     last_result: z
@@ -158,7 +158,7 @@ function listedChildAgent(
   relation: AgentRelation,
   agent: ChildAgent,
 ): ListedAgent {
-  const url = getDashboardConversationLink(app, agent.childConversationId);
+  const url = getDashboardThreadLink(app, agent.childConversationId);
   return {
     relation,
     conversation_id: agent.childConversationId,
@@ -187,9 +187,9 @@ function listedChildAgent(
 // A match outside the team.
 function listedMatch(
   app: Pick<AppContext, "config">,
-  match: ConversationSearchResult,
+  match: ThreadSearchResult,
 ): ListedAgent {
-  const url = getDashboardConversationLink(app, match.conversationId);
+  const url = getDashboardThreadLink(app, match.conversationId);
   return {
     relation: "other",
     conversation_id: match.conversationId,
@@ -211,7 +211,7 @@ function listedMatch(
 }
 
 // The search fields of a match: its summary, the matching text, and links.
-function matchDetails(match: ConversationSearchResult) {
+function matchDetails(match: ThreadSearchResult) {
   return {
     ...(match.summary
       ? { summary: truncate(match.summary, SUMMARY_MAX_LENGTH) }
@@ -225,7 +225,7 @@ function matchDetails(match: ConversationSearchResult) {
 }
 
 function listAgentsInputSchema(
-  channels?: Pick<ConversationSearchChannelPort, "channelFilterSchema">,
+  channels?: Pick<ThreadSearchChannelPort, "channelFilterSchema">,
 ) {
   return z
     .object({
@@ -250,7 +250,7 @@ function listAgentsInputSchema(
       conversation_ids: z
         .array(z.string().trim().min(1))
         .min(1)
-        .max(CONVERSATION_IDS_MAX)
+        .max(THREAD_IDS_MAX)
         .nullable()
         .optional()
         .describe("Return only these conversation IDs."),
@@ -319,7 +319,7 @@ export function listAgentsToolDefinition(
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  channels?: Pick<ConversationSearchChannelPort, "channelFilterSchema">,
+  channels?: Pick<ThreadSearchChannelPort, "channelFilterSchema">,
 ) {
   const fields = [...parentAgentFields(app)];
   // `ListedAgent` types only the fields of core, so plugin fields have no
@@ -367,7 +367,7 @@ export function createListAgentsTool(
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   context: TeamContext & {
-    channels?: ConversationSearchChannelPort;
+    channels?: ThreadSearchChannelPort;
     /** Embeds a query to also match summaries by meaning. */
     embedder?: PluginEmbedder;
     /**
@@ -427,7 +427,7 @@ export function createListAgentsTool(
       const annotation = input.annotation
         ? await resolveAnnotationFilter(db, input.annotation, app.plugins)
         : undefined;
-      const matches = await searchConversations(app, db, {
+      const matches = await searchThreads(app, db, {
         ...(context.embedder ? { embedder: context.embedder } : undefined),
         requesterConversationId: context.conversationId,
         search: {
@@ -491,10 +491,10 @@ async function listTeamWithRuns(
   const [members, run] = await Promise.all([
     listTeam(app, context),
     // Only the root of a run is a run.
-    readConversationAutomationRun(app, context.conversationId),
+    readThreadAutomationRun(app, context.conversationId),
   ]);
   if (!run) return { members };
-  const runs = await searchConversations(app, db, {
+  const runs = await searchThreads(app, db, {
     requesterConversationId: context.conversationId,
     search: {
       automationId: run.automationId,
@@ -540,7 +540,7 @@ async function listTeam(
       })
     : {};
   const parentUrl =
-    parent && getDashboardConversationLink(app, parent.conversationId);
+    parent && getDashboardThreadLink(app, parent.conversationId);
   return [
     ...(self ? [listedChildAgent(app, "self", self)] : []),
     ...(parent

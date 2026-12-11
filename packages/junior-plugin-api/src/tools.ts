@@ -16,7 +16,7 @@ import {
   annotatedObjectSchema,
   type ObjectSubject,
 } from "./object-annotations";
-import type { WatchResult, SubscribableResource } from "./events";
+import type { EventMatch, WatchResult, SubscribableResource } from "./events";
 import type { PluginCache } from "./cache";
 import type { PluginState } from "./state";
 import * as z from "zod";
@@ -41,9 +41,11 @@ export interface PluginDecision {
   deny(reason: string): void;
   /**
    * Block the call because a different path is correct, such as another
-   * tool. The message tells the agent what to do instead.
+   * tool. The message tells the agent what to do instead. `reason` is a
+   * stable snake_case code for telemetry, such as `github_clone_in_bash`. It
+   * must hold no input or message text.
    */
-  redirect(message: string): void;
+  redirect(message: string, options?: { reason?: string }): void;
   replaceInput(input: Record<string, unknown>): void;
 }
 
@@ -311,6 +313,8 @@ export interface AfterToolExecuteHookContext extends PluginContext {
  * that plugin code writes from host facts, such as a requester footer.
  */
 export interface BeforeMcpToolHookContext extends PluginContext {
+  /** The configured name of the agent, such as `Junior`. */
+  agentName: string;
   /** Dashboard link to this conversation, when the dashboard is enabled. */
   conversationLink?: { url: string };
   /** Resolve whose work this Turn does, as in tool registration. */
@@ -794,6 +798,13 @@ export interface PluginEventToolContext {
      * resource type guidance when a matching Event arrives.
      */
     guidance?: Partial<Record<string, string>>;
+    /**
+     * Exact values on Event data, by the keys that the resource type's
+     * match fields declare, such as `{ isDraft: true }`. The Watch drops
+     * Events that do not match. Use it for a Watch that applies only while
+     * the resource is in one state.
+     */
+    match?: EventMatch;
     /**
      * Event types, from `events`, that this Watch delivers quietly: core
      * saves each one as a Conversation note and starts no Turn. Use it for

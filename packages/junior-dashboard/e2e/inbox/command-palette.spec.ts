@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { mockLandingAutomationApis } from "../automation-landing-fixture";
 import {
-  conversationQuestions,
+  threadQuestions,
   expandRow,
   mockInboxItems,
   rollout,
@@ -13,7 +13,7 @@ import { waitForRequestsToEnd, waitForSettingsReads } from "../harness";
 import { desktop, mobile, screenshot } from "../screenshot";
 import { pickOption } from "../pick-option";
 import { expectRequestBudget } from "../request-budget";
-import { mockConversationDetail } from "../mock-reports";
+import { mockThreadDetail } from "../mock-reports";
 
 test.describe("new UI", () => {
   const CHECKOUT_TRIAGE_ID = "slack:CQA123:1770000000.000100";
@@ -68,7 +68,7 @@ test.describe("new UI", () => {
     await page.route(
       `**/api/conversations/${encodeURIComponent(conversationId)}*`,
       async (route) => {
-        const detail = await mockConversationDetail(route);
+        const detail = await mockThreadDetail(route);
         const last = detail.events.at(-1)!;
         const events = inboxItemId
           ? [
@@ -166,7 +166,7 @@ test.describe("new UI", () => {
       `**/api/conversations/${encodeURIComponent(CLOSED_ISSUE_ID)}/questions?*`,
       async (route) => {
         await questionHeld;
-        await route.fulfill({ json: conversationQuestions(route, [question]) });
+        await route.fulfill({ json: threadQuestions(route, [question]) });
       },
     );
     await page.goto(`${dashboard.baseURL}/inbox`);

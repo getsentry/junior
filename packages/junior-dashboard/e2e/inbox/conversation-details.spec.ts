@@ -1,4 +1,4 @@
-import { conversationMenuRow } from "./conversationMenu";
+import { threadMenuRow } from "./conversationMenu";
 import { anyStatus, openRow } from "./inbox-fixture";
 import { expect, test } from "../test";
 import { mobile, screenshot } from "../screenshot";
@@ -361,7 +361,7 @@ test.describe("new UI", () => {
     // A phone shows the same section in the details sheet.
     await page.setViewportSize({ height: 844, width: 390 });
     await page.getByRole("button", { name: "Conversation menu" }).click();
-    await conversationMenuRow(page, "Conversation details").click();
+    await threadMenuRow(page, "Conversation details").click();
     const sheetLink = page
       .getByRole("dialog", { name: "Conversation details" })
       .getByRole("button", { name: /^To-dos\s*3$/ });
@@ -576,7 +576,7 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:questions-qa")}`,
     );
     await page.getByRole("button", { name: "Conversation menu" }).click();
-    await conversationMenuRow(page, "Conversation details").click();
+    await threadMenuRow(page, "Conversation details").click();
     const details = page.getByRole("dialog", { name: "Conversation details" });
     await details
       .getByRole("region", { name: "Needs you" })
@@ -653,7 +653,7 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent("internal:dashboard-qa")}`,
     );
     await page.getByRole("button", { name: "Conversation menu" }).click();
-    await conversationMenuRow(page, "Conversation details").click();
+    await threadMenuRow(page, "Conversation details").click();
     const details = page.getByRole("dialog", { name: "Conversation details" });
     const memoryCard = details.getByRole("button", { name: /^Memories/ });
 

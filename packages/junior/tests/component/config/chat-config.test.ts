@@ -624,7 +624,10 @@ describe("chat config", () => {
 
   it("sets max consecutive automated turns from core config", () => {
     const botConfig = loadConfig({ env: BASE_ENV }).bot;
-    expect(botConfig.maxConsecutiveAutomatedTurns).toBe(25);
+    expect(botConfig.automatedTurnLimit).toEqual({
+      maxTurns: 25,
+      windowMs: 3_600_000,
+    });
   });
 
   it("sets the event automation run limit from core config", () => {

@@ -1,4 +1,5 @@
 import { FileSystem, Sandbox } from "@vercel/sandbox";
+import { runSessionCommand } from "@/chat/sandbox/vercel/command";
 import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
 import { toVercelNetworkPolicy } from "@/chat/sandbox/egress/vercel";
 import { vercelSandboxErrors } from "@/chat/sandbox/vercel/errors";
@@ -114,16 +115,18 @@ function adaptSession(
       return run(async () => await session.readFileToBuffer(input));
     },
     async runCommand(input) {
-      const result = await run(async () => await session.runCommand(input));
-      const [stdout, stderr] = await Promise.all([
-        run(async () => await result.stdout()),
-        run(async () => await result.stderr()),
-      ]);
-      return {
-        exitCode: result.exitCode,
-        stdout,
-        stderr,
-      };
+      return await runSessionCommand(input, async (command) => {
+        const result = await run(async () => await session.runCommand(command));
+        const [stdout, stderr] = await Promise.all([
+          run(async () => await result.stdout()),
+          run(async () => await result.stderr()),
+        ]);
+        return {
+          exitCode: result.exitCode,
+          stdout,
+          stderr,
+        };
+      });
     },
     snapshot(snapshotOptions) {
       return run(async () => {
@@ -228,6 +231,41 @@ async function getSandboxSession(
   return session;
 }
 
+/**
+ * Move a running Sandbox's deadline to at least `untilMs`. `get` without
+ * `resume` reads the Sandbox, and the pinned session never resumes it.
+ */
+async function keepSandboxRunningUntil(
+  app: Pick<AppContext, "config">,
+  sdk: VercelSandboxSdk,
+  input: { name: string; untilMs: number },
+): Promise<boolean> {
+  let sandbox: Sandbox;
+  try {
+    sandbox = await sdk.get({
+      name: input.name,
+      resume: false,
+      ...clientOptions(app),
+    });
+  } catch (error) {
+    if (vercelSandboxErrors.isMissing(error)) return false;
+    throw error;
+  }
+  const session = sandbox.currentSession();
+  if (session.status !== "running") return false;
+  const deadline =
+    (session.startedAt ?? session.createdAt).getTime() + session.timeout;
+  if (deadline >= input.untilMs) return true;
+  try {
+    await session.extendTimeout(input.untilMs - deadline);
+  } catch (error) {
+    // It stopped since the read.
+    if (vercelSandboxErrors.isUnavailable(error)) return false;
+    throw error;
+  }
+  return true;
+}
+
 /** Create the named, persistent Sandbox that owns one Workspace snapshot build. */
 async function createWorkspaceSnapshotBuilder(
   app: Pick<AppContext, "config">,
@@ -312,6 +350,7 @@ export function createVercelSandboxProvider(
     errors: vercelSandboxErrors,
     createSession: (input) => createSandboxSession(app, sdk, input),
     getSession: (input) => getSandboxSession(app, sdk, input),
+    keepRunningUntil: (input) => keepSandboxRunningUntil(app, sdk, input),
     createWorkspaceSnapshotBuilder: (input) =>
       createWorkspaceSnapshotBuilder(app, sdk, input),
     getWorkspaceSnapshotBuilder: (name, signal) =>

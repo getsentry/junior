@@ -1,7 +1,7 @@
 import * as z from "zod";
 
 /** The most Conversations that one versions read gives tokens for. */
-export const VERSIONS_CONVERSATION_LIMIT = 50;
+export const VERSIONS_THREAD_LIMIT = 50;
 
 export const versionsQuerySchema = z
   .object({
@@ -13,9 +13,7 @@ export const versionsQuerySchema = z
       .string()
       .default("")
       .transform((value) => [...new Set(value.split(",").filter(Boolean))])
-      .pipe(
-        z.array(z.string().min(1).max(200)).max(VERSIONS_CONVERSATION_LIMIT),
-      ),
+      .pipe(z.array(z.string().min(1).max(200)).max(VERSIONS_THREAD_LIMIT)),
   })
   .strict();
 

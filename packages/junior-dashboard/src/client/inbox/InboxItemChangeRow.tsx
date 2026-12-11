@@ -9,7 +9,7 @@ import { use, useState, type ReactElement, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   inboxItemQuestion,
-  type ConversationQuestion,
+  type ThreadQuestion,
   type InboxItemChangeRecord,
   userInputQuestionText,
 } from "@sentry/junior/api/schema";
@@ -20,12 +20,12 @@ import {
   openQuestionItem,
   questionWaits,
   useAskedQuestion,
-} from "../conversations/conversationQuestions";
+} from "../threads/threadQuestions";
 import {
   TranscriptShowQuestion,
   useAnswerInView,
   useAnswerLinked,
-} from "../conversations/TranscriptAnswerLinks";
+} from "../threads/TranscriptAnswerLinks";
 import { PersonReference } from "../components/PersonReference";
 import { DisplayText } from "../display-text/DisplayText";
 import { useMobileLayout } from "../layoutMedia";
@@ -61,7 +61,7 @@ const CHANGE_VERBS = {
 function QuestionPreview(props: {
   children: ReactNode;
   conversationId: string;
-  question: ConversationQuestion;
+  question: ThreadQuestion;
   trigger: ReactElement;
 }) {
   const { answer } = props.question;
@@ -102,7 +102,7 @@ function QuestionPreview(props: {
 // changed the row height, and the rows below it moved.
 function ChangeRow(props: {
   conversationId: string;
-  question: ConversationQuestion;
+  question: ThreadQuestion;
   record: InboxItemChangeRecord;
 }) {
   const { question, record } = props;
@@ -245,7 +245,7 @@ type AskStatus = {
  * call.
  */
 function askStatus(
-  question: ConversationQuestion,
+  question: ThreadQuestion,
   waiting: boolean,
   answerShown: boolean,
 ): AskStatus {

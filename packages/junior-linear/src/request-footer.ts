@@ -52,8 +52,8 @@ function bodyField(
 }
 
 /**
- * Add a `via` footer, with the requester and a link to the Junior session,
- * to each issue and comment that Junior creates in Linear.
+ * Add a footer that names the agent, the requester, and a link to the
+ * session to each issue and comment that the agent creates in Linear.
  */
 export async function addRequestFooter(
   ctx: BeforeMcpToolHookContext,
@@ -65,10 +65,11 @@ export async function addRequestFooter(
   const link = ctx.conversationLink
     ? `[View Session](${ctx.conversationLink.url})`
     : undefined;
-  const line = [label && `via ${label}`, link].filter(Boolean).join(" · ");
-  if (!line) return;
+  const action = `Action taken by ${ctx.agentName}${label ? ` via ${label}` : ""}`;
+  const line = [action, link].filter(Boolean).join(" · ");
   const current = args[field];
   const text = typeof current === "string" ? current.trimEnd() : "";
+  if (text.endsWith(line)) return;
   return {
     ...args,
     [field]: text ? `${text}\n\n---\n\n${line}` : line,

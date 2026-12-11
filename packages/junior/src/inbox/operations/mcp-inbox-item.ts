@@ -5,6 +5,7 @@ import { type InboxItemPayload } from "@/inbox/schema";
 import { inboxItemQuestion } from "@/inbox/request";
 import { userInputQuestionText } from "@/inbox/user-input-request";
 import type { AppContext } from "@/app/context-types";
+import type { User } from "@sentry/junior-plugin-api";
 
 /** MCP view of one Inbox item. Answers happen in Slack or the dashboard. */
 export const mcpInboxItemSchema = z
@@ -19,6 +20,11 @@ export const mcpInboxItemSchema = z
       .array(z.string())
       .describe("Names or emails. Empty when anyone can act."),
     canAct: z.boolean().describe("True when you can answer or dismiss it."),
+    needsViewer: z
+      .boolean()
+      .describe(
+        "True when it waits on you: an open action item assigned to you that you did not snooze.",
+      ),
     conversationIds: z.array(z.string()),
     subject: z
       .object({
@@ -35,12 +41,14 @@ export const mcpInboxItemSchema = z
   .strict();
 
 /**
- * Map an Inbox item payload to its MCP view. A subject shows only when it
- * is a web link.
+ * Map an Inbox item payload to its MCP view for the viewer. A subject shows
+ * only when it is a web link. `needsViewer` follows the Inbox badge
+ * (`countInboxItems`): a snoozed item does not count until it wakes.
  */
 export function mcpInboxItem(
   app: Pick<AppContext, "config">,
   item: InboxItemPayload,
+  viewer: Pick<User, "id">,
 ): z.input<typeof mcpInboxItemSchema> {
   const question = inboxItemQuestion(item.request);
   const url = getDashboardInboxItemLink(app, item.id);
@@ -56,6 +64,11 @@ export function mcpInboxItem(
       ? []
       : item.assignees.map((person) => person.displayName ?? person.email),
     canAct: item.canAct,
+    needsViewer:
+      item.status === "open" &&
+      item.kind === "action" &&
+      item.assignees.some((person) => person.userId === viewer.id) &&
+      !item.snoozedByViewer,
     conversationIds: item.conversationIds,
     ...(item.subject.url
       ? {

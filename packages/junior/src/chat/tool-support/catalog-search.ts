@@ -230,9 +230,11 @@ export function summarizeModelVisibleDescription(description: string): string {
   return `${normalized.slice(0, MODEL_VISIBLE_DESCRIPTION_CAP - 3).trimEnd()}...`;
 }
 
-// Collect parameter names and descriptions. Raw schema JSON would add words
-// such as "type", "string", and "properties" to every tool.
-function parameterText(schema: unknown): string[] {
+/**
+ * Collect parameter names and descriptions for search text. Raw schema JSON
+ * would add words such as "type", "string", and "properties" to every tool.
+ */
+export function parameterText(schema: unknown): string[] {
   if (Array.isArray(schema)) {
     return schema.flatMap(parameterText);
   }

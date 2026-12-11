@@ -3,9 +3,9 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import type { AppContext } from "@/app/context";
-import { getWebAuthorization } from "@/conversations/web-authorization";
+import { getWebAuthorization } from "@/threads/web-authorization";
 import type { CredentialContext } from "@/chat/credentials/context";
-import { authorizationCompletedText } from "@/chat/pi/conversation-events";
+import { authorizationCompletedText } from "@/chat/pi/thread-events";
 import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-token-placeholder";
 import { formatSandboxCommandResult } from "@/chat/sandbox/command-result";
 import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
@@ -14,7 +14,7 @@ import {
   createSandboxEgressCredentialToken,
 } from "@/chat/sandbox/egress/session";
 import type { ToolDefinition } from "@/core/tool";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { GET as oauthCallback } from "@/handlers/oauth-callback";
 import { withAuthGate } from "@/turn-steps/auth-gate";
 import { findTurnRequester, type TurnRequester } from "@/turn-steps/requester";
@@ -260,9 +260,9 @@ export function createSignInHelpers(
   async function conversationStatus() {
     const [row] = await app()
       .sql.db()
-      .select({ status: juniorConversations.status })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, current().conversationId));
+      .select({ status: juniorThreads.status })
+      .from(juniorThreads)
+      .where(eq(juniorThreads.conversationId, current().conversationId));
     return row?.status;
   }
   async function authorizationEvents(

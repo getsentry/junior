@@ -18,7 +18,7 @@ import {
 import { hasAssigneeRoles } from "@/inbox/plugin-dismiss";
 import { readRelatedReviewWork, type RelatedReviewWork } from "@/inbox/related";
 import { inboxItemHeadline } from "@/inbox/subject-heads";
-import { ownerConversationId, type InboxItem } from "@/inbox/store";
+import { ownerThreadId, type InboxItem } from "@/inbox/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   readViewerInboxSnoozes,
@@ -28,7 +28,7 @@ import {
 } from "@/inbox/snoozes/store";
 import { snoozeSubjectResource } from "@/inbox/snoozes/subject";
 import { readLinkObjectType } from "@/api/objects/resolve";
-import type { ActorIdentity } from "@/conversations/schema/conversation";
+import type { ActorIdentity } from "@/threads/schema/thread";
 import type {
   InboxSnoozeWake,
   InboxViewerSnooze,
@@ -167,7 +167,7 @@ function inboxItemPayload(
   views: ReadonlyMap<string, InboxSubjectView>,
   hidden: ReadonlySet<string>,
 ): InboxItemPayload {
-  const owner = ownerConversationId(item);
+  const owner = ownerThreadId(item);
   // The viewer sees the item but not its Conversation, so the payload names
   // no Conversation, Turn, or tree.
   const conversationHidden = owner !== undefined && hidden.has(owner);

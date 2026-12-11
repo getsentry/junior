@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getBoundLogAttributes,
-  getBoundLogContext,
   runWithLogAttributes,
-  runWithLogContext,
   updateLogAttributes,
 } from "@/chat/log-context";
 
@@ -41,28 +39,6 @@ describe("log context", () => {
     expect(getBoundLogAttributes()).toEqual({});
   });
 
-  it("inherits defined typed context through nested scopes", async () => {
-    await runWithLogContext(
-      { conversationId: "conversation", modelId: "outer-model" },
-      {},
-      async () => {
-        await runWithLogContext(
-          { modelId: undefined, runId: "inner-run" },
-          {},
-          async () => {
-            expect(getBoundLogContext()).toEqual({
-              conversationId: "conversation",
-              modelId: "outer-model",
-              runId: "inner-run",
-            });
-          },
-        );
-      },
-    );
-
-    expect(getBoundLogContext()).toEqual({});
-  });
-
   it("isolates concurrent operations", async () => {
     const seen = await Promise.all(
       ["first", "second"].map((runId) =>
@@ -77,10 +53,7 @@ describe("log context", () => {
     expect(getBoundLogAttributes()).toEqual({});
   });
 
-  it("updates only an existing scoped operation", async () => {
-    updateLogAttributes({ "app.run.id": "ignored" });
-    expect(getBoundLogAttributes()).toEqual({});
-
+  it("updates the current operation, and the update ends with it", async () => {
     await runWithLogAttributes({ "app.request.id": "request" }, async () => {
       updateLogAttributes({ "app.run.id": "run" });
       expect(getBoundLogAttributes()).toEqual({

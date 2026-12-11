@@ -7,8 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-import { conversationPath } from "../conversations/conversationRoutes";
-import { ObjectCard } from "../conversations/ObjectCard";
+import { threadPath } from "../threads/threadRoutes";
+import { ObjectCard } from "../threads/ObjectCard";
 import { peoplePath } from "../format";
 import { fetchDashboardJson } from "../http";
 import { ListedChangeSize } from "./ChangeSize";
@@ -134,7 +134,7 @@ function PersonActivity(props: { activity: PersonCardReport["activity"] }) {
             >
               <Link
                 className={ROW_LINK_CLASS}
-                to={conversationPath(item.conversationId)}
+                to={threadPath(item.conversationId)}
               >
                 {item.title}
               </Link>

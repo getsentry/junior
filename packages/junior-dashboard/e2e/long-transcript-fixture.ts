@@ -19,7 +19,7 @@ export const MEMORY_CAPTURE_SEQ = 1_000;
  * Pages honor `limit` like the server. Every other event is a person
  * message, or every `personEvery`th.
  */
-export async function mockLongConversation(
+export async function mockLongThread(
   page: Page,
   input: { lastReadSeq: number; paged: boolean; personEvery?: number },
 ) {

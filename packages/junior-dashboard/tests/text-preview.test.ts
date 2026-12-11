@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodeTextPreview,
   textPreviewLanguage,
-} from "../src/client/conversations/textPreview";
+} from "../src/client/threads/textPreview";
 
 describe("text preview", () => {
   it.each([

@@ -2,7 +2,7 @@
 // the `working` status that the dashboard's thinking indicator, its Stop
 // button and MCP polling read, run on both Turn engines.
 import { describe, expect, it } from "vitest";
-import { acceptedConversationMessageSchema } from "@/api/schema";
+import { acceptedThreadMessageSchema } from "@/api/schema";
 import { heldReply } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
@@ -50,7 +50,7 @@ async function shown(
 }
 
 /** A new private Conversation whose first Turn waits in its first step. */
-async function runningConversation(engine: Engine) {
+async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({
     text: "",
@@ -66,7 +66,7 @@ async function runningConversation(engine: Engine) {
       visibility: "private",
     }),
   });
-  const { conversationId } = acceptedConversationMessageSchema.parse(
+  const { conversationId } = acceptedThreadMessageSchema.parse(
     await response.json(),
   );
   await step.requested;
@@ -76,8 +76,7 @@ async function runningConversation(engine: Engine) {
 describe.each(ENGINES)("turn activity on %s", (engine) => {
   describe("turn-lifecycle:status-working", () => {
     it("shows a running Turn as active in the detail and the feed, and not once it ends", async () => {
-      const { conversationId, fixture, release } =
-        await runningConversation(engine);
+      const { conversationId, fixture, release } = await runningThread(engine);
 
       const active = { status: "working", turnActive: true };
       expect(await shown(fixture, conversationId)).toEqual({
@@ -137,8 +136,7 @@ describe.each(ENGINES)("turn activity on %s", (engine) => {
 
   describe("turn-lifecycle:thinking-indicator", () => {
     it("stops showing the Turn as active once the person stops it", async () => {
-      const { conversationId, fixture, release } =
-        await runningConversation(engine);
+      const { conversationId, fixture, release } = await runningThread(engine);
       expect((await shown(fixture, conversationId)).detail.turnActive).toBe(
         true,
       );

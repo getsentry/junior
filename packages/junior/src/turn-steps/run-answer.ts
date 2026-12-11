@@ -16,15 +16,15 @@ import { agentHistoryFromRow } from "@/core/history/rows";
 import { findTurnInputs, findTurnSource } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn } from "@/core/turn/state";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import {
   answerDestinationsSchema,
   type TurnInputPayload,
 } from "./input-payload";
-import { readTurnConversation } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
 import { inputSource } from "./input-source";
 
-type EventRow = typeof juniorConversationEvents.$inferSelect;
+type EventRow = typeof juniorThreadEvents.$inferSelect;
 
 type AnswerRow = Pick<EventRow, "type" | "schemaVersion" | "payload">;
 
@@ -66,7 +66,7 @@ export async function findRunAnswerTurn(
   if (turn?.state !== "completed" || !source) {
     return undefined;
   }
-  const { behavior } = await readTurnConversation(engineCtx, turn, { source });
+  const { behavior } = await readTurnThread(engineCtx, turn, { source });
   return behavior.gated ? { turn, source, behavior } : undefined;
 }
 
@@ -97,14 +97,14 @@ export async function recordRunAnswerRows(
     await executor
       .db()
       .select()
-      .from(juniorConversationEvents)
+      .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorConversationEvents.turnId, turn.turnId),
-          eq(juniorConversationEvents.type, "tool_result"),
+          eq(juniorThreadEvents.turnId, turn.turnId),
+          eq(juniorThreadEvents.type, "tool_result"),
         ),
       )
-      .orderBy(asc(juniorConversationEvents.seq))
+      .orderBy(asc(juniorThreadEvents.seq))
   ).find((candidate) => eventReply(candidate)?.toolCallId === toolCallId);
   if (!row) {
     return;
@@ -170,9 +170,9 @@ async function locationDestinations(
 ): Promise<AnswerDestination[]> {
   const [conversation] = await executor
     .db()
-    .select({ location: juniorConversations.location })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId));
+    .select({ location: juniorThreads.location })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, conversationId));
   const location = conversation?.location;
   if (location?.provider !== "slack") {
     return [];

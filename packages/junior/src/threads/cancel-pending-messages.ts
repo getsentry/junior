@@ -1,0 +1,60 @@
+import { compat__cancelPendingMessages } from "./compat__cancel-pending";
+import type { User } from "@sentry/junior-plugin-api";
+import type { AppContext } from "@/app/context-types";
+import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
+import { throwApiError } from "@/api/http";
+import type {
+  CancelThreadPendingMessagesBody,
+  CancelThreadPendingMessagesResponse,
+} from "./schema/pending-messages";
+import { readThreadAccessFromSql } from "./access";
+
+/** Cancel accepted human-facing mailbox rows for one conversation participant. */
+export async function cancelThreadPendingMessagesForViewer(
+  app: Pick<
+    AppContext,
+    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+  >,
+  viewer: User,
+  conversationId: string,
+  body: CancelThreadPendingMessagesBody = {},
+): Promise<CancelThreadPendingMessagesResponse> {
+  const conversation = await app.stores.conversations.get({ conversationId });
+  if (!conversation) {
+    throwApiError(404, "Conversation not found.");
+  }
+
+  const access = await readThreadAccessFromSql(
+    app.sql.db(),
+    [conversationId],
+    viewer,
+  );
+  // A non-participant learns nothing, not even that the Conversation exists.
+  if (!access.get(conversationId)?.isParticipant) {
+    throwApiError(404, "Conversation not found.");
+  }
+
+  try {
+    const result = await compat__cancelPendingMessages(app, {
+      conversationId,
+      ...(body.inboundMessageIds
+        ? { inboundMessageIds: body.inboundMessageIds }
+        : undefined),
+      ...(body.receivedBefore
+        ? { receivedBeforeMs: Date.parse(body.receivedBefore) }
+        : undefined),
+    });
+    await clearSlackPendingReactions(app, {
+      state: app.state,
+      getSlackAdapter: () => app.slackAdapter(),
+      messages: result.cancelledMessages,
+    });
+    return {
+      cancelledCount: result.cancelledInboundMessageIds.length,
+      cancelledInboundMessageIds: result.cancelledInboundMessageIds,
+      conversationId,
+    };
+  } catch (error) {
+    throwApiError(500, "Unable to cancel queued messages.", error);
+  }
+}

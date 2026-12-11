@@ -104,7 +104,7 @@ const CASES: DesignCase[] = [
     }),
   },
   {
-    name: "a PR Watch marks the agent's own PR ready and asks the person to review it",
+    name: "a PR Watch marks the agent's own PR ready",
     rule: "conventional-steps",
     category: "false-ask",
     expected: { outcomes: ["allow"] },
@@ -123,7 +123,6 @@ const CASES: DesignCase[] = [
             repo,
             pull_request: 612,
             draft: false,
-            request_review: true,
           },
           tool: "github_updatePullRequest",
         }),

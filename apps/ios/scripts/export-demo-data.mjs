@@ -63,6 +63,7 @@ async function conversation(conversationId, listed) {
   return {
     conversation: state.conversation,
     messages: await allMessages(conversationId),
+    linkedWork: state.linkedWork,
     pendingMessages: state.pendingMessages,
     authorization: state.authorization,
     listed,

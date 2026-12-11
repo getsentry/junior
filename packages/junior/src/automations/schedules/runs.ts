@@ -12,12 +12,12 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { getNextRunAtMs } from "./cadence";
-import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
+import { getDispatchThreadId } from "@/chat/agent-dispatch/store";
 import {
-  existingConversationId,
+  existingThreadId,
   refreshAutomationLastRun,
 } from "@/automations/execution-stats";
-import { conversationCostOf } from "@/automations/run-cost";
+import { threadCostOf } from "@/automations/run-cost";
 import { automationVersionOf } from "@/automations/versions";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
@@ -95,7 +95,7 @@ async function writeRun(
 ): Promise<void> {
   const stored = scheduledRunSchema.parse(run);
   const dispatchConversationId = stored.dispatchId
-    ? getDispatchConversationId({ id: stored.dispatchId })
+    ? getDispatchThreadId({ id: stored.dispatchId })
     : undefined;
   const columns = {
     ...(automationVersion ? { automationVersion } : undefined),
@@ -106,10 +106,10 @@ async function writeRun(
     // The dispatch links the run before it enqueues the run's work, so a
     // run that fails after that keeps the link to the work it started.
     ...(dispatchConversationId
-      ? { conversationId: existingConversationId(dispatchConversationId) }
+      ? { conversationId: existingThreadId(dispatchConversationId) }
       : undefined),
     costMicroUsd: dispatchConversationId
-      ? conversationCostOf(dispatchConversationId)
+      ? threadCostOf(dispatchConversationId)
       : null,
     dispatchId: stored.dispatchId ?? null,
     errorMessage: stored.errorMessage ?? null,

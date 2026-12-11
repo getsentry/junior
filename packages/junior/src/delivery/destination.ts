@@ -5,7 +5,7 @@
 import * as z from "zod";
 
 /** A Destination that delivery appends to a Conversation's core inbox. */
-export const conversationDestinationSchema = z
+export const threadDestinationSchema = z
   .object({
     platform: z.literal("conversation"),
     conversationId: z.string().min(1),
@@ -13,14 +13,14 @@ export const conversationDestinationSchema = z
   .strict();
 
 /** The Destination of the core inbox of `conversationId`. */
-export function conversationDestination(
+export function threadDestination(
   conversationId: string,
-): z.output<typeof conversationDestinationSchema> {
+): z.output<typeof threadDestinationSchema> {
   return { platform: "conversation", conversationId };
 }
 
 /** The outbox key of the core inbox of `conversationId`. */
-export function conversationDestinationKey(conversationId: string): string {
+export function threadDestinationKey(conversationId: string): string {
   return `conversation:${conversationId}`;
 }
 

@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { McpToolError } from "@/chat/mcp/errors";
+import { withSpan } from "@/chat/logging";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
+import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
+import { useSentryCapture } from "../../fixtures/sentry";
+import { createToolState } from "@/chat/tool-support/create-tools";
 
 describe("callMcpTool", () => {
   it("executes an active MCP tool by disclosed tool_name", async () => {
@@ -20,7 +24,7 @@ describe("callMcpTool", () => {
         },
       ]),
     };
-    const callMcpTool = createCallMcpToolTool(manager);
+    const callMcpTool = createCallMcpToolTool(manager, createToolState());
 
     await expect(
       callMcpTool.execute!(
@@ -44,7 +48,7 @@ describe("callMcpTool", () => {
       activateProvider: vi.fn(async () => true),
       getResolvedActiveTools: vi.fn(() => []),
     };
-    const callMcpTool = createCallMcpToolTool(manager);
+    const callMcpTool = createCallMcpToolTool(manager, createToolState());
 
     await expect(
       callMcpTool.execute!(
@@ -65,7 +69,7 @@ describe("callMcpTool", () => {
       activateProvider: vi.fn(async () => true),
       getResolvedActiveTools: vi.fn(() => []),
     };
-    const callMcpTool = createCallMcpToolTool(manager);
+    const callMcpTool = createCallMcpToolTool(manager, createToolState());
 
     expect(callMcpTool.inputSchema).toMatchObject({
       properties: {
@@ -95,7 +99,7 @@ describe("callMcpTool", () => {
         },
       ]),
     };
-    const callMcpTool = createCallMcpToolTool(manager);
+    const callMcpTool = createCallMcpToolTool(manager, createToolState());
 
     expect(
       await callMcpTool.resolveApprovalMetadata?.({
@@ -143,7 +147,7 @@ describe("callMcpTool", () => {
         },
       ]),
     };
-    const callMcpTool = createCallMcpToolTool(manager);
+    const callMcpTool = createCallMcpToolTool(manager, createToolState());
 
     await expect(
       callMcpTool.execute!(
@@ -176,7 +180,7 @@ describe("callMcpTool", () => {
         },
       ]),
     };
-    const callMcpTool = createCallMcpToolTool(manager);
+    const callMcpTool = createCallMcpToolTool(manager, createToolState());
 
     await callMcpTool.execute!(
       {
@@ -193,9 +197,12 @@ describe("callMcpTool", () => {
   });
 
   it("rejects top-level MCP arguments instead of silently dropping them", () => {
-    const callMcpTool = createCallMcpToolTool({
-      getResolvedActiveTools: () => [],
-    });
+    const callMcpTool = createCallMcpToolTool(
+      {
+        getResolvedActiveTools: () => [],
+      },
+      createToolState(),
+    );
 
     expect(() =>
       callMcpTool.prepareArguments({
@@ -208,9 +215,12 @@ describe("callMcpTool", () => {
   });
 
   it("rejects ambiguous mixed top-level and nested MCP arguments", () => {
-    const callMcpTool = createCallMcpToolTool({
-      getResolvedActiveTools: () => [],
-    });
+    const callMcpTool = createCallMcpToolTool(
+      {
+        getResolvedActiveTools: () => [],
+      },
+      createToolState(),
+    );
 
     expect(() =>
       callMcpTool.prepareArguments({
@@ -222,9 +232,12 @@ describe("callMcpTool", () => {
   });
 
   it("rejects non-object nested MCP arguments", () => {
-    const callMcpTool = createCallMcpToolTool({
-      getResolvedActiveTools: () => [],
-    });
+    const callMcpTool = createCallMcpToolTool(
+      {
+        getResolvedActiveTools: () => [],
+      },
+      createToolState(),
+    );
 
     expect(() =>
       callMcpTool.prepareArguments({
@@ -248,7 +261,7 @@ describe("callMcpTool", () => {
         },
       ]),
     };
-    const callMcpTool = createCallMcpToolTool(manager);
+    const callMcpTool = createCallMcpToolTool(manager, createToolState());
 
     let error: unknown;
     try {
@@ -270,5 +283,52 @@ describe("callMcpTool", () => {
       'Call searchMcpTools with provider "demo" to refresh the catalog',
     );
     expect(manager.activateProvider).not.toHaveBeenCalled();
+  });
+});
+
+describe("callMcpTool schema disclosure", () => {
+  const sentry = useSentryCapture();
+
+  function tool(name: string) {
+    return {
+      name: `mcp__demo__${name}`,
+      rawName: name,
+      provider: "demo",
+      description: `Demo ${name}`,
+      parameters: { type: "object", properties: {} },
+      execute: vi.fn(async () => ({
+        content: [{ type: "text" as const, text: "ok" }],
+      })),
+    };
+  }
+
+  it("reports whether a search in the Turn returned the called tool's full schema", async () => {
+    const tools = [tool("create_issue"), tool("create_project")];
+    const manager = {
+      activateProvider: vi.fn(async () => true),
+      getAvailableProviderCatalog: () => [],
+      getActiveToolCatalog: () => tools,
+      getResolvedActiveTools: () => tools,
+    };
+    const state = createToolState();
+    const searchMcpTools = createSearchMcpToolsTool(manager, state);
+    const callMcpTool = createCallMcpToolTool(manager, state);
+
+    // The issue tool ranks first, so only it gets its full schema.
+    await searchMcpTools.execute!({ query: "create issue" }, {});
+    for (const name of [
+      "mcp__demo__create_issue",
+      "mcp__demo__create_project",
+    ]) {
+      await withSpan(name, "gen_ai.execute_tool", {}, async () => {
+        await callMcpTool.execute!({ tool_name: name }, {});
+      });
+    }
+
+    expect(
+      sentry.spans.map(
+        (span) => span.attributes?.["app.mcp.call.schema_missing"],
+      ),
+    ).toEqual([0, 1]);
   });
 });

@@ -15,9 +15,7 @@ export function isCompactionSummaryText(text: string): boolean {
 }
 
 /** Return whether model-visible history contains a durable compacted context marker. */
-export function hasCompactedConversationContext(
-  messages: PiMessage[],
-): boolean {
+export function hasCompactedThreadContext(messages: PiMessage[]): boolean {
   return messages.some((message) => {
     const content = (message as { content?: unknown }).content;
     if (typeof content === "string") {

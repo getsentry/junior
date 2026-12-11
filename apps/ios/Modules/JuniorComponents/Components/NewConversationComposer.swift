@@ -3,31 +3,54 @@ import JuniorState
 import SwiftUI
 
 /// The home composer: start a new Conversation (`createConversation`).
-/// Attachments are not part of the public API. `docked` puts it at the
-/// bottom of the screen, under the list.
+/// Pasted images show above the field and send with the message. `docked`
+/// puts it at the bottom of the screen, under the list. Ask Junior passes
+/// `listens`, to listen at once with Junior under the composer, and
+/// `onSent`, to leave after a send.
 public struct NewConversationComposer: View {
   @Environment(AppModel.self) private var app
-  @Environment(WindowModel.self) private var window
   public var docked = true
+  var listens = false
+  var onSent: () -> Void = {}
 
-  public init(docked: Bool = true) {
+  public init(docked: Bool = true, listens: Bool = false, onSent: @escaping () -> Void = {}) {
     self.docked = docked
+    self.listens = listens
+    self.onSent = onSent
   }
   @State private var text = ""
+  @State private var images: [ComposerImage] = []
   @State private var visibility: ConversationVisibility = .private
   @State private var sending = false
   @State private var error: String?
   @State private var idempotencyKey = UUID()
   @State private var focused = false
   @State private var dictation = Dictation()
+  @State private var size = ComposerSize.fitting
+  @State private var fieldHeight: CGFloat = 0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var canSend: Bool {
-    !sending && !dictation.isActive && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !sending && (dictation.canSend(text) || (!images.isEmpty && !dictation.isActive))
   }
+
+  /// With the keyboard up, ComposerField shows Junior in its place.
+  private var showsJunior: Bool { listens && dictation.isActive && !focused }
 
   public var body: some View {
     if docked {
-      ComposerDock { form }
+      ComposerDock { form }.listeningJuniorBelow(dictation: dictation, focused: focused)
+    } else if listens {
+      // Junior is not inset, so it sits on the screen's bottom and left edges.
+      VStack(spacing: 0) {
+        form.padding(16)
+        if showsJunior {
+          // Room over Junior's 160pt for the lean and the pop.
+          // The form's 16pt and the buttons' 8pt.
+          ListeningJunior(dictation: dictation, sendInset: 24).frame(height: 200)
+        }
+      }
+      .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showsJunior)
     } else {
       form
     }
@@ -36,20 +59,36 @@ public struct NewConversationComposer: View {
   private var form: some View {
     VStack(alignment: .leading, spacing: 6) {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
-      ComposerSurface(focused: focused) {
-        VStack(alignment: .leading, spacing: 0) {
-          ComposerField(text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation)
-          HStack(spacing: 12) {
-            VisibilityMenu(visibility: $visibility)
-            Spacer()
-            DictationButton(dictation: dictation)
-            SendButton(enabled: canSend, action: send)
+      ComposerSurface(focused: $focused, dictation: dictation) {
+        if !images.isEmpty { ComposerImageStrip(images: $images, disabled: sending) }
+        HStack(alignment: .top, spacing: 0) {
+          // The bottom padding keeps the text clear of the visibility menu.
+          ComposerField(
+            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
+            size: $size, onPasteImages: { images = ComposerImage.adding($0, to: images) },
+            sendDictation: { if canSend { send() } }
+          )
+          .padding(.bottom, 44)
+          .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+          } action: { height in
+            fieldHeight = height
           }
-          .padding(.horizontal, 8)
-          .padding(.vertical, 6)
+          VStack(spacing: 8) {
+            ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
+            DictationButton(dictation: dictation)
+            // During dictation, Send stops it and sends the final text.
+            SendButton(enabled: canSend) { dictation.isActive ? dictation.finishAndSend() : send() }
+          }
+          .padding(8)
+        }
+        .overlay(alignment: .bottomLeading) {
+          VisibilityMenu(visibility: $visibility).padding(8)
         }
       }
     }
+    // Without focus, so no keyboard shows.
+    .onAppear { if listens { dictation.start() } }
   }
 
   private func send() {
@@ -59,12 +98,16 @@ public struct NewConversationComposer: View {
     Task {
       defer { sending = false }
       do {
-        let accepted = try await app.startConversation(
-          message, visibility: visibility, idempotencyKey: idempotencyKey)
+        // Stay on the list: the app does not stream the Turn, so the new
+        // Conversation would open on an empty transcript.
+        _ = try await app.startConversation(
+          message, files: ComposerImage.files(images), visibility: visibility, idempotencyKey: idempotencyKey)
         text = ""
+        images = []
+        size = .fitting
         idempotencyKey = UUID()
         focused = false
-        window.path = [.conversation(accepted.conversationId)]
+        onSent()
       } catch {
         self.error = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."
       }

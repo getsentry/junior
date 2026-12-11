@@ -6,7 +6,7 @@ import type {
   PluginRegistration,
   UserPromptContext,
 } from "@sentry/junior-plugin-api";
-import { createPluginConversationEvents } from "@/chat/plugins/conversation-events";
+import { createPluginThreadEvents } from "@/chat/plugins/thread-events";
 import type { SetSpanAttributes } from "@/chat/logging";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
 import { basePluginContext } from "@/chat/plugins/hook-context";
@@ -146,7 +146,7 @@ export function invocationPluginContext(
       : undefined),
     ...(context.conversationId && turnId
       ? {
-          events: createPluginConversationEvents(app, {
+          events: createPluginThreadEvents(app, {
             conversationId: context.conversationId,
             operationId: `user-prompt:${turnId}`,
             plugin,

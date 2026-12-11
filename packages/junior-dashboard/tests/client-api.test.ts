@@ -1,19 +1,19 @@
 import type { AppContext } from "@/app/context";
-import { CONVERSATION_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
+import { THREAD_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { createHash } from "node:crypto";
 import { QueryClient } from "@tanstack/react-query";
 import { webMessageId } from "@sentry/junior/api/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConversationReportEvent } from "@sentry/junior/api/schema";
+import type { ThreadReportEvent } from "@sentry/junior/api/schema";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
 import * as z from "zod";
 
 import { createDashboardApp } from "../src/app";
 import { auth, embeddedBootstrap } from "./dashboard-test-helpers";
 import {
-  ARCHIVED_CONVERSATION_ID,
-  resetMockConversationViewerState,
-  setMockConversationArchived,
+  ARCHIVED_THREAD_ID,
+  resetMockThreadViewerState,
+  setMockThreadArchived,
 } from "../src/mock-reporting/fixtures";
 import {
   DASHBOARD_VERSION_DRIFT_MESSAGE,
@@ -21,11 +21,11 @@ import {
 } from "../src/client/dashboard-version";
 import { DASHBOARD_VERSION_HEADER } from "../src/dashboard-version";
 import {
-  conversationDetailQueryOptions,
-  readConversationData,
-  readConversationEvents,
-} from "../src/client/conversations/queries";
-import { conversationSideReadQueryKey } from "../src/client/conversations/conversationSideReads";
+  threadDetailQueryOptions,
+  readThreadData,
+  readThreadEvents,
+} from "../src/client/threads/queries";
+import { threadSideReadQueryKey } from "../src/client/threads/threadSideReads";
 import {
   INBOX_ITEMS_QUERY_KEY,
   inboxItemListQueryKey,
@@ -41,7 +41,7 @@ beforeEach(() => {
 
 const generatedAt = "2026-07-23T00:00:00.000Z";
 
-function event(seq: number): ConversationReportEvent {
+function event(seq: number): ThreadReportEvent {
   return {
     createdAt: generatedAt,
     data: {
@@ -121,7 +121,7 @@ describe("dashboard client API", () => {
       },
     });
 
-    await expect(readConversationData("slack:C1:123")).rejects.toThrow(
+    await expect(readThreadData("slack:C1:123")).rejects.toThrow(
       "/api/conversations/slack%3AC1%3A123 returned 401",
     );
     expect(assign).toHaveBeenCalledWith(
@@ -139,7 +139,7 @@ describe("dashboard client API", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      readConversationEvents("slack:C1:123", "history cursor"),
+      readThreadEvents("slack:C1:123", "history cursor"),
     ).resolves.toEqual(response);
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/conversations/slack%3AC1%3A123/events?before=history+cursor",
@@ -176,7 +176,7 @@ describe("dashboard client API", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const next = await readConversationData(
+    const next = await readThreadData(
       conversationId,
       undefined,
       { ...detail, appendCursor: "after-5", previousCursor: "before-4" },
@@ -208,7 +208,7 @@ describe("dashboard client API", () => {
     );
 
     await expect(
-      readConversationEvents("slack:C1:123", "same-cursor"),
+      readThreadEvents("slack:C1:123", "same-cursor"),
     ).rejects.toThrow("Conversation history cursor did not advance");
   });
 
@@ -236,8 +236,8 @@ describe("dashboard client API", () => {
       return response;
     });
     const client = new QueryClient();
-    const options = conversationDetailQueryOptions(ARCHIVED_CONVERSATION_ID);
-    const detailPath = `/api/conversations/${encodeURIComponent(ARCHIVED_CONVERSATION_ID)}`;
+    const options = threadDetailQueryOptions(ARCHIVED_THREAD_ID);
+    const detailPath = `/api/conversations/${encodeURIComponent(ARCHIVED_THREAD_ID)}`;
     // The details panel and the transcript's questions read these beside
     // the detail report. An Inbox list that
     // shows an item of this Conversation shows its subject from this
@@ -246,9 +246,9 @@ describe("dashboard client API", () => {
     const inbox = inboxItemListQueryKey({ forViewer: true, sort: "waiting" });
     const otherInbox = inboxItemListQueryKey({ forViewer: true });
     const sideReads = [
-      conversationSideReadQueryKey(ARCHIVED_CONVERSATION_ID, "agents"),
-      conversationSideReadQueryKey(ARCHIVED_CONVERSATION_ID, "questions"),
-      inboxItemListQueryKey({ conversationId: ARCHIVED_CONVERSATION_ID }),
+      threadSideReadQueryKey(ARCHIVED_THREAD_ID, "agents"),
+      threadSideReadQueryKey(ARCHIVED_THREAD_ID, "questions"),
+      inboxItemListQueryKey({ conversationId: ARCHIVED_THREAD_ID }),
       inbox,
       [...INBOX_ITEMS_QUERY_KEY, "detail", "item-1"],
       inboxItemListQueryKey({ conversationId: "slack:C1:other" }),
@@ -275,7 +275,7 @@ describe("dashboard client API", () => {
     try {
       const first = await client.fetchQuery(options);
       for (const key of sideReads) client.setQueryData(key, {});
-      client.setQueryData(inbox, listOf(ARCHIVED_CONVERSATION_ID));
+      client.setQueryData(inbox, listOf(ARCHIVED_THREAD_ID));
       client.setQueryData(otherInbox, listOf("slack:C1:other"));
       const second = await client.fetchQuery(options);
       expect(second.events).toBe(first.events);
@@ -296,10 +296,10 @@ describe("dashboard client API", () => {
         [`${detailPath}?mailbox=true`, 200],
         [`${detailPath}?mailbox=true`, 200],
       ]);
-      expect(first.mailbox?.conversationId).toBe(ARCHIVED_CONVERSATION_ID);
+      expect(first.mailbox?.conversationId).toBe(ARCHIVED_THREAD_ID);
       expect(second.mailbox).not.toBe(first.mailbox);
 
-      setMockConversationArchived(ARCHIVED_CONVERSATION_ID, false);
+      setMockThreadArchived(ARCHIVED_THREAD_ID, false);
       const changed = await client.fetchQuery(options);
       expect(first.archivedAt).toBeTruthy();
       expect(changed.archivedAt).toBeUndefined();
@@ -322,19 +322,19 @@ describe("dashboard client API", () => {
       const denied = await app.fetch(
         new Request(`http://localhost${detailPath}`, {
           headers: {
-            [CONVERSATION_DETAIL_VERSION_HEADER]: changed.detailEtag!,
+            [THREAD_DETAIL_VERSION_HEADER]: changed.detailEtag!,
           },
         }),
       );
       expect(denied.status).toBe(401);
     } finally {
       client.clear();
-      resetMockConversationViewerState();
+      resetMockThreadViewerState();
     }
   });
 
   it("keeps polling a running Turn after a failed refresh, even when it needs input", () => {
-    const options = conversationDetailQueryOptions("slack:C1:123");
+    const options = threadDetailQueryOptions("slack:C1:123");
     const interval = options.refetchInterval;
     if (typeof interval !== "function") {
       throw new Error("Expected a dynamic polling interval");
@@ -386,7 +386,7 @@ describe("dashboard client API", () => {
       ),
     );
 
-    await readConversationEvents("slack:C1:123", "history cursor");
+    await readThreadEvents("slack:C1:123", "history cursor");
 
     expect(dispatchEvent).toHaveBeenCalledOnce();
     expect(dispatchEvent.mock.calls[0]?.[0]).toMatchObject({
@@ -436,7 +436,7 @@ describe("dashboard client API", () => {
       },
     });
 
-    await expect(readConversationData("slack:C1:123")).rejects.toThrow(
+    await expect(readThreadData("slack:C1:123")).rejects.toThrow(
       "/api/conversations/slack%3AC1%3A123 returned 403",
     );
     expect(assign).not.toHaveBeenCalled();

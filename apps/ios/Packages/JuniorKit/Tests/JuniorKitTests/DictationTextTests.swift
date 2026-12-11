@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import JuniorKit
 
 @Suite struct DictationTextTests {
@@ -23,6 +24,27 @@ import Testing
     #expect(fill("Hello", 0, 0, "Well") == ("Well Hello", 4))
     #expect(fill("Hi", 10, 0, "there") == ("Hi there", 8))
     #expect(fill("Hi 👋", 5, 0, "there") == ("Hi 👋 there", 11))
+  }
+
+  @Test func dropsLeadingWords() {
+    #expect(droppingWords(0, from: " deploy it now") == " deploy it now")
+    #expect(droppingWords(1, from: "deploy it now") == "it now")
+    #expect(droppingWords(2, from: "deploy  it\nnow") == "now")
+    #expect(droppingWords(5, from: "deploy it") == "")
+    #expect(wordCount(" deploy  it\n") == 2)
+  }
+
+  @Test func gapIsWhatFillingAdds() {
+    func gap(_ text: String, _ location: Int, _ dictated: String) -> String {
+      let slot = DictationSlot(text: text, selection: NSRange(location: location, length: 0))
+      #expect(slot.before + slot.gap(for: dictated) + slot.after == slot.filled(with: dictated).text)
+      return slot.gap(for: dictated)
+    }
+    #expect(gap("Please the deploy", 7, "check") == "check ")
+    #expect(gap("Please", 6, "check") == " check")
+    #expect(gap("Ship it.", 7, "now") == " now")
+    #expect(gap("Hi 👋", 5, "there") == " there")
+    #expect(gap("", 0, "Listening…") == "Listening…")
   }
 
   @Test func unchangedTextHasNoRevisions() {

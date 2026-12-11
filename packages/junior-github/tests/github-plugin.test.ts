@@ -117,7 +117,9 @@ function beforeToolContext(
   },
 ) {
   const env: Record<string, string> = {};
-  let blocked: { kind: "deny" | "redirect"; message: string } | undefined;
+  let blocked:
+    | { kind: "deny" | "redirect"; message: string; reason?: string }
+    | undefined;
 
   return {
     ctx: {
@@ -125,8 +127,8 @@ function beforeToolContext(
         deny(message: string) {
           blocked = { kind: "deny", message };
         },
-        redirect(message: string) {
-          blocked = { kind: "redirect", message };
+        redirect(message: string, options?: { reason?: string }) {
+          blocked = { kind: "redirect", message, reason: options?.reason };
         },
         replaceInput() {},
       },
@@ -2069,7 +2071,7 @@ Conversation: \`local:test:old-conversation\`
     });
   });
 
-  it("gives the Watch of a draft its finished checks", async () => {
+  it("gives the Watch of a draft no passing checks or approval Turns", async () => {
     process.env["GITHUB_WEBHOOK_SECRET"] = "test-secret";
     const subscribe = vi.fn(async ({ events }) => ({
       events,
@@ -2094,36 +2096,22 @@ Conversation: \`local:test:old-conversation\`
       },
       { toolCallId: "call-create-draft-pull-request-watch" },
     );
-    // Junior marks its draft ready when the required checks pass, or when
-    // the requester approves a draft that it held. A person can mark it
-    // ready first, so later Turns learn that quietly.
-    expect(subscribe).toHaveBeenCalledWith(
-      expect.objectContaining({
-        events: expect.arrayContaining([
-          "pull_request.checks.completed",
-          "pull_request.review.approved",
-          "pull_request.ready_for_review",
-        ]),
-        quietEvents: [
-          "pull_request.closed_unmerged",
-          "pull_request.ready_for_review",
-        ],
-        guidance: expect.objectContaining({
-          "pull_request.merged": expect.stringContaining("continue it now"),
-          "pull_request.checks.completed": expect.stringContaining(
-            "mark it ready with github_updatePullRequest and draft false",
-          ),
-          "pull_request.review.approved": expect.stringContaining(
-            "Mark it ready with github_updatePullRequest and draft false",
-          ),
-        }),
-      }),
-    );
-    // checks.completed wakes it once for each head commit and set of
-    // suites. checks.recovered would wake it for each passing suite.
-    expect(subscribe.mock.calls[0]?.[0].events).not.toContain(
-      "pull_request.checks.recovered",
-    );
+    // Code marks Junior's draft ready, so passing checks and the
+    // requester's approval start no Turn. Later Turns learn quietly that
+    // it became ready.
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    const watch = subscribe.mock.calls[0]?.[0];
+    expect(watch).toMatchObject({
+      quietEvents: [
+        "pull_request.review.approved",
+        "pull_request.closed_unmerged",
+        "pull_request.ready_for_review",
+      ],
+      guidance: {
+        "pull_request.merged": expect.stringContaining("continue it now"),
+      },
+    });
+    expect(watch?.events).not.toContain("pull_request.checks.completed");
   });
 
   it("subscribes the default maintenance Watch when the app configures none", async () => {
@@ -4793,6 +4781,14 @@ via **Pat Requester**.
       expect(
         before.blocked?.message.includes(redirectMessage ?? "") ?? false,
       ).toBe(Boolean(redirectMessage));
+      // The hooks path redirect names `--no-verify`; the others are clones.
+      expect(before.blocked?.reason).toBe(
+        redirectMessage === undefined
+          ? undefined
+          : redirectMessage === "--no-verify"
+            ? "git_hooks_path_override"
+            : "github_clone_in_bash",
+      );
     },
   );
 
@@ -4836,6 +4832,7 @@ via **Pat Requester**.
       expect(before.blocked).toEqual({
         kind: "redirect",
         message: expect.stringContaining(expected),
+        reason: "github_clone_in_bash",
       });
     },
   );

@@ -6,9 +6,9 @@
 import {
   deleteWebAuthorization,
   getWebAuthorization,
-} from "@/conversations/web-authorization";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
-import { setConversationStatus } from "@/conversations/sql/stored-status";
+} from "@/threads/web-authorization";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { setThreadStatus } from "@/threads/sql/stored-status";
 import { mapBounded } from "@/fan-out";
 import type { TurnEndedMessage } from "@/core/turn/ended";
 import { findTurn } from "@/core/turn/state";
@@ -34,7 +34,7 @@ export async function endOpenSignIns(
   if (turn.state === "cancelled") {
     // A cancelled Turn's end sets no status. Without it, a wait that ended
     // with no sign-in would show `needs_input` until the next event.
-    await setConversationStatus(ctx.executor.db(), [conversationId], {
+    await setThreadStatus(ctx.executor.db(), [conversationId], {
       status: "idle",
       replaces: "needs_input",
       endedTurnId: turnId,
@@ -48,7 +48,7 @@ async function openRequestUsers(
   conversationId: string,
   turnId: string,
 ): Promise<Set<string>> {
-  const store = createSqlConversationEventStore(executor, state);
+  const store = createSqlThreadEventStore(executor, state);
   const [requested, completed] = await Promise.all([
     store.loadEventsOfType(conversationId, "authorization_requested"),
     store.loadEventsOfType(conversationId, "authorization_completed"),

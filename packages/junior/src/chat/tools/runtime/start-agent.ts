@@ -12,8 +12,8 @@ import {
   PARENT_AGENT_TARGET,
 } from "@/chat/child-agents/types";
 import { AGENT_TYPES, formatAgentTypes } from "@/chat/child-agents/agent-types";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { completeText, type ConversationModelCost } from "@/chat/core-model";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
+import { completeText, type ThreadModelCost } from "@/chat/core-model";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import {
   resolveTaskTitle,
@@ -125,7 +125,7 @@ export function createStartAgentTool(
     "config" | "state" | "stores" | "gatewayProviderCopies"
   >,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
-  titleModel: { cost: ConversationModelCost; modelId: string },
+  titleModel: { cost: ThreadModelCost; modelId: string },
   state: ToolState,
 ) {
   return zodTool({
@@ -192,7 +192,7 @@ export function createStartAgentTool(
         throw error;
       }
       await recordTurnStartedChildAgent(state);
-      const url = getDashboardConversationLink(app, result.childConversationId);
+      const url = getDashboardThreadLink(app, result.childConversationId);
       return {
         conversation_id: result.childConversationId,
         ...(url ? { url } : undefined),
