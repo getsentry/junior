@@ -855,7 +855,10 @@ export async function createEngineFixture({
       heartbeat,
       slackTeamId: SLACK_TEAM_ID,
     }),
-    ...engineWorkspaceSnapshots({ app: deployed.context }),
+    ...engineWorkspaceSnapshots({
+      app: deployed.context,
+      queue: () => appWorkQueue,
+    }),
     /**
      * Send inputs that wait together: no Turn starts until `send` finishes,
      * as when they reach a busy worker at once.

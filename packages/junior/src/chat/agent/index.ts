@@ -679,10 +679,6 @@ async function executeAgentRunInPrivacyContext(
       resumed: resumedFromSessionRecord,
       skillSandbox,
     });
-    // ── Prompt input ─────────────────────────────────────────────────
-    const { contextContentParts, userContentParts } = buildPromptInput({
-      instruction: run.instruction,
-    });
     const preAgentPromptMessages = (): PiMessage[] =>
       existingSessionRecord?.piMessages ?? [...(input.piMessages ?? [])];
 
@@ -708,6 +704,23 @@ async function executeAgentRunInPrivacyContext(
     });
     closeTools = async () => runSandbox.agentSandbox.close();
     getSandboxRef = () => runSandbox.agentSandbox.sandboxRef();
+
+    // ── Prompt input ─────────────────────────────────────────────────
+    // A pending Workspace switch runs before the prompt and AGENTS.md read.
+    const { switchPendingWorkspaces } = run.instruction;
+    const instruction = switchPendingWorkspaces
+      ? {
+          ...run.instruction,
+          ...(await switchPendingWorkspaces(
+            (workspace, switchSignal) =>
+              runSandbox.agentSandbox.switchWorkspace(workspace, switchSignal),
+            signal,
+          )),
+        }
+      : run.instruction;
+    const { contextContentParts, userContentParts } = buildPromptInput({
+      instruction,
+    });
     const repositoryInstructionsPromise = runSandbox.agentSandbox.sandboxRef()
       ? runSandbox.agentSandbox.captureRepositoryInstructions()
       : Promise.resolve(undefined);

@@ -211,6 +211,9 @@ export function createThreadTurnWorker(
     let fromChildAgent = false;
     let authorIdentityId: string | undefined;
     let webInputMessages: ThreadMessage[] = [];
+    let switchPendingWorkspaces:
+      | Awaited<ReturnType<typeof mailboxTurnInputs>>["switchPendingWorkspaces"]
+      | undefined;
 
     const storedConversation = await app.stores.conversations.get({
       conversationId: context.conversationId,
@@ -233,11 +236,8 @@ export function createThreadTurnWorker(
     if (resolved.kind === "mailbox") {
       const first = resolved.batch[0]!;
       const messages = resolved.batch.map((entry) => entry.message);
-      ({ eventMeta, inputs, webInputMessages } = await mailboxTurnInputs(
-        app,
-        resolved.batch,
-        fromParent,
-      ));
+      ({ eventMeta, inputs, switchPendingWorkspaces, webInputMessages } =
+        await mailboxTurnInputs(app, resolved.batch, fromParent));
       fromChildAgent = isChildAgentEvent(eventMeta);
       attachments = resolved.batch.flatMap((entry) =>
         readMessageAttachments(entry.message.input.attachments),
@@ -613,6 +613,11 @@ export function createThreadTurnWorker(
           if (stopSignal?.aborted) {
             return await completeCancelledTurn();
           }
+          const heldInputArgs = {
+            conversation,
+            conversationId: context.conversationId,
+            turnId,
+          };
           const childTurn = await childAgentTurnOptions(app, {
             actor,
             conversationId: context.conversationId,
@@ -640,15 +645,22 @@ export function createThreadTurnWorker(
               turnId,
               runId: currentRunId,
               instruction: {
-                ...(await withHeldInput(
-                  app,
-                  {
-                    conversation,
-                    conversationId: context.conversationId,
-                    turnId,
-                  },
-                  instructionInputs,
-                )),
+                ...(await withHeldInput(app, heldInputArgs, instructionInputs)),
+                ...(switchPendingWorkspaces
+                  ? {
+                      switchPendingWorkspaces: async (switchSandbox, signal) =>
+                        await withHeldInput(
+                          app,
+                          heldInputArgs,
+                          instructionForInputs(
+                            await switchPendingWorkspaces(
+                              switchSandbox,
+                              signal,
+                            ),
+                          ),
+                        ),
+                    }
+                  : undefined),
                 ...(instructionActor ? { actor: instructionActor } : undefined),
                 ...childTurn.instruction,
                 ...(turnWatch ? { watch: turnWatch } : undefined),

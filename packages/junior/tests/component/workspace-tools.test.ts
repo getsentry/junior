@@ -628,10 +628,6 @@ describe("Workspace tools", () => {
       identifier: workspace.id,
       events: ["workspace_snapshot.ready", "workspace_snapshot.failed"],
       intent: `Continue the work that needed Workspace ${workspace.name}.`,
-      guidance: {
-        "workspace_snapshot.ready":
-          "Call switchWorkspace again with the same Workspace name.",
-      },
       switchesWorkspace: true,
     });
   });

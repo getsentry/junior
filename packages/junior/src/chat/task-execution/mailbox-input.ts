@@ -17,8 +17,20 @@ import {
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import {
   eventBatchMessageMeta,
+  readEventTaskFacts,
   renderEventBatchInputs,
 } from "@/chat/events/notification";
+import type { EventTaskFacts } from "@/chat/events/watch-creator";
+import {
+  WORKSPACE_SNAPSHOT_NAMESPACE,
+  WORKSPACE_SNAPSHOT_READY_EVENT,
+} from "@/chat/sandbox/snapshot/events";
+import { renderTaskInput } from "@/chat/task-input";
+import {
+  switchOnSnapshotReady,
+  type SnapshotReadyEvent,
+  type SwitchSandbox,
+} from "@/workspaces/pending-switch";
 import type { MailboxTurnInput } from "@/chat/task-execution/mailbox-turn";
 import type { InboundMessage } from "@/chat/task-execution/store";
 
@@ -132,12 +144,13 @@ export function savedTurnInputMessages(
  * per input.
  */
 export async function mailboxTurnInputs(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql"> & PendingSwitchApp,
   batch: readonly MailboxTurnInput[],
   fromParent: boolean,
 ): Promise<{
   eventMeta: ReturnType<typeof eventBatchMessageMeta>;
   inputs: AgentInstructionInput[];
+  switchPendingWorkspaces?: SwitchPendingWorkspaces | undefined;
   webInputMessages: ThreadMessage[];
 }> {
   const messages = batch.map((entry) => entry.message);
@@ -153,12 +166,11 @@ export async function mailboxTurnInputs(
     };
   }
   if (isEventMailboxMetadata(messages[0]?.input.metadata)) {
+    const rendered = await eventInboxItemInputs(app, messages);
     return {
       eventMeta: eventBatchMessageMeta(messages),
-      inputs: renderEventBatchInputs(
-        messages,
-        await eventInboxItemInputs(app, messages),
-      ),
+      inputs: renderEventBatchInputs(messages, rendered),
+      switchPendingWorkspaces: pendingSwitchInputs(app, messages, rendered),
       webInputMessages: [],
     };
   }
@@ -169,5 +181,72 @@ export async function mailboxTurnInputs(
       messages.map((message) => message.input),
     ),
     webInputMessages: webTurnInputMessages(batch),
+  };
+}
+
+type PendingSwitchApp = Parameters<typeof switchOnSnapshotReady>[0];
+type SwitchPendingWorkspaces = (
+  switchSandbox: SwitchSandbox,
+  signal?: AbortSignal,
+) => Promise<AgentInstructionInput[]>;
+
+// Main's pending switches (`workspaces/pending-switch.ts`): once the run has
+// its sandbox, switch it for the batch's snapshot ready Events, and render
+// the batch again with each outcome.
+function pendingSwitchInputs(
+  app: PendingSwitchApp,
+  messages: readonly InboundMessage[],
+  rendered: Parameters<typeof renderEventBatchInputs>[1],
+): SwitchPendingWorkspaces | undefined {
+  const events = messages.flatMap((message): SnapshotReadyEvent[] => {
+    const saved = readEventTaskFacts(message);
+    const event = saved?.metadata.event;
+    return saved &&
+      event?.namespace === WORKSPACE_SNAPSHOT_NAMESPACE &&
+      event.eventType === WORKSPACE_SNAPSHOT_READY_EVENT
+      ? [
+          {
+            inputId: message.inboundMessageId,
+            watchId: saved.watchId,
+            facts: saved.facts,
+          },
+        ]
+      : [];
+  });
+  const conversationId = messages[0]?.conversationId;
+  if (events.length === 0 || !conversationId) return undefined;
+  return async (switchSandbox, signal) => {
+    const switched = await switchOnSnapshotReady(app, {
+      conversationId,
+      events,
+      switchSandbox,
+      signal,
+    });
+    return renderEventBatchInputs(
+      messages.map((message) =>
+        withTaskFacts(message, switched.get(message.inboundMessageId)),
+      ),
+      rendered,
+    );
+  };
+}
+
+function withTaskFacts(
+  message: InboundMessage,
+  facts: EventTaskFacts | undefined,
+): InboundMessage {
+  const metadata = message.input.metadata;
+  if (!facts || !isEventMailboxMetadata(metadata)) return message;
+  return {
+    ...message,
+    input: {
+      ...message.input,
+      text: renderTaskInput({
+        ...facts,
+        event: metadata.event.eventType,
+        source: metadata.event.namespace,
+      }),
+      metadata: { ...metadata, task: facts },
+    },
   };
 }

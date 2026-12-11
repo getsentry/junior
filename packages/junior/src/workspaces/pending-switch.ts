@@ -25,7 +25,6 @@ import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/job-runner
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { mapBounded } from "@/fan-out";
 import { incrementStat } from "@/stats";
-import { compat__SNAPSHOT_READY_GUIDANCE } from "./compat__snapshot-ready-guidance";
 import { getWorkspace } from "./store";
 import type { Workspace } from "./types";
 
@@ -74,9 +73,6 @@ export async function watchPendingSwitch(
     conversationId: input.conversationId,
     events: [WORKSPACE_SNAPSHOT_READY_EVENT, WORKSPACE_SNAPSHOT_FAILED_EVENT],
     expiresAtMs: Date.now() + RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS,
-    guidance: {
-      [WORKSPACE_SNAPSHOT_READY_EVENT]: compat__SNAPSHOT_READY_GUIDANCE,
-    },
     intent: `Continue the work that needed Workspace ${input.workspace.name}.`,
     label: watch.label,
     namespace: watch.namespace,
@@ -154,9 +150,9 @@ export type SnapshotReadyEvent = {
 
 /**
  * Switch the sandbox for each ready Event whose Watch is this Conversation's
- * latest switch request. Returns, by input id, the task facts that the
- * model reads in place of the saved ones: the outcome of the switch, which
- * is done, so the main engine's guidance to make the call is dropped.
+ * latest switch request. Both engines call it once the Turn has its
+ * sandbox. Returns, by input id, the task facts that the model reads in
+ * place of the saved ones, with the outcome of the switch.
  */
 export async function switchOnSnapshotReady(
   app: PendingSwitchApp,
@@ -164,7 +160,7 @@ export async function switchOnSnapshotReady(
     conversationId: string;
     events: readonly SnapshotReadyEvent[];
     switchSandbox: SwitchSandbox;
-    signal: AbortSignal;
+    signal?: AbortSignal | undefined;
   },
 ): Promise<Map<string, EventTaskFacts>> {
   const switched = new Map<string, EventTaskFacts>();
@@ -174,9 +170,8 @@ export async function switchOnSnapshotReady(
     const watch = await getWatch(app, { id: event.watchId });
     if (!watch?.switchesWorkspace) continue;
     if (watch.conversationId !== input.conversationId) continue;
-    const { guidance: _guidance, ...facts } = event.facts;
     switched.set(event.inputId, {
-      ...facts,
+      ...event.facts,
       ...(watch.id === latest
         ? await switchOutcome(app, { ...input, watch })
         : {
@@ -194,7 +189,7 @@ async function switchOutcome(
   input: {
     conversationId: string;
     switchSandbox: SwitchSandbox;
-    signal: AbortSignal;
+    signal?: AbortSignal | undefined;
     watch: Watch;
   },
 ): Promise<Pick<EventTaskFacts, "trustedSummary" | "externalText">> {
@@ -212,7 +207,7 @@ async function switchOutcome(
   try {
     await input.switchSandbox(workspace, input.signal);
   } catch (error) {
-    input.signal.throwIfAborted();
+    input.signal?.throwIfAborted();
     if (isWorkspaceSnapshotNotReadyError(error)) {
       await watchPendingSwitch(app, {
         conversationId: input.conversationId,
