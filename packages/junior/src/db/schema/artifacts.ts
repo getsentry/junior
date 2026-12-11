@@ -88,6 +88,8 @@ export const juniorArtifactPreviews = pgTable(
     sandboxId: text("sandbox_id").notNull(),
     /** The sandbox's public URL of the dev server port. */
     upstreamUrl: text("upstream_url").notNull(),
+    /** The checkout of the dev server, so a viewer can start it again. */
+    checkoutPath: text("checkout_path"),
     updatedAt: timestamptz("updated_at").notNull(),
   },
   (table) => [

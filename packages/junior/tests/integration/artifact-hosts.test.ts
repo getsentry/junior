@@ -397,8 +397,8 @@ describe("artifact hosts", () => {
     devServer.mockRejectedValue(new TypeError("fetch failed"));
     expect((await get()).status).toBe(503);
 
-    // A viewer never starts a stopped sandbox. A new openArtifactPreview
-    // moves updatedAt, so the next request checks the sandbox again.
+    // Viewing never starts a stopped sandbox. A new start moves updatedAt,
+    // so the next request checks the sandbox again.
     await session.stop();
     await db
       .update(juniorArtifactPreviews)
