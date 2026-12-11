@@ -18,13 +18,13 @@ import {
   sendNextWorkspaceSnapshotJob,
   sendWorkspaceSnapshotJob,
 } from "@/chat/sandbox/snapshot/job-queue";
-import { createVercelConversationWorkCallback } from "@/chat/task-execution/vercel-callback";
+import { createVercelThreadWorkCallback } from "@/chat/task-execution/vercel-callback";
 import {
   createGatewayModelClient,
   turnWakeConsumer,
 } from "@/turn-steps/consumer";
 import { createEngineContext } from "@/turn-steps/engine-context";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import type { ConfigInput } from "@/config";
 import type { Env } from "@/config/fields";
 import { useConfig } from "../fixtures/config";
@@ -280,7 +280,7 @@ describe("conversation work Vercel queue integration", () => {
     await deliver(
       "junior_test_conversation_work",
       "conversation-work",
-      createVercelConversationWorkCallback(app, {
+      createVercelThreadWorkCallback(app, {
         run: vi.fn(),
         visibilityTimeoutSeconds: 45,
       }),
@@ -302,7 +302,7 @@ describe("conversation work Vercel queue integration", () => {
     await deliver(
       "junior_test_conversation_work",
       "conversation-work",
-      createVercelConversationWorkCallback(configured, { run }),
+      createVercelThreadWorkCallback(configured, { run }),
     );
 
     // Without a secret, the sign check would retry this message.
@@ -332,7 +332,7 @@ describe("Turn wake Vercel queue integration", () => {
         client: (wrapSend) => createGatewayModelClient(configured, wrapSend),
         bot: configured.config.bot,
         delivery: createRecordingDelivery().delivery,
-        compat__mainWorkQueue: createVercelConversationWorkQueue(configured),
+        compat__mainWorkQueue: createVercelThreadWorkQueue(configured),
         tools: (_turn, _inputs, _wake, client) =>
           Promise.resolve({
             client,

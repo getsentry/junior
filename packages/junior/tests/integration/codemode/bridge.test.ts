@@ -16,7 +16,7 @@ import { createToolActionReview } from "@/chat/guardian/gate";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 import { planToolExposure } from "@/chat/tool-exposure";
@@ -32,12 +32,12 @@ const ROOT_TURN_TOOLS = turnBehavior({
   personInput: true,
 }).tools;
 
-const CONVERSATION_ID = "local:test:codemode-bridge";
+const THREAD_ID = "local:test:codemode-bridge";
 const DESTINATION = {
   platform: "local",
-  conversationId: CONVERSATION_ID,
+  conversationId: THREAD_ID,
 } as const;
-const SOURCE = createLocalSource(CONVERSATION_ID);
+const SOURCE = createLocalSource(THREAD_ID);
 const CODEMODE_CALL_ID = "call-codemode";
 
 const REVIEWED_ANNOTATIONS = {
@@ -82,8 +82,8 @@ function pipelineFor(
   const actionReview = createToolActionReview({
     context: {
       actor: { platform: "local", userId: "local-user" },
-      conversationId: CONVERSATION_ID,
-      ...guardianAppDeps(testApp(), CONVERSATION_ID),
+      conversationId: THREAD_ID,
+      ...guardianAppDeps(testApp(), THREAD_ID),
       source: SOURCE,
       userIntent: () => "Look up the customers and post a summary to #team.",
     },
@@ -106,7 +106,7 @@ function turnCount() {
     maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
     historySeqs: [],
     checkpoint: { resumed: false, sliceId: 1 },
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     destination: DESTINATION,
     durability: {},
     recordActiveMcpProviders: async () => undefined,
@@ -159,7 +159,7 @@ describe("Code Mode bridge", () => {
       {},
       {
         app: testApp(),
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         destination: DESTINATION,
         egress: {
           async fetch() {
@@ -338,7 +338,7 @@ describe("Code Mode bridge", () => {
         {},
         {
           app: testApp(),
-          conversationId: CONVERSATION_ID,
+          conversationId: THREAD_ID,
           destination: DESTINATION,
           egress: {
             async fetch() {

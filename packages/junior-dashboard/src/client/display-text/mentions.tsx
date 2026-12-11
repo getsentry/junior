@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { ActorIdentity } from "@sentry/junior/api/schema";
 
-import { HighlightText } from "../conversations/transcriptSearch";
+import { HighlightText } from "../threads/transcriptSearch";
 import { PersonReference } from "../components/PersonReference";
 import { personFromActor } from "../person";
 import { replaceSlackEmoji } from "./emoji";

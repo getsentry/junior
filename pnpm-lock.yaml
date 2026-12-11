@@ -608,6 +608,9 @@ importers:
       '@typescript/typescript6':
         specifier: 6.0.2
         version: 6.0.2
+      crossws:
+        specifier: ^0.4.17
+        version: 0.4.17
       dependency-cruiser:
         specifier: ^17.4.0
         version: 17.4.0
@@ -812,6 +815,9 @@ importers:
       '@sentry/junior-google':
         specifier: workspace:*
         version: link:../junior-google
+      '@sentry/junior-hex':
+        specifier: workspace:*
+        version: link:../junior-hex
       '@sentry/junior-linear':
         specifier: workspace:*
         version: link:../junior-linear
@@ -999,7 +1005,30 @@ importers:
         specifier: 'catalog:'
         version: 4.1.12(@types/node@24.19.2)(tsx@4.22.3)(yaml@2.9.1)
 
-  packages/junior-hex: {}
+  packages/junior-hex:
+    dependencies:
+      '@sentry/junior-plugin-api':
+        specifier: workspace:*
+        version: link:../junior-plugin-api
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@sentry/junior-testing':
+        specifier: workspace:*
+        version: link:../junior-testing
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.7(publint@0.3.21)(tsx@4.22.3)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@types/node@24.19.2)(tsx@4.22.3)(yaml@2.9.1)
 
   packages/junior-linear:
     dependencies:
@@ -6665,8 +6694,8 @@ packages:
   crossws@0.3.5:
     resolution: {integrity: sha512-ojKiDvcmByhwa8YYqbQI/hg7MEU0NC03+pSdEq4ZUnZR9xXpwk7E43SMNGkn+JxJGPFtNvQ48+vV2p+P1ml5PA==}
 
-  crossws@0.4.5:
-    resolution: {integrity: sha512-wUR89x/Rw7/8t+vn0CmGDYM9TD6VtARGb0LD5jq2wjtMy1vCP4M+sm6N6TigWeTYvnA8MoW29NqqXD0ep0rfBA==}
+  crossws@0.4.17:
+    resolution: {integrity: sha512-YG2kyfafNXKmu7e6k64yrj6whrw7m5sBIsOSXOlJ/72X3TQWRQuw8DhvXFDcBk8HF77PnTSygnm7xpYCTnFpow==}
     peerDependencies:
       srvx: '>=0.11.5'
     peerDependenciesMeta:
@@ -7249,6 +7278,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -8596,6 +8626,7 @@ packages:
   marked-terminal@7.3.0:
     resolution: {integrity: sha512-t4rBvPsHc57uE/2nJOLmMbZCQ4tgAccAED3ngXQqW6g+TxA488JzJ+FK3lQkzBQOI1mRV/r/Kq+1ZlJ4D0owQw==}
     engines: {node: '>=16.0.0'}
+    deprecated: Contains a bug, please upgrade to 7.3.1
     peerDependencies:
       marked: '>=1 <16'
 
@@ -17377,7 +17408,9 @@ snapshots:
     dependencies:
       uncrypto: 0.1.3
 
-  crossws@0.4.5(srvx@0.11.16):
+  crossws@0.4.17: {}
+
+  crossws@0.4.17(srvx@0.11.16):
     optionalDependencies:
       srvx: 0.11.16
 
@@ -17937,14 +17970,14 @@ snapshots:
 
   env-runner@0.1.9:
     dependencies:
-      crossws: 0.4.5(srvx@0.11.16)
+      crossws: 0.4.17(srvx@0.11.16)
       exsolve: 1.0.8
       httpxy: 0.5.3
       srvx: 0.11.16
 
   env-runner@0.1.9(@vercel/queue@0.2.0):
     dependencies:
-      crossws: 0.4.5(srvx@0.11.16)
+      crossws: 0.4.17(srvx@0.11.16)
       exsolve: 1.0.8
       httpxy: 0.5.3
       srvx: 0.11.16
@@ -18629,12 +18662,19 @@ snapshots:
       ufo: 1.6.4
       uncrypto: 0.1.3
 
-  h3@2.0.1-rc.22(crossws@0.4.5(srvx@0.11.16)):
+  h3@2.0.1-rc.22(crossws@0.4.17(srvx@0.11.16)):
     dependencies:
       rou3: 0.8.1
       srvx: 0.11.16
     optionalDependencies:
-      crossws: 0.4.5(srvx@0.11.16)
+      crossws: 0.4.17(srvx@0.11.16)
+
+  h3@2.0.1-rc.22(crossws@0.4.17):
+    dependencies:
+      rou3: 0.8.1
+      srvx: 0.11.16
+    optionalDependencies:
+      crossws: 0.4.17
 
   hachure-fill@0.5.2: {}
 
@@ -20050,10 +20090,10 @@ snapshots:
   nitro@3.0.260522-beta:
     dependencies:
       consola: 3.4.2
-      crossws: 0.4.5(srvx@0.11.16)
+      crossws: 0.4.17(srvx@0.11.16)
       db0: 0.3.4
       env-runner: 0.1.9
-      h3: 2.0.1-rc.22(crossws@0.4.5(srvx@0.11.16))
+      h3: 2.0.1-rc.22(crossws@0.4.17(srvx@0.11.16))
       hookable: 6.1.1
       nf3: 0.3.17
       ocache: 0.1.4
@@ -20097,10 +20137,10 @@ snapshots:
   nitro@3.0.260522-beta(@vercel/blob@2.8.0)(@vercel/functions@3.6.0)(@vercel/queue@0.2.0)(aws4fetch@1.0.20)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(jiti@2.7.0):
     dependencies:
       consola: 3.4.2
-      crossws: 0.4.5(srvx@0.11.16)
+      crossws: 0.4.17(srvx@0.11.16)
       db0: 0.3.4(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))
       env-runner: 0.1.9(@vercel/queue@0.2.0)
-      h3: 2.0.1-rc.22(crossws@0.4.5(srvx@0.11.16))
+      h3: 2.0.1-rc.22(crossws@0.4.17)
       hookable: 6.1.1
       nf3: 0.3.17
       ocache: 0.1.4
@@ -20147,10 +20187,10 @@ snapshots:
   nitro@3.0.260522-beta(jiti@2.7.0):
     dependencies:
       consola: 3.4.2
-      crossws: 0.4.5(srvx@0.11.16)
+      crossws: 0.4.17(srvx@0.11.16)
       db0: 0.3.4
       env-runner: 0.1.9
-      h3: 2.0.1-rc.22(crossws@0.4.5(srvx@0.11.16))
+      h3: 2.0.1-rc.22(crossws@0.4.17(srvx@0.11.16))
       hookable: 6.1.1
       nf3: 0.3.17
       ocache: 0.1.4

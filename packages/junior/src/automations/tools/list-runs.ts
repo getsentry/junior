@@ -2,10 +2,10 @@ import type { AppContext } from "@/app/context-types";
 import { inArray } from "drizzle-orm";
 import * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
-import { readRootAutomationRun } from "@/automations/conversation-run";
+import { readRootAutomationRun } from "@/automations/thread-run";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/automations/tool-source";
-import { searchConversations } from "@/conversations/search";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+import { searchThreads } from "@/threads/search";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import type { JuniorDatabase } from "@/db/db";
@@ -117,7 +117,7 @@ export function createListAutomationRunsTool(context: {
         );
       }
       const { db } = context;
-      const matches = await searchConversations(context.app, db, {
+      const matches = await searchThreads(context.app, db, {
         ...(context.embedder ? { embedder: context.embedder } : undefined),
         requesterConversationId: context.conversationId,
         search: {
@@ -152,10 +152,7 @@ export function createListAutomationRunsTool(context: {
         runs: matches.flatMap((match) => {
           const run = runs.get(match.conversationId);
           if (!run) return [];
-          const url = getDashboardConversationLink(
-            context.app,
-            match.conversationId,
-          );
+          const url = getDashboardThreadLink(context.app, match.conversationId);
           const runAtMs =
             run.startedAtMs ?? run.completedAtMs ?? match.updatedAtMs;
           return [

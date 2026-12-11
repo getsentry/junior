@@ -94,6 +94,8 @@ export interface SandboxWorkspace {
   createPreview?(port: number): Promise<string>;
   /** Return the URLs of the Previews that this Sandbox already serves. */
   previewUrls?(): string[];
+  /** Return the id of the Sandbox that runs this workspace's commands now. */
+  activeSandboxId?(): Promise<string>;
   readFileToBuffer(input: {
     cwd?: string;
     path: string;

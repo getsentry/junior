@@ -1,20 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
-  ConversationReportEvent,
-  ConversationReportEventData,
+  ThreadReportEvent,
+  ThreadReportEventData,
 } from "@sentry/junior/api/schema";
 
 import {
   actorLabel,
-  buildConversations,
-  conversationActorLabel,
-  conversationDisplayTitle,
-  conversationFromDetail,
-  conversationIdentityMeta,
-  conversationMessageCount,
+  buildThreads,
+  threadActorLabel,
+  threadDisplayTitle,
+  threadFromDetail,
+  threadIdentityMeta,
+  threadMessageCount,
   formatActivityChartAverage,
   formatCompactNumber,
-  formatConversationDuration,
+  formatThreadDuration,
   formatCostTotal,
   formatPayloadSize,
   formatUsageTotal,
@@ -26,17 +26,14 @@ import {
   summarizeTurns,
   transcriptMessageActor,
 } from "../src/client/format";
-import type { ConversationTranscript } from "../src/client/types";
+import type { ThreadTranscript } from "../src/client/types";
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
-function event(
-  seq: number,
-  data: ConversationReportEventData,
-): ConversationReportEvent {
+function event(seq: number, data: ThreadReportEventData): ThreadReportEvent {
   return {
     seq,
     createdAt: `2026-01-01T00:00:${String(seq).padStart(2, "0")}.000Z`,
@@ -45,9 +42,9 @@ function event(
 }
 
 function transcript(
-  events: ConversationReportEvent[] = [],
-  overrides: Partial<ConversationTranscript> = {},
-): ConversationTranscript {
+  events: ThreadReportEvent[] = [],
+  overrides: Partial<ThreadTranscript> = {},
+): ThreadTranscript {
   const startedAt = "2026-01-01T00:00:00.000Z";
   return {
     kind: "thread",
@@ -130,7 +127,7 @@ describe("dashboard conversation formatting", () => {
   });
 
   it("formats conversation duration from cumulative execution time", () => {
-    const [conversation] = buildConversations([
+    const [conversation] = buildThreads([
       {
         kind: "thread",
         conversationId: "slack:C1:123",
@@ -146,11 +143,11 @@ describe("dashboard conversation formatting", () => {
       },
     ]);
 
-    expect(formatConversationDuration(conversation!)).toBe("7.0s");
+    expect(formatThreadDuration(conversation!)).toBe("7.0s");
   });
 
   it("omits conversation runtime when no execution time is recorded", () => {
-    const [conversation] = buildConversations([
+    const [conversation] = buildThreads([
       {
         kind: "thread",
         conversationId: "slack:C1:123",
@@ -166,7 +163,7 @@ describe("dashboard conversation formatting", () => {
       },
     ]);
 
-    expect(formatConversationDuration(conversation!)).toBe("none");
+    expect(formatThreadDuration(conversation!)).toBe("none");
   });
 
   it("reads each message author from the conversation authors", () => {
@@ -260,7 +257,7 @@ describe("dashboard conversation formatting", () => {
       { actorIdentity: { fullName: "Alice" } },
     );
 
-    expect(conversationMessageCount(conversation)).toBe(2);
+    expect(threadMessageCount(conversation)).toBe(2);
     expect(summarizeToolCalls(conversation)).toEqual({
       items: [{ count: 1, name: "search" }],
       total: 1,
@@ -318,9 +315,9 @@ describe("dashboard conversation formatting", () => {
       displayTitle: "Detail Title",
       actorIdentity: { email: "alice@example.com" },
     });
-    const conversation = conversationFromDetail(detail);
-    expect(conversationDisplayTitle(conversation)).toBe("Detail Title");
-    expect(conversationIdentityMeta(conversation, conversation?.id)).toBe(
+    const conversation = threadFromDetail(detail);
+    expect(threadDisplayTitle(conversation)).toBe("Detail Title");
+    expect(threadIdentityMeta(conversation, conversation?.id)).toBe(
       "alice@example.com · slack:C1:123",
     );
   });
@@ -336,7 +333,7 @@ describe("dashboard conversation formatting", () => {
       status: "done" as const,
       surface: "slack" as const,
     };
-    const [conversation] = buildConversations([
+    const [conversation] = buildThreads([
       {
         turnActive: false,
         ...base,
@@ -350,7 +347,7 @@ describe("dashboard conversation formatting", () => {
         lastSeenAt: "2026-06-01T11:05:00.000Z",
       },
     ]);
-    expect(conversationDisplayTitle(conversation)).toBe("Newer");
+    expect(threadDisplayTitle(conversation)).toBe("Newer");
   });
 
   it("formats actor and Slack labels", () => {
@@ -358,7 +355,7 @@ describe("dashboard conversation formatting", () => {
       "Alice Reviewer",
     );
     expect(
-      conversationActorLabel({
+      threadActorLabel({
         kind: "thread",
         id: "1",
         cumulativeDurationMs: 0,

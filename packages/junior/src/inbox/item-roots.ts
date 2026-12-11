@@ -1,11 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
-import { readConversationAccessFromSql } from "@/conversations/access";
+import { readThreadAccessFromSql } from "@/threads/access";
 import { hasAssigneeRoles } from "@/inbox/plugin-dismiss";
-import { ownerConversationId, type InboxItem } from "@/inbox/store";
+import { ownerThreadId, type InboxItem } from "@/inbox/store";
 import type { JuniorDatabase } from "@/db/db";
-import { juniorAgentBindings, juniorConversations } from "@/db/schema";
+import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 
 /** Where an item sits in its Conversation tree, for the Inbox's stacks. */
 type ItemRoot = { label: string; rootConversationId: string };
@@ -34,7 +34,7 @@ export async function readItemRoots(
   const ids = [
     ...new Set(
       items.flatMap((item) => {
-        const conversationId = ownerConversationId(item);
+        const conversationId = ownerThreadId(item);
         return !conversationId ||
           item.ownerRootConversationId === null ||
           item.ownerRootConversationId === conversationId
@@ -47,27 +47,24 @@ export async function readItemRoots(
   const children = await db
     .select({
       bindingName: juniorAgentBindings.name,
-      conversationId: juniorConversations.conversationId,
-      kind: juniorConversations.kind,
-      title: juniorConversations.title,
+      conversationId: juniorThreads.conversationId,
+      kind: juniorThreads.kind,
+      title: juniorThreads.title,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .leftJoin(
       juniorAgentBindings,
-      eq(
-        juniorAgentBindings.childConversationId,
-        juniorConversations.conversationId,
-      ),
+      eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
     )
     .where(
       and(
-        inArray(juniorConversations.conversationId, ids),
-        isNotNull(juniorConversations.parentConversationId),
+        inArray(juniorThreads.conversationId, ids),
+        isNotNull(juniorThreads.parentConversationId),
       ),
     );
   if (children.length === 0) return new Map();
   const childIds = children.map((child) => child.conversationId);
-  const access = await readConversationAccessFromSql(db, childIds, viewer);
+  const access = await readThreadAccessFromSql(db, childIds, viewer);
   return new Map(
     children.flatMap((child) => {
       const childAccess = access.get(child.conversationId);
@@ -95,11 +92,11 @@ export async function readHiddenOwners(
   const ids = [
     ...new Set(
       items.flatMap((item) =>
-        hasAssigneeRoles(app, item) ? (ownerConversationId(item) ?? []) : [],
+        hasAssigneeRoles(app, item) ? (ownerThreadId(item) ?? []) : [],
       ),
     ),
   ];
   if (ids.length === 0) return new Set();
-  const access = await readConversationAccessFromSql(db, ids, viewer);
+  const access = await readThreadAccessFromSql(db, ids, viewer);
   return new Set(ids.filter((id) => !access.get(id)?.canViewPrivateContent));
 }

@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import { and, desc, eq, inArray, max, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { ConversationEvent } from "@/conversations/history";
-import { withConversationEventLock } from "@/conversation-events/lock";
+import type { ThreadEvent } from "@/threads/history";
+import { withThreadEventLock } from "@/thread-events/lock";
 import { appendHistoryBase } from "@/core/history/base";
 import {
   AGENT_HISTORY_ITEM_TYPES,
@@ -13,7 +13,7 @@ import {
   type HistoryBase,
 } from "@/core/history/items";
 import { agentHistoryFromRow } from "@/core/history/rows";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 
 /** Instructions that a fork child reads with its first task. */
 export const FORK_INSTRUCTIONS =
@@ -30,7 +30,7 @@ const FORK_END_TYPES = [
   HISTORY_BASE_TYPE,
 ];
 
-type EventRow = typeof juniorConversationEvents.$inferSelect;
+type EventRow = typeof juniorThreadEvents.$inferSelect;
 
 function toolCalls(row: EventRow): { id: string; name: string }[] {
   const data = agentHistoryFromRow(row);
@@ -54,7 +54,7 @@ async function forkHistoryBase(
   parentConversationId: string,
   parentToolCallId: string,
 ): Promise<HistoryBase> {
-  const e = juniorConversationEvents;
+  const e = juniorThreadEvents;
   const db = app.sql.db();
   const inCurrentVersion = and(
     eq(e.conversationId, parentConversationId),
@@ -120,7 +120,7 @@ export async function commitForkHistory(
     args.parentConversationId,
     args.parentToolCallId,
   );
-  await withConversationEventLock(app.sql, args.childConversationId, () =>
+  await withThreadEventLock(app.sql, args.childConversationId, () =>
     appendHistoryBase(app.sql, args.childConversationId, base, Date.now()),
   );
 }
@@ -132,8 +132,8 @@ export async function commitForkHistory(
 
 /** True for agent history that an old fork child copied from its parent. */
 export function legacyIsInheritedForkHistory(
-  event: ConversationEvent,
-  firstEvent: ConversationEvent | undefined,
+  event: ThreadEvent,
+  firstEvent: ThreadEvent | undefined,
 ): boolean {
   return (
     firstEvent !== undefined &&
@@ -144,7 +144,7 @@ export function legacyIsInheritedForkHistory(
   );
 }
 
-const firstRow = alias(juniorConversationEvents, "first_event");
+const firstRow = alias(juniorThreadEvents, "first_event");
 
 /**
  * SQL filter for event rows that an old fork child did not copy from its
@@ -153,11 +153,11 @@ const firstRow = alias(juniorConversationEvents, "first_event");
  * counted row never changes whether it counts.
  */
 export function legacyNotInheritedByForkChild(): SQL {
-  return sql`not coalesce(${juniorConversationEvents.createdAt} < (
+  return sql`not coalesce(${juniorThreadEvents.createdAt} < (
     select ${firstRow.createdAt}
-    from ${juniorConversationEvents} as ${sql.identifier("first_event")}
-    where ${firstRow.conversationId} = ${juniorConversationEvents.conversationId}
-      and ${firstRow.seq} < ${juniorConversationEvents.seq}
+    from ${juniorThreadEvents} as ${sql.identifier("first_event")}
+    where ${firstRow.conversationId} = ${juniorThreadEvents.conversationId}
+      and ${firstRow.seq} < ${juniorThreadEvents.seq}
     order by ${firstRow.seq}
     limit 1
   ), false)`;

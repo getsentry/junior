@@ -2,7 +2,7 @@ import type { CodeChangeSummaryReport } from "@sentry/junior/api/schema";
 
 import { StatusChip } from "../../components/StatusChip";
 import { OutboundLink } from "../../components/OutboundLink";
-import { IdleText } from "../../conversations/codeChangeIdle";
+import { IdleText } from "../../threads/codeChangeIdle";
 import {
   type ListedObject,
   MessageObjectsProvider,

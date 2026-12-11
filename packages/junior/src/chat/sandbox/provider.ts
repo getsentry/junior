@@ -61,6 +61,12 @@ export interface SandboxProvider {
   getSession(
     input: { name: string } & SandboxSessionOptions,
   ): Promise<SandboxSession>;
+  /**
+   * Keep a named Sandbox that runs now running until at least `untilMs`, in
+   * epoch ms. It never starts a stopped Sandbox, so a viewer cannot wake one.
+   * Returns false when the Sandbox is stopped or missing.
+   */
+  keepRunningUntil(input: { name: string; untilMs: number }): Promise<boolean>;
   /** Create the named, persistent Sandbox that owns one Workspace build. */
   createWorkspaceSnapshotBuilder(
     input: CreateWorkspaceSnapshotBuilderInput,

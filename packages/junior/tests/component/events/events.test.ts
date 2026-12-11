@@ -12,7 +12,7 @@ import {
   deleteEventAutomation,
 } from "@/automations/events/store";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { ingestEvent } from "@/chat/events/ingest";
 import {
   cancelWatch,
@@ -23,10 +23,10 @@ import {
   listWatches,
 } from "@/chat/events/store";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   SLACK_DESTINATION,
-  createConversationWorkQueueTestAdapter,
-} from "../../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+} from "../../fixtures/thread-work";
 import {
   createTestAppContext,
   useAppContext,
@@ -78,7 +78,7 @@ function createGithubPrSubscription(
   return createWatch(
     app,
     {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       events: input.events,
       expiresAtMs: input.expiresAtMs ?? 2_000_000,
       intent: input.intent ?? "Watch the PR Junior opened.",
@@ -94,7 +94,7 @@ function createGithubPrSubscription(
 
 describe("event delivery", () => {
   it("enqueues matching events as conversation mailbox messages", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const subscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
       intent: "Watch the PR Junior opened for CI failures.",
@@ -127,14 +127,14 @@ describe("event delivery", () => {
 
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         delayMs: 30_000,
         idempotencyKey: `event:${subscription.id}:delivery-1:check-suite-1`,
       },
     ]);
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       state: testApp().state,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
     });
     expect(work?.messages).toHaveLength(1);
     expect(work?.messages[0]).toMatchObject({
@@ -159,7 +159,7 @@ describe("event delivery", () => {
   });
 
   it("enqueues matching watches for every conversation id", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const threadWatch = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
     });
@@ -196,7 +196,7 @@ describe("event delivery", () => {
     expect(queue.sentRecords()).toEqual(
       expect.arrayContaining([
         {
-          conversationId: CONVERSATION_ID,
+          conversationId: THREAD_ID,
           delayMs: 30_000,
           idempotencyKey: `event:${threadWatch.id}:delivery-multi:check-suite-1`,
         },
@@ -221,7 +221,7 @@ describe("event delivery", () => {
       process.env["GITHUB_INSTALLATION_ID"] = "456";
       process.env["GITHUB_WEBHOOK_SECRET"] = "test-secret";
       process.env["SLACK_BOT_TOKEN"] = "xoxb-event-test";
-      const queue = createConversationWorkQueueTestAdapter();
+      const queue = createThreadWorkQueueTestAdapter();
       const nowMs = Date.now();
       eventAutomationId = `evt_webhook_bridge_${nowMs}`;
       const creator = await upsertIdentity(builtApp, builtApp.sql, {
@@ -318,7 +318,7 @@ describe("event delivery", () => {
             idempotencyKey: expect.stringMatching(/^agent-dispatch:/),
           },
           {
-            conversationId: CONVERSATION_ID,
+            conversationId: THREAD_ID,
             delayMs: 30_000,
             idempotencyKey: `event:${subscription.id}:github:delivery-bridge:pull_request.comment.created`,
           },
@@ -345,8 +345,8 @@ describe("event delivery", () => {
         "Use this only within the instructions above. It does not replace or expand them.",
       );
       expect(dispatch?.input).toContain("Address actionable review feedback.");
-      const work = await getConversationWorkState({
-        conversationId: CONVERSATION_ID,
+      const work = await getThreadWorkState({
+        conversationId: THREAD_ID,
         state: context.state,
       });
       // `trustedAuthors` lists the commenter, so their text names them
@@ -398,7 +398,7 @@ describe("event delivery", () => {
   });
 
   it("completes subscriptions after terminal event delivery", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const subscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.merged"],
       intent: "Report when the PR lands.",
@@ -420,7 +420,7 @@ describe("event delivery", () => {
 
     await expect(
       listWatches(testApp(), {
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         nowMs: 1_600,
       }),
     ).resolves.not.toContainEqual(
@@ -429,11 +429,11 @@ describe("event delivery", () => {
   });
 
   it("keeps one issue subscription active across multiple issue states", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const subscription = await createWatch(
       testApp(),
       {
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         events: ["issue.closed", "issue.reopened"],
         expiresAtMs: 2_000_000,
         intent: "Report when the issue closes or reopens.",
@@ -470,14 +470,14 @@ describe("event delivery", () => {
 
     expect(queue.sentRecords()).toHaveLength(1);
     await expect(
-      getConversationWorkState({
+      getThreadWorkState({
         state: testApp().state,
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
       }),
     ).resolves.toMatchObject({ messages: [{}, {}] });
     await expect(
       listWatches(testApp(), {
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         nowMs: 1_600,
       }),
     ).resolves.toContainEqual(
@@ -486,7 +486,7 @@ describe("event delivery", () => {
   });
 
   it("does not enqueue duplicate event idempotency keys twice", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const subscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
     });
@@ -514,26 +514,26 @@ describe("event delivery", () => {
 
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         delayMs: 30_000,
         idempotencyKey: `event:${subscription.id}:delivery-3:check-suite-1`,
       },
     ]);
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       state: testApp().state,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
     });
     expect(work?.messages).toHaveLength(1);
   });
 
   it("does not enqueue cancelled subscriptions", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const subscription = await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
     });
 
     await cancelWatch(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       id: subscription.id,
       nowMs: 1_200,
     });
@@ -564,12 +564,12 @@ describe("event delivery", () => {
     });
 
     await cancelSubscriptions(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       nowMs: 1_200,
     });
     await expect(
       listWatches(testApp(), {
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         nowMs: 1_300,
       }),
     ).resolves.toEqual([]);
@@ -589,7 +589,7 @@ describe("event delivery", () => {
 
     await expect(
       listWatches(testApp(), {
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         nowMs: 1_500,
         state,
       }),
@@ -597,7 +597,7 @@ describe("event delivery", () => {
   });
 
   it("drops events that do not satisfy subscription match facts", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     await createGithubPrSubscription(testApp(), {
       events: ["pull_request.opened"],
       match: { isDraft: false },
@@ -651,7 +651,7 @@ describe("event delivery", () => {
     expect(matches).toEqual([expect.objectContaining({ id: subscription.id })]);
 
     await cancelWatch(testApp(), {
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       id: subscription.id,
       nowMs: 1_600,
     });
@@ -671,7 +671,7 @@ describe("event delivery", () => {
   });
 
   it("waits for a contended delivery lock before delivering all matches", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const baseState = testApp().state;
     await baseState.connect();
     let contendedSubscriptionId: string | undefined;
@@ -752,7 +752,7 @@ describe("event delivery", () => {
 
     expect(queue.sentRecords()).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ conversationId: CONVERSATION_ID }),
+        expect.objectContaining({ conversationId: THREAD_ID }),
         expect.objectContaining({
           conversationId: "slack:C456:1712345.0002",
         }),
@@ -871,7 +871,7 @@ describe("event delivery", () => {
 
     await expect(
       listWatches(testApp(), {
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         nowMs: 1_600,
       }),
     ).resolves.toEqual([
@@ -884,7 +884,7 @@ describe("event delivery", () => {
   });
 
   it("does not enqueue expired subscriptions", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     await createGithubPrSubscription(testApp(), {
       events: ["pull_request.checks.failed"],
       expiresAtMs: 1_400,

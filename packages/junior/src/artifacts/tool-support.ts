@@ -4,17 +4,20 @@ import {
   ANNOTATION_SUBJECT_KINDS,
   CORE_ANNOTATION_PLUGIN,
 } from "@/chat/plugins/annotations";
-import { saveObjectAnnotations } from "@/conversations/annotation-results";
+import { saveObjectAnnotations } from "@/threads/annotation-results";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { readArtifact } from "./store";
 
+/** Timeout of one git command in an artifact checkout. */
+export const GIT_TIMEOUT_MS = 60_000;
+
 /** Deferred tool catalog source for artifacts. */
 export const ARTIFACTS_TOOL_SOURCE = {
   id: "artifacts",
   description:
-    "Build a small web page or app, such as an interactive explainer, a diagram to explore, a data explorer, or a prototype, and publish or unpublish it at its own URL.",
+    "Build a small web page or app, such as an interactive explainer, a diagram to explore, a data explorer, or a prototype, preview it while you build it, and publish or unpublish it at its own URL.",
 } as const;
 
 /** What the artifact tools need from their run. */
@@ -44,6 +47,11 @@ export function artifactToolConfig(
 /** The URL where an artifact's published version serves. */
 export function artifactUrl(domain: string, slug: string): string {
   return `https://${slug}.${domain}/`;
+}
+
+/** The URL where an artifact's dev preview serves. */
+export function artifactPreviewUrl(domain: string, slug: string): string {
+  return `https://dev--${slug}.${domain}/`;
 }
 
 /** The git branch that holds an artifact's source. */
@@ -98,8 +106,15 @@ export async function requireArtifact(
  */
 export async function annotateArtifact(
   args: Pick<ArtifactToolArgs, "app" | "conversationId" | "domain">,
-  artifact: { action: AnnotatedObject["action"]; slug: string; title: string },
+  artifact: {
+    action: AnnotatedObject["action"];
+    /** The card is the dev preview, not the published version. */
+    preview?: boolean;
+    slug: string;
+    title: string;
+  },
 ) {
+  const { preview, slug } = artifact;
   return await saveObjectAnnotations(
     args.app,
     args.conversationId,
@@ -107,13 +122,69 @@ export async function annotateArtifact(
     [
       {
         action: artifact.action,
-        key: `artifact:${artifact.slug}`,
+        key: `${preview ? "artifact-preview" : "artifact"}:${slug}`,
         kind: "object",
         objectType: "web_page",
-        subject: { id: artifact.slug, kind: ANNOTATION_SUBJECT_KINDS.artifact },
+        subject: {
+          id: slug,
+          kind: preview
+            ? ANNOTATION_SUBJECT_KINDS.artifactPreview
+            : ANNOTATION_SUBJECT_KINDS.artifact,
+        },
         title: artifact.title,
-        url: artifactUrl(args.domain, artifact.slug),
+        url: preview
+          ? artifactPreviewUrl(args.domain, slug)
+          : artifactUrl(args.domain, slug),
       },
     ],
   );
+}
+
+/** The `<title>` of an HTML page, or undefined when it has none. */
+export function pageTitle(
+  html: Uint8Array | null | undefined,
+): string | undefined {
+  if (!html) return undefined;
+  // oxlint-disable-next-line junior/no-prompt-tag-matching -- an HTML page
+  const match = /<title[^>]*>([^<]*)<\/title>/i.exec(
+    new TextDecoder().decode(html),
+  );
+  return match?.[1]?.trim() || undefined;
+}
+
+/**
+ * Check that `cwd` is a git checkout of the artifacts repository, and return
+ * its HEAD commit. Throws a repairable error otherwise.
+ */
+export async function requireArtifactCheckout(
+  args: Pick<ArtifactToolArgs, "repository" | "workspace">,
+  cwd: string,
+  slug: string,
+): Promise<string> {
+  const git = (gitArgs: string[]) =>
+    args.workspace.runCommand({
+      args: gitArgs,
+      cmd: "git",
+      cwd,
+      timeoutMs: GIT_TIMEOUT_MS,
+    });
+  const head = await git(["rev-parse", "HEAD"]);
+  if (head.exitCode !== 0) {
+    throw new ToolInputError(
+      `${cwd} is not a git checkout. Set path to a checkout of ${args.repository}.`,
+      { reason: "artifact_checkout_missing" },
+    );
+  }
+  // The configured URL, not one that `insteadOf` rewrites.
+  const origin = await git(["config", "--get", "remote.origin.url"]);
+  // The key drops credentials, so the error never shows a token.
+  const originKey =
+    origin.exitCode === 0 ? repositoryKey(origin.stdout) : undefined;
+  if (!originKey || originKey !== repositoryKey(args.repository)) {
+    throw new ToolInputError(
+      `The origin of ${cwd} is ${originKey ?? "not set"}, not ${args.repository}. Clone ${args.repository}, check out ${artifactBranch(slug)}, and call this tool from there.`,
+      { reason: "artifact_checkout_wrong_repository" },
+    );
+  }
+  return head.stdout.trim();
 }

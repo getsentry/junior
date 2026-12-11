@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { listScheduledAutomations } from "@/automations/schedules/tasks";
 import { queueSlackApiResponse } from "../../../../msw/handlers/slack-api";
-import { conversationsInfoOk } from "../../../../fixtures/slack/factories/api";
+import { threadsInfoOk } from "../../../../fixtures/slack/factories/api";
 import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
@@ -37,7 +37,7 @@ describe("createAutomation MCP tool", () => {
       "automations:write automations:manage",
     );
     // Each call checks the channel again.
-    const channel = conversationsInfoOk({ channelId: "C123", isMember: true });
+    const channel = threadsInfoOk({ channelId: "C123", isMember: true });
     queueSlackApiResponse("conversations.info", { body: channel });
     queueSlackApiResponse("conversations.info", { body: channel });
     queueSlackApiResponse("conversations.info", { body: channel });
@@ -95,7 +95,7 @@ describe("createAutomation MCP tool", () => {
       "automations:write",
     );
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({ channelId: "CPRIVATE", isPrivate: true }),
+      body: threadsInfoOk({ channelId: "CPRIVATE", isPrivate: true }),
     });
 
     const here = await call("createAutomation", {

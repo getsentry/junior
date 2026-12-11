@@ -5,7 +5,7 @@
  */
 import {
   inboxItemQuestion,
-  type ConversationQuestionsReport,
+  type ThreadQuestionsReport,
   type InboxItemActionBody,
   type InboxItemPayload,
   type InboxSnoozeCreateBody,
@@ -18,7 +18,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import {
   type MockItemSeed,
-  SENTAUR_CONVERSATION_ID,
+  SENTAUR_THREAD_ID,
   seeds,
   teammate,
   viewer,
@@ -118,7 +118,7 @@ export function wakeMockRow(
  * alert has none.
  */
 function rootOf(seed: MockItemSeed): string | undefined {
-  return seed.childLabel ? SENTAUR_CONVERSATION_ID : seed.conversationId;
+  return seed.childLabel ? SENTAUR_THREAD_ID : seed.conversationId;
 }
 
 function isOpen(seed: MockItemSeed): boolean {
@@ -364,11 +364,11 @@ export function actOnMockInboxItem(
  * like `GET /api/conversations/:id/questions`. A mock question has its
  * item's id, so the mock tool results name no subject.
  */
-export function readMockConversationQuestions(
+export function readMockThreadQuestions(
   nowMs: number,
   conversationId: string,
   ids: readonly string[],
-): ConversationQuestionsReport {
+): ThreadQuestionsReport {
   const all = seeds(nowMs);
   return {
     conversationId,
@@ -447,7 +447,7 @@ export function answerMockInboxItemByReply(
  * Count the open items that need the viewer and list the Conversations that
  * wait on them. Like the API, notices and items for Everyone do not count.
  */
-export function readMockWaitingConversations(nowMs: number) {
+export function readMockWaitingThreads(nowMs: number) {
   const plugins = new Map(
     seeds(nowMs).flatMap((seed) =>
       seed.plugin ? [[seed.id, seed.plugin] as const] : [],

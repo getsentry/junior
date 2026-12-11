@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
-import { createSlackAdapterFixture } from "../fixtures/conversation-work";
+import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import {
   getCapturedSlackApiCalls,
   queueSlackApiError,
@@ -13,7 +13,7 @@ const testApp = useAppContext();
 
 // The deployment's Delivery of core Turn replies, against the fake Slack API.
 
-const CONVERSATION_ID = "slack:C123:1700000000.000100";
+const THREAD_ID = "slack:C123:1700000000.000100";
 const SLACK_DESTINATION = {
   platform: "slack",
   teamId: "T123",
@@ -42,7 +42,7 @@ describe("deployment Delivery", () => {
 
   it("posts a reply to its Slack thread", async () => {
     const sent = await delivery().send({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       destination: SLACK_DESTINATION,
       text: "Three.",
       turnId: TURN_ID,
@@ -67,7 +67,7 @@ describe("deployment Delivery", () => {
 
     await expect(
       delivery().send({
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         destination: SLACK_DESTINATION,
         text: "Three.",
         turnId: TURN_ID,
@@ -79,7 +79,7 @@ describe("deployment Delivery", () => {
     queueSlackApiError("chat.postMessage", { error: "channel_not_found" });
 
     const send = delivery().send({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       destination: SLACK_DESTINATION,
       text: "Three.",
       turnId: TURN_ID,

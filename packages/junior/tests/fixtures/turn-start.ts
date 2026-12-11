@@ -1,5 +1,5 @@
 import { type AppContext } from "@/app/context";
-import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/threads/turn-lifecycle";
 
 /**
  * Record the `turn_started` event of a Turn, as its owner does before the

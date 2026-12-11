@@ -1,10 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createConversationFixture,
-  type ConversationFixture,
-} from "../fixtures/conversation";
+import { createThreadFixture, type ThreadFixture } from "../fixtures/thread";
 import {
   createGitHubApp,
   linkGitHubMember,
@@ -16,7 +13,7 @@ import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue"
 import {
   addPullRequestItem,
   api,
-  conversation,
+  thread,
   PULL_REQUEST,
   ROOT,
   user,
@@ -31,7 +28,7 @@ const T0 = Date.parse("2026-01-02T03:00:00Z");
 
 let app: Awaited<ReturnType<typeof createGitHubApp>>["app"];
 let appContext: AppContext;
-let fixture: ConversationFixture;
+let fixture: ThreadFixture;
 let tasks: ReturnType<typeof createPluginTaskQueueTestAdapter>;
 
 /** The open pull request of `PULL_REQUEST` in a `pull_request` webhook. */
@@ -165,8 +162,8 @@ describe("GitHub pull request snoozes", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(T0);
-    fixture = await createConversationFixture(testApp());
-    await conversation(testApp(), ROOT, "public");
+    fixture = await createThreadFixture(testApp());
+    await thread(testApp(), ROOT, "public");
     stubGitHubApp();
     // Match data for an Event that a snooze wants reads the commits.
     mswServer.use(

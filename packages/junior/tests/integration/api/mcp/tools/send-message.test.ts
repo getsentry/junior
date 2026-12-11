@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createConversationWorkQueueTestAdapter } from "../../../../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../../../../fixtures/thread-work";
 import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
@@ -7,7 +7,7 @@ import {
 } from "../../../../fixtures/mcp-http";
 import {
   appendMcpMessages,
-  seedMcpConversation,
+  seedMcpThread,
 } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
 
@@ -15,7 +15,7 @@ const testApp = useAppContext();
 
 describe("sendMessage MCP tool", () => {
   it("queues a follow-up that joins the running Turn", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const call = await connectMcpTools(MCP_TEST_VIEWER, "", {
       conversationWorkQueue: () => queue,
     });
@@ -69,7 +69,7 @@ describe("sendMessage MCP tool", () => {
   });
 
   it("returns a cursor before the reply on a retry after the Turn", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const call = await connectMcpTools(MCP_TEST_VIEWER, "", {
       conversationWorkQueue: () => queue,
     });
@@ -108,7 +108,7 @@ describe("sendMessage MCP tool", () => {
   });
 
   it("reports another person's Conversation as not found", async () => {
-    await seedMcpConversation(testApp(), {
+    await seedMcpThread(testApp(), {
       conversationId: "slack:C123:1700000000.000400",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",

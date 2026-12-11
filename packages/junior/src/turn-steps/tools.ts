@@ -12,7 +12,7 @@ import {
   createAgentSandbox,
   createPluginToolSandbox,
 } from "@/chat/agent/sandbox";
-import { instructionActors } from "@/conversations/provenance";
+import { instructionActors } from "@/threads/provenance";
 import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
 import {
   createPluginHookRunner,
@@ -401,13 +401,12 @@ async function turnTools(
     }),
   });
   const toolContext = { ...turnContext, mcpToolManager: mcp.manager };
-  // As on main, a Turn with an `only` list has no MCP tools to restore.
-  const activeMcpCatalogs = toolContext.listedTools?.only
-    ? []
-    : await mcp.restore().catch(async (error: unknown) => {
-        await mcp.close();
-        throw error;
-      });
+  const activeMcpCatalogs = await mcp
+    .restore()
+    .catch(async (error: unknown) => {
+      await mcp.close();
+      throw error;
+    });
   const writeGeneratedFiles = (files: FileUpload[]) =>
     sandbox.writeGeneratedFiles(files);
   const tools = createTools(
@@ -434,7 +433,6 @@ async function turnTools(
   );
   const plan = planStepTools(deps.app, turn, tools, {
     activeMcpCatalogs,
-    listsSkills: !toolContext.listedTools?.only,
     repliesOnWeb: Boolean(toolContext.forkPromptLocation),
     sandbox,
   });

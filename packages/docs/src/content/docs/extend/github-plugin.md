@@ -635,23 +635,29 @@ branch of a repository with open pull requests that Junior opened also starts a
 check. The push webhook only saves the check. About two minutes later, the
 heartbeat finds those pull requests with one GraphQL search, which includes
 their mergeability, so many pushes in a short time give one search. When an answer is
-unknown, the heartbeat searches again one minute later. A pull request that Junior
+unknown, the heartbeat searches again one minute later. After Junior pushes to
+a pull request, Junior reads its merge state a few seconds later, and again
+while GitHub calculates it. When the push left a conflict, Junior publishes
+this event, so the agent does not poll after each push. A pull request that Junior
 did not open and that gets no other events is not checked. Trusted data includes `base_branch`, `head_sha`,
-and `url`. Filters can match only `repo` and `pull_request`. The watch that
+`url`, and `stack`: the number of the GitHub stack that holds the pull request,
+or `false` when none does. When Junior cannot read the stack, `stack` is
+missing. Filters can match only `repo` and `pull_request`. The watch that
 Junior creates after it opens a pull request always gets this event, and the
 default guidance tells the agent to merge the base branch, not rebase. For a
 pull request in a stack, the guidance tells the agent to restack with
 `gh stack rebase`, because a stack merges only with a linear history.
 
-A draft pull request never gets this event. Each event starts an agent turn,
-so for a pull request that Junior opened, the event publishes only while
-people work on it:
+A draft pull request gets this event only after Junior's own push. Each event
+starts an agent turn, so for a pull request that Junior opened, the event
+publishes only while people work on it, or right after Junior's own push:
 
 - In the first 2 days after the latest push, review, or comment by a person,
   or after the pull request opened, the event publishes at most once a day,
   and at most 3 times in a row with no activity by a person between them.
 - After that, Junior publishes no event and tells nobody. The next push,
-  review, or comment by a person starts the count again.
+  review, or comment by a person starts the count again. Junior's own push
+  also publishes the event, but it does not start the count again.
 - An approved pull request would be ready to merge but for the conflict. It
   gets the event after those 2 days too, and without the daily wait, up to
   the limit of 3 in a row. The ready to merge notice needs a clean merge

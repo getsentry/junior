@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { PromptHistory } from "@sentry/junior-plugin-api";
-import type { ConversationEvent } from "@/conversations/history";
-import { eventFromRow } from "@/conversations/sql/history";
+import type { ThreadEvent } from "@/threads/history";
+import { eventFromRow } from "@/threads/sql/history";
 import { withSpan } from "@/chat/logging";
 import { loadHistoryBaseRowsOfTypes } from "@/core/history/base";
 import {
@@ -45,7 +45,7 @@ export async function loadPluginPromptHistory(
         ]),
       ]);
       const base = current.find((event) => event.data.type === "history_base");
-      const inherited: ConversationEvent[] =
+      const inherited: ThreadEvent[] =
         base?.data.type === "history_base"
           ? (
               await loadHistoryBaseRowsOfTypes(app.sql, base.data, [

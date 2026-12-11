@@ -6,13 +6,13 @@ import type { JsonObject } from "@earendil-works/pi-ai";
 import type { TaskOutcome } from "@sentry/junior-plugin-api";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
-  getDispatchConversationId,
-  getDispatchIdForConversation,
+  getDispatchThreadId,
+  getDispatchIdForThread,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
 import { createOrGetDispatch } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { publishTurnSettled } from "@/turn-steps/turn-settled";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
@@ -25,7 +25,7 @@ import {
   createAgentDispatchTestRecord,
 } from "../fixtures/agent-dispatch";
 import { patchConfig } from "../fixtures/config";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { useAppContext } from "../fixtures/app-context";
 import { installTestSkills } from "../fixtures/skill-dirs";
@@ -83,9 +83,9 @@ async function startDispatch(
     outcomes,
   );
   await enqueueAgentDispatch(harness.withAppQueue(app), dispatch, {
-    queue: createConversationWorkQueueTestAdapter(),
+    queue: createThreadWorkQueueTestAdapter(),
   });
-  return getDispatchConversationId(dispatch);
+  return getDispatchThreadId(dispatch);
 }
 
 // Runs a dispatch to its end, as `startDispatch` starts it.
@@ -131,14 +131,11 @@ async function outboxStates(conversationId: string) {
 }
 
 function dispatchOf(conversationId: string) {
-  return getDispatchRecord(
-    testApp(),
-    getDispatchIdForConversation(conversationId)!,
-  );
+  return getDispatchRecord(testApp(), getDispatchIdForThread(conversationId)!);
 }
 
 async function turnEnds(conversationId: string) {
-  const history = await createSqlConversationEventStore(
+  const history = await createSqlThreadEventStore(
     testApp().sql,
     testApp().state,
   ).loadCurrentHistory(conversationId);
@@ -148,7 +145,7 @@ async function turnEnds(conversationId: string) {
 }
 
 async function replyMessages(conversationId: string) {
-  const history = await createSqlConversationEventStore(
+  const history = await createSqlThreadEventStore(
     testApp().sql,
     testApp().state,
   ).loadCurrentHistory(conversationId);
@@ -158,7 +155,7 @@ async function replyMessages(conversationId: string) {
 }
 
 async function toolResults(conversationId: string) {
-  const history = await createSqlConversationEventStore(
+  const history = await createSqlThreadEventStore(
     testApp().sql,
     testApp().state,
   ).loadCurrentHistory(conversationId);
@@ -185,7 +182,7 @@ describe("an Automation run's dispatch Turn on core", () => {
     const dispatch = await createAgentDispatchTestRecord(app, randomUUID());
 
     await enqueueAgentDispatch(run.withAppQueue(app), dispatch, {
-      queue: createConversationWorkQueueTestAdapter(),
+      queue: createThreadWorkQueueTestAdapter(),
     });
     await run.runUntilIdle();
 
@@ -605,11 +602,11 @@ describe("an Automation run's dispatch outcome on core", () => {
     });
 
     await enqueueAgentDispatch(run.withAppQueue(app), record, {
-      queue: createConversationWorkQueueTestAdapter(),
+      queue: createThreadWorkQueueTestAdapter(),
     });
     await run.runUntilIdle();
 
-    const conversationId = getDispatchConversationId(record);
+    const conversationId = getDispatchThreadId(record);
     await expect(dispatchOf(conversationId)).resolves.toMatchObject({
       status: "completed",
     });

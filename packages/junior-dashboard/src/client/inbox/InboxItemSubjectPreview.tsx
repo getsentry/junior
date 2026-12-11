@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   annotationCard,
-  type ConversationDetailReport,
+  type ThreadDetailReport,
   type OwnedObjectAnnotation,
   type InboxItemPayload,
 } from "@sentry/junior/api/schema";
@@ -15,7 +15,7 @@ import { ChangeSize } from "../components/ChangeSize";
 import { ObjectIcon } from "../components/ObjectIcon";
 import { OutboundLink } from "../components/OutboundLink";
 import { StatusChip } from "../components/StatusChip";
-import { conversationDetailQueryOptions } from "../conversations/queries";
+import { threadDetailQueryOptions } from "../threads/queries";
 import {
   DisplayText,
   MessageObjectsProvider,
@@ -59,7 +59,7 @@ function SubjectCard(props: {
 }) {
   const { subject } = props;
   const href = subject.url ? inboxItemSubjectHref(subject.url) : undefined;
-  const detail = useQuery(conversationDetailQueryOptions(props.conversationId));
+  const detail = useQuery(threadDetailQueryOptions(props.conversationId));
   const live = useResolvedObject(href);
   const { request } = live;
   useEffect(() => {
@@ -265,7 +265,7 @@ export function useCodeChangeFacts(subject: Subject | undefined) {
 // The object annotation for the subject's URL or key. A saved link with no
 // facts is not a card.
 function savedCard(
-  annotations: ConversationDetailReport["annotations"],
+  annotations: ThreadDetailReport["annotations"],
   subject: Subject,
   href: string | undefined,
 ): OwnedObjectAnnotation | undefined {

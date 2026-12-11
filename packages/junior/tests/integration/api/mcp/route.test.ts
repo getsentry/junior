@@ -23,7 +23,7 @@ import {
   submitMcpConsent,
   withMcpClient,
 } from "../../../fixtures/mcp-http";
-import { seedMcpConversation } from "../../../fixtures/mcp-tools";
+import { seedMcpThread } from "../../../fixtures/mcp-tools";
 import {
   MCP_CLIENT_ID,
   MCP_CLIENT_NAME,
@@ -105,12 +105,12 @@ describe("remote MCP HTTP", () => {
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     const pkce = createPkce();
-    await seedMcpConversation(testApp(), {
+    await seedMcpThread(testApp(), {
       conversationId: "slack:C123:1700000000.000100",
       email: MCP_TEST_VIEWER,
       title: "Viewer launch plan",
     });
-    await seedMcpConversation(testApp(), {
+    await seedMcpThread(testApp(), {
       conversationId: "slack:C123:1700000000.000200",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other person's roadmap",

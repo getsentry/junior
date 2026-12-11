@@ -5,19 +5,16 @@ import {
 } from "@/chat/runtime/thread-state";
 import { markTurnClosed } from "@/chat/runtime/turn";
 import { getTurnUserMessageId } from "@/chat/runtime/turn-user-message";
-import { markConversationMessage } from "@/chat/services/conversation-memory";
-import {
-  coerceThreadConversationState,
-  type ThreadConversationState,
-} from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/conversations/messages";
+import { markThreadMessage } from "@/chat/services/thread-memory";
+import { coerceThreadState, type ThreadState } from "@/chat/state/thread";
+import { hydrateThreadMessages } from "@/threads/messages";
 
 /** Mark an auth-paused turn complete after private authorization link delivery. */
 export function completeAuthPauseTurn(args: {
-  conversation: ThreadConversationState;
+  conversation: ThreadState;
   sessionId: string;
 }): void {
-  markConversationMessage(
+  markThreadMessage(
     args.conversation,
     getTurnUserMessageId(args.conversation, args.sessionId),
     {
@@ -51,8 +48,8 @@ export async function persistAuthPauseTurnState(
   },
 ): Promise<void> {
   const currentState = await getPersistedThreadState(app, args.threadStateId);
-  const conversation = coerceThreadConversationState(currentState);
-  await hydrateConversationMessages(app, {
+  const conversation = coerceThreadState(currentState);
+  await hydrateThreadMessages(app, {
     conversation,
     conversationId: args.threadStateId,
   });

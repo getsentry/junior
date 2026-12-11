@@ -7,8 +7,8 @@ import {
   acceptsWebMessages,
   appendAndEnqueueWebMessage,
   webActorFromUser,
-} from "@/conversations/web-input";
-import { addConversationNote } from "@/conversations/notes";
+} from "@/threads/web-input";
+import { addThreadNote } from "@/threads/notes";
 import { logWarn } from "@/chat/logging";
 import { EVENT_AUTHOR_ID } from "@/chat/events/actor";
 import {
@@ -16,13 +16,13 @@ import {
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import {
   formatUserInputAnswer,
   userInputQuestionText,
 } from "@/inbox/user-input-request";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import type { InboxItemChangeRecord } from "./change-record";
 import { isPluginInboxItem } from "./access";
 import { subjectKindActionLabel } from "./subjects";
@@ -117,19 +117,19 @@ export function renderInboxItemMessage(
   }
 }
 
-async function openConversationIds(
+async function openThreadIds(
   app: Pick<AppContext, "sql">,
   conversationIds: readonly string[],
 ): Promise<string[]> {
   if (conversationIds.length === 0) return [];
   const rows = await app.sql
     .db()
-    .select({ conversationId: juniorConversations.conversationId })
-    .from(juniorConversations)
+    .select({ conversationId: juniorThreads.conversationId })
+    .from(juniorThreads)
     .where(
       and(
-        inArray(juniorConversations.conversationId, [...conversationIds]),
-        isNull(juniorConversations.transcriptPurgedAt),
+        inArray(juniorThreads.conversationId, [...conversationIds]),
+        isNull(juniorThreads.transcriptPurgedAt),
       ),
     );
   return rows.map((row) => row.conversationId).sort();
@@ -185,7 +185,7 @@ async function recordInboxItemChange(
   const { change } = args;
   const messageId = recordedMessageId(args.item, change);
   if (change.kind === "dismissed") {
-    await addConversationNote(app, {
+    await addThreadNote(app, {
       conversationId: args.conversationId,
       createdAtMs: args.nowMs,
       key: messageId,
@@ -236,7 +236,7 @@ async function sendOne(
     conversationId: string;
     item: InboxItem;
     nowMs: number;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     text: string;
   },
 ): Promise<void> {
@@ -329,11 +329,11 @@ export async function sendInboxItemMessages(
     exceptConversationId?: string | undefined;
     item: InboxItem;
     nowMs: number;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
   },
 ): Promise<void> {
   const conversationIds = (
-    await openConversationIds(app, args.item.conversationIds)
+    await openThreadIds(app, args.item.conversationIds)
   ).filter((id) => id !== args.exceptConversationId);
   const text = renderInboxItemMessage(app, args.item, args.change);
   const { change } = args;

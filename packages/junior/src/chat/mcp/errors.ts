@@ -1,4 +1,4 @@
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 
 export type McpProviderErrorPhase =
   | "connect"
@@ -126,7 +126,7 @@ export function getMcpAwareErrorMessage(error: unknown): string {
 /** Return an error message safe for logs and span attributes. */
 export function getMcpAwareTelemetryMessage(
   error: unknown,
-  _privacy: ConversationPrivacy | undefined,
+  _privacy: ThreadPrivacy | undefined,
 ): string {
   if (error instanceof McpToolError) {
     return "MCP tool call failed";

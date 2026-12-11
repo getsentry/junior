@@ -272,6 +272,14 @@ example, `eventAutomationRunLimit: { maxRuns: 100, windowMs: 3_600_000 }`
 allows 100 runs per hour. When an automation reaches the limit, Junior blocks it, sends
 its creator a direct message, and reports a warning issue to Sentry.
 
+A conversation can run at most 25 automated turns in any hour, such as turns
+that events, automations, or child agent results start. This works like a rate
+limit: it counts the turns that ended in the last hour. At the limit, it holds
+that input until a person writes, so a runaway loop stops. Steady work stays
+under the rate, so it never reaches the limit. Set
+`limits.automatedTurnLimit.maxTurns` to change the count, and
+`limits.automatedTurnLimit.windowMs` to change the window, in ms.
+
 An event, such as a check result on a watched pull request, waits 30 seconds
 for more events before it wakes its agent, so events that arrive close
 together share one turn. Set `limits.eventWaitMs` to change the wait, in ms.
