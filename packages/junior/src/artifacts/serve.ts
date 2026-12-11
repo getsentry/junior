@@ -24,7 +24,7 @@ function notFound(): Response {
 }
 
 /** Read the manifest of an artifact's published version. */
-export async function readPublishedManifest(
+async function readPublishedManifest(
   db: JuniorSqlDatabase,
   slug: string,
 ): Promise<ArtifactManifest | undefined> {
@@ -46,7 +46,7 @@ export async function readPublishedManifest(
  * `commitPrefix`, for a viewer who can read the Thread of the artifact's dev
  * preview. An unpublished artifact stays hidden from everyone else.
  */
-export async function readVersionManifest(
+async function readVersionManifest(
   app: Pick<AppContext, "config" | "sql">,
   args: { commitPrefix: string; request: Request; slug: string },
 ): Promise<ArtifactManifest | undefined> {
@@ -72,6 +72,23 @@ export async function readVersionManifest(
     .limit(2);
   // Two commits with the same prefix name no one version.
   return rows.length === 1 ? rows[0]!.manifest : undefined;
+}
+
+/**
+ * Read the manifest that an artifact host serves: a saved version on its
+ * version host, else the published version.
+ */
+export async function readHostManifest(
+  app: Pick<AppContext, "config" | "sql">,
+  host: { request: Request; slug: string; version?: string },
+): Promise<ArtifactManifest | undefined> {
+  return host.version
+    ? await readVersionManifest(app, {
+        commitPrefix: host.version,
+        request: host.request,
+        slug: host.slug,
+      })
+    : await readPublishedManifest(app.sql, host.slug);
 }
 
 /**

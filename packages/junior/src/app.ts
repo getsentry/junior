@@ -114,11 +114,7 @@ import {
 import { parseArtifactHost } from "@/artifacts/session";
 import { serveArtifactPreview } from "@/artifacts/preview";
 import { refuseUnhookedUpgrades } from "@/app/websocket-upgrades";
-import {
-  readPublishedManifest,
-  readVersionManifest,
-  serveArtifact,
-} from "@/artifacts/serve";
+import { readHostManifest, serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
 import type { WaitUntilFn } from "@/handlers/types";
@@ -776,13 +772,7 @@ async function mountApp({
         : await serveArtifact({
             dashboardOrigin,
             readManifest: () =>
-              host.version
-                ? readVersionManifest(context, {
-                    commitPrefix: host.version,
-                    request: c.req.raw,
-                    slug: host.slug,
-                  })
-                : readPublishedManifest(context.sql, host.slug),
+              readHostManifest(context, { ...host, request: c.req.raw }),
             request: c.req.raw,
             slug: host.slug,
             storage: context.attachmentStorage,
