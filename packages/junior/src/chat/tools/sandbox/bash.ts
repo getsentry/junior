@@ -10,7 +10,6 @@ export const bashToolDefinition = zodToolDefinition({
     readOnlyHint: false,
   },
   // No approvalMode: Guardian reviews it through `ALWAYS_REVIEWED_TOOLS`.
-  // The Sandbox runs one command at a time (`takeBashTurn`).
   description:
     "Run a bash command inside the isolated sandbox workspace. Use this for repository inspection/execution tasks that need shell access. Do not use for network-sensitive or destructive actions unless explicitly required.",
   inputSchema: z.object({

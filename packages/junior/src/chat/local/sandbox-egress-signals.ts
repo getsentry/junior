@@ -1,5 +1,8 @@
 import { sandboxEgressSignalsResponseSchema } from "@/chat/sandbox/egress/schemas";
-import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
+import type {
+  SandboxEgressSignalTransport,
+  SandboxEgressSignalWindow,
+} from "@/chat/sandbox/egress/signals";
 
 const SANDBOX_EGRESS_SIGNALS_PATH = "/api/internal/sandbox-egress/signals";
 const LOCAL_DEV_SERVER_TIMEOUT_MS = 1_000;
@@ -7,22 +10,24 @@ const LOCAL_DEV_SERVER_TIMEOUT_MS = 1_000;
 function signalRequest(
   baseUrl: string,
   credentialToken: string,
+  window: SandboxEgressSignalWindow,
 ): { headers: HeadersInit; url: string } {
+  const url = new URL(`${baseUrl}${SANDBOX_EGRESS_SIGNALS_PATH}`);
+  url.searchParams.set("started_at_ms", String(window.startedAtMs));
+  url.searchParams.set("ended_at_ms", String(window.endedAtMs));
   return {
     headers: {
       "x-junior-sandbox-egress-token": credentialToken,
     },
-    url: `${baseUrl}${SANDBOX_EGRESS_SIGNALS_PATH}`,
+    url: url.toString(),
   };
 }
 
 async function requestLocalDevServer(
   request: ReturnType<typeof signalRequest>,
-  init?: RequestInit,
 ): Promise<Response | undefined> {
   try {
     return await fetch(request.url, {
-      ...init,
       headers: request.headers,
       signal: AbortSignal.timeout(LOCAL_DEV_SERVER_TIMEOUT_MS),
     });
@@ -38,29 +43,15 @@ export function createLocalSandboxEgressSignalTransport(
   baseUrl: string,
 ): SandboxEgressSignalTransport {
   return {
-    clear: async (credentialToken) => {
-      const request = signalRequest(baseUrl, credentialToken);
-      const response = await requestLocalDevServer(request, {
-        method: "DELETE",
-      });
-      if (!response) {
-        return;
-      }
-      if (!response.ok) {
-        throw new Error(
-          `Could not clear dev-server sandbox egress signals: HTTP ${response.status}`,
-        );
-      }
-    },
-    consume: async (credentialToken) => {
-      const request = signalRequest(baseUrl, credentialToken);
+    read: async (credentialToken, window) => {
+      const request = signalRequest(baseUrl, credentialToken, window);
       const response = await requestLocalDevServer(request);
       if (!response) {
         return {};
       }
       if (!response.ok) {
         throw new Error(
-          `Could not consume dev-server sandbox egress signals: HTTP ${response.status}`,
+          `Could not read dev-server sandbox egress signals: HTTP ${response.status}`,
         );
       }
       const value = sandboxEgressSignalsResponseSchema.safeParse(

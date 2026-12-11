@@ -1,3 +1,4 @@
+import { recordedEgressSignals } from "../fixtures/egress-signals";
 import type { AppContext } from "@/app/context";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { generateKeyPairSync } from "node:crypto";
@@ -529,9 +530,8 @@ describe("sandbox egress proxy integration", () => {
     expect(body).toContain("provider=sandbox-egress-test");
 
     // Auth signal should be recorded in state
-    const signal = await modules.session.consumeSandboxEgressAuthRequiredSignal(
-      app,
-      EGRESS_ID,
+    const signal = await recordedEgressSignals(app, EGRESS_ID).then(
+      (signals) => signals.authRequired,
     );
     expect(signal).toMatchObject({
       provider: "sandbox-egress-test",
@@ -570,9 +570,8 @@ describe("sandbox egress proxy integration", () => {
       "junior-auth-required provider=oauth-broker grant=default access=read",
     );
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toMatchObject({
       provider: "oauth-broker",
@@ -1147,9 +1146,8 @@ describe("sandbox egress proxy integration", () => {
       "junior-auth-required provider=managed-egress grant=installation-read access=read",
     );
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toMatchObject({
       provider: "managed-egress",
@@ -1576,9 +1574,8 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(403);
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.permissionDenied,
       ),
     ).resolves.toMatchObject({
       message: expect.stringContaining(
@@ -1717,9 +1714,8 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual(graphqlBody);
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.permissionDenied,
       ),
     ).resolves.toMatchObject({
       provider: "github",
@@ -1795,9 +1791,8 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual(body);
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.permissionDenied,
       ),
     ).resolves.toMatchObject({
       provider: "github",
@@ -1865,9 +1860,8 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual(graphqlBody);
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.permissionDenied,
       ),
     ).resolves.toBeUndefined();
   });
@@ -1910,9 +1904,8 @@ describe("sandbox egress proxy integration", () => {
     });
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toBeUndefined();
   });
@@ -2075,9 +2068,8 @@ describe("sandbox egress proxy integration", () => {
     });
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toBeUndefined();
   });
@@ -2129,9 +2121,8 @@ describe("sandbox egress proxy integration", () => {
     });
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toBeUndefined();
   });
@@ -2288,9 +2279,8 @@ describe("sandbox egress proxy integration", () => {
     );
 
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toMatchObject({
       provider: "managed-egress",
@@ -2339,9 +2329,8 @@ describe("sandbox egress proxy integration", () => {
     );
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toMatchObject({
       provider: "github",
@@ -2444,9 +2433,8 @@ describe("sandbox egress proxy integration", () => {
     expect(bare.upstream[0]?.get("authorization")).toBeNull();
     expect(issueCredential).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toBeUndefined();
   });

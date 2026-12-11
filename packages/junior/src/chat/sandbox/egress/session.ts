@@ -1,17 +1,21 @@
 import type { AppContext } from "@/app/context-types";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import type * as z from "zod";
 import type { CredentialAuditSource } from "@/chat/credentials/audit";
 import type { CredentialContext } from "@/chat/credentials/context";
 import {
-  parseSandboxEgressAuthRequiredSignal,
-  parseSandboxEgressPermissionDeniedSignal,
   sandboxEgressCredentialContextSchema,
   sandboxEgressCredentialLeaseSchema,
+  sandboxEgressSignalsResponseSchema,
   type SandboxEgressAuthRequiredSignal,
   type SandboxEgressCredentialContext,
   type SandboxEgressCredentialLease,
   type SandboxEgressPermissionDeniedSignal,
 } from "@/chat/sandbox/egress/schemas";
+import type {
+  SandboxEgressSignals,
+  SandboxEgressSignalWindow,
+} from "@/chat/sandbox/egress/signals";
 import {
   createEncryptedState,
   readEncryptedState,
@@ -29,9 +33,10 @@ import {
 
 const SANDBOX_EGRESS_TOKEN_VERSION = "v1";
 const SANDBOX_EGRESS_HMAC_CONTEXT = "junior.sandbox_egress.v1";
-const SANDBOX_EGRESS_AUTH_SIGNAL_PREFIX = "sandbox-egress-auth-required";
-const SANDBOX_EGRESS_PERMISSION_SIGNAL_PREFIX =
-  "sandbox-egress-permission-denied";
+const SANDBOX_EGRESS_SIGNAL_PREFIX = "sandbox-egress-signals";
+// Bounds the signals kept per session. The commands that run at once read
+// only the newest ones.
+const MAX_SANDBOX_EGRESS_SIGNALS = 100;
 const SANDBOX_EGRESS_LEASE_PREFIX = "sandbox-egress-lease";
 const DEFAULT_SESSION_TTL_MS = 30 * 60 * 1000;
 /** Treat a cached lease as expired this long before its provider expiry. */
@@ -64,24 +69,9 @@ function leaseKey(
   return `${SANDBOX_EGRESS_LEASE_PREFIX}:${provider}:${grant.name}:shared`;
 }
 
-/**
- * Build the command signal key for credential issuance failures by access level.
- */
-function authSignalKey(
-  egressId: string,
-  access: SandboxEgressAuthRequiredSignal["grant"]["access"],
-): string {
-  return `${SANDBOX_EGRESS_AUTH_SIGNAL_PREFIX}:${egressId}:${access}`;
-}
-
-/**
- * Build the command signal key for upstream permission denials by access level.
- */
-function permissionSignalKey(
-  egressId: string,
-  access: SandboxEgressCredentialLease["grant"]["access"],
-): string {
-  return `${SANDBOX_EGRESS_PERMISSION_SIGNAL_PREFIX}:${egressId}:${access}`;
+/** The state key of the signals that egress recorded for one session. */
+function signalListKey(egressId: string): string {
+  return `${SANDBOX_EGRESS_SIGNAL_PREFIX}:${egressId}`;
 }
 
 function base64Url(input: string): string {
@@ -286,11 +276,11 @@ export async function clearSandboxEgressCredentialLease(
 }
 
 /**
- * Record that credential issuance needs user authorization for this command.
+ * Record that credential issuance needs user authorization.
  *
- * The command runner consumes this after the sandbox tool finishes so the agent
- * can present a normal authorization-required response instead of a raw proxy
- * failure.
+ * Each bash command that ran while it was recorded reads it after it ends, so
+ * the agent can present a normal authorization-required response instead of a
+ * raw proxy failure.
  */
 export async function setSandboxEgressAuthRequiredSignal(
   app: Pick<AppContext, "state">,
@@ -299,17 +289,9 @@ export async function setSandboxEgressAuthRequiredSignal(
     kind?: SandboxEgressAuthRequiredSignal["kind"];
   },
 ): Promise<void> {
-  const ttlMs = Math.max(1, context.expiresAtMs - Date.now());
-  const state = app.state;
-  await state.connect();
-  await state.set(
-    authSignalKey(context.egressId, signal.grant.access),
-    {
-      ...signal,
-      createdAtMs: Date.now(),
-    },
-    ttlMs,
-  );
+  await appendSignal(app, context, {
+    auth_required: { ...signal, createdAtMs: Date.now() },
+  });
 }
 
 type PermissionDeniedSignalInput<T> = T extends unknown
@@ -325,90 +307,80 @@ export async function setSandboxEgressPermissionDeniedSignal(
   context: SandboxEgressCredentialContext,
   signal: PermissionDeniedSignalInput<SandboxEgressPermissionDeniedSignal>,
 ): Promise<void> {
-  const ttlMs = Math.max(1, context.expiresAtMs - Date.now());
+  await appendSignal(app, context, {
+    permission_denied: { ...signal, createdAtMs: Date.now() },
+  });
+}
+
+async function appendSignal(
+  app: Pick<AppContext, "state">,
+  context: SandboxEgressCredentialContext,
+  entry: z.input<typeof sandboxEgressSignalsResponseSchema>,
+): Promise<void> {
   const state = app.state;
   await state.connect();
-  await state.set(
-    // A policy denial has no grant. It takes the write slot, which the
-    // command runner reads first.
-    permissionSignalKey(
-      context.egressId,
-      signal.source === "upstream" ? signal.grant.access : "write",
-    ),
-    {
-      ...signal,
-      createdAtMs: Date.now(),
-    },
-    ttlMs,
+  await state.appendToList(signalListKey(context.egressId), entry, {
+    maxLength: MAX_SANDBOX_EGRESS_SIGNALS,
+    ttlMs: Math.max(1, context.expiresAtMs - Date.now()),
+  });
+}
+
+// A write signal wins over a read signal, then a later one over an earlier
+// one. A policy denial has no grant and counts as a write.
+function pickSignal<
+  T extends { createdAtMs: number; grant?: { access: string } },
+>(signals: T[]): T | undefined {
+  const rank = (signal: T) => (signal.grant?.access === "read" ? 0 : 1);
+  return signals.reduce<T | undefined>(
+    (best, signal) =>
+      !best ||
+      rank(signal) > rank(best) ||
+      (rank(signal) === rank(best) && signal.createdAtMs >= best.createdAtMs)
+        ? signal
+        : best,
+    undefined,
   );
 }
 
-/** Remove pending auth/permission signals before or after a sandbox command. */
-export async function clearSandboxEgressSignals(
-  app: Pick<AppContext, "state">,
-  egressId: string | undefined,
-): Promise<void> {
-  if (!egressId) {
-    return;
-  }
-  const state = app.state;
-  await state.connect();
-  await Promise.all([
-    state.delete(authSignalKey(egressId, "read")),
-    state.delete(authSignalKey(egressId, "write")),
-    state.delete(permissionSignalKey(egressId, "read")),
-    state.delete(permissionSignalKey(egressId, "write")),
-  ]);
-}
-
 /**
- * Consume the auth signal produced during a sandbox command, preferring writes.
+ * Read the signals that egress recorded while one sandbox command ran. The
+ * proxy cannot tell which command sent a request, so every command that ran
+ * when a signal was recorded gets it, and commands run at the same time.
  */
-export async function consumeSandboxEgressAuthRequiredSignal(
+export async function readSandboxEgressSignals(
   app: Pick<AppContext, "state">,
   egressId: string | undefined,
-): Promise<SandboxEgressAuthRequiredSignal | undefined> {
+  window: SandboxEgressSignalWindow,
+): Promise<SandboxEgressSignals> {
   if (!egressId) {
-    return undefined;
+    return {};
   }
   const state = app.state;
   await state.connect();
-  const [writeSignal, readSignal] = await Promise.all([
-    state.get(authSignalKey(egressId, "write")),
-    state.get(authSignalKey(egressId, "read")),
-  ]);
-  const signal =
-    parseSandboxEgressAuthRequiredSignal(writeSignal) ??
-    parseSandboxEgressAuthRequiredSignal(readSignal);
-  await Promise.all([
-    state.delete(authSignalKey(egressId, "read")),
-    state.delete(authSignalKey(egressId, "write")),
-  ]);
-  return signal;
-}
-
-/**
- * Consume the permission signal produced during a sandbox command, preferring writes.
- */
-export async function consumeSandboxEgressPermissionDeniedSignal(
-  app: Pick<AppContext, "state">,
-  egressId: string | undefined,
-): Promise<SandboxEgressPermissionDeniedSignal | undefined> {
-  if (!egressId) {
-    return undefined;
-  }
-  const state = app.state;
-  await state.connect();
-  const [writeSignal, readSignal] = await Promise.all([
-    state.get(permissionSignalKey(egressId, "write")),
-    state.get(permissionSignalKey(egressId, "read")),
-  ]);
-  const signal =
-    parseSandboxEgressPermissionDeniedSignal(writeSignal) ??
-    parseSandboxEgressPermissionDeniedSignal(readSignal);
-  await Promise.all([
-    state.delete(permissionSignalKey(egressId, "read")),
-    state.delete(permissionSignalKey(egressId, "write")),
-  ]);
-  return signal;
+  const entries = await state.getList(signalListKey(egressId));
+  // The proxy and the runner stamp times on different hosts. The hops from
+  // the runner to the command and from its request to the proxy are far
+  // longer than their clock skew, so the window needs no slack. A slack
+  // would hand a signal to the command that reruns right after a sign-in.
+  const inWindow = (signal: { createdAtMs: number }) =>
+    signal.createdAtMs >= window.startedAtMs &&
+    signal.createdAtMs <= window.endedAtMs;
+  const signals = entries.flatMap((entry) => {
+    const parsed = sandboxEgressSignalsResponseSchema.safeParse(entry);
+    return parsed.success ? [parsed.data] : [];
+  });
+  const authRequired = pickSignal(
+    signals.flatMap(({ auth_required: signal }) =>
+      signal && inWindow(signal) ? [signal] : [],
+    ),
+  );
+  const permissionDenied = pickSignal(
+    signals.flatMap(({ permission_denied: signal }) =>
+      signal && inWindow(signal) ? [signal] : [],
+    ),
+  );
+  return {
+    ...(authRequired ? { authRequired } : undefined),
+    ...(permissionDenied ? { permissionDenied } : undefined),
+  };
 }

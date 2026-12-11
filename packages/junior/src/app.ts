@@ -45,10 +45,7 @@ import { GET as mcpOauthCallbackGET } from "@/handlers/mcp-oauth-callback";
 import { GET as mcpOauthClientMetadataGET } from "@/handlers/mcp-oauth-client-metadata";
 import { GET as oauthCallbackGET } from "@/handlers/oauth-callback";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
-import {
-  DELETE as sandboxEgressSignalsDELETE,
-  GET as sandboxEgressSignalsGET,
-} from "@/handlers/sandbox-egress-signals";
+import { GET as sandboxEgressSignalsGET } from "@/handlers/sandbox-egress-signals";
 import { POST as slackWebhookPOST } from "@/handlers/slack-webhook";
 import {
   JUNIOR_AUTO_ARCHIVE_ROUTE,
@@ -873,10 +870,6 @@ async function mountApp({
 
   app.get("/api/internal/sandbox-egress/signals", (c) => {
     return sandboxEgressSignalsGET(context, c.req.raw);
-  });
-
-  app.delete("/api/internal/sandbox-egress/signals", (c) => {
-    return sandboxEgressSignalsDELETE(context, c.req.raw);
   });
 
   app.post("/api/internal/local-oauth-credentials", (c) => {

@@ -10,8 +10,8 @@ import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-to
 import { formatSandboxCommandResult } from "@/chat/sandbox/command-result";
 import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
 import {
-  consumeSandboxEgressAuthRequiredSignal,
   createSandboxEgressCredentialToken,
+  readSandboxEgressSignals,
 } from "@/chat/sandbox/egress/session";
 import type { ToolDefinition } from "@/core/tool";
 import { juniorThreads } from "@/db/schema";
@@ -78,6 +78,7 @@ export function egressBash(
     ...bash,
     async execute() {
       const egressId = `egress-${randomUUID()}`;
+      const startedAtMs = Date.now();
       const response = await executeSandboxEgressRequest(app, {
         // The sandbox gives a CLI the placeholder token, as its env does.
         request: new Request(ISSUES_URL, {
@@ -92,10 +93,10 @@ export function egressBash(
           egressId,
         }),
       });
-      const authRequired = await consumeSandboxEgressAuthRequiredSignal(
-        app,
-        egressId,
-      );
+      const { authRequired } = await readSandboxEgressSignals(app, egressId, {
+        startedAtMs,
+        endedAtMs: Date.now(),
+      });
       const result = formatSandboxCommandResult({
         ok: response.ok,
         command: `curl -sS --fail-with-body ${ISSUES_URL}`,

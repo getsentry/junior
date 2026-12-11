@@ -21,14 +21,13 @@ import {
   resolveSandboxCommandEnvironment,
 } from "@/chat/sandbox/egress/policy";
 import {
-  clearSandboxEgressSignals,
-  consumeSandboxEgressAuthRequiredSignal,
-  consumeSandboxEgressPermissionDeniedSignal,
   createSandboxEgressCredentialToken,
+  readSandboxEgressSignals,
 } from "@/chat/sandbox/egress/session";
 import {
   SANDBOX_EGRESS_AUTH_REQUIRED_MARKER,
   type SandboxEgressSignalTransport,
+  type SandboxEgressSignalWindow,
 } from "@/chat/sandbox/egress/signals";
 import { formatSandboxCommandResult } from "@/chat/sandbox/command-result";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
@@ -244,58 +243,16 @@ export function createSandbox(
     });
     return token;
   };
-  const clearEgressSignals = async (egressId: string): Promise<void> => {
-    if (!options.egressSignals) {
-      await clearSandboxEgressSignals(app, egressId);
-      return;
-    }
-    await options.egressSignals.clear(
-      sandboxEgressCredentialTokenFor(egressId),
-    );
-  };
-  const consumeEgressSignals = async (egressId: string) => {
-    if (options.egressSignals) {
-      return await options.egressSignals.consume(
-        sandboxEgressCredentialTokenFor(egressId),
-      );
-    }
-    const [authRequired, permissionDenied] = await Promise.all([
-      consumeSandboxEgressAuthRequiredSignal(app, egressId),
-      consumeSandboxEgressPermissionDeniedSignal(app, egressId),
-    ]);
-    return {
-      ...(authRequired ? { authRequired } : undefined),
-      ...(permissionDenied ? { permissionDenied } : undefined),
-    };
-  };
-  // Egress auth and permission signals belong to the egress session, not to
-  // one command, and the proxy cannot tell which command made a request. So
-  // the bash commands of one Run run one at a time, also when a Code Mode
-  // script starts them together. Each command then reads only its own signals.
-  let bashTail: Promise<void> = Promise.resolve();
-  let bashTurns = 0;
-  /**
-   * Wait for the earlier bash commands of this Run. `waited` is true when an
-   * earlier command held the turn, so the Sandbox may have changed since.
-   */
-  const takeBashTurn = async () => {
-    const waited = bashTurns > 0;
-    bashTurns += 1;
-    const earlier = bashTail;
-    let done!: () => void;
-    const turn = new Promise<void>((resolve) => {
-      done = resolve;
-    });
-    bashTail = earlier.then(() => turn);
-    await earlier;
-    return {
-      waited,
-      release() {
-        bashTurns -= 1;
-        done();
-      },
-    };
-  };
+  const readEgressSignals = async (
+    egressId: string,
+    window: SandboxEgressSignalWindow,
+  ) =>
+    options.egressSignals
+      ? await options.egressSignals.read(
+          sandboxEgressCredentialTokenFor(egressId),
+          window,
+        )
+      : await readSandboxEgressSignals(app, egressId, window);
   let activeWorkspace = options.workspace;
   const runtime = createSandboxRuntime(app, {
     sandboxRef: options.sandboxRef,
@@ -400,111 +357,97 @@ export function createSandbox(
     logSandboxBootRequest("tool.bash", {
       "app.sandbox.command_length": command.length,
     });
-    // Resolve before the turn so concurrent calls share one acquisition.
-    let tools = await runtime.tools(context.signal);
-    const waitStartedAtMs = Date.now();
-    const bashTurn = await takeBashTurn();
-    const waitMs = Date.now() - waitStartedAtMs;
-    try {
-      context.signal?.throwIfAborted();
-      // A switch or reacquire can replace the Sandbox while this command
-      // waits. Run it on the current one and use that session's signals.
-      if (bashTurn.waited) {
-        tools = await runtime.tools(context.signal);
-      }
-      await context.useSession(tools);
-      const { bash: executeBash, sessionId: activeSessionId } = tools;
-      await clearEgressSignals(activeSessionId);
-      const result = await withSandboxToolSpan(
-        "bash",
-        "process.exec",
-        {
-          "process.executable.name": "bash",
-          "app.sandbox.bash.wait_ms": waitMs,
-        },
-        async () => {
-          const response = await executeBash({
-            command,
-            cwd,
-            ...(env ? { env } : undefined),
-            ...(timeoutMs ? { timeoutMs } : undefined),
-            ...(context.signal ? { signal: context.signal } : undefined),
-          });
-          setSpanAttributes({
-            "process.exit.code": response.exitCode,
-            "app.sandbox.stdout_bytes": Buffer.byteLength(
-              response.stdout ?? "",
-              "utf8",
-            ),
-            "app.sandbox.stderr_bytes": Buffer.byteLength(
-              response.stderr ?? "",
-              "utf8",
-            ),
-            ...(response.aborted
-              ? { "error.type": "outcome_unknown" }
-              : response.exitCode !== 0
-                ? { "error.type": "nonzero_exit" }
-                : {}),
-          });
-          // Vercel's platform firewall can challenge the hop that forwards
-          // credentialed traffic to the egress route. That request never
-          // reaches Junior, so the checkpoint page is the only signal.
-          if (
-            `${response.stdout ?? ""}${response.stderr ?? ""}`.includes(
-              VERCEL_FIREWALL_CHALLENGE_MARKER,
-            )
-          ) {
-            logWarn("sandbox.egress.challenged", {
-              "app.sandbox.egress_id": activeSessionId,
-            });
-          }
-          setSpanStatus(response.exitCode === 0 ? "ok" : "error");
-          return response;
-        },
-      );
-      // Always consume egress auth/permission signals regardless of exit code.
-      // The exit-code guard was incorrect: piped bash commands (e.g. `cmd | head`)
-      // mask the underlying CLI's non-zero exit with the pipe tail's exit code (0),
-      // preventing the signal from ever being read. The egress signal is a
-      // side-channel from the network layer — not a property of shell exit status —
-      // and the signal store is cleared before each execution to prevent
-      // cross-command leakage.
-      const { authRequired, permissionDenied } =
-        await consumeEgressSignals(activeSessionId);
-      // The egress proxy answers a missing credential with this marker and
-      // also records a signal. Output with the marker but no signal means
-      // the signal went to another command or was lost.
-      if (
-        !authRequired &&
-        `${result.stdout ?? ""}${result.stderr ?? ""}`.includes(
-          `${SANDBOX_EGRESS_AUTH_REQUIRED_MARKER} provider=`,
-        )
-      ) {
-        logWarn("sandbox.egress.auth_signal.missing", {
-          "app.sandbox.egress_id": activeSessionId,
+    const tools = await runtime.tools(context.signal);
+    context.signal?.throwIfAborted();
+    await context.useSession(tools);
+    const { bash: executeBash, sessionId: activeSessionId } = tools;
+    const startedAtMs = Date.now();
+    const result = await withSandboxToolSpan(
+      "bash",
+      "process.exec",
+      {
+        "process.executable.name": "bash",
+      },
+      async () => {
+        const response = await executeBash({
+          command,
+          cwd,
+          ...(env ? { env } : undefined),
+          ...(timeoutMs ? { timeoutMs } : undefined),
+          ...(context.signal ? { signal: context.signal } : undefined),
         });
-      }
-
-      return formatSandboxCommandResult({
-        ok: result.exitCode === 0,
-        command,
-        cwd,
-        exit_code: result.exitCode,
-        signal: null,
-        timed_out: Boolean(result.timedOut),
-        aborted: Boolean(result.aborted),
-        stdout: result.stdout,
-        stderr: result.stderr,
-        stdout_truncated: result.stdoutTruncated,
-        stderr_truncated: result.stderrTruncated,
-        ...(authRequired ? { auth_required: authRequired } : undefined),
-        ...(permissionDenied
-          ? { permission_denied: permissionDenied }
-          : undefined),
+        setSpanAttributes({
+          "process.exit.code": response.exitCode,
+          "app.sandbox.stdout_bytes": Buffer.byteLength(
+            response.stdout ?? "",
+            "utf8",
+          ),
+          "app.sandbox.stderr_bytes": Buffer.byteLength(
+            response.stderr ?? "",
+            "utf8",
+          ),
+          ...(response.aborted
+            ? { "error.type": "outcome_unknown" }
+            : response.exitCode !== 0
+              ? { "error.type": "nonzero_exit" }
+              : {}),
+        });
+        // Vercel's platform firewall can challenge the hop that forwards
+        // credentialed traffic to the egress route. That request never
+        // reaches Junior, so the checkpoint page is the only signal.
+        if (
+          `${response.stdout ?? ""}${response.stderr ?? ""}`.includes(
+            VERCEL_FIREWALL_CHALLENGE_MARKER,
+          )
+        ) {
+          logWarn("sandbox.egress.challenged", {
+            "app.sandbox.egress_id": activeSessionId,
+          });
+        }
+        setSpanStatus(response.exitCode === 0 ? "ok" : "error");
+        return response;
+      },
+    );
+    // Always read egress auth/permission signals regardless of exit code.
+    // The exit-code guard was incorrect: piped bash commands (e.g. `cmd | head`)
+    // mask the underlying CLI's non-zero exit with the pipe tail's exit code (0),
+    // preventing the signal from ever being read. The egress signal is a
+    // side-channel from the network layer, not a property of shell exit status.
+    const { authRequired, permissionDenied } = await readEgressSignals(
+      activeSessionId,
+      { startedAtMs, endedAtMs: Date.now() },
+    );
+    // The egress proxy answers a missing credential with this marker and
+    // also records a signal. Output with the marker but no signal means
+    // the signal was lost or fell outside this command's window.
+    if (
+      !authRequired &&
+      `${result.stdout ?? ""}${result.stderr ?? ""}`.includes(
+        `${SANDBOX_EGRESS_AUTH_REQUIRED_MARKER} provider=`,
+      )
+    ) {
+      logWarn("sandbox.egress.auth_signal.missing", {
+        "app.sandbox.egress_id": activeSessionId,
       });
-    } finally {
-      bashTurn.release();
     }
+
+    return formatSandboxCommandResult({
+      ok: result.exitCode === 0,
+      command,
+      cwd,
+      exit_code: result.exitCode,
+      signal: null,
+      timed_out: Boolean(result.timedOut),
+      aborted: Boolean(result.aborted),
+      stdout: result.stdout,
+      stderr: result.stderr,
+      stdout_truncated: result.stdoutTruncated,
+      stderr_truncated: result.stderrTruncated,
+      ...(authRequired ? { auth_required: authRequired } : undefined),
+      ...(permissionDenied
+        ? { permission_denied: permissionDenied }
+        : undefined),
+    });
   };
 
   const executeReadFileTool = async (

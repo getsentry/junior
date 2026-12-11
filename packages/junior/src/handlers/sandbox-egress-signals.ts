@@ -1,9 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import {
-  clearSandboxEgressSignals,
-  consumeSandboxEgressAuthRequiredSignal,
-  consumeSandboxEgressPermissionDeniedSignal,
   parseSandboxEgressCredentialToken,
+  readSandboxEgressSignals,
 } from "@/chat/sandbox/egress/session";
 
 const SANDBOX_EGRESS_TOKEN_HEADER = "x-junior-sandbox-egress-token";
@@ -19,26 +17,13 @@ function isLoopbackDevelopmentRequest(
   );
 }
 
-/** Clear command-scoped sandbox egress signals through the loopback dev server. */
-export async function DELETE(
-  app: Pick<AppContext, "config" | "state">,
-  request: Request,
-): Promise<Response> {
-  if (!isLoopbackDevelopmentRequest(app, request)) {
-    return new Response(null, { status: 404 });
-  }
-  const context = parseSandboxEgressCredentialToken(
-    app,
-    request.headers.get(SANDBOX_EGRESS_TOKEN_HEADER) ?? "",
-  );
-  if (!context) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  await clearSandboxEgressSignals(app, context.egressId);
-  return new Response(null, { status: 204 });
+// A window bound from the query, in epoch milliseconds.
+function windowBound(url: URL, name: string): number | undefined {
+  const value = Number(url.searchParams.get(name));
+  return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
-/** Consume command-scoped sandbox egress signals through the loopback dev server. */
+/** Read one command's sandbox egress signals through the loopback dev server. */
 export async function GET(
   app: Pick<AppContext, "config" | "state">,
   request: Request,
@@ -53,10 +38,17 @@ export async function GET(
   if (!context) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const [authRequired, permissionDenied] = await Promise.all([
-    consumeSandboxEgressAuthRequiredSignal(app, context.egressId),
-    consumeSandboxEgressPermissionDeniedSignal(app, context.egressId),
-  ]);
+  const url = new URL(request.url);
+  const startedAtMs = windowBound(url, "started_at_ms");
+  const endedAtMs = windowBound(url, "ended_at_ms");
+  if (startedAtMs === undefined || endedAtMs === undefined) {
+    return Response.json({ error: "Invalid window" }, { status: 400 });
+  }
+  const { authRequired, permissionDenied } = await readSandboxEgressSignals(
+    app,
+    context.egressId,
+    { startedAtMs, endedAtMs },
+  );
   return Response.json({
     ...(authRequired ? { auth_required: authRequired } : undefined),
     ...(permissionDenied ? { permission_denied: permissionDenied } : undefined),

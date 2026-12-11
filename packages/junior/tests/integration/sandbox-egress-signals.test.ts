@@ -20,7 +20,7 @@ describe("sandbox egress signal route", () => {
     vi.unstubAllEnvs();
   });
 
-  it("returns and consumes broker signals", async () => {
+  it("returns the broker signals recorded while a command ran", async () => {
     const session = await import("@/chat/sandbox/egress/session");
     const handler = await import("@/handlers/sandbox-egress-signals");
     const token = session.createSandboxEgressCredentialToken(app, {
@@ -32,6 +32,7 @@ describe("sandbox egress signal route", () => {
     });
     const context = session.parseSandboxEgressCredentialToken(app, token);
     expect(context).toBeDefined();
+    const startedAtMs = Date.now();
     await session.setSandboxEgressAuthRequiredSignal(app, context!, {
       provider: "github",
       grant: {
@@ -46,19 +47,18 @@ describe("sandbox egress signal route", () => {
     });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-        const request = new Request(url, init);
-        return request.method === "DELETE"
-          ? await handler.DELETE(app, request)
-          : await handler.GET(app, request);
-      }),
+      vi.fn(
+        async (url: string | URL | Request, init?: RequestInit) =>
+          await handler.GET(app, new Request(url, init)),
+      ),
     );
     const { createLocalSandboxEgressSignalTransport } =
       await import("@/chat/local/sandbox-egress-signals");
     const signals = createLocalSandboxEgressSignalTransport(
       "http://127.0.0.1:3000",
     );
-    await expect(signals.consume(token)).resolves.toMatchObject({
+    const window = { startedAtMs, endedAtMs: Date.now() };
+    await expect(signals.read(token, window)).resolves.toMatchObject({
       authRequired: {
         provider: "github",
         grant: {
@@ -72,8 +72,11 @@ describe("sandbox egress signal route", () => {
         },
       },
     });
-    await expect(signals.consume(token)).resolves.toEqual({});
-    await signals.clear(token);
+    // A command that started after the signal gets none of it.
+    const later = window.endedAtMs + 1;
+    await expect(
+      signals.read(token, { startedAtMs: later, endedAtMs: later }),
+    ).resolves.toEqual({});
   });
 
   it("does not require the dev server for ordinary sandbox commands", async () => {
@@ -89,8 +92,9 @@ describe("sandbox egress signal route", () => {
       "http://127.0.0.1:3000",
     );
 
-    await expect(signals.clear("unused")).resolves.toBeUndefined();
-    await expect(signals.consume("unused")).resolves.toEqual({});
+    await expect(
+      signals.read("unused", { startedAtMs: 0, endedAtMs: Date.now() }),
+    ).resolves.toEqual({});
   });
 
   it("rejects an unsigned signal request", async () => {
@@ -101,9 +105,6 @@ describe("sandbox egress signal route", () => {
 
     await expect(
       handler.GET(app, request).then((result) => result.status),
-    ).resolves.toBe(401);
-    await expect(
-      handler.DELETE(app, request).then((result) => result.status),
     ).resolves.toBe(401);
   });
 

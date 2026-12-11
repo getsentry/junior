@@ -14353,7 +14353,7 @@
     "id": "tools-guardian:bash-runs-command",
     "domain": "tools-guardian",
     "area": "sandbox-tools",
-    "behavior": "bash runs one command in the Conversation's sandbox through a noninteractive shell, in the given cwd, and returns its output; commands run one at a time.",
+    "behavior": "bash runs one command in the Conversation's sandbox through a noninteractive shell, in the given cwd, and returns its output; commands run at the same time.",
     "sources": [
       "packages/junior/src/chat/tools/sandbox/bash.ts",
       "packages/junior/src/chat/sandbox/tool-executors.ts"
@@ -14373,9 +14373,16 @@
         "line": 1763,
         "name": "runs bash in an explicit workspace cwd",
         "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
+        "line": 2202,
+        "name": "runs bash calls at the same time, and gives a signal to each call that ran when egress recorded it",
+        "path": "main-only"
       }
     ],
-    "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that bash runs a command in the given cwd of the fixture's Sandbox and returns its stdout, stderr and exit code. That commands run one at a time is not checked here."
+    "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that bash runs a command in the given cwd of the fixture's Sandbox and returns its stdout, stderr and exit code."
   },
   {
     "id": "tools-guardian:bash-timeout",
@@ -14488,7 +14495,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2505,
+        "line": 2493,
         "name": "sandbox-credentials#browser-none: adds no credential to a browser request",
         "path": "engine-neutral"
       }
@@ -15010,21 +15017,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/handlers/sandbox-egress-proxy.test.ts",
-        "line": 503,
+        "line": 501,
         "name": "issues separate user credentials per actor",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/handlers/sandbox-egress-proxy.test.ts",
-        "line": 807,
+        "line": 809,
         "name": "rejects credential context tokens from a different sandbox session",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/handlers/sandbox-egress-proxy.test.ts",
-        "line": 820,
+        "line": 822,
         "name": "rejects tampered credential tokens",
         "path": "engine-neutral"
       }
@@ -15226,14 +15233,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 1875,
+        "line": 1869,
         "name": "denies raw GitHub REST issue creation before credential injection",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2029,
+        "line": 2022,
         "name": "denies raw GitHub pull request creation before credential injection",
         "path": "engine-neutral"
       }
@@ -15252,7 +15259,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 434,
+        "line": 435,
         "name": "fails a stalled upstream at its deadline instead of waiting on it",
         "path": "engine-neutral"
       }
@@ -15464,14 +15471,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 1537,
+        "line": 1535,
         "name": "denies a Git push to the default branch with a policy signal",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 1474,
+        "line": 1472,
         "name": "forwards a Git branch push with its pack bytes and records its refs",
         "path": "engine-neutral"
       }
@@ -15492,7 +15499,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 1260,
+        "line": 1258,
         "name": "charges a Conversation's Sandbox GraphQL from GitHub's rate limit headers",
         "path": "engine-neutral"
       }
@@ -15691,14 +15698,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3242,
+        "line": 3168,
         "name": "replaces a session near the provider's session cap when a Turn starts (stop fails: $stopFails)",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3280,
+        "line": 3206,
         "name": "keeps an old session when a later Run resumes the Turn",
         "path": "main-only"
       }
@@ -16438,7 +16445,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2454,
+        "line": 2442,
         "name": "sandbox-credentials#own-credential-kept: keeps a credential that the request carries",
         "path": "engine-neutral"
       }
@@ -16532,7 +16539,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2406,
+        "line": 2395,
         "name": "sandbox-credentials#placeholder-only: adds the credential only to a request that sends the placeholder",
         "path": "engine-neutral",
         "note": "egress proxy route, no Turn engine"
@@ -16540,7 +16547,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2431,
+        "line": 2420,
         "name": "sandbox-credentials#placeholder-only: asks nobody to connect for a request without the placeholder",
         "path": "engine-neutral"
       }
@@ -16602,7 +16609,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 482,
+        "line": 483,
         "name": "returns auth-required via canonical egress credential error when broker has no user token",
         "path": "engine-neutral",
         "note": "proxy side only"
@@ -16651,7 +16658,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2539,
+        "line": 2527,
         "name": "sandbox-credentials#policy-any-credential: applies the plugin's egress policy to a request that carries its own credential",
         "path": "engine-neutral"
       }
@@ -17837,7 +17844,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2485,
+        "line": 2473,
         "name": "sandbox-credentials#tools-send-none: adds the credential to a bare request only when the plugin's tools send none",
         "path": "engine-neutral"
       }
