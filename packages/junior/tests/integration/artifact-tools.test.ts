@@ -7,6 +7,7 @@ import {
   juniorArtifacts,
   juniorArtifactVersions,
 } from "@/db/schema/artifacts";
+import { juniorUsers } from "@/db/schema/users";
 import type { AgentPrompt, AgentStep } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { createEngineFixture } from "../fixtures/engine";
@@ -172,6 +173,99 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(await new Response(stored).text()).toBe(
       "<title>Ingest latency</title><h1>hi</h1>\n",
     );
+  });
+
+  it("lets a person in the Thread pick the published version, and only the owner unpublish", async () => {
+    const fixture = await createFixture();
+    let created = "";
+    fixture.model.reply(
+      catalogCall("createArtifact", () => ({ name: "Ingest latency" })),
+      call("bash", (prompt) => {
+        created = String(lastResult(prompt)["slug"]);
+        return { command: checkoutScript(created, true) };
+      }),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      call("bash", () => ({
+        command: [
+          `cd ${CHECKOUT}`,
+          `echo two > artifacts/${created}/main.tsx`,
+          `git commit -qam "Add the chart" && git push -q origin HEAD:artifact/${created}`,
+        ].join(" && "),
+      })),
+      catalogCall("publishArtifact", () => ({ slug: created, path: CHECKOUT })),
+      "Done.",
+    );
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const db = testApp().sql.db();
+    const conversationId = fixture.conversationId(THREAD_TS);
+    await db.insert(juniorArtifactPreviews).values({
+      conversationId,
+      sandboxId: "sbx-1",
+      slug: created,
+      updatedAt: new Date(),
+      upstreamUrl: "https://sb-1.vercel.run",
+    });
+    await fixture.webJoin(conversationId);
+    const base = `/api/artifacts/${created}`;
+    const post = (path: string) =>
+      fixture.dashboardRequest(VIEWER, `${base}${path}`, { method: "POST" });
+
+    const listed = await (
+      await fixture.dashboardRequest(VIEWER, `${base}/versions`)
+    ).json();
+    const [second, first] = listed.versions;
+    expect(listed).toEqual({
+      canUnpublish: false,
+      versions: [
+        {
+          commitSha: expect.stringMatching(/^[0-9a-f]{40}$/),
+          createdAt: expect.any(String),
+          message: "Add the chart",
+          published: true,
+          url: expect.any(String),
+        },
+        expect.objectContaining({ message: "init", published: false }),
+      ],
+    });
+    expect(first.url).toBe(
+      `https://${first.commitSha.slice(0, 7)}--${created}.artifacts.test/`,
+    );
+    const restored = await post(`/versions/${first.commitSha}/publish`);
+    expect(await restored.json()).toEqual({
+      publishedCommitSha: first.commitSha,
+    });
+    const published = await db
+      .select({
+        commitSha: juniorArtifactVersions.commitSha,
+        published: juniorArtifactVersions.published,
+      })
+      .from(juniorArtifactVersions)
+      .where(eq(juniorArtifactVersions.slug, created));
+    expect(published).toEqual(
+      expect.arrayContaining([
+        { commitSha: first.commitSha, published: true },
+        { commitSha: second.commitSha, published: false },
+      ]),
+    );
+    // A commit that was never published has no saved version.
+    await expect(post(`/versions/${"c".repeat(40)}/publish`)).rejects.toThrow(
+      /returned 409/,
+    );
+
+    await expect(post("/unpublish")).rejects.toThrow(/returned 403/);
+    const [viewer] = await db
+      .select({ id: juniorUsers.id })
+      .from(juniorUsers)
+      .where(eq(juniorUsers.primaryEmailNormalized, VIEWER));
+    await db
+      .update(juniorArtifacts)
+      .set({ ownerUserId: viewer!.id })
+      .where(eq(juniorArtifacts.slug, created));
+    expect(await (await post("/unpublish")).json()).toEqual({
+      publishedCommitSha: null,
+    });
   });
 
   it("starts a dev preview of the checkout, and a viewer starts it again", async () => {

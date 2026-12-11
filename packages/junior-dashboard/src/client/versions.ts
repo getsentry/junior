@@ -14,6 +14,7 @@ import {
 import { fetchDashboardJson } from "./http";
 import { recordMovedVersions } from "./sentry";
 import { INBOX_ITEMS_QUERY_KEY } from "./inbox/queries";
+import { ARTIFACT_VERSIONS_QUERY_KEY } from "./threads/artifactVersions";
 import { invalidateThreadFeeds } from "./threads/threadFeedCache";
 import { invalidateMemberSpaces } from "./spaces/queries";
 
@@ -187,6 +188,8 @@ function refreshChangedReads(
   if (cardsMoved) {
     // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- A moved Conversation can link work that changed, such as a pull request that merged, and the cards of its links read live.
     void client.invalidateQueries({ queryKey: ["object-links"] });
+    // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- A moved Conversation can publish an artifact, and its dev preview panel reads the versions.
+    void client.invalidateQueries({ queryKey: ARTIFACT_VERSIONS_QUERY_KEY });
   }
 }
 

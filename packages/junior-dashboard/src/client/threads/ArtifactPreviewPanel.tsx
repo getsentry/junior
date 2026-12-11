@@ -8,12 +8,20 @@ import {
   MousePointer2,
   RotateCw,
 } from "lucide-react";
-import { createContext, useEffect, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { DetailsPanel } from "../components/DetailsPanel";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
+import { ArtifactVersionPicker } from "./ArtifactVersionPicker";
 import { useArtifactComments } from "./artifactComments";
+import { useArtifactVersions } from "./artifactVersions";
 import { useArtifactPreviewOpening } from "./useArtifactPreviewOpening";
 
 /** The card of an artifact's dev preview, with the link that it opens. */
@@ -45,13 +53,17 @@ export function ArtifactPreviewPanel(props: {
   conversationId: string;
   onClose(): void;
 }) {
-  const url = new URL(props.card.url);
+  const slug = props.card.subject?.id ?? "";
   const comments = useArtifactComments();
-  const opening = useArtifactPreviewOpening(
-    props.conversationId,
-    props.card.subject?.id ?? "",
+  const opening = useArtifactPreviewOpening(props.conversationId, slug);
+  const versions = useArtifactVersions(props.conversationId, slug);
+  const [selectedSha, setSelectedSha] = useState<string>();
+  const selected = versions.versions.find(
+    (version) => version.commitSha === selectedSha,
   );
-  const running = opening.state === "running";
+  const url = new URL(selected?.url ?? props.card.url);
+  // A saved version serves whether or not the dev preview runs.
+  const running = selected !== undefined || opening.state === "running";
   const frameRef = useRef<HTMLIFrameElement>(null);
   const connect = comments?.connect;
   useEffect(() => {
@@ -62,6 +74,11 @@ export function ArtifactPreviewPanel(props: {
     <DetailsPanel
       actions={
         <>
+          <ArtifactVersionPicker
+            onSelect={(version) => setSelectedSha(version?.commitSha)}
+            selected={selected}
+            versions={versions}
+          />
           {/* Only a page with the comments script answers `ready`. */}
           {running && comments?.ready ? (
             <button
@@ -102,13 +119,13 @@ export function ArtifactPreviewPanel(props: {
         </h2>
       }
     >
-      {opening.state === "opening" ? (
+      {!running && opening.state === "opening" ? (
         <PreviewStatus
           description="Getting it ready to work on. This can take a minute."
           icon={<Spinner className="size-5 text-dashboard-text-muted" />}
           title="Opening the preview"
         />
-      ) : opening.state === "failed" ? (
+      ) : !running && opening.state === "failed" ? (
         <PreviewStatus
           action={
             <Button

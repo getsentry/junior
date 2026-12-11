@@ -9,6 +9,7 @@ import {
 import { mobile, desktop } from "./screenshot";
 import { expect, test } from "./test";
 import { mockThreadDetail } from "./mock-reports";
+import { NOW_MS } from "../src/mock-reporting/fixtures";
 
 // The mock Conversation's last reply already holds this dev preview card.
 const THREAD_ID = "internal:object-cards-qa";
@@ -262,4 +263,81 @@ test("the URL names the open dev preview, so a link opens it", async ({
   await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
   await expect(page).toHaveURL(/[?&]preview=ingest-latency-a1b2/);
   await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
+});
+
+test("a saved version shows in the panel, and its button publishes or unpublishes it", async ({
+  page,
+  dashboard,
+}) => {
+  const slug = "ingest-latency-a1b2";
+  const version = (sha: string, message: string, published: boolean) => ({
+    commitSha: sha.repeat(40),
+    createdAt: new Date(NOW_MS - 60 * 60_000).toISOString(),
+    message,
+    published,
+    url: `https://${sha.repeat(7)}--${slug}.junior-artifacts.test/`,
+  });
+  const state = {
+    versions: [
+      version("b", "Add the stage timings chart", true),
+      version("a", "First draft", false),
+    ],
+  };
+  const changes: string[] = [];
+  await page.route("**/api/artifacts/*/versions", async (route) => {
+    await route.fulfill({ json: { canUnpublish: true, ...state } });
+  });
+  await page.route("**/api/artifacts/*/versions/*/publish", async (route) => {
+    const sha = new URL(route.request().url()).pathname.split("/").at(-2)!;
+    changes.push(`publish ${sha.slice(0, 1)}`);
+    state.versions = state.versions.map((row) => ({
+      ...row,
+      published: row.commitSha === sha,
+    }));
+    await route.fulfill({ json: { publishedCommitSha: sha } });
+  });
+  await page.route("**/api/artifacts/*/unpublish", async (route) => {
+    changes.push("unpublish");
+    state.versions = state.versions.map((row) => ({
+      ...row,
+      published: false,
+    }));
+    await route.fulfill({ json: { publishedCommitSha: null } });
+  });
+  await page.setViewportSize(desktop);
+  await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
+  await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
+  const panel = page.getByRole("complementary", { name: "Dev preview" });
+  const frame = panel.getByTitle(PREVIEW_TITLE);
+  await expect(frame).toHaveAttribute("src", /host=dev--/);
+
+  await panel.getByRole("button", { name: "Unpublished changes" }).click();
+  await page.getByRole("button", { name: /^First draft/ }).click();
+  await expect(frame).toHaveAttribute(
+    "src",
+    new RegExp(`host=aaaaaaa--${slug}`),
+  );
+  await panel.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Live" })).toBeVisible();
+  await panel.getByRole("button", { name: "Unpublish" }).click();
+  await expect(
+    panel.getByRole("button", { name: "First draft" }),
+  ).toBeVisible();
+  expect(changes).toEqual(["publish a", "unpublish"]);
+
+  // Unpublished changes publish in a Turn, so the button asks Junior.
+  const send = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url().endsWith(`/${encodeURIComponent(THREAD_ID)}/messages`),
+  );
+  await panel.getByRole("button", { name: "First draft" }).click();
+  await page.getByRole("button", { name: "Unpublished changes" }).click();
+  await expect(frame).toHaveAttribute("src", /host=dev--/);
+  await panel.getByRole("button", { name: "Publish", exact: true }).click();
+  const body: { message?: string } = (await send).request().postDataJSON();
+  expect(body.message).toBe(`Publish the latest changes of artifact ${slug}.`);
+  await expect(
+    panel.getByRole("button", { name: "Publishing…" }),
+  ).toBeDisabled();
 });
