@@ -19,11 +19,7 @@ import {
   completedToolCalls,
 } from "@junior-evals/fixture/results";
 import { SLACK_APP } from "@junior-evals/fixture/slack";
-import {
-  test,
-  type Conversation,
-  type RunAgent,
-} from "@junior-evals/fixture/test";
+import { test, type Thread, type RunAgent } from "@junior-evals/fixture/test";
 
 const ALICE = person("UALICE", "Alice");
 const BOB = person("UBOB", "Bob");
@@ -45,7 +41,7 @@ const Q3_SPEND = file(
 );
 const Q3_SPEND_TOTAL = Q3_SPEND_AMOUNTS.reduce((sum, amount) => sum + amount);
 
-function turnStates(conversation: Conversation) {
+function turnStates(conversation: Thread) {
   return conversation.turns.map((turn) => turn.status);
 }
 

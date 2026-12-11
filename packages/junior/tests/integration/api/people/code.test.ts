@@ -10,8 +10,8 @@ import { codePersonReportSchema } from "@/api/schema";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { recordCodeChange } from "@/chat/code/store";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,

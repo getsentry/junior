@@ -197,17 +197,17 @@ catalogs:
       specifier: 1.5.2
       version: 1.5.2
     '@sentry/browser':
-      specifier: 11.25.0
-      version: 11.25.0
+      specifier: 11.27.0
+      version: 11.27.0
     '@sentry/nitro':
-      specifier: 11.25.0
-      version: 11.25.0
+      specifier: 11.27.0
+      version: 11.27.0
     '@sentry/node':
-      specifier: 11.25.0
-      version: 11.25.0
+      specifier: 11.27.0
+      version: 11.27.0
     '@sentry/server-utils':
-      specifier: 11.25.0
-      version: 11.25.0
+      specifier: 11.27.0
+      version: 11.27.0
     '@sentry/starlight-theme':
       specifier: ^0.9.1
       version: 0.9.1
@@ -217,9 +217,6 @@ catalogs:
     '@types/node':
       specifier: ^24.19.2
       version: 24.19.2
-    '@vitest/coverage-v8':
-      specifier: 4.1.12
-      version: 4.1.12
     drizzle-kit:
       specifier: 1.0.0-rc.6
       version: 1.0.0-rc.6
@@ -471,13 +468,13 @@ importers:
         version: link:../junior-plugin-api
       '@sentry/nitro':
         specifier: 'catalog:'
-        version: 11.25.0(nitro@3.0.260522-beta(@vercel/blob@2.8.0)(@vercel/functions@3.6.0)(@vercel/queue@0.2.0)(aws4fetch@1.0.20)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(jiti@2.7.0))
+        version: 11.27.0(nitro@3.0.260522-beta(@vercel/blob@2.8.0)(@vercel/functions@3.6.0)(@vercel/queue@0.2.0)(aws4fetch@1.0.20)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(jiti@2.7.0))
       '@sentry/node':
         specifier: 'catalog:'
-        version: 11.25.0
+        version: 11.27.0
       '@sentry/server-utils':
         specifier: 'catalog:'
-        version: 11.25.0
+        version: 11.27.0
       '@sinclair/typebox':
         specifier: ^0.34.49
         version: 0.34.49
@@ -510,7 +507,7 @@ importers:
         version: 1.0.20
       better-auth:
         specifier: ^1.7.14
-        version: 1.7.14(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(vitest@4.1.12)
+        version: 1.7.14(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(vitest@4.1.12(@types/node@24.19.2)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0))
       chat:
         specifier: 4.29.0
         version: 4.29.0(ai@7.0.153(zod@4.6.7))(zod@4.6.7)
@@ -598,7 +595,7 @@ importers:
         version: link:../junior-sentry
       '@sentry/junior-testing':
         specifier: workspace:*
-        version: file:packages/junior-testing(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(vitest@4.1.12)
+        version: file:packages/junior-testing(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(vitest@4.1.12(@types/node@24.19.2)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0))
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -611,9 +608,9 @@ importers:
       '@typescript/typescript6':
         specifier: 6.0.2
         version: 6.0.2
-      '@vitest/coverage-v8':
-        specifier: 'catalog:'
-        version: 4.1.12(vitest@4.1.12)
+      crossws:
+        specifier: ^0.4.17
+        version: 0.4.17
       dependency-cruiser:
         specifier: ^17.4.0
         version: 17.4.0
@@ -640,7 +637,7 @@ importers:
         version: 54.4.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0)
+        version: 4.1.12(@types/node@24.19.2)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0)
 
   packages/junior-agent-browser: {}
 
@@ -664,7 +661,7 @@ importers:
         version: 0.53.0(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@7.0.2)
       '@sentry/browser':
         specifier: 'catalog:'
-        version: 11.25.0
+        version: 11.27.0
       '@sentry/junior-plugin-api':
         specifier: workspace:*
         version: link:../junior-plugin-api
@@ -740,7 +737,7 @@ importers:
         version: 5.3.0
       '@sentry/junior':
         specifier: workspace:*
-        version: file:packages/junior(@types/node@24.19.2)(nitro@3.0.260522-beta)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@7.0.2)(vitest@4.1.12)
+        version: file:packages/junior(@types/node@24.19.2)(nitro@3.0.260522-beta)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@7.0.2)(vitest@4.1.12(@types/node@24.19.2)(happy-dom@21.0.4)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))
       '@tailwindcss/cli':
         specifier: ^4.3.0
         version: 4.3.0
@@ -756,9 +753,6 @@ importers:
       '@types/react-dom':
         specifier: ^19.2.3
         version: 19.2.3(@types/react@19.2.15)
-      '@vitest/coverage-v8':
-        specifier: 'catalog:'
-        version: 4.1.12(vitest@4.1.12)
       emojibase-data:
         specifier: ^18.0.0
         version: 18.0.0
@@ -797,7 +791,7 @@ importers:
         version: 0.3.1
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(happy-dom@21.0.4)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1)
+        version: 4.1.12(@types/node@24.19.2)(happy-dom@21.0.4)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1)
 
   packages/junior-datadog: {}
 
@@ -811,7 +805,7 @@ importers:
         version: 1.5.2(undici@7.30.1)(zod@4.6.7)
       '@sentry/junior':
         specifier: workspace:*
-        version: file:packages/junior(@types/node@24.19.2)(typescript@7.0.2)(vitest@4.1.12)
+        version: file:packages/junior(@types/node@24.19.2)(typescript@7.0.2)(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))
       '@sentry/junior-eval-pantry':
         specifier: link:fixtures/plugins/eval-pantry
         version: link:fixtures/plugins/eval-pantry
@@ -821,6 +815,9 @@ importers:
       '@sentry/junior-google':
         specifier: workspace:*
         version: link:../junior-google
+      '@sentry/junior-hex':
+        specifier: workspace:*
+        version: link:../junior-hex
       '@sentry/junior-linear':
         specifier: workspace:*
         version: link:../junior-linear
@@ -835,7 +832,7 @@ importers:
         version: link:../junior-sentry
       '@sentry/junior-testing':
         specifier: workspace:*
-        version: file:packages/junior-testing(vitest@4.1.12)
+        version: file:packages/junior-testing(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))
       '@sentry/junior-vercel':
         specifier: workspace:*
         version: link:../junior-vercel
@@ -844,10 +841,10 @@ importers:
         version: link:../junior-vimeo
       '@sentry/nitro':
         specifier: 'catalog:'
-        version: 11.25.0
+        version: 11.27.0
       '@sentry/roach':
         specifier: 0.4.0
-        version: 0.4.0(vitest@4.1.12)
+        version: 0.4.0(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))
       ai:
         specifier: 7.0.153
         version: 7.0.153(zod@4.6.7)
@@ -874,7 +871,7 @@ importers:
         version: 4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1)
       vitest-evals:
         specifier: 0.16.1
-        version: 0.16.1(ai@7.0.153(zod@4.6.7))(tinyrainbow@3.1.0)(vitest@4.1.12)(zod@4.6.7)
+        version: 0.16.1(ai@7.0.153(zod@4.6.7))(tinyrainbow@3.1.0)(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))(zod@4.6.7)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -930,7 +927,7 @@ importers:
     devDependencies:
       '@sentry/junior-testing':
         specifier: workspace:*
-        version: file:packages/junior-testing(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(vitest@4.1.12)
+        version: file:packages/junior-testing(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))
       '@types/mdast':
         specifier: 'catalog:'
         version: 4.0.4
@@ -1008,7 +1005,30 @@ importers:
         specifier: 'catalog:'
         version: 4.1.12(@types/node@24.19.2)(tsx@4.22.3)(yaml@2.9.1)
 
-  packages/junior-hex: {}
+  packages/junior-hex:
+    dependencies:
+      '@sentry/junior-plugin-api':
+        specifier: workspace:*
+        version: link:../junior-plugin-api
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@sentry/junior-testing':
+        specifier: workspace:*
+        version: link:../junior-testing
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.7(publint@0.3.21)(tsx@4.22.3)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@types/node@24.19.2)(tsx@4.22.3)(yaml@2.9.1)
 
   packages/junior-linear:
     dependencies:
@@ -1021,7 +1041,7 @@ importers:
     devDependencies:
       '@sentry/junior-testing':
         specifier: workspace:*
-        version: file:packages/junior-testing(vitest@4.1.12)
+        version: link:../junior-testing
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1113,7 +1133,7 @@ importers:
     devDependencies:
       '@sentry/junior-testing':
         specifier: workspace:*
-        version: file:packages/junior-testing(vitest@4.1.12)
+        version: link:../junior-testing
       '@types/mdast':
         specifier: 'catalog:'
         version: 4.0.4
@@ -1171,7 +1191,7 @@ importers:
     devDependencies:
       '@sentry/junior-testing':
         specifier: workspace:*
-        version: file:packages/junior-testing(vitest@4.1.12)
+        version: link:../junior-testing
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1196,7 +1216,7 @@ importers:
     devDependencies:
       '@sentry/junior-testing':
         specifier: workspace:*
-        version: file:packages/junior-testing(vitest@4.1.12)
+        version: link:../junior-testing
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1701,10 +1721,6 @@ packages:
     peerDependenciesMeta:
       '@types/react':
         optional: true
-
-  '@bcoe/v8-coverage@1.0.2':
-    resolution: {integrity: sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA==}
-    engines: {node: '>=18'}
 
   '@better-auth/core@1.7.14':
     resolution: {integrity: sha512-ByhdrGVwp/el+hoTYKSVOHIH23/lQj9TQ1txdGcWOg22tnfr3hJ6ukzySooeYj/R36XsQgBhkJqIp8mKsNeErA==}
@@ -4977,16 +4993,16 @@ packages:
       zod:
         optional: true
 
-  '@sentry/browser-utils@11.25.0':
-    resolution: {integrity: sha512-nj9vVEXKPdt0yk8a42mwpkn3BR8M8mrog+NI7KweDMPOPaCQJ0cBmyRcuAXXEw8oM9ctmQEN1XdsElKl36GQOQ==}
+  '@sentry/browser-utils@11.27.0':
+    resolution: {integrity: sha512-xC5IEUAEQ24Zmy8WvS+uNcYmrslPKV0Euq6ow1tc1uTfu7XGBSi8SDk9AOzQ5ZuhHxJMEwMAgwK8j37JrBIXeQ==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/browser@11.25.0':
-    resolution: {integrity: sha512-6Ys7j1+4QqVu8YRsgJZmojbVAFNwCBEIh2rbbDSyQX7LrPYFE/aOus5GrGS388qvLHOVNh6aXnCrSqKEHATOPQ==}
+  '@sentry/browser@11.27.0':
+    resolution: {integrity: sha512-IcijOfXOpmZ9IMiGL53mwDFwqI1fvj1J1F9tgNpN57uo8jBryvN0tuLutiS0uNJ9ZOoeE9dHX6fLwVThggpyRw==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/bundler-plugins@11.25.0':
-    resolution: {integrity: sha512-M+X7D09S1SDJ66iV52mCGHjFaF7YQ0xmZHgM3C507mhFur2ODS81xLyQ/cZVxNdD35gNLbXi7KcZNrifGREi9Q==}
+  '@sentry/bundler-plugins@11.27.0':
+    resolution: {integrity: sha512-ykJeB2X5tc4o22QRuCInKmRto2GwMgBRQv50sBHiNBO/JnEwFV5fzA1Wp4FPnncAru8ZoUzylNxY/amnH1dZcQ==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
     peerDependencies:
       rollup: '>=3.2.0'
@@ -5001,12 +5017,12 @@ packages:
     resolution: {integrity: sha512-JMjECG8vRRZUffebxoqx9BVorVd0J0u4t9xJGY3E2VAGce47v/C6JutV+5muoEXHgDrx68OnMFaQA8qNeD/0tw==}
     engines: {node: '>=14'}
 
-  '@sentry/core@11.25.0':
-    resolution: {integrity: sha512-N07+U8TLxjw8KNjC+R2E7987jnLx/NI5hcK7nVQoSVih4+40J+fi92ZJnTGrcvwmVRzrofo1vCkl1BTvEv5Qew==}
+  '@sentry/core@11.27.0':
+    resolution: {integrity: sha512-XOWLFj4ffYQTlLTSggrXW4dUgRv8FGvnGgQ2M9NoVw0frdpiXvuugmp3zWzVh3vq2qzE06kPlvFTr9lU2i/K2Q==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/feedback@11.25.0':
-    resolution: {integrity: sha512-3dhaCYAustMDhug3dV8wvkq3CaoF4o4noMbelDTH8vqGLXqwS+FmYJoF/1zTxu2T1dCtgHQr7pi6447LRWoV2w==}
+  '@sentry/feedback@11.27.0':
+    resolution: {integrity: sha512-rVtaisEXzIt4q5xfHgCJuKBMghcyy90OpO3BfL0XqTFzd2pecAnbiOWhlwzNy1Zb2rNutn5WxAdh5waySaVhCg==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
   '@sentry/http@1.0.0':
@@ -5035,28 +5051,28 @@ packages:
     peerDependencies:
       nitro: 3.0.260415-beta || 3.0.260429-beta || 3.0.260522-beta || 3.0.260603-beta || 3.0.260610-beta || 3.0.260903-beta
 
-  '@sentry/nitro@11.25.0':
-    resolution: {integrity: sha512-NL2yiwGVjKvTbOKvq1XxHjxeaSUeaWRBKl40TfqS8VljzHgB15w8IrvyEua9OLRD9qQzXYx6CDPfhNCstO3bOw==}
+  '@sentry/nitro@11.27.0':
+    resolution: {integrity: sha512-V19ajjDBjZc6R1QLinLnMFUynMPEsxpzizRoQxdpnixnsMIRo/9NhMlYDZj+ufURqWebE17LzD0aVVhPVz9k8w==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
     peerDependencies:
       nitro: '>=3.0.0-0 <4.0.0 || 3.0.260311-beta || 3.0.260415-beta || 3.0.260429-beta || 3.0.260522-beta || 3.0.260603-beta || 3.0.260610-beta || 3.0.260903-beta'
 
-  '@sentry/node@11.25.0':
-    resolution: {integrity: sha512-PWQgsP16ad3KXlATUPALR9idK8eM7+eHhEMD3eaI3QcJJRQQQAbPeih6OEMyvit6dagc/TLWs0I+SH16e8YTEQ==}
+  '@sentry/node@11.27.0':
+    resolution: {integrity: sha512-fFXRJ1vsioUq6X6RPfuDCtbSHp6LKwGm8fLidaC3Sario+bk3vBRF1UFm2oxOpId4aOmNafpKBlzUcLCXk/ERA==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/opentelemetry@11.25.0':
-    resolution: {integrity: sha512-+5VfzPmMCbaUg9+sL459GyYpzLCcmPN4ZJ5TyeGjp3IGLtN9BaDG4zeCscYmcGlf9XBSvgWSIAPLw4CWyUwSXg==}
+  '@sentry/opentelemetry@11.27.0':
+    resolution: {integrity: sha512-8rbiAiLnRob8EtujwfCHTJeB8TuiMPDb3J3R1UmIT31xVfVhxCjHDlWA/cJTdvYPvY7eH4PSywsdlYmR3Xbx5Q==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
     peerDependencies:
       '@opentelemetry/api': ^1.9.0
 
-  '@sentry/replay-canvas@11.25.0':
-    resolution: {integrity: sha512-/0/kJnfUxNmZ7+vkT2yc7Z2JWDcoBU6BNcGijyMqBV+hBVBjwy4o++fZJe4ZbKG9gf4QxCxV/nOcm/z3tJa/sQ==}
+  '@sentry/replay-canvas@11.27.0':
+    resolution: {integrity: sha512-zzyljHMRKUtKM3Fy4Nt8I3A1nnl0I0EVM3oDNfRdtPIrc38nEi8g+88//KxKiYeRaXLpq/QEQLQERkzv8qxVSQ==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/replay@11.25.0':
-    resolution: {integrity: sha512-Xqw3Z64PCwmcYMdpgLr+YpgpX/VEeYbEpB8ZdwJ59YskjHXjRh8N2ygpAYQ4U93QO+X5lqlshs+0lgEaPLBivQ==}
+  '@sentry/replay@11.27.0':
+    resolution: {integrity: sha512-g1Q08jeclI/ARLDFi4uNHoWqBimMVG1oqh1urOLSNqRafZV7/h9dXBPwLS5wedENhE+g2scWtODcAqOqf4y7Zg==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
   '@sentry/roach@0.4.0':
@@ -5068,12 +5084,12 @@ packages:
       vitest:
         optional: true
 
-  '@sentry/server-runtime-injection@11.25.0':
-    resolution: {integrity: sha512-9hAdm4x7KchDjDcVrrfF4qs2cMxigGBydDG0NZz0Cg4HUGHaVE+LB1xyLTLN+p5qrVcyZeHp6FQ2p3G+uB4mng==}
+  '@sentry/server-runtime-injection@11.27.0':
+    resolution: {integrity: sha512-iPLJTsidZ6J95VSHtCWgPRZIf7Yt8czZ/SZlLH3SZBfMfAB+MkT/zCzq3NAPVYa1+1G3ROEslovoVmS45xrVwg==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/server-utils@11.25.0':
-    resolution: {integrity: sha512-0Or6tHZUJ10MLdkdYGPNVltrFVxuY12WqY1KeiPnFd4FMAlmo71CUeGsasLwHk0MMKV48qprt4LN5XaQatpaPw==}
+  '@sentry/server-utils@11.27.0':
+    resolution: {integrity: sha512-FEEO30qQ9LmlJyVEuiLBsVAW59/KNBprnS8WZ12BuAr6LFpm1CrNPCl0PYR2cqnu4RL2esQ9tbKoCDQIPDfhIQ==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
   '@sentry/starlight-theme@0.9.1':
@@ -5894,15 +5910,6 @@ packages:
   '@vitest-evals/report-ui@0.16.1':
     resolution: {integrity: sha512-3oHbMntbksRWQB1Nu1j8UXIy8+we6iUng24wAKxhSli7vjIgkaX02JjjfXgK4CWG4DhgOQkwJqw+wNaOMduY5A==}
 
-  '@vitest/coverage-v8@4.1.12':
-    resolution: {integrity: sha512-6S7/iVknKglLAxMFxQGNppBI0iqJS2NgM6FBxavitj7KaDq/vywOWGf6dGu7F2L1Qy0G6S3uTp7aGshHrzK8JA==}
-    peerDependencies:
-      '@vitest/browser': 4.1.12
-      vitest: 4.1.12
-    peerDependenciesMeta:
-      '@vitest/browser':
-        optional: true
-
   '@vitest/expect@4.1.12':
     resolution: {integrity: sha512-vFlTt+YEu9WBpNjdGayNmlMVzrWPi1+sv853/7t2FU7hpO5gAFBKHzQmkCq5Xjpr+evegF2994LQT3hF3mRlqQ==}
 
@@ -6167,9 +6174,6 @@ packages:
   ast-types@0.16.3:
     resolution: {integrity: sha512-FvWoWYfSCM6kRxCSH+MGLHIKKGRL6A6AW7Zek2O32REPQRdg131428uRTKMBYAeRd3XXAaHDS60Wpri7CdKDrA==}
     engines: {node: '>=4'}
-
-  ast-v8-to-istanbul@1.0.3:
-    resolution: {integrity: sha512-jCMQ6ZylLPudp0CDfBmQBZUsrh1/8psbmu9ibeVWKuHWD0YrH9YABwlKu5kVEFoT0GCQQW9Z/SxfuEbbkGQCRg==}
 
   astring@1.9.0:
     resolution: {integrity: sha512-LElXdjswlqjWrPpJFg1Fx4wpkOCxj1TDHlSV4PlaRxHGWko024xICaa97ZkMfs6DRKlCguiAI+rbXv5GWwXIkg==}
@@ -6690,8 +6694,8 @@ packages:
   crossws@0.3.5:
     resolution: {integrity: sha512-ojKiDvcmByhwa8YYqbQI/hg7MEU0NC03+pSdEq4ZUnZR9xXpwk7E43SMNGkn+JxJGPFtNvQ48+vV2p+P1ml5PA==}
 
-  crossws@0.4.5:
-    resolution: {integrity: sha512-wUR89x/Rw7/8t+vn0CmGDYM9TD6VtARGb0LD5jq2wjtMy1vCP4M+sm6N6TigWeTYvnA8MoW29NqqXD0ep0rfBA==}
+  crossws@0.4.17:
+    resolution: {integrity: sha512-YG2kyfafNXKmu7e6k64yrj6whrw7m5sBIsOSXOlJ/72X3TQWRQuw8DhvXFDcBk8HF77PnTSygnm7xpYCTnFpow==}
     peerDependencies:
       srvx: '>=0.11.5'
     peerDependenciesMeta:
@@ -7274,6 +7278,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -7980,9 +7985,6 @@ packages:
   hookable@6.1.2:
     resolution: {integrity: sha512-+abwxtiEA52GCVIsQqut3S/uKTbUwYIp4Pe/vv+6py5XiXBCqMZHg6pA6Y5qhgLSEys0/cYuPbO0z1QFj5ZCmg==}
 
-  html-escaper@2.0.2:
-    resolution: {integrity: sha512-H2iMtd0I4Mt5eYiapRdIDjp+XzelXQ0tFE4JS7YFwFevXXMmOp9myNrUvCg0D6ws8iqkRPBfKHgbwig1SmlLfg==}
-
   html-escaper@3.0.3:
     resolution: {integrity: sha512-RuMffC89BOWQoY0WKGpIhn5gX3iI54O6nRA0yC124NYVtzjmFWBIiFd8M0x+ZdX0P9R4lADg1mgP8C7PxGOWuQ==}
 
@@ -8251,18 +8253,6 @@ packages:
     resolution: {integrity: sha512-6B3tLtFqtQS4ekarvLVMZ+X+VlvQekbe4taUkf/rhVO3d/h0M2rfARm/pXLcPEsjjMsFgrFgSrhQIxcSVrBz8w==}
     engines: {node: '>=18'}
 
-  istanbul-lib-coverage@3.2.2:
-    resolution: {integrity: sha512-O8dpsF+r0WV/8MNRKfnmrtCWhuKjxrq2w+jpzBL5UZKTi2LeVWnWOmWRxFlesJONmc+wLAGvKQZEOanko0LFTg==}
-    engines: {node: '>=8'}
-
-  istanbul-lib-report@3.0.1:
-    resolution: {integrity: sha512-GCfE1mtsHGOELCU8e/Z7YWzpmybrx/+dSTfLrvY8qRmaY6zXTKWn6WQIjaAFw069icm6GVMNkgu0NzI4iPZUNw==}
-    engines: {node: '>=10'}
-
-  istanbul-reports@3.2.0:
-    resolution: {integrity: sha512-HGYWWS/ehqTV3xN10i23tkPkpH46MLCIMFNCaaKNavAXTF1RkqxawEPtnjnGZ6XKSInBKkiOA5BKS+aZiY3AvA==}
-    engines: {node: '>=8'}
-
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
@@ -8279,9 +8269,6 @@ packages:
   joycon@3.1.1:
     resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
     engines: {node: '>=10'}
-
-  js-tokens@10.0.0:
-    resolution: {integrity: sha512-lM/UBzQmfJRo9ABXbPWemivdCW8V2G8FHaHdypQaIy523snUjog0W71ayWXTjiR+ixeMyVHN2XcpnTd/liPg/Q==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -8629,10 +8616,6 @@ packages:
   magicast@0.5.3:
     resolution: {integrity: sha512-pVKE4UdSQ7DvHzivsCIFx2BJn1mHG6KsyrFcaxFx6tONdneEuThrDx0Cj3AMg58KyN4pzYT+LHOotxDQDjNvkw==}
 
-  make-dir@4.0.0:
-    resolution: {integrity: sha512-hXdUTZYIVOt1Ex//jAQi+wTZZpUpwBj/0QsOzqegb3rGMMeJiSEu5xLHnYfBrRV4RH2+OCSOO95Is/7x1WJ4bw==}
-    engines: {node: '>=10'}
-
   markdown-extensions@2.0.0:
     resolution: {integrity: sha512-o5vL7aDWatOTX8LzaS1WMoaoxIiLRQJuIKKe2wAw6IeULDHaqbiqiggmx+pKvZDb1Sj+pE46Sn1T7lCqfFtg1Q==}
     engines: {node: '>=16'}
@@ -8643,6 +8626,7 @@ packages:
   marked-terminal@7.3.0:
     resolution: {integrity: sha512-t4rBvPsHc57uE/2nJOLmMbZCQ4tgAccAED3ngXQqW6g+TxA488JzJ+FK3lQkzBQOI1mRV/r/Kq+1ZlJ4D0owQw==}
     engines: {node: '>=16.0.0'}
+    deprecated: Contains a bug, please upgrade to 7.3.1
     peerDependencies:
       marked: '>=1 <16'
 
@@ -12139,8 +12123,6 @@ snapshots:
       reselect: 5.3.0
       use-sync-external-store: 1.7.0(react@19.2.6)
 
-  '@bcoe/v8-coverage@1.0.2': {}
-
   '@better-auth/core@1.7.14(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.4(zod@4.6.7))(jose@6.2.4)(kysely@0.29.4)(nanostores@1.4.1)':
     dependencies:
       '@better-auth/utils': 0.5.1
@@ -14631,24 +14613,24 @@ snapshots:
       typescript: 7.0.2
       zod: 4.6.7
 
-  '@sentry/browser-utils@11.25.0':
+  '@sentry/browser-utils@11.27.0':
     dependencies:
       '@sentry/conventions': 0.38.0
-      '@sentry/core': 11.25.0
+      '@sentry/core': 11.27.0
       web-vitals: 6.2.3
 
-  '@sentry/browser@11.25.0':
+  '@sentry/browser@11.27.0':
     dependencies:
-      '@sentry/browser-utils': 11.25.0
+      '@sentry/browser-utils': 11.27.0
       '@sentry/conventions': 0.38.0
-      '@sentry/core': 11.25.0
-      '@sentry/feedback': 11.25.0
-      '@sentry/replay': 11.25.0
-      '@sentry/replay-canvas': 11.25.0
+      '@sentry/core': 11.27.0
+      '@sentry/feedback': 11.27.0
+      '@sentry/replay': 11.27.0
+      '@sentry/replay-canvas': 11.27.0
 
-  '@sentry/bundler-plugins@11.25.0':
+  '@sentry/bundler-plugins@11.27.0':
     dependencies:
-      '@sentry/core': 11.25.0
+      '@sentry/core': 11.27.0
       glob: 14.0.6
       magic-string: 1.4.5
       oxc-parser: 0.152.0
@@ -14656,13 +14638,13 @@ snapshots:
 
   '@sentry/conventions@0.38.0': {}
 
-  '@sentry/core@11.25.0':
+  '@sentry/core@11.27.0':
     dependencies:
       '@sentry/conventions': 0.38.0
 
-  '@sentry/feedback@11.25.0':
+  '@sentry/feedback@11.27.0':
     dependencies:
-      '@sentry/core': 11.25.0
+      '@sentry/core': 11.27.0
 
   '@sentry/http@1.0.0':
     dependencies:
@@ -14674,7 +14656,7 @@ snapshots:
       '@dnd-kit/core': 6.3.1(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@dnd-kit/sortable': 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(react@19.2.6)
       '@lexical/react': 0.53.0(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@7.0.2)
-      '@sentry/browser': 11.25.0
+      '@sentry/browser': 11.27.0
       '@sentry/junior': file:packages/junior(@types/node@24.19.2)(nitro@3.0.260522-beta(jiti@2.7.0))(typescript@7.0.2)
       '@sentry/junior-plugin-api': file:packages/junior-plugin-api
       '@tanstack/react-query': 5.100.14(react@19.2.6)
@@ -14851,12 +14833,12 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@sentry/junior-testing@file:packages/junior-testing(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(vitest@4.1.12)':
+  '@sentry/junior-testing@file:packages/junior-testing(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(vitest@4.1.12(@types/node@24.19.2)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0))':
     dependencies:
       '@electric-sql/pglite': 0.4.6
       drizzle-orm: 1.0.0-rc.6(@electric-sql/pglite@0.4.6)(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7)
       pg: 8.21.0
-      vitest: 4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0)
+      vitest: 4.1.12(@types/node@24.19.2)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0)
       zod: 4.6.7
     transitivePeerDependencies:
       - '@aws-sdk/client-rds-data'
@@ -14906,7 +14888,7 @@ snapshots:
       - typebox
       - valibot
 
-  '@sentry/junior-testing@file:packages/junior-testing(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(vitest@4.1.12)':
+  '@sentry/junior-testing@file:packages/junior-testing(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))':
     dependencies:
       '@electric-sql/pglite': 0.4.6
       drizzle-orm: 1.0.0-rc.6(@electric-sql/pglite@0.4.6)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7)
@@ -14961,7 +14943,7 @@ snapshots:
       - typebox
       - valibot
 
-  '@sentry/junior-testing@file:packages/junior-testing(vitest@4.1.12)':
+  '@sentry/junior-testing@file:packages/junior-testing(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))':
     dependencies:
       '@electric-sql/pglite': 0.4.6
       drizzle-orm: 1.0.0-rc.6(@electric-sql/pglite@0.4.6)(pg@8.21.0)(zod@4.6.7)
@@ -15033,9 +15015,9 @@ snapshots:
       '@sentry/api': 3.2.0(typescript@7.0.2)(zod@4.6.7)
       '@sentry/http': 1.0.0
       '@sentry/junior-plugin-api': file:packages/junior-plugin-api
-      '@sentry/nitro': 11.25.0(nitro@3.0.260522-beta(jiti@2.7.0))
-      '@sentry/node': 11.25.0
-      '@sentry/server-utils': 11.25.0
+      '@sentry/nitro': 11.27.0(nitro@3.0.260522-beta(jiti@2.7.0))
+      '@sentry/node': 11.27.0
+      '@sentry/server-utils': 11.27.0
       '@sinclair/typebox': 0.34.52
       '@slack/types': 3.3.0
       '@slack/web-api': 7.16.0
@@ -15149,7 +15131,7 @@ snapshots:
       - webpack
       - ws
 
-  '@sentry/junior@file:packages/junior(@types/node@24.19.2)(nitro@3.0.260522-beta)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@7.0.2)(vitest@4.1.12)':
+  '@sentry/junior@file:packages/junior(@types/node@24.19.2)(nitro@3.0.260522-beta)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@7.0.2)(vitest@4.1.12(@types/node@24.19.2)(happy-dom@21.0.4)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))':
     dependencies:
       '@agentclientprotocol/sdk': 1.3.0(zod@4.6.7)
       '@ai-sdk/gateway': 4.0.126(zod@4.6.7)
@@ -15166,9 +15148,9 @@ snapshots:
       '@sentry/api': 3.2.0(typescript@7.0.2)(zod@4.6.7)
       '@sentry/http': 1.0.0
       '@sentry/junior-plugin-api': file:packages/junior-plugin-api
-      '@sentry/nitro': 11.25.0(nitro@3.0.260522-beta)
-      '@sentry/node': 11.25.0
-      '@sentry/server-utils': 11.25.0
+      '@sentry/nitro': 11.27.0(nitro@3.0.260522-beta)
+      '@sentry/node': 11.27.0
+      '@sentry/server-utils': 11.27.0
       '@sinclair/typebox': 0.34.52
       '@slack/types': 3.3.0
       '@slack/web-api': 7.16.0
@@ -15179,7 +15161,7 @@ snapshots:
       '@vercel/sandbox': 4.0.0
       ai: 7.0.153(zod@4.6.7)
       aws4fetch: 1.0.20
-      better-auth: 1.7.14(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(vitest@4.1.12)
+      better-auth: 1.7.14(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(vitest@4.1.12(@types/node@24.19.2)(happy-dom@21.0.4)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))
       chat: 4.29.0(ai@7.0.153(zod@4.6.7))(zod@4.6.7)
       commander: 14.0.3
       diff: 8.0.4
@@ -15282,7 +15264,7 @@ snapshots:
       - webpack
       - ws
 
-  '@sentry/junior@file:packages/junior(@types/node@24.19.2)(typescript@7.0.2)(vitest@4.1.12)':
+  '@sentry/junior@file:packages/junior(@types/node@24.19.2)(typescript@7.0.2)(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))':
     dependencies:
       '@agentclientprotocol/sdk': 1.3.0(zod@4.6.7)
       '@ai-sdk/gateway': 4.0.126(zod@4.6.7)
@@ -15299,9 +15281,9 @@ snapshots:
       '@sentry/api': 3.2.0(typescript@7.0.2)(zod@4.6.7)
       '@sentry/http': 1.0.0
       '@sentry/junior-plugin-api': file:packages/junior-plugin-api
-      '@sentry/nitro': 11.25.0
-      '@sentry/node': 11.25.0
-      '@sentry/server-utils': 11.25.0
+      '@sentry/nitro': 11.27.0
+      '@sentry/node': 11.27.0
+      '@sentry/server-utils': 11.27.0
       '@sinclair/typebox': 0.34.52
       '@slack/types': 3.3.0
       '@slack/web-api': 7.16.0
@@ -15312,7 +15294,7 @@ snapshots:
       '@vercel/sandbox': 4.0.0
       ai: 7.0.153(zod@4.6.7)
       aws4fetch: 1.0.20
-      better-auth: 1.7.14(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(vitest@4.1.12)
+      better-auth: 1.7.14(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))
       chat: 4.29.0(ai@7.0.153(zod@4.6.7))(zod@4.6.7)
       commander: 14.0.3
       diff: 8.0.4
@@ -15414,97 +15396,97 @@ snapshots:
       - webpack
       - ws
 
-  '@sentry/nitro@11.25.0':
+  '@sentry/nitro@11.27.0':
     dependencies:
-      '@sentry/bundler-plugins': 11.25.0
-      '@sentry/core': 11.25.0
-      '@sentry/node': 11.25.0
-      '@sentry/server-runtime-injection': 11.25.0
-      '@sentry/server-utils': 11.25.0
+      '@sentry/bundler-plugins': 11.27.0
+      '@sentry/core': 11.27.0
+      '@sentry/node': 11.27.0
+      '@sentry/server-runtime-injection': 11.27.0
+      '@sentry/server-utils': 11.27.0
     transitivePeerDependencies:
       - rollup
       - webpack
 
-  '@sentry/nitro@11.25.0(nitro@3.0.260522-beta(@vercel/blob@2.8.0)(@vercel/functions@3.6.0)(@vercel/queue@0.2.0)(aws4fetch@1.0.20)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(jiti@2.7.0))':
+  '@sentry/nitro@11.27.0(nitro@3.0.260522-beta(@vercel/blob@2.8.0)(@vercel/functions@3.6.0)(@vercel/queue@0.2.0)(aws4fetch@1.0.20)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(jiti@2.7.0))':
     dependencies:
-      '@sentry/bundler-plugins': 11.25.0
-      '@sentry/core': 11.25.0
-      '@sentry/node': 11.25.0
-      '@sentry/server-runtime-injection': 11.25.0
-      '@sentry/server-utils': 11.25.0
+      '@sentry/bundler-plugins': 11.27.0
+      '@sentry/core': 11.27.0
+      '@sentry/node': 11.27.0
+      '@sentry/server-runtime-injection': 11.27.0
+      '@sentry/server-utils': 11.27.0
       nitro: 3.0.260522-beta(@vercel/blob@2.8.0)(@vercel/functions@3.6.0)(@vercel/queue@0.2.0)(aws4fetch@1.0.20)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(jiti@2.7.0)
     transitivePeerDependencies:
       - rollup
       - webpack
 
-  '@sentry/nitro@11.25.0(nitro@3.0.260522-beta(jiti@2.7.0))':
+  '@sentry/nitro@11.27.0(nitro@3.0.260522-beta(jiti@2.7.0))':
     dependencies:
-      '@sentry/bundler-plugins': 11.25.0
-      '@sentry/core': 11.25.0
-      '@sentry/node': 11.25.0
-      '@sentry/server-runtime-injection': 11.25.0
-      '@sentry/server-utils': 11.25.0
+      '@sentry/bundler-plugins': 11.27.0
+      '@sentry/core': 11.27.0
+      '@sentry/node': 11.27.0
+      '@sentry/server-runtime-injection': 11.27.0
+      '@sentry/server-utils': 11.27.0
       nitro: 3.0.260522-beta(jiti@2.7.0)
     transitivePeerDependencies:
       - rollup
       - webpack
 
-  '@sentry/nitro@11.25.0(nitro@3.0.260522-beta)':
+  '@sentry/nitro@11.27.0(nitro@3.0.260522-beta)':
     dependencies:
-      '@sentry/bundler-plugins': 11.25.0
-      '@sentry/core': 11.25.0
-      '@sentry/node': 11.25.0
-      '@sentry/server-runtime-injection': 11.25.0
-      '@sentry/server-utils': 11.25.0
+      '@sentry/bundler-plugins': 11.27.0
+      '@sentry/core': 11.27.0
+      '@sentry/node': 11.27.0
+      '@sentry/server-runtime-injection': 11.27.0
+      '@sentry/server-utils': 11.27.0
       nitro: 3.0.260522-beta
     transitivePeerDependencies:
       - rollup
       - webpack
 
-  '@sentry/node@11.25.0':
+  '@sentry/node@11.27.0':
     dependencies:
       '@opentelemetry/api': 1.9.1
-      '@sentry/bundler-plugins': 11.25.0
+      '@sentry/bundler-plugins': 11.27.0
       '@sentry/conventions': 0.38.0
-      '@sentry/core': 11.25.0
-      '@sentry/opentelemetry': 11.25.0(@opentelemetry/api@1.9.1)
-      '@sentry/server-runtime-injection': 11.25.0
-      '@sentry/server-utils': 11.25.0
+      '@sentry/core': 11.27.0
+      '@sentry/opentelemetry': 11.27.0(@opentelemetry/api@1.9.1)
+      '@sentry/server-runtime-injection': 11.27.0
+      '@sentry/server-utils': 11.27.0
     transitivePeerDependencies:
       - rollup
       - webpack
 
-  '@sentry/opentelemetry@11.25.0(@opentelemetry/api@1.9.1)':
+  '@sentry/opentelemetry@11.27.0(@opentelemetry/api@1.9.1)':
     dependencies:
       '@opentelemetry/api': 1.9.1
       '@sentry/conventions': 0.38.0
-      '@sentry/core': 11.25.0
+      '@sentry/core': 11.27.0
 
-  '@sentry/replay-canvas@11.25.0':
+  '@sentry/replay-canvas@11.27.0':
     dependencies:
-      '@sentry/browser-utils': 11.25.0
-      '@sentry/core': 11.25.0
-      '@sentry/replay': 11.25.0
+      '@sentry/browser-utils': 11.27.0
+      '@sentry/core': 11.27.0
+      '@sentry/replay': 11.27.0
 
-  '@sentry/replay@11.25.0':
+  '@sentry/replay@11.27.0':
     dependencies:
-      '@sentry/browser-utils': 11.25.0
-      '@sentry/core': 11.25.0
+      '@sentry/browser-utils': 11.27.0
+      '@sentry/core': 11.27.0
 
-  '@sentry/roach@0.4.0(vitest@4.1.12)':
+  '@sentry/roach@0.4.0(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))':
     optionalDependencies:
       vitest: 4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1)
 
-  '@sentry/server-runtime-injection@11.25.0':
+  '@sentry/server-runtime-injection@11.27.0':
     dependencies:
-      '@sentry/core': 11.25.0
-      '@sentry/server-utils': 11.25.0
+      '@sentry/core': 11.27.0
+      '@sentry/server-utils': 11.27.0
 
-  '@sentry/server-utils@11.25.0':
+  '@sentry/server-utils@11.27.0':
     dependencies:
       '@opentelemetry/api': 1.9.1
       '@sentry/conventions': 0.38.0
-      '@sentry/core': 11.25.0
+      '@sentry/core': 11.27.0
 
   '@sentry/starlight-theme@0.9.1(@astrojs/starlight@0.41.5(astro@7.3.3(@types/node@24.19.2)(tsx@4.22.3)(yaml@2.9.1))(typescript@6.0.3))':
     dependencies:
@@ -16548,20 +16530,6 @@ snapshots:
     dependencies:
       '@vitest-evals/core': 0.16.1
 
-  '@vitest/coverage-v8@4.1.12(vitest@4.1.12)':
-    dependencies:
-      '@bcoe/v8-coverage': 1.0.2
-      '@vitest/utils': 4.1.12
-      ast-v8-to-istanbul: 1.0.3
-      istanbul-lib-coverage: 3.2.2
-      istanbul-lib-report: 3.0.1
-      istanbul-reports: 3.2.0
-      magicast: 0.5.3
-      obug: 2.1.4
-      std-env: 4.1.0
-      tinyrainbow: 3.1.0
-      vitest: 4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0)
-
   '@vitest/expect@4.1.12':
     dependencies:
       '@standard-schema/spec': 1.1.0
@@ -16836,12 +16804,6 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
-  ast-v8-to-istanbul@1.0.3:
-    dependencies:
-      '@jridgewell/trace-mapping': 0.3.31
-      estree-walker: 3.0.3
-      js-tokens: 10.0.0
-
   astring@1.9.0: {}
 
   astro-expressive-code@0.44.1(astro@7.3.3(@types/node@24.19.2)(tsx@4.22.3)(yaml@2.9.1)):
@@ -16997,7 +16959,7 @@ snapshots:
       is-alphanumerical: 2.0.1
       is-decimal: 2.0.1
 
-  better-auth@1.7.14(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(vitest@4.1.12):
+  better-auth@1.7.14(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(vitest@4.1.12(@types/node@24.19.2)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0)):
     dependencies:
       '@better-auth/core': 1.7.14(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.4(zod@4.6.7))(jose@6.2.4)(kysely@0.29.4)(nanostores@1.4.1)
       '@better-auth/drizzle-adapter': 1.7.14(@better-auth/core@1.7.14(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.4(zod@4.6.7))(jose@6.2.4)(kysely@0.29.4)(nanostores@1.4.1))(@better-auth/utils@0.5.1)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))
@@ -17020,7 +16982,7 @@ snapshots:
       drizzle-kit: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))
       drizzle-orm: 1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7)
       pg: 8.21.0
-      vitest: 4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0)
+      vitest: 4.1.12(@types/node@24.19.2)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0)
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
@@ -17049,7 +17011,7 @@ snapshots:
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
-  better-auth@1.7.14(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(vitest@4.1.12):
+  better-auth@1.7.14(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(vitest@4.1.12(@types/node@24.19.2)(happy-dom@21.0.4)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1)):
     dependencies:
       '@better-auth/core': 1.7.14(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.4(zod@4.6.7))(jose@6.2.4)(kysely@0.29.4)(nanostores@1.4.1)
       '@better-auth/drizzle-adapter': 1.7.14(@better-auth/core@1.7.14(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.4(zod@4.6.7))(jose@6.2.4)(kysely@0.29.4)(nanostores@1.4.1))(@better-auth/utils@0.5.1)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))
@@ -17073,11 +17035,11 @@ snapshots:
       pg: 8.21.0
       react: 19.2.6
       react-dom: 19.2.6(react@19.2.6)
-      vitest: 4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(happy-dom@21.0.4)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1)
+      vitest: 4.1.12(@types/node@24.19.2)(happy-dom@21.0.4)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
-  better-auth@1.7.14(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(vitest@4.1.12):
+  better-auth@1.7.14(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))(pg@8.21.0)(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1)):
     dependencies:
       '@better-auth/core': 1.7.14(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.4(zod@4.6.7))(jose@6.2.4)(kysely@0.29.4)(nanostores@1.4.1)
       '@better-auth/drizzle-adapter': 1.7.14(@better-auth/core@1.7.14(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.4(zod@4.6.7))(jose@6.2.4)(kysely@0.29.4)(nanostores@1.4.1))(@better-auth/utils@0.5.1)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.52)(pg@8.21.0)(zod@4.6.7))
@@ -17446,7 +17408,9 @@ snapshots:
     dependencies:
       uncrypto: 0.1.3
 
-  crossws@0.4.5(srvx@0.11.16):
+  crossws@0.4.17: {}
+
+  crossws@0.4.17(srvx@0.11.16):
     optionalDependencies:
       srvx: 0.11.16
 
@@ -18006,14 +17970,14 @@ snapshots:
 
   env-runner@0.1.9:
     dependencies:
-      crossws: 0.4.5(srvx@0.11.16)
+      crossws: 0.4.17(srvx@0.11.16)
       exsolve: 1.0.8
       httpxy: 0.5.3
       srvx: 0.11.16
 
   env-runner@0.1.9(@vercel/queue@0.2.0):
     dependencies:
-      crossws: 0.4.5(srvx@0.11.16)
+      crossws: 0.4.17(srvx@0.11.16)
       exsolve: 1.0.8
       httpxy: 0.5.3
       srvx: 0.11.16
@@ -18698,12 +18662,19 @@ snapshots:
       ufo: 1.6.4
       uncrypto: 0.1.3
 
-  h3@2.0.1-rc.22(crossws@0.4.5(srvx@0.11.16)):
+  h3@2.0.1-rc.22(crossws@0.4.17(srvx@0.11.16)):
     dependencies:
       rou3: 0.8.1
       srvx: 0.11.16
     optionalDependencies:
-      crossws: 0.4.5(srvx@0.11.16)
+      crossws: 0.4.17(srvx@0.11.16)
+
+  h3@2.0.1-rc.22(crossws@0.4.17):
+    dependencies:
+      rou3: 0.8.1
+      srvx: 0.11.16
+    optionalDependencies:
+      crossws: 0.4.17
 
   hachure-fill@0.5.2: {}
 
@@ -18936,8 +18907,6 @@ snapshots:
 
   hookable@6.1.2: {}
 
-  html-escaper@2.0.2: {}
-
   html-escaper@3.0.3: {}
 
   html-url-attributes@3.0.1: {}
@@ -19145,19 +19114,6 @@ snapshots:
 
   isexe@3.1.5: {}
 
-  istanbul-lib-coverage@3.2.2: {}
-
-  istanbul-lib-report@3.0.1:
-    dependencies:
-      istanbul-lib-coverage: 3.2.2
-      make-dir: 4.0.0
-      supports-color: 7.2.0
-
-  istanbul-reports@3.2.0:
-    dependencies:
-      html-escaper: 2.0.2
-      istanbul-lib-report: 3.0.1
-
   jiti@2.7.0: {}
 
   jose@5.9.6: {}
@@ -19167,8 +19123,6 @@ snapshots:
   jose@6.2.4: {}
 
   joycon@3.1.1: {}
-
-  js-tokens@10.0.0: {}
 
   js-tokens@4.0.0: {}
 
@@ -19454,10 +19408,6 @@ snapshots:
       '@babel/parser': 7.29.8
       '@babel/types': 7.29.8
       source-map-js: 1.2.1
-
-  make-dir@4.0.0:
-    dependencies:
-      semver: 7.8.5
 
   markdown-extensions@2.0.0: {}
 
@@ -20140,10 +20090,10 @@ snapshots:
   nitro@3.0.260522-beta:
     dependencies:
       consola: 3.4.2
-      crossws: 0.4.5(srvx@0.11.16)
+      crossws: 0.4.17(srvx@0.11.16)
       db0: 0.3.4
       env-runner: 0.1.9
-      h3: 2.0.1-rc.22(crossws@0.4.5(srvx@0.11.16))
+      h3: 2.0.1-rc.22(crossws@0.4.17(srvx@0.11.16))
       hookable: 6.1.1
       nf3: 0.3.17
       ocache: 0.1.4
@@ -20187,10 +20137,10 @@ snapshots:
   nitro@3.0.260522-beta(@vercel/blob@2.8.0)(@vercel/functions@3.6.0)(@vercel/queue@0.2.0)(aws4fetch@1.0.20)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(jiti@2.7.0):
     dependencies:
       consola: 3.4.2
-      crossws: 0.4.5(srvx@0.11.16)
+      crossws: 0.4.17(srvx@0.11.16)
       db0: 0.3.4(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))
       env-runner: 0.1.9(@vercel/queue@0.2.0)
-      h3: 2.0.1-rc.22(crossws@0.4.5(srvx@0.11.16))
+      h3: 2.0.1-rc.22(crossws@0.4.17)
       hookable: 6.1.1
       nf3: 0.3.17
       ocache: 0.1.4
@@ -20237,10 +20187,10 @@ snapshots:
   nitro@3.0.260522-beta(jiti@2.7.0):
     dependencies:
       consola: 3.4.2
-      crossws: 0.4.5(srvx@0.11.16)
+      crossws: 0.4.17(srvx@0.11.16)
       db0: 0.3.4
       env-runner: 0.1.9
-      h3: 2.0.1-rc.22(crossws@0.4.5(srvx@0.11.16))
+      h3: 2.0.1-rc.22(crossws@0.4.17(srvx@0.11.16))
       hookable: 6.1.1
       nf3: 0.3.17
       ocache: 0.1.4
@@ -22577,7 +22527,7 @@ snapshots:
     optionalDependencies:
       vite: 8.0.14(@types/node@24.19.2)(esbuild@0.28.1)(tsx@4.22.3)(yaml@2.9.1)
 
-  vitest-evals@0.16.1(ai@7.0.153(zod@4.6.7))(tinyrainbow@3.1.0)(vitest@4.1.12)(zod@4.6.7):
+  vitest-evals@0.16.1(ai@7.0.153(zod@4.6.7))(tinyrainbow@3.1.0)(vitest@4.1.12(@types/node@24.19.2)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1))(zod@4.6.7):
     dependencies:
       '@vitest-evals/core': 0.16.1
       '@vitest-evals/report-ui': 0.16.1
@@ -22587,7 +22537,7 @@ snapshots:
       ai: 7.0.153(zod@4.6.7)
       zod: 4.6.7
 
-  vitest@4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(happy-dom@21.0.4)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1):
+  vitest@4.1.12(@types/node@24.19.2)(happy-dom@21.0.4)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.1):
     dependencies:
       '@vitest/expect': 4.1.12
       '@vitest/mocker': 4.1.12(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(vite@8.0.14(@types/node@24.19.2)(tsx@4.22.3)(yaml@2.9.1))
@@ -22611,7 +22561,6 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 24.19.2
-      '@vitest/coverage-v8': 4.1.12(vitest@4.1.12)
       happy-dom: 21.0.4
     transitivePeerDependencies:
       - '@vitejs/devtools'
@@ -22627,7 +22576,7 @@ snapshots:
       - tsx
       - yaml
 
-  vitest@4.1.12(@types/node@24.19.2)(@vitest/coverage-v8@4.1.12)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0):
+  vitest@4.1.12(@types/node@24.19.2)(jiti@2.7.0)(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(tsx@4.22.3)(yaml@2.9.0):
     dependencies:
       '@vitest/expect': 4.1.12
       '@vitest/mocker': 4.1.12(msw@2.14.6(@types/node@24.19.2)(typescript@7.0.2))(vite@8.0.14(@types/node@24.19.2)(jiti@2.7.0)(tsx@4.22.3)(yaml@2.9.0))
@@ -22651,7 +22600,6 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 24.19.2
-      '@vitest/coverage-v8': 4.1.12(vitest@4.1.12)
     transitivePeerDependencies:
       - '@vitejs/devtools'
       - esbuild

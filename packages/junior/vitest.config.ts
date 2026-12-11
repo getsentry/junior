@@ -94,11 +94,5 @@ export default defineConfig({
       "tests/fixtures/setup.ts",
       "tests/fixtures/logging.ts",
     ],
-    coverage: {
-      provider: "v8",
-      reporter: ["json", "lcov"],
-      reportsDirectory: "./coverage",
-      include: ["src/**/*.{ts,tsx}"],
-    },
   },
 });

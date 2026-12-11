@@ -5,9 +5,9 @@
 import { markdownPlainText } from "@sentry/junior-plugin-api";
 import type * as z from "zod";
 import {
-  conversationDetailReportSchema,
-  conversationPendingMessagesReportSchema,
-  conversationWatchesReportSchema,
+  threadDetailReportSchema,
+  threadPendingMessagesReportSchema,
+  threadWatchesReportSchema,
 } from "@/api/schema";
 import {
   CODE_MODE_CALL_STATUS_TEXT,
@@ -27,8 +27,8 @@ import { EARLIER_MESSAGES_KEY, type VisibleMessage } from "./judge";
 /** Header that selects the signed-in person for a fixture API request. */
 export const VIEWER_HEADER = "x-fixture-viewer";
 
-type ConversationDetail = z.infer<typeof conversationDetailReportSchema>;
-type ReportEvent = ConversationDetail["events"][number];
+type ThreadDetail = z.infer<typeof threadDetailReportSchema>;
+type ReportEvent = ThreadDetail["events"][number];
 
 /** An assistant message that people saw. */
 export interface Reply {
@@ -201,11 +201,11 @@ export interface CallEvents {
 }
 
 /** Read one Conversation through `GET /api/conversations/:id`. */
-export async function readConversationDetail(
+export async function readThreadDetail(
   api: RequestApp,
   conversationId: string,
   viewerEmail: string,
-): Promise<ConversationDetail> {
+): Promise<ThreadDetail> {
   const response = await api.request(
     `/api/conversations/${encodeURIComponent(conversationId)}?limit=1000`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
@@ -215,11 +215,11 @@ export async function readConversationDetail(
       `Conversation detail returned ${response.status}: ${await response.text()}`,
     );
   }
-  return conversationDetailReportSchema.parse(await response.json());
+  return threadDetailReportSchema.parse(await response.json());
 }
 
 /** Slack user ids of the participants that the dashboard lists. */
-export function participantSlackUserIds(detail: ConversationDetail): string[] {
+export function participantSlackUserIds(detail: ThreadDetail): string[] {
   return (detail.participants ?? []).flatMap((participant) =>
     participant.slackUserId ? [participant.slackUserId] : [],
   );
@@ -247,7 +247,7 @@ export async function readFailedCallRun(args: {
     const record =
       typeof args.target === "function" ? args.target() : args.target;
     if (record.started) {
-      const detail = await readConversationDetail(
+      const detail = await readThreadDetail(
         args.api,
         record.conversationId,
         record.viewerEmail,
@@ -290,9 +290,7 @@ export async function readWatchIds(
       `Watches returned ${response.status}: ${await response.text()}`,
     );
   }
-  const { watches } = conversationWatchesReportSchema.parse(
-    await response.json(),
-  );
+  const { watches } = threadWatchesReportSchema.parse(await response.json());
   return watches.map((watch) => watch.id);
 }
 
@@ -320,7 +318,7 @@ export async function readAuthorizationPrompt(
       `Pending messages returned ${response.status}: ${await response.text()}`,
     );
   }
-  const { authorization } = conversationPendingMessagesReportSchema.parse(
+  const { authorization } = threadPendingMessagesReportSchema.parse(
     await response.json(),
   );
   return authorization
@@ -332,7 +330,7 @@ export async function readAuthorizationPrompt(
 export const BEFORE_FIRST_EVENT = -1;
 
 /** Return the last event sequence of a Conversation. */
-export function lastEventSeq(detail: ConversationDetail): number {
+export function lastEventSeq(detail: ThreadDetail): number {
   return detail.events.at(-1)?.seq ?? BEFORE_FIRST_EVENT;
 }
 
@@ -346,7 +344,7 @@ function authorName(event: ReportEvent): string | undefined {
 export function readCallEvents(args: {
   afterSeq: number;
   conversationId: string;
-  detail: ConversationDetail;
+  detail: ThreadDetail;
 }): CallEvents {
   const replies: Reply[] = [];
   const visibleMessages: VisibleMessage[] = [];

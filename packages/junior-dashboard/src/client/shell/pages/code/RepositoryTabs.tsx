@@ -4,7 +4,7 @@ import type { CodeRepositoryReport } from "@sentry/junior/api/schema";
 import { codeChangeStateSchema } from "@sentry/junior-plugin-api";
 
 import {
-  useCodeRepositoryConversationsData,
+  useCodeRepositoryThreadsData,
   useCodeRepositoryData,
 } from "../../../api";
 import { EmptyTelemetry } from "../../../components/EmptyTelemetry";
@@ -16,16 +16,16 @@ import {
 } from "../../../components/Pagination";
 import { Card } from "../../../components/layout/Card";
 import { Skeleton } from "../../../components/ui/skeleton";
-import { ConversationHomeList } from "../../conversations/ConversationHomeList";
-import { newestFirst } from "../../../conversations/conversationSections";
-import { buildConversations } from "../../../format";
+import { ThreadHomeList } from "../../threads/ThreadHomeList";
+import { newestFirst } from "../../../threads/threadSections";
+import { buildThreads } from "../../../format";
 import {
-  ConversationStateFilters,
-  conversationStateOf,
-  inConversationState,
+  ThreadStateFilters,
+  threadStateOf,
+  inThreadState,
   pinnedOnlyOf,
 } from "../../../inbox/inboxFilters";
-import { useWaitingConversations } from "../../../inbox/queries";
+import { useWaitingThreads } from "../../../inbox/queries";
 import { CodeChangeRows } from "../../../pages/code/CodeChangeRow";
 import { getDashboardTimeZone } from "../../../time";
 
@@ -54,22 +54,22 @@ export function RepositoryRowsLoading(props: { label: string }) {
  * stays in its time section. `?state=` shows the Conversations in one viewer
  * state, or `?pinned=1` only the viewer's pins, in one control.
  */
-export function RepositoryConversationsTab(props: { repositoryId: string }) {
+export function RepositoryThreadsTab(props: { repositoryId: string }) {
   const [page, setPage] = useState(1);
   const [params] = useSearchParams();
   const pinnedOnly = pinnedOnlyOf(params);
-  const state = pinnedOnly ? "all" : conversationStateOf(params);
+  const state = pinnedOnly ? "all" : threadStateOf(params);
   useEffect(() => {
     setPage(1);
   }, [pinnedOnly, state]);
-  const feed = useCodeRepositoryConversationsData(props.repositoryId);
-  const waitingConversations = useWaitingConversations();
+  const feed = useCodeRepositoryThreadsData(props.repositoryId);
+  const waitingConversations = useWaitingThreads();
   const conversations = newestFirst(
-    buildConversations(feed.data?.conversations ?? []),
+    buildThreads(feed.data?.conversations ?? []),
   ).filter(
     (conversation) =>
       (!pinnedOnly || conversation.pinnedAt) &&
-      inConversationState(
+      inThreadState(
         conversation,
         waitingConversations.has(conversation.id),
         state,
@@ -78,7 +78,7 @@ export function RepositoryConversationsTab(props: { repositoryId: string }) {
   return (
     <section aria-label="Conversations" className="grid gap-3">
       <div className="flex items-center justify-end gap-2">
-        <ConversationStateFilters
+        <ThreadStateFilters
           pinned={pinnedOnly}
           search={params.toString()}
           state={state}
@@ -89,7 +89,7 @@ export function RepositoryConversationsTab(props: { repositoryId: string }) {
           Conversations are unavailable. Try refreshing the dashboard.
         </EmptyTelemetry>
       ) : (
-        <ConversationHomeList
+        <ThreadHomeList
           conversations={pageItems(conversations, page, PAGE_SIZE)}
           emptyLabel={
             state !== "all"

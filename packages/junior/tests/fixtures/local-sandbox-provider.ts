@@ -38,8 +38,12 @@ export interface LocalSandboxProvider extends SandboxProvider {
   removePath(sandboxPath: string): Promise<void>;
   /** How many Sandboxes the provider made. */
   created(): number;
+  /** The next Sandbox that the provider makes fails with `error`. */
+  failNextCreate(error: Error): void;
   /** How many sessions were stopped, such as an old one that was replaced. */
   stopped(): number;
+  /** The latest deadline that `keepRunningUntil` set for a Sandbox. */
+  keptRunningUntil(name: string): number | undefined;
   /** Delete every directory that the provider made. */
   close(): Promise<void>;
 }
@@ -119,12 +123,16 @@ export function createLocalSandboxProvider({
   const egressSessions: string[] = [];
   let egressProxy: Promise<EgressProxy> | undefined;
   const named = new Map<string, string>();
+  // The directory of each Sandbox id, and the deadlines that keepalive set.
+  const roots = new Map<string, string>();
+  const deadlines = new Map<string, number>();
   const snapshots = new Map<string, string>();
   // The ports that each Sandbox directory serves a Preview of.
   const previewPorts = new Map<string, Set<number>>();
   let latestRoot: string | undefined;
   let sequence = 0;
   let created = 0;
+  let nextCreateError: Error | undefined;
   let stopped = 0;
   // Each Sandbox directory's running session. A stop ends it, and the next
   // get starts a new one there, with the same files.
@@ -208,6 +216,7 @@ export function createLocalSandboxProvider({
 
   const session = (root: string, sandboxId: string): SandboxSession => {
     latestRoot = root;
+    roots.set(sandboxId, root);
     const running = runningSession(root);
     const sessionId = `${sandboxId}:session-${running.number}`;
     const ports = previewPorts.get(root) ?? new Set<number>();
@@ -236,7 +245,7 @@ export function createLocalSandboxProvider({
         return previewUrl(port);
       },
       previewUrls: () => [...ports].map(previewUrl),
-      extendTimeout: async () => {},
+      keepRunningUntil: async () => {},
       mkDir: async (dirPath) => {
         await fs.mkdir(hostPath(root, dirPath), { recursive: true });
       },
@@ -284,6 +293,9 @@ export function createLocalSandboxProvider({
       isCommandStreamInterrupted: () => false,
     },
     async createSession(input) {
+      const error = nextCreateError;
+      nextCreateError = undefined;
+      if (error) throw error;
       created += 1;
       const root = await makeDirectory();
       const snapshot = input.snapshotId && snapshots.get(input.snapshotId);
@@ -319,8 +331,20 @@ export function createLocalSandboxProvider({
       throw new Error("The local sandbox provider builds no Workspaces");
     },
     deleteWorkspaceSnapshotBuilders: async () => {},
+    async keepRunningUntil(input) {
+      const root = roots.get(input.name);
+      if (!root || !sessions.has(root)) return false;
+      deadlines.set(
+        input.name,
+        Math.max(deadlines.get(input.name) ?? 0, input.untilMs),
+      );
+      return true;
+    },
     // Host tools stand in for runtime dependencies, so none is installed.
     selectSnapshotRuntime: () => ({ dependencies: [], postinstall: [] }),
+    failNextCreate(error) {
+      nextCreateError = error;
+    },
     async readFile(sandboxPath) {
       if (!latestRoot) return undefined;
       return await fs
@@ -336,6 +360,7 @@ export function createLocalSandboxProvider({
     },
     created: () => created,
     stopped: () => stopped,
+    keptRunningUntil: (name) => deadlines.get(name),
     async close() {
       const proxy = await egressProxy;
       proxy?.server.close();

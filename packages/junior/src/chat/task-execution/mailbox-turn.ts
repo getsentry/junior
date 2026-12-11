@@ -8,13 +8,10 @@ import {
   type Source,
 } from "@sentry/junior-plugin-api";
 import { createActor, type Actor, type WebActor } from "@/chat/actor";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import type { CredentialContext } from "@/chat/credentials/context";
-import type { Location } from "@/conversations/location";
-import type {
-  ConversationAuthor,
-  ConversationMessage,
-} from "@/chat/state/conversation";
+import type { Location } from "@/threads/location";
+import type { ThreadAuthor, ThreadMessage } from "@/chat/state/thread";
 import {
   getStoredTurnFields,
   getTurnRecord,
@@ -24,7 +21,7 @@ import {
   type TurnSummary,
 } from "@/chat/task-execution/checkpoint";
 import {
-  isEventConversationMessage,
+  isEventThreadMessage,
   EVENT_MESSAGE_AUTHOR,
   EVENT_SYSTEM_ACTOR,
 } from "@/chat/events/actor";
@@ -35,13 +32,13 @@ import {
   parentMessageAuthor,
 } from "@/chat/child-agents/parent-message";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
-import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
-import { legacyWebMailboxMetadataSchema } from "@/conversations/web-mailbox";
+import type { ThreadWorkerContext } from "@/chat/task-execution/worker";
+import { legacyWebMailboxMetadataSchema } from "@/threads/web-mailbox";
 
 /** Mailbox Message with the Actor and Source facts needed to start a Turn. */
 export type MailboxTurnInput = {
   actor: Actor;
-  author: ConversationAuthor;
+  author: ThreadAuthor;
   /** Grants of a system Actor that a child agent's input continues. */
   credentialContext?: CredentialContext;
   message: InboundMessage;
@@ -62,14 +59,14 @@ export type TurnInputFacts = Pick<
  * TODO(dcramer): Remove Actor and Source reconstruction from the saved Message
  * after no deployed Turn cursor can omit either field.
  */
-export function turnInputFactsFromConversationMessage(
-  message: ConversationMessage,
+export function turnInputFactsFromThreadMessage(
+  message: ThreadMessage,
   args: {
     conversationId: string;
     location?: Location | undefined;
     savedActor?: Actor | undefined;
     savedSource?: Source | undefined;
-    visibility?: ConversationPrivacy | undefined;
+    visibility?: ThreadPrivacy | undefined;
   },
 ): TurnInputFacts | undefined {
   // A parent message's Turn always saved its Actor and Source.
@@ -82,7 +79,7 @@ export function turnInputFactsFromConversationMessage(
         }
       : undefined;
   }
-  if (isEventConversationMessage(message)) {
+  if (isEventThreadMessage(message)) {
     return {
       actor: args.savedActor ?? EVENT_SYSTEM_ACTOR,
       author: message.author ?? EVENT_MESSAGE_AUTHOR,
@@ -124,7 +121,7 @@ export function turnInputFactsFromConversationMessage(
 export function sourceFromTurnInput(args: {
   conversationId: string;
   source: Source;
-  visibility?: ConversationPrivacy | undefined;
+  visibility?: ThreadPrivacy | undefined;
 }): Source {
   if (args.source.kind === "web") {
     return createWebSource(
@@ -145,7 +142,7 @@ function hasEventActor(actors: readonly Actor[] | undefined): boolean {
 }
 
 /** Return the active web Turn for one Conversation, if it has one. */
-async function getActiveConversationTurnId(
+async function getActiveThreadTurnId(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
 ): Promise<string | undefined> {
@@ -284,11 +281,11 @@ async function getActiveMailboxTurnId(
 }
 
 /** Return the idle auth-paused web Turn for one Conversation. */
-export async function getAuthPausedConversationTurnId(
+export async function getAuthPausedThreadTurnId(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
 ): Promise<string | undefined> {
-  const turnId = await getActiveConversationTurnId(app, conversationId);
+  const turnId = await getActiveThreadTurnId(app, conversationId);
   if (!turnId) return undefined;
   const record = await getTurnRecord(app, conversationId, turnId);
   return record?.state === "paused" && record.resumeReason === "auth"
@@ -297,7 +294,7 @@ export async function getAuthPausedConversationTurnId(
 }
 
 /** Return the transcript author of a web Actor's Message. */
-export function webMessageAuthor(actor: WebActor): ConversationAuthor {
+export function webMessageAuthor(actor: WebActor): ThreadAuthor {
   return {
     email: actor.email,
     ...(actor.fullName ? { fullName: actor.fullName } : undefined),
@@ -456,7 +453,7 @@ export type MailboxTurnWork =
  */
 export async function resolveMailboxTurnWork(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  context: ConversationWorkerContext,
+  context: ThreadWorkerContext,
 ): Promise<MailboxTurnWork | undefined> {
   const batch = parseWebMessages(context.attempt.messages);
   if (batch.length > 0) {

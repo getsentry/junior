@@ -175,7 +175,7 @@ export function createPluginHarness(
     }>,
     /** Batches of annotation and Inbox item changes, in order. */
     batches: [] as ConversationChangeBatch[],
-    /** Objects that a heartbeat said changed, so open pages read them again. */
+    /** Objects that a heartbeat or task changed, so pages read them again. */
     changedObjects: [] as ObjectSubject[],
     closedNotices: [] as string[],
     heartbeatLogs: [] as Array<[level: string, message: string]>,
@@ -196,15 +196,16 @@ export function createPluginHarness(
     }>,
   };
   /**
-   * Whether any Watch gets comments, conflicts, and conflict fixes on 946,
-   * and whether the Conversation that asked for 946 has its own conflict
-   * Watch.
+   * Whether any Watch gets comments, conflicts, and conflict fixes on the
+   * watched pull requests, and whether the Conversation that asked for 946
+   * has its own conflict Watch.
    */
   const watches = {
     comments: true,
     conflicts: true,
     fixes: false,
     ownConflicts: true,
+    pullRequests: ["getsentry/junior#946"],
   };
   /** Inbox and publish calls that fail before one succeeds. */
   const failures = { publish: 0, upsert: 0 };
@@ -237,7 +238,7 @@ export function createPluginHarness(
     async hasMatch(candidates) {
       return candidates.some(
         (event) =>
-          event.identifier === "getsentry/junior#946" &&
+          watches.pullRequests.includes(event.identifier) &&
           (event.eventType === "pull_request.merge_conflict"
             ? watches.conflicts
             : event.eventType === "pull_request.merge_conflict.resolved"
@@ -425,7 +426,9 @@ export function createPluginHarness(
           forConversation: unused,
           listObjects: async () => [],
           nameObject: unused,
-          objectChanged: unused,
+          async objectChanged(subject) {
+            recorded.changedObjects.push(subject);
+          },
           objectsMoved: async () => {},
         },
         cache,

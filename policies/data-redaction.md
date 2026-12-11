@@ -5,7 +5,7 @@
 Conversation privacy follows the visibility stored on each Conversation
 row (`./conversation-access.md`). Redaction
 protects raw payloads and telemetry. It does not change the product data a
-conversation may keep. Code: `packages/junior/src/conversations/`.
+conversation may keep. Code: `packages/junior/src/threads/`.
 
 ## Policy
 

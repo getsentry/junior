@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { spaceSchema } from "@/api/schema";
-import { setConversationArchive } from "@/conversations/archive";
-import {
-  getConversationStoppedAtMs,
-  resumeConversationTree,
-} from "@/conversations/stop-state";
+import { setThreadArchive } from "@/threads/archive";
+import { getThreadStoppedAtMs, resumeThreadTree } from "@/threads/stop-state";
 import { getSpaceRoot } from "@/spaces/root";
 import {
   apiFor,
@@ -12,7 +9,7 @@ import {
   request,
   send,
   spaceFeed,
-  startConversation,
+  startRootThread,
   startThread,
 } from "../../fixtures/spaces-api";
 import { useAppContext } from "../../fixtures/app-context";
@@ -23,16 +20,16 @@ describe("Space archive API", () => {
   it("stops and archives the Lead's tree when a Space is archived", async () => {
     const ana = apiFor(testApp(), "spaces-archive-ana@example.com");
     const space = await createSpace(ana, "Short project");
-    const first = await startConversation(ana, "short-first", {
+    const first = await startRootThread(ana, "short-first", {
       spaceId: space.id,
     });
-    const second = await startConversation(ana, "short-second", {
+    const second = await startRootThread(ana, "short-second", {
       spaceId: space.id,
     });
-    const done = await startConversation(ana, "short-done", {
+    const done = await startRootThread(ana, "short-done", {
       spaceId: space.id,
     });
-    const outside = await startConversation(ana, "short-outside");
+    const outside = await startRootThread(ana, "short-outside");
     const thread = await startThread(
       testApp(),
       first,
@@ -66,11 +63,9 @@ describe("Space archive API", () => {
         .map((row) => row.conversationId)
         .sort(),
     ).toEqual([first, second, done].sort());
-    expect(await getConversationStoppedAtMs(testApp(), first)).toBeDefined();
-    expect(await getConversationStoppedAtMs(testApp(), second)).toBeDefined();
-    expect(
-      await getConversationStoppedAtMs(testApp(), outside),
-    ).toBeUndefined();
+    expect(await getThreadStoppedAtMs(testApp(), first)).toBeDefined();
+    expect(await getThreadStoppedAtMs(testApp(), second)).toBeDefined();
+    expect(await getThreadStoppedAtMs(testApp(), outside)).toBeUndefined();
     expect(
       (
         await testApp().stores.conversations.get({
@@ -99,7 +94,7 @@ describe("Space archive API", () => {
     // A raced second archive keeps the first time, so restore still
     // brings back what the archive archived.
     const lead = await getSpaceRoot(testApp(), space.id);
-    await setConversationArchive(testApp(), {
+    await setThreadArchive(testApp(), {
       applyToChildren: true,
       archived: true,
       conversationId: lead.conversationId,
@@ -119,8 +114,8 @@ describe("Space archive API", () => {
 
     // A retry after a failed stop stops the tree again, though the stop
     // added activity after what the page saw.
-    await resumeConversationTree(testApp(), first, Date.now());
-    expect(await getConversationStoppedAtMs(testApp(), first)).toBeUndefined();
+    await resumeThreadTree(testApp(), first, Date.now());
+    expect(await getThreadStoppedAtMs(testApp(), first)).toBeUndefined();
     expect(
       (
         await request(ana, "POST", "/conversations/archive", {
@@ -134,12 +129,12 @@ describe("Space archive API", () => {
         })
       ).status,
     ).toBe(200);
-    expect(await getConversationStoppedAtMs(testApp(), first)).toBeDefined();
+    expect(await getThreadStoppedAtMs(testApp(), first)).toBeDefined();
 
     // A second Space archive stops the Space again too.
-    await resumeConversationTree(testApp(), first, Date.now());
+    await resumeThreadTree(testApp(), first, Date.now());
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });
-    expect(await getConversationStoppedAtMs(testApp(), first)).toBeDefined();
+    expect(await getThreadStoppedAtMs(testApp(), first)).toBeDefined();
 
     // A restore of the Lead as any root restores the Space row too.
     expect(

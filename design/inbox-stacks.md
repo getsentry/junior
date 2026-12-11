@@ -1,23 +1,23 @@
 # Inbox stacks
 
 The Inbox shows the open Inbox items for the viewer, one item row each.
-The rows of one root Conversation sit together in a stack: a lightly
+The rows of one root Thread sit together in a stack: a lightly
 tinted tray under the root's title. The viewer answers, dismisses, or
 snoozes each row on its own. `./inbox.md` owns who sees an item and who
 can act on it.
 
 ## Intent
 
-- One stack for each root Conversation, or for each other owner of an
+- One stack for each root Thread, or for each other owner of an
   item, such as an Automation. People start and follow root
-  Conversations. They usually do not know which Threads and Tasks run
+  Threads. They usually do not know which Threads and Tasks run
   under a root, or their names. An item from a child agent shows in the
   stack of its root, not on its own.
 - Each Inbox item is its own row, with its own actions. An item row is
   always one actionable item, such as a question or a pull request. A row
   action never applies to a group of items. A pull request review and a
   question are different decisions, and one click must not make both.
-- The reader finishes one Conversation before the next. Next goes to the
+- The reader finishes one Thread before the next. Next goes to the
   next row in the same stack first, so the context that the reader just
   read stays useful.
 - A stack is a light grouping, not a new kind of row. It sits inside the
@@ -28,20 +28,20 @@ can act on it.
 
 Grouping:
 
-- Each item has one owner: the Conversation that added it, or an
+- Each item has one owner: the Thread that added it, or an
   Automation for its alerts. The owner sets who sees the item and its
   stack. An Automation's alert stacks under the Automation alone.
-- A child Conversation, at any depth, rolls up to its root. The row shows a
+- A child Thread, at any depth, rolls up to its root. The row shows a
   quiet label that names the child, such as its Thread title, so the reader
   knows which sub-thread asked.
 - An item rolls up only when the viewer can see its root, as
   `../policies/conversation-access.md` says. Otherwise it groups under the
-  Conversation that added it. The viewer never sees a title, a name, or a
+  Thread that added it. The viewer never sees a title, a name, or a
   root that they cannot see.
-- A Conversation with one item shows that item's row, with no tray. A
+- A Thread with one item shows that item's row, with no tray. A
   click on it opens the row, as in a stack.
 - A stack of more than four rows shows the first four and "+N more in this
-  Conversation". That control shows the rest in place. A stack also shows
+  Thread". That control shows the rest in place. A stack also shows
   the rest when its open row is past the first four.
 - An open row says each fact once. The row's head names the kind, the
   number, the title, and the sub-thread. The open card and the subject's
@@ -51,11 +51,11 @@ Grouping:
   title's Conventional Commits prefix come after the title as one muted
   tag, such as "fix/slack", with a red "breaking" for a breaking change.
   A title with no known type shows as it is, with no tag.
-- An open row's actions are Dismiss, Snooze, Conversation, then the main
+- An open row's actions are Dismiss, Snooze, Thread, then the main
   action, last. On a code change row, the main action opens the change on
-  its provider. Conversation opens the row's Conversation in the
+  its provider. Thread opens the row's Thread in the
   dashboard. On a phone, Dismiss and Snooze show only their icons.
-- The Conversations view keeps one Conversation row each, with Pin and
+- The Threads view keeps one Thread row each, with Pin and
   Archive. Stacks are for To do, Up for grabs, FYI, and Snoozed.
 
 Actions:
@@ -106,7 +106,7 @@ Snooze:
 ## Gaps
 
 - A stack shows only the root's title. The kind pills, summary, and
-  activity of the Conversation row do not show for a root with more than
+  activity of the Thread row do not show for a root with more than
   one item. This breaks "a stack is a light grouping, not a new kind of
   row".
 - When a Snooze fails, the row comes back with an error toast that offers

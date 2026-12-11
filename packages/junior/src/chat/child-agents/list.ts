@@ -1,25 +1,22 @@
 import type { AppContext } from "@/app/context-types";
 import { and, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { mapBounded } from "@/fan-out";
-import {
-  conversationSubtree,
-  conversationSubtreeColumns,
-} from "@/conversations/sql/subtree";
+import { threadSubtree, threadSubtreeColumns } from "@/threads/sql/subtree";
 import * as z from "zod";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
-import { conversationLastTurnOutcomeSql } from "@/conversations/sql/status";
-import { getConversationStoppedAtMs } from "@/conversations/stop-state";
+import { threadLastTurnOutcomeSql } from "@/threads/sql/status";
+import { getThreadStoppedAtMs } from "@/threads/stop-state";
 import {
-  conversationStatusColumn,
-  type StoredConversationStatus,
-} from "@/conversations/sql/stored-status";
-import { TURN_OUTCOME_STATUSES } from "@/conversations/turn-update";
+  threadStatusColumn,
+  type StoredThreadStatus,
+} from "@/threads/sql/stored-status";
+import { TURN_OUTCOME_STATUSES } from "@/threads/turn-update";
 import { hasOpenWorkSql } from "@/core/turn/inbox";
-import { listPendingConversationSenders } from "@/delivery/conversation-pending";
-import { juniorAgentBindings, juniorConversations } from "@/db/schema";
+import { listPendingThreadSenders } from "@/delivery/thread-pending";
+import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 import { listActiveMailboxTurnIds } from "@/chat/task-execution/mailbox-turn";
 import {
-  getConversationWorkStates,
+  getThreadWorkStates,
   type InboundMessage,
 } from "@/chat/task-execution/store";
 import type { ChildMessage } from "./child-message";
@@ -30,7 +27,7 @@ import {
 } from "./child-input";
 import type { ChildAgent } from "./types";
 
-const childConversationKindSchema = z.enum(["thread", "task"]);
+const childThreadKindSchema = z.enum(["thread", "task"]);
 
 /** Bound the child agents that one listing reads. */
 const CHILD_AGENT_LIST_LIMIT = 200;
@@ -53,44 +50,41 @@ export async function listChildAgents(
   const rows = await db
     .select({
       agentName: juniorAgentBindings.name,
-      archivedAt: juniorConversations.archivedAt,
-      conversationId: juniorConversations.conversationId,
+      archivedAt: juniorThreads.archivedAt,
+      conversationId: juniorThreads.conversationId,
       // A child's work is on one Turn engine, so it has open work when either
       // engine has some.
-      coreWork: hasOpenWorkSql(juniorConversations.conversationId),
-      executionUpdatedAt: juniorConversations.executionUpdatedAt,
-      kind: juniorConversations.kind,
-      lastTurnOutcome: conversationLastTurnOutcomeSql(juniorConversations),
-      status: conversationStatusColumn(juniorConversations),
-      stoppedAt: juniorConversations.stoppedAt,
-      title: juniorConversations.title,
-      updatedAt: juniorConversations.updatedAt,
+      coreWork: hasOpenWorkSql(juniorThreads.conversationId),
+      executionUpdatedAt: juniorThreads.executionUpdatedAt,
+      kind: juniorThreads.kind,
+      lastTurnOutcome: threadLastTurnOutcomeSql(juniorThreads),
+      status: threadStatusColumn(juniorThreads),
+      stoppedAt: juniorThreads.stoppedAt,
+      title: juniorThreads.title,
+      updatedAt: juniorThreads.updatedAt,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .leftJoin(
       juniorAgentBindings,
-      eq(
-        juniorAgentBindings.childConversationId,
-        juniorConversations.conversationId,
-      ),
+      eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
     )
     .where(
       and(
-        eq(juniorConversations.parentConversationId, parentConversationId),
-        isNotNull(juniorConversations.agentConfig),
+        eq(juniorThreads.parentConversationId, parentConversationId),
+        isNotNull(juniorThreads.agentConfig),
       ),
     )
     // The limit keeps the newest activity, so a child with open work stays
     // in the listing.
     .orderBy(
       desc(
-        sql`coalesce(${juniorConversations.executionUpdatedAt}, ${juniorConversations.updatedAt})`,
+        sql`coalesce(${juniorThreads.executionUpdatedAt}, ${juniorThreads.updatedAt})`,
       ),
     )
     .limit(CHILD_AGENT_LIST_LIMIT);
   const ids = rows.map((row) => row.conversationId);
   const [workStates, mailboxTurnIds] = await Promise.all([
-    getConversationWorkStates(app, ids),
+    getThreadWorkStates(app, ids),
     listActiveMailboxTurnIds(app, ids),
   ]);
   const pendingInput = (conversationId: string) =>
@@ -103,11 +97,11 @@ export async function listChildAgents(
   );
   const children = rows.map((row): ChildAgent => {
     // Every child agent stores its kind.
-    const kind = childConversationKindSchema.parse(row.kind);
+    const kind = childThreadKindSchema.parse(row.kind);
     const running =
       !row.stoppedAt &&
       (row.coreWork ||
-        runsOnConversationLoop(
+        runsOnThreadLoop(
           pendingInput(row.conversationId),
           mailboxTurnIds.get(row.conversationId) ?? [],
           dropFacts,
@@ -154,7 +148,7 @@ export async function listOpenChildAgents(
  * Event in its debounce window, or an open mailbox Turn. Every Turn of a
  * child answers its parent, whoever started it.
  */
-function runsOnConversationLoop(
+function runsOnThreadLoop(
   pending: readonly InboundMessage[],
   mailboxTurnIds: readonly string[],
   dropFacts: ChildInputDropFacts,
@@ -179,7 +173,7 @@ async function listAnsweredLoopChildren(
   const ids = children.map((child) => child.childConversationId);
   const [mailboxTurnIds, workStates] = await Promise.all([
     listActiveMailboxTurnIds(app, ids),
-    getConversationWorkStates(app, ids),
+    getThreadWorkStates(app, ids),
   ]);
   return ids.filter((id) => {
     const turnIds = new Set([
@@ -231,7 +225,7 @@ export async function listUnreportedCoreSiblingAgents(
 ): Promise<ChildAgent[]> {
   const [children, pending] = await Promise.all([
     listChildAgents(app, parentConversationId),
-    listPendingConversationSenders(app, parentConversationId),
+    listPendingThreadSenders(app, parentConversationId),
   ]);
   const unreported = await mapBounded(children, async (child) => {
     if (child.childConversationId === childConversationId) {
@@ -242,8 +236,7 @@ export async function listUnreportedCoreSiblingAgents(
     }
     return (
       pending.has(child.childConversationId) &&
-      (await getConversationStoppedAtMs(app, child.childConversationId)) ===
-        undefined
+      (await getThreadStoppedAtMs(app, child.childConversationId)) === undefined
     );
   });
   return children.filter((_, index) => unreported[index]);
@@ -268,26 +261,20 @@ export async function listDescendantAgents(
   const rows = await app.sql
     .db()
     .select({
-      conversationId: juniorConversations.conversationId,
+      conversationId: juniorThreads.conversationId,
       name: juniorAgentBindings.name,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .innerJoin(
-      conversationSubtree([conversationId]),
-      eq(
-        conversationSubtreeColumns.conversationId,
-        juniorConversations.conversationId,
-      ),
+      threadSubtree([conversationId]),
+      eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
     )
     .leftJoin(
       juniorAgentBindings,
-      eq(
-        juniorAgentBindings.childConversationId,
-        juniorConversations.conversationId,
-      ),
+      eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
     )
-    .where(ne(juniorConversations.conversationId, conversationId))
-    .orderBy(juniorConversations.conversationId);
+    .where(ne(juniorThreads.conversationId, conversationId))
+    .orderBy(juniorThreads.conversationId);
   return rows.map((row) => ({
     conversationId: row.conversationId,
     ...(row.name ? { name: row.name } : undefined),
@@ -297,7 +284,7 @@ export async function listDescendantAgents(
 /** The parent of a child agent, with its status and latest activity. */
 export type ParentAgent = {
   conversationId: string;
-  status: StoredConversationStatus;
+  status: StoredThreadStatus;
   updatedAtMs: number;
 };
 
@@ -346,12 +333,12 @@ async function readParentAgent(
   const [row] = await app.sql
     .db()
     .select({
-      executionUpdatedAt: juniorConversations.executionUpdatedAt,
-      status: conversationStatusColumn(juniorConversations),
-      updatedAt: juniorConversations.updatedAt,
+      executionUpdatedAt: juniorThreads.executionUpdatedAt,
+      status: threadStatusColumn(juniorThreads),
+      updatedAt: juniorThreads.updatedAt,
     })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId));
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, conversationId));
   return (
     row && {
       conversationId,

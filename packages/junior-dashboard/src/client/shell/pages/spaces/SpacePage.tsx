@@ -3,16 +3,16 @@ import { useParams } from "react-router";
 import { EmptyTelemetry } from "../../../components/EmptyTelemetry";
 import { PageFrame } from "../../../components/layout/PageFrame";
 import { PaneCollapsedControls } from "../../../components/layout/PaneNav";
-import type { ConversationData } from "../../../conversations/queries";
+import type { ThreadData } from "../../../threads/queries";
 import { UnsentAnswersProvider } from "../../../inbox/UnsentAnswers";
 import { useSpaceData } from "../../../spaces/queries";
-import { ConversationPage } from "../../conversations/ConversationPage";
-import { ConversationDetailLoading } from "../../conversations/ConversationWorkspaceLoading";
+import { ThreadPage } from "../../threads/ThreadPage";
+import { ThreadDetailLoading } from "../../threads/ThreadWorkspaceLoading";
 
 /** One Space, which shows its Lead as a Conversation page. */
 export function SpacePage(props: {
   /** The Lead's data, from the shell. */
-  detail: ConversationData;
+  detail: ThreadData;
 }) {
   const { spaceId } = useParams();
   const space = useSpaceData(spaceId);
@@ -24,7 +24,7 @@ export function SpacePage(props: {
         className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)] overflow-hidden bg-dashboard-bg"
       >
         <UnsentAnswersProvider conversationId={leadId} key={leadId}>
-          <ConversationPage
+          <ThreadPage
             conversationId={leadId}
             detail={props.detail}
             sidebarToggle={<PaneCollapsedControls />}
@@ -40,5 +40,5 @@ export function SpacePage(props: {
       </PageFrame>
     );
   }
-  return <ConversationDetailLoading />;
+  return <ThreadDetailLoading />;
 }

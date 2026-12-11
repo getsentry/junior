@@ -4,9 +4,9 @@ import { mapBounded } from "@/fan-out";
 import { subqueries } from "@/db/subqueries";
 import type { JuniorDatabase } from "@/db/db";
 import {
-  juniorConversationEvents,
-  juniorConversationReadPositions,
-  juniorConversations,
+  juniorThreadEvents,
+  juniorThreadReadPositions,
+  juniorThreads,
   juniorIdentities,
   juniorInboxItems,
 } from "@/db/schema";
@@ -14,7 +14,7 @@ import { inboxItemAssignedTo } from "./access";
 import {
   getOpenInboxItemBySubject,
   insertInboxItem,
-  ownerConversationId,
+  ownerThreadId,
   updateInboxItemContent,
   type InboxItem,
   type InboxItemContent,
@@ -88,40 +88,40 @@ export async function hasReadLatestReply(
   userId: string,
 ): Promise<boolean> {
   const [latest] = await db
-    .select({ seq: max(juniorConversationEvents.seq) })
-    .from(juniorConversationEvents)
+    .select({ seq: max(juniorThreadEvents.seq) })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.type, "message"),
-        sql`${juniorConversationEvents.payload}->>'role' = 'assistant'`,
+        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.type, "message"),
+        sql`${juniorThreadEvents.payload}->>'role' = 'assistant'`,
       ),
     );
   const replySeq = latest?.seq;
   if (replySeq == null) return false;
   const [position] = await db
-    .select({ lastReadSeq: juniorConversationReadPositions.lastReadSeq })
-    .from(juniorConversationReadPositions)
+    .select({ lastReadSeq: juniorThreadReadPositions.lastReadSeq })
+    .from(juniorThreadReadPositions)
     .where(
       and(
-        eq(juniorConversationReadPositions.conversationId, conversationId),
-        eq(juniorConversationReadPositions.userId, userId),
+        eq(juniorThreadReadPositions.conversationId, conversationId),
+        eq(juniorThreadReadPositions.userId, userId),
       ),
     )
     .limit(1);
   if (position && position.lastReadSeq >= replySeq) return true;
   const [later] = await db
-    .select({ seq: juniorConversationEvents.seq })
-    .from(juniorConversationEvents)
+    .select({ seq: juniorThreadEvents.seq })
+    .from(juniorThreadEvents)
     .innerJoin(
       juniorIdentities,
-      eq(juniorIdentities.id, juniorConversationEvents.actorIdentityId),
+      eq(juniorIdentities.id, juniorThreadEvents.actorIdentityId),
     )
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.type, "message"),
-        gt(juniorConversationEvents.seq, replySeq),
+        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.type, "message"),
+        gt(juniorThreadEvents.seq, replySeq),
         eq(juniorIdentities.userId, userId),
       ),
     )
@@ -178,15 +178,15 @@ export async function closeHandledReplyNotices(
     userId: string;
   },
 ): Promise<void> {
-  const owner = ownerConversationId(input.item);
+  const owner = ownerThreadId(input.item);
   const ids = [
     ...new Set([...input.item.conversationIds, ...(owner ? [owner] : [])]),
   ];
   if (ids.length === 0) return;
   const roots = subqueries
-    .select({ id: juniorConversations.rootConversationId })
-    .from(juniorConversations)
-    .where(inArray(juniorConversations.conversationId, ids));
+    .select({ id: juniorThreads.rootConversationId })
+    .from(juniorThreads)
+    .where(inArray(juniorThreads.conversationId, ids));
   const notices = await db
     .select({ id: juniorInboxItems.id })
     .from(juniorInboxItems)

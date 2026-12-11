@@ -4,9 +4,9 @@ import {
   activityGroupLabel,
   activityGroupSummary,
   isCollapsibleActivityEntry,
-} from "../src/client/conversations/TranscriptActivityGroup";
-import { liveActivityStep } from "../src/client/conversations/TranscriptLiveStep";
-import type { RenderedTranscriptEntry } from "../src/client/conversations/transcriptRenderModel";
+} from "../src/client/threads/TranscriptActivityGroup";
+import { liveActivityStep } from "../src/client/threads/TranscriptLiveStep";
+import type { RenderedTranscriptEntry } from "../src/client/threads/transcriptRenderModel";
 
 function tool(
   id: string,

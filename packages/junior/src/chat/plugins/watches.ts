@@ -98,7 +98,7 @@ export function createPluginWatches(
  * Let a plugin read and create the Watches of one Conversation outside a
  * tool call, such as when a person answers one of its Inbox items.
  */
-export function createPluginConversationWatches(
+export function createPluginThreadWatches(
   app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   conversationId: string,

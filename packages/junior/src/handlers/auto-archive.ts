@@ -1,4 +1,4 @@
-import { runAutoArchiveSweep } from "@/conversations/auto-archive";
+import { runAutoArchiveSweep } from "@/threads/auto-archive";
 import type { AppContext } from "@/app/context-types";
 import { logException } from "@/chat/logging";
 import { verifySchedulerRequest } from "@/handlers/scheduler-auth";

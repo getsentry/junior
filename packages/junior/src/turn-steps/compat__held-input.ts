@@ -4,9 +4,9 @@
 // that message for each Event that core placement holds.
 import { asc, inArray } from "drizzle-orm";
 import * as z from "zod";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
-import type { ConversationMessage } from "@/chat/state/conversation";
-import { normalizeConversationText } from "@/chat/services/conversation-memory";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import type { ThreadMessage } from "@/chat/state/thread";
+import { normalizeThreadText } from "@/chat/services/thread-memory";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
 import { compat__personMessageId } from "./compat__message-id";
@@ -22,7 +22,7 @@ const KEPT_AS_NOTE = "compat__keptAsNote";
  */
 export function compat__keptAsNote({
   meta,
-}: Pick<ConversationMessage, "meta">): boolean {
+}: Pick<ThreadMessage, "meta">): boolean {
   return (
     meta !== undefined && KEPT_AS_NOTE in meta && meta[KEPT_AS_NOTE] === true
   );
@@ -57,7 +57,7 @@ export async function compat__writeHeldInputs(
       asc(juniorTurnInbox.createdAt),
       asc(juniorTurnInbox.idempotencyKey),
     );
-  await createSqlConversationEventStore(executor, state).append(
+  await createSqlThreadEventStore(executor, state).append(
     conversationId,
     rows.map((row) => {
       const messageId = compat__personMessageId(row);
@@ -72,7 +72,7 @@ export async function compat__writeHeldInputs(
           type: "message" as const,
           messageId,
           role: "user" as const,
-          text: normalizeConversationText(payload.text),
+          text: normalizeThreadText(payload.text),
           ...(authorIdentityId ? { authorIdentityId } : undefined),
           // Only Events are held, and ingress gives each one main's meta.
           meta: {

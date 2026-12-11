@@ -17,7 +17,7 @@ ignores:
   - packages/junior/src/db/schema.ts
   - packages/junior/src/db/schema/**
   - packages/junior/src/inbox/**
-  - packages/junior/src/conversations/auto-archive.ts
+  - packages/junior/src/threads/auto-archive.ts
   - packages/junior/src/chat/omni-search/**
   - packages/junior/src/api/**
   - packages/junior/src/chat/slack/tool-support/list/**

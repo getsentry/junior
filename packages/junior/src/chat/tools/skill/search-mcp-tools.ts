@@ -4,8 +4,16 @@ import type {
 } from "@/chat/mcp/tool-manager";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
-import { summarizeModelVisibleDescription } from "@/chat/tool-support/catalog-search";
-import { toExposedToolSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
+import {
+  PARAMS_PREVIEW_HINT,
+  parameterText,
+  summarizeModelVisibleDescription,
+} from "@/chat/tool-support/catalog-search";
+import {
+  mcpSchemaDisclosureKey,
+  toExposedToolSummary,
+} from "@/chat/tool-support/skill/mcp-tool-summary";
+import type { ToolState } from "@/chat/tool-support/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 const DEFAULT_MAX_RESULTS = 5;
@@ -26,9 +34,10 @@ const exposedToolSummarySchema = z
     provider: z.string(),
     title: z.string().optional(),
     description: z.string(),
-    input_schema: z.record(z.string(), z.unknown()),
-    output_schema: z.record(z.string(), z.unknown()).optional(),
-    annotations: z.record(z.string(), z.unknown()).optional(),
+    // The best match of a query has its full schema. Other results have
+    // `params` only, so one search does not pay for every schema.
+    input_schema: z.record(z.string(), z.unknown()).optional(),
+    params: z.string().optional(),
   })
   .strict();
 
@@ -86,9 +95,7 @@ function searchableToolText(toolDef: ManagedMcpToolDescriptor): string {
       toolDef.title,
       toolDef.provider,
       toolDef.description,
-      JSON.stringify(toolDef.parameters),
-      JSON.stringify(toolDef.outputSchema),
-      JSON.stringify(toolDef.annotations),
+      ...parameterText(toolDef.parameters),
     ]
       .filter(Boolean)
       .join(" "),
@@ -248,7 +255,7 @@ function unknownProviderSuggestions(
  */
 function renderSearchMcpToolsDescription(providers: ProviderSummary[]): string {
   return [
-    "List or search MCP providers and active MCP tools. When provider is supplied and not yet active, the runtime connects to it on demand and returns tool descriptors including schemas. Without provider, returns active tools plus matching configured providers without connecting. Use when choosing a provider tool or when callMcpTool arguments are unclear.",
+    `List or search MCP providers and active MCP tools. When provider is supplied and not yet active, the runtime connects to it on demand. Without provider, returns active tools plus matching configured providers without connecting. The first result of a query has its full input_schema. ${PARAMS_PREVIEW_HINT} Use when choosing a provider tool or when callMcpTool arguments are unclear.`,
     "Configured providers:",
     ...providers.map(
       (entry) =>
@@ -264,7 +271,10 @@ function renderSearchMcpToolsDescription(providers: ProviderSummary[]): string {
  *
  * @runBuilt searchMcpTools
  */
-export function createSearchMcpToolsTool(mcpToolManager: SearchMcpToolManager) {
+export function createSearchMcpToolsTool(
+  mcpToolManager: SearchMcpToolManager,
+  state: Pick<ToolState, "setOperationResult">,
+) {
   return zodTool({
     annotations: {
       destructiveHint: false,
@@ -336,6 +346,16 @@ export function createSearchMcpToolsTool(mcpToolManager: SearchMcpToolManager) {
         0,
         maxResults,
       );
+      // A listing is not ranked, so it shows no full schema.
+      const schemaTool = query?.trim() ? matches[0] : undefined;
+      if (schemaTool) {
+        // Core builds tools for each step, so only the Turn's operation
+        // results reach the later callMcpTool step.
+        await state.setOperationResult(
+          mcpSchemaDisclosureKey(schemaTool.name),
+          true,
+        );
+      }
       const providers = provider
         ? unknownProviderSuggestions(
             mcpToolManager,
@@ -353,7 +373,9 @@ export function createSearchMcpToolsTool(mcpToolManager: SearchMcpToolManager) {
         returned_tools: matches.length,
         execution_tool: "callMcpTool" as const,
         available_providers: providers,
-        tools: matches.map(toExposedToolSummary),
+        tools: matches.map((toolDef) =>
+          toExposedToolSummary(toolDef, toolDef === schemaTool),
+        ),
       };
     },
   });

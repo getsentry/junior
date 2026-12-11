@@ -1,7 +1,8 @@
 import type { MessageAttachment } from "@/chat/attachments/input";
 /** Input for one Run through Junior's agent. */
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import type { AgentTools } from "@/conversations/kind-behavior";
+import type { SwitchSandbox } from "@/workspaces/pending-switch";
+import type { AgentTools } from "@/threads/kind-behavior";
 import type {
   Destination,
   ReplyAttribution,
@@ -9,8 +10,8 @@ import type {
   SystemActor,
   TaskOutcome,
 } from "@sentry/junior-plugin-api";
-import type { Location } from "@/conversations/location";
-import type { ConversationKind } from "@/conversations/store";
+import type { Location } from "@/threads/location";
+import type { ThreadKind } from "@/threads/store";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type { PiMessage } from "@/core/model/pi-messages";
@@ -20,8 +21,8 @@ import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
 import type { OAuthAuthorization } from "@/chat/oauth-authorization";
 import type { SlackConversationContext } from "@/chat/slack/conversation-context";
-import type { ConversationPendingAuthState } from "@/chat/state/conversation";
-import type { ConversationMessageProvenance } from "@/conversations/provenance";
+import type { ThreadPendingAuthState } from "@/chat/state/thread";
+import type { ThreadMessageProvenance } from "@/threads/provenance";
 import type { AgentTurnSurface } from "@/chat/task-execution/checkpoint";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
 import type { SlackActionToken } from "@/chat/slack/action-token";
@@ -36,7 +37,7 @@ import type {
 } from "@/chat/tool-support/types";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 
 /** One attachment the model may see for the current instruction. */
@@ -66,7 +67,7 @@ export type AgentSteeringMessage = {
   /** `runtime` text is already a rendered input tag. Omitted means `person`. */
   kind?: AgentInstructionInput["kind"];
   /** Provenance of this queued/steered message, carrying its original author. */
-  provenance: ConversationMessageProvenance;
+  provenance: ThreadMessageProvenance;
   omittedImageAttachmentCount?: number;
   text: string;
   timestampMs?: number;
@@ -167,7 +168,7 @@ export type AgentInstruction = {
    * Actor. An instruction with no Actor is an agent's, such as a parent
    * agent task.
    */
-  provenance?: ConversationMessageProvenance;
+  provenance?: ThreadMessageProvenance;
   attachments?: readonly AgentAttachment[];
   /** Durable web file references, resolved by the host before execution. */
   storedAttachments?: readonly MessageAttachment[];
@@ -178,6 +179,14 @@ export type AgentInstruction = {
   actor?: AgentInstructionActor;
   /** The Watch whose Events started this Turn, when it has a creator. */
   watch?: TurnWatch;
+  /**
+   * Switch the sandbox for the Turn's pending Workspace switches, once the
+   * run has its sandbox. Returns the inputs, which show each outcome.
+   */
+  switchPendingWorkspaces?: (
+    switchSandbox: SwitchSandbox,
+    signal?: AbortSignal,
+  ) => Promise<Pick<AgentInstruction, "inputs" | "text">>;
 };
 
 /** Dispatch identity carried on plugin-authored runs. */
@@ -209,7 +218,7 @@ export type AgentFeature = (typeof AGENT_RUN_FEATURES)[number];
 
 /** Already-loaded resume state for this conversation. */
 export type AgentRunState = {
-  pendingAuth?: ConversationPendingAuthState | undefined;
+  pendingAuth?: ThreadPendingAuthState | undefined;
   /** Persisted sandbox reuse state from prior slices of this conversation. */
   sandboxRef?: SandboxRef | undefined;
 };
@@ -255,7 +264,7 @@ export type AgentDurability = {
       ) => Promise<AgentSteeringMessage[]>)
     | undefined;
   recordPendingAuth?: (
-    pendingAuth: ConversationPendingAuthState | undefined,
+    pendingAuth: ThreadPendingAuthState | undefined,
   ) => void | Promise<void>;
   onSandboxRefChanged?: (sandboxRef: SandboxRef) => void | Promise<void>;
 };
@@ -278,7 +287,7 @@ export type AgentEnvironment = {
   backgroundCompactionQueue?: BackgroundCompactionQueue | undefined;
   configuration?: Record<string, unknown> | undefined;
   /** Queue of the app, for tools that wake other Conversations. */
-  conversationWorkQueue?: ConversationWorkQueue | undefined;
+  conversationWorkQueue?: ThreadWorkQueue | undefined;
   /**
    * Bind the child-agent start of `startAgent` to a Run, with the
    * authority of that Run. Tool wiring binds it only when the Turn's
@@ -429,7 +438,7 @@ export function assertRunConsistency(
     | "actor"
     | "dispatch"
   >,
-  conversation?: { kind: ConversationKind; hasParent: boolean },
+  conversation?: { kind: ThreadKind; hasParent: boolean },
 ): void {
   const { destination, source } = run;
   switch (source.kind) {

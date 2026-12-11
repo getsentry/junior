@@ -59,7 +59,7 @@ function buildSentryOrgPath(
 }
 
 /** Build a Sentry conversation URL only when the runtime has enough Sentry config. */
-export function buildSentryConversationUrl(
+export function buildSentryThreadUrl(
   app: Pick<AppContext, "config">,
   conversationId: string,
 ): string | undefined {

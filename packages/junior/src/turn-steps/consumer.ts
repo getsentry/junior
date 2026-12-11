@@ -9,7 +9,7 @@ import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { Delivery } from "@/delivery/deliver";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
@@ -25,10 +25,7 @@ import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import { createVisionContextService } from "@/chat/slack/vision-context";
 import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import { modelClient, type ModelClient } from "@/core/model/client";
-import {
-  advanceConversation,
-  type AdvanceTurnOptions,
-} from "@/core/turn/advance";
+import { advanceThread, type AdvanceTurnOptions } from "@/core/turn/advance";
 import { createWakeConsumer, type RunWake } from "@/core/turn/wake";
 import type { ClaimedTurn } from "@/core/turn/state";
 import {
@@ -44,7 +41,6 @@ import {
   compat__writeTurnStarted,
 } from "./compat__inputs-read";
 import { refreshEventDestinations } from "./event-location";
-import { commitTurnForkHistory } from "./fork-history";
 import { createTurnPlacementRules } from "./placement-rules";
 import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
 import { queueAssistantThreadTitle } from "./assistant-thread-title";
@@ -57,7 +53,7 @@ import { findTurnRequesterSource } from "./requester";
 import { inSourceSlackWorkspace } from "./slack-installation";
 import { gatewayModelSpans } from "./model-spans";
 import {
-  inConversationLogContext,
+  inThreadLogContext,
   recordWakeOutcome,
   stepTelemetry,
   withToolPayloadAttributes,
@@ -130,7 +126,7 @@ export async function turnWakeConsumer(
     tools: TurnToolsBuilder;
     attachmentStorage?: AttachmentStorage | undefined;
     delivery: Delivery;
-    compat__mainWorkQueue: ConversationWorkQueue;
+    compat__mainWorkQueue: ThreadWorkQueue;
   },
 ): Promise<QueueConsumer> {
   const prompt = turnPromptLayout(
@@ -177,7 +173,7 @@ export async function turnWakeConsumer(
       { executor: engineCtx.executor, app },
       client,
     );
-    const advance = advanceConversation(
+    const advance = advanceThread(
       engineCtx,
       { conversationId: message.conversationId },
       {
@@ -273,14 +269,11 @@ export async function turnWakeConsumer(
           onCompactionStart: (turn) =>
             statuses.get(turn)?.show("Compacting context"),
         }),
-        // A fork's History base goes first, so its own events never share a
-        // seq with the inherited history (`appendHistoryBase`).
         beforeInputsRead: async (turn, inputs) => {
           await recordSlackActivity(
             { executor: engineCtx.executor, app },
             turn,
           );
-          await commitTurnForkHistory(app, turn.conversationId, inputs);
           await refreshEventDestinations(app, engineCtx, turn, inputs);
           // Vision and the thread-context loader read the seeded Messages,
           // and `turn_started`'s thread-context cursor goes after them. As
@@ -326,7 +319,7 @@ export async function turnWakeConsumer(
       // Main stops its recorder when its run ends (chat/agent/index.ts:1774).
       await cacheWarming.stop();
       // As main's run that sees its stop late, also when the run fails
-      // (chat/app/conversation-work.ts:122-162), a wake that ran a step
+      // (chat/app/thread-work.ts:122-162), a wake that ran a step
       // stops the child agents that it spawned after the stop. Its tool
       // calls ended before the step gave up its lease.
       if (outcome !== "idle") {
@@ -340,7 +333,7 @@ export async function turnWakeConsumer(
       await routeHeldSlackMessages(app, engineCtx, message.conversationId);
     }
   };
-  return createWakeConsumer(engineCtx, inConversationLogContext(run), {
+  return createWakeConsumer(engineCtx, inThreadLogContext(run), {
     skip,
   });
 }

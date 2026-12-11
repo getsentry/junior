@@ -2,7 +2,7 @@
 // answers with the messages people and apps sent in the thread.
 import { http, HttpResponse } from "msw";
 import { mswServer } from "../msw/server";
-import { conversationsRepliesPage } from "./slack/factories/api";
+import { threadsRepliesPage } from "./slack/factories/api";
 import { TEST_CHANNEL_ID } from "./slack/factories/ids";
 
 /** Serves `conversations.replies` from the messages that a test sends. */
@@ -15,7 +15,7 @@ export function createSlackHistory() {
         const params = new URLSearchParams(await request.text());
         const threadTs = params.get("ts") ?? undefined;
         return HttpResponse.json(
-          conversationsRepliesPage({
+          threadsRepliesPage({
             messages: messages.filter(
               (message) =>
                 message["channel"] === params.get("channel") &&

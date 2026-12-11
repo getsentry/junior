@@ -62,4 +62,4 @@ If the user omits `owner/repo`, use `github.repo` from `<configuration>`. Then p
 - Junior does not support merges, forks, repository administration, REST content or Git database writes, direct PR update or review writes, auto-merge, or GraphQL mutations.
 - Reviews and inline comments use the App bot.
 - PR labels/assignees use issue endpoints; load `github-issues` for those.
-- Embed local images with `publishImage` first (public URL). Do not use private Slack file links.
+- In GitHub tool text, embed a local image by its sandbox path. The tool publishes it as a public image. A `gh api` write does not, so use `publishImage` first there. Do not use private Slack file links.
