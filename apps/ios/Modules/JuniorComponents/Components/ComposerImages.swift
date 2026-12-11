@@ -38,6 +38,7 @@ public struct ComposerImage: Identifiable {
 public struct ComposerPhotoButton: View {
   @Binding var images: [ComposerImage]
   var disabled: Bool
+  @State private var picking = false
   @State private var picked: [PhotosPickerItem] = []
   @State private var failed = false
 
@@ -49,15 +50,20 @@ public struct ComposerPhotoButton: View {
   private var remaining: Int { ComposerImage.limit - images.count }
 
   public var body: some View {
-    PhotosPicker(
-      selection: $picked, maxSelectionCount: max(remaining, 1), selectionBehavior: .ordered, matching: .images
-    ) {
+    // A Button with `.photosPicker`, not `PhotosPicker`: its label closure
+    // is nonisolated, so it cannot build main actor views.
+    Button {
+      picking = true
+    } label: {
       Icon("paperclip", size: 16)
         .foregroundStyle(Tokens.textMuted)
         .frame(width: 36, height: 36)
         .hitArea()
     }
     .buttonStyle(.plain)
+    .photosPicker(
+      isPresented: $picking, selection: $picked, maxSelectionCount: max(remaining, 1), selectionBehavior: .ordered,
+      matching: .images)
     .disabled(disabled || remaining <= 0)
     .accessibilityLabel("Attach photos")
     .accessibilityIdentifier("composer-attach")
