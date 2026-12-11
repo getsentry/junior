@@ -1,17 +1,17 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
-import type { ConversationStore } from "@/conversations/store";
+import type { ThreadStore } from "@/threads/store";
 import type {
   AgentRun,
   MessageAgent,
   MessageAgentInput,
 } from "@/chat/agent/types";
 import { actorFromRun } from "@/chat/agent/types";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import type { Actor } from "@/chat/actor";
-import { findChildAgentConversationId } from "./bindings";
-import { readChildConversationSender } from "./child-input";
+import { findChildAgentThreadId } from "./bindings";
+import { readChildThreadSender } from "./child-input";
 import { AgentMessageTargetError } from "./errors";
 import {
   agentMessageToParentInput,
@@ -25,8 +25,8 @@ import {
 import { PARENT_AGENT_TARGET } from "./types";
 
 type MessageOptions = {
-  conversationStore?: ConversationStore;
-  queue: ConversationWorkQueue | (() => ConversationWorkQueue);
+  conversationStore?: ThreadStore;
+  queue: ThreadWorkQueue | (() => ThreadWorkQueue);
   state?: StateAdapter;
   /**
    * A core Turn's child inbox. A message to a child goes there, and a
@@ -75,7 +75,7 @@ export function bindMessageAgent(
     const queue =
       typeof options.queue === "function" ? options.queue() : options.queue;
     if (input.to === PARENT_AGENT_TARGET) {
-      const sender = await readChildConversationSender(app, run.conversationId);
+      const sender = await readChildThreadSender(app, run.conversationId);
       if (!sender) {
         throw new AgentMessageTargetError(
           "This conversation has no parent agent",
@@ -99,7 +99,7 @@ export function bindMessageAgent(
         delivery: "queued",
       };
     }
-    const childConversationId = await findChildAgentConversationId(app, {
+    const childConversationId = await findChildAgentThreadId(app, {
       parentConversationId: run.conversationId,
       target: input.to,
     });

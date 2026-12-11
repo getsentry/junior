@@ -8,7 +8,7 @@ import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import * as Sentry from "@/chat/sentry";
 import { useAppContext } from "../../fixtures/app-context";
 import { signedInJuniorApi } from "../../fixtures/viewer-api";
-import { deferred } from "../../fixtures/conversation-work";
+import { deferred } from "../../fixtures/thread-work";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { useDatabase } from "../../fixtures/sql";
 import {

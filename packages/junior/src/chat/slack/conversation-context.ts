@@ -29,7 +29,7 @@ export interface SlackConversationContext {
   botUserId?: string;
 }
 
-function normalizeConversationName(
+function normalizeThreadName(
   type: SlackConversationType,
   channelName: string | undefined,
 ): string | undefined {
@@ -91,7 +91,7 @@ function toSlackEventChannelType(
  * Slack's event metadata and live conversation metadata are the only
  * visibility authorities; channel IDs never classify visibility.
  */
-export function conversationVisibilityFromSlackChannelType(
+export function threadVisibilityFromSlackChannelType(
   channelType: SlackEventChannelType | undefined,
 ): SlackConversationVisibility | undefined {
   if (!channelType) return undefined;
@@ -102,7 +102,7 @@ export function conversationVisibilityFromSlackChannelType(
  * Map live `conversations.info` metadata to Slack's Events API channel type,
  * for events that carry no `channel_type`.
  */
-export function slackChannelTypeFromConversationInfo(info: {
+export function slackChannelTypeFromThreadInfo(info: {
   isChannel: boolean;
   isIm: boolean;
   isMpim: boolean;
@@ -143,12 +143,10 @@ export function resolveSlackConversationContext(input: {
     typeFromChannelId(input.channelId, input.channelName);
   if (!type) return undefined;
 
-  const name = normalizeConversationName(type, input.channelName);
+  const name = normalizeThreadName(type, input.channelName);
   const topic = input.channelTopic?.trim();
   const description = input.channelDescription?.trim();
-  const visibility = conversationVisibilityFromSlackChannelType(
-    input.channelType,
-  );
+  const visibility = threadVisibilityFromSlackChannelType(input.channelType);
 
   return {
     type,

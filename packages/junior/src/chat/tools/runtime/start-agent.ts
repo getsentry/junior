@@ -13,8 +13,8 @@ import {
   PARENT_AGENT_TARGET,
 } from "@/chat/child-agents/types";
 import { AGENT_TYPES, formatAgentTypes } from "@/chat/child-agents/agent-types";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { completeText, type ConversationModelCost } from "@/chat/core-model";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
+import { completeText, type ThreadModelCost } from "@/chat/core-model";
 import { CORE_ANNOTATION_PLUGIN } from "@/chat/plugins/annotations";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import {
@@ -26,8 +26,8 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { saveObjectAnnotations } from "@/conversations/annotation-results";
-import { postsStartCard } from "@/conversations/kind-behavior";
+import { saveObjectAnnotations } from "@/threads/annotation-results";
+import { postsStartCard } from "@/threads/kind-behavior";
 
 const startAgentOutputSchema = juniorToolOutputSchema.extend({
   conversation_id: z
@@ -131,7 +131,7 @@ export function createStartAgentTool(
   >,
   conversationId: string,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
-  titleModel: { cost: ConversationModelCost; modelId: string },
+  titleModel: { cost: ThreadModelCost; modelId: string },
 ) {
   return zodTool({
     ...startAgentToolDefinition,
@@ -196,7 +196,7 @@ export function createStartAgentTool(
         }
         throw error;
       }
-      const url = getDashboardConversationLink(app, result.childConversationId);
+      const url = getDashboardThreadLink(app, result.childConversationId);
       const objectCards =
         postsStartCard(input.kind ?? undefined) && url
           ? await saveObjectAnnotations(

@@ -12,8 +12,8 @@ import {
   actionFromGuardian,
   guardianContext,
 } from "@/chat/guardian/call-facts";
-import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
-import { resolveWorkOwner } from "@/conversations/work-owner";
+import { readAncestorAndDescendantIds } from "@/threads/sql/thread-tree";
+import { resolveWorkOwner } from "@/threads/work-owner";
 import { isCoreRegistrationName } from "@/chat/plugins/core-registrations";
 import { replaceSlackMentions } from "@/chat/identities/slack-mention-text";
 import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers";
@@ -21,9 +21,9 @@ import { findLinkedHandle } from "@/chat/identities/user-lookup";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { resolveUserTimezone } from "@/chat/identities/timezone";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { annotateToolResult } from "@/conversations/annotation-results";
-import { createPluginConversations } from "@/conversations/plugin-search";
-import { recordToolReply } from "@/conversations/tool-replies";
+import { annotateToolResult } from "@/threads/annotation-results";
+import { createPluginThreads } from "@/threads/plugin-search";
+import { recordToolReply } from "@/threads/tool-replies";
 import { logWarn } from "@/chat/logging";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
 import {
@@ -42,7 +42,7 @@ import type {
   AnyToolDefinition,
   ToolExecuteOptions,
 } from "@/chat/tool-support/definition";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { createPluginWatches } from "@/chat/plugins/watches";
 import { getSlackToolContext } from "@/chat/slack/tool-support/context";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -145,7 +145,7 @@ export function getPluginTools(
           userId: slackToolContext.actor?.userId,
         })
       : undefined;
-    const dashboardConversationUrl = getDashboardConversationLink(
+    const dashboardConversationUrl = getDashboardThreadLink(
       context.app,
       context.conversationId,
     );
@@ -197,7 +197,7 @@ export function getPluginTools(
         ? { conversationLink: { url: dashboardConversationUrl } }
         : undefined),
       conversationId: context.conversationId,
-      conversations: createPluginConversations(
+      conversations: createPluginThreads(
         context.app,
         context.conversationId,
         pluginName,

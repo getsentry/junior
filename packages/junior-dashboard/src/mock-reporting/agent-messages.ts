@@ -1,7 +1,7 @@
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
-import type { ConversationReportEvent } from "@sentry/junior/api/schema";
+import type { ThreadReportEvent } from "@sentry/junior/api/schema";
 
-type MockEventData = ConversationReportEvent["data"];
+type MockEventData = ThreadReportEvent["data"];
 
 /**
  * The two `tool_calls` events of one `messageAgent` call: running, then

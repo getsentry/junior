@@ -40,8 +40,8 @@ import {
   AuthorizationFlowDisabledError,
   AuthorizationPauseError,
 } from "@/chat/services/auth-pause";
-import type { ConversationPendingAuthState } from "@/chat/state/conversation";
-import { recordAuthorizationRequested } from "@/conversations/projection";
+import type { ThreadPendingAuthState } from "@/chat/state/thread";
+import { recordAuthorizationRequested } from "@/threads/projection";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import type { McpAuthorizationContext } from "@/chat/mcp/tool-manager";
 import { describeAuthorizationReason } from "@/chat/services/auth-pause-response";
@@ -63,9 +63,7 @@ export class McpAuthorizationPauseError extends AuthorizationPauseError {
  */
 export type CoreMcpTurn = CoreTurnLink & {
   /** The Turn's newest request for `provider`, which a link may reuse. */
-  pendingAuth(
-    provider: string,
-  ): Promise<ConversationPendingAuthState | undefined>;
+  pendingAuth(provider: string): Promise<ThreadPendingAuthState | undefined>;
 };
 
 export interface McpAuthOrchestrationInput {
@@ -79,11 +77,11 @@ export interface McpAuthOrchestrationInput {
   threadTs?: string | undefined;
   toolChannelId?: string | undefined;
   userMessage: string;
-  pendingAuth?: ConversationPendingAuthState | undefined;
+  pendingAuth?: ThreadPendingAuthState | undefined;
   getConfiguration: () => Record<string, unknown>;
   recordPendingAuth?:
     | ((
-        pendingAuth: ConversationPendingAuthState | undefined,
+        pendingAuth: ThreadPendingAuthState | undefined,
       ) => void | Promise<void>)
     | undefined;
   /** When false, required auth hard-fails instead of pausing for an OAuth link. */
@@ -254,7 +252,7 @@ export function createMcpAuthOrchestration(
 
     const providerLabel = formatProviderLabel(app, provider);
 
-    const nextPendingAuth: ConversationPendingAuthState = {
+    const nextPendingAuth: ThreadPendingAuthState = {
       authSessionId: activeAuthSessionId,
       kind: "mcp",
       provider,

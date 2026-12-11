@@ -7,7 +7,7 @@ import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
   type Engine,
 } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -41,7 +41,7 @@ const budgetPlugin = defineJuniorPlugin({
 });
 
 /** The skip reason of the Conversation's newest Message with `text`. */
-function skipReason(events: ConversationEvent[], text: string): unknown {
+function skipReason(events: ThreadEvent[], text: string): unknown {
   const message = [...events]
     .reverse()
     .find(
@@ -55,7 +55,7 @@ function skipReason(events: ConversationEvent[], text: string): unknown {
     : undefined;
 }
 
-const turnsStarted = (events: ConversationEvent[]) =>
+const turnsStarted = (events: ThreadEvent[]) =>
   events.filter((event) => event.type === "turn_started").length;
 
 /** A thread with passive routing whose first Turn waits after one step. */

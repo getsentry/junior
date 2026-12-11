@@ -3,8 +3,8 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import type { AttachmentWrite } from "@/chat/attachments/storage";
-import { pauseConversationDelivery } from "@/conversations/delivery-pause";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { pauseThreadDelivery } from "@/threads/delivery-pause";
+import { migrateSchema } from "@/threads/sql/migrations";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
@@ -433,7 +433,7 @@ describe("Slack sendFiles", () => {
       title: "Detached conversation",
       visibility: "private",
     });
-    await pauseConversationDelivery(testApp(), conversationId);
+    await pauseThreadDelivery(testApp(), conversationId);
     const createTool = (attachments?: {
       db: JuniorSqlExecutor;
       storage: ReturnType<typeof createMemoryAttachmentStorage>;

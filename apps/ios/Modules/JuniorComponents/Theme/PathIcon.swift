@@ -15,7 +15,7 @@ public struct PathIcon: View {
 }
 
 extension PathIcon {
-  static func octicon(_ name: String, size: CGFloat = 16) -> PathIcon {
+  public static func octicon(_ name: String, size: CGFloat = 16) -> PathIcon {
     PathIcon(paths: IconPaths.octicons[name] ?? IconPaths.octicons["file"] ?? [], grid: 16, size: size)
   }
 

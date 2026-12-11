@@ -10,17 +10,17 @@ import { createHeartbeatContext } from "@/chat/agent-dispatch/context";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import {
-  getDispatchConversationId,
+  getDispatchThreadId,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { wakePausedTurn } from "@/chat/task-execution/turn-wake";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { GET as heartbeat } from "@/handlers/heartbeat";
 import { createSlackDirectCredentialSubject } from "@/chat/credentials/subject";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
 import { createTestAppContext } from "../fixtures/app-context";
@@ -35,7 +35,7 @@ const SLACK_DESTINATION = {
   teamId: "T123",
   channelId: "C123",
 } satisfies Destination;
-let conversationWorkQueue = createConversationWorkQueueTestAdapter();
+let threadWorkQueue = createThreadWorkQueueTestAdapter();
 
 function createTestHeartbeatContext(
   context: AppContext,
@@ -49,10 +49,10 @@ function createTestHeartbeatContext(
 ) {
   return createHeartbeatContext({
     ...args,
-    conversationWorkQueue,
+    conversationWorkQueue: threadWorkQueue,
     sendPluginTask: createVercelPluginTaskSender(args.app),
     dispatchForIdentity: createIdentityDispatcher(context, {
-      conversationWorkQueue: () => conversationWorkQueue,
+      conversationWorkQueue: () => threadWorkQueue,
     }),
     events: {
       async publish() {
@@ -68,7 +68,7 @@ function testHeartbeat(
   waitUntil: Parameters<typeof heartbeat>[1],
   options: Partial<Parameters<typeof heartbeat>[2]> = {},
 ) {
-  const queue = options.conversationWorkQueue ?? conversationWorkQueue;
+  const queue = options.conversationWorkQueue ?? threadWorkQueue;
   return heartbeat(request, waitUntil, {
     app: context,
     ...options,
@@ -135,7 +135,7 @@ describe("plugin heartbeat", () => {
 
   let appContext: AppContext;
   beforeEach(async () => {
-    conversationWorkQueue = createConversationWorkQueueTestAdapter();
+    threadWorkQueue = createThreadWorkQueueTestAdapter();
     vi.useFakeTimers({ now: TEST_NOW_MS });
     appContext = createTestAppContext({ env: heartbeatEnv });
   });
@@ -192,7 +192,7 @@ describe("plugin heartbeat", () => {
   });
 
   it("reschedules stale paused turn records", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const conversationId = "slack:C123:1712345.0001";
     const sessionId = "turn-timeout";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
@@ -246,7 +246,7 @@ describe("plugin heartbeat", () => {
       },
     ]);
     await expect(
-      getConversationWorkState({
+      getThreadWorkState({
         state: appContext.state,
         conversationId,
       }),
@@ -257,7 +257,7 @@ describe("plugin heartbeat", () => {
   });
 
   it("reschedules stale cooperative yield continuation records", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const conversationId = "slack:C123:1712345.0008";
     const sessionId = "turn-yield";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
@@ -311,7 +311,7 @@ describe("plugin heartbeat", () => {
       },
     ]);
     await expect(
-      getConversationWorkState({
+      getThreadWorkState({
         state: appContext.state,
         conversationId,
       }),
@@ -322,7 +322,7 @@ describe("plugin heartbeat", () => {
   });
 
   it("skips stale paused turn records for inactive runs", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const conversationId = "slack:C123:1712345.0007";
     const sessionId = "turn-timeout-inactive";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
@@ -360,7 +360,7 @@ describe("plugin heartbeat", () => {
     await waitUntil.flush();
     expect(queue.sentRecords()).toEqual([]);
     await expect(
-      getConversationWorkState({
+      getThreadWorkState({
         state: appContext.state,
         conversationId,
       }),
@@ -368,7 +368,7 @@ describe("plugin heartbeat", () => {
   });
 
   it("does not scan stale paused turn records outside active conversation work", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const conversationId = "slack:C123:1712345.0009";
     const sessionId = "turn-timeout-no-active-work";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
@@ -406,7 +406,7 @@ describe("plugin heartbeat", () => {
     await waitUntil.flush();
     expect(queue.sentRecords()).toEqual([]);
     await expect(
-      getConversationWorkState({
+      getThreadWorkState({
         state: appContext.state,
         conversationId,
       }),
@@ -457,7 +457,7 @@ describe("plugin heartbeat", () => {
     // generation skips it.
     await expect(
       appContext.stores.conversations.get({
-        conversationId: getDispatchConversationId({ id: result.id }),
+        conversationId: getDispatchThreadId({ id: result.id }),
       }),
     ).resolves.toMatchObject({ kind: "thread", title: "Nightly sync" });
   });

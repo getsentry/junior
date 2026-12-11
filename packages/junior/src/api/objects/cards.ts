@@ -5,21 +5,21 @@
 import type { ObjectAnnotation } from "@sentry/junior-plugin-api";
 import type {
   ActorIdentity,
-  ConversationSummaryReport,
-} from "@/conversations/schema/conversation";
+  ThreadSummaryReport,
+} from "@/threads/schema/thread";
 
 const MAX_LABEL_CHARS = 256;
 // The length limit of one text fact.
 const MAX_FACT_CHARS = 160;
 
-const conversationStates = {
+const threadStates = {
   done: "done",
   failed: "failed",
   idle: "idle",
   needs_input: "needs input",
   stopped: "stopped",
   working: "working",
-} satisfies Record<ConversationSummaryReport["status"], string>;
+} satisfies Record<ThreadSummaryReport["status"], string>;
 
 function personName(person: ActorIdentity): string | undefined {
   return person.fullName ?? person.slackUserName ?? person.email;
@@ -29,11 +29,11 @@ function personName(person: ActorIdentity): string | undefined {
  * Build the card of one Conversation that the viewer may read. Give
  * `description` only when the viewer may see private content.
  */
-export function conversationObjectCard(args: {
+export function threadObjectCard(args: {
   description?: string | undefined;
   participants: readonly ActorIdentity[];
   summary: Pick<
-    ConversationSummaryReport,
+    ThreadSummaryReport,
     "archivedAt" | "conversationId" | "displayTitle" | "lastSeenAt" | "status"
   >;
   url: string;
@@ -49,9 +49,7 @@ export function conversationObjectCard(args: {
     label: summary.displayTitle.slice(0, MAX_LABEL_CHARS),
     title: summary.displayTitle.slice(0, 512),
     url: args.url,
-    status: summary.archivedAt
-      ? "archived"
-      : conversationStates[summary.status],
+    status: summary.archivedAt ? "archived" : threadStates[summary.status],
     ...(args.description
       ? { description: args.description.slice(0, 4000) }
       : undefined),

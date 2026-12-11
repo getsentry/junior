@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { heldRows, rowPlaces } from "../src/client/inbox/heldRows";
-import type { ConversationRow } from "../src/client/inbox/inboxData";
+import type { ThreadRow } from "../src/client/inbox/inboxData";
 
-function row(conversationId: string, time: string): ConversationRow {
+function row(conversationId: string, time: string): ThreadRow {
   return { conversationId, time };
 }
 
-const shown = (rows: readonly ConversationRow[]) =>
+const shown = (rows: readonly ThreadRow[]) =>
   rows.map((item) => `${item.conversationId}@${item.time}`);
 
 describe("heldRows", () => {

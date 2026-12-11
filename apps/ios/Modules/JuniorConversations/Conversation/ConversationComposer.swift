@@ -2,21 +2,31 @@ import JuniorComponents
 import JuniorState
 import SwiftUI
 
-/// The Conversation composer: field, Stop while a Turn runs, dictation,
-/// Send. While a Turn runs, Send queues the message; "Send now" joins the
-/// running Turn.
+/// The Conversation composer: field, Stop while a Turn runs, and a column
+/// of expand, dictation, and Send. While a Turn runs, Send queues the
+/// message; "Send now" joins the running Turn. During dictation, Send and
+/// Return stop it and send the final text. Pasted images show above the
+/// field and send with the message.
 struct ConversationComposer: View {
   @Environment(AppModel.self) private var app
   let model: ConversationModel
+  /// After a send succeeds and the transcript has refreshed.
+  let sent: () -> Void
   @State private var text = ""
+  @State private var images: [ComposerImage] = []
   @State private var focused = false
   @State private var dictation = Dictation()
+  @State private var size = ComposerSize.fitting
+  @State private var fieldHeight: CGFloat = 0
 
   private var canSend: Bool {
     // Not before the page loads: the send's refresh needs the cursor.
-    model.state != nil && !model.sending && !dictation.isActive
-      && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    model.state != nil && !model.sending
+      && (dictation.canSend(text) || (!images.isEmpty && !dictation.isActive))
   }
+
+  /// "Send now" needs the final text, so it waits for the dictation to end.
+  private var canSendNow: Bool { working && canSend && !dictation.isActive }
 
   private var working: Bool { model.conversation?.turnActive == true }
 
@@ -27,14 +37,22 @@ struct ConversationComposer: View {
       }
       QueuedStack(messages: model.queued) { Task { await model.cancelQueued(app) } }
     } content: {
-      ComposerSurface(focused: focused) {
-        HStack(alignment: .bottom, spacing: 0) {
+      ComposerSurface(focused: $focused, dictation: dictation) {
+        if !images.isEmpty { ComposerImageStrip(images: $images, disabled: model.sending) }
+        HStack(alignment: .top, spacing: 0) {
           ComposerField(
-            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation
-          ) {
-            if canSend { send(interrupt: false) }
+            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
+            size: $size,
+            onSubmit: { if canSend { submit() } },
+            onPasteImages: { images = ComposerImage.adding($0, to: images) },
+            sendDictation: { if canSend { send(interrupt: false) } }
+          )
+          .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+          } action: { height in
+            fieldHeight = height
           }
-          HStack(spacing: 12) {
+          HStack(alignment: .bottom, spacing: 12) {
             if working {
               Button {
                 Task { await model.stop(app) }
@@ -55,19 +73,27 @@ struct ConversationComposer: View {
               .disabled(model.stopping)
               .accessibilityLabel(model.stopping ? "Stopping" : "Stop")
             }
-            DictationButton(dictation: dictation)
-            SendButton(enabled: canSend) { send(interrupt: false) }
-              .contextMenu {
-                if working, canSend {
-                  Button("Send now", systemImage: "bolt") { send(interrupt: true) }
+            VStack(spacing: 8) {
+              ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
+              DictationButton(dictation: dictation)
+              SendButton(enabled: canSend, action: submit)
+                .contextMenu {
+                  if canSendNow {
+                    Button("Send now", systemImage: "bolt") { send(interrupt: true) }
+                  }
                 }
-              }
-              .accessibilityAction(named: "Send now") { if working, canSend { send(interrupt: true) } }
+                .accessibilityAction(named: "Send now") { if canSendNow { send(interrupt: true) } }
+            }
           }
           .padding(8)
         }
       }
     }
+    .listeningJuniorBelow(dictation: dictation, focused: focused)
+  }
+
+  private func submit() {
+    if dictation.isActive { dictation.finishAndSend() } else { send(interrupt: false) }
   }
 
   private func send(interrupt: Bool) {
@@ -75,7 +101,12 @@ struct ConversationComposer: View {
     // Block a second tap before the task starts.
     model.sending = true
     Task {
-      if await model.send(message, interrupt: interrupt, app: app) { text = "" }
+      if await model.send(message, files: ComposerImage.files(images), interrupt: interrupt, app: app) {
+        text = ""
+        images = []
+        size = .fitting
+        sent()
+      }
     }
   }
 }

@@ -6,8 +6,8 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
 import { spaceSchema } from "@/spaces/schema/space";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
-import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
+import { acceptedThreadMessageSchema } from "@/threads/schema/create";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
 import { juniorLocationConfigurations } from "@/db/schema";
 import { useLogRecords } from "../../fixtures/logging";
 import { useAppContext } from "../../fixtures/app-context";
@@ -80,7 +80,7 @@ async function startInSpace(fixture: Fixture, message: string) {
       uploadIds: [],
     }),
   });
-  const { conversationId } = acceptedConversationMessageSchema.parse(
+  const { conversationId } = acceptedThreadMessageSchema.parse(
     await started.json(),
   );
   return { conversationId, spaceId: space.id };
@@ -253,7 +253,7 @@ describe.each(ENGINES)(
         );
         await fixture.drain();
         const authorization = async () =>
-          conversationPendingMessagesReportSchema.parse(
+          threadPendingMessagesReportSchema.parse(
             await (
               await fixture.webRequest(
                 `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,

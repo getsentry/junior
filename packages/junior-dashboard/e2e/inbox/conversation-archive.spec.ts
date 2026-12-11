@@ -1,4 +1,4 @@
-import { conversationMenuRow, viewAsParticipant } from "./conversationMenu";
+import { threadMenuRow, viewAsParticipant } from "./conversationMenu";
 import type { Locator, Route } from "@playwright/test";
 import { mockInboxItems, openRow } from "./inbox-fixture";
 import { expect, test } from "../test";
@@ -254,7 +254,7 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await openRow(page.getByRole("link", { name: /Dashboard QA edge cases/ }));
     await page.getByRole("button", { name: "Conversation menu" }).click();
-    await conversationMenuRow(page, "Archive").click();
+    await threadMenuRow(page, "Archive").click();
 
     const undoNotice = page
       .getByRole("region", { name: "Notifications" })

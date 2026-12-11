@@ -3,14 +3,15 @@
 // inputs and history, so a rejection that one step saved reaches the next.
 import { and, eq, gte, sql } from "drizzle-orm";
 import * as z from "zod";
+import { artifactCommentsInput } from "@/artifacts/comments";
 import {
   EMPTY_USER_INTENT,
   requesterIntentParts,
 } from "@/chat/agent/user-intent";
 import { appGuardian } from "@/chat/agent/tools";
-import { readRootConversation } from "@/chat/child-agents/root-conversation";
-import { recordGuardianActionReviewed } from "@/conversations/projection";
-import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
+import { readRootThread } from "@/chat/child-agents/root-thread";
+import { recordGuardianActionReviewed } from "@/threads/projection";
+import { readAncestorAndDescendantIds } from "@/threads/sql/thread-tree";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import {
   createToolActionReview,
@@ -31,9 +32,9 @@ import type { ToolsWake } from "@/core/tool";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
 import { getWorkspace } from "@/workspaces/store";
 import { codeModeAttemptId } from "@/chat/codemode/result";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 import { inputProvenance, type TurnRequester } from "./requester";
-import { readTurnConversation } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
 import type { TurnContextDeps } from "./turn-context";
 
 // Ends the Turn as failed, reported under main's event name with the provider
@@ -74,17 +75,17 @@ async function readRejectionCounts(
 ): Promise<ToolActionRejectionCounts> {
   const rows = await executor
     .db()
-    .select({ payload: juniorConversationEvents.payload })
-    .from(juniorConversationEvents)
+    .select({ payload: juniorThreadEvents.payload })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, turn.conversationId),
-        gte(juniorConversationEvents.seq, startSeq),
-        eq(juniorConversationEvents.type, "guardian_action_reviewed"),
-        sql`${juniorConversationEvents.payload}->>'turnId' = ${turn.turnId}`,
+        eq(juniorThreadEvents.conversationId, turn.conversationId),
+        gte(juniorThreadEvents.seq, startSeq),
+        eq(juniorThreadEvents.type, "guardian_action_reviewed"),
+        sql`${juniorThreadEvents.payload}->>'turnId' = ${turn.turnId}`,
       ),
     )
-    .orderBy(juniorConversationEvents.seq);
+    .orderBy(juniorThreadEvents.seq);
   return countToolActionRejections(
     rows.map(({ payload }) => {
       const { toolCallId, decision } = reviewedSchema.parse(payload);
@@ -108,7 +109,7 @@ export async function createTurnToolReview(
   activeWorkspaceId: () => string | undefined,
 ): Promise<ToolActionReview> {
   const [{ behavior }, rejectionCounts] = await Promise.all([
-    readTurnConversation({ executor }, turn, requester),
+    readTurnThread({ executor }, turn, requester),
     readRejectionCounts({ executor }, turn, wake),
   ]);
   const { actor } = requester.payload;
@@ -117,7 +118,14 @@ export async function createTurnToolReview(
   const userIntent =
     requesterIntentParts(
       inputs.map((input) => ({
-        text: input.payload.runtimeInput?.text ?? input.payload.text,
+        text: [
+          input.payload.runtimeInput?.text ?? input.payload.text,
+          input.payload.artifactComments
+            ? artifactCommentsInput(input.payload.artifactComments).text
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
         provenance: inputProvenance(input),
       })),
       requesterActor,
@@ -146,7 +154,7 @@ export async function createTurnToolReview(
       ...(requesterActor?.platform !== "system" || watch
         ? {
             rootConversation: () =>
-              readRootConversation(app, {
+              readRootThread(app, {
                 actor:
                   requesterActor?.platform !== "system"
                     ? requesterActor

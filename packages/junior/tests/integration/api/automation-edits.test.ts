@@ -24,7 +24,7 @@ import {
   getCapturedSlackApiCalls,
   queueSlackApiResponse,
 } from "../../msw/handlers/slack-api";
-import { conversationsInfoOk } from "../../fixtures/slack/factories/api";
+import { threadsInfoOk } from "../../fixtures/slack/factories/api";
 import {
   execute,
   context as eventContext,
@@ -655,10 +655,10 @@ describe("Automation edit API", () => {
     const { app, fixture } = await setup(appContext, "event");
     try {
       queueSlackApiResponse("conversations.info", {
-        body: conversationsInfoOk({ channelId: "CPRIVATE", isPrivate: true }),
+        body: threadsInfoOk({ channelId: "CPRIVATE", isPrivate: true }),
       });
       queueSlackApiResponse("conversations.info", {
-        body: conversationsInfoOk({ channelId: "C123", isMember: true }),
+        body: threadsInfoOk({ channelId: "C123", isMember: true }),
       });
       const trigger = {
         namespace: "github",

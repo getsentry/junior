@@ -2,13 +2,10 @@ import { githubPlugin } from "@sentry/junior-github";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import {
-  CONVERSATION_ID,
-  SLACK_DESTINATION,
-} from "../../fixtures/conversation-work";
+import { THREAD_ID, SLACK_DESTINATION } from "../../fixtures/thread-work";
 import { useDatabase } from "../../fixtures/sql";
 import { createTestApp } from "../../fixtures/test-app";
 
@@ -53,7 +50,7 @@ describe("GitHub tool text", () => {
         hasParent: false,
         personInput: true,
       }).tools,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       destination: SLACK_DESTINATION,
       egress: {
         fetch: async ({ request }) => {

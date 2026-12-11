@@ -6,11 +6,11 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from "../components/ui/context-menu";
-import { useConversationDensity } from "../conversations/conversationDensity";
-import { useInboxRowActions } from "../conversations/useInboxRowActions";
+import { useThreadDensity } from "../threads/threadDensity";
+import { useInboxRowActions } from "../threads/useInboxRowActions";
 import { cn } from "../styles";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
-import type { Conversation } from "../types";
+import type { Thread } from "../types";
 import { INBOX_STACK_CLASS } from "./inboxRowStyles";
 import { onLinkOpen, openOnClick, useOpenPath } from "./rowClick";
 import { itemNeedsViewer, type InboxBundle } from "./inboxItemFormat";
@@ -41,7 +41,7 @@ export function InboxStack(props: {
   /** Its rows, one per key. */
   children: ReactNode;
   /** The root, once loaded. It gives the stack its Conversation menu. */
-  conversation?: Conversation;
+  conversation?: Thread;
   expandedKey: string;
   keys: readonly string[];
   /** How many asks Dismiss closes. */
@@ -64,7 +64,7 @@ export function InboxStack(props: {
 }) {
   const openIndex = props.keys.indexOf(props.expandedKey);
   const [unfolded, setUnfolded] = useState(false);
-  const [density] = useConversationDensity();
+  const [density] = useThreadDensity();
   const more = props.keys.length - STACK_FOLD;
   const folded = more > 0 && !unfolded && openIndex < STACK_FOLD;
   const openPath = useOpenPath(props.path);
@@ -159,7 +159,7 @@ export function InboxStack(props: {
 /** The stack, with its root's Conversation menu on a right-click. */
 function StackMenu(props: {
   children: ReactNode;
-  conversation: Conversation;
+  conversation: Thread;
   stack: { className: string };
 }) {
   const actions = useInboxRowActions(props.conversation, { selected: false });
