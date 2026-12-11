@@ -128,6 +128,8 @@ function route(
     plugin: { name: "github" },
     inboxItems,
     state: options.state ?? memoryState(),
+    // The ready webhook starts the next-action sync, which has its own tests.
+    tasks: { async start() {} },
     // The requester linked the GitHub account `Requester`.
     users: {
       readIdentity: async (identityId: string) =>
