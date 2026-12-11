@@ -149,7 +149,7 @@ export type ScheduledAutomationPrincipal = ScheduledAutomation["createdBy"];
 export type ScheduledAutomationExecutionActor = NonNullable<
   ScheduledAutomation["executionActor"]
 >;
-export type ScheduledAutomationConversationAccess =
+export type ScheduledAutomationThreadAccess =
   ScheduledAutomation["conversationAccess"];
 export type ScheduledAutomationSchedule = ScheduledAutomation["schedule"];
 export type ScheduledAutomationRecurrence = NonNullable<

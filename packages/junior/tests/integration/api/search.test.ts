@@ -8,7 +8,7 @@ import { createJuniorApi } from "@/api";
 import { defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { searchReportSchema } from "@/api/schema";
-import { createSqlStore } from "@/conversations/sql/store";
+import { createSqlStore } from "@/threads/sql/store";
 import { recordCodeChange } from "@/chat/code/store";
 import { insertInboxItem } from "@/inbox/store";
 import { closeInboxItem } from "@/inbox/close";
@@ -23,7 +23,7 @@ import {
   fallbackShortTitle,
   SHORT_TITLE_MAX_LENGTH,
 } from "@/chat/services/short-title";
-import { juniorConversationParticipants } from "@/db/schema";
+import { juniorThreadParticipants } from "@/db/schema";
 import { juniorMemoryMemories } from "@/db/schema/memory";
 import { readStats } from "@/stats";
 import { mockEmbeddings } from "../../fixtures/retrieval-models";
@@ -223,7 +223,7 @@ async function todos(
 }
 
 /** Store a local root Conversation, with `participantId` as a Participant. */
-async function rootConversation(args: {
+async function rootThread(args: {
   conversationId: string;
   participantId?: string;
   visibility: "private" | "public";
@@ -236,7 +236,7 @@ async function rootConversation(args: {
     visibility: args.visibility,
   });
   if (args.participantId) {
-    await testApp().sql.db().insert(juniorConversationParticipants).values({
+    await testApp().sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
       rootConversationId: args.conversationId,
       userId: args.participantId,
@@ -454,11 +454,11 @@ describe("search API", () => {
 
   it("finds To-dos only where the viewer sees the Conversation's private content, open ones first", async () => {
     const viewer = await person(testApp(), VIEWER);
-    await rootConversation({
+    await rootThread({
       conversationId: "local:search:public",
       visibility: "public",
     });
-    await rootConversation({
+    await rootThread({
       conversationId: "local:search:mine",
       participantId: viewer.id,
       visibility: "private",
@@ -469,7 +469,7 @@ describe("search API", () => {
       parentConversationId: "local:search:mine",
     });
     // The viewer sees only redacted To-dos here, at the root and in a child.
-    await rootConversation({
+    await rootThread({
       conversationId: "local:search:redacted",
       visibility: "private",
     });
@@ -581,7 +581,7 @@ describe("search API", () => {
     await memory(randomUUID(), `Deploy ${"x".repeat(1_000)}`);
     // As long as a stored id: an agent id.
     const budgetConversationId = `agent:${"0".repeat(32)}`;
-    await rootConversation({
+    await rootThread({
       conversationId: budgetConversationId,
       participantId: viewer.id,
       visibility: "private",

@@ -5,7 +5,7 @@ import { mockFeedPage } from "./mock-reports";
  * List two Conversations in each repository Conversations feed: "Pinned
  * conversation", which the viewer pinned, and "Unpinned conversation".
  */
-export async function pinFirstRepositoryConversation(page: Page) {
+export async function pinFirstRepositoryThread(page: Page) {
   await page.route(
     /\/api\/conversations\?.*codeRepositoryId=/,
     async (route) => {
@@ -34,7 +34,7 @@ export async function pinFirstRepositoryConversation(page: Page) {
 }
 
 /** Open the Conversations tab of the getsentry/junior repository. */
-export async function openRepositoryConversations(page: Page, baseURL: string) {
+export async function openRepositoryThreads(page: Page, baseURL: string) {
   await page.goto(`${baseURL}/code?scope=all`);
   await page
     .getByRole("link", { name: "getsentry/junior", exact: true })

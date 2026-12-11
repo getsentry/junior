@@ -2,25 +2,22 @@ import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import type { AgentInstruction, AgentRun } from "@/chat/agent/types";
-import { agentInstructionProvenance } from "@/conversations/provenance";
-import type { ConversationStore } from "@/conversations/store";
-import {
-  getConversationStoppedAtMs,
-  resumeConversationTree,
-} from "@/conversations/stop-state";
+import { agentInstructionProvenance } from "@/threads/provenance";
+import type { ThreadStore } from "@/threads/store";
+import { getThreadStoppedAtMs, resumeThreadTree } from "@/threads/stop-state";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { logWarn } from "@/chat/logging";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import {
   appendInboundMessage,
   dropPendingMessages,
-  getConversationWorkState,
+  getThreadWorkState,
   releaseInboundMessage,
   type InboundMessage,
 } from "@/chat/task-execution/store";
 import { FORK_INSTRUCTIONS } from "./fork-history";
 import { getParentMessageId } from "./ids";
-import { readAgentConfig } from "@/conversations/agent-config";
+import { readAgentConfig } from "@/threads/agent-config";
 import { renderParentAgentTask } from "@/chat/input-tags";
 import { agentTypeInstructions, type AgentType } from "./agent-types";
 import { readParentMessage, type ParentMessage } from "./parent-message-input";
@@ -107,13 +104,13 @@ export async function appendParentMessage(
   message: InboundMessage,
   delivery: ParentMessageDelivery,
   options: {
-    conversationStore?: ConversationStore | undefined;
+    conversationStore?: ThreadStore | undefined;
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {
   const conversationId = message.conversationId;
   const state = options.state ?? app.state;
-  const work = await getConversationWorkState({
+  const work = await getThreadWorkState({
     conversationId,
     state,
   });
@@ -156,16 +153,9 @@ async function endStopForParentMessage(
   app: Pick<AppContext, "sql">,
   message: InboundMessage,
 ): Promise<void> {
-  const stoppedAtMs = await getConversationStoppedAtMs(
-    app,
-    message.conversationId,
-  );
+  const stoppedAtMs = await getThreadStoppedAtMs(app, message.conversationId);
   if (stoppedAtMs !== undefined && message.createdAtMs > stoppedAtMs) {
-    await resumeConversationTree(
-      app,
-      message.conversationId,
-      message.createdAtMs,
-    );
+    await resumeThreadTree(app, message.conversationId, message.createdAtMs);
   }
 }
 
@@ -180,7 +170,7 @@ export async function dropWaitingParentMessages(
   conversationId: string,
   state: StateAdapter,
 ): Promise<void> {
-  const work = await getConversationWorkState({ conversationId, state });
+  const work = await getThreadWorkState({ conversationId, state });
   const waiting = (work?.messages ?? []).flatMap((message) => {
     const parentMessage = readParentMessage(message);
     return parentMessage ? [{ message, parentMessage }] : [];

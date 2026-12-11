@@ -6,11 +6,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai";
 import {
-  getCurrentConversationPrivacy,
+  getCurrentThreadPrivacy,
   toCanonicalInputMessage,
   toCanonicalOutputMessage,
   toGenAiMessagesTraceAttributes,
-} from "@/chat/conversation-privacy";
+} from "@/chat/thread-privacy";
 import {
   extractGenAiUsageAttributes,
   normalizeGenAiFinishReason,
@@ -63,7 +63,7 @@ export function noteStepModelRequest(
     : [];
   calls.input = {
     ...toGenAiMessagesTraceAttributes("gen_ai.input", [...system, ...input]),
-    ...(getCurrentConversationPrivacy() === "public"
+    ...(getCurrentThreadPrivacy() === "public"
       ? {
           "gen_ai.input.messages": serializeGenAiAttribute([
             ...system.map(({ content }) => ({
@@ -92,7 +92,7 @@ function stepAgentAttributes({
   return {
     ...input,
     ...toGenAiMessagesTraceAttributes("gen_ai.output", replies),
-    ...(getCurrentConversationPrivacy() === "public" && replies.length > 0
+    ...(getCurrentThreadPrivacy() === "public" && replies.length > 0
       ? {
           "gen_ai.output.messages": serializeGenAiAttribute(
             replies.map(toCanonicalOutputMessage),

@@ -5,7 +5,7 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
 import { and, asc, eq } from "drizzle-orm";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
@@ -100,17 +100,17 @@ async function messageAuthors(conversationId: string) {
   const rows = await testApp()
     .sql.db()
     .select({
-      actorIdentityId: juniorConversationEvents.actorIdentityId,
-      payload: juniorConversationEvents.payload,
+      actorIdentityId: juniorThreadEvents.actorIdentityId,
+      payload: juniorThreadEvents.payload,
     })
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.type, "message"),
+        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.type, "message"),
       ),
     )
-    .orderBy(asc(juniorConversationEvents.seq));
+    .orderBy(asc(juniorThreadEvents.seq));
   return rows.flatMap(({ actorIdentityId, payload }) => {
     const message = z
       .object({

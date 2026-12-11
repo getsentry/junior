@@ -15,14 +15,10 @@ import {
 } from "@/inbox/user-input-request";
 import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { parseToolInput } from "@/chat/tool-support/zod-tool";
-import {
-  getInboxItem,
-  ownerConversationId,
-  type InboxItem,
-} from "@/inbox/store";
+import { getInboxItem, ownerThreadId, type InboxItem } from "@/inbox/store";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { inboxItemHeadline } from "./subject-heads";
 
 /** Deferred tool catalog source for the Inbox item tools. */
@@ -32,7 +28,7 @@ export const INBOX_TOOL_SOURCE = {
 } as const;
 
 /** Conversations that an Inbox item links to. */
-export const conversationIdsSchema = z
+export const threadIdsSchema = z
   .array(z.string().trim().min(1).max(500))
   .max(10);
 
@@ -51,7 +47,7 @@ export type InboxItemToolContext = Pick<
 export interface InboxItemToolServices {
   findMentionedUserId: FindMentionedUserId;
   /** Read only after a change, so tool setup does not create a queue. */
-  queue: () => ConversationWorkQueue;
+  queue: () => ThreadWorkQueue;
   show: ShowInboxItem;
 }
 
@@ -64,7 +60,7 @@ export function inboxItemDelivery(
 
 /** The owner Conversation of an item, as a list of Conversations to check. */
 export function ownerLinks(item: InboxItem | undefined): string[] {
-  const conversationId = item ? ownerConversationId(item) : undefined;
+  const conversationId = item ? ownerThreadId(item) : undefined;
   return conversationId ? [conversationId] : [];
 }
 

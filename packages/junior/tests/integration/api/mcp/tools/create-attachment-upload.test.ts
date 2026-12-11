@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createConversationWorkQueueTestAdapter } from "../../../../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../../../../fixtures/thread-work";
 import {
   connectMcpTools,
   MCP_TEST_VIEWER,
@@ -31,7 +31,7 @@ describe("createAttachmentUpload MCP tool", () => {
   it("attaches uploaded files to a new Conversation and a reply", async () => {
     await useS3AttachmentStorage();
     const call = await connectMcpTools(MCP_TEST_VIEWER, "", {
-      conversationWorkQueue: () => createConversationWorkQueueTestAdapter(),
+      conversationWorkQueue: () => createThreadWorkQueueTestAdapter(),
     });
     const file = {
       bytes: png.byteLength,

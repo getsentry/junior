@@ -3,25 +3,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   actorDirectoryReportSchema,
   codeOverviewReportSchema,
-  CONVERSATION_DETAIL_VERSION_HEADER,
-  conversationChildAgentsReportSchema,
-  conversationDetailReportSchema,
-  conversationUnchangedDetailWithMailboxSchema,
-  conversationEventPageSchema,
-  conversationFeedSchema,
-  type ConversationDetailReport,
-  type ConversationSummaryReport,
+  THREAD_DETAIL_VERSION_HEADER,
+  threadChildAgentsReportSchema,
+  threadDetailReportSchema,
+  threadUnchangedDetailWithMailboxSchema,
+  threadEventPageSchema,
+  threadFeedSchema,
+  type ThreadDetailReport,
+  type ThreadSummaryReport,
 } from "@sentry/junior/api/schema";
 
 import { createDashboardApp, resetMockDashboardState } from "../src/app";
 import {
-  ARCHIVED_CONVERSATION_ID,
-  conversationTimeBounds,
+  ARCHIVED_THREAD_ID,
+  threadTimeBounds,
   DASHBOARD_QA_ARCHIVED_THREAD_ID,
-  DASHBOARD_QA_CONVERSATION_ID,
+  DASHBOARD_QA_ROOT_THREAD_ID,
   DASHBOARD_QA_THREAD_ID,
   NOW,
-  resetMockConversationViewerState,
+  resetMockThreadViewerState,
 } from "../src/mock-reporting/fixtures";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 
@@ -38,7 +38,7 @@ const DASHBOARD_QA_CHILD_IDS = [
 describe("dashboard canonical-event mock routes", () => {
   afterEach(() => {
     // Keep the default archived fixture available for later visual/mock runs.
-    resetMockConversationViewerState();
+    resetMockThreadViewerState();
   });
 
   it("derives public location bounds independently of summary order", () => {
@@ -46,7 +46,7 @@ describe("dashboard canonical-event mock routes", () => {
       conversationId: string,
       startedAt: string,
       lastSeenAt: string,
-    ): ConversationSummaryReport => ({
+    ): ThreadSummaryReport => ({
       kind: "thread",
       channel: "CQA123",
       channelName: "proj-checkout",
@@ -71,12 +71,9 @@ describe("dashboard canonical-event mock routes", () => {
       summary("latest", "2026-01-03T00:00:00.000Z", "2026-01-20T00:00:00.000Z"),
     ];
 
-    const ordered = conversationTimeBounds([
-      summaries[0]!,
-      ...summaries.slice(1),
-    ]);
+    const ordered = threadTimeBounds([summaries[0]!, ...summaries.slice(1)]);
     const reversedSummaries = [...summaries].reverse();
-    const reversed = conversationTimeBounds([
+    const reversed = threadTimeBounds([
       reversedSummaries[0]!,
       ...reversedSummaries.slice(1),
     ]);
@@ -140,10 +137,10 @@ describe("dashboard canonical-event mock routes", () => {
       "slack:CQA123:1770003600.000200",
     );
     expect(body.conversations.map((item) => item.conversationId)).toContain(
-      DASHBOARD_QA_CONVERSATION_ID,
+      DASHBOARD_QA_ROOT_THREAD_ID,
     );
     expect(body.conversations.map((item) => item.conversationId)).not.toContain(
-      ARCHIVED_CONVERSATION_ID,
+      ARCHIVED_THREAD_ID,
     );
     expect(body.conversations.map((item) => item.conversationId)).not.toEqual(
       expect.arrayContaining(DASHBOARD_QA_CHILD_IDS),
@@ -156,14 +153,14 @@ describe("dashboard canonical-event mock routes", () => {
     const archivedBody = (await archived.json()) as typeof body;
     expect(
       archivedBody.conversations.map((item) => item.conversationId),
-    ).toEqual([ARCHIVED_CONVERSATION_ID]);
+    ).toEqual([ARCHIVED_THREAD_ID]);
 
     const restore = await app.fetch(
       new Request("http://localhost/api/conversations/archive", {
         body: JSON.stringify({
           archived: false,
           conversations: [
-            { conversationId: ARCHIVED_CONVERSATION_ID, lastSeenAt: NOW },
+            { conversationId: ARCHIVED_THREAD_ID, lastSeenAt: NOW },
           ],
         }),
         headers: { "content-type": "application/json" },
@@ -172,9 +169,7 @@ describe("dashboard canonical-event mock routes", () => {
     );
     expect(restore.status).toBe(200);
     await expect(restore.json()).resolves.toEqual({
-      conversations: [
-        { archivedAt: null, conversationId: ARCHIVED_CONVERSATION_ID },
-      ],
+      conversations: [{ archivedAt: null, conversationId: ARCHIVED_THREAD_ID }],
     });
 
     const restoredFeed = await app.fetch(
@@ -183,8 +178,8 @@ describe("dashboard canonical-event mock routes", () => {
     const restoredBody = (await restoredFeed.json()) as typeof body;
     expect(
       restoredBody.conversations.map((item) => item.conversationId),
-    ).toContain(ARCHIVED_CONVERSATION_ID);
-    resetMockConversationViewerState();
+    ).toContain(ARCHIVED_THREAD_ID);
+    resetMockThreadViewerState();
     expect(
       body.conversations
         .filter((item) => item.channel?.startsWith("C"))
@@ -311,7 +306,7 @@ describe("dashboard canonical-event mock routes", () => {
         ),
       );
       expect(response.status).toBe(200);
-      return conversationDetailReportSchema.parse(await response.json());
+      return threadDetailReportSchema.parse(await response.json());
     };
 
     const active = await readDetail("slack:CQA123:1770003600.000200");
@@ -323,7 +318,7 @@ describe("dashboard canonical-event mock routes", () => {
       ),
     ).toContain("webSearch");
 
-    const dashboardQa = await readDetail(DASHBOARD_QA_CONVERSATION_ID);
+    const dashboardQa = await readDetail(DASHBOARD_QA_ROOT_THREAD_ID);
     expect(dashboardQa.events[0]?.data).toMatchObject({
       type: "message",
       actorIdentity: {
@@ -419,9 +414,7 @@ describe("dashboard canonical-event mock routes", () => {
       ),
     );
     expect(historyResponse.status).toBe(200);
-    const history = conversationEventPageSchema.parse(
-      await historyResponse.json(),
-    );
+    const history = threadEventPageSchema.parse(await historyResponse.json());
     expect(history.events.map((event) => event.seq)).toEqual([0]);
 
     const limitedDetailResponse = await app.fetch(
@@ -429,7 +422,7 @@ describe("dashboard canonical-event mock routes", () => {
         `http://localhost/api/conversations/${encodeURIComponent(long.conversationId)}?limit=2`,
       ),
     );
-    const limitedDetail = conversationDetailReportSchema.parse(
+    const limitedDetail = threadDetailReportSchema.parse(
       await limitedDetailResponse.json(),
     );
     expect(limitedDetail.events).toHaveLength(2);
@@ -440,7 +433,7 @@ describe("dashboard canonical-event mock routes", () => {
         `http://localhost/api/conversations/${encodeURIComponent(long.conversationId)}/events?before=${encodeURIComponent(limitedDetail.previousCursor!)}&limit=2`,
       ),
     );
-    const limitedHistory = conversationEventPageSchema.parse(
+    const limitedHistory = threadEventPageSchema.parse(
       await limitedHistoryResponse.json(),
     );
     expect(limitedHistory.events).toHaveLength(2);
@@ -458,14 +451,14 @@ describe("dashboard canonical-event mock routes", () => {
       mockConversations: true,
     });
     const qaThreads = async () =>
-      conversationFeedSchema
+      threadFeedSchema
         .parse(
           await (
             await app.fetch(new Request("http://localhost/api/conversations"))
           ).json(),
         )
         .conversations.find(
-          (item) => item.conversationId === DASHBOARD_QA_CONVERSATION_ID,
+          (item) => item.conversationId === DASHBOARD_QA_ROOT_THREAD_ID,
         )
         ?.threads?.map((thread) => thread.conversationId);
     const archiveThread = (
@@ -487,7 +480,7 @@ describe("dashboard canonical-event mock routes", () => {
 
     try {
       await expect(qaThreads()).resolves.toEqual([DASHBOARD_QA_THREAD_ID]);
-      const archivedThread = conversationDetailReportSchema.parse(
+      const archivedThread = threadDetailReportSchema.parse(
         await (
           await app.fetch(
             new Request(
@@ -498,19 +491,19 @@ describe("dashboard canonical-event mock routes", () => {
       );
       expect(archivedThread).toMatchObject({
         agentTree: [
-          { conversationId: DASHBOARD_QA_CONVERSATION_ID, kind: "thread" },
+          { conversationId: DASHBOARD_QA_ROOT_THREAD_ID, kind: "thread" },
           { conversationId: DASHBOARD_QA_ARCHIVED_THREAD_ID, kind: "thread" },
         ],
         kind: "thread",
-        parentConversationId: DASHBOARD_QA_CONVERSATION_ID,
+        parentConversationId: DASHBOARD_QA_ROOT_THREAD_ID,
         archivedAt: expect.any(String),
       });
       // The child-agents report keeps archived Threads for "Show archived".
-      const childAgents = conversationChildAgentsReportSchema.parse(
+      const childAgents = threadChildAgentsReportSchema.parse(
         await (
           await app.fetch(
             new Request(
-              `http://localhost/api/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}/agents`,
+              `http://localhost/api/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}/agents`,
             ),
           )
         ).json(),
@@ -564,7 +557,7 @@ describe("dashboard canonical-event mock routes", () => {
         error: `Conversation ${planId} above this one is archived. Restore it first.`,
       });
     } finally {
-      resetMockConversationViewerState();
+      resetMockThreadViewerState();
     }
   });
 
@@ -577,15 +570,13 @@ describe("dashboard canonical-event mock routes", () => {
       mockConversations: true,
     });
     const parentPath = `http://localhost/api/conversations/${encodeURIComponent(
-      DASHBOARD_QA_CONVERSATION_ID,
+      DASHBOARD_QA_ROOT_THREAD_ID,
     )}`;
     const parentResponse = await app.fetch(new Request(parentPath));
-    const parent = conversationDetailReportSchema.parse(
-      await parentResponse.json(),
-    );
+    const parent = threadDetailReportSchema.parse(await parentResponse.json());
     const version = {
-      [CONVERSATION_DETAIL_VERSION_HEADER]: parentResponse.headers.get(
-        CONVERSATION_DETAIL_VERSION_HEADER,
+      [THREAD_DETAIL_VERSION_HEADER]: parentResponse.headers.get(
+        THREAD_DETAIL_VERSION_HEADER,
       )!,
     };
     const unchanged = await app.fetch(
@@ -598,10 +589,9 @@ describe("dashboard canonical-event mock routes", () => {
     );
     expect(withMailbox.status).toBe(200);
     expect(
-      conversationUnchangedDetailWithMailboxSchema.parse(
-        await withMailbox.json(),
-      ).mailbox.conversationId,
-    ).toBe(DASHBOARD_QA_CONVERSATION_ID);
+      threadUnchangedDetailWithMailboxSchema.parse(await withMailbox.json())
+        .mailbox.conversationId,
+    ).toBe(DASHBOARD_QA_ROOT_THREAD_ID);
     const childIds = parent.events.flatMap((event) =>
       event.data.type === "subagent" && event.data.status === "running"
         ? [event.data.childConversationId]
@@ -616,7 +606,7 @@ describe("dashboard canonical-event mock routes", () => {
         ),
       );
       expect(response.status).toBe(200);
-      const child = conversationDetailReportSchema.parse(await response.json());
+      const child = threadDetailReportSchema.parse(await response.json());
       expect(child.conversationId).toBe(childId);
       expect(child.events.length).toBeGreaterThan(0);
     }
@@ -649,7 +639,7 @@ describe("dashboard mock sends", () => {
       }),
     );
   const readDetail = async (conversationId: string) =>
-    conversationDetailReportSchema.parse(
+    threadDetailReportSchema.parse(
       await (
         await app.fetch(
           new Request(
@@ -659,14 +649,14 @@ describe("dashboard mock sends", () => {
       ).json(),
     );
   const readFeedIds = async () =>
-    conversationFeedSchema
+    threadFeedSchema
       .parse(
         await (
           await app.fetch(new Request("http://localhost/api/conversations"))
         ).json(),
       )
       .conversations.map((conversation) => conversation.conversationId);
-  const messages = (detail: ConversationDetailReport) =>
+  const messages = (detail: ThreadDetailReport) =>
     detail.events.flatMap(({ data }) =>
       data.type === "message" ? [`${data.role}: ${data.text}`] : [],
     );
@@ -732,13 +722,13 @@ describe("dashboard mock sends", () => {
   });
 
   it("adds a send to a fixture Conversation", async () => {
-    const before = await readDetail(DASHBOARD_QA_CONVERSATION_ID);
+    const before = await readDetail(DASHBOARD_QA_ROOT_THREAD_ID);
     const response = await post(
-      `/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}/messages`,
+      `/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}/messages`,
       { idempotencyKey: "append-1", message: "One more thing" },
     );
     expect(response.status).toBe(200);
-    const after = await readDetail(DASHBOARD_QA_CONVERSATION_ID);
+    const after = await readDetail(DASHBOARD_QA_ROOT_THREAD_ID);
     expect(after.status).toBe("working");
     expect(messages(after)).toEqual([
       ...messages(before),
@@ -748,7 +738,7 @@ describe("dashboard mock sends", () => {
 
   it("keeps a Quick question unlisted", async () => {
     const fork = await post(
-      `/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}/quick-questions`,
+      `/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}/quick-questions`,
       {
         idempotencyKey: "quick-1",
         messageId: "qa-assistant",
@@ -768,12 +758,12 @@ describe("dashboard mock sends", () => {
     const thread = await readDetail(conversationId);
     expect(thread).toMatchObject({
       canAskQuickQuestion: false,
-      forkedFrom: { conversationId: DASHBOARD_QA_CONVERSATION_ID },
+      forkedFrom: { conversationId: DASHBOARD_QA_ROOT_THREAD_ID },
     });
     expect(messages(thread).at(-1)).toBe("user: Why this order?");
     expect(await readFeedIds()).not.toContain(conversationId);
     expect(
-      (await readDetail(DASHBOARD_QA_CONVERSATION_ID)).forks,
+      (await readDetail(DASHBOARD_QA_ROOT_THREAD_ID)).forks,
     ).toBeUndefined();
   });
 });
@@ -802,7 +792,7 @@ describe("dashboard mock Spaces", () => {
       }),
     );
   const archivedAt = async (conversationId: string) =>
-    conversationDetailReportSchema.parse(
+    threadDetailReportSchema.parse(
       await (
         await app.fetch(
           new Request(

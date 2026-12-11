@@ -1,27 +1,25 @@
 import { describe, expect, it } from "vitest";
 import type {
-  ConversationReportEvent,
-  ConversationReportEventData,
+  ThreadReportEvent,
+  ThreadReportEventData,
 } from "@sentry/junior/api/schema";
 
-import { groupTranscriptMessages } from "../src/client/conversations/transcriptRenderModel";
-import { conversationTranscriptMessages } from "../src/client/conversations/eventTranscript";
+import { groupTranscriptMessages } from "../src/client/threads/transcriptRenderModel";
+import { threadTranscriptMessages } from "../src/client/threads/eventTranscript";
 import type {
-  ConversationTranscript,
+  ThreadTranscript,
   TranscriptViewMessage,
 } from "../src/client/types";
 
 function event(
   seq: number,
   createdAt: string,
-  data: ConversationReportEventData,
-): ConversationReportEvent {
+  data: ThreadReportEventData,
+): ThreadReportEvent {
   return { seq, createdAt, data };
 }
 
-function conversation(
-  events: ConversationReportEvent[],
-): ConversationTranscript {
+function thread(events: ThreadReportEvent[]): ThreadTranscript {
   return {
     kind: "thread",
     conversationId: "conversation-1",
@@ -63,8 +61,8 @@ describe("transcript render grouping", () => {
   });
 
   it("keeps row identities stable when earlier events are prepended", () => {
-    const current = conversationTranscriptMessages(
-      conversation([
+    const current = threadTranscriptMessages(
+      thread([
         event(10, "2026-01-01T00:00:10.000Z", {
           type: "tool_calls",
           calls: [
@@ -86,8 +84,8 @@ describe("transcript render grouping", () => {
         }),
       ]),
     );
-    const prepended = conversationTranscriptMessages(
-      conversation([
+    const prepended = threadTranscriptMessages(
+      thread([
         event(5, "2026-01-01T00:00:05.000Z", {
           type: "message",
           messageId: "question-5",

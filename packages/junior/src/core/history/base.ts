@@ -17,11 +17,11 @@ import {
   insertEventRows,
   readEventCursor,
   unseenEvents,
-} from "@/conversation-events/store";
+} from "@/thread-events/store";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { juniorConversationEvents } from "@/db/schema/conversation-events";
+import { juniorThreadEvents } from "@/db/schema/thread-events";
 
-type EventRow = typeof juniorConversationEvents.$inferSelect;
+type EventRow = typeof juniorThreadEvents.$inferSelect;
 
 /** The event types that a History base stands for, and the base itself. */
 const BASE_TYPES = [
@@ -52,7 +52,7 @@ export function historyBaseFromRow(row: EventRow): HistoryBase {
 /**
  * Store the History base of a fork as its next event, above `throughSeq` and
  * at its current History version. A fork stores one base, so a retry stores
- * nothing. Call it under `withConversationEventLock`, before the fork's
+ * nothing. Call it under `withThreadEventLock`, before the fork's
  * other events, so none of them shares a seq with the inherited history.
  */
 export async function appendHistoryBase(
@@ -132,7 +132,7 @@ async function selectSourceRows(
   base: HistoryBase,
   types: readonly string[],
 ): Promise<EventRow[]> {
-  const e = juniorConversationEvents;
+  const e = juniorThreadEvents;
   return await executor
     .db()
     .select()
@@ -210,7 +210,7 @@ export async function historyBaseSession(
   executor: JuniorSqlDatabase,
   base: HistoryBase,
 ): Promise<string> {
-  const e = juniorConversationEvents;
+  const e = juniorThreadEvents;
   // The source reads its own base at the fork point when that History
   // version holds it.
   const [sourceBase] = await executor
@@ -240,7 +240,7 @@ export async function loadModelSession(
   executor: JuniorSqlDatabase,
   conversationId: string,
 ): Promise<string> {
-  const e = juniorConversationEvents;
+  const e = juniorThreadEvents;
   const [baseRow] = await executor
     .db()
     .select()
@@ -267,7 +267,7 @@ export async function loadHistoryBaseRow(
   conversationId: string,
   seq: number,
 ): Promise<EventRow | undefined> {
-  const e = juniorConversationEvents;
+  const e = juniorThreadEvents;
   const [baseRow] = await executor
     .db()
     .select()

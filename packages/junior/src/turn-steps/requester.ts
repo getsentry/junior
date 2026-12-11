@@ -4,12 +4,12 @@
 import type { AppContext } from "@/app/context-types";
 import type { Source } from "@sentry/junior-plugin-api";
 import { asc, count, eq } from "drizzle-orm";
-import { isPersonSource } from "@/conversations/kind-behavior";
+import { isPersonSource } from "@/threads/kind-behavior";
 import {
   agentInstructionProvenance,
   instructionProvenanceFor,
-  type ConversationMessageProvenance,
-} from "@/conversations/provenance";
+  type ThreadMessageProvenance,
+} from "@/threads/provenance";
 import {
   credentialContextForActor,
   type CredentialContext,
@@ -70,7 +70,7 @@ export function instructionText(
 export function inputProvenance(input: {
   payload: Pick<TurnInputPayload, "actor" | "agentUpdate">;
   source: Pick<Source, "kind">;
-}): ConversationMessageProvenance {
+}): ThreadMessageProvenance {
   if (input.source.kind === "parent_message") {
     return agentInstructionProvenance;
   }

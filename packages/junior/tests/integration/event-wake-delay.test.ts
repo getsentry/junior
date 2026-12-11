@@ -6,36 +6,34 @@ import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { findActorIdentityId } from "@/chat/identities/actor";
 import {
   appendAndEnqueueWebMessage,
-  createConversationId,
-  recordWebConversationActivity,
-} from "@/conversations/web-input";
+  createThreadId,
+  recordWebThreadActivity,
+} from "@/threads/web-input";
 import {
   resolveMailboxTurnWork,
   type MailboxTurnWork,
 } from "@/chat/task-execution/mailbox-turn";
-import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
+import { createThreadTurnWorker } from "@/chat/task-execution/thread-turn";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
-import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
+import { processThreadQueueMessage } from "@/chat/task-execution/vercel-callback";
 import type {
-  ConversationWorkerContext,
-  ConversationWorkerResult,
+  ThreadWorkerContext,
+  ThreadWorkerResult,
 } from "@/chat/task-execution/worker";
-import { createConversationFixture } from "../fixtures/conversation";
+import { createThreadFixture } from "../fixtures/thread";
 import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-function requireConversationTurn(
+function requireThreadTurn(
   worker: (
-    context: ConversationWorkerContext,
+    context: ThreadWorkerContext,
     resolved: MailboxTurnWork,
-  ) => Promise<ConversationWorkerResult>,
+  ) => Promise<ThreadWorkerResult>,
 ) {
-  return async (
-    context: ConversationWorkerContext,
-  ): Promise<ConversationWorkerResult> => {
+  return async (context: ThreadWorkerContext): Promise<ThreadWorkerResult> => {
     const resolved = await resolveMailboxTurnWork(testApp(), context);
     if (!resolved) throw new Error("Expected Conversation mailbox work");
     return await worker(context, resolved);
@@ -49,12 +47,12 @@ describe("event wake delay", () => {
 
   it("waits for a burst of events before running one Turn", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture(testApp());
-    const conversationId = createConversationId({
+      await createThreadFixture(testApp());
+    const conversationId = createThreadId({
       actorEmail: actor.email,
       idempotencyKey: "event-burst-1",
     });
-    await recordWebConversationActivity(testApp(), {
+    await recordWebThreadActivity(testApp(), {
       actor,
       conversationId,
       conversationStore,
@@ -149,8 +147,8 @@ describe("event wake delay", () => {
     ]);
 
     const agentRuns: AgentRun[] = [];
-    const run = requireConversationTurn(
-      createConversationTurnWorker(
+    const run = requireThreadTurn(
+      createThreadTurnWorker(
         testApp(),
         createModelAgentRunnerForRun(testApp(), (agentRun) => {
           agentRuns.push(agentRun);
@@ -161,7 +159,7 @@ describe("event wake delay", () => {
       ),
     );
     const processNext = () =>
-      processConversationQueueMessage(testApp(), queue.takeMessage(), {
+      processThreadQueueMessage(testApp(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,

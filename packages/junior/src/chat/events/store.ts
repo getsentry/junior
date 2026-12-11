@@ -100,7 +100,7 @@ function resourceIndexKey(namespace: string, identifier: string): string {
   return `${WATCH_KEY_PREFIX}:resource:${digest(`${namespace}\0${identifier}`)}`;
 }
 
-function conversationIndexKey(conversationId: string): string {
+function threadIndexKey(conversationId: string): string {
   return `${WATCH_KEY_PREFIX}:conversation:${digest(conversationId)}`;
 }
 
@@ -443,12 +443,7 @@ export async function createWatch(
     id,
     nowMs,
   );
-  await addToIndex(
-    state,
-    conversationIndexKey(input.conversationId),
-    id,
-    nowMs,
-  );
+  await addToIndex(state, threadIndexKey(input.conversationId), id, nowMs);
   return parsed;
 }
 
@@ -506,9 +501,9 @@ export async function createTimerWatch(
     // shorten its TTL before this record exists.
     await withIndexLock(
       state,
-      conversationIndexKey(input.conversationId),
+      threadIndexKey(input.conversationId),
       async () => {
-        const key = conversationIndexKey(input.conversationId);
+        const key = threadIndexKey(input.conversationId);
         const ids = [
           ...new Set([...(await readSubscriptionIdIndex(state, key)), id]),
         ];
@@ -584,7 +579,7 @@ export async function listWatches(
   const nowMs = input.nowMs ?? Date.now();
   const ids = await readSubscriptionIdIndex(
     state,
-    conversationIndexKey(input.conversationId),
+    threadIndexKey(input.conversationId),
   );
   const records = await readSubscriptions(state, ids);
   return records
@@ -602,7 +597,7 @@ export async function listWatches(
  * the Conversation indexes in one batch, then the Watches in one batch, so a
  * page of Conversations costs two state reads.
  */
-export async function listConversationsWithWatches(
+export async function listThreadsWithWatches(
   app: Pick<AppContext, "config" | "state">,
   input: {
     conversationIds: readonly string[];
@@ -614,7 +609,7 @@ export async function listConversationsWithWatches(
   const nowMs = Date.now();
   const indexes = await getStateValues(
     state,
-    input.conversationIds.map(conversationIndexKey),
+    input.conversationIds.map(threadIndexKey),
   );
   const ids = indexes.flatMap((value) =>
     value === undefined || value === null
@@ -687,7 +682,7 @@ export async function cancelWatch(
     );
     await removeFromIndex(
       state,
-      conversationIndexKey(current.conversationId),
+      threadIndexKey(current.conversationId),
       input.id,
       nowMs,
     );
@@ -884,7 +879,7 @@ async function completeWatch(
   );
   await removeFromIndex(
     state,
-    conversationIndexKey(current.conversationId),
+    threadIndexKey(current.conversationId),
     current.id,
     nowMs,
   );

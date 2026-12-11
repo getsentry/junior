@@ -1,7 +1,7 @@
 import { anyStatus, mockInboxItems } from "./inbox-fixture";
 import { screenshot } from "../screenshot";
 import { expect, test } from "../test";
-import { mockConversationDetail, mockFeedPage } from "../mock-reports";
+import { mockThreadDetail, mockFeedPage } from "../mock-reports";
 
 test.describe("new UI", () => {
   test("one icon shows what each tree waits on", async ({
@@ -33,7 +33,7 @@ test.describe("new UI", () => {
     await page.route(
       new RegExp(`/api/conversations/${encodeURIComponent(release)}(\\?.*)?$`),
       async (route) => {
-        const detail = await mockConversationDetail(route);
+        const detail = await mockThreadDetail(route);
         return route.fulfill({
           json: { ...detail, treeState: "working" },
         });

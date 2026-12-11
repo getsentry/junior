@@ -4,12 +4,12 @@ import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDashboardApp } from "../src/app";
 import type { DashboardSession } from "../src/auth";
-import { DASHBOARD_QA_CONVERSATION_ID } from "../src/mock-reporting/fixtures";
+import { DASHBOARD_QA_ROOT_THREAD_ID } from "../src/mock-reporting/fixtures";
 import { readDashboardClientManifest } from "../src/public-assets";
 import {
   auth,
   embeddedBootstrap,
-  embeddedConversationDetail,
+  embeddedThreadDetail,
   resetDashboardEnv,
 } from "./dashboard-test-helpers";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
@@ -142,7 +142,7 @@ describe("dashboard shell routes", () => {
       auth: auth({ user: { email: "person@sentry.io", emailVerified: true } }),
       mockConversations: true,
     });
-    const conversationId = encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID);
+    const conversationId = encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID);
     const path = `/api/conversations/${conversationId}?unreadPage=true&mailbox=true`;
 
     const page = await app.fetch(
@@ -152,7 +152,7 @@ describe("dashboard shell routes", () => {
     const read = await app.fetch(new Request(`http://localhost${path}`));
 
     expect(page.headers.get("cache-control")).toBe("no-store");
-    const detail = embeddedConversationDetail(html);
+    const detail = embeddedThreadDetail(html);
     expect(detail?.path).toBe(path);
     expect(new Headers(detail?.headers)).toEqual(
       new Headers(
@@ -199,7 +199,7 @@ describe("dashboard shell routes", () => {
       )
     ).text();
 
-    expect(embeddedConversationDetail(html)).toBeUndefined();
+    expect(embeddedThreadDetail(html)).toBeUndefined();
     // The page reads the detail itself, and gets the same answer.
     expect(html).toContain("window.__JUNIOR_DASHBOARD_EARLY_DETAIL__();");
   });

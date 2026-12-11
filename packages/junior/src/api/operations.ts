@@ -6,7 +6,7 @@ import { automationOperations } from "../automations/operations";
 import { cacheWarmingOperations } from "./cache-warming/operations";
 import { connectionOperations } from "../connections/operations";
 import { codeOperations } from "./code/operations";
-import { conversationOperations } from "../conversations/operations";
+import { threadOperations } from "../threads/operations";
 import { todoOperations } from "../chat/todos/operations";
 import { gatewayProviderOperations } from "./gateway-providers/operations";
 import { inboxOperations } from "../inbox/operations";
@@ -26,7 +26,7 @@ import type { SignedInOperation } from "./operation";
 
 /** Every operation, as REST and MCP see it. */
 export const operations: readonly SignedInOperation[] = [
-  ...conversationOperations,
+  ...threadOperations,
   ...todoOperations,
   ...automationOperations,
   ...inboxOperations,

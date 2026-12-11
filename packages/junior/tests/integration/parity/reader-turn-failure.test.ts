@@ -1,7 +1,7 @@
 // What the Conversation API shows for a Turn that failed, on each engine.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
+import { acceptedThreadMessageSchema } from "@/threads/schema/create";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const ALICE = "alice@example.com";
@@ -26,7 +26,7 @@ describe.each(ENGINES)(
           text: "",
           error: { status: 400, message: "MODEL-REFUSED" },
         });
-        const accepted = acceptedConversationMessageSchema.parse(
+        const accepted = acceptedThreadMessageSchema.parse(
           await (
             await fixture.dashboardRequest(ALICE, "/api/conversations", {
               ...POST_JSON,
@@ -83,7 +83,7 @@ describe.each(ENGINES)(
             ).json(),
           ).status;
         const post = async (path: string, body: Record<string, string>) =>
-          acceptedConversationMessageSchema.parse(
+          acceptedThreadMessageSchema.parse(
             await (
               await fixture.dashboardRequest(ALICE, path, {
                 ...POST_JSON,

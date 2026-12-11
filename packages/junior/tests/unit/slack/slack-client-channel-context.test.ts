@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  isConversationChannel,
-  isConversationScopedChannel,
+  isThreadChannel,
+  isThreadScopedChannel,
   isDmChannel,
   normalizeSlackConversationId,
 } from "@/chat/slack/client";
@@ -30,15 +30,13 @@ describe("slack client channel context helpers", () => {
     expect(isDmChannel("slack:D123:1700000000.000")).toBe(true);
     expect(isDmChannel("slack:C123:1700000000.000")).toBe(false);
 
-    expect(isConversationScopedChannel("slack:C123:1700000000.000")).toBe(true);
-    expect(isConversationScopedChannel("slack:G123:1700000000.000")).toBe(true);
-    expect(isConversationScopedChannel("slack:D123:1700000000.000")).toBe(true);
-    expect(isConversationScopedChannel("slack:X123:1700000000.000")).toBe(
-      false,
-    );
+    expect(isThreadScopedChannel("slack:C123:1700000000.000")).toBe(true);
+    expect(isThreadScopedChannel("slack:G123:1700000000.000")).toBe(true);
+    expect(isThreadScopedChannel("slack:D123:1700000000.000")).toBe(true);
+    expect(isThreadScopedChannel("slack:X123:1700000000.000")).toBe(false);
 
-    expect(isConversationChannel("slack:C123:1700000000.000")).toBe(true);
-    expect(isConversationChannel("slack:G123:1700000000.000")).toBe(true);
-    expect(isConversationChannel("slack:D123:1700000000.000")).toBe(false);
+    expect(isThreadChannel("slack:C123:1700000000.000")).toBe(true);
+    expect(isThreadChannel("slack:G123:1700000000.000")).toBe(true);
+    expect(isThreadChannel("slack:D123:1700000000.000")).toBe(false);
   });
 });

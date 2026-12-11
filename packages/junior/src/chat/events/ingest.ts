@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { logException, logInfo } from "@/chat/logging";
 import { resolveEventAuthor } from "@/chat/identities/trust";
 import {
@@ -40,7 +40,7 @@ export async function ingestEvent(
      */
     admit?: (subscription: Watch) => Promise<boolean>;
     nowMs?: number;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     /** Slack workspace whose users Event people resolve to. */
     slackTeamId?: string | undefined;
     state?: StateAdapter | undefined;
@@ -97,7 +97,7 @@ export async function ingestEvent(
   // delivery already gave the Turn this Event. A Watch that the
   // automated-turn limit pauses, or that fails, adds nothing.
   const turnConversations = new Set<string>();
-  const quietIn = await quietConversations(app, subscriptions, event.eventType);
+  const quietIn = await quietThreads(app, subscriptions, event.eventType);
   const isQuiet = (subscription: Watch) =>
     quietIn.has(subscription.conversationId) &&
     isQuietEvent(subscription, event.eventType);
@@ -162,7 +162,7 @@ export async function ingestEvent(
 }
 
 /** Return the Conversations whose Watches may get this Event quietly. */
-async function quietConversations(
+async function quietThreads(
   app: Pick<AppContext, "sql">,
   subscriptions: readonly Watch[],
   eventType: string,

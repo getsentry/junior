@@ -6,7 +6,7 @@ import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 import {
   TEST_BOT_USER_ID,
@@ -36,7 +36,7 @@ function toolResults(messages: readonly { content: unknown }[]) {
 }
 
 /** The Actor of each saved prompt Message whose text has `marker`. */
-function promptActors(events: ConversationEvent[], marker: string) {
+function promptActors(events: ThreadEvent[], marker: string) {
   return events.flatMap((event) => {
     const parsed = userMessageSchema.safeParse(event.payload);
     return event.type === "user_message" &&

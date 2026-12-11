@@ -37,11 +37,8 @@ import {
 } from "../components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { useSheet } from "../components/ui/useSheet";
-import {
-  ReferenceIcon,
-  referenceName,
-} from "../conversations/ComposerReference";
-import type { ComposerReference } from "../conversations/composerReferences";
+import { ReferenceIcon, referenceName } from "../threads/ComposerReference";
+import type { ComposerReference } from "../threads/composerReferences";
 import { useDebouncedValue } from "../debouncedValue";
 import {
   MessageObjectsProvider,

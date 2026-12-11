@@ -7,7 +7,7 @@ import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
-import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
+import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
 import { mapBounded } from "@/fan-out";
 import { logException } from "@/chat/logging";
 import { persistWithRetry } from "@/chat/services/persist-retry";
@@ -24,12 +24,9 @@ import {
   compat__writeReplySettled,
   compat__writeTurnEnded,
 } from "@/delivery/compat__turn-ended";
+import { deliverToThread, type ThreadWake } from "@/delivery/thread";
 import {
-  deliverToConversation,
-  type ConversationWake,
-} from "@/delivery/conversation";
-import {
-  conversationDestinationSchema,
+  threadDestinationSchema,
   watchDestinationSchema,
 } from "@/delivery/destination";
 import {
@@ -43,12 +40,8 @@ import {
   replyFailedNoticeText,
 } from "@/delivery/reply-failed";
 import { deliverToWatch } from "@/delivery/watch";
-import {
-  juniorConversationEvents,
-  juniorTurnOutbox,
-  juniorTurns,
-} from "@/db/schema";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import { juniorThreadEvents, juniorTurnOutbox, juniorTurns } from "@/db/schema";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 // What delivery reads, and what it writes to another Conversation's inbox
@@ -137,7 +130,7 @@ const tryLockResultSchema = z.object({
  * Sends the Conversation's pending outbox rows, one stream per Destination,
  * each in event order. `botName` authors the replies in main's events.
  */
-export async function deliverConversation(
+export async function deliverThread(
   app: DeliveryApp,
   {
     executor,
@@ -152,7 +145,7 @@ export async function deliverConversation(
   conversationId: string,
   delivery: Delivery,
   botName: string,
-  compat__mainWorkQueue: ConversationWorkQueue,
+  compat__mainWorkQueue: ThreadWorkQueue,
 ): Promise<void> {
   const pending = await executor
     .db()
@@ -236,10 +229,10 @@ export function deliveryRetryConsumer(
   engineCtx: HostEngineContext,
   delivery: Delivery,
   botName: string,
-  compat__mainWorkQueue: ConversationWorkQueue,
+  compat__mainWorkQueue: ThreadWorkQueue,
 ): QueueConsumer {
   return readDeliveryRetryMessages(engineCtx, ({ conversationId }) =>
-    deliverConversation(
+    deliverThread(
       app,
       engineCtx,
       conversationId,
@@ -270,7 +263,7 @@ async function deliverStream(
   stream: DeliveryStream,
   delivery: Delivery,
   botName: string,
-  compat__mainWorkQueue: ConversationWorkQueue,
+  compat__mainWorkQueue: ThreadWorkQueue,
 ): Promise<boolean> {
   const settledTurnIds = new Set<string>();
   let held = false;
@@ -347,7 +340,7 @@ type NextRow =
       kind: "settled";
       turnId: string;
       /** The inbox to wake after the commit. */
-      wake?: ConversationWake;
+      wake?: ThreadWake;
     }
   | { kind: "later"; delayMs: number; idempotencyKey?: string }
   | {
@@ -376,7 +369,7 @@ async function sendNextRow(
   { conversationId, destinationKey }: DeliveryStream,
   delivery: Pick<Delivery, "send">,
   botName: string,
-  compat__mainWorkQueue: ConversationWorkQueue,
+  compat__mainWorkQueue: ThreadWorkQueue,
 ): Promise<NextRow> {
   const db = executor.db();
   const lock = tryLockResultSchema.parse(
@@ -416,9 +409,7 @@ async function sendNextRow(
     return { kind: "idle" };
   }
   const toWatch = watchDestinationSchema.safeParse(row.destination);
-  const toConversation = conversationDestinationSchema.safeParse(
-    row.destination,
-  );
+  const toConversation = threadDestinationSchema.safeParse(row.destination);
   // A reply goes out while its Turn runs, as main posts each tool-free
   // message (src/chat/agent/index.ts:1011-1028). A Watch or another
   // Conversation gets its rows after the Turn ends, whose message sends them.
@@ -447,7 +438,7 @@ async function sendNextRow(
     };
   }
   if (toConversation.success) {
-    return await sendToConversation(
+    return await sendToThread(
       app,
       { executor },
       { ...row, conversationId },
@@ -457,7 +448,7 @@ async function sendNextRow(
   // As main, a detached or published Conversation posts no reply, now or
   // after it is attached again. That includes a Turn that ran while it was
   // detached. A Slack mention attaches it again before its Turn starts.
-  if (await isConversationDeliveryPaused(app, conversationId)) {
+  if (await isThreadDeliveryPaused(app, conversationId)) {
     await db
       .update(juniorTurnOutbox)
       .set({ state: "skipped", nextAttemptAt: null, updatedAt: new Date() })
@@ -488,11 +479,11 @@ async function sendNextRow(
   const destination = parsed.data;
   const [event] = await db
     .select()
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.seq, row.eventSeq),
+        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.seq, row.eventSeq),
       ),
     );
   const noticeText = event
@@ -627,27 +618,27 @@ async function sendNextRow(
 
 // A row bound for another Conversation's inbox is written in this
 // transaction, so it cannot fail halfway: it has no retry.
-async function sendToConversation(
+async function sendToThread(
   app: DeliveryApp,
   { executor }: Pick<HostEngineContext, "executor">,
   row: { id: string; conversationId: string; eventSeq: number; turnId: string },
-  compat__mainWorkQueue: ConversationWorkQueue,
+  compat__mainWorkQueue: ThreadWorkQueue,
 ): Promise<NextRow> {
   const db = executor.db();
   const [event] = await db
     .select({
-      type: juniorConversationEvents.type,
-      payload: juniorConversationEvents.payload,
+      type: juniorThreadEvents.type,
+      payload: juniorThreadEvents.payload,
     })
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, row.conversationId),
-        eq(juniorConversationEvents.seq, row.eventSeq),
+        eq(juniorThreadEvents.conversationId, row.conversationId),
+        eq(juniorThreadEvents.seq, row.eventSeq),
       ),
     );
   const result = event
-    ? await deliverToConversation(
+    ? await deliverToThread(
         app,
         {
           conversationId: row.conversationId,

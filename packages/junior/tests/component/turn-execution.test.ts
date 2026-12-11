@@ -1,4 +1,4 @@
-import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/threads/turn-lifecycle";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import type { AgentRun } from "@/chat/agent/types";
@@ -7,12 +7,12 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const conversationId = "local:test:turn-execution";
+const threadId = "local:test:turn-execution";
 const run = {
-  conversationId,
-  destination: { conversationId, platform: "local" },
+  conversationId: threadId,
+  destination: { conversationId: threadId, platform: "local" },
   instruction: { text: "Run the task." },
-  source: createLocalSource(conversationId),
+  source: createLocalSource(threadId),
   turnId: "turn-1",
 } satisfies AgentRun;
 

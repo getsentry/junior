@@ -11,7 +11,7 @@ import {
   getDispatchRecord,
   markDispatchBlocked,
 } from "@/chat/agent-dispatch/store";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { ingestEventAutomations } from "@/automations/events/ingest";
 import { getEventAutomation } from "@/automations/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
@@ -25,9 +25,9 @@ import {
   teamId,
 } from "../fixtures/event-automations";
 import {
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../fixtures/thread-work";
 import { installTestSkills } from "../fixtures/skill-dirs";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import {
@@ -48,7 +48,7 @@ vi.hoisted(() => {
 });
 
 let fixture: LocalJuniorSqlFixture;
-let queue: ConversationWorkQueueTestAdapter;
+let queue: ThreadWorkQueueTestAdapter;
 
 describe("event automation blocking", () => {
   let appContext: AppContext;
@@ -56,7 +56,7 @@ describe("event automation blocking", () => {
     resetSlackApiMockState();
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    queue = createConversationWorkQueueTestAdapter();
+    queue = createThreadWorkQueueTestAdapter();
     // The automation tools save cards to the creation Conversation.
     await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",

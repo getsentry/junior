@@ -2,7 +2,7 @@ import { defineConfig } from "nitro";
 import { juniorNitro, withSentryConfig } from "@sentry/junior/nitro";
 import {
   exampleDashboardAuthRequired,
-  exampleDashboardMockConversations,
+  exampleDashboardMockThreads,
 } from "./dashboard.ts";
 
 const config = defineConfig({
@@ -11,7 +11,7 @@ const config = defineConfig({
     juniorNitro({
       dashboard: {
         authRequired: exampleDashboardAuthRequired(),
-        mockConversations: exampleDashboardMockConversations(),
+        mockConversations: exampleDashboardMockThreads(),
       },
       plugins: "./plugins",
     }),

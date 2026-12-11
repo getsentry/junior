@@ -28,7 +28,7 @@ import { listAutomationRunsToolDefinition } from "@/automations/tools/list-runs"
 import {
   promptModeTurnTools,
   type TurnBehavior,
-} from "@/conversations/kind-behavior";
+} from "@/threads/kind-behavior";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { hasEventCatalogEntries } from "@/chat/events/catalog";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
@@ -39,8 +39,8 @@ import { slackCanvasReadToolDefinition } from "@/chat/slack/tools/canvas/read";
 import { slackCanvasWriteToolDefinition } from "@/chat/slack/tools/canvas/write";
 import { slackChannelJoinToolDefinition } from "@/chat/slack/tools/channel-join";
 import { slackChannelListMessagesToolDefinition } from "@/chat/slack/tools/channel-list-messages";
-import { slackConversationSearchChannelFilter } from "@/chat/slack/tool-support/conversation-search";
-import { searchConversationMessagesToolDefinition } from "@/chat/slack/tools/conversation-message-search";
+import { slackConversationSearchChannelFilter } from "@/chat/slack/tool-support/thread-search";
+import { searchThreadMessagesToolDefinition } from "@/chat/slack/tools/thread-message-search";
 import { slackListAddItemsToolDefinition } from "@/chat/slack/tools/list/add-items";
 import { slackListCreateToolDefinition } from "@/chat/slack/tools/list/create";
 import { slackListGetItemsToolDefinition } from "@/chat/slack/tools/list/get-items";
@@ -52,17 +52,17 @@ import {
   type StaticZodToolDefinition,
   zodTool,
 } from "@/chat/tool-support/zod-tool";
-import { joinConversationToolDefinition } from "@/chat/tools/join-conversation";
-import { leaveConversationToolDefinition } from "@/chat/tools/leave-conversation";
+import { joinThreadToolDefinition } from "@/chat/tools/join-thread";
+import { leaveThreadToolDefinition } from "@/chat/tools/leave-thread";
 import { listSpacesToolDefinition } from "@/chat/tools/list-spaces";
-import { moveConversationToSpaceToolDefinition } from "@/chat/tools/move-conversation-to-space";
-import { setConversationSpaceRootToolDefinition } from "@/chat/tools/set-conversation-space-root";
+import { moveThreadToSpaceToolDefinition } from "@/chat/tools/move-thread-to-space";
+import { setThreadSpaceRootToolDefinition } from "@/chat/tools/set-thread-space-root";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
 import { listedToolExposure } from "@/chat/tool-exposure";
 import { listWatchesToolDefinition } from "@/chat/tools/list-watches";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
-import { readConversationEventToolDefinition } from "@/chat/tools/read-conversation-event";
+import { readThreadEventToolDefinition } from "@/chat/tools/read-thread-event";
 import { updateInboxItemToolDefinition } from "@/inbox/tools/update";
 import { askUserQuestionToolDefinition } from "@/inbox/tools/ask-user-question";
 import { archiveAgentToolDefinition } from "@/chat/tools/runtime/archive-agent";
@@ -78,7 +78,7 @@ import { bashToolDefinition } from "@/chat/tools/sandbox/bash";
 import { editFileToolDefinition } from "@/chat/tools/sandbox/edit-file";
 import { readFileToolDefinition } from "@/chat/tools/sandbox/read-file";
 import { writeFileToolDefinition } from "@/chat/tools/sandbox/write-file";
-import { searchConversationEventsToolDefinition } from "@/chat/tools/search-conversation-events";
+import { searchThreadEventsToolDefinition } from "@/chat/tools/search-thread-events";
 import { searchEventTypesToolDefinition } from "@/chat/tools/search-event-types";
 import { stopWatchingResourcesToolDefinition } from "@/chat/tools/stop-watches";
 import { systemTimeToolDefinition } from "@/chat/tools/system-time";
@@ -221,20 +221,20 @@ const CORE_TOOLS = {
   },
   joinConversation: {
     when: ({ listedTools }) => listedTools.joinLeave,
-    definition: () => joinConversationToolDefinition,
+    definition: () => joinThreadToolDefinition,
   },
   leaveConversation: {
     when: ({ listedTools }) => listedTools.joinLeave,
-    definition: () => leaveConversationToolDefinition,
+    definition: () => leaveThreadToolDefinition,
   },
   listSpaces: always(listSpacesToolDefinition),
   moveConversationToSpace: {
     when: ({ listedTools }) => listedTools.settings,
-    definition: () => moveConversationToSpaceToolDefinition,
+    definition: () => moveThreadToSpaceToolDefinition,
   },
   setConversationSpaceRoot: {
     when: ({ listedTools }) => listedTools.settings,
-    definition: () => setConversationSpaceRootToolDefinition,
+    definition: () => setThreadSpaceRootToolDefinition,
   },
   updateSpace: {
     when: ({ listedTools }) => listedTools.settings,
@@ -244,8 +244,8 @@ const CORE_TOOLS = {
     when: ({ listedTools }) => listedTools.settings,
     definition: () => setConfigurationToolDefinition,
   },
-  searchConversationEvents: always(searchConversationEventsToolDefinition),
-  readConversationEvent: always(readConversationEventToolDefinition),
+  searchConversationEvents: always(searchThreadEventsToolDefinition),
+  readConversationEvent: always(readThreadEventToolDefinition),
   createPreview: RUN_BUILT,
   viewImage: RUN_BUILT,
   imageGenerate: RUN_BUILT,
@@ -315,7 +315,7 @@ const CORE_TOOLS = {
   },
   searchConversationMessages: {
     when: slackOnly,
-    definition: () => searchConversationMessagesToolDefinition,
+    definition: () => searchThreadMessagesToolDefinition,
   },
   slackPublicSearch: {
     when: slackOnly,

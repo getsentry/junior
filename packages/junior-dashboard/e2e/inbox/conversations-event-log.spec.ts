@@ -7,12 +7,12 @@ import { expect, test } from "../test";
 import { desktop, mobile, screenshot } from "../screenshot";
 import {
   mockDashboardApis,
-  openConversationInApp,
-  routeConversationVersion,
+  openThreadInApp,
+  routeThreadVersion,
   withRequestedMailbox,
 } from "../harness";
 import { pickOption } from "../pick-option";
-import { conversationQuestions } from "./inbox-fixture";
+import { threadQuestions } from "./inbox-fixture";
 
 test.describe("new UI", () => {
   test.use({ locale: "en-US", timezoneId: "America/New_York" });
@@ -505,7 +505,7 @@ test.describe("new UI", () => {
         },
       }),
     );
-    await openConversationInApp(page, dashboard.baseURL, conversationId);
+    await openThreadInApp(page, dashboard.baseURL, conversationId);
     await chooseTranscriptView(page, "Event log");
     const log = page.getByRole("region", { name: "Conversation event log" });
     const entry = (seq: number) =>
@@ -543,7 +543,7 @@ test.describe("new UI", () => {
     await expect(entry(target)).toHaveAttribute("aria-expanded", "true");
 
     // A link to a far event mounts and reveals its row.
-    await openConversationInApp(
+    await openThreadInApp(
       page,
       dashboard.baseURL,
       conversationId,
@@ -606,7 +606,7 @@ test.describe("new UI", () => {
           json: withRequestedMailbox(route, report),
         }),
       );
-      await routeConversationVersion(page, conversationVersion);
+      await routeThreadVersion(page, conversationVersion);
       await page.goto(
         `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
       );
@@ -775,7 +775,7 @@ test.describe("new UI", () => {
       // The transcript reads the question, which waits until the dismiss
       // closes it.
       await page.route(`**${api}/questions?*`, (route) =>
-        route.fulfill({ json: conversationQuestions(route, [current()]) }),
+        route.fulfill({ json: threadQuestions(route, [current()]) }),
       );
       report.events = [
         ...Array.from({ length: 20 }, (_, seq) => ({

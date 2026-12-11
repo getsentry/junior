@@ -33,15 +33,15 @@ import {
 } from "@/chat/services/token-estimate";
 import {
   contextProvenance,
-  type ConversationMessageProvenance,
-} from "@/conversations/provenance";
+  type ThreadMessageProvenance,
+} from "@/threads/provenance";
 import {
   type CompactContextResult,
   type CompactionPlan,
   type CompactionWrite,
 } from "@/chat/services/context-compaction-plan";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
-import { loadConversationProjection } from "@/conversations/projection";
+import { loadThreadProjection } from "@/threads/projection";
 import {
   isStandaloneRuntimeContextMessage,
   retainRuntimeTurnContext,
@@ -67,7 +67,7 @@ import {
   renderAgentsInstructions,
 } from "@/chat/repository-instructions";
 import { appendPluginCompactionContext } from "@/chat/plugins/compaction-context";
-import { historyItemProvenance } from "@/chat/pi/conversation-events";
+import { historyItemProvenance } from "@/chat/pi/thread-events";
 import {
   estimateHistoryTokens,
   estimateReplacementTokens,
@@ -104,7 +104,7 @@ export interface ActiveContextCompactionArgs {
   pendingMessages?:
     | Array<{
         message: PiMessage;
-        provenance: ConversationMessageProvenance;
+        provenance: ThreadMessageProvenance;
       }>
     | undefined;
   piMessages: PiMessage[];
@@ -507,7 +507,7 @@ async function loadRetainedUserMessages(
   args: ActiveContextCompactionArgs,
   pendingMessages: PiMessage[],
 ) {
-  const projection = await loadConversationProjection(args.app, {
+  const projection = await loadThreadProjection(args.app, {
     conversationId: args.conversationId,
   });
   // The Turn can commit its context and new instruction before compaction.
@@ -807,7 +807,7 @@ async function planActiveCompaction(
   // prompt.
   const replacement: Array<{
     message: PiMessage;
-    provenance: ConversationMessageProvenance;
+    provenance: ThreadMessageProvenance;
     sourceEventSeq?: number;
   }> = retainUserMessages
     ? [
