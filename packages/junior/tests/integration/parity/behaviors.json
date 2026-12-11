@@ -471,9 +471,9 @@
     "id": "agent-teams:child-turn-tool-list",
     "domain": "agent-teams",
     "area": "child turn rules",
-    "behavior": "A child agent's Turn lists startAgent, messageAgent (to reach the parent), and reportBlocked, and no reply. A root, a Thread, and a child agent list the same tools, so a fork sends its parent's tool list; a child has noReply and the Inbox, subscription, settings, and user customization tools disabled with a reason.",
+    "behavior": "A child agent's Turn lists startAgent, messageAgent (to reach the parent), and reportBlocked. Every Turn lists the same tools, so a fork sends its parent's tool list; a child has reply, noReply, and the Inbox, subscription, settings, and user customization tools disabled with a reason.",
     "sources": [
-      "src/threads/kind-behavior.ts:CHILD_AGENT_TURN, AGENT_IN_THREAD, THREAD_TOOLS",
+      "src/threads/kind-behavior.ts:CHILD_AGENT_TURN, AGENT_IN_THREAD, LISTED_TURN_TOOLS",
       "src/chat/tool-support/create-tools.ts:TURN_TOOL_LIMITS, INBOX_LIMIT",
       "design/agent-teams.md one-toolset, ordinary-conversation"
     ],
@@ -482,7 +482,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -743,25 +743,25 @@
     "id": "agent-teams:lead-tool-list",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead's Turn lists the tools of a root, except joinConversation, leaveConversation, and reportBlocked, with its steering tools (listAgents, conversation search/read, searchInboxItems, watch tools, setConfiguration) in the model tool list; a person's Turn and a Watch Turn list the same tools.",
+    "behavior": "A Lead's Turn lists the tools of a root, with joinConversation, leaveConversation, reply, and reportBlocked disabled, and its steering tools (listAgents, conversation search/read, searchInboxItems, watch tools, setConfiguration) behind searchTools like every Turn's; a person's Turn and a Watch Turn list the same tools.",
     "sources": [
-      "src/threads/kind-behavior.ts:LEAD_DIRECT_TOOLS, LEAD",
+      "src/threads/kind-behavior.ts:LEAD, LISTED_TURN_TOOLS",
       "design/lead.md Rules Tools \"The Lead lists the same tools as a root\"",
       "packages/junior/src/chat/tool-support/registry.ts:coreToolSlots",
-      "packages/junior/src/threads/kind-behavior.ts:promptModeTurnTools"
+      "packages/junior/src/threads/kind-behavior.ts:LISTED_TURN_TOOLS"
     ],
     "entryPoints": ["Lead Turn", "createTools"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 402,
+        "line": 387,
         "name": "sends a Lead the tools of a root",
         "path": "main-only"
       }
     ],
     "mergedIds": ["tools-guardian:lead-steering-tools-only"],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn and a child's result Turn list the same tools, with the steering tools and the sandbox and skill tools. Parity case: parity/leads.test.ts:67, with shared asserts on both engines."
+    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn and a child's result Turn list the same tools, with the agent, catalog, sandbox, and skill tools. Parity case: parity/leads.test.ts:67, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:listagents-parent-todos",
@@ -9671,14 +9671,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 344,
+        "line": 330,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       },
@@ -10300,14 +10300,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 344,
+        "line": 330,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -10467,14 +10467,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 344,
+        "line": 330,
         "name": "sends one system prompt and one tool list on every Turn of an Automation Conversation",
         "path": "main-only"
       }
@@ -12710,7 +12710,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -15167,7 +15167,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 273,
+        "line": 257,
         "name": "sends one system prompt and one tool list on every Turn of a Thread",
         "path": "main-only"
       }
@@ -16219,7 +16219,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/tool-list.test.ts",
-        "line": 125,
+        "line": 136,
         "name": "lists no MCP tools when the deployment has no MCP provider",
         "path": "switchable"
       }
@@ -17093,7 +17093,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 467,
+        "line": 441,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }

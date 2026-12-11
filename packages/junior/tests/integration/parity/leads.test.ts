@@ -9,7 +9,6 @@ import {
   disabledResults,
   promptWith,
   startAgent,
-  toolResults,
 } from "../../fixtures/agent-teams";
 import {
   heldReply,
@@ -24,16 +23,19 @@ import {
 } from "../../fixtures/engine";
 
 const MEMBER_TEXT = "Check the deploys.";
-
-const toolNames = (prompt: AgentPrompt | undefined) =>
-  prompt?.tools.map(({ name }) => name);
-// A Lead lists only `setConfiguration` directly.
+// A Lead lists every tool. All Turns find these through searchTools.
 const SETTINGS = [
   "moveConversationToSpace",
   "setConversationSpaceRoot",
   "updateSpace",
   "setConfiguration",
 ];
+// A Lead does not join, leave, reply for an Automation, or report blocked
+// to a parent.
+const LEAD_DISABLED = ["joinConversation", "leaveConversation"];
+
+const toolNames = (prompt: AgentPrompt | undefined) =>
+  prompt?.tools.map(({ name }) => name);
 
 /**
  * A member asks their Lead for work, and the Lead starts the child `worker`
@@ -78,7 +80,7 @@ async function settle(
 
 describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
   describe("agent-teams:lead-tool-list", () => {
-    it("lists the steering tools and the tools that read and check on a member's Turn and on a child's result Turn", async () => {
+    it("lists a root's tools on a member's Turn and on a child's result Turn", async () => {
       const { fixture } = await leadWithWorker(engine, "LEAD-CHILD-DONE");
       await settle(fixture);
 
@@ -87,7 +89,8 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       expect(member).toEqual(
         expect.arrayContaining([
           "startAgent",
-          "listAgents",
+          "searchTools",
+          "executeTool",
           "bash",
           "loadSkill",
         ]),
@@ -101,19 +104,22 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       const { fixture } = await leadWithWorker(
         engine,
         "LEAD-CHILD-DONE",
-        callEach(SETTINGS.slice(-1), SETTINGS.slice(0, -1)),
+        callEach([], [...LEAD_DISABLED, ...SETTINGS]),
+        // An answer tool must be the only call of its step.
+        callEach(["reply"]),
+        callEach(["reportBlocked"]),
       );
       await settle(fixture);
 
-      const result = fixture.model
-        .agentPrompts()
-        .find(
-          (prompt) =>
-            promptWith([prompt], "LEAD-CHILD-DONE") &&
-            toolResults(prompt).length > 0,
-        );
-      expect(Object.keys(disabledResults(result)).sort()).toEqual(
-        [...SETTINGS].sort(),
+      const refused = Object.assign(
+        {},
+        ...fixture.model
+          .agentPrompts()
+          .filter((prompt) => promptWith([prompt], "LEAD-CHILD-DONE"))
+          .map(disabledResults),
+      );
+      expect(Object.keys(refused).sort()).toEqual(
+        [...LEAD_DISABLED, ...SETTINGS, "reply", "reportBlocked"].sort(),
       );
     });
   });

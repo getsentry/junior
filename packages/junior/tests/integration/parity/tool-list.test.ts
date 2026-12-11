@@ -25,6 +25,7 @@ async function listedTools(engine: Engine): Promise<string[]> {
   return fixture.model.agentPrompts()[0]!.tools.map(({ name }) => name);
 }
 
+const REPLY = "This Turn cannot send a `reply`.";
 const REPORT_BLOCKED = "This Turn cannot send a blocked report.";
 const SLACK_SEARCH =
   "Slack gives a search token only for a new message or mention.";
@@ -68,6 +69,7 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
         engine,
         // An answer tool must be the only call of its step.
         callEach(["reportBlocked"]),
+        callEach(["reply"]),
         callEach(["slackPublicSearch"]),
         calls(startAgent({ task: "TASK-LIMITS." })),
       );
@@ -75,6 +77,7 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
         "TASK-LIMITS",
         callEach(Object.keys(CHILD_DIRECT), Object.keys(CHILD_DEFERRED)),
         callEach(["noReply"]),
+        callEach(["reply"]),
         "CHILD-DONE",
         ...SPARE_STEPS,
       );
@@ -82,6 +85,7 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
       fixture.model.replyIn(
         "hello",
         callEach(["reportBlocked"]),
+        callEach(["reply"]),
         callEach([], ["setConfiguration"]),
         "Web.",
       );
@@ -107,14 +111,21 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
         web: refused("hello"),
       }).toEqual({
         slack: {
+          reply: REPLY,
           reportBlocked: REPORT_BLOCKED,
           slackPublicSearch: SLACK_SEARCH,
         },
-        // A child lists its root's tools, so a fork reads the root's cache.
-        child: { ...CHILD_DIRECT, ...CHILD_DEFERRED, noReply: NO_REPLY },
+        // Every Turn lists the same tools, so a fork reads its source's cache.
+        child: {
+          ...CHILD_DIRECT,
+          ...CHILD_DEFERRED,
+          noReply: NO_REPLY,
+          reply: REPLY,
+        },
         web: {
           setConfiguration:
             "This conversation has no Slack channel or Space, so it has no configuration to change.",
+          reply: REPLY,
           reportBlocked: REPORT_BLOCKED,
         },
       });
