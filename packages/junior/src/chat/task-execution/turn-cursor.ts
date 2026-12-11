@@ -25,12 +25,12 @@ import {
   instructionActors,
   instructionProvenanceFor,
   type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
+} from "@/conversations/provenance";
 import {
   commitMessages,
   loadTurnProjection,
   type StoredProjection,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { AgentTurnUsage } from "@/chat/usage";
@@ -43,9 +43,9 @@ import type {
   ConversationExecution,
   ConversationRunMetrics,
   ConversationStore,
-} from "@/chat/conversations/store";
+} from "@/conversations/store";
 import { withSpan } from "@/chat/logging";
-import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
+import { loadTurnStart } from "@/conversations/turn-lifecycle";
 import { traceContextSchema, type TraceContext } from "./state";
 import { turnWatchSchema, type TurnWatch } from "@/chat/events/watch-creator";
 import {

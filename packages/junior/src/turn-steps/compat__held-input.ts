@@ -3,8 +3,8 @@
 // holds as a skipped visible message, which the dashboard shows. This writes
 // that message for each Event that core placement holds.
 import { asc, inArray } from "drizzle-orm";
-import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { STOPPED_CONVERSATION_SKIP_REASON } from "@/conversations/held-input";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";

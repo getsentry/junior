@@ -16,29 +16,29 @@ import type {
   ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { appendConversationMessages } from "@/chat/conversations/messages";
-import { projectConversationMessages } from "@/chat/conversations/message-projection";
+import { appendConversationMessages } from "@/conversations/messages";
+import { projectConversationMessages } from "@/conversations/message-projection";
 import {
   commitAcceptedReply,
   commitMessages,
   loadConversationProjection,
   recordToolExecutionStarted,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import {
   contextProvenance,
   type ConversationMessageProvenance,
-} from "@/chat/conversations/provenance";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+} from "@/conversations/provenance";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import type { WebActor } from "@/chat/actor";
 import {
   recordWebConversationActivity,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { buildWebInboundMessage } from "@/chat/conversations/web-input";
+import { buildWebInboundMessage } from "@/conversations/web-input";
 import { webTurnInputMessages } from "@/chat/task-execution/mailbox-input";
 import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";

@@ -8,8 +8,8 @@
  * history that it inherits before its first `turn_started`, so that history
  * is below the line too.
  */
-import type { TurnStart } from "@/chat/conversations/turn-lifecycle";
-import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
+import type { TurnStart } from "@/conversations/turn-lifecycle";
+import type { ConversationMessageProvenance } from "@/conversations/provenance";
 import type { PiMessage } from "@/chat/pi/messages";
 
 /** True when the committed message at `seq` belongs to the Turn. */

@@ -4,7 +4,7 @@
 // sign-in waits. Each case asserts each engine's side.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { conversationPendingMessagesReportSchema } from "@/api/schema/conversation-pending-messages";
+import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,

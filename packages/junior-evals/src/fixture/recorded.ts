@@ -6,7 +6,7 @@
  * so a test can continue a real Conversation.
  */
 import type { AppContext } from "@/app/context";
-import { readConversationEventRows } from "@/chat/conversations/sql/history";
+import { readConversationEventRows } from "@/conversations/sql/history";
 import { juniorConversationEvents } from "@/db/schema";
 
 /**

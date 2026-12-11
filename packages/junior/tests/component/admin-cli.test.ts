@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runAdmin } from "@/cli/admin";
 import { CLI_USAGE } from "@/cli/run";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import {
   listAdminUsersFromSql,

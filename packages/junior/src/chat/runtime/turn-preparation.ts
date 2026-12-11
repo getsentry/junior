@@ -41,8 +41,8 @@ import {
   hydrateConversationMessages,
   persistConversationMessages,
   persistConversationMessageWindow,
-} from "@/chat/conversations/messages";
-import { loadThreadContextTrimFloor } from "@/chat/conversations/thread-context";
+} from "@/conversations/messages";
+import { loadThreadContextTrimFloor } from "@/conversations/thread-context";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { parseContent } from "@/chat/slack/message/content";
 import type {

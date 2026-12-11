@@ -7,11 +7,11 @@
 import { type AppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { expect } from "vitest";
-import { readConversationAuthors } from "@/api/conversations/participants";
+import { readConversationAuthors } from "@/conversations/participants";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
-import { loadConversationProjection } from "@/chat/conversations/projection";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { loadConversationProjection } from "@/conversations/projection";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";

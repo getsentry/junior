@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { addConversationNote } from "@/chat/conversations/notes";
+import { addConversationNote } from "@/conversations/notes";
 import { changeTodos } from "@/chat/todos/store";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";

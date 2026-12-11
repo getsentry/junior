@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { describe, expect, it } from "vitest";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
 

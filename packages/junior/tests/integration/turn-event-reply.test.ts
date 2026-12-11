@@ -7,7 +7,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import {
   pauseConversationDelivery,
   resumeConversationDelivery,
-} from "@/chat/conversations/delivery-pause";
+} from "@/conversations/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createTimerWatch } from "@/chat/events/store";

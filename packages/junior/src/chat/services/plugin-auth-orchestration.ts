@@ -23,7 +23,7 @@ import {
   AuthorizationPauseError,
 } from "@/chat/services/auth-pause";
 import type { ConversationPendingAuthState } from "@/chat/state/conversation";
-import { recordAuthorizationRequested } from "@/chat/conversations/projection";
+import { recordAuthorizationRequested } from "@/conversations/projection";
 import { parseSandboxEgressAuthRequiredSignal } from "@/chat/sandbox/egress/schemas";
 import {
   authorizationId,

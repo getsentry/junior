@@ -15,8 +15,8 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { stopConversationTree } from "@/chat/conversations/session-stop";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import { stopConversationTree } from "@/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { placeInputs } from "@/core/turn/schedule";

@@ -18,7 +18,7 @@ import {
   createAgentRunner,
   type AgentRunner,
 } from "@/chat/runtime/agent-runner";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import { executeTurn, type ExecuteTurn } from "@/chat/runtime/turn-execution";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";

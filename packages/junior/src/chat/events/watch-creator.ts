@@ -5,7 +5,7 @@
  */
 import { actorSchema, type Actor } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
+import type { ConversationMessageProvenance } from "@/conversations/provenance";
 
 /**
  * The person whose instruction the Watch serves. `brief` marks a Watch that a

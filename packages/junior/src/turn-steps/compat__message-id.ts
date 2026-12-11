@@ -3,7 +3,7 @@
 // message id. A web input keeps main's id, which the API returns. Any other
 // core input's payload has none, so it comes from the input's inbox row.
 import * as z from "zod";
-import { isWebMessageId } from "@/chat/conversations/web-message-id";
+import { isWebMessageId } from "@/conversations/web-message-id";
 
 const PERSON_MESSAGE_ID_PREFIX = "inbox:";
 

@@ -1,7 +1,7 @@
 // The dashboard metrics of a core Turn: its duration, tokens and cost, with
 // the Turn as the Run. People spend reads the Turn's person from these rows.
-import { replaceConversationMetrics } from "@/chat/conversations/metrics";
-import { withConversationMutationLock } from "@/chat/conversations/sql/store";
+import { replaceConversationMetrics } from "@/conversations/metrics";
+import { withConversationMutationLock } from "@/conversations/sql/store";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { findTurnActor } from "@/core/turn/inbox";

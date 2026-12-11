@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSteeringPiMessage } from "@/chat/agent/prompt";
-import { loadConversationProjection } from "@/chat/conversations/projection";
+import { loadConversationProjection } from "@/conversations/projection";
 import {
   inboundMessageActor,
   inboundMessageProvenance,

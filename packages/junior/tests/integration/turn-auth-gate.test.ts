@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stopConversationTree } from "@/chat/conversations/session-stop";
+import { stopConversationTree } from "@/conversations/session-stop";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import { ThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/conversation-work";
-import { getWebAuthorization } from "@/chat/conversations/web-authorization";
+import { getWebAuthorization } from "@/conversations/web-authorization";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";

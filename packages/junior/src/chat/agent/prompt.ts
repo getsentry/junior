@@ -24,7 +24,7 @@ import {
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
-import { loadTurnConversationNotes } from "@/chat/conversations/notes";
+import { loadTurnConversationNotes } from "@/conversations/notes";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { readUserCustomization } from "@/chat/identities/customization";
 import type { PiMessage } from "@/chat/pi/messages";
@@ -59,7 +59,7 @@ import type { ConversationSpace } from "@/chat/spaces/configuration";
 import { listWorkspaces } from "@/chat/workspaces/store";
 import type { Workspace } from "@/chat/workspaces/types";
 import { isVisionImageMediaType } from "@/chat/attachments/media";
-import { dispatchInstructionsInvokeSkills } from "@/chat/conversations/kind-behavior";
+import { dispatchInstructionsInvokeSkills } from "@/conversations/kind-behavior";
 import { readTaskInstructions } from "@/chat/task-input";
 import type {
   AgentAttachment,

@@ -2,7 +2,7 @@
 // of the messages that a Turn ended, with the Delivery that sends its replies.
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
-import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
+import { loadPendingMessageCards } from "@/conversations/pending-cards";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import { readTurnEndedMessages } from "@/core/turn/ended";
 import { deliverConversation, type Delivery } from "@/delivery/deliver";

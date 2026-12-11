@@ -10,9 +10,9 @@ import {
   resolveConversationPrivacy,
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
-import { isPersonSource } from "@/chat/conversations/kind-behavior";
+import { isPersonSource } from "@/conversations/kind-behavior";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
-import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
+import { resolveRootVisibility } from "@/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
@@ -31,7 +31,7 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
 import { agentsInstructionsFragment } from "./agents-instructions";
 import { capabilitySectionsFragment } from "./capability-sections";
-import { loadForkPromptLocation } from "@/chat/conversations/fork-prompt";
+import { loadForkPromptLocation } from "@/conversations/fork-prompt";
 import { inputFilesLoader, type InputFiles } from "./input-files";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import {

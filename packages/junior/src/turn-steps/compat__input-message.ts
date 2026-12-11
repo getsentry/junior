@@ -4,7 +4,7 @@
 // main's builders, because only intake has the Slack message or web input.
 import type { Message } from "chat";
 import type { SlackActor, WebActor } from "@/chat/actor";
-import { toStoredConversationMessage } from "@/chat/conversations/messages";
+import { toStoredConversationMessage } from "@/conversations/messages";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import { bindMessageInboxItemChange } from "@/inbox/message-change";
 import { toConversationMessage } from "@/chat/runtime/conversation-message";

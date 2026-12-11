@@ -4,16 +4,16 @@ import {
   KNOWN_CONVERSATION_EVENT_TYPES,
   MAX_CONVERSATION_EVENT_SEQ,
   type ConversationEvent,
-} from "@/chat/conversations/history";
+} from "@/conversations/history";
 import {
   assertCanReadConversationEvents,
   stripReplacementHistory,
-} from "@/chat/conversations/event-access";
+} from "@/conversations/event-access";
 import {
   DEFAULT_EVENT_SEARCH_LIMIT,
   searchConversationEventText,
-} from "@/chat/conversations/event-search";
-import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
+} from "@/conversations/event-search";
+import { CONVERSATIONS_TOOL_SOURCE } from "@/conversations/tool-source";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

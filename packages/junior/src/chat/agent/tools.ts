@@ -15,7 +15,7 @@ import {
   promptModeTurnTools,
   type AgentTools,
   type TurnBehavior,
-} from "@/chat/conversations/kind-behavior";
+} from "@/conversations/kind-behavior";
 import type {
   ParentMessageSource,
   Destination,
@@ -61,7 +61,7 @@ import {
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { getWorkspace } from "@/chat/workspaces/store";
-import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
+import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
 import { createArtifactSync } from "@/chat/artifacts/sync";
 import type { RepositoryInstructions } from "@/chat/repository-instructions";
 import { turnRequestText, type PromptHookContext } from "@/chat/agent/prompt";
@@ -105,7 +105,7 @@ import { createToolActionReview } from "@/chat/guardian/gate";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import { restoreToolActionRejections } from "@/chat/guardian/history";
 import { guardianPluginFacts } from "@/chat/guardian/policy";
-import { recordGuardianActionReviewed } from "@/chat/conversations/projection";
+import { recordGuardianActionReviewed } from "@/conversations/projection";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";

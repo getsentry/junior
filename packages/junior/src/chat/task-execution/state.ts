@@ -8,7 +8,7 @@
  * conversation metadata in configured runtime.
  */
 import type { AppContext } from "@/app/context-types";
-import { isPersonInput } from "@/chat/conversations/kind-behavior";
+import { isPersonInput } from "@/conversations/kind-behavior";
 import { randomUUID } from "node:crypto";
 import type { Lock, StateAdapter } from "chat";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";

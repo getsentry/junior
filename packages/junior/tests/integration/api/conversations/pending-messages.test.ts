@@ -9,7 +9,7 @@ import {
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { juniorIdentities } from "@/db/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { appendInboundMessage } from "@/chat/task-execution/store";

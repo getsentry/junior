@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setConversationArchive } from "@/api/conversations/archive";
+import { setConversationArchive } from "@/conversations/archive";
 import { changeTodos, listTodos } from "@/chat/todos/store";
 import { juniorConversations } from "@/db/schema";
 import {

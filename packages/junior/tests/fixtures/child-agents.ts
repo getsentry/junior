@@ -13,14 +13,14 @@ import { defineJuniorPlugins } from "@/app";
 import { spawnChildAgent as spawnChild } from "@/chat/child-agents/create";
 import { listChildAgents } from "@/chat/child-agents/list";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
-import { publishAgentUpdate } from "@/chat/conversations/watch-events";
+import { publishAgentUpdate } from "@/conversations/watch-events";
 import type { Actor } from "@/chat/actor";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { commitMessages } from "@/chat/conversations/projection";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
-import type { ConversationEventData } from "@/chat/conversations/history";
-import type { ConversationStore } from "@/chat/conversations/store";
+import { commitMessages } from "@/conversations/projection";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
+import type { ConversationEventData } from "@/conversations/history";
+import type { ConversationStore } from "@/conversations/store";
 import {
   getConversationWorkState,
   hasConversationStop,

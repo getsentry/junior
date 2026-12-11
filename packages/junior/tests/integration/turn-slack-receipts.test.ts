@@ -3,7 +3,7 @@
 // runtime does. Only the model and the reply's Delivery are fakes; the
 // reactions go to the fake Slack API.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stopConversationTree } from "@/chat/conversations/session-stop";
+import { stopConversationTree } from "@/conversations/session-stop";
 import { stopTurns } from "@/core/turn/schedule";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";

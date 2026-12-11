@@ -5,19 +5,19 @@ import { afterEach, describe, expect, it } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import { updateUserSettings } from "@/api/user-settings";
-import { readConversationDetail } from "@/api/conversations/detail";
-import { readConversationFeedFromSql } from "@/api/conversations/list";
+import { readConversationDetail } from "@/conversations/detail";
+import { readConversationFeedFromSql } from "@/conversations/list";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   archiveDoneConversationsResponseSchema,
   conversationAutoArchiveSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
+import { setConversationStatus } from "@/conversations/sql/stored-status";
 import {
   saveHeldInput,
   stopConversationTree,
-} from "@/chat/conversations/session-stop";
+} from "@/conversations/session-stop";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";

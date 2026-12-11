@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackDestination, User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
-import type { ConversationSourceTask } from "@/api/schema/conversation";
+import type { ConversationSourceTask } from "@/conversations/schema/conversation";
 import type {
   AutomationExecutionList,
   AutomationExecutionStatusDay,
@@ -598,6 +598,7 @@ export function readViewerAutomations(
 export async function readViewerAutomations(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   viewer: Viewer,
+  // oxlint-disable-next-line junior/no-response-schema-parse -- Query input: an empty query takes the schema defaults.
   input: AutomationListQuery = automationListQuerySchema.parse({}),
   after?: AutomationActivityPosition,
 ): Promise<ViewerAutomationPage<AutomationListPage>> {

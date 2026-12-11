@@ -4,8 +4,8 @@ import {
   createConversationId,
   recordWebConversationActivity,
   webActorFromUser,
-} from "@/chat/conversations/web-input";
-import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
+} from "@/conversations/web-input";
+import { legacyWebActorUserId } from "@/conversations/legacy-web-actor-id";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";

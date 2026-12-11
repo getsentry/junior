@@ -11,7 +11,7 @@ import {
   createAndEnqueueConversation,
   createConversationId,
   recordWebConversationActivity,
-} from "@/chat/conversations/web-input";
+} from "@/conversations/web-input";
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import type { AgentRun } from "@/chat/agent/types";
 import { eq } from "drizzle-orm";

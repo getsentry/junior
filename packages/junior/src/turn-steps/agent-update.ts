@@ -9,15 +9,15 @@ import { and, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { readChildConversationSender } from "@/chat/child-agents/child-input";
 import { childAgentStillWorks } from "@/chat/child-agents/store";
-import { parentResultActor } from "@/chat/conversations/kind-behavior";
-import { findUpdateWatches } from "@/chat/conversations/watch-events";
+import { parentResultActor } from "@/conversations/kind-behavior";
+import { findUpdateWatches } from "@/conversations/watch-events";
 import { isEventInboundMessageId } from "@/chat/events/inbound-message-id";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/conversations/structured-events";
 import {
   failedTurnUpdate,
   workerLostTurnUpdate,
-} from "@/chat/conversations/turn-update";
+} from "@/conversations/turn-update";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { findTurnInputs } from "@/core/turn/inbox";

@@ -11,7 +11,7 @@ import {
   getDispatchRecord,
   markDispatchBlocked,
 } from "@/chat/agent-dispatch/store";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { migrateSchema } from "@/conversations/sql/migrations";
 import { ingestEventAutomations } from "@/automations/events/ingest";
 import { getEventAutomation } from "@/automations/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";

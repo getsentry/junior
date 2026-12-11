@@ -6,7 +6,7 @@
 import {
   loadConnectedMcpProviders,
   recordMcpProviderConnected,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import {
   credentialAuditAttributes,
   credentialAuditSource,

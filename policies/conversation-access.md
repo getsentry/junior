@@ -51,7 +51,7 @@ Check the rows in this order. The first match decides.
   Destination across the threads of a channel, DM, or group DM.
 - Row 4 applies to every person and to every requester visibility. A
   person who is a participant of the target does not change the result.
-- Code: `canAccessConversation` in `src/api/conversations/access.ts`. Its
+- Code: `canAccessConversation` in `src/conversations/access.ts`. Its
   unit test has a case for each row.
 
 ## Writes

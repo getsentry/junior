@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { setConversationArchive } from "@/api/conversations/archive";
+import { setConversationArchive } from "@/conversations/archive";
 import type { AppContext } from "@/app/context-types";
 import { stopChildAgent } from "@/chat/child-agents/stop";
 import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";

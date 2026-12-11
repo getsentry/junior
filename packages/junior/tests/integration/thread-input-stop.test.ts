@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
-import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import { getWebAuthorization } from "@/chat/conversations/web-authorization";
+import { hydrateConversationMessages } from "@/conversations/messages";
+import { getConversationStoppedAtMs } from "@/conversations/stop-state";
+import { getWebAuthorization } from "@/conversations/web-authorization";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import {

@@ -1,0 +1,74 @@
+import type { User } from "@sentry/junior-plugin-api";
+import {
+  canPauseConversationDelivery,
+  pauseConversationDelivery,
+  resumeConversationDelivery,
+} from "@/conversations/delivery-pause";
+import type { AppContext } from "@/app/context-types";
+import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-push";
+import {
+  postSlackDetachNotice,
+  postSlackThreadNotice,
+} from "@/chat/slack/detach-notice";
+import { throwApiError } from "@/api/http";
+import type {
+  ConversationDeliveryBody,
+  ConversationDeliveryResponse,
+} from "./schema/delivery";
+import { readConversationAccessFromSql } from "./access";
+
+/**
+ * Detach a root from its Location, or attach it again. Only a participant
+ * can change it, the same as rename. A mention in the Location attaches it
+ * again too. Each detach tells the Slack thread once. Each change pushes
+ * the open items of the Conversation without the Slack card wait.
+ */
+export async function setConversationDeliveryForViewer(
+  app: Pick<
+    AppContext,
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  viewer: User,
+  conversationId: string,
+  body: ConversationDeliveryBody,
+): Promise<ConversationDeliveryResponse> {
+  const access = await readConversationAccessFromSql(
+    app.sql.db(),
+    [conversationId],
+    viewer,
+  );
+  const conversation = access.get(conversationId)?.isParticipant
+    ? await app.stores.conversations.get({ conversationId })
+    : undefined;
+  if (!conversation) throwApiError(404, "Conversation not found.");
+  if (!canPauseConversationDelivery(conversation)) {
+    throwApiError(409, "Only a conversation with a Slack thread can detach.");
+  }
+  if (body.paused) {
+    const detached = await pauseConversationDelivery(app, conversationId);
+    const location = conversation.location;
+    if (detached && location?.provider === "slack") {
+      await postSlackThreadNotice(app, {
+        conversationId,
+        failureEvent: "conversation.detach_notice.failed",
+        location,
+        post: () =>
+          postSlackDetachNotice(app, {
+            actorName: viewer.displayName ?? viewer.email,
+            conversationId,
+            location,
+          }),
+      });
+    }
+    if (detached) await pushConversationInboxItemsNow(app, conversationId);
+  } else if (await resumeConversationDelivery(app, conversationId)) {
+    await pushConversationInboxItemsNow(app, conversationId);
+  }
+  return { paused: body.paused };
+}

@@ -2,11 +2,11 @@ import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readConversationDetail } from "@/api/conversations/detail";
+import { readConversationDetail } from "@/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
 import type { AppContext } from "@/app/context-types";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
+import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { requestConversationWork } from "@/chat/task-execution/store";
 import {

@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, or, sql } from "drizzle-orm";
-import { publishAgentUpdate } from "@/chat/conversations/watch-events";
+import { publishAgentUpdate } from "@/conversations/watch-events";
 import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { mapBounded } from "@/chat/fan-out";
 import {
@@ -10,7 +10,7 @@ import {
   type PluginInboxItems,
   type PluginReviewNotice,
 } from "@sentry/junior-plugin-api";
-import { readConversationAccessFromSql } from "@/api/conversations/access";
+import { readConversationAccessFromSql } from "@/conversations/access";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItems } from "@/db/schema";

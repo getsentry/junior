@@ -30,7 +30,7 @@ import {
 } from "drizzle-orm/pg-core";
 import * as z from "zod";
 import { getSourceKey } from "@sentry/junior-plugin-api";
-import { personSourcePlatform } from "@/chat/conversations/kind-behavior";
+import { personSourcePlatform } from "@/conversations/kind-behavior";
 import {
   juniorMemoryEmbeddings,
   juniorMemoryMemories,

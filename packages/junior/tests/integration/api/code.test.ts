@@ -18,8 +18,8 @@ import {
 } from "@/api/schema";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { recordCodeChange, recordCodeChangeActivity } from "@/chat/code/store";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { createSqlStore } from "@/conversations/sql/store";
 import {
   juniorCodeChanges,
   juniorCodeRepositories,

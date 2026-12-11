@@ -6,8 +6,8 @@ import type {
   UserMessage,
 } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { instructionProvenanceFor } from "@/chat/conversations/provenance";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { instructionProvenanceFor } from "@/conversations/provenance";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";

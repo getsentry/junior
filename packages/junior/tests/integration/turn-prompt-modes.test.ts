@@ -1,7 +1,7 @@
 import type { Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ConversationKind } from "@/chat/conversations/store";
+import type { ConversationKind } from "@/conversations/store";
 import type { PromptLayout } from "@/core/prompt/layout";
 import { juniorConversations } from "@/db/schema";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   canAccessConversation,
   type ConversationReach,
-} from "@/api/conversations/access";
+} from "@/conversations/access";
 
 let nextRoot = 0;
 

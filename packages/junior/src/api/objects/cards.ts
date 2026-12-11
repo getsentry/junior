@@ -6,7 +6,7 @@ import type { ObjectAnnotation } from "@sentry/junior-plugin-api";
 import type {
   ActorIdentity,
   ConversationSummaryReport,
-} from "../schema/conversation";
+} from "@/conversations/schema/conversation";
 
 const MAX_LABEL_CHARS = 256;
 // The length limit of one text fact.

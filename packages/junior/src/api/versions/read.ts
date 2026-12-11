@@ -3,8 +3,8 @@ import { eq, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { inboxItemsNeedingUserVersionQuery } from "@/inbox/waiting";
 import { juniorUsers } from "@/db/schema";
-import { conversationVersionsQuery } from "../conversations/detail-etag";
-import { conversationFeedVersionQuery } from "../conversations/list";
+import { conversationVersionsQuery } from "@/conversations/detail-etag";
+import { conversationFeedVersionQuery } from "@/conversations/list";
 import { personalSpendVersionQuery } from "../people/spend.query";
 import type { Versions } from "../schema/versions";
 

@@ -24,15 +24,15 @@ import {
 import {
   commitMessages,
   loadConversationProjection,
-} from "@/chat/conversations/projection";
+} from "@/conversations/projection";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import { hydrateConversationMessages } from "@/conversations/messages";
 import { getMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
 import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
 import { createLocalOAuthState } from "@/chat/local/oauth-relay";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
-import { loadTurnConversationNotes } from "@/chat/conversations/notes";
-import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { loadTurnConversationNotes } from "@/conversations/notes";
+import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
 import {
   createModelAgentRunnerForRun,
   neverRunAgentRunner,

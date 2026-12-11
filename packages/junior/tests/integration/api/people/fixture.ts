@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context";
 import type { StoredSlackActor } from "@/chat/actor";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { createSqlStore } from "@/conversations/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import { setConversationStatus } from "@/conversations/sql/stored-status";
 import { juniorConversations, juniorIdentities } from "@/db/schema";
 import type { LocalJuniorSqlFixture } from "../../../fixtures/sql";
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import type { ConversationMessageRole } from "@/chat/conversations/messages";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { createSqlConversationMessageSearchStore } from "@/chat/conversations/sql/message-search";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { migrateSchema } from "@/conversations/sql/migrations";
+import type { ConversationMessageRole } from "@/conversations/messages";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { createSqlConversationMessageSearchStore } from "@/conversations/sql/message-search";
+import { createSqlStore } from "@/conversations/sql/store";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { createJuniorSqlFixture, useDatabase } from "../fixtures/sql";

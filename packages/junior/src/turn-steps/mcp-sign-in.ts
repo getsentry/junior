@@ -5,8 +5,8 @@
 import type { Destination } from "@sentry/junior-plugin-api";
 import { and, eq, ne } from "drizzle-orm";
 import * as z from "zod";
-import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { createWebAuthorization } from "@/chat/conversations/web-authorization";
+import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { createWebAuthorization } from "@/conversations/web-authorization";
 import { authorizationId } from "@/chat/oauth-authorization";
 import type {
   CoreMcpTurn,

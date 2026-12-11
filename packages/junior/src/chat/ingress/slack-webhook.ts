@@ -19,7 +19,7 @@ import {
   resolveSlackConversationId,
   type PersistApp,
 } from "./slack-message-input";
-import { resumeConversationDelivery } from "@/chat/conversations/delivery-pause";
+import { resumeConversationDelivery } from "@/conversations/delivery-pause";
 import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-push";
 import { handleSlackStop, slackStopButtonRequest } from "./slack-stop";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
@@ -30,7 +30,7 @@ import {
 } from "./slack-channel-created";
 import type { Message, StateAdapter } from "chat";
 import type { SlackTurnRuntime } from "@/chat/providers/slack/runtime";
-import type { ConversationStore } from "@/chat/conversations/store";
+import type { ConversationStore } from "@/conversations/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { withLock } from "@/chat/state/locks";
 import type { SlackConversationRoute } from "@/chat/task-execution/slack-metadata";

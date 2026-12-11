@@ -1,6 +1,6 @@
 import { type AppContext } from "@/app/context";
 import type { ConversationMessageMeta } from "@/chat/state/conversation";
-import { createSqlStore } from "@/chat/conversations/sql/store";
+import { createSqlStore } from "@/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { insertInboxItem, type InboxItem } from "@/inbox/store";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
