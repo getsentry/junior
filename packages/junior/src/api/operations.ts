@@ -2,6 +2,7 @@
  * Own the list of every operation. MCP and the OpenAPI document read it,
  * and each lists only the operations that set its overrides.
  */
+import { artifactOperations } from "../artifacts/operations";
 import { automationOperations } from "../automations/operations";
 import { cacheWarmingOperations } from "./cache-warming/operations";
 import { connectionOperations } from "../connections/operations";
@@ -46,4 +47,5 @@ export const operations: readonly SignedInOperation[] = [
   ...userPageOperations,
   ...systemOperations,
   ...versionOperations,
+  ...artifactOperations,
 ];
