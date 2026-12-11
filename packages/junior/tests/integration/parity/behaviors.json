@@ -15137,7 +15137,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 504,
+        "line": 546,
         "name": "starts the count again after a sign-in wait",
         "path": "switchable"
       }
@@ -16186,7 +16186,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 783,
+        "line": 825,
         "name": "answers a person who never connected, until the Admin disconnects it",
         "path": "switchable"
       }
@@ -17023,7 +17023,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 701,
+        "line": 743,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
@@ -17045,7 +17045,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/mcp.test.ts",
-        "line": 701,
+        "line": 743,
         "name": "runs the other call of the batch, and fails the Turn, when one call cannot be reviewed",
         "path": "switchable"
       }
