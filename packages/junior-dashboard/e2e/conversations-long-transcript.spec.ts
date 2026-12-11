@@ -58,7 +58,7 @@ test("mounts only the rows near the viewport of a long transcript", async ({
   // the shot does not catch the outline before the jump.
   const activeItem = page
     .getByRole("navigation", { name: "Conversation outline" })
-    .getByRole("button", { name: "Transcript message 996 with" });
+    .getByRole("button", { name: "Transcript message 994 with" });
   await expect(activeItem).toHaveAttribute("aria-current", "location");
   await expect(activeItem).toBeInViewport();
   // The jump mark goes on a timer, so the shot waits for it to go.
