@@ -21,14 +21,25 @@ import {
 } from "../../fixtures/engine";
 
 const MEMBER_TEXT = "Check the deploys.";
+// A Lead lists every tool, but it does not join, leave, reply for an
+// Automation, or report blocked to a parent.
+const LEAD_DISABLED = [
+  "joinConversation",
+  "leaveConversation",
+  "reply",
+  "reportBlocked",
+];
 
 const toolNames = (prompt: AgentPrompt | undefined) =>
   prompt?.tools.map(({ name }) => name);
+// The names in the Turn's own block, the last one in the prompt.
 const disabledTools = (prompt: AgentPrompt) =>
   [
-    ...messageTexts(prompt)
+    ...(messageTexts(prompt)
       .join("\n")
-      .matchAll(/^- `(\w+)`:/gm),
+      .match(/<disabled-tools>[\s\S]*?<\/disabled-tools>/g)
+      ?.at(-1)
+      ?.matchAll(/^- `(\w+)`:/gm) ?? []),
   ].map((match) => match[1]);
 
 /**
@@ -65,7 +76,7 @@ async function settle(
 
 describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
   describe("agent-teams:lead-tool-list", () => {
-    it("lists the steering tools and the tools that read and check on a member's Turn and on a child's result Turn", async () => {
+    it("lists a root's tools on a member's Turn and on a child's result Turn", async () => {
       const { fixture } = await leadWithWorker(engine, "LEAD-CHILD-DONE");
       await settle(fixture);
 
@@ -74,7 +85,8 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       expect(member).toEqual(
         expect.arrayContaining([
           "startAgent",
-          "listAgents",
+          "searchTools",
+          "executeTool",
           "bash",
           "loadSkill",
         ]),
@@ -89,17 +101,19 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       await settle(fixture);
 
       const prompts = fixture.model.agentPrompts();
-      expect(disabledTools(prompts[0]!)).toEqual([]);
-      const result = prompts.find(
-        (prompt) =>
-          messageTexts(prompt).some((text) => text.includes("<agent-result")) &&
-          prompt.tools.some(({ name }) => name === "setConfiguration"),
+      expect(disabledTools(prompts[0]!)).toEqual(LEAD_DISABLED);
+      const result = prompts.find((prompt) =>
+        messageTexts(prompt).some((text) => text.includes("<agent-result")),
       );
       expect(disabledTools(result!)).toEqual([
+        "joinConversation",
+        "leaveConversation",
         "moveConversationToSpace",
         "setConversationSpaceRoot",
         "updateSpace",
         "setConfiguration",
+        "reply",
+        "reportBlocked",
       ]);
     });
   });

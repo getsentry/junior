@@ -1099,7 +1099,7 @@ async function executeAgentRunInPrivacyContext(
         idleNeedsPendingWork: behavior.idleNeedsPendingWork,
         engine: "main",
       },
-      { platform: promptPlatform, mode: behavior.promptMode },
+      { platform: promptPlatform },
     );
     // Batch counts go on the `gen_ai.invoke_agent` span, because production
     // drops info logs.

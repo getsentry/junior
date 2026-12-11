@@ -11,7 +11,7 @@ const executeToolDefinition = zodToolDefinition({
     readOnlyHint: false,
   },
   description:
-    "Execute a catalog tool by its exact name. Use it for a tool that is not in your tool list: one that searchTools returned, or one that a skill, tool result, or error names. Put tool-specific parameters inside arguments.",
+    "Execute a catalog tool by its exact name. Use it for a tool that is not in your tool list: one that searchTools returned, or one that the system prompt, a skill, a tool result, or an error names. Put tool-specific parameters inside arguments.",
   executionMode: "sequential",
   exposure: "modelOnly",
   inputSchema: executeToolInputSchema,

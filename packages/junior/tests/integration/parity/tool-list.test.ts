@@ -40,6 +40,7 @@ const disabled = (...lines: string[]) =>
     "</disabled-tools>",
   ].join("\n");
 
+const REPLY = "- `reply`: This Turn cannot send a `reply`.";
 const REPORT_BLOCKED =
   "- `reportBlocked`: This Turn cannot send a blocked report.";
 const SLACK_SEARCH =
@@ -67,8 +68,8 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
         child: disabledTools(child),
         web: disabledTools(prompts.at(-1)!),
       }).toEqual({
-        slack: disabled(REPORT_BLOCKED, SLACK_SEARCH),
-        // A child lists its root's tools, so a fork reads the root's cache.
+        slack: disabled(REPLY, REPORT_BLOCKED, SLACK_SEARCH),
+        // Every Turn lists the same tools, so a fork reads its source's cache.
         child: disabled(
           "- `createAutomation`, `searchAutomations`, `updateAutomation`, `deleteAutomation`, `runAutomationNow`, `listAutomationVersions`, `activateAutomationVersion`: It needs a Turn that a person started.",
           "- `joinConversation`: Only a person&apos;s Turn can join a conversation.",
@@ -77,6 +78,7 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
           "- `setConversationSpaceRoot`: Only a person&apos;s request makes or removes a Space.",
           "- `updateSpace`: Only a person&apos;s request changes a Space.",
           "- `setConfiguration`: Only a person&apos;s request changes configuration.",
+          REPLY,
           "- `noReply`: An agent&apos;s Turn reports to its parent with its final text.",
           SLACK_SEARCH,
           "- `slackCanvasCreate`, `addReaction`: This Turn answers in its Conversation and posts nothing to Slack.",
@@ -85,6 +87,7 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
         ),
         web: disabled(
           "- `setConfiguration`: This conversation has no Slack channel or Space, so it has no configuration to change.",
+          REPLY,
           REPORT_BLOCKED,
         ),
       });
