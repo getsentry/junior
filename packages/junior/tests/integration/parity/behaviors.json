@@ -3407,7 +3407,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 417,
+        "line": 443,
         "name": "posts a reply once when the write after its post fails",
         "path": "switchable"
       },
@@ -3491,14 +3491,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 439,
+        "line": 465,
         "name": "posts and stores no failure notice for a timer Event whose run throws on each try",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 470,
+        "line": 496,
         "name": "stores no failure notice for a web message whose run throws on each try",
         "path": "switchable"
       }
@@ -3526,7 +3526,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 495,
+        "line": 521,
         "name": "names the provider in the failure notice of a model reply with no text",
         "path": "switchable"
       }
@@ -3582,7 +3582,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 577,
+        "line": 603,
         "name": "posts no failure reply when the channel is read-only",
         "path": "switchable"
       }
@@ -4308,7 +4308,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 606,
+        "line": 632,
         "name": "posts a reply whose send was lost once, after the heartbeat",
         "path": "switchable"
       }
@@ -4477,14 +4477,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 332,
+        "line": 358,
         "name": "shows a status while a mention's Turn works and clears it after the reply",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 350,
+        "line": 376,
         "name": "clears the status after the failure reply",
         "path": "switchable"
       },
@@ -4719,7 +4719,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 165,
+        "line": 191,
         "name": "replies to a top-level DM in the DM, with no status and no thread title",
         "path": "switchable"
       }
@@ -5034,7 +5034,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 624,
+        "line": 650,
         "name": "gives up a reply that Slack keeps rate-limiting, and posts the next reply",
         "path": "switchable"
       }
@@ -5073,7 +5073,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 96,
+        "line": 122,
         "name": "posts a reply after Slack rate-limits its first try",
         "path": "switchable"
       }
@@ -13619,7 +13619,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 724,
+        "line": 733,
         "name": "lets members ask Junior to set the configuration that a Space's Conversations use",
         "path": "main-only"
       },
@@ -13729,7 +13729,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 663,
+        "line": 672,
         "name": "keeps a Slack Conversation out of a private Space and tells its thread once when it moves",
         "path": "engine-neutral",
         "note": "Move is an API write."
@@ -15681,7 +15681,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/spaces.test.ts",
-        "line": 724,
+        "line": 733,
         "name": "lets members ask Junior to set the configuration that a Space's Conversations use",
         "path": "main-only"
       }
@@ -21353,7 +21353,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/delivery.test.ts",
-        "line": 332,
+        "line": 358,
         "name": "shows a status while a mention's Turn works and clears it after the reply",
         "path": "switchable"
       }
