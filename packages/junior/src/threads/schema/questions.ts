@@ -68,8 +68,6 @@ export const threadQuestionSchema = z
 export const threadQuestionsReportSchema = z
   .object({
     threadId: z.string().min(1),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     questions: z.array(threadQuestionSchema),
   })
   .strict();

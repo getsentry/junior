@@ -108,11 +108,6 @@ const threadFeedItemSchema: z.ZodType<ThreadFeedItem> =
 export const threadFeedSchema = z
   .object({
     threads: z.array(threadFeedItemSchema),
-    /** Deprecated: use `threads`. */
-    conversations: z
-      .array(threadFeedItemSchema)
-      .optional()
-      .meta({ deprecated: true }),
     source: z.literal("conversation_index"),
     generatedAt: z.string(),
     /** Present when older conversations follow this page. */

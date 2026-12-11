@@ -1,13 +1,7 @@
 import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
 import { contentVersion, contentVersionHeaders } from "@/api/content-version";
-import type * as z from "zod";
-import { serializeWithDeprecatedConversationKeys } from "@/api/deprecated-conversation-keys";
-import {
-  jsonResponse,
-  throwApiError,
-  type SerializedResponse,
-} from "@/api/http";
+import { jsonResponse, throwApiError } from "@/api/http";
 import { CONTENT_VERSION_HEADER } from "@/api/schema/response";
 import type { WaitUntilFn } from "@/handlers/types";
 import type { JuniorApiEnv } from "@/api/route";
@@ -52,27 +46,9 @@ export const ATTACHMENT_UPLOADS_API_PATH = "/api/attachment-uploads";
 
 /** Create the HTTP routes owned by the conversations API. */
 export function createThreadRoutes(
-  options: OperationServices & {
-    /** Fill the old `conversation*` keys, for the old base path. */
-    deprecatedConversationKeys?: boolean;
-    waitUntil: WaitUntilFn;
-  },
+  options: OperationServices & { waitUntil: WaitUntilFn },
 ): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
-  const respond = <TSchema extends z.ZodType>(
-    schema: TSchema,
-    value: z.input<TSchema>,
-    init?: ResponseInit,
-    serialize?: (parsed: z.output<TSchema>) => SerializedResponse,
-  ) =>
-    jsonResponse(
-      schema,
-      value,
-      init,
-      options.deprecatedConversationKeys
-        ? serializeWithDeprecatedConversationKeys(schema, serialize)
-        : serialize,
-    );
 
   app.get(
     "/",
@@ -115,14 +91,14 @@ export function createThreadRoutes(
       if (context.req.header(CONTENT_VERSION_HEADER) === version) {
         return new Response(null, { status: 304, headers });
       }
-      return respond(threadFeedSchema, feed, { headers }, (parsed) =>
+      return jsonResponse(threadFeedSchema, feed, { headers }, (parsed) =>
         serializeThreadFeed(parsed, waitingRows),
       );
     },
   );
 
   app.get("/stats", async () =>
-    respond(
+    jsonResponse(
       threadStatsReportSchema,
       await readThreadStats({
         app: options.app,
@@ -153,7 +129,7 @@ export function createThreadRoutes(
         },
       );
       if (!report) throwApiError(404, "Conversation not found.");
-      return respond(threadEventPageSchema, report);
+      return jsonResponse(threadEventPageSchema, report);
     },
   );
 
@@ -236,7 +212,7 @@ export function createThreadRoutes(
         : undefined;
       if (version && sentVersion === version.etag) {
         return mailbox
-          ? respond(
+          ? jsonResponse(
               threadUnchangedDetailWithMailboxSchema,
               { mailbox, unchanged: true },
               { headers },
@@ -259,12 +235,12 @@ export function createThreadRoutes(
       if (!report) throwApiError(404, "Conversation not found.");
       const init = headers ? { headers } : undefined;
       return mailbox
-        ? respond(
+        ? jsonResponse(
             threadDetailWithMailboxReportSchema,
             { ...report, mailbox },
             init,
           )
-        : respond(threadDetailReportSchema, report, init);
+        : jsonResponse(threadDetailReportSchema, report, init);
     },
   );
 

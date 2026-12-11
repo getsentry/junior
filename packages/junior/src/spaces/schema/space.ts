@@ -111,8 +111,6 @@ export const spaceSchema = z
     viewerIsMember: z.boolean(),
     /** The Space's root Conversation. */
     rootThreadId: z.string().min(1),
-    /** Deprecated: use `rootThreadId`. */
-    rootConversationId: z.string().min(1).optional().meta({ deprecated: true }),
     /** The roll-up of the root's tree. List rows only. */
     treeState: threadReportStatusSchema.optional(),
   })

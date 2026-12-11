@@ -7,8 +7,6 @@ export const threadStatsItemSchema = z
   .object({
     active: z.number(),
     threads: z.number(),
-    /** Deprecated: use `threads`. */
-    conversations: z.number().optional().meta({ deprecated: true }),
     durationMs: z.number(),
     failed: z.number(),
     label: z.string(),
@@ -27,8 +25,6 @@ export const threadMetricDaySchema = z
     cachedInputTokens: z.number().optional(),
     cacheCreationTokens: z.number().optional(),
     threads: z.number(),
-    /** Deprecated: use `threads`. */
-    conversations: z.number().optional().meta({ deprecated: true }),
     costUsd: z.number().optional(),
     date: threadMetricBucketSchema,
     durationMs: z.number(),

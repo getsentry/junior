@@ -64,8 +64,6 @@ export const archiveThreadsBodySchema = z
 const archivedThreadSchema = z
   .object({
     threadId: z.string(),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().optional().meta({ deprecated: true }),
     archivedAt: z
       .string()
       .datetime()
@@ -79,11 +77,6 @@ export const archiveThreadsResponseSchema = z
     threads: z
       .array(archivedThreadSchema)
       .describe("Each conversation that this request changed."),
-    /** Deprecated: use `threads`. */
-    conversations: z
-      .array(archivedThreadSchema)
-      .optional()
-      .meta({ deprecated: true }),
   })
   .strict();
 

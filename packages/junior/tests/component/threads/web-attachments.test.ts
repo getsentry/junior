@@ -211,7 +211,7 @@ describe("web attachment input", () => {
       body: JSON.stringify({
         bytes: png.byteLength,
         contentType: "image/png",
-        conversationId: "local:web:not-yours",
+        threadId: "local:web:not-yours",
         filename: "pixel.png",
         idempotencyKey: "first",
       }),

@@ -11,8 +11,6 @@ export const dailyThreadActivitySchema = z
   .object({
     active: z.number(),
     threads: z.number(),
-    /** Deprecated: use `threads`. */
-    conversations: z.number().optional().meta({ deprecated: true }),
     date: z.string(),
     durationMs: z.number(),
     failed: z.number(),

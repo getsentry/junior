@@ -117,7 +117,7 @@ describe("inbox items of a Conversation", () => {
     // Ana is not assigned, so the item is not in her Inbox. She is
     // still a Participant, so the Conversation view shows it.
     expect(await ids(ana, "")).toEqual([]);
-    expect(await ids(ana, "?conversationId=local:web:shared")).toEqual(
+    expect(await ids(ana, "?threadId=local:web:shared")).toEqual(
       expect.arrayContaining([item.id, other.id]),
     );
     expect((await api(fixture, ana).get(`/${item.id}`)).status).toBe(200);
@@ -125,7 +125,7 @@ describe("inbox items of a Conversation", () => {
     // He sees its public questions and can answer or dismiss them, like an
     // assignee. They still do not wait on him, and only an assignee takes.
     const calView = await (
-      await api(fixture, cal).get("?conversationId=local:web:shared")
+      await api(fixture, cal).get("?threadId=local:web:shared")
     ).json();
     expect(calView.items).toEqual(
       expect.arrayContaining(

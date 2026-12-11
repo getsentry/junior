@@ -636,7 +636,7 @@ describe("Automations API", () => {
         executions: [
           {
             automationVersion: 1,
-            conversationId: "agent-dispatch:sched-run-2",
+            threadId: "agent-dispatch:sched-run-2",
             costUsd: 0.42,
             credentialMode: "creator",
             durationMs: 42_000,
@@ -650,7 +650,7 @@ describe("Automations API", () => {
             totalTokens: 1_200,
           },
           {
-            conversationId: "agent-dispatch:sched-run-1",
+            threadId: "agent-dispatch:sched-run-1",
             costUsd: 0.18,
             durationMs: 18_000,
             executedAt: new Date(scheduledRun1AtMs).toISOString(),

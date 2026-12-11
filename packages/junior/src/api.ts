@@ -1,5 +1,4 @@
 import { serveOperation, type OperationServices } from "./api/operation";
-import { DEPRECATED_THREADS_API_PATH } from "@/api/deprecated-conversation-keys";
 import type { AppContext } from "./app/context-types";
 import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import { Hono } from "hono";
@@ -110,14 +109,6 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     queue,
   };
   app.route(THREADS_API_PATH, createThreadRoutes({ ...services, waitUntil }));
-  app.route(
-    DEPRECATED_THREADS_API_PATH,
-    createThreadRoutes({
-      ...services,
-      deprecatedConversationKeys: true,
-      waitUntil,
-    }),
-  );
   app.route(
     ATTACHMENT_UPLOADS_API_PATH,
     createAttachmentUploadRoutes(services),

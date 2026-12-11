@@ -69,11 +69,6 @@ export const inboxItemSchema = z
     /** Unset for an open item, or when an agent closed it. */
     closedBy: personSchema.optional(),
     threadIds: z.array(z.string().min(1)),
-    /** Deprecated: use `threadIds`. */
-    conversationIds: z
-      .array(z.string().min(1))
-      .optional()
-      .meta({ deprecated: true }),
     createdAt: z.string().datetime(),
     /**
      * Set when the viewer snoozed the open item, and the snooze has not
@@ -103,11 +98,6 @@ export const inboxItemSchema = z
       .object({
         /** Linked Conversations other than the one that added the item. */
         threadIds: z.array(z.string().min(1)),
-        /** Deprecated: use `threadIds`. */
-        conversationIds: z
-          .array(z.string().min(1))
-          .optional()
-          .meta({ deprecated: true }),
         /**
          * Open items with the same subject id or URL, or linked to one of
          * those Conversations, newest first.
@@ -134,8 +124,6 @@ export const inboxItemSchema = z
      * role on the subject; then the payload names no Conversation or Turn.
      */
     rootThreadId: z.string().min(1).optional(),
-    /** Deprecated: use `rootThreadId`. */
-    rootConversationId: z.string().min(1).optional().meta({ deprecated: true }),
     status: z.enum(["open", "done", "dismissed"]),
     /**
      * What the item is about. `kind` says what the item asks, such as
@@ -357,8 +345,6 @@ export const inboxItemCountSchema = z
 const inboxItemWaitingThreadSchema = z
   .object({
     threadId: z.string().min(1),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     /** Open items that need the viewer, newest first. */
     items: z
       .array(
@@ -379,11 +365,6 @@ const inboxItemWaitingThreadSchema = z
 export const inboxItemWaitingThreadsSchema = z
   .object({
     threads: z.array(inboxItemWaitingThreadSchema),
-    /** Deprecated: use `threads`. */
-    conversations: z
-      .array(inboxItemWaitingThreadSchema)
-      .optional()
-      .meta({ deprecated: true }),
   })
   .strict();
 

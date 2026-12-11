@@ -14,14 +14,6 @@ export const versionsQuerySchema = z
       .default("")
       .transform((value) => [...new Set(value.split(",").filter(Boolean))])
       .pipe(z.array(z.string().min(1).max(200)).max(VERSIONS_THREAD_LIMIT)),
-    /** Deprecated: use `threadIds`. */
-    conversationIds: z
-      .string()
-      .default("")
-      .transform((value) => [...new Set(value.split(",").filter(Boolean))])
-      .pipe(z.array(z.string().min(1).max(200)).max(VERSIONS_THREAD_LIMIT))
-      .optional()
-      .meta({ deprecated: true }),
   })
   .strict();
 
@@ -38,19 +30,12 @@ export const versionsSchema = z
      * that does not exist has no entry.
      */
     threadDetails: z.record(z.string(), z.string().min(1)),
-    /** Deprecated: use `threadDetails`. */
-    conversationDetails: z
-      .record(z.string(), z.string().min(1))
-      .optional()
-      .meta({ deprecated: true }),
     /**
      * The viewer's Conversation feed. It lists a short token for each
      * feed-row input as `name:token`, separated by spaces, so the dashboard
      * can record which inputs moved it.
      */
     threads: z.string().min(1),
-    /** Deprecated: use `threads`. */
-    conversations: z.string().min(1).optional().meta({ deprecated: true }),
     /** Open Inbox items that need the viewer. */
     inboxItems: z.string().min(1),
     /** The viewer's rolling model spend. */

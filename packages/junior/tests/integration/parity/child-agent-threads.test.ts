@@ -250,7 +250,7 @@ describe.each(ENGINES)(
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              conversations: [{ conversationId: childOf(fixture), lastSeenAt }],
+              threads: [{ threadId: childOf(fixture), lastSeenAt }],
             }),
           });
           held.release();

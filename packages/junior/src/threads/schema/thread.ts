@@ -40,8 +40,6 @@ export const threadUsageSchema = usageSchema;
 export const threadParamsSchema = z
   .object({
     threadId: z.string().min(1),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
   })
   .strict();
 
@@ -49,8 +47,6 @@ export const threadAttachmentParamsSchema = z
   .object({
     attachmentId: z.string().min(1),
     threadId: z.string().min(1),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
   })
   .strict();
 
@@ -220,17 +216,9 @@ export const threadSummaryReportSchema = z
     auxiliaryCosts: threadAuxiliaryCostsSchema.optional(),
     childAgentTotals: threadChildAgentTotalsSchema.optional(),
     threadId: z.string(),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().optional().meta({ deprecated: true }),
     kind: threadKindSchema,
     /** Present on Threads and Tasks. */
     parentThreadId: z.string().min(1).optional(),
-    /** Deprecated: use `parentThreadId`. */
-    parentConversationId: z
-      .string()
-      .min(1)
-      .optional()
-      .meta({ deprecated: true }),
     isParticipant: z.boolean(),
     visibility: z.enum(["private", "public"]).optional(),
     /**
@@ -626,12 +614,6 @@ const threadReportSubagentEventDataSchema = z
     startedSeq: z.number().int().nonnegative(),
     startedAt: z.string().datetime(),
     childThreadId: z.string().min(1),
-    /** Deprecated: use `childThreadId`. */
-    childConversationId: z
-      .string()
-      .min(1)
-      .optional()
-      .meta({ deprecated: true }),
     /** The child's Conversation kind. Only a Thread has its own page link. */
     childKind: z.enum(["thread", "task"]),
     subagentKind: z.string().min(1),
@@ -667,8 +649,6 @@ export const threadReportEventDataSchema = z.discriminatedUnion("type", [
 export const agentMessagePeerSchema = z
   .object({
     threadId: z.string().min(1),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     title: z.string().min(1),
     /**
      * The person whose Turn sent a received message. It names them. The
@@ -835,8 +815,6 @@ function validateThreadEvents(
 export const threadAgentTreeNodeSchema = z
   .object({
     threadId: z.string().min(1),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     kind: threadKindSchema,
     label: z.string().min(1),
     /**
@@ -914,8 +892,6 @@ export const threadDetailReportSchema = threadSummaryReportSchema
     forkedFrom: z
       .object({
         threadId: z.string(),
-        /** Deprecated: use `threadId`. */
-        conversationId: z.string().optional().meta({ deprecated: true }),
         title: z.string().optional(),
       })
       .strict()

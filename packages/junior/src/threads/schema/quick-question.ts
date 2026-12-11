@@ -15,8 +15,6 @@ export const startQuickQuestionBodySchema = z
 export const startQuickQuestionResponseSchema = z
   .object({
     threadId: z.string(),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().optional().meta({ deprecated: true }),
   })
   .strict();
 

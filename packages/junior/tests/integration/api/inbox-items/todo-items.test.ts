@@ -144,7 +144,7 @@ describe("To-dos for a person in the Inbox", () => {
     // The Conversation is public, but the To-do is Ana's alone.
     expect(await asBob.items()).toEqual([]);
     expect(await asBob.items(`q=rollback`)).toEqual([]);
-    expect(await asBob.items(`conversationId=${ROOT}`)).toEqual([]);
+    expect(await asBob.items(`threadId=${ROOT}`)).toEqual([]);
     expect((await asBob.request(`/inbox-items/${item!.id}`)).status).toBe(404);
     expect((await asBob.act(item!.id, { action: "done" })).status).toBe(404);
     expect(await asBob.count()).toEqual(
@@ -153,7 +153,7 @@ describe("To-dos for a person in the Inbox", () => {
     // A To-do is not a status, so the Conversation looks the same to both.
     const statuses = async (viewer: typeof asAna) => {
       const { status, treeState } = await (
-        await viewer.request(`/conversations/${ROOT}`)
+        await viewer.request(`/threads/${ROOT}`)
       ).json();
       return { status, treeState };
     };
@@ -178,7 +178,7 @@ describe("To-dos for a person in the Inbox", () => {
       expect.objectContaining({ needsViewer: 0 }),
     );
     const todos = (await (
-      await asAna.request(`/conversations/${ROOT}/todos`)
+      await asAna.request(`/threads/${ROOT}/todos`)
     ).json()) as {
       todos: { id: number; status: string; changedBy?: string }[];
     };
@@ -497,7 +497,7 @@ describe("To-dos for a person in the Inbox", () => {
     const titleFor = async (viewer: User) =>
       (
         (await inbox(viewer).json(
-          `/conversations/${encodeURIComponent(SPACE_THREAD)}`,
+          `/threads/${encodeURIComponent(SPACE_THREAD)}`,
         )) as { displayTitle: string }
       ).displayTitle;
     expect(await inbox(bob).items()).toEqual([
@@ -539,7 +539,7 @@ describe("To-dos for a person in the Inbox", () => {
         appContext,
         fixture,
         await user(appContext, "ana@example.com"),
-      ).request(`/conversations/${ROOT}/todos`)
+      ).request(`/threads/${ROOT}/todos`)
     ).json()) as {
       todos: { id: number; status: string; changedBy?: string }[];
     };

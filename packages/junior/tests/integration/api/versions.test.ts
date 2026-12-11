@@ -119,12 +119,8 @@ describe("versions API", () => {
     // The one Conversation's token reads as `conversation`, so each step
     // names the tokens that moved.
     const read = async (conversationId = OWN) => {
-      const {
-        threadDetails: conversationDetails,
-        conversationDetails: _deprecatedDetails,
-        conversations: _deprecatedFeed,
-        ...tokens
-      } = await readVersions(app, [conversationId]);
+      const { threadDetails: conversationDetails, ...tokens } =
+        await readVersions(app, [conversationId]);
       return { ...tokens, conversation: conversationDetails[conversationId] };
     };
     const detailVersion = async () =>
@@ -595,7 +591,7 @@ describe("versions API", () => {
 
     // One read covers at most the cap.
     const tooMany = await app.request(
-      `http://localhost/api/versions?${new URLSearchParams({ conversationIds: [...onScreen, "slack:CVERSIONS:extra"].join(",") })}`,
+      `http://localhost/api/versions?${new URLSearchParams({ threadIds: [...onScreen, "slack:CVERSIONS:extra"].join(",") })}`,
     );
     expect(tooMany.status).toBe(400);
   });

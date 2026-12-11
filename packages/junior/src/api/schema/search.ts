@@ -57,8 +57,6 @@ export const searchMemorySchema = z
 export const searchTodoSchema = z
   .object({
     threadId: z.string().min(1),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     id: z.number().int(),
     status: z.enum(TODO_STATUSES),
     title: z.string(),

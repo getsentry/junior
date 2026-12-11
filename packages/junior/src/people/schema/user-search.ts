@@ -9,13 +9,6 @@ export const USER_SEARCH_MAX_LIMIT = 25;
 export const userSearchQuerySchema = z
   .object({
     threadId: z.string().min(1).max(500),
-    /** Deprecated: use `threadId`. */
-    conversationId: z
-      .string()
-      .min(1)
-      .max(500)
-      .optional()
-      .meta({ deprecated: true }),
     limit: z.coerce
       .number()
       .int()

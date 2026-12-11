@@ -208,7 +208,7 @@ describe.each(ENGINES)(
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            conversations: [{ conversationId: childId, lastSeenAt }],
+            threads: [{ threadId: childId, lastSeenAt }],
           }),
         });
         fixture.model.replyIn(

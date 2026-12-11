@@ -14,8 +14,6 @@ export const threadWatchSchema = z
     childAgent: z
       .object({
         threadId: z.string().min(1),
-        /** Deprecated: use `threadId`. */
-        conversationId: z.string().min(1).optional().meta({ deprecated: true }),
         name: z.string().min(1).optional(),
       })
       .strict()
@@ -55,8 +53,6 @@ export const threadWatchSchema = z
 export const threadWatchesReportSchema = z
   .object({
     threadId: z.string().min(1),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     watches: z.array(threadWatchSchema),
   })
   .strict();

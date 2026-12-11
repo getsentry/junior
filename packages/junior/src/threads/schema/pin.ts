@@ -37,16 +37,6 @@ export const reorderPinnedThreadsBodySchema = z
       .refine((ids) => new Set(ids).size === ids.length, {
         message: "Each Conversation can appear once.",
       }),
-    /** Deprecated: use `threadIds`. */
-    conversationIds: z
-      .array(z.string().min(1))
-      .min(1)
-      .max(500)
-      .refine((ids) => new Set(ids).size === ids.length, {
-        message: "Each Conversation can appear once.",
-      })
-      .optional()
-      .meta({ deprecated: true }),
   })
   .strict();
 
@@ -54,8 +44,6 @@ export const reorderPinnedThreadsBodySchema = z
 export const reorderPinnedThreadsResponseSchema = z
   .object({
     threadIds: z.array(z.string()),
-    /** Deprecated: use `threadIds`. */
-    conversationIds: z.array(z.string()).optional().meta({ deprecated: true }),
   })
   .strict();
 

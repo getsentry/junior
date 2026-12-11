@@ -9,8 +9,6 @@ export const continueThreadInSlackBodySchema = z
 export const continueThreadInSlackResponseSchema = z
   .object({
     threadId: z.string().min(1),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     channelName: z.string().min(1).optional(),
     locationUrl: z.string().url().optional(),
   })

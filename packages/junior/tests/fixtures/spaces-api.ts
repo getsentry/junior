@@ -72,7 +72,7 @@ export async function startRootThread(
   key: string,
   extra: Record<string, unknown> = {},
 ): Promise<string> {
-  const response = await request(app, "POST", "/conversations", {
+  const response = await request(app, "POST", "/threads", {
     idempotencyKey: key,
     message: `Work for ${key}`,
     title: key,
@@ -91,7 +91,7 @@ export async function spaceFeed(
   const response = await request(
     app,
     "GET",
-    `/conversations?${spaceId ? `spaceId=${spaceId}&` : ""}status=${status}`,
+    `/threads?${spaceId ? `spaceId=${spaceId}&` : ""}status=${status}`,
   );
   expect(response.status).toBe(200);
   return threadFeedSchema.parse(await response.json()).threads;

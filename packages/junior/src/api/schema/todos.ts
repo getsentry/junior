@@ -7,8 +7,6 @@ const todoAssigneeSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("agent"),
       threadId: z.string().min(1),
-      /** Deprecated: use `threadId`. */
-      conversationId: z.string().min(1).optional().meta({ deprecated: true }),
       name: z.string().min(1).optional(),
     })
     .strict(),
@@ -53,8 +51,6 @@ export const threadTodoSchema = z
 export const threadTodosReportSchema = z
   .object({
     threadId: z.string().min(1),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().min(1).optional().meta({ deprecated: true }),
     todos: z.array(threadTodoSchema),
   })
   .strict();

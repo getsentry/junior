@@ -250,8 +250,6 @@ function dashboardHostRoutePaths(
     "/api/artifacts/*",
     "/api/attachment-uploads",
     "/api/attachment-uploads/*",
-    "/api/conversations",
-    "/api/conversations/*",
     "/api/threads",
     "/api/threads/*",
     "/api/locations",

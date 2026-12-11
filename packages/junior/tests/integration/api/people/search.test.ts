@@ -25,7 +25,7 @@ async function signedIn(email: string) {
   return async (query: string, conversationId?: string) => {
     const params = new URLSearchParams({
       q: query,
-      ...(conversationId ? { conversationId } : undefined),
+      ...(conversationId ? { threadId: conversationId } : undefined),
     });
     const response = await app.request(
       `http://localhost/api/people/search?${params}`,
@@ -187,7 +187,7 @@ describe("user search API", () => {
     // In Slack but not a User: the picker cannot add them.
     await slackPerson({ fullName: "Casey Nobody", userId: "UNOBODY" });
     const search = (q: string, extra: Record<string, string> = {}) =>
-      viewer.users({ q, conversationId: lead, ...extra });
+      viewer.users({ q, threadId: lead, ...extra });
 
     const ranked = await expectSqlBudget(() => search("case"), {
       // Conversation access, the search, and photos.
@@ -250,13 +250,11 @@ describe("user search API", () => {
       ),
     );
 
-    expect(
-      await viewer.users({ q: "team", conversationId: lead }),
-    ).toHaveLength(10);
+    expect(await viewer.users({ q: "team", threadId: lead })).toHaveLength(10);
     const three = await viewer.users({
       limit: "3",
       q: "team",
-      conversationId: lead,
+      threadId: lead,
     });
     expect(three.map((user) => user.fullName)).toEqual([
       "Team 00",
@@ -266,7 +264,7 @@ describe("user search API", () => {
     const tooMany = await viewer.request({
       limit: "26",
       q: "team",
-      conversationId: lead,
+      threadId: lead,
     });
     expect(tooMany.status).toBe(400);
     // A search names exactly one place to add people to.
@@ -318,18 +316,18 @@ describe("user search API", () => {
 
     // A private Conversation that the viewer cannot read, such as a private
     // Space's Lead, looks missing, so its members do not leak.
+    expect((await outsider.request({ q: "ca", threadId: lead })).status).toBe(
+      404,
+    );
     expect(
-      (await outsider.request({ q: "ca", conversationId: lead })).status,
-    ).toBe(404);
-    expect(
-      (await owner.request({ conversationId: "slack:C3:1.0", q: "ca" })).status,
+      (await owner.request({ threadId: "slack:C3:1.0", q: "ca" })).status,
     ).toBe(404);
     // A Slack-workspace Conversation finds every User too: one who is only
     // in another workspace, and one with no Slack account. Invite adds the
     // User that the search found.
     await resolveViewerUser(testApp(), "carla@example.com");
     const found = await owner.users({
-      conversationId: "slack:C2:1.0",
+      threadId: "slack:C2:1.0",
       q: "ca",
     });
     expect(found.map((user) => user.email).sort()).toEqual([
@@ -355,7 +353,7 @@ describe("user search API", () => {
       expect(await invited.json()).toEqual({ added: true });
     }
     expect(
-      (await owner.users({ conversationId: "slack:C2:1.0", q: "ca" })).every(
+      (await owner.users({ threadId: "slack:C2:1.0", q: "ca" })).every(
         (user) => user.isMember,
       ),
     ).toBe(true);
@@ -365,7 +363,7 @@ describe("user search API", () => {
     const app = new Hono<JuniorApiEnv>();
     app.route("/", createJuniorApi({ app: testApp() }));
     const response = await app.request(
-      "http://localhost/api/people/user-search?q=ca&conversationId=local:web:missing",
+      "http://localhost/api/people/user-search?q=ca&threadId=local:web:missing",
     );
     expect(response.status).toBe(401);
   });

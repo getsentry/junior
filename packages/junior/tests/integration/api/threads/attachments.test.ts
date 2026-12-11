@@ -283,7 +283,7 @@ describe("conversation attachment API", () => {
       body: JSON.stringify({
         bytes: 8,
         contentType: "image/png",
-        conversationId,
+        threadId: conversationId,
         filename: "image.png",
         idempotencyKey: "outsider-upload",
       }),

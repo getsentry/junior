@@ -50,7 +50,7 @@ async function detail(app: Hono<JuniorApiEnv>, conversationId: string) {
   const response = await request(
     app,
     "GET",
-    `/conversations/${encodeURIComponent(conversationId)}`,
+    `/threads/${encodeURIComponent(conversationId)}`,
   );
   expect(response.status).toBe(200);
   return threadDetailReportSchema.parse(await response.json());
@@ -64,7 +64,7 @@ async function detailVersion(app: Hono<JuniorApiEnv>, conversationId: string) {
   const response = await request(
     app,
     "GET",
-    `/versions?${new URLSearchParams({ conversationIds: conversationId })}`,
+    `/versions?${new URLSearchParams({ threadIds: conversationId })}`,
   );
   return versionsSchema.parse(await response.json()).threadDetails[
     conversationId
@@ -79,7 +79,7 @@ async function moveTo(
   return await request(
     app,
     "PATCH",
-    `/conversations/${encodeURIComponent(conversationId)}`,
+    `/threads/${encodeURIComponent(conversationId)}`,
     { spaceId },
   );
 }
@@ -95,7 +95,7 @@ async function leave(app: Hono<JuniorApiEnv>, conversationId: string) {
   return await request(
     app,
     "DELETE",
-    `/conversations/${encodeURIComponent(conversationId)}/participants/me`,
+    `/threads/${encodeURIComponent(conversationId)}/participants/me`,
   );
 }
 
@@ -107,7 +107,7 @@ async function postMessage(
   return await request(
     app,
     "POST",
-    `/conversations/${encodeURIComponent(conversationId)}/messages`,
+    `/threads/${encodeURIComponent(conversationId)}/messages`,
     { idempotencyKey: key, message: "Hi" },
   );
 }
@@ -128,7 +128,7 @@ async function searchedSpaces(app: Hono<JuniorApiEnv>, q: string) {
   const response = await request(
     app,
     "GET",
-    `/conversations?${new URLSearchParams({ q })}`,
+    `/threads?${new URLSearchParams({ q })}`,
   );
   expect(response.status).toBe(200);
   return threadFeedSchema
@@ -215,7 +215,7 @@ describe("Spaces API", () => {
     const joined = await request(
       bo,
       "PUT",
-      `/conversations/${encodeURIComponent(lead)}/participants/me`,
+      `/threads/${encodeURIComponent(lead)}/participants/me`,
     );
     expect(joined.status).toBe(200);
     expect(await readByBo()).toMatchObject({
@@ -321,7 +321,7 @@ describe("Spaces API", () => {
     // Only members start work in a Space, and the work is public.
     expect(
       (
-        await request(bo, "POST", "/conversations", {
+        await request(bo, "POST", "/threads", {
           idempotencyKey: "bo-in-ledger",
           message: "Hi",
           spaceId: space.id,
@@ -330,7 +330,7 @@ describe("Spaces API", () => {
     ).toBe(403);
     expect(
       (
-        await request(ana, "POST", "/conversations", {
+        await request(ana, "POST", "/threads", {
           idempotencyKey: "ana-private",
           message: "Hi",
           spaceId: space.id,
@@ -411,7 +411,7 @@ describe("Spaces API", () => {
       const refused = await request(
         ana,
         method,
-        `/conversations/${encodeURIComponent(inSpace)}/participants/me`,
+        `/threads/${encodeURIComponent(inSpace)}/participants/me`,
       );
       expect(refused.status).toBe(409);
     }
@@ -421,7 +421,7 @@ describe("Spaces API", () => {
     const left = await request(
       ana,
       "DELETE",
-      `/conversations/${encodeURIComponent(leadId)}/participants/me`,
+      `/threads/${encodeURIComponent(leadId)}/participants/me`,
     );
     expect(left.status).toBe(200);
     expect(await left.json()).toEqual({ archivedAt: null });
@@ -571,7 +571,7 @@ describe("Spaces API", () => {
     // Its Conversations take its visibility, and only members read them.
     expect(
       (
-        await request(ana, "POST", "/conversations", {
+        await request(ana, "POST", "/threads", {
           idempotencyKey: "payroll-public",
           message: "Hi",
           spaceId: space.id,
@@ -595,7 +595,7 @@ describe("Spaces API", () => {
       request(
         app,
         "POST",
-        `/conversations/${encodeURIComponent(lead)}/participants`,
+        `/threads/${encodeURIComponent(lead)}/participants`,
         { userId },
       );
     const found = userSearchReportSchema.parse(
@@ -603,7 +603,7 @@ describe("Spaces API", () => {
         await request(
           ana,
           "GET",
-          `/people/user-search?${new URLSearchParams({ conversationId: lead, q: "spaces-private-bo" })}`,
+          `/people/user-search?${new URLSearchParams({ threadId: lead, q: "spaces-private-bo" })}`,
         )
       ).json(),
     ).users;

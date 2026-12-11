@@ -19,13 +19,6 @@ export const personParamsSchema = z.object(personEmailFields).strict();
 export const peopleSearchQuerySchema = z
   .object({
     threadId: z.string().min(1).max(500).optional(),
-    /** Deprecated: use `threadId`. */
-    conversationId: z
-      .string()
-      .min(1)
-      .max(500)
-      .optional()
-      .meta({ deprecated: true }),
     q: z.string().trim().min(1).max(100),
   })
   .strict();
@@ -63,8 +56,6 @@ export const actorActivityDayReportSchema = z
   .object({
     active: z.number(),
     threads: z.number(),
-    /** Deprecated: use `threads`. */
-    conversations: z.number().optional().meta({ deprecated: true }),
     costUsd: z.number().optional(),
     date: peopleMetricBucketSchema,
     durationMs: z.number(),
@@ -77,8 +68,6 @@ export const peopleActivityDayReportSchema = z
   .object({
     activePeople: z.number(),
     threads: z.number(),
-    /** Deprecated: use `threads`. */
-    conversations: z.number().optional().meta({ deprecated: true }),
     date: peopleMetricBucketSchema,
   })
   .strict();
@@ -88,8 +77,6 @@ export const actorTotalsReportSchema = z
     active: z.number(),
     activeDays: z.number(),
     threads: z.number(),
-    /** Deprecated: use `threads`. */
-    conversations: z.number().optional().meta({ deprecated: true }),
     durationMs: z.number(),
     failed: z.number(),
     tokens: z.number().optional(),
@@ -100,13 +87,6 @@ export const actorTotalsReportSchema = z
 export const actorWindowMetricsSchema = z
   .object({
     threads: z.number().int().nonnegative(),
-    /** Deprecated: use `threads`. */
-    conversations: z
-      .number()
-      .int()
-      .nonnegative()
-      .optional()
-      .meta({ deprecated: true }),
     costUsd: z.number().finite().nonnegative(),
     durationMs: z.number().finite().nonnegative(),
     priorCostUsd: z.number().finite().nonnegative(),
@@ -161,11 +141,6 @@ export const actorProfileReportSchema = z
     generatedAt: z.string(),
     locations: z.array(peopleThreadStatsItemSchema),
     recentThreads: z.array(threadSummaryReportSchema),
-    /** Deprecated: use `recentThreads`. */
-    recentConversations: z
-      .array(threadSummaryReportSchema)
-      .optional()
-      .meta({ deprecated: true }),
     actor: identifiedActorSchema,
     source: z.literal("conversation_index"),
     surfaces: z.array(peopleThreadStatsItemSchema),
@@ -212,8 +187,6 @@ export const PERSON_CARD_RECENT_LIMIT = 3;
 const personCardRecentThreadSchema = z
   .object({
     threadId: z.string(),
-    /** Deprecated: use `threadId`. */
-    conversationId: z.string().optional().meta({ deprecated: true }),
     lastTurnAt: z.string(),
     title: z.string(),
   })
@@ -234,12 +207,6 @@ export const personCardReportSchema = z
         recentThreads: z
           .array(personCardRecentThreadSchema)
           .max(PERSON_CARD_RECENT_LIMIT),
-        /** Deprecated: use `recentThreads`. */
-        recentConversations: z
-          .array(personCardRecentThreadSchema)
-          .max(PERSON_CARD_RECENT_LIMIT)
-          .optional()
-          .meta({ deprecated: true }),
       })
       .strict(),
     card: ownedObjectAnnotationSchema.optional(),
