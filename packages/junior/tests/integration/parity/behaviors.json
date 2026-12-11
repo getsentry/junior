@@ -4932,7 +4932,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/annotation-cards.test.ts",
-        "line": 589,
+        "line": 590,
         "name": "reads each delivered card once with the access of the person who started the Conversation, and posts only the title, label, and link when it cannot read it",
         "path": "main-only"
       }
@@ -10821,7 +10821,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/annotation-cards.test.ts",
-        "line": 589,
+        "line": 590,
         "name": "reads each delivered card once with the access of the person who started the Conversation, and posts only the title, label, and link when it cannot read it",
         "path": "main-only"
       },
