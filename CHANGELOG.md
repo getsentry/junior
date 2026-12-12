@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.343.0
+
+### New Features ✨
+
+#### Artifacts
+
+- Run the checkout steps in the artifact tools by @thomasjiangcy with @sentry-junior in [#5662](https://github.com/getsentry/junior/pull/5662)
+- Let the CDN cache a published artifact's hashed files by @thomasjiangcy with @sentry-junior in [#5661](https://github.com/getsentry/junior/pull/5661)
+
+#### Tools
+
+- List expected arguments when a dispatched tool call misses its schema by @thomasjiangcy with @sentry-junior in [#5671](https://github.com/getsentry/junior/pull/5671)
+- Return an exact tool name match first in searchTools by @thomasjiangcy with @sentry-junior in [#5667](https://github.com/getsentry/junior/pull/5667)
+
+#### Other
+
+- (github) Make clone and get-PR tools direct by @thomasjiangcy with @sentry-junior in [#5672](https://github.com/getsentry/junior/pull/5672)
+- (skills) Return listed catalog tool schemas from loadSkill by @thomasjiangcy with @sentry-junior in [#5669](https://github.com/getsentry/junior/pull/5669)
+
+### Documentation 📚
+
+- (design) Record that invoked skills return no tool schemas by @thomasjiangcy with @sentry-junior in [#5675](https://github.com/getsentry/junior/pull/5675)
+
+### Internal Changes 🔧
+
+#### Parity
+
+- Reach the Turn time limit only while the cut-off call runs by @thomasjiangcy with @sentry-junior in [#5673](https://github.com/getsentry/junior/pull/5673)
+- Release the tree-stop children only after Slack's stop is stored by @thomasjiangcy with @sentry-junior in [#5665](https://github.com/getsentry/junior/pull/5665)
+
+#### Other
+
+- (attachments) Sign S3 presigned URLs at the real time by @thomasjiangcy with @sentry-junior in [#5666](https://github.com/getsentry/junior/pull/5666)
+- (core) Keep a Turn's sandbox open across its steps in a wake by @thomasjiangcy with @sentry-junior in [#5674](https://github.com/getsentry/junior/pull/5674)
+- (plugins) Give every empty-database migration test the same time limit by @thomasjiangcy with @sentry-junior in [#5668](https://github.com/getsentry/junior/pull/5668)
+- Refresh shard durations and e2e weights from the first balanced run by @sentry-junior in [#5670](https://github.com/getsentry/junior/pull/5670)
+- Balance integration and dashboard e2e shards by duration by @thomasjiangcy with @sentry-junior in [#5664](https://github.com/getsentry/junior/pull/5664)
+- Check Postgres and Redis service health every second by @thomasjiangcy with @sentry-junior in [#5663](https://github.com/getsentry/junior/pull/5663)
+
 ## 0.342.0
 
 ### Breaking Changes 🛠
