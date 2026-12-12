@@ -9,12 +9,21 @@ import {
   mcpThreadIdSchema,
   mcpMessages,
   mcpMessageSchema,
+  withMcpAvatarPaths,
 } from "@/api/mcp/thread";
 import { isThreadParticipant } from "@/api/mcp/tool-context";
 
 // Report events read for one page. Tool calls and other events share this
 // budget, so a page can hold fewer Messages than `limit`.
 const EVENT_SCAN_LIMIT = 200;
+
+const messagePageSchema = z.object({
+  messages: z.array(mcpMessageSchema),
+  nextCursor: z
+    .string()
+    .optional()
+    .describe("Set when older messages can exist."),
+});
 
 /** Page the user and assistant Messages of one Thread backward. */
 export const listThreadMessagesOperation = defineOperation({
@@ -39,13 +48,7 @@ export const listThreadMessagesOperation = defineOperation({
       .default(10)
       .describe("Maximum number of messages."),
   }),
-  output: z.object({
-    messages: z.array(mcpMessageSchema),
-    nextCursor: z
-      .string()
-      .optional()
-      .describe("Set when older messages can exist."),
-  }),
+  output: messagePageSchema,
   annotations: readAnnotations,
   run: async (user, { before, threadId, limit }, { app }) => {
     const record = (await isThreadParticipant(app.sql.db(), user, threadId))
@@ -92,5 +95,9 @@ export const listThreadMessagesOperation = defineOperation({
     };
   },
   api: { method: "GET", path: "/api/threads/:threadId/messages" },
-  mcp: { title: "List thread messages", scope: "conversations:read" },
+  mcp: {
+    title: "List thread messages",
+    scope: "conversations:read",
+    output: { schema: messagePageSchema, toOutput: withMcpAvatarPaths },
+  },
 });

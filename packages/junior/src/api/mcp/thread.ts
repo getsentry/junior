@@ -195,8 +195,8 @@ export type McpAuthors = Readonly<Record<string, ActorIdentity>>;
 
 // The name and photo of the person who wrote one Message. As in the
 // dashboard transcript, the participant behind the Identity comes first,
-// then the author that the Message stored. The photo path moves to the MCP
-// edge, which accepts the MCP bearer token.
+// then the author that the Message stored. The photo path is the REST path;
+// `withMcpAvatarPaths` moves it to the MCP edge for MCP results.
 function mcpAuthor(
   message: { actorIdentity?: ActorIdentity; actorIdentityId?: string },
   authors: McpAuthors,
@@ -210,10 +210,43 @@ function mcpAuthor(
   return {
     ...(author ? { author } : undefined),
     ...(photo?.startsWith(AVATAR_PATH_PREFIX)
-      ? {
-          authorAvatarUrl:
-            MCP_AVATAR_PATH_PREFIX + photo.slice(AVATAR_PATH_PREFIX.length),
-        }
+      ? { authorAvatarUrl: photo }
+      : undefined),
+  };
+}
+
+type WithAuthorAvatar = { authorAvatarUrl?: string };
+
+// The MCP edge serves the same photo and accepts the MCP bearer token.
+function atMcpEdge<T extends WithAuthorAvatar>(message: T): T {
+  const photo = message.authorAvatarUrl;
+  return photo?.startsWith(AVATAR_PATH_PREFIX)
+    ? {
+        ...message,
+        authorAvatarUrl:
+          MCP_AVATAR_PATH_PREFIX + photo.slice(AVATAR_PATH_PREFIX.length),
+      }
+    : message;
+}
+
+/**
+ * Move the photo paths in a Thread view from the REST API to the MCP edge.
+ * An MCP token cannot read the REST paths, and a REST token cannot read the
+ * MCP ones.
+ */
+export function withMcpAvatarPaths<
+  T extends {
+    lastReply?: WithAuthorAvatar;
+    messages?: WithAuthorAvatar[];
+    pendingMessages?: WithAuthorAvatar[];
+  },
+>(view: T): T {
+  return {
+    ...view,
+    ...(view.lastReply ? { lastReply: atMcpEdge(view.lastReply) } : undefined),
+    ...(view.messages ? { messages: view.messages.map(atMcpEdge) } : undefined),
+    ...(view.pendingMessages
+      ? { pendingMessages: view.pendingMessages.map(atMcpEdge) }
       : undefined),
   };
 }

@@ -20,6 +20,7 @@ import {
   type McpMessage,
   mcpPendingMessagesSchema,
   readMcpPendingWork,
+  withMcpAvatarPaths,
 } from "@/api/mcp/thread";
 import { isThreadParticipant } from "@/api/mcp/tool-context";
 
@@ -228,5 +229,6 @@ export const getThreadOperation = defineOperation({
         includeReasoning: String(includeReasoning),
       }),
     },
+    output: { schema: threadStateSchema, toOutput: withMcpAvatarPaths },
   },
 });
