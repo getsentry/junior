@@ -1,4 +1,5 @@
 import { AwsClient } from "aws4fetch";
+import { installTestClock } from "@sentry/junior-testing/clock";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -71,6 +72,14 @@ function s3Storage(secretAccessKey = S3_SECRET_ACCESS_KEY) {
   );
 }
 
+// The S3 server checks a presigned URL's `X-Amz-Date` and `X-Amz-Expires`
+// against the real time. The test clock starts at the real minute, so it can
+// run almost a minute behind and sign a URL that expires before it is sent.
+function signAtRealTime(): void {
+  const clock = installTestClock();
+  clock.set(clock.realNow());
+}
+
 async function recordPublicThread(conversationId: string) {
   await testApp().stores.conversations.recordActivity({
     conversationId,
@@ -126,6 +135,7 @@ describe("S3 attachment storage", () => {
   );
 
   it("signs a browser upload that only fits the declared size and type", async () => {
+    signAtRealTime();
     const storage = s3Storage();
     const key = `uploads/${Date.now()}`;
     const body = Buffer.from("deploy failed");
@@ -155,6 +165,7 @@ describe("S3 attachment storage", () => {
   });
 
   it("signs a plain GET of one key that ends at its expiry", async () => {
+    signAtRealTime();
     const storage = s3Storage();
     const key = `downloads/${Date.now()}/standup.mp4`;
     const otherKey = `${key}.other`;
