@@ -252,6 +252,15 @@ export function createSearchToolsTool(
       } else if (hasQuery) {
         setSpanAttributes({ "app.tool_search.rerank.ran": false });
       }
+      // These facts hold no conversation text, so private Conversations keep
+      // them. An unknown source is free text from the model, so it is left out.
+      setSpanAttributes({
+        "app.tool_search.query.exact_tool_name": search.exactToolName,
+        "app.tool_search.source": sourceExists
+          ? (requestedSource ?? undefined)
+          : undefined,
+        "app.tool_search.total_matches": allMatches.length,
+      });
       const matches = allMatches.slice(0, maxResults);
       const sources = !sourceExists
         ? knownSources
